@@ -42,6 +42,9 @@ add_subdirectory(launcher)
 if(KINETRA_LAB_BUILD_RUNTIME)
     add_subdirectory(tools/capture)
 endif()
+if(BUILD_TESTING)
+    add_subdirectory(tools/verify)
+endif()
 
 # Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). They are
 # reported, not errors, until each module's roadmap phase makes it warning-free.
