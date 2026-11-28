@@ -2159,6 +2159,43 @@ TEST_CASE("a stop line never crosses the mover it stops") {
     CHECK(line.end.y == 20);
 }
 
+TEST_CASE("assigning a body field by field gives what an assignment gives") {
+    kinetra::Body box;
+    box.shape = kinetra::Shape::box;
+    box.motion = kinetra::Motion::fixed;
+    box.position = {1, 2};
+    box.velocity = {3, 4};
+    box.acceleration = {5, 6};
+    box.half_extents = {7, 8};
+    box.radius = 9;
+    box.angle = 0.5f;
+    box.angular_velocity = 0.25f;
+    box.mass = 11;
+    box.restitution = 0.75f;
+    box.friction = 0.125f;
+    auto polygon = kinetra::regular_polygon(5, 3);
+    polygon.position = {-1, -2};
+    const kinetra::Body plain;
+    auto same = [](const kinetra::Body &a, const kinetra::Body &b) {
+        return a.shape == b.shape && a.motion == b.motion && a.position == b.position &&
+               a.velocity == b.velocity && a.acceleration == b.acceleration &&
+               a.half_extents == b.half_extents && a.radius == b.radius && a.angle == b.angle &&
+               a.angular_velocity == b.angular_velocity && a.mass == b.mass &&
+               a.restitution == b.restitution && a.friction == b.friction && a.vertices == b.vertices;
+    };
+    // Without vertices on either side only the fields are assigned; with them on either, the
+    // whole body.
+    const std::array<const kinetra::Body *, 3> bodies{&box, &polygon, &plain};
+    for (const auto *from : bodies)
+        for (const auto *to : bodies) {
+            auto assigned = *to, copied = *to;
+            assigned = *from;
+            detail::assign_body(copied, *from);
+            CHECK(same(copied, assigned));
+            CHECK(same(copied, *from));
+        }
+}
+
 TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
     // Recorded on test-environment, seed 42, under Reciprocal on plain A* with every policy and
     // without SAFETY STOP: mover 4 made way for mover 0 at tick 13092 and braked when its trip

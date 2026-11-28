@@ -144,11 +144,16 @@ void MotionStep::update_right_of_way(Goals &goals) {
         return;
     }
     auto &movers = stall_movers_;
-    movers.clear();
+    // Assigned into last tick's entries, as the stall observation is.
+    movers.resize(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
-        movers.push_back({m.body, m.route.empty() ? m.body.position : m.route.front(), m.destination,
-                          fleet.progress[i].no_progress, right_of_way_state(fleet, i)});
+        auto &observed = movers[i];
+        assign_body(observed.body, m.body);
+        observed.target = m.route.empty() ? m.body.position : m.route.front();
+        observed.destination = m.destination;
+        observed.no_progress = fleet.progress[i].no_progress;
+        observed.state = right_of_way_state(fleet, i);
     }
     for (const auto &event :
          right_of_way_.step(movers, stall_observation(goals.motion), {right_of_way_ticks}, goals.tick))
@@ -172,19 +177,20 @@ void MotionStep::run(Goals &goals, Production &production) {
     avoidance_limited_ = 0;
     auto &snapshot = snapshot_;
     auto &boxes = boxes_;
-    snapshot.clear();
+    snapshot.resize(fleet.movers.size());
     boxes.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
-        snapshot.push_back(m.body);
+        auto &body = snapshot[i];
+        assign_body(body, m.body);
         if (m.held || !m.moving()) {
-            snapshot.back().motion = Motion::fixed;
-            snapshot.back().velocity = {};
+            body.motion = Motion::fixed;
+            body.velocity = {};
         } else if (right_of_way_.granted(i)) {
             // The others stop counting on it to make room: Reciprocal's agents take the whole
             // avoidance instead of half, and Improved's steering avoids it as a standing body.
             // It still avoids them itself.
-            snapshot.back().motion = Motion::fixed;
+            body.motion = Motion::fixed;
         }
         boxes.push_back(box_of(i, m.body));
     }

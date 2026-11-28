@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/stall_detector.h"
+#include "i4sim/simulation/detail/geometry.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
@@ -61,7 +62,7 @@ void StallDetector::observe(const Fleet &fleet, const MotionSettings &motion, st
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
         auto &observed = movers[i];
-        observed.body = m.body;
+        assign_body(observed.body, m.body);
         observed.target = m.route.empty() ? m.body.position : m.route.front();
         observed.destination = m.destination;
         observed.no_progress = fleet.progress[i].no_progress;
