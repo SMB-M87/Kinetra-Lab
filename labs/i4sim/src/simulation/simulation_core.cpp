@@ -7,10 +7,38 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 
 namespace i4sim::detail {
 using namespace kinetra;
+namespace {
+/// The point of `target`'s cell nearest to `target` where a footprint of `half` fits, or
+/// nothing when it fits nowhere there. Each axis keeps the target's coordinate or moves it
+/// to the cell's inner box, half a footprint from the cell's sides, so a footprint that is
+/// in the way only of a wall or a blocked neighbor on one side moves along one axis.
+std::optional<Vec2> fitting_goal(const WeightedGrid &grid, Vec2 cell_size, int cell, Vec2 target, Vec2 half) {
+    const auto center = grid.center(cell);
+    const auto inner = [](float value, float middle, float side, float half_side) {
+        // A footprint wider than the cell only fits where the neighbors leave room, and then
+        // best centered in it.
+        if (2 * half_side > side)
+            return middle;
+        return std::clamp(value, middle - side / 2 + half_side, middle + side / 2 - half_side);
+    };
+    const float xs[]{target.x, inner(target.x, center.x, cell_size.x, half.x)};
+    const float ys[]{target.y, inner(target.y, center.y, cell_size.y, half.y)};
+    std::optional<Vec2> best;
+    for (const float x : xs)
+        for (const float y : ys) {
+            const Vec2 candidate{x, y};
+            if (grid.cell(candidate) == cell && grid.clear(candidate, candidate, half) &&
+                (!best || distance(candidate, target) < distance(*best, target)))
+                best = candidate;
+        }
+    return best;
+}
+} // namespace
 bool SimulationCore::stalled(std::size_t index) const {
     const auto &m = fleet_.movers.at(index);
     return fleet_.progress[index].no_progress >= stall_ticks && !m.coordination.corridor_retreating &&
@@ -144,18 +172,18 @@ void SimulationCore::toggle_mover(std::size_t index) {
 void SimulationCore::toggle_producer(std::size_t index) {
     production_.toggle_producer(index);
 }
-bool SimulationCore::move_to(std::size_t index, Vec2 target) {
-    if (!send_manual(index, target))
-        return false;
-    shuttle_.leave(index);
-    return true;
+GoalResult SimulationCore::move_to(std::size_t index, Vec2 target) {
+    const auto result = send_manual(index, target);
+    if (result)
+        shuttle_.leave(index);
+    return result;
 }
-bool SimulationCore::shuttle(std::size_t index, Vec2 target) {
+GoalResult SimulationCore::shuttle(std::size_t index, Vec2 target) {
     const auto start = fleet_.movers.at(index).body.position;
-    if (!send_manual(index, target))
-        return false;
-    shuttle_.join(index, start, target);
-    return true;
+    const auto result = send_manual(index, target);
+    if (result)
+        shuttle_.join(index, start, fleet_.movers[index].destination);
+    return result;
 }
 bool SimulationCore::shuttling(std::size_t index) const {
     if (index >= fleet_.movers.size())
@@ -167,16 +195,24 @@ void SimulationCore::turn_shuttle() {
         if (!send_manual(leg.mover, leg.destination))
             shuttle_.leave(leg.mover);
 }
-bool SimulationCore::send_manual(std::size_t index, Vec2 target) {
+GoalResult SimulationCore::send_manual(std::size_t index, Vec2 target) {
     auto &m = fleet_.movers.at(index);
-    if (m.held || m.product || floor_.grid().blocked(floor_.grid().cell(target)))
-        return false;
-    auto route = floor_.grid().path(m.body.position, target, m.body.half_extents);
-    if (route.empty())
-        return false;
-    goals().set(m, target);
+    const auto &grid = floor_.grid();
+    if (m.held)
+        return {GoalRejection::held};
+    if (m.product)
+        return {GoalRejection::carrying};
+    const int cell = grid.cell(target);
+    if (grid.blocked(cell))
+        return {GoalRejection::blocked};
+    const auto goal = fitting_goal(grid, blueprint_.cell_size, cell, target, m.body.half_extents);
+    if (!goal)
+        return {GoalRejection::no_room};
+    if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
+        return {GoalRejection::unreachable};
+    goals().set(m, *goal);
     m.goal = GoalKind::manual;
-    return true;
+    return {};
 }
 std::size_t SimulationCore::parking_waiting() const {
     return std::count_if(fleet_.movers.begin(), fleet_.movers.end(),

@@ -13,6 +13,7 @@ One design document per Lab branch, written before the code and kept after mergi
 | Date | Document | Status |
 | --- | --- | --- |
 | 2026-11-28 | [Launcher `--seed`](2026-11-28-launcher-seed.md): `kinetra --seed N` starts every session of the run from world seed `N`; invalid seeds stop before a window opens | implemented |
+| 2026-11-28 | [i4sim rejected manual goals](2026-11-28-i4sim-rejected-goal.md): a manual goal within half a mover of a wall or a blocked cell moves to the nearest point of its cell where the mover fits, and a refused goal names its one reason in the HUD | implemented |
 | 2026-11-28 | [Dotio shelter search without spikes](2026-11-28-dotio-shelter-search.md): the recovery repeats a shelter search that found nothing only when a cell, the fear or the walls change, and the behavior benchmark times ticks and a cornered enemy; a cornered enemy from 2,694 to 3.5 µs per update, every fingerprint unchanged | implemented |
 | 2026-11-28 | [i4sim hotspot 15](2026-11-28-i4sim-hotspot-15.md): production tries the free movers nearest first for a departure, gives `Goals::set` the departure instead of planning a route it replaces, and keeps the producers' queues in vectors; 0.6–8.3% fewer instructions, every result unchanged | implemented |
 | 2026-11-28 | [i4sim hotspot 13](2026-11-28-i4sim-hotspot-13.md): Lab's contact resolution copies the bodies only before a tick's first contact, a body without vertices is assigned field by field, and RIGHT OF WAY's checks wait until it steps; 4–6% fewer instructions, every result unchanged | implemented |
