@@ -530,6 +530,22 @@ TEST_CASE("a mover stays selected until the inspector closes or selects another 
     CHECK_FALSE(controller.selected_mover());
 }
 
+TEST_CASE("the forces are diagnosed in debug mode and while a mover is selected") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    frame(controller, camera, {}, 0, {.debug_mode = false});
+    CHECK_FALSE(controller.simulation().diagnosing_forces());
+    frame(controller, camera);
+    CHECK_MESSAGE(controller.simulation().diagnosing_forces(), "debug mode draws the forces");
+    frame(controller, camera, click(camera, mover_position(controller, 1)), 0, {.debug_mode = false});
+    REQUIRE(controller.selected_mover() == 1);
+    CHECK_MESSAGE(controller.simulation().diagnosing_forces(), "the inspector lists the forces");
+    controller.clear_selected_mover();
+    frame(controller, camera, {}, 0, {.debug_mode = false});
+    CHECK_FALSE(controller.simulation().diagnosing_forces());
+}
+
 TEST_CASE("a right click holds a mover or blocks a producer and keeps the selection on empty floor") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));

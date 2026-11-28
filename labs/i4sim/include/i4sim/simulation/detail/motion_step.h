@@ -37,6 +37,10 @@ class MotionStep {
     /// mover that the safety stop shortened.
     std::uint64_t safety_stops() const { return safety_stops_; }
     std::uint64_t safety_stop_ticks() const { return safety_stop_ticks_; }
+    /// Whether steering fills the diagnostic parts of each mover's forces
+    /// (Simulation::diagnose_forces()).
+    void diagnose_forces(bool enabled) { diagnose_forces_ = enabled; }
+    bool diagnosing_forces() const { return diagnose_forces_; }
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log);
@@ -56,6 +60,7 @@ class MotionStep {
     std::vector<std::pair<std::size_t, std::size_t>> contacts_;
     std::uint64_t contact_ticks_{}, collisions_{};
     std::size_t avoidance_limited_{};
+    bool diagnose_forces_{};
     std::uint64_t safety_stops_{}, safety_stop_ticks_{};
     /// Per mover, the last tick in which the safety stop shortened its move, plus one; zero
     /// before the first.

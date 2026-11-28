@@ -344,7 +344,12 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
     };
     // Validated once for the three steering calls below.
     const ValidBody agent{m.body};
-    m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
+    // Only Original moves by priority steering's acceleration; the other profiles take its
+    // collision force alone, unless a view shows the rest.
+    if (diagnose_forces_ || motion.profile == SteeringProfile::original)
+        m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
+    else
+        m.forces = {.collision = overlap_recovery(agent, around.neighbors)};
     if (motion.profile == SteeringProfile::original)
         return;
     Steering recovery;

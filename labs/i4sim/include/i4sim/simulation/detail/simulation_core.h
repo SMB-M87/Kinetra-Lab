@@ -75,6 +75,8 @@ class SimulationCore {
     /// and copying the simulation copies its log.
     void record_events(bool enabled) { log_.record(enabled); }
     bool recording_events() const { return log_.recording(); }
+    void diagnose_forces(bool enabled) { motion_step_.diagnose_forces(enabled); }
+    bool diagnosing_forces() const { return motion_step_.diagnosing_forces(); }
     /// Passing, contact, stall and make-way events recorded while recording was on, oldest first. The
     /// log grows without bound while recording is on. The span is valid until the next
     /// call that can record (a tick, a goal, a motion change); copy what must outlive it.

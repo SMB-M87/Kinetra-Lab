@@ -108,7 +108,7 @@ Messages use Kinetra's [HUD style](../../external/Kinetra/docs/engine/launcher-o
 
 The two statistics lines show ticks, ticks per second, contacts and contact duration, and the counters of the policies that are on: `PASS` (active passing pairs), `RETREAT` (corridor recoveries), `AVOID LIMIT` (Reciprocal: movers whose constraints were infeasible or overridden in the last tick), `PARK WAIT`, `CROSS WAIT` and `LANE WAIT` (waiting movers, with the number of detected zones) and `EXIT` (movers waiting for exit space).
 
-The top-right inspector shows the selected mover's state, settings, goal, route, speed, steering forces and active passing plan. Click another mover to switch. Inspecting a producer, setting a goal and using the debug menu's RUNNING row all work while the inspector is open. The frame-time graph moves below it.
+The top-right inspector shows the selected mover's state, settings, goal, route, speed, steering forces and active passing plan; outside Debug Mode the forces fill from the tick after the mover is selected. Click another mover to switch. Inspecting a producer, setting a goal and using the debug menu's RUNNING row all work while the inspector is open. The frame-time graph moves below it.
 
 The current wait counts consecutive ticks in which the mover has a goal, is free to move, travels below 0.05 mm/tick and is more than 10 mm from its destination. The total adds all such ticks since the run started. The inspector reports STALLED after 120 consecutive observations without route progress. Held movers and movers under passing or traffic control are excluded. The inspector shows the onset tick and the evidence observed at onset, including the neighbor's ID when its footprint blocked the next leg. Repeated direction reversals can also be reported. The diagnosis is unknown when the detector finds none of these clues.
 
@@ -273,6 +273,8 @@ A route comes from A* on the weighted grid. With the heatmap, cells where movers
 | Original | Priority steering alone, as in the reference |
 | RVO experiment | Tangent steering around predicted conflicts |
 | Reciprocal | Kinetra's reciprocal avoidance on the tick's snapshot, with rectangular envelopes and 2 mm clearance; parked and held movers do not cooperate |
+
+Only Original moves by priority steering's whole result; the other profiles take its collision force alone. Its predictive, seek and border forces, which the FORCES layer draws and the inspector lists, are computed only while Debug Mode is on or a mover is selected (`Simulation::diagnose_forces()`); they then fill from the next tick. A run is the same tick for tick either way, and a headless run skips them ([design](../../external/Kinetra/docs/design/2026-11-28-valid-bodies.md)).
 
 Profiles never switch on their own. No profile alone guarantees a run without contacts; SAFETY STOP, below, does. The [benchmark](tests/README.md#motion-benchmark) shows what each achieves on the large layouts, and with `--no-safety-stop` what steering achieves alone.
 
