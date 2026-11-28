@@ -55,14 +55,15 @@ StallObservation stall_observation(const MotionSettings &motion) {
 void StallDetector::observe(const Fleet &fleet, const MotionSettings &motion, std::uint64_t tick,
                             EventLog &log) {
     auto &movers = observed_;
-    // Assigned field by field into last tick's entries: appending a braced entry built a
-    // temporary, copied the body into it, moved it into the vector and destroyed it, for every
-    // mover of every tick.
+    // Assigned into last tick's entries: appending a braced entry built a temporary, copied
+    // the body into it, moved it into the vector and destroyed it, for every mover of every
+    // tick. Each body is a kinetra::ValidBody that assign_valid() moves, checking its motion
+    // only, so the engine's detector need not validate every body every tick.
     movers.resize(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
         auto &observed = movers[i];
-        assign_body(observed.body, m.body);
+        assign_valid(observed.body, m.body);
         observed.target = m.route.empty() ? m.body.position : m.route.front();
         observed.destination = m.destination;
         observed.no_progress = fleet.progress[i].no_progress;
