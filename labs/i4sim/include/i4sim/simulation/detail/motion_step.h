@@ -96,8 +96,8 @@ class MotionStep {
     /// `blocker` to the neighbor, or `movers + border index` for a border, that shortened it.
     Vec2 safe_move(const Goals &goals, std::size_t mover, Vec2 move, const Surroundings &around,
                    std::optional<std::size_t> &blocker) const;
-    /// `kinetra::bounds(body)` for mover `mover`'s body, remembered per mover until a box's
-    /// position, extents or angle change.
+    /// `kinetra::bounds(body)` for mover `mover`'s body: an unrotated box's directly, a rotated
+    /// box's remembered per mover until its position, extents or angle change.
     struct KnownBox {
         bool valid{};
         Vec2 position, half_extents;

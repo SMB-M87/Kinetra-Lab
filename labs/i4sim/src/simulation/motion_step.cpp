@@ -506,6 +506,10 @@ Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
     // still keeps them from tick to tick. Other shapes are not remembered.
     if (body.shape != Shape::box)
         return bounds(body);
+    // An unrotated box's axes are exactly (1, 0) and (-0, 1), so kinetra::bounds() projects
+    // its half extents unchanged: the box is its position plus and minus them, bit for bit.
+    if (body.angle == 0)
+        return {body.position - body.half_extents, body.position + body.half_extents};
     if (boxes_of_.size() <= mover)
         boxes_of_.resize(mover + 1);
     auto &known = boxes_of_[mover];
