@@ -62,7 +62,10 @@ class Production {
 
     void schedule(Product &product, Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
-    void update_product(Product &product, Goals &goals);
+    /// Declared inline so that GCC inlines it into update(), whose loop calls it for every
+    /// product every tick: with vector queues it no longer did, at about 10 instructions a
+    /// call. Only production.cpp defines and calls it.
+    inline void update_product(Product &product, Goals &goals);
     /// Sends the mover of a queued product, or of one rescheduled away from a processing
     /// place, to the processing goal once the product heads the queue, or keeps it at its
     /// holding place; false while the product does not head it or DEPARTURE CHECK holds the
