@@ -39,6 +39,9 @@ class Grid {
     void set_cell(int row, int column, int value);
     /// Writes every cell, as set_cell() does.
     void fill(int value);
+    /// Counts the writes through set_cell(): equal values mean the same walls, so a result
+    /// computed from the walls can be kept until it changes.
+    std::uint64_t revision() const { return revision_; }
     /// The route planner: cell id `row * columns + column`, positions in legacy pixels.
     const kinetra::WeightedGrid &navigation() const { return navigation_; }
 
@@ -79,6 +82,7 @@ class Grid {
   private:
     int cells_[rows][columns]{};
     kinetra::WeightedGrid navigation_;
+    std::uint64_t revision_{};
     /// Generated 32-cell districts by (seed, district row, district column).
     mutable std::map<std::tuple<std::uint32_t, int, int>, std::array<int, 32 * 32>> terrain_cache_;
 };

@@ -17,6 +17,7 @@ Grid::Grid() : navigation_({columns * cell_size, rows * cell_size}, {cell_size, 
 
 void Grid::set_cell(int row, int column, int value) {
     cells_[row][column] = value;
+    ++revision_;
     navigation_.block(row * columns + column, value != 0);
 }
 
