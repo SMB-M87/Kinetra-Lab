@@ -27,7 +27,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -2269,6 +2271,61 @@ TEST_CASE("assigning a body field by field gives what an assignment gives") {
             CHECK(same(copied, assigned));
             CHECK(same(copied, *from));
         }
+}
+
+TEST_CASE("a valid body takes every field of the body it is given, and rejects an invalid one") {
+    kinetra::Body box;
+    box.shape = kinetra::Shape::box;
+    box.motion = kinetra::Motion::controlled;
+    box.half_extents = {7, 8};
+    box.angle = 0.5f;
+    box.mass = 11;
+    auto moved = box;
+    moved.position = {1, 2};
+    moved.velocity = {3, 4};
+    moved.acceleration = {5, 6};
+    // One field apart from the box each: a valid body must take it, not only the motion.
+    auto heavier = moved, wider = moved, turned = moved, fixed = moved;
+    heavier.mass = 12;
+    wider.half_extents.y = 9;
+    fixed.motion = kinetra::Motion::fixed;
+    turned.angle = -0.f;
+    auto upright = turned;
+    upright.angle = 0;
+    auto polygon = kinetra::regular_polygon(5, 3);
+    polygon.position = {-1, -2};
+    const kinetra::Body plain;
+    const std::array<const kinetra::Body *, 9> bodies{&box,     &moved, &heavier, &wider, &turned,
+                                                      &upright, &fixed, &polygon, &plain};
+    auto same = [](const kinetra::Body &a, const kinetra::Body &b) {
+        auto bits = [](float value) { return std::bit_cast<std::uint32_t>(value); };
+        auto bits2 = [&](kinetra::Vec2 v, kinetra::Vec2 w) {
+            return bits(v.x) == bits(w.x) && bits(v.y) == bits(w.y);
+        };
+        return a.shape == b.shape && a.motion == b.motion && bits2(a.position, b.position) &&
+               bits2(a.velocity, b.velocity) && bits2(a.acceleration, b.acceleration) &&
+               bits2(a.half_extents, b.half_extents) && bits(a.radius) == bits(b.radius) &&
+               bits(a.angle) == bits(b.angle) && bits(a.angular_velocity) == bits(b.angular_velocity) &&
+               bits(a.mass) == bits(b.mass) && bits(a.restitution) == bits(b.restitution) &&
+               bits(a.friction) == bits(b.friction) && a.vertices == b.vertices;
+    };
+    for (const auto *from : bodies)
+        for (const auto *to : bodies) {
+            kinetra::ValidBody valid{*to};
+            detail::assign_valid(valid, *from);
+            CHECK(same(valid.body(), *from));
+        }
+    // A nonfinite motion on an otherwise equal body, and an invalid field, are both rejected,
+    // and the valid body keeps what it held.
+    auto lost = moved;
+    lost.velocity.x = std::numeric_limits<float>::quiet_NaN();
+    auto weightless = moved;
+    weightless.mass = 0;
+    for (const auto *invalid : {&lost, &weightless}) {
+        kinetra::ValidBody valid{box};
+        CHECK_THROWS_AS(detail::assign_valid(valid, *invalid), std::invalid_argument);
+        CHECK(same(valid.body(), box));
+    }
 }
 
 TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
