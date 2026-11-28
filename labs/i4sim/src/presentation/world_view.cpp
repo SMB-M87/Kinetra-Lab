@@ -110,17 +110,21 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
 }
 
 /// The arrows and lines of one mover's debug layers, from `position` (factory space): the
-/// target arrows of PATHS and the parts of FORCES. With `start` set, only the part of each that
-/// lies within `start` of the mover's center, which draw_movers() draws again over the mover.
+/// target arrows of PATHS and the parts of FORCES, in the force style. With `start` set, only the part of
+/// each that lies within `start` of the mover's center, which draw_movers() draws again over the mover.
 void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size_t index, Vec2 position,
                        const ViewLayers &layers, std::optional<float> start) {
     const auto &mover = simulation.movers()[index];
     const auto center = flip_y(position);
-    const auto arrow = [&](Vec2 vector, Color color) {
+    // Targets are drawn as vectors, the steering forces in the force style, so a force never
+    // looks like a target or a velocity.
+    const auto arrow = [&](Vec2 vector, Color color,
+                           const kinetra::ArrowStyle &style = kinetra::vector_arrow) {
         if (start)
-            kinetra_lab::draw_vector_start(runtime, center, vector, *start, color);
-        else
-            draw_debug_vector(runtime, center, vector, color);
+            kinetra_lab::draw_vector_start(runtime, center, vector, *start, color, style);
+        else if (const auto shape =
+                     kinetra::debug_arrow(center, vector, runtime.camera.pixels_per_unit, style))
+            kinetra::draw_debug_arrow(runtime, *shape, color);
     };
     const auto line = [&](Vec2 end, float pixels, Color color) {
         if (start)
@@ -147,7 +151,7 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
         {Layer::seek_force, forces.seek, seek_force_color}};
     for (const auto &steering : steering_arrows)
         if (layers.shows(steering.layer))
-            arrow(flip_y(steering.force * steering_arrow_scale), steering.color);
+            arrow(flip_y(steering.force * steering_arrow_scale), steering.color, kinetra::force_arrow);
     if (layers.shows(Layer::velocity))
         line(flip_y(position + mover.body.velocity * velocity_line_scale), 3, velocity_color);
     if (layers.shows(Layer::acceleration))
