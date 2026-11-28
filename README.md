@@ -112,6 +112,7 @@ Kinetra-Lab/
 │   ├── i4sim/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
 ├── tools/capture/       # media capture tool
+├── tools/verify/        # verification by impact: the table and its script
 └── external/
     └── Kinetra/         # engine submodule
 ```

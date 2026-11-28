@@ -25,7 +25,7 @@ The Kinetra pages live in the `external/Kinetra` submodule. If that directory is
 | Build or review a change, so known mistakes are not repeated | Lab's [review lessons](docs/review-lessons.md) and [Kinetra's](external/Kinetra/docs/review-lessons.md) |
 | Write or review C++ or CMake | [Conventions](external/Kinetra/docs/conventions.md) |
 | Add tests | [Test kinds](external/Kinetra/docs/testing.md#test-kinds), [rules for tests](external/Kinetra/docs/testing.md#rules-for-tests) and [writing a doctest suite](external/Kinetra/docs/testing.md#writing-a-doctest-suite) |
-| Pick a verification level | [Verification in Lab](#verification-in-lab) (`verify` skill); Kinetra's [continuous integration](external/Kinetra/docs/testing.md#continuous-integration) only for a CI change |
+| Pick a verification level | [Verification in Lab](#verification-in-lab) (`verify` skill), and `python3 tools/verify/verify_impact.py` for the targets of the branch ([tool](tools/verify/README.md)); Kinetra's [continuous integration](external/Kinetra/docs/testing.md#continuous-integration) only for a CI change |
 | Write `///` comments | [Code comments](external/Kinetra/docs/documentation.md#code-comments) |
 | Write a README or another page | [What goes where](external/Kinetra/docs/documentation.md#what-goes-where), the [module](external/Kinetra/docs/documentation.md#module-readme-template) or [skill README template](external/Kinetra/docs/documentation.md#skill-readme-template), and [page layout](external/Kinetra/docs/documentation.md#page-layout) |
 | Draw a diagram | [Diagrams](external/Kinetra/docs/documentation.md#diagrams) |
@@ -68,21 +68,18 @@ Then search each key word that the change moves, renames or makes stale on its o
 | Level | In Lab |
 | --- | --- |
 | Docs | `python3 external/Kinetra/tools/check_docs.py`. CI runs only this check for most docs-only pull requests (below) |
-| Targeted | `cmake --build --preset dev --target <targets>` and `ctest --preset dev -R '<regex>'`, using the table below (configure once with `cmake --preset dev`) |
-| Full | Locally the targeted builds and tests of every changed area, from the table below; then the pull request's CI (format, docs, `headless` and `ci` on Ubuntu 24.04 LTS with the graphics and smoke tests on software OpenGL, plus native Windows). Verified only when CI passes. Run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure ([Kinetra testing](external/Kinetra/docs/testing.md#full)) |
+| Targeted | `cmake --build --preset dev --target <targets>` and `ctest --preset dev -R '<regex>'`, from [Lab's table](tools/verify/impact.md) (configure once with `cmake --preset dev`) |
+| Full | Locally the targeted builds and tests of every changed area, from [Lab's table](tools/verify/impact.md); then the pull request's CI (format, docs, `headless` and `ci` on Ubuntu 24.04 LTS with the graphics and smoke tests on software OpenGL, plus native Windows). Verified only when CI passes. Run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure ([Kinetra testing](external/Kinetra/docs/testing.md#full)) |
 
-| Changed area | Targets | CTest regex |
-| --- | --- | --- |
-| `labs/i4sim/` logic (`simulation/`, `blueprint/`, `controller`) | `kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark` | `^kinetra_i4sim` |
-| `labs/demo/` logic (`application`, `debug_panel`, `world/`, `input/`) | `kinetra_demo_tests kinetra_demo_terrain_tests kinetra_demo_crowd_tests kinetra_demo_crowd_characterization_tests kinetra_demo_passing_tests` | `^kinetra_demo(:\|_terrain\|_crowd\|_passing)` |
-| `labs/dotio/` logic (everything outside `presentation/`) | `kinetra_dotio_tests` | `^kinetra_dotio:` |
-| `labs/shared/` | `kinetra_lab_tests` | `^kinetra_lab:` |
-| `launcher/include/launcher/applications.h`, `launcher/src/applications.cpp` | `kinetra_menu_tests` | `^kinetra_menu:` |
-| `tools/capture/` | `kinetra_capture_tests kinetra_capture`; then, as quick feedback, the smoke test in the `graphics` preset (`ctest --preset graphics -R kinetra_capture_smoke`), which CI also runs | `^kinetra_capture` |
-| Any `presentation/` folder, launcher loop, `main.cpp` | Full level. Locally, build the area's `*_presentation_tests` (or `kinetra_runtime_tests`) and its executable in the `graphics` preset; running them there with `ctest --preset graphics -L graphics -R '<regex>'` is optional quick feedback, CI runs them | `<suite>_graphics\|kinetra_smoke:<name>` |
-| `external/Kinetra` pointer or engine sources | Full level, plus Kinetra's own checks; a pointer move whose Kinetra range is only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/` is the Docs level, and CI runs only the docs check for it, unless the range changes Kinetra's `README.md` or `docs/media/`, which `kinetra_capture_tests` reads | |
-| `tools/release/`, `.github/workflows/release.yml` | Docs level, plus the local cross build and `package_windows.sh` from the [release tool](tools/release/README.md#build-the-zip-locally); the workflow itself runs only after a merge on `main` or a tag | |
-| Windows build (`cmake/toolchains/`, `cmake/WindowsDependencies.cmake`, Windows presets, `#ifdef _WIN32` code) | Full level; CI's `windows` job builds natively. Only a change to the WSL cross build itself (`cmake/toolchains/`, the `windows` preset) also needs `cmake --workflow --preset windows` from WSL, which CI does not run ([Windows](docs/windows.md)) | |
+The targets and CTest regex of every changed area are in [Lab's table](tools/verify/impact.md), with its paths as globs, and `python3 tools/verify/verify_impact.py` reads the changed paths and shows the level, the targets, the regex and the commands, or runs them with `--run` ([tool](tools/verify/README.md)). It names every path that no row covers, which is then Full. In short:
+
+- Logic of an application (`labs/i4sim/`, `labs/demo/`, `labs/dotio/` outside `presentation/` and `main.cpp`), `labs/shared/`, the launcher's registrations (`applications.h`, `applications.cpp`), `tools/capture/` and `tools/verify/` are Targeted, with their own suites in `dev`.
+- Any `presentation/` folder, the launcher loop and every `main.cpp` are Full. Locally, build the area's `*_presentation_tests` (or `kinetra_runtime_tests`) and its executable in the `graphics` preset; running them there with `ctest --preset graphics -L graphics -R '<regex>'` is optional quick feedback, CI runs them.
+- The `external/Kinetra` pointer is Full, plus Kinetra's own checks; a pointer move whose Kinetra range is only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/` is the Docs level, and CI runs only the docs check for it, unless the range changes Kinetra's `README.md` or `docs/media/`, which `kinetra_capture_tests` reads.
+- `tools/release/` and `.github/workflows/release.yml` are Docs, plus the local cross build and `package_windows.sh` from the [release tool](tools/release/README.md#build-the-zip-locally); the workflow itself runs only after a merge on `main` or a tag.
+- The Windows build (`cmake/toolchains/`, `cmake/WindowsDependencies.cmake`, Windows presets, `#ifdef _WIN32` code) is Full; CI's `windows` job builds natively. Only a change to the WSL cross build itself (`cmake/toolchains/`, the `windows` preset) also needs `cmake --workflow --preset windows` from WSL, which CI does not run ([Windows](docs/windows.md)). The tool cannot see `#ifdef _WIN32` code or the Windows presets by path.
+
+Add a row to the table in the commit that adds a suite, an executable or an area.
 
 The Demo, Dotio, i4sim and settings doctest suites register each case as `<suite>:<case>`. Use `-R '^<suite>:'` to select a suite, or `-LE soak` to skip the Demo crowd, long Dotio behavior and i4sim contact runs.
 
@@ -126,3 +123,4 @@ The level is decided by the whole change; one Full-level file lifts everything. 
 | Build | [CMakeLists.txt](CMakeLists.txt), [build.sh](build.sh) | `ctest --test-dir build` | [README](README.md#quick-start) |
 | Windows release zip | [tools/release](tools/release/), [release.yml](.github/workflows/release.yml) | the workflow's DLL import check | [release tool](tools/release/README.md) |
 | Media capture (screenshots and GIF clips) | [tools/capture](tools/capture/) | [capture tests](tools/capture/tests/) | [capture tool](tools/capture/README.md), [media guide](docs/media/README.md) |
+| Verification by impact | [tools/verify](tools/verify/), [table](tools/verify/impact.md) | [tool tests](tools/verify/tests/) (`kinetra_verify_impact`) | [verification tool](tools/verify/README.md) |
