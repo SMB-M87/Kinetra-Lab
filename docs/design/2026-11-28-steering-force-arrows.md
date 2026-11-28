@@ -97,7 +97,7 @@ Non-goals:
 
 ## Verification
 
-Engine at Kinetra `feat/steering-force-diagnostics`.
+Engine at Kinetra `feat/steering-force-diagnostics` (`b14e6aa`) for the rows below; after merging Lab `main` with #175, the pointer is Lab `main`'s, Kinetra `8515179` (`perf/stall-valid-bodies`), which holds this branch's Kinetra commits (merged as Kinetra#87) and Kinetra#88's stall detector on `ValidBody`. Measured again there: `ctest --preset dev -LE soak -R '^kinetra_demo|^kinetra_dotio:|^kinetra_lab:|^kinetra_menu:|^kinetra_capture|^kinetra_i4sim'` 419 of 419, `ctest --preset graphics -L graphics` 48 of 48, `kinetra_capture_smoke` and `kinetra_smoke` 9 of 9, and `i4sim-debug` rendered pixel for pixel as committed. The whole tour (`kinetra_capture --tour-check 1000000`) passed before the merge: 19,129 frames, 318 s.
 
 | Command | Result |
 | --- | --- |
