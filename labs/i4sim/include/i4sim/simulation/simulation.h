@@ -6,7 +6,6 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/events.h"
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/simulation/weighted_grid.h>
@@ -220,8 +219,11 @@ struct Producer {
     /// Blocked by the operator (`Simulation::toggle_producer`): it accepts no product and
     /// pauses its processing.
     bool blocked{};
-    /// Products assigned to this producer, by id; the head is processed next.
-    std::deque<std::uint64_t> queue;
+    /// Products assigned to this producer, by id; the head is processed next. A vector, not
+    /// a deque: production reads the size of every supporting producer's queue for each
+    /// waiting product every tick, which a deque computes from its blocks, and a queue never
+    /// holds more products than the factory has movers.
+    std::vector<std::uint64_t> queue;
     /// Product being processed, by id.
     std::optional<std::uint64_t> product;
     /// Ticks left of the current interaction.

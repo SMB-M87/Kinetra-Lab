@@ -153,7 +153,10 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     return {};
 }
 
-void Production::update_product(Product &p, Goals &goals) {
+// Declared inline so that GCC still inlines it into update(), whose loop calls it for every
+// product every tick: since queues are vectors, it no longer did, at about 10 instructions
+// a call.
+inline void Production::update_product(Product &p, Goals &goals) {
     if (p.state == ProductState::waiting) {
         schedule(p, goals);
         return;
