@@ -61,9 +61,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **One i4sim session frame helper** · i4sim, capture · added 2026-11-21
   The two i4sim measurements repeat the session's frame order by hand; a helper in the i4sim logic would serve both.
   Where: [capture tool open points](../tools/capture/README.md#open-points).
-- **Launcher `--seed`** · launcher · added 2026-11-21
-  The bundled launcher cannot replay a run exactly; `kinetra_i4sim` and `kinetra_dotio` take a seed.
-  Where: [launcher open points](../launcher/README.md#open-points).
 - **Warnings as errors for the launcher and shared code** · launcher, shared, build · added 2026-11-21
   Demo, i4sim, Dotio and the capture tool turn Lab warnings into errors; `launcher/` and `labs/shared/` only report them.
   Next step: build with `dev`, fix what they report, and add both to the `AS_ERRORS` lines of the root `CMakeLists.txt` ([rule](../AGENTS.md#verification-in-lab)).
