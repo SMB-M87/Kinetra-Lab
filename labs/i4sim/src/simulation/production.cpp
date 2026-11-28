@@ -131,26 +131,30 @@ void Production::schedule(Product &product, Goals &goals) {
     product.state = ProductState::transporting;
 }
 
-std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals &goals) const {
-    // The nearest free automatic mover that can actually depart toward the goal.
+std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals &goals) {
+    // The nearest free automatic mover that can actually depart toward the goal, the first by
+    // index among equally near ones. Planning a departure is a grid search, so the movers are
+    // tried nearest first and the first with a route is taken: the mover a scan in index
+    // order chooses, with its route, without planning for the movers it would replace.
+    // A distance that is not below infinity, NaN included, never wins that scan.
     const auto &fleet = goals.fleet;
-    std::vector<Vec2> departure;
-    float best = std::numeric_limits<float>::infinity();
+    auto &candidates = candidates_;
+    candidates.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
         if (m.held || m.product || m.goal != GoalKind::automatic)
             continue;
-        const float cost = distance(m.body.position, goal);
-        if (cost < best) {
-            auto candidate = plan_route(goals.floor, fleet, goals.motion, i, goal, true);
-            if (!candidate.empty()) {
-                best = cost;
-                product.mover = i;
-                departure = std::move(candidate);
-            }
-        }
+        if (const float cost = distance(m.body.position, goal); cost < std::numeric_limits<float>::infinity())
+            candidates.emplace_back(cost, i);
     }
-    return departure;
+    std::sort(candidates.begin(), candidates.end());
+    for (const auto &[cost, i] : candidates)
+        if (auto departure = plan_route(goals.floor, fleet, goals.motion, i, goal, true);
+            !departure.empty()) {
+            product.mover = i;
+            return departure;
+        }
+    return {};
 }
 
 void Production::update_product(Product &p, Goals &goals) {

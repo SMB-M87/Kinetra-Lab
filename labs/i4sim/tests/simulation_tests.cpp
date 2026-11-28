@@ -1933,6 +1933,28 @@ TEST_CASE("allocation skips a mover trapped behind blocked neighbors") {
                   "Factory assigned a mover trapped behind parked neighbors");
 }
 
+TEST_CASE("allocation takes the nearest mover that can depart, not the first one that can") {
+    // The trapped mover is the nearest to the processing place, `far` the first that can
+    // depart and `near` the nearest that can.
+    auto b = fixture();
+    b.producers = {{"Kuka", Model::Kuka, {2300, 100}, {300, 250}}};
+    b.movers = {{"far", Model::APM4220, {2000, 1400}},
+                {"trapped", Model::APM4220, {5, 5}},
+                {"front", Model::APM4220, {5, 123}},
+                {"side", Model::APM4220, {123, 5}},
+                {"near", Model::APM4220, {1000, 900}}};
+    Simulation allocation(b);
+    allocation.set_workload(false);
+    allocation.toggle_mover(2);
+    allocation.toggle_mover(3);
+    allocation.add_product(ProductKind::trimmer);
+    allocation.single_step();
+    const auto &movers = allocation.movers();
+    CHECK_MESSAGE((!movers[0].product && !movers[1].product && movers[4].product.has_value()),
+                  "Factory assigned a mover other than the nearest that can depart");
+    CHECK(movers[4].lifecycle == MoverLifecycle::moving);
+}
+
 namespace {
 /// One Kuka near the northwest corner. `waiting` gets the second of two products and waits
 /// for it in its own parking place in that corner, while `front` and `side` drive in and

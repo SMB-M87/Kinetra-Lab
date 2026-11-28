@@ -57,9 +57,11 @@ class Production {
     /// DEPARTURE CHECK: tick since which the head product's mover, by product id, has
     /// waited for a checked departure route.
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
+    /// allocate_mover()'s free movers by distance and index; kept for its storage.
+    std::vector<std::pair<float, std::size_t>> candidates_;
 
     void schedule(Product &product, Goals &goals);
-    std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals) const;
+    std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
     void update_product(Product &product, Goals &goals);
     /// Sends the mover of a queued product, or of one rescheduled away from a processing
     /// place, to the processing goal once the product heads the queue, or keeps it at its
