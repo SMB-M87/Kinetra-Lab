@@ -5,7 +5,8 @@
 //
 // The harness only reads the world and answers with ordinary commands. It plans the
 // player's own walks with kinetra::WeightedGrid, so it does not depend on the enemy route
-// planning it measures. Usage:
+// planning it measures. A second table times a cornered enemy: one that recovers next to a
+// standing or walking player in an arena without a shelter. Usage:
 //
 //   kinetra_dotio_behavior_benchmark [--seeds N] [--first-seed S] [--ticks N | --seconds T]
 //                                    [--wander steering|path] [--per-seed]
@@ -183,6 +184,8 @@ struct Totals {
     double following_ticks{}, routeless_ticks{};
     double stuck{}, overlap_ticks{};
     double attack_distance{}, attack_distance_ticks{};
+    /// Wall time of the simulation updates, in seconds, and of the slowest one.
+    double seconds{}, slowest_tick{};
     std::uint64_t fingerprint{1469598103934665603ull};
 
     Totals &operator+=(const Totals &other) {
@@ -214,6 +217,8 @@ struct Totals {
         overlap_ticks += other.overlap_ticks;
         attack_distance += other.attack_distance;
         attack_distance_ticks += other.attack_distance_ticks;
+        seconds += other.seconds;
+        slowest_tick = std::max(slowest_tick, other.slowest_tick);
         fingerprint = fingerprint * 31 + other.fingerprint;
         return *this;
     }
@@ -269,7 +274,11 @@ Totals play(std::uint32_t seed, dotio::Difficulty difficulty, int ticks, dotio::
         const auto resets = world.reset_count();
         const auto offset_before = world.world_offset();
         const auto player_before = world.get_player().position;
+        const auto started = std::chrono::steady_clock::now();
         application->advance(elapsed_per_tick, commands, camera);
+        const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+        totals.seconds += took.count();
+        totals.slowest_tick = std::max(totals.slowest_tick, took.count());
         if (application->ticks_run() != 1)
             throw std::runtime_error("Expected exactly one simulation update for each scripted input");
         const bool reset = world.reset_count() != resets;
@@ -374,6 +383,69 @@ Totals play(std::uint32_t seed, dotio::Difficulty difficulty, int ticks, dotio::
     return totals;
 }
 
+double ratio(double part, double whole) {
+    return whole > 0 ? part / whole : 0;
+}
+
+// --- Cornered enemy. -------------------------------------------------------------------
+
+/// Wall time of a cornered enemy's updates.
+struct Timing {
+    int updates{};
+    double seconds{}, slowest{};
+    bool recovering{};
+};
+
+/// Plays `updates` fixed updates of an enemy that recovers two cells from the player, in an
+/// arena with a wall only along its border: every cell is in the player's sight, so each
+/// shelter search finds nothing. The player stands, or walks three cells to and fro, which
+/// changes its cell about once a second. Decisions every third update, as in the game.
+Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
+    dotio::World world(difficulty);
+    auto &grid = world.grid();
+    for (int row = 0; row < rows; ++row)
+        for (int column = 0; column < columns; ++column)
+            grid.set_cell(row, column, row == 0 || column == 0 || row == rows - 1 || column == columns - 1);
+    const kinetra::Vec2 center{(columns / 2 + 0.5f) * cell, (rows / 2 + 0.5f) * cell};
+    world.set_player(dotio::Player(&world, center, 0));
+    world.add_enemy(center + kinetra::Vec2{0, 2 * cell}, center, 9);
+    auto &enemy = world.get_enemies()[0];
+    enemy.initialize();
+    // Out of arrows, in sight and with hits to spare: it stays in recovery and searches at
+    // every decision, because the player is within 2.5 cells.
+    for (int i = 0; i < 10; ++i)
+        enemy.ammo_fired();
+    enemy.set_state(enemy.get_recover_state());
+    Timing timing{updates};
+    for (int update = 0; update < updates; ++update) {
+        if (walking)
+            world.get_player().position =
+                center + kinetra::Vec2{1.5f * cell * std::sin(float(update) / ticks_per_second), 0};
+        enemy.hits_remaining = 2;
+        const auto started = std::chrono::steady_clock::now();
+        if (update % 3 == 0 && enemy.is_active && !enemy.frozen)
+            enemy.tick();
+        world.update_enemies(1, true);
+        const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+        timing.seconds += took.count();
+        timing.slowest = std::max(timing.slowest, took.count());
+    }
+    timing.recovering = enemy.is_recovering();
+    return timing;
+}
+
+void report_cornered(int updates) {
+    std::printf("\n| Cornered enemy, no shelter | Updates | Time per update (µs) | Slowest update (ms) |\n"
+                "| --- | --- | --- | --- |\n");
+    for (const bool walking : {false, true}) {
+        const auto timing = cornered(dotio::Difficulty::medium, updates, walking);
+        if (!timing.recovering)
+            throw std::runtime_error("The cornered enemy left its recovery");
+        std::printf("| %s | %d | %.1f | %.2f |\n", walking ? "Player walking" : "Player standing",
+                    timing.updates, 1e6 * ratio(timing.seconds, timing.updates), 1e3 * timing.slowest);
+    }
+}
+
 // --- Report. --------------------------------------------------------------------------
 
 struct Options {
@@ -418,10 +490,6 @@ Options parse(int argc, char **argv) {
     if (options.seeds <= 0)
         throw std::invalid_argument("Seeds must be positive");
     return options;
-}
-
-double ratio(double part, double whole) {
-    return whole > 0 ? part / whole : 0;
 }
 
 void row(const std::string &label, const std::array<Totals, 3> &totals,
@@ -479,6 +547,10 @@ void report(const std::array<Totals, 3> &totals) {
         "Stuck episodes / enemy-min", totals,
         [](const Totals &t) { return ratio(t.stuck, t.enemy_ticks / 3600); }, "%.3f");
     row(
+        "Time per tick (µs)", totals, [](const Totals &t) { return 1e6 * ratio(t.seconds, t.ticks); },
+        "%.1f");
+    row("Slowest tick (ms)", totals, [](const Totals &t) { return 1e3 * t.slowest_tick; }, "%.2f");
+    row(
         "Ticks overlapping a wall (%)", totals,
         [](const Totals &t) { return 100 * ratio(t.overlap_ticks, t.enemy_ticks); }, "%.2f");
     row("Attack distance (cells)", totals,
@@ -507,8 +579,9 @@ int main(int argc, char **argv) {
                 const auto run = play(seed, difficulties[d], options.ticks, options.wander);
                 if (options.per_seed)
                     std::printf("difficulty %zu seed %u: kills %.0f damage %.0f deaths %.0f pursuits %.0f "
-                                "stuck %.0f fingerprint %016llx\n",
+                                "stuck %.0f time %.2f s slowest tick %.2f ms fingerprint %016llx\n",
                                 d, seed, run.kills, run.damage, run.deaths, run.pursuits, run.stuck,
+                                run.seconds, 1e3 * run.slowest_tick,
                                 static_cast<unsigned long long>(run.fingerprint));
                 totals[d] += run;
             }
@@ -519,6 +592,7 @@ int main(int argc, char **argv) {
         report(totals);
         std::printf("Headless throughput: %.0f UPS (%.0f ticks in %.3f s)\n",
                     ratio(total_ticks, elapsed.count()), total_ticks, elapsed.count());
+        report_cornered(std::min(options.ticks, 60 * ticks_per_second));
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;
