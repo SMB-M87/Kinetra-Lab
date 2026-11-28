@@ -44,6 +44,11 @@ struct PanelState {
 /// in a viewport at least 320 pixels high, and covers its band in a lower one.
 kinetra::Aabb start_button(Vec2 viewport);
 
+/// The operator's message for a refused manual goal, such as "GOAL REJECTED: MOVER HELD":
+/// one specific reason, so the operator knows whether to release the mover, wait for its
+/// product or pick another place.
+std::string goal_rejection_message(GoalRejection rejection);
+
 /// Owns the simulation of the loaded blueprint and applies the operator's commands to it.
 ///
 /// A controller starts without a blueprint. load() gives it one; close_later(), which the

@@ -611,12 +611,51 @@ TEST_CASE("shift-click sends the selected mover and a rejected goal shows a mess
     auto rejected = click(camera, {1200, 1200});
     rejected.held[static_cast<std::size_t>(Key::shift)] = true;
     frame(controller, camera, rejected);
-    CHECK(controller.message().find("GOAL REJECTED") != std::string::npos);
+    CHECK(controller.message() == "GOAL REJECTED: MOVER HELD");
     CHECK(west.destination.y == doctest::Approx(400));
     frame(controller, camera, {}, 3.9);
     CHECK_FALSE(controller.message().empty());
     frame(controller, camera, {}, 0.2);
     CHECK_MESSAGE(controller.message().empty(), "the message expires after four seconds");
+}
+
+TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it to where it fits") {
+    // The reported case: a click on free floor within half a mover of the wall was refused.
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(i4sim::test::blueprint_directory() / "1680x960-.json"));
+    auto camera = camera_for(controller);
+    const auto &movers = controller.simulation().movers();
+    const auto found = std::find_if(movers.begin(), movers.end(),
+                                    [](const i4sim::Mover &m) { return m.definition.id == "APM4330_3"; });
+    REQUIRE(found != movers.end());
+    const auto index = std::size_t(found - movers.begin());
+    const auto &mover = movers[index];
+    REQUIRE(mover.body.half_extents.y == doctest::Approx(77.5f));
+    frame(controller, camera, click(camera, mover.body.position));
+    REQUIRE(controller.selected_mover() == index);
+    const Vec2 near_wall{mover.body.position.x, 930};
+    auto goal = click(camera, near_wall);
+    goal.held[static_cast<std::size_t>(Key::shift)] = true;
+    frame(controller, camera, goal);
+    CHECK(controller.message().empty());
+    CHECK(mover.goal == i4sim::GoalKind::manual);
+    CHECK(mover.destination.x == doctest::Approx(near_wall.x));
+    CHECK(mover.destination.y == doctest::Approx(960 - 77.5f));
+
+    // On the Kuka producer's cell the goal stays refused, now with its reason.
+    auto producer = click(camera, {120, 120});
+    producer.held[static_cast<std::size_t>(Key::shift)] = true;
+    frame(controller, camera, producer);
+    CHECK(controller.message() == "GOAL REJECTED: CELL BLOCKED");
+}
+
+TEST_CASE("each goal rejection has its own message") {
+    using i4sim::GoalRejection;
+    CHECK(i4sim::goal_rejection_message(GoalRejection::held) == "GOAL REJECTED: MOVER HELD");
+    CHECK(i4sim::goal_rejection_message(GoalRejection::carrying) == "GOAL REJECTED: MOVER CARRIES A PRODUCT");
+    CHECK(i4sim::goal_rejection_message(GoalRejection::blocked) == "GOAL REJECTED: CELL BLOCKED");
+    CHECK(i4sim::goal_rejection_message(GoalRejection::no_room) == "GOAL REJECTED: NO ROOM FOR THE MOVER");
+    CHECK(i4sim::goal_rejection_message(GoalRejection::unreachable) == "GOAL REJECTED: NO ROUTE");
 }
 
 TEST_CASE("a captured pointer selects nothing and does not zoom") {

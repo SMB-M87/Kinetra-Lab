@@ -210,10 +210,10 @@ void Simulation::toggle_mover(std::size_t index) {
 void Simulation::toggle_producer(std::size_t index) {
     core_->toggle_producer(index);
 }
-bool Simulation::move_to(std::size_t index, Vec2 destination) {
+GoalResult Simulation::move_to(std::size_t index, Vec2 destination) {
     return core_->move_to(index, destination);
 }
-bool Simulation::shuttle(std::size_t index, Vec2 destination) {
+GoalResult Simulation::shuttle(std::size_t index, Vec2 destination) {
     return core_->shuttle(index, destination);
 }
 bool Simulation::shuttling(std::size_t index) const {
