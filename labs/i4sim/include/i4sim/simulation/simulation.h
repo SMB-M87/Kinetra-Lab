@@ -213,6 +213,25 @@ enum class MoverStatus { held, corridor_retreat, passing_detour, unreachable, al
 /// The first status that applies to `mover`: held, then corridor retreat, passing detour,
 /// unreachable, allocated to a product, and otherwise available for a manual goal.
 MoverStatus mover_status(const Mover &mover);
+/// Why Simulation::move_to or shuttle refused a manual goal, in the order they are checked.
+enum class GoalRejection {
+    /// The operator holds the mover.
+    held,
+    /// The mover carries a product.
+    carrying,
+    /// The destination lies in a blocked cell or off the floor.
+    blocked,
+    /// The mover's footprint fits nowhere in the destination's cell.
+    no_room,
+    /// No route for the mover's footprint leads from where it stands to the destination.
+    unreachable,
+};
+/// Outcome of a manual goal: accepted, or the reason it was refused. True when accepted.
+struct GoalResult {
+    /// Empty when the goal was accepted.
+    std::optional<GoalRejection> rejection;
+    explicit operator bool() const { return !rejection; }
+};
 /// One producer (robot or manual station) and its queue.
 struct Producer {
     /// The blueprint entry: id, model, position and processing corner.
@@ -412,20 +431,23 @@ class Simulation {
     /// Blocks or unblocks producer `index`. Throws std::out_of_range for an unknown producer.
     void toggle_producer(std::size_t index);
     /// Sends mover `index` to `destination` (a mover center, in millimeters) as a manual
-    /// goal. Returns false, and changes nothing, when the mover is held or carries a
-    /// product, the destination cell is blocked, or no route exists. A mover that shuttles
-    /// stops shuttling when the goal is accepted. Throws std::out_of_range for an unknown
-    /// mover.
-    bool move_to(std::size_t index, Vec2 destination);
+    /// goal. Where the mover's footprint does not fit around `destination`, as within half
+    /// a mover of a wall or a blocked cell, the goal becomes the nearest point of the same
+    /// cell where it fits, so a click on free floor is not refused. Returns the reason, and
+    /// changes nothing, when the mover is held or carries a product, the destination cell is
+    /// blocked or off the floor, the footprint fits nowhere in that cell, or no route
+    /// exists. A mover that shuttles stops shuttling when the goal is accepted. Throws
+    /// std::out_of_range for an unknown mover.
+    GoalResult move_to(std::size_t index, Vec2 destination);
     /// Sends mover `index` to `destination` like `move_to`, and then back and forth between
     /// its current position and `destination`. All shuttling movers turn together: once
     /// every one of them has arrived and none is held, they stand `shuttle_pause_ticks`
     /// ticks and then each heads for its other end. A mover stops shuttling when it gets a
     /// manual goal, a product or a factory goal, or when a leg has no route; the others
-    /// carry on. Calling it again for a shuttling mover replaces both ends. Returns false,
-    /// and changes nothing, when `move_to` would. Throws std::out_of_range for an unknown
-    /// mover.
-    bool shuttle(std::size_t index, Vec2 destination);
+    /// carry on. Calling it again for a shuttling mover replaces both ends, and `destination`
+    /// moves to where the footprint fits as in `move_to`. Returns the reason, and changes
+    /// nothing, when `move_to` would refuse. Throws std::out_of_range for an unknown mover.
+    GoalResult shuttle(std::size_t index, Vec2 destination);
     /// True while mover `index` shuttles. Throws std::out_of_range for an unknown mover.
     bool shuttling(std::size_t index) const;
     /// Writes `summary.json` with run totals and per-mover, per-producer and per-product

@@ -1887,8 +1887,10 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
             config.profile = profile;
             parking.configure_motion(config);
             const auto reserved = parking.movers()[0].parking;
-            CHECK_MESSAGE(!parking.move_to(0, {size.x / 2 - 1, 700}),
-                          "Manual goal accepted a footprint outside the world");
+            // A goal whose footprint would reach outside the world moves inside it.
+            CHECK_MESSAGE((parking.move_to(0, {size.x / 2 - 1, 700}) &&
+                           parking.movers()[0].destination == Vec2{size.x / 2, 700}),
+                          "Manual goal kept a footprint outside the world");
             for (const auto goal : {Vec2{800, 950} + size / 2, reserved}) {
                 REQUIRE_MESSAGE(parking.move_to(0, goal), "Parking approach rejected");
                 parking.run();
@@ -2952,6 +2954,78 @@ TEST_CASE("a manual goal stays manual until arrival and then returns the mover t
     for (int tick = 0; tick < 5000 && mover.moving(); ++tick)
         simulation.tick();
     CHECK((mover.lifecycle == MoverLifecycle::idle && mover.goal == GoalKind::automatic));
+}
+
+TEST_CASE("a manual goal names the reason it is refused, held first, and changes nothing") {
+    Simulation simulation(fixture());
+    simulation.set_workload(false);
+    const auto &mover = simulation.movers()[0];
+    const auto rejection = [&](Vec2 goal) { return simulation.move_to(0, goal).rejection; };
+    // The Kuka producer blocks the cell (0, 0) to (200, 200).
+    CHECK(rejection({100, 100}) == GoalRejection::blocked);
+    CHECK(rejection({-10, 800}) == GoalRejection::blocked);
+    CHECK(rejection({2500, 800}) == GoalRejection::blocked);
+    CHECK(simulation.shuttle(0, {100, 100}).rejection == GoalRejection::blocked);
+    CHECK_FALSE(simulation.shuttling(0));
+    simulation.add_product(ProductKind::trimmer);
+    simulation.single_step();
+    REQUIRE(mover.product);
+    const auto destination = mover.destination;
+    CHECK(rejection({1300, 800}) == GoalRejection::carrying);
+    simulation.toggle_mover(0);
+    CHECK_MESSAGE(rejection({1300, 800}) == GoalRejection::held, "Held is reported before the product");
+    CHECK(mover.destination == destination);
+    CHECK(mover.goal == GoalKind::automatic);
+
+    auto walled = fixture();
+    walled.zones.push_back({"wall", {1400, 0}, {200, 1600}});
+    Simulation west(walled);
+    west.set_workload(false);
+    CHECK(west.move_to(0, {2000, 800}).rejection == GoalRejection::unreachable);
+    CHECK(west.movers()[0].lifecycle == MoverLifecycle::idle);
+
+    // Cells of 100 mm hold no APM4220 (113 mm) between two blocked cells.
+    auto slot = fixture();
+    slot.cell_size = {100, 100};
+    slot.zones.push_back({"west of the slot", {1300, 0}, {100, 1600}});
+    slot.zones.push_back({"east of the slot", {1500, 0}, {100, 1600}});
+    Simulation narrow(slot);
+    narrow.set_workload(false);
+    CHECK(narrow.move_to(0, {1450, 800}).rejection == GoalRejection::no_room);
+    CHECK(narrow.movers()[0].lifecycle == MoverLifecycle::idle);
+    CHECK(narrow.move_to(0, {1200, 800}));
+}
+
+TEST_CASE("a manual goal where the mover does not fit moves to the nearest point of its cell that fits") {
+    Simulation simulation(fixture());
+    simulation.set_workload(false);
+    const auto &mover = simulation.movers()[0];
+    const float half = mover.body.half_extents.x;
+    REQUIRE(half == doctest::Approx(56.5f));
+    // Within half a mover of the north wall: only y moves.
+    REQUIRE(simulation.move_to(0, {1100, 20}));
+    CHECK(mover.destination == Vec2{1100, half});
+    CHECK(mover.route.back() == mover.destination);
+    CHECK(mover.goal == GoalKind::manual);
+    // East of the Kuka producer's cell: only x moves, to the cell's side.
+    REQUIRE(simulation.move_to(0, {250, 150}));
+    CHECK(mover.destination == Vec2{200 + half, 150});
+    // Diagonal to the producer's cell, either axis frees the footprint; the nearer wins.
+    REQUIRE(simulation.move_to(0, {210, 220}));
+    CHECK(mover.destination == Vec2{210, 200 + half});
+    // A shuttle turns at the point it moved to.
+    const Vec2 far_end{1100, 1600 - half};
+    REQUIRE(simulation.shuttle(0, {1100, 1590}));
+    CHECK(mover.destination == far_end);
+    const auto start = mover.body.position;
+    simulation.run();
+    for (int tick = 0; tick < 5000 && mover.destination != start; ++tick)
+        simulation.tick();
+    CHECK_MESSAGE(mover.destination == start, "The shuttle did not turn back");
+    for (int tick = 0; tick < 5000 && mover.destination == start; ++tick)
+        simulation.tick();
+    CHECK_MESSAGE(mover.destination == far_end, "The shuttle's far end is not the fitted goal");
+    CHECK(simulation.shuttling(0));
 }
 
 TEST_CASE("the mover status follows the HUD priority") {

@@ -85,5 +85,5 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 | `goals[].mover` | string | The mover's `id` from the `movers` array, without the model prefix the loader adds |
 | `goals[].position` | `{x, y}` in millimeters | Center of the goal, unlike blueprint positions, which are top-left corners |
 
-A wrong type or an out-of-range number fails like an unknown property, with the file name. A goal that names no mover, names several (the same `id` under two models), or that `Simulation::move_to` (or `Simulation::shuttle`) rejects (a blocked cell, no route) makes loading the scene fail with the file name and the cause; the loadscreen shows the error and stays open.
+A wrong type or an out-of-range number fails like an unknown property, with the file name. A goal that names no mover, names several (the same `id` under two models), or that `Simulation::move_to` (or `Simulation::shuttle`) rejects (a blocked cell, no room in the cell, no route) makes loading the scene fail with the file name and the cause; the loadscreen shows the error and stays open.
 

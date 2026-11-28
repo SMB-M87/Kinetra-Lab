@@ -94,6 +94,22 @@ constexpr std::pair<std::string_view, Layer> layer_rows[]{{"GRID", Layer::grid},
                                                           {"CONTACT SHAPES", Layer::contact_shapes}};
 } // namespace
 
+std::string goal_rejection_message(GoalRejection rejection) {
+    switch (rejection) {
+    case GoalRejection::held:
+        return "GOAL REJECTED: MOVER HELD";
+    case GoalRejection::carrying:
+        return "GOAL REJECTED: MOVER CARRIES A PRODUCT";
+    case GoalRejection::blocked:
+        return "GOAL REJECTED: CELL BLOCKED";
+    case GoalRejection::no_room:
+        return "GOAL REJECTED: NO ROOM FOR THE MOVER";
+    case GoalRejection::unreachable:
+        break;
+    }
+    return "GOAL REJECTED: NO ROUTE";
+}
+
 kinetra::Aabb start_button(Vec2 viewport) {
     const float width = std::max(0.f, std::min(start_button_size.x, viewport.x - 2 * start_button_margin));
     const Vec2 corner{(viewport.x - width) / 2, start_button_top};
@@ -322,10 +338,10 @@ void FactoryController::handle_pointer(const Input &input, const Camera2D &camer
     const auto point = flip_y(camera.screen_to_world(input.mouse));
     const bool shift = input.down(Key::shift);
     if (shift && input.clicked && selected_mover_) {
-        if (simulation_->move_to(*selected_mover_, point))
+        if (const auto result = simulation_->move_to(*selected_mover_, point))
             clear_message();
         else
-            show_for_a_while("GOAL REJECTED: MOVER BUSY, BLOCKED OR GOAL UNREACHABLE");
+            show_for_a_while(goal_rejection_message(*result.rejection));
     } else {
         // Shift+right-click inspects in Dotio, so here it selects without holding or blocking.
         pick(point, input.right_clicked && !shift);
