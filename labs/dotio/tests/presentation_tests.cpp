@@ -1,9 +1,9 @@
 // Tests for the Dotio presentation: the wall palette without a window, then input
 // mapping, culling, statistics, AI labels and the Ghost marker, read back from a real
 // OpenGL context. Those context checks share one Runtime, because only one may exist at a
-// time, so they form one case. The last cases check that enemy paths and probes pass under the
-// player, the player's vector under the enemies, that an enemy's vector starts over the enemy,
-// and the width of a path. CTest labels the suite `graphics`.
+// time, so they form one case. The last cases check that enemy paths and forces pass under the
+// player, the player's vector under the enemies, that an enemy's vector and force start over the
+// enemy, and the width of a path. CTest labels the suite `graphics`.
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
@@ -11,6 +11,7 @@
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/debug_arrow.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
@@ -330,7 +331,7 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(statistics_pixels(reopened) == 0, "Statistics toggle did not hide the overlay");
     application.debug = application.vectors = application.collisions = application.ai = true;
-    application.probes = application.statistics = true;
+    application.forces = application.statistics = true;
     application.paths.fill(true);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Dotio debug rendering failed");
@@ -397,24 +398,41 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
                   "An enemy's path covers the player");
 }
 
-TEST_CASE("an enemy's probes pass under the player they cross") {
-    Runtime runtime("Dotio probes under bodies", 640, 480);
+TEST_CASE("an enemy's force passes under the player it crosses") {
+    Runtime runtime("Dotio forces under bodies", 640, 480);
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
-    application.probes = true;
-    // Path wander, so every enemy shows the original probes: forward and two to the rear.
-    application.world().enemy_tuning().wander = dotio::WanderMode::path;
+    application.forces = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.world();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         return std::abs(pixel[0] - 102) < 30 && pixel[1] < 30 && pixel[2] > 225;
     };
-    // A point (world space) of an enemy's probe inside the player, both as drawn this frame.
+    // The shaft of an enemy's force arrow (world space): 80 world units per legacy pixel per
+    // update, in the force style.
+    const auto shaft = [&](dotio::Enemy &enemy) {
+        const auto start = dotio::to_world(enemy.position);
+        const auto arrow = debug_arrow(start, dotio::to_world(enemy.steering()) * 80.f,
+                                       runtime.camera.pixels_per_unit, force_arrow);
+        return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
+    };
+    // The player walks to the middle of the nearest enemy's force until that force crosses the
+    // middle of the player, past the enemy itself; as drawn this frame.
     std::optional<Vec2> crossing;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !crossing; ++frame) {
-        application.advance(1.0 / 60, {}, runtime.camera);
+        dotio::Commands walk;
+        dotio::Enemy *nearest = nullptr;
+        for (auto &enemy : world.get_enemies())
+            if (enemy.is_active && (!nearest || length(enemy.position - world.get_player().position) <
+                                                    length(nearest->position - world.get_player().position)))
+                nearest = &enemy;
+        if (nearest) {
+            const auto [start, end] = shaft(*nearest);
+            walk.direction = normalized((start + end) / 2 - dotio::to_world(world.get_player().position));
+        }
+        application.advance(1.0 / 60, walk, runtime.camera);
         const auto &player = world.get_player();
         const auto simulated = dotio::to_world(player.position);
         const dotio::PresentedPositions presented(application);
@@ -423,31 +441,27 @@ TEST_CASE("an enemy's probes pass under the player they cross") {
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active)
                 continue;
-            const auto start = dotio::to_world(enemy.position);
-            const auto heading = normalized(dotio::to_world(enemy.velocity));
-            for (const float angle : {0.f, 2.35619449f, -2.35619449f}) {
-                const auto segment = rotated(heading, angle) * (angle == 0 ? 4.f : 1.2f);
-                const float squared = dot(segment, segment);
-                if (squared == 0)
-                    continue;
-                const auto point =
-                    start + segment * std::clamp(dot(center - start, segment) / squared, 0.f, 1.f);
-                if (length(point - center) < 0.6f * player.radius / 25) {
-                    crossing = point;
-                    break;
-                }
-            }
-            if (crossing)
+            const auto [start, end] = shaft(enemy);
+            if (start == end)
+                continue;
+            const auto segment = end - start;
+            const auto point =
+                start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
+            // Within 0.8 of the player's radius: still well inside it.
+            if (length(point - center) < 0.8f * player.radius / 25 &&
+                length(point - start) > 1.5f * enemy.radius / 25) {
+                crossing = point;
                 break;
+            }
         }
     }
-    REQUIRE_MESSAGE(crossing, "No enemy probe crossed the player");
+    REQUIRE_MESSAGE(crossing, "No enemy force crossed the player");
     dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
     auto camera = runtime.camera;
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
     CHECK_MESSAGE(player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                  "An enemy's probe covers the player");
+                  "An enemy's force covers the player");
 }
 
 TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
@@ -574,6 +588,58 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
             shown = shown || vector_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
                                                                 int(std::lround(at.y)) + dy));
     CHECK_MESSAGE(shown, "An enemy's vector does not start over the enemy");
+}
+
+TEST_CASE("an enemy's force starts over the enemy itself") {
+    Runtime runtime("Dotio force start", 640, 480);
+    runtime.read_back(true);
+    dotio::Application application(42);
+    application.debug = true;
+    application.forces = true;
+    runtime.camera.pixels_per_unit = 100;
+    auto &world = application.world();
+    const auto force_color = [](std::array<std::uint8_t, 4> pixel) {
+        // FORCES, {1, 0.4, 0.9}.
+        return pixel[0] > 230 && std::abs(pixel[1] - 102) < 25 && std::abs(pixel[2] - 230) < 25;
+    };
+    // A point (world space) halfway out along a steering enemy's force, inside that enemy and
+    // clear of every other body, as drawn this frame.
+    std::optional<Vec2> start;
+    Vec2 shift;
+    for (int frame = 0; frame < 3000 && !start; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        const auto simulated = dotio::to_world(world.get_player().position);
+        const dotio::PresentedPositions presented(application);
+        shift = dotio::to_world(world.get_player().position) - simulated;
+        for (auto &enemy : world.get_enemies()) {
+            if (!enemy.is_active || length(enemy.steering()) == 0)
+                continue;
+            const auto center = dotio::to_world(enemy.position);
+            const float radius = enemy.radius / 25;
+            const auto point = center + normalized(dotio::to_world(enemy.steering())) * (0.5f * radius);
+            bool clear = length(dotio::to_world(world.get_player().position) - center) > 3 * radius;
+            for (auto &other : world.get_enemies())
+                clear = clear && (&other == &enemy || !other.is_active ||
+                                  length(dotio::to_world(other.position) - center) > 3 * radius);
+            // In the middle of the view, clear of the HUD: the renderer moves the camera by `shift`.
+            const auto at = runtime.camera.world_to_screen(point - shift);
+            if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
+                start = point;
+                break;
+            }
+        }
+    }
+    REQUIRE_MESSAGE(start, "No steering enemy stood clear of the others in view");
+    dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+    auto camera = runtime.camera;
+    camera.position += shift;
+    const auto at = camera.world_to_screen(*start);
+    bool shown = false;
+    for (int dy = -2; dy <= 2; ++dy)
+        for (int dx = -2; dx <= 2; ++dx)
+            shown = shown || force_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
+                                                               int(std::lround(at.y)) + dy));
+    CHECK_MESSAGE(shown, "An enemy's force does not start over the enemy");
 }
 
 TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {

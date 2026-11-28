@@ -110,11 +110,11 @@ void demo_chapter(Tour &tour) {
     tour.caption("LAYERS: WHAT DEBUG MODE DRAWS, EACH IN ITS COLOR");
     tour.click_row("LAYERS");
     tour.pause();
-    // STEERING PROBES, COLLISION SHAPES and ACTIVE AGENTS start off: all five layers on for a
-    // look, then three off, so HOME RANGE shows on PATHS and ACTIVE AGENTS, as before.
-    click_rows(tour, {"STEERING PROBES", "COLLISION SHAPES", "ACTIVE AGENTS"});
+    // FORCES, COLLISION SHAPES and ACTIVE AGENTS start off: all five layers on for a look, FORCES
+    // with its parts, then three off, so HOME RANGE shows on PATHS and ACTIVE AGENTS, as before.
+    click_rows(tour, {"FORCES", "COLLISION SHAPES", "ACTIVE AGENTS"});
     tour.wait(0.8);
-    click_rows(tour, {"STEERING PROBES", "VECTORS", "COLLISION SHAPES"});
+    click_rows(tour, {"FORCES", "VECTORS", "COLLISION SHAPES"});
     tour.wait(0.8);
     tour.caption("HOME RANGE: AGENTS STAY AROUND THE PLACE THEY STARTED");
     tour.click_row("HOME RANGE");
@@ -289,7 +289,7 @@ void dotio_chapter(Tour &tour) {
     tour.caption("LAYERS: PATHS HAS A PART FOR EVERY AI STATE, IN ITS COLOR");
     tour.click_row("LAYERS");
     tour.pause();
-    click_rows(tour, {"VECTORS", "STEERING PROBES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
+    click_rows(tour, {"VECTORS", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
                       "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"});
     tour.caption("ZOOMED OUT: WANDER, ATTACK, PURSUE, RECOVER AND KAMIKAZE");
     tour.step_row("ZOOM", false, 9);

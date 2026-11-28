@@ -872,9 +872,16 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     dotio::Application application(42);
     menu_row(application, "LAYERS").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "STEERING PROBES", "PATHS",
-                                   "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES",
-                                   "SPAWNING", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+          std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "FORCES", "PATHS", "COLLISION SHAPES",
+                                   "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES", "SPAWNING", "ZOOM",
+                                   "GHOST CAMERA", "RESET PARAMETERS"});
+    // FORCES is one force, drawn in one color.
+    const auto forces = menu_row(application, "FORCES");
+    REQUIRE(forces.swatch);
+    CHECK((forces.swatch->r == dotio::layer_color::forces.r &&
+           forces.swatch->b == dotio::layer_color::forces.b));
+    forces.action();
+    CHECK(application.forces);
     menu_row(application, "PATHS").action();
     REQUIRE(application.paths[0]);
     CHECK_MESSAGE(
