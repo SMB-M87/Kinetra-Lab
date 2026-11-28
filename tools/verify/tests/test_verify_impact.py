@@ -304,7 +304,9 @@ class LabTableTests(unittest.TestCase):
         for row in LAB_ROWS:
             if not row.regex or (row.preset == "graphics" and not graphics):
                 continue
-            if not all(built(t) for t in row.targets if t.endswith("_tests")):
+            # Every target of the row: a headless tree, for one, builds no launcher, so it
+            # registers none of the launcher's command-line checks.
+            if not all(built(t) for t in row.targets):
                 continue
             with self.subTest(area=row.area, regex=row.regex):
                 self.assertTrue(any(re.search(row.regex, name) for name in names))
