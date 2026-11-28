@@ -63,7 +63,7 @@ flowchart TD
 
 ## Tests
 
-`tests/test_verify_impact.py` holds the unit tests: globs, the table parser and its errors, the build-free patterns read from the real `needs_build.sh`, the classification of each kind of path, the pointer cases, the commands, the changed paths of a temporary Git repository with a rename, and the table itself, whose every target must be declared in CMake. With a configured build tree, every regex of a built suite must select a test. CTest runs them as `kinetra_verify_impact` on Linux (`ctest --preset dev -R '^kinetra_verify_impact$'`); directly:
+`tests/test_verify_impact.py` holds the unit tests: globs, the table parser and its errors, the build-free patterns read from the real `needs_build.sh`, the classification of each kind of path, the pointer cases, the commands, the changed paths of a temporary Git repository with a rename, and the table itself: every target must be declared in CMake, and every Lab executable and suite named by a row. With a configured build tree, every regex of a built suite must select a test, and every registered test but the `soak` runs must be selected by a row. CTest runs them as `kinetra_verify_impact` on Linux (`ctest --preset dev -R '^kinetra_verify_impact$'`); directly:
 
 ```sh
 python3 -B -m unittest discover -s tools/verify/tests -v

@@ -95,7 +95,7 @@ The level is the highest of all paths; rows of more than one area, at the Target
 | --- | --- |
 | 1 changed paths | `test_changed_paths_*`: a temporary Git repository with a committed change, an uncommitted edit, an untracked file and a rename lists both sides of the rename and every file |
 | 2 table parsing | `test_parse_*`: globs, exclusions, empty targets, `\|` in a regex; a malformed row is an error |
-| 2 table content | `test_lab_table_targets_exist`: every target in `impact.md` is declared by a `kinetra_add_doctest` or `add_executable` in Lab; `test_lab_table_regexes_select_tests`: with the build directory CTest passes, each row whose suites are built has a regex that selects a test of `ctest -N` (graphics rows only in a tree with graphics tests) |
+| 2 table content | `test_every_lab_target_has_a_row`: every Lab executable and suite is named by a row; `test_lab_table_targets_exist`: every target in `impact.md` is declared by a `kinetra_add_doctest` or `add_executable` in Lab; `test_lab_table_regexes_select_tests`: with the build directory CTest passes, each row whose suites are built has a regex that selects a test of `ctest -N` (graphics rows only in a tree with graphics tests) |
 | 3 Docs like CI | `test_build_free_patterns_from_needs_build`: the four regexes are read from the real `needs_build.sh`; Markdown, `docs/`, `.agents/` are Docs, `README.md`, `docs/media/x.png`, `labs/i4sim/blueprints/README.md` are not |
 | 4 fail closed | `test_unmapped_path_is_full` |
 | 5 pointer | `test_pointer_*` with a fake range: build-free range Docs, `docs/media/` Full, source range Full with Kinetra's rows from a fixture table, missing table Full with the note, unknown commit Full |
@@ -125,7 +125,9 @@ Author's review of the whole diff against `main` (75b3b59), with the [workflow c
 | `cmake --build --preset dev` (all targets) | passed, no warnings |
 | `cmake --preset headless` and `ctest -N` | configures; `kinetra_verify_impact` is registered without the runtime |
 | `--files` runs for i4sim presentation and logic, Dotio with the launcher registrations, `.clang-format` | the levels and commands of the table; `.clang-format` named as unmapped and Full |
-| Pull request CI | pending |
+| Coverage after Lab #175, #177, #178 and #180 merged | no new suite or executable; seven registered tests that no row selected, a gap the old `AGENTS.md` table had too (Demo's and Dotio's inspector traces, Dotio's behavior smoke and soak). The Demo, Dotio and shared rows now select them, except the soak run; `test_every_lab_target_has_a_row` and the coverage step of `test_lab_table_regexes_select_tests` keep it so, and each fails when the Dotio benchmark or its smoke run is dropped from the row |
+| `ctest --preset dev -R '(_inspector_trace)\|(^kinetra_dotio_behavior_smoke$)'` | 7/7 passed |
+| Pull request CI | passed on every head; see the pull request |
 
 ## Pull request
 

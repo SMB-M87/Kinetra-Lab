@@ -220,11 +220,14 @@ class CommandTests(unittest.TestCase):
     def test_dev_rows_take_the_preset_given(self):
         plan = plan_for(["labs/dotio/src/world.cpp"])
         commands = vi.commands_for(plan, "origin/main", [], "release", False)
-        self.assertIn(["ctest", "--preset", "release", "-R", "^kinetra_dotio:"], [c.argv for c in commands])
+        dotio = plan.lab_rows()[0].regex
+        self.assertIn(["ctest", "--preset", "release", "-R", dotio], [c.argv for c in commands])
 
     def test_several_regexes_are_joined(self):
         plan = plan_for(["labs/dotio/src/world.cpp", "launcher/src/applications.cpp"])
-        self.assertEqual(vi.joined_regex(plan.lab_rows()), "(^kinetra_dotio:)|(^kinetra_menu:)")
+        dotio, menu = (row.regex for row in plan.lab_rows())
+        self.assertEqual(menu, "^kinetra_menu:")
+        self.assertEqual(vi.joined_regex(plan.lab_rows()), f"({dotio})|({menu})")
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")
@@ -270,6 +273,15 @@ class LabTableTests(unittest.TestCase):
                 with self.subTest(area=row.area, target=target):
                     self.assertIn(target, declared)
 
+    def test_every_lab_target_has_a_row(self):
+        declared = set()
+        for directory in ("labs", "launcher", "tools"):
+            for path in (ROOT / directory).rglob("*"):
+                if path.name == "CMakeLists.txt" or path.suffix == ".cmake":
+                    declared |= set(KNOWN_TARGET.findall(path.read_text(encoding="utf-8")))
+        named = {target for row in LAB_ROWS for target in row.targets}
+        self.assertEqual(sorted(declared - named), [])
+
     @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
     def test_lab_table_regexes_select_tests(self):
         build = os.environ["KINETRA_VERIFY_BUILD_DIR"]
@@ -277,7 +289,9 @@ class LabTableTests(unittest.TestCase):
         listing = subprocess.run([ctest, "--test-dir", build, "-N"], capture_output=True, text=True)
         if listing.returncode != 0:
             self.skipTest("cannot list the tests of the build tree")
-        names = re.findall(r"Test\s+#\d+: (\S+)", listing.stdout)
+        names = [name.strip() for name in re.findall(r"Test\s+#\d+: (.+)", listing.stdout)]
+        soak = subprocess.run([ctest, "--test-dir", build, "-N", "-L", "soak"], capture_output=True, text=True)
+        soak_names = {name.strip() for name in re.findall(r"Test\s+#\d+: (.+)", soak.stdout)}
         graphics = any(name.startswith("kinetra_smoke:") for name in names)
 
         def built(target: str) -> bool:
@@ -296,6 +310,15 @@ class LabTableTests(unittest.TestCase):
                 self.assertTrue(any(re.search(row.regex, name) for name in names))
             checked += 1
         self.assertGreater(checked, 0)
+        # Every test of the tree, built or about to be, belongs to a row, so none is forgotten.
+        unselected = [
+            name
+            for name in names
+            if "_NOT_BUILT" not in name
+            and name not in soak_names
+            and not any(row.regex and re.search(row.regex, name) for row in LAB_ROWS)
+        ]
+        self.assertEqual(unselected, [])
 
 
 if __name__ == "__main__":
