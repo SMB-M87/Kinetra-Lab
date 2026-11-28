@@ -61,7 +61,7 @@ A survival game and AI experiment: the player walks a seeded, endless maze and s
 
 | Normal view | Debug view |
 | --- | --- |
-| ![Dotio: the player runs through the corridors and shoots at the enemies in sight](docs/media/dotio-clip.gif) | ![Dotio zoomed out with AI states, paths and feelers: enemies wander by steering, attack, run for shelter to reload, and come back](docs/media/dotio-debug-clip.gif) |
+| ![Dotio: the player runs through the corridors and shoots at the enemies in sight](docs/media/dotio-clip.gif) | ![Dotio zoomed out with AI states, paths and steering forces: enemies wander by steering, attack, run for shelter to reload, and come back](docs/media/dotio-debug-clip.gif) |
 
 ### i4sim
 

@@ -31,9 +31,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Diagnose the rejected goal for `APM4330_3`** · i4sim · added 2026-11-27
   On the smallest blueprint the user could not send this mover to a manual goal. The HUD now draws its red message above the statistics at the same text size, but the message still combines a held or loaded mover, a blocked destination and a route that does not fit.
   A headless check on `1680x960-` at seed 42 accepted `(840, 480)` mm on fresh load and rejected the same goal while held. It also rejected goals on the producer at `(120, 120)` mm and near the border at `(20, 480)` mm. Next step: reproduce the reported click through the UI with the mover's state and destination recorded. Fix a wrongly rejected goal or report the specific reason for a valid rejection. See [manual goal handling](../labs/i4sim/src/simulation/simulation_core.cpp) and [HUD errors](design/2026-11-27-hud-error-style.md).
-- **Show steering forces in all labs** · shared debug drawing, Demo, Dotio, i4sim · added 2026-11-27
-  Remove the steering-probe overlays in Demo and Dotio as steering-force arrows become available. Keep velocity and force distinct, give the forces visible arrowheads and longer, thicker shafts, and keep detection ranges and other agents' paths behind moving bodies. i4sim already draws force components, while Demo and Dotio draw velocity arrows.
-  Next step: identify the applied force or acceleration each lab can expose and check the arrows with several agents and camera zooms. Consider a selected-agent collision prediction indicator if the arrows cannot show which neighbor triggered the response. See [debug layers under bodies](design/2026-11-27-paths-under-bodies.md) and [Kinetra's shared diagnostics follow-up](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later).
 
 ## Later
 
@@ -93,6 +90,9 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Measure i4sim congestion costs and route refinement** · i4sim · added 2026-11-27
   Compare plain A*, the current occupancy-weighted A* and a cost based on sustained congestion or reserved passages. Measure the route refinement around stationary movers independently to tell whether gains come from the route cost, local clearance or parking. Keep the visual heatmap useful for replaying which costs influenced a route.
   Next step: use paired runs with parking held fixed, prioritizing the fewest contacts and blockages. Record route-planning time, replans and production, then test promising variants with demand-based parking. Measure expanded cells before considering a search budget, and record its effect on route availability. See [current routing and occupancy weights](../labs/i4sim/README.md#steering-profiles) and [Kinetra's route-search follow-up](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later).
+- **Show the neighbor behind a predicted encounter** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
+  FORCES now draws steering's parts in every lab ([design](design/2026-11-28-steering-force-arrows.md)), but an avoidance or predictive arrow does not say which neighbor it answers. For a selected agent, a line to that neighbor would; the user's first wish asked for such a collision prediction indicator if the arrows could not show it.
+  Next step: Kinetra's [item of the same name](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later) first, which finds whether the solvers can name the neighbor cheaply.
 
 ## Ideas
 
