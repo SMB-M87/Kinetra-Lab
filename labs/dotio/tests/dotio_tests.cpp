@@ -622,6 +622,57 @@ TEST_CASE("no enemy stands still in a moving state around a standing player for 
     }
 }
 
+TEST_CASE("a shelter search that found nothing is repeated only after a cell or a wall changes") {
+    auto world = fixture();
+    auto &grid = world->grid();
+    open_map(grid);
+    // A wall above the player hides the cells behind it; the enemy below may not go there.
+    for (int column = 7; column <= 13; ++column)
+        grid.set_cell(4, column, 1);
+    auto &enemy = world->get_enemies()[0];
+    enemy.position = cell_center(12, 10);
+    enemy.target = cell_center(10, 10);
+    enemy.line_of_sight = true;
+    enemy.fear = 2;
+    for (int i = 0; i < 10; ++i)
+        enemy.ammo_fired();
+    enemy.hits_remaining = 2;
+    enemy.path.clear();
+    enemy.set_state(enemy.get_recover_state());
+    REQUIRE_MESSAGE(dotio::plan_shelter(grid, enemy.position, enemy.target, enemy.fear).empty(),
+                    "The fixture must have no shelter on the enemy's side");
+    enemy.get_recover_state().update();
+    CHECK_MESSAGE((enemy.is_recovering() && enemy.path.empty()), "No shelter: the enemy keeps recovering");
+
+    // Unchanged cells: the remembered failure still counts at one hit left.
+    enemy.hits_remaining = 1;
+    enemy.get_recover_state().update();
+    CHECK_MESSAGE(enemy.is_kamikazing(), "A remembered failed search must still turn kamikaze at one hit");
+    enemy.hits_remaining = 2;
+    enemy.set_state(enemy.get_recover_state());
+
+    // The player changes cell to below the enemy: the side above is open, behind the wall.
+    enemy.target = cell_center(14, 10);
+    enemy.get_recover_state().update();
+    REQUIRE_MESSAGE(!enemy.path.empty(), "A new player cell must search again and find the shelter");
+    kinetra::Vec2 hit{};
+    CHECK_MESSAGE(enemy.path.destination().y < 4 * dotio::Grid::cell_size,
+                  "The shelter lies behind the wall");
+    CHECK(grid.is_intersecting_any_cell({enemy.path.destination(), enemy.target}, hit));
+
+    // Back above the enemy the search fails again and keeps the old route; a new wall below
+    // must then be searched for although both cells are the ones of the failure.
+    enemy.target = cell_center(10, 10);
+    enemy.get_recover_state().update();
+    REQUIRE(enemy.path.destination().y < 4 * dotio::Grid::cell_size);
+    for (int column = 7; column <= 13; ++column)
+        grid.set_cell(18, column, 1);
+    enemy.get_recover_state().update();
+    REQUIRE_FALSE(enemy.path.empty());
+    CHECK_MESSAGE(enemy.path.destination().y > 18 * dotio::Grid::cell_size,
+                  "Changed walls must search again and find the new shelter");
+}
+
 // Pins a whole seeded game, so a refactor that changes any enemy decision, route or random
 // draw shows here. When a deliberate behavior change moves it, record the new value and say
 // why in the commit. It holds on every platform CI tests because the logic takes angles from

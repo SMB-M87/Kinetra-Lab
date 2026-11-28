@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
+
 namespace dotio {
 class Enemy;
 
@@ -46,9 +49,23 @@ struct PursueState : State {
 /// Out of ammunition: runs to a shelter out of the player's sight (plan_shelter) and reloads
 /// two arrows per cooldown while unseen. Reloaded: pursue with a new, lower fear. No shelter
 /// at one hit left: kamikaze.
+///
+/// A search that finds nothing settles every cell it may enter, which takes milliseconds,
+/// so it is not repeated while the enemy's cell, the player's cell, the fear, the walls and
+/// the enemy's spawn are the same: the state counts it as failed again, at a decision's cost.
 struct RecoverState : State {
     void execute(const float delta) override;
     void update() override;
+
+  private:
+    /// What the last shelter search that found nothing was given.
+    struct Search {
+        int enemy_cell, player_cell;
+        float fear;
+        std::uint64_t walls, generation;
+        bool operator==(const Search &) const = default;
+    };
+    std::optional<Search> failed_;
 };
 
 /// Runs straight at a visible player, or along a route to a hidden one, shoots what it has
