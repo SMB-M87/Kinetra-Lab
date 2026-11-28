@@ -62,6 +62,9 @@ class MotionStep {
     std::vector<std::uint64_t> stopped_until_;
     /// RIGHT OF WAY: which pushed-back movers the others do not count on to make room.
     kinetra::RightOfWay right_of_way_;
+    /// Whether right_of_way_ may hold a grant: it has stepped since it was last cleared. With
+    /// RIGHT OF WAY off, as by default, it never does, and the tick skips asking per mover.
+    bool right_of_way_stepped_{};
 
     /// Grants and ends rights of way from the state at the end of the last tick, and logs it.
     void update_right_of_way(Goals &goals);

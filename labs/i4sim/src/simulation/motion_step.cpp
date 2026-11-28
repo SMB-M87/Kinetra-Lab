@@ -124,6 +124,8 @@ bool apart(const Body &a, const Body &b) {
 } // namespace
 
 void MotionStep::end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
+    if (!right_of_way_stepped_)
+        return;
     for (std::size_t i = 0; i < fleet.movers.size(); ++i)
         if (right_of_way_.granted(i)) {
             fleet.movers[i].coordination.right_of_way = false;
@@ -131,6 +133,7 @@ void MotionStep::end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &lo
                 log.add({.tick = tick, .kind = EventKind::right_of_way_ended, .movers = {i, 0}});
         }
     right_of_way_.clear();
+    right_of_way_stepped_ = false;
 }
 
 void MotionStep::update_right_of_way(Goals &goals) {
@@ -155,6 +158,7 @@ void MotionStep::update_right_of_way(Goals &goals) {
         observed.no_progress = fleet.progress[i].no_progress;
         observed.state = right_of_way_state(fleet, i);
     }
+    right_of_way_stepped_ = true;
     for (const auto &event :
          right_of_way_.step(movers, stall_observation(goals.motion), {right_of_way_ticks}, goals.tick))
         record(event.kind == RightOfWayEvent::Kind::granted ? EventKind::right_of_way_granted
@@ -205,8 +209,10 @@ void MotionStep::run(Goals &goals, Production &production) {
     index.rebuild(boxes);
     // Corridor recovery and passing claim movers first; admission then skips their zones.
     Traffic::begin_tick(fleet);
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-        fleet.movers[i].coordination.right_of_way = right_of_way_.granted(i);
+    // begin_tick() cleared every mover's flag, which only a grant sets again.
+    if (right_of_way_stepped_)
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+            fleet.movers[i].coordination.right_of_way = right_of_way_.granted(i);
     if (motion.corridor_traffic)
         goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, index);
     goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
