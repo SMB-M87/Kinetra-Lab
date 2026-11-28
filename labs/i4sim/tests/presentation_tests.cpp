@@ -923,6 +923,8 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
     runtime.read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    // The seek force is a diagnostic, which a session computes while its view shows it.
+    simulation.diagnose_forces(true);
     simulation.run();
     auto layers = i4sim::ViewLayers::none();
     layers.toggle(i4sim::Layer::forces);

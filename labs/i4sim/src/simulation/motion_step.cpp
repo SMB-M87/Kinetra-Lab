@@ -207,6 +207,9 @@ void MotionStep::run(Goals &goals, Production &production) {
     }
     auto &index = *index_;
     index.rebuild(boxes);
+    valid_snapshot_.resize(snapshot.size());
+    for (auto &valid : valid_snapshot_)
+        valid.reset();
     // Corridor recovery and passing claim movers first; admission then skips their zones.
     Traffic::begin_tick(fleet);
     // begin_tick() cleared every mover's flag, which only a grant sets again.
@@ -289,7 +292,11 @@ void MotionStep::surroundings(const Goals &goals, std::size_t i, const std::vect
     index.query({m.body.position - Vec2{reach, reach}, m.body.position + Vec2{reach, reach}}, ids);
     for (auto id : ids)
         if (id != i) {
-            around.neighbors.push_back(snapshot[id]);
+            // Validated once a tick, the neighbors need no validation in steering.
+            auto &valid = valid_snapshot_[id];
+            if (!valid)
+                valid.emplace(snapshot[id]);
+            around.neighbors.push_back(*valid);
             around.neighbor_ids.push_back(id);
             if (motion.profile == SteeringProfile::reciprocal) {
                 // Movers stopped by traffic do not cooperate: the others avoid them alone.
@@ -335,7 +342,14 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         .prediction_step = 1,
         .safety_multiplier = 1.025f,
     };
-    m.forces = priority_steer(m.body, target, around.neighbors, around.edges, settings, arrival);
+    // Validated once for the three steering calls below.
+    const ValidBody agent{m.body};
+    // Only Original moves by priority steering's acceleration; the other profiles take its
+    // collision force alone, unless a view shows the rest.
+    if (diagnose_forces_ || motion.profile == SteeringProfile::original)
+        m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
+    else
+        m.forces = {.collision = overlap_recovery(agent, around.neighbors)};
     if (motion.profile == SteeringProfile::original)
         return;
     Steering recovery;
@@ -365,18 +379,25 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         avoidance_limited = !result.feasible;
     } else {
         m.forces.acceleration = motion.profile == SteeringProfile::experimental_rvo
-                                    ? tangent_steer(m.body, target, around.neighbors, motion.speed,
+                                    ? tangent_steer(m.body, target, plain_neighbors(around), motion.speed,
                                                     motion.force, motion.horizon, arrival)
-                                    : kinetra::steer(m.body, target, around.neighbors, recovery);
+                                    : kinetra::steer(agent, target, around.neighbors, recovery);
     }
     if (length(m.forces.collision) > 0)
         m.forces.acceleration = limited(m.forces.collision, motion.force);
     const auto acceleration = m.forces.acceleration;
-    m.forces.acceleration = constrain_borders(m.body, acceleration, around.edges, settings);
+    m.forces.acceleration = constrain_borders(agent, acceleration, around.edges, settings);
     m.forces.border = m.forces.acceleration - acceleration;
     if (motion.profile == SteeringProfile::reciprocal &&
         (avoidance_limited || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f))
         ++avoidance_limited_;
+}
+
+const std::vector<Body> &MotionStep::plain_neighbors(const Surroundings &around) {
+    plain_neighbors_.clear();
+    for (const auto &neighbor : around.neighbors)
+        plain_neighbors_.push_back(neighbor.body());
+    return plain_neighbors_;
 }
 
 void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, const Surroundings &around,

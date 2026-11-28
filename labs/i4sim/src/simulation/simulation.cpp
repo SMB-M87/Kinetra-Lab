@@ -156,6 +156,12 @@ void Simulation::record_events(bool enabled) {
 bool Simulation::recording_events() const {
     return core_->recording_events();
 }
+void Simulation::diagnose_forces(bool enabled) {
+    core_->diagnose_forces(enabled);
+}
+bool Simulation::diagnosing_forces() const {
+    return core_->diagnosing_forces();
+}
 std::span<const SimulationEvent> Simulation::events() const {
     return core_->events();
 }

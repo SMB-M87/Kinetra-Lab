@@ -1498,6 +1498,59 @@ TEST_CASE("the event log records each contact once with its tick and participant
     CHECK(border.movers[1] < wall.borders().size());
 }
 
+TEST_CASE("steering diagnostics only observe, under every steering profile") {
+    // The test environment's workload, and a moving mover that starts inside a parked one, so
+    // that every profile's collision force acts. SAFETY STOP is off, so movers may touch.
+    auto overlap = fixture();
+    overlap.producers.clear();
+    overlap.movers.push_back({"overlap", Model::APM4220, overlap.movers[0].position + Vec2{10, 0}});
+    const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
+                               SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
+        CAPTURE(int(profile));
+        bool seek = false, collision = false, same = true, hidden = true;
+        for (const bool scene : {false, true}) {
+            Simulation plain(scene ? overlap : environment, 42), diagnosed(scene ? overlap : environment, 42);
+            for (auto *simulation : {&plain, &diagnosed}) {
+                auto motion = simulation->motion_settings();
+                motion.profile = profile;
+                motion.safety_stop = false;
+                simulation->configure_motion(motion);
+                if (scene) {
+                    simulation->set_workload(false);
+                    REQUIRE(simulation->move_to(1, overlap.movers[0].position + Vec2{600, 0}));
+                }
+                simulation->run();
+            }
+            CHECK_FALSE(plain.diagnosing_forces());
+            diagnosed.diagnose_forces(true);
+            CHECK(diagnosed.diagnosing_forces());
+            for (int tick = 0; tick < (scene ? 200 : 4000); ++tick) {
+                plain.tick();
+                diagnosed.tick();
+                for (std::size_t i = 0; i < plain.movers().size(); ++i) {
+                    const auto &a = plain.movers()[i], &b = diagnosed.movers()[i];
+                    same = same && a.body.position == b.body.position && a.body.velocity == b.body.velocity &&
+                           a.forces.collision == b.forces.collision && a.forces.border == b.forces.border &&
+                           a.forces.acceleration == b.forces.acceleration;
+                    seek = seek || b.forces.seek != Vec2{};
+                    collision = collision || b.forces.collision != Vec2{};
+                    // Without diagnostics only Original and Reciprocal fill the forces they move by.
+                    if (profile == SteeringProfile::improved || profile == SteeringProfile::experimental_rvo)
+                        hidden = hidden && a.forces.seek == Vec2{} && a.forces.predictive == Vec2{};
+                }
+            }
+            CHECK(plain.completed() == diagnosed.completed());
+            CHECK(plain.collisions() == diagnosed.collisions());
+            CHECK(plain.contact_ticks() == diagnosed.contact_ticks());
+        }
+        CHECK(same);
+        CHECK(hidden);
+        CHECK(seek);
+        CHECK(collision);
+    }
+}
+
 TEST_CASE("a tick finds its contacts on the bodies as they moved, before it pushes any apart") {
     // The moving mover overlaps both parked ones. Resolving its contact with the first pushes
     // it clear of the second, which it touched before the tick resolved anything.

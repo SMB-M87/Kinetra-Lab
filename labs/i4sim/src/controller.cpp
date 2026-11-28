@@ -350,6 +350,8 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     camera.position += kinetra_lab::direction(input) * step;
     if (!panels.pointer_captured)
         handle_pointer(input, camera);
+    // The forces are drawn in debug mode and listed by the inspector of a selected mover.
+    simulation_->diagnose_forces(panels.debug_mode || selected_mover_.has_value());
     simulation_->advance(elapsed, tick_limit_);
     restart_when_due();
 }

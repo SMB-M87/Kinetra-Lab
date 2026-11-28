@@ -188,7 +188,10 @@ struct Mover {
     std::optional<std::uint64_t> product;
     /// Remaining waypoints to `destination`; the last one is the destination.
     std::vector<Vec2> route;
-    /// Steering components of the last tick, for debug drawing.
+    /// Steering components of the last tick, for debug drawing and the inspector. While
+    /// Simulation::diagnose_forces() is off, only the parts that move the mover are filled:
+    /// all of them under Original; `collision`, `border` and `acceleration` under the other
+    /// profiles, and `seek` and `predictive` too under Reciprocal; the rest are zero.
     kinetra::SteeringForces forces;
     /// Ticks without a product, ticks with one, producer interactions served, and ticks
     /// spent touching another mover or a border.
@@ -356,6 +359,13 @@ class Simulation {
     void record_events(bool enabled);
     /// Whether events are being recorded.
     bool recording_events() const;
+    /// Turns the steering diagnostics on or off: the parts of each mover's `forces` that only
+    /// a view shows, which priority steering computes besides the collision force. They are
+    /// off for a new simulation and fill from the next tick once turned on. Like recording,
+    /// they only observe: a run is the same tick for tick either way.
+    void diagnose_forces(bool enabled);
+    /// Whether the steering diagnostics are on.
+    bool diagnosing_forces() const;
     /// Passing, contact, stall and make-way events recorded while recording was on, oldest first. The
     /// log grows without bound while recording is on. The span is valid until the next
     /// call that can record (a tick, a goal, a motion change); copy what must outlive it.
