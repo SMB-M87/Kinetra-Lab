@@ -10,12 +10,17 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <stdexcept>
 
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
 /// Margin in millimeters beyond the steering reach within which borders are considered.
 constexpr float border_search_margin_mm = 10;
+/// How much wider, in millimeters on each side, a mover's border query is than the area it
+/// needs: the borders it finds serve until the mover's area leaves the wider square, which
+/// at the default 2 mm per tick is at least 16 ticks later.
+constexpr float border_slack_mm = 32;
 /// SAFETY STOP keeps a mover this far, in millimeters, from every neighbor: more than the
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
 constexpr float safety_gap_mm = 0.05f;
@@ -289,8 +294,10 @@ void MotionStep::surroundings(const Goals &goals, std::size_t i, const std::vect
     // ascending order, as the loop over every border did.
     const float limit = length(m.body.half_extents) + motion.speed * motion.horizon + border_search_margin_mm;
     const auto borders = goals.floor.borders();
-    goals.floor.border_index().query(
-        {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}}, ids);
+    if (steering_borders_.size() <= i)
+        steering_borders_.resize(i + 1);
+    borders_in(goals.floor, steering_borders_[i],
+               {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}}, ids);
     for (auto id : ids) {
         const auto &edge = borders[id];
         if (distance_to_segment(m.body.position, edge.start, edge.end) <= limit) {
@@ -521,6 +528,34 @@ Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
     return known.box;
 }
 
+void MotionStep::borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area,
+                            std::vector<std::size_t> &result) {
+    const bool inside = known.valid && area.min.x >= known.wide.min.x && area.min.y >= known.wide.min.y &&
+                        area.max.x <= known.wide.max.x && area.max.y <= known.wide.max.y;
+    if (!inside) {
+        const Vec2 slack{border_slack_mm, border_slack_mm};
+        const Aabb wide{area.min - slack, area.max + slack};
+        try {
+            floor.border_index().query(wide, known.ids);
+        } catch (const std::invalid_argument &) {
+            // A square the index rejects only for its size: the exact query then decides, and
+            // throws as it did for an area it rejects too.
+            known.valid = false;
+            floor.border_index().query(area, result);
+            return;
+        }
+        known.valid = true;
+        known.wide = wide;
+    }
+    // The index returns exactly the boxes that overlap a query, so the wider square's borders
+    // whose boxes overlap `area` are the ones a query of `area` returns, in the same order.
+    const auto boxes = floor.border_boxes();
+    result.clear();
+    for (const std::size_t id : known.ids)
+        if (boxes[id].overlaps(area))
+            result.push_back(id);
+}
+
 const std::vector<std::size_t> &MotionStep::near_borders(const Goals &goals, std::size_t mover,
                                                          const Body &body) {
     if (near_.size() <= mover)
@@ -541,8 +576,10 @@ const std::vector<std::size_t> &MotionStep::near_borders(const Goals &goals, std
     const float reach = length(body.half_extents) + .01f;
     const float limit = reach + border_search_margin_mm;
     const auto borders = goals.floor.borders();
-    goals.floor.border_index().query({body.position - Vec2{limit, limit}, body.position + Vec2{limit, limit}},
-                                     ids_);
+    if (contact_borders_.size() <= mover)
+        contact_borders_.resize(mover + 1);
+    borders_in(goals.floor, contact_borders_[mover],
+               {body.position - Vec2{limit, limit}, body.position + Vec2{limit, limit}}, ids_);
     for (const std::size_t j : ids_)
         if (distance_to_segment(body.position, borders[j].start, borders[j].end) <= reach)
             near.borders.push_back(j);

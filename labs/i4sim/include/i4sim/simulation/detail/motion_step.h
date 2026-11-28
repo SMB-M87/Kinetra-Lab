@@ -69,9 +69,23 @@ class MotionStep {
     static bool follow_route(Goals &goals, std::size_t mover);
     /// Fills `around` with mover `mover`'s neighbors and nearby borders, reusing its storage
     /// and `ids`, the buffer of spatial queries: one mover's lists replace the last one's.
-    static void surroundings(const Goals &goals, std::size_t mover,
-                             const std::vector<kinetra::Body> &snapshot, const kinetra::SpatialGrid &index,
-                             Surroundings &around, std::vector<std::size_t> &ids);
+    void surroundings(const Goals &goals, std::size_t mover, const std::vector<kinetra::Body> &snapshot,
+                      const kinetra::SpatialGrid &index, Surroundings &around, std::vector<std::size_t> &ids);
+    /// The borders that a query of the floor's border index over a wider square found, kept for
+    /// the areas inside it.
+    struct BorderCandidates {
+        bool valid{};
+        kinetra::Aabb wide;
+        std::vector<std::size_t> ids;
+    };
+    /// Writes into `result` what `floor.border_index().query(area, result)` writes: the borders
+    /// whose boxes overlap `area`, ascending. They are picked from `known`, which a query
+    /// refills, for a square wider than `area`, only when `area` leaves it.
+    static void borders_in(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,
+                           std::vector<std::size_t> &result);
+    /// Per mover, the candidates of its steering borders in surroundings() and of the borders
+    /// it may touch in near_borders().
+    std::vector<BorderCandidates> steering_borders_, contact_borders_;
     /// Storage that surroundings() reuses from mover to mover and tick to tick, so a tick
     /// allocates no lists per mover.
     Surroundings around_;

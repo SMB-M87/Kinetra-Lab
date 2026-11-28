@@ -39,6 +39,8 @@ class FloorPlan {
     /// The bounding box of every border, by its index in borders(): a query returns the
     /// borders that can lie within an area, ascending, as a loop over borders() meets them.
     const kinetra::SpatialGrid &border_index() const { return border_index_; }
+    /// The boxes border_index() holds, by border index.
+    std::span<const kinetra::Aabb> border_boxes() const { return border_boxes_; }
     /// All traffic zones: junctions first, then corridors.
     std::span<const ZoneGeometry> zones() const { return zones_; }
     /// Number of junctions, which are the first zones.
@@ -75,6 +77,7 @@ class FloorPlan {
     kinetra::WeightedGrid grid_;
     kinetra::SpatialGrid zone_index_, border_index_;
     std::vector<kinetra::Segment> borders_;
+    std::vector<kinetra::Aabb> border_boxes_;
     std::vector<ZoneGeometry> zones_;
     std::size_t junction_count_{};
     std::vector<bool> processing_cells_;
