@@ -54,11 +54,18 @@ StallObservation stall_observation(const MotionSettings &motion) {
 void StallDetector::observe(const Fleet &fleet, const MotionSettings &motion, std::uint64_t tick,
                             EventLog &log) {
     auto &movers = observed_;
-    movers.clear();
+    // Assigned field by field into last tick's entries: appending a braced entry built a
+    // temporary, copied the body into it, moved it into the vector and destroyed it, for every
+    // mover of every tick.
+    movers.resize(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
-        movers.push_back({m.body, m.route.empty() ? m.body.position : m.route.front(), m.destination,
-                          fleet.progress[i].no_progress, state(m)});
+        auto &observed = movers[i];
+        observed.body = m.body;
+        observed.target = m.route.empty() ? m.body.position : m.route.front();
+        observed.destination = m.destination;
+        observed.no_progress = fleet.progress[i].no_progress;
+        observed.state = state(m);
     }
     for (const auto &event : detector_.observe(movers, stall_observation(motion), tick))
         if (log.recording())
