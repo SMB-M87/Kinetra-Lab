@@ -127,6 +127,7 @@ Author's review of the whole diff against `main` (75b3b59), with the [workflow c
 | `--files` runs for i4sim presentation and logic, Dotio with the launcher registrations, `.clang-format` | the levels and commands of the table; `.clang-format` named as unmapped and Full |
 | Coverage after Lab #175, #177, #178 and #180 merged | no new suite or executable; seven registered tests that no row selected, a gap the old `AGENTS.md` table had too (Demo's and Dotio's inspector traces, Dotio's behavior smoke and soak). The Demo, Dotio and shared rows now select them, except the soak run; `test_every_lab_target_has_a_row` and the coverage step of `test_lab_table_regexes_select_tests` keep it so, and each fails when the Dotio benchmark or its smoke run is dropped from the row |
 | `ctest --preset dev -R '(_inspector_trace)\|(^kinetra_dotio_behavior_smoke$)'` | 7/7 passed |
+| Coverage after Lab #176 merged | the coverage step failed on its four new `kinetra_launcher:seed-*` cases, which run `kinetra` in `dev`; a launcher `dev` row now selects them, and `ctest --preset dev -R '^kinetra_verify_impact$\|^kinetra_launcher:'` passes 5/5 |
 | Pull request CI | passed on every head; see the pull request |
 
 ## Pull request

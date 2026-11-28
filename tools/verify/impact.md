@@ -24,6 +24,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 | shared | `labs/shared/tests/inspector_trace.cmake` `labs/shared/include/kinetra_lab/inspector*.h` | Targeted | dev | `kinetra_demo kinetra_demo_tests kinetra_dotio kinetra_dotio_tests kinetra_i4sim kinetra_i4sim_tests` | `_inspector_trace` | The inspector trace check and format, which every lab's trace uses |
 | launcher | `launcher/include/launcher/applications.h` `launcher/src/applications.cpp` | Targeted | dev | `kinetra_menu_tests` | `^kinetra_menu:` | The registrations |
 | launcher | `launcher/**` `!launcher/include/launcher/applications.h` `!launcher/src/applications.cpp` | Full | graphics | `kinetra_runtime_tests kinetra` | `kinetra_graphics\|kinetra_smoke:launcher` | The launcher loop, its previews and `main.cpp` |
+| launcher | `launcher/**` `!launcher/include/launcher/applications.h` `!launcher/src/applications.cpp` | Full | dev | `kinetra` | `^kinetra_launcher:` | The command-line checks of `main.cpp` (`--seed`), which need no window |
 | capture | `tools/capture/**` | Targeted | dev | `kinetra_capture_tests kinetra_capture` | `^kinetra_capture` | |
 | capture | `tools/capture/**` | Targeted | graphics | `kinetra_capture` | `kinetra_capture_smoke` | The smoke test, as quick feedback; CI also runs it |
 | capture | `README.md` `docs/media/**` `external/Kinetra/README.md` `external/Kinetra/docs/media/**` | Full | dev | `kinetra_capture_tests` | `^kinetra_capture:` | `kinetra_capture_tests` reads them, Kinetra's through a pointer move, so CI builds in full |
