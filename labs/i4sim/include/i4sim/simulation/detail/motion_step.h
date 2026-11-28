@@ -69,9 +69,23 @@ class MotionStep {
     static bool follow_route(Goals &goals, std::size_t mover);
     /// Fills `around` with mover `mover`'s neighbors and nearby borders, reusing its storage
     /// and `ids`, the buffer of spatial queries: one mover's lists replace the last one's.
-    static void surroundings(const Goals &goals, std::size_t mover,
-                             const std::vector<kinetra::Body> &snapshot, const kinetra::SpatialGrid &index,
-                             Surroundings &around, std::vector<std::size_t> &ids);
+    void surroundings(const Goals &goals, std::size_t mover, const std::vector<kinetra::Body> &snapshot,
+                      const kinetra::SpatialGrid &index, Surroundings &around, std::vector<std::size_t> &ids);
+    /// The borders that a query of the floor's border index over a wider square found, kept for
+    /// the areas inside it.
+    struct BorderCandidates {
+        bool valid{};
+        kinetra::Aabb wide;
+        std::vector<std::size_t> ids;
+    };
+    /// Writes into `result` what `floor.border_index().query(area, result)` writes: the borders
+    /// whose boxes overlap `area`, ascending. They are picked from `known`, which a query
+    /// refills, for a square wider than `area`, only when `area` leaves it.
+    static void borders_in(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,
+                           std::vector<std::size_t> &result);
+    /// Per mover, the candidates of its steering borders in surroundings() and of the borders
+    /// it may touch in near_borders().
+    std::vector<BorderCandidates> steering_borders_, contact_borders_;
     /// Storage that surroundings() reuses from mover to mover and tick to tick, so a tick
     /// allocates no lists per mover.
     Surroundings around_;
@@ -96,8 +110,8 @@ class MotionStep {
     /// `blocker` to the neighbor, or `movers + border index` for a border, that shortened it.
     Vec2 safe_move(const Goals &goals, std::size_t mover, Vec2 move, const Surroundings &around,
                    std::optional<std::size_t> &blocker) const;
-    /// `kinetra::bounds(body)` for mover `mover`'s body, remembered per mover until a box's
-    /// position, extents or angle change.
+    /// `kinetra::bounds(body)` for mover `mover`'s body: an unrotated box's directly, a rotated
+    /// box's remembered per mover until its position, extents or angle change.
     struct KnownBox {
         bool valid{};
         Vec2 position, half_extents;
@@ -116,6 +130,13 @@ class MotionStep {
     std::vector<NearBorders> near_;
     const std::vector<std::size_t> &near_borders(const Goals &goals, std::size_t mover,
                                                  const kinetra::Body &body);
+    /// The pairs `(i, j > i)` of `boxes` that overlap, ascending, found by sweeping the boxes
+    /// sorted by their left edge, or by testing every pair when `finite_boxes` is false.
+    /// `sweep_order_` keeps that order from tick to tick; `pairs_` is the result's storage.
+    const std::vector<std::pair<std::size_t, std::size_t>> &
+    overlapping_pairs(const std::vector<kinetra::Aabb> &boxes, bool finite_boxes);
+    std::vector<std::size_t> sweep_order_;
+    std::vector<std::pair<std::size_t, std::size_t>> pairs_;
     void resolve_contacts(Goals &goals);
 };
 } // namespace i4sim::detail

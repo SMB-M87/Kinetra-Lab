@@ -27,12 +27,11 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         if (!grid_.blocked(grid_.cell(definition.position)))
             block_area(definition.position - Vec2{radius, radius}, {radius * 2, radius * 2});
     borders_ = grid_.borders();
-    std::vector<Aabb> border_boxes;
-    border_boxes.reserve(borders_.size());
+    border_boxes_.reserve(borders_.size());
     for (const auto &edge : borders_)
-        border_boxes.push_back({{std::min(edge.start.x, edge.end.x), std::min(edge.start.y, edge.end.y)},
-                                {std::max(edge.start.x, edge.end.x), std::max(edge.start.y, edge.end.y)}});
-    border_index_.rebuild(border_boxes);
+        border_boxes_.push_back({{std::min(edge.start.x, edge.end.x), std::min(edge.start.y, edge.end.y)},
+                                 {std::max(edge.start.x, edge.end.x), std::max(edge.start.y, edge.end.y)}});
+    border_index_.rebuild(border_boxes_);
     find_junctions();
     junction_count_ = zones_.size();
     find_corridors();

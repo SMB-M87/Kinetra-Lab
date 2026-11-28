@@ -9,12 +9,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
+#include <stdexcept>
 
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
 /// Margin in millimeters beyond the steering reach within which borders are considered.
 constexpr float border_search_margin_mm = 10;
+/// How much wider, in millimeters on each side, a mover's border query is than the area it
+/// needs: the borders it finds serve until the mover's area leaves the wider square, which
+/// at the default 2 mm per tick is at least 16 ticks later.
+constexpr float border_slack_mm = 32;
 /// SAFETY STOP keeps a mover this far, in millimeters, from every neighbor: more than the
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
 constexpr float safety_gap_mm = 0.05f;
@@ -288,8 +294,10 @@ void MotionStep::surroundings(const Goals &goals, std::size_t i, const std::vect
     // ascending order, as the loop over every border did.
     const float limit = length(m.body.half_extents) + motion.speed * motion.horizon + border_search_margin_mm;
     const auto borders = goals.floor.borders();
-    goals.floor.border_index().query(
-        {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}}, ids);
+    if (steering_borders_.size() <= i)
+        steering_borders_.resize(i + 1);
+    borders_in(goals.floor, steering_borders_[i],
+               {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}}, ids);
     for (auto id : ids) {
         const auto &edge = borders[id];
         if (distance_to_segment(m.body.position, edge.start, edge.end) <= limit) {
@@ -506,6 +514,10 @@ Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
     // still keeps them from tick to tick. Other shapes are not remembered.
     if (body.shape != Shape::box)
         return bounds(body);
+    // An unrotated box's axes are exactly (1, 0) and (-0, 1), so kinetra::bounds() projects
+    // its half extents unchanged: the box is its position plus and minus them, bit for bit.
+    if (body.angle == 0)
+        return {body.position - body.half_extents, body.position + body.half_extents};
     if (boxes_of_.size() <= mover)
         boxes_of_.resize(mover + 1);
     auto &known = boxes_of_[mover];
@@ -514,6 +526,34 @@ Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
         known = {true, body.position, body.half_extents, body.angle, bounds(body)};
     }
     return known.box;
+}
+
+void MotionStep::borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area,
+                            std::vector<std::size_t> &result) {
+    const bool inside = known.valid && area.min.x >= known.wide.min.x && area.min.y >= known.wide.min.y &&
+                        area.max.x <= known.wide.max.x && area.max.y <= known.wide.max.y;
+    if (!inside) {
+        const Vec2 slack{border_slack_mm, border_slack_mm};
+        const Aabb wide{area.min - slack, area.max + slack};
+        try {
+            floor.border_index().query(wide, known.ids);
+        } catch (const std::invalid_argument &) {
+            // A square the index rejects only for its size: the exact query then decides, and
+            // throws as it did for an area it rejects too.
+            known.valid = false;
+            floor.border_index().query(area, result);
+            return;
+        }
+        known.valid = true;
+        known.wide = wide;
+    }
+    // The index returns exactly the boxes that overlap a query, so the wider square's borders
+    // whose boxes overlap `area` are the ones a query of `area` returns, in the same order.
+    const auto boxes = floor.border_boxes();
+    result.clear();
+    for (const std::size_t id : known.ids)
+        if (boxes[id].overlaps(area))
+            result.push_back(id);
 }
 
 const std::vector<std::size_t> &MotionStep::near_borders(const Goals &goals, std::size_t mover,
@@ -536,12 +576,54 @@ const std::vector<std::size_t> &MotionStep::near_borders(const Goals &goals, std
     const float reach = length(body.half_extents) + .01f;
     const float limit = reach + border_search_margin_mm;
     const auto borders = goals.floor.borders();
-    goals.floor.border_index().query({body.position - Vec2{limit, limit}, body.position + Vec2{limit, limit}},
-                                     ids_);
+    if (contact_borders_.size() <= mover)
+        contact_borders_.resize(mover + 1);
+    borders_in(goals.floor, contact_borders_[mover],
+               {body.position - Vec2{limit, limit}, body.position + Vec2{limit, limit}}, ids_);
     for (const std::size_t j : ids_)
         if (distance_to_segment(body.position, borders[j].start, borders[j].end) <= reach)
             near.borders.push_back(j);
     return near.borders;
+}
+
+const std::vector<std::pair<std::size_t, std::size_t>> &
+MotionStep::overlapping_pairs(const std::vector<Aabb> &boxes, bool finite_boxes) {
+    auto &pairs = pairs_;
+    pairs.clear();
+    const std::size_t count = boxes.size();
+    // A nonfinite box breaks the order the sweep relies on; every pair is tested then.
+    if (!finite_boxes) {
+        for (std::size_t i = 0; i < count; ++i)
+            for (std::size_t j = i + 1; j < count; ++j)
+                if (boxes[i].overlaps(boxes[j]))
+                    pairs.emplace_back(i, j);
+        return pairs;
+    }
+    // Movers sorted by the left edge of their box. Last tick's order is nearly right, as
+    // movers move little in one tick, so an insertion sort costs about one comparison each.
+    auto &order = sweep_order_;
+    if (order.size() != count) {
+        order.resize(count);
+        std::iota(order.begin(), order.end(), std::size_t{0});
+    }
+    for (std::size_t a = 1; a < count; ++a) {
+        const std::size_t id = order[a];
+        const float left = boxes[id].min.x;
+        std::size_t b = a;
+        for (; b > 0 && boxes[order[b - 1]].min.x > left; --b)
+            order[b] = order[b - 1];
+        order[b] = id;
+    }
+    // A box overlaps on x exactly the boxes that start after its left edge and no later than
+    // its right edge, since every box ends at or after it starts; overlaps() decides the rest.
+    for (std::size_t a = 0; a < count; ++a) {
+        const auto &box = boxes[order[a]];
+        for (std::size_t b = a + 1; b < count && boxes[order[b]].min.x <= box.max.x; ++b)
+            if (box.overlaps(boxes[order[b]]))
+                pairs.push_back(std::minmax(order[a], order[b]));
+    }
+    std::sort(pairs.begin(), pairs.end());
+    return pairs;
 }
 
 void MotionStep::resolve_contacts(Goals &goals) {
@@ -553,17 +635,18 @@ void MotionStep::resolve_contacts(Goals &goals) {
     auto &current = current_;
     current.clear();
     // Pairs are found on these copies, so resolving one pair never changes which pairs follow.
-    // Every pair is tested on bounds computed once per mover: with about a hundred movers this
-    // is cheaper than a spatial-index query per mover, and it keeps the pair order trivially.
     const std::size_t count = movers.size();
     auto &integrated = integrated_;
     auto &boxes = contact_boxes_;
     integrated.clear();
     boxes.clear();
+    bool finite_boxes = true;
     for (std::size_t i = 0; i < count; ++i) {
         integrated.push_back(movers[i].body);
         boxes.push_back(box_of(i, movers[i].body));
+        finite_boxes = finite_boxes && finite(boxes.back().min) && finite(boxes.back().max);
     }
+    const auto &pairs = overlapping_pairs(boxes, finite_boxes);
     for (auto &m : movers)
         m.contacting = false;
     auto contact = [&](std::size_t a, std::size_t b) {
@@ -585,9 +668,11 @@ void MotionStep::resolve_contacts(Goals &goals) {
         }
         ++movers[a].collision_ticks;
     };
+    std::size_t next = 0;
     for (std::size_t i = 0; i < count; ++i) {
-        for (std::size_t j = i + 1; j < count; ++j)
-            if (boxes[i].overlaps(boxes[j]) && !apart(integrated[i], integrated[j]))
+        for (; next < pairs.size() && pairs[next].first == i; ++next) {
+            const std::size_t j = pairs[next].second;
+            if (!apart(integrated[i], integrated[j]))
                 if (auto c = collide(integrated[i], integrated[j]); c && c->penetration > 0) {
                     contact(i, j);
                     ++movers[j].collision_ticks;
@@ -601,6 +686,7 @@ void MotionStep::resolve_contacts(Goals &goals) {
                     resolve_contact(a, b, *c);
                     a.motion = b.motion = Motion::controlled;
                 }
+        }
         for (const std::size_t j : near_borders(goals, i, integrated[i])) {
             const auto &edge = borders[j];
             Body wall;
