@@ -110,8 +110,8 @@ class SimulationCore {
     void toggle_mover(std::size_t index);
     void toggle_producer(std::size_t index);
     /// Manual goals only apply to unallocated movers and free destination cells.
-    bool move_to(std::size_t index, Vec2 destination);
-    bool shuttle(std::size_t index, Vec2 destination);
+    GoalResult move_to(std::size_t index, Vec2 destination);
+    GoalResult shuttle(std::size_t index, Vec2 destination);
     bool shuttling(std::size_t index) const;
     void dump(const std::filesystem::path &directory) const;
 
@@ -120,9 +120,10 @@ class SimulationCore {
     Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, motion_, ticks_}; }
     /// Aligns every mover's previous position with its current one.
     void settle_previous_positions();
-    /// Gives mover `index` the manual goal `target` when move_to's conditions allow it;
-    /// leaves shuttle membership alone. Returns false, changing nothing, otherwise.
-    bool send_manual(std::size_t index, Vec2 target);
+    /// Gives mover `index` the manual goal `target`, moved to where its footprint fits, when
+    /// move_to's conditions allow it; leaves shuttle membership alone. Returns the reason,
+    /// changing nothing, otherwise.
+    GoalResult send_manual(std::size_t index, Vec2 target);
     /// Sends the legs the shuttle asks for after this tick; a mover whose leg is
     /// rejected leaves the shuttle.
     void turn_shuttle();
