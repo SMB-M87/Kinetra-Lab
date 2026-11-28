@@ -10,6 +10,7 @@
 #include <kinetra/simulation/passing_coordinator.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/spatial_grid.h>
+#include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
 
 #include <cstdint>
@@ -70,6 +71,17 @@ class Scene {
     kinetra::Aabb view() const { return view_; }
     /// Whether agents use reciprocal avoidance (the default) rather than legacy steering.
     bool reciprocal_avoidance() const { return reciprocal_avoidance_; }
+    /// Whether ticks record the steering forces of every steered body (record_forces()).
+    bool records_forces() const { return records_forces_; }
+    /// The parts of the steering that set body `id`'s acceleration in the last tick, while
+    /// forces are recorded. Legacy steering: kinetra::steer_forces(). Reciprocal avoidance:
+    /// `seek` is the acceleration avoid_collisions() chooses with no neighbor, `avoidance` the
+    /// result less `seek`, `separation` zero. Null for a body that was not steered (asleep, a
+    /// prop, the player under manual control), while nothing is recorded, and until the next
+    /// tick after the bodies were renumbered.
+    const kinetra::SteerForces *forces(std::size_t id) const {
+        return id < forces_.size() && forces_[id] ? &*forces_[id] : nullptr;
+    }
     /// Awake agents whose avoidance could not meet every constraint in the last tick.
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     /// Whether agents on commanded travel pass each other head-on in agreed side lanes
@@ -90,6 +102,9 @@ class Scene {
 
     /// Makes the camera follow the player, or leaves it free for a ghost camera.
     void set_following(bool following) { following_ = following; }
+    /// Records the steering forces from the next tick on, for a view that draws them; off, a
+    /// tick computes none and forces() returns null.
+    void record_forces(bool record);
     /// Chooses reciprocal avoidance or legacy steering for the next ticks.
     void set_reciprocal_avoidance(bool reciprocal) { reciprocal_avoidance_ = reciprocal; }
     /// Turns passing on or off for the next ticks. Turning it off ends every plan, and its
@@ -196,6 +211,10 @@ class Scene {
     std::size_t player_{};
     Tuning tuning_;
     bool reciprocal_avoidance_{true};
+    bool records_forces_{};
+    /// Per body id of the last tick, while records_forces_: the steering parts of each body
+    /// that was steered.
+    std::vector<std::optional<kinetra::SteerForces>> forces_;
     std::size_t avoidance_limited_{};
     bool passing_{};
     kinetra::PassingCoordinator passing_coordinator_;

@@ -173,8 +173,9 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         session->advance(0, away, runtime.camera);
         session->render(runtime);
         if (variant == Variant::demo) {
-            // LAYERS heading on row 1, then VECTORS, STEERING PROBES, PATHS, COLLISION SHAPES,
-            // ACTIVE AGENTS and HOME RANGE, of which only VECTORS and PATHS start on.
+            // LAYERS heading on row 1, then VECTORS, FORCES (its parts show only while it is on),
+            // PATHS, COLLISION SHAPES, ACTIVE AGENTS and HOME RANGE, of which only VECTORS and
+            // PATHS start on.
             for (std::size_t row = 2; row <= 7; ++row) {
                 CAPTURE(row);
                 CHECK_MESSAGE(checked(runtime, row, 1) == (row == 2 || row == 4),

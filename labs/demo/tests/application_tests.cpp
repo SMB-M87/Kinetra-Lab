@@ -637,3 +637,57 @@ TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport 
     CHECK_MESSAGE(length(application.presented_pose(player).position - player_position(application)) == 0,
                   "A paused scene must show its exact state");
 }
+
+TEST_CASE("recorded steering forces explain the acceleration and change no motion") {
+    // Two scenes from one seed, one of them recording: every body stays bit for bit where
+    // the other is, and each steered agent's parts add up to its acceleration.
+    for (const bool reciprocal : {true, false}) {
+        CAPTURE(reciprocal);
+        Scene plain(24, 42), recording(24, 42);
+        for (Scene *scene : {&plain, &recording}) {
+            scene->set_reciprocal_avoidance(reciprocal);
+            scene->stream(session_camera());
+        }
+        recording.record_forces(true);
+        bool avoided = false;
+        for (int tick = 0; tick < 240; ++tick) {
+            INFO("tick " << tick);
+            plain.update(1.f / 60, {});
+            recording.update(1.f / 60, {});
+            REQUIRE(plain.world().bodies().size() == recording.world().bodies().size());
+            for (std::size_t id = 0; id < plain.world().bodies().size(); ++id)
+                REQUIRE(plain.world().body(id).position == recording.world().body(id).position);
+            CHECK(plain.forces(0) == nullptr);
+            // The player walks under manual control, which is no steering.
+            CHECK(recording.forces(recording.player()) == nullptr);
+            for (const auto &agent : recording.agents()) {
+                const auto *forces = recording.forces(agent.body_id());
+                if (!agent.active()) {
+                    CHECK(forces == nullptr);
+                    continue;
+                }
+                REQUIRE(forces != nullptr);
+                CHECK(length(forces->acceleration) <= recording.tuning().motion.max_acceleration + 1e-3f);
+                if (reciprocal) {
+                    CHECK(forces->separation == Vec2{});
+                    CHECK(length(forces->seek + forces->avoidance - forces->acceleration) < 1e-4f);
+                } else if (forces->avoidance != Vec2{}) {
+                    CHECK(forces->acceleration == forces->avoidance);
+                } else {
+                    CHECK(forces->acceleration == limited(forces->seek + forces->separation,
+                                                          recording.tuning().motion.max_acceleration));
+                }
+                avoided = avoided || length(forces->avoidance) > 0.1f;
+            }
+        }
+        CHECK_MESSAGE(avoided, "no agent avoided anything, so the test proves little");
+    }
+    // Turned off, nothing is left to draw.
+    Scene scene(4, 42);
+    scene.stream(session_camera());
+    scene.record_forces(true);
+    scene.update(1.f / 60, {});
+    scene.record_forces(false);
+    for (std::size_t id = 0; id < scene.world().bodies().size(); ++id)
+        CHECK(scene.forces(id) == nullptr);
+}

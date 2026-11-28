@@ -375,7 +375,7 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
         REQUIRE_NOTHROW(capture::apply_menu_click(menu, click, "Dotio"));
     }
     CHECK(application.invulnerable);
-    CHECK((application.vectors && application.probes && application.collisions && application.active_agents &&
+    CHECK((application.vectors && application.forces && application.collisions && application.active_agents &&
            application.ai));
     for (std::size_t part = 0; part < application.paths.size(); ++part)
         CHECK_MESSAGE(application.paths[part], "PATHS part " << part << " is off");
