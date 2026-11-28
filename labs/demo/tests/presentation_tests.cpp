@@ -1,10 +1,11 @@
-// Graphics tests for the Demo inspector, routes and steering probes, and for routes drawn
+// Graphics tests for the Demo inspector, routes and steering forces, and for routes drawn
 // under the bodies they cross.
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/view/debug_arrow.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
@@ -71,7 +72,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     CHECK(application.last_action() == demo::ActionResult::teleported);
 }
 
-TEST_CASE("routes and steering probes render at different camera zoom levels") {
+TEST_CASE("routes and steering forces render at different camera zoom levels") {
     Runtime runtime("Demo graphics", 160, 120);
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 73;
@@ -86,21 +87,29 @@ TEST_CASE("routes and steering probes render at different camera zoom levels") {
                     "Missing route for renderer check");
     demo::render(runtime, application);
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Scene renderer reported an OpenGL error");
-    demo::FrameCommands probes;
-    probes.probes = true;
-    probes.toggle_paths = probes.toggle_vectors = true;
-    application.advance(0, probes, runtime.camera);
-    const auto &player = application.scene().world().body(application.scene().player());
+    // One tick with FORCES on, without the route and the vectors, which lie along the seek.
+    demo::FrameCommands forces;
+    forces.forces = true;
+    forces.toggle_paths = forces.toggle_vectors = true;
+    application.advance(1.0 / 60, forces, runtime.camera);
+    const auto &scene = application.scene();
+    const auto *steering = scene.forces(scene.player());
+    REQUIRE_MESSAGE(steering != nullptr, "The walking player recorded no steering");
+    auto layers = demo::DebugLayers::none();
+    layers.forces = layers.seek_force = true;
     for (float zoom : {5.f, 73.f}) {
         CAPTURE(zoom);
         runtime.camera.pixels_per_unit = zoom;
-        runtime.camera.position = player.position + rotated(Vec2{3, 0}, player.angle);
-        demo::render(runtime, application);
-        // The pixel just above the window's center, as OpenGL's bottom-up row height / 2 was.
+        const auto arrow = debug_arrow(application.presented_pose(scene.player()).position,
+                                       steering->seek * 0.15f, zoom, force_arrow);
+        REQUIRE(arrow);
+        // The middle of the shaft at the window's center.
+        runtime.camera.position = lerp(arrow->start, arrow->shaft_end, 0.5f);
+        demo::render(runtime, application, layers);
         const auto &frame = runtime.frame();
-        const auto pixel = frame.pixel(frame.width / 2, frame.height - 1 - frame.height / 2);
-        CHECK_MESSAGE((pixel[0] > 240 && pixel[1] >= 150 && pixel[1] <= 180),
-                      "Steering probe disappeared at camera zoom");
+        const auto pixel = frame.pixel(frame.width / 2, frame.height / 2);
+        CHECK_MESSAGE((pixel[1] > 200 && pixel[0] < 60 && pixel[2] < 60),
+                      "Seek force disappeared at camera zoom");
     }
 }
 
@@ -186,58 +195,67 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
 }
 
-TEST_CASE("steering probes pass under the agents they cross") {
-    Runtime runtime("Demo probes under bodies", 1280, 800);
+TEST_CASE("steering forces pass under the agents they cross") {
+    Runtime runtime("Demo forces under bodies", 1280, 800);
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
     const auto &scene = application.scene();
     const auto &world = scene.world();
-    for (int frame = 0; frame < 120; ++frame)
-        application.advance(1.0 / 60, {}, runtime.camera);
-    demo::FrameCommands probes;
-    probes.probes = true;
-    application.advance(0, probes, runtime.camera);
-    const auto probe_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The probes, {1, 0.65, 0.2}.
-        return pixel[0] > 240 && std::abs(pixel[1] - 166) < 15 && std::abs(pixel[2] - 51) < 20;
+    demo::FrameCommands forces;
+    forces.forces = true;
+    auto layers = demo::DebugLayers::none();
+    layers.forces = layers.seek_force = true;
+    const auto seek_color = [](std::array<std::uint8_t, 4> pixel) {
+        // SEEK, {0, 1, 0}.
+        return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
     };
-    // Points (world space) where a probe of one moving body crosses the middle of an agent, as
-    // the renderer draws both this frame.
+    // The shaft of a body's seek arrow in the force style: 0.15 world units per unit/s².
+    const auto shaft = [&](std::size_t id) {
+        const auto start = application.presented_pose(id).position;
+        const auto *steering = scene.forces(id);
+        const auto arrow =
+            steering ? debug_arrow(start, steering->seek * 0.15f, runtime.camera.pixels_per_unit, force_arrow)
+                     : std::nullopt;
+        return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
+    };
+    // Points (world space) where the seek arrow of one agent crosses the middle of another,
+    // clear of that agent's own arrow, which starts over it.
     std::vector<Vec2> crossings;
-    for (std::size_t id = 0; id < world.bodies().size(); ++id) {
-        const auto &body = world.body(id);
-        if (body.motion == Motion::fixed || !scene.view().overlaps(bounds(body)))
-            continue;
-        const auto pose = application.presented_pose(id);
-        const auto direction =
-            length(body.velocity) > 0.01f ? normalized(body.velocity) : rotated(Vec2{1, 0}, pose.angle);
-        for (float angle : {0.f, 2.35619449f, -2.35619449f}) {
-            const auto end = pose.position + rotated(direction, angle) * (angle == 0 ? 4.f : 2.f);
+    for (int frame = 0; frame < 1200 && crossings.empty(); ++frame) {
+        application.advance(1.0 / 60, forces, runtime.camera);
+        for (const auto &steered : scene.agents()) {
+            const auto id = steered.body_id();
+            const auto [start, end] = shaft(id);
+            if (start == end || !scene.view().overlaps(bounds(world.body(id))))
+                continue;
             for (const auto &agent : scene.agents()) {
                 if (agent.body_id() == id)
                     continue;
                 const auto center = application.presented_pose(agent.body_id()).position;
-                const auto segment = end - pose.position;
-                const auto point = pose.position + segment * std::clamp(dot(center - pose.position, segment) /
-                                                                            dot(segment, segment),
-                                                                        0.f, 1.f);
+                const float radius = world.body(agent.body_id()).radius;
+                const auto segment = end - start;
+                const auto point =
+                    start +
+                    segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
+                const auto [own_start, own_end] = shaft(agent.body_id());
                 const auto screen = runtime.camera.world_to_screen(point);
-                if (length(point - center) < 0.6f * world.body(agent.body_id()).radius && screen.x > 0 &&
+                if (length(point - center) < 0.6f * radius &&
+                    distance_to_segment(point, own_start, own_end) > 0.25f * radius && screen.x > 0 &&
                     screen.y > 0 && screen.x < 1280 && screen.y < 800)
                     crossings.push_back(point);
             }
         }
     }
-    REQUIRE_MESSAGE(!crossings.empty(), "No probe crossed an agent");
-    demo::render(runtime, application);
+    REQUIRE_MESSAGE(!crossings.empty(), "No seek force crossed an agent");
+    demo::render(runtime, application, layers);
     const auto &frame = runtime.frame();
     for (const auto point : crossings) {
         CAPTURE(point.x);
         CAPTURE(point.y);
         const auto at = runtime.camera.world_to_screen(point);
-        CHECK_MESSAGE(!probe_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                      "A probe covers an agent it crosses");
+        CHECK_MESSAGE(!seek_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                      "A force covers an agent it crosses");
     }
 }
 
