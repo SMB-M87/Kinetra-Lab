@@ -7,6 +7,7 @@
 #include "i4sim/simulation/simulation.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace i4sim::detail {
 /// Goal changes and goal choices for movers: the one place that gives a mover a new goal,
@@ -29,6 +30,10 @@ struct Goals {
     /// a new route, resets its progress measurement and clears a parking staging goal. A
     /// manual goal stays manual. Without a route the mover becomes unreachable.
     void set(Mover &mover, Vec2 destination);
+    /// The same with `route`, a route to `destination` the caller planned from the mover's
+    /// position, such as a departure, which the mover follows instead of a planned one. An
+    /// empty `route` plans one.
+    void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
 
     /// A place where `mover` can wait near `destination`: its own parking place when that
     /// is reachable, far enough away and (with parking traffic) not on another mover's
