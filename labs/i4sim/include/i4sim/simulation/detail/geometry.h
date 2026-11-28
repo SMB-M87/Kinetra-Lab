@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <type_traits>
 #include <vector>
 
 namespace i4sim::detail {
@@ -64,6 +65,8 @@ inline void assign_valid(kinetra::ValidBody &to, const kinetra::Body &from) {
     // so one comparison of their bytes tells whether they are the same bit for bit: bits, not
     // values, as -0 equals 0.
     constexpr auto first = offsetof(kinetra::Body, half_extents), last = offsetof(kinetra::Body, vertices);
+    static_assert(std::is_standard_layout_v<kinetra::Body>,
+                  "assign_valid() takes the offsets of Body's fields");
     static_assert(last - first == 8 * sizeof(float) &&
                       offsetof(kinetra::Body, friction) == last - sizeof(float),
                   "assign_valid() compares the floats from half_extents to friction as one block");
