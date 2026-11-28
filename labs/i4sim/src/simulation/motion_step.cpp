@@ -152,7 +152,7 @@ void MotionStep::update_right_of_way(Goals &goals) {
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
         auto &observed = movers[i];
-        assign_body(observed.body, m.body);
+        assign_valid(observed.body, m.body);
         observed.target = m.route.empty() ? m.body.position : m.route.front();
         observed.destination = m.destination;
         observed.no_progress = fleet.progress[i].no_progress;
