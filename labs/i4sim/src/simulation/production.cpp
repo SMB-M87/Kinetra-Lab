@@ -13,7 +13,9 @@ using namespace kinetra;
 Production::Production(const Blueprint &blueprint, std::uint32_t seed)
     : max_queue_(blueprint.producer_max_queue), random_(seed) {
     for (const auto &definition : blueprint.producers) {
-        Producer p;
+        // Value-initialized: a default-initialized producer leaves its definition's model
+        // uninitialized, and GCC 16 on Windows took the assignment below for a read of it.
+        Producer p{};
         p.definition = definition;
         producers_.push_back(p);
     }
@@ -123,34 +125,34 @@ void Production::schedule(Product &product, Goals &goals) {
         }
         return;
     }
-    goals.set(m, goal);
-    if (!departure.empty()) {
-        m.route = std::move(departure);
-        fleet.progress[*product.mover].best_remaining = route_remaining(m.body.position, m.route);
-    }
+    goals.set(m, goal, std::move(departure));
     product.state = ProductState::transporting;
 }
 
-std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals &goals) const {
-    // The nearest free automatic mover that can actually depart toward the goal.
+std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals &goals) {
+    // The nearest free automatic mover that can actually depart toward the goal, the first by
+    // index among equally near ones. Planning a departure is a grid search, so the movers are
+    // tried nearest first and the first with a route is taken: the mover a scan in index
+    // order chooses, with its route, without planning for the movers it would replace.
+    // A distance that is not below infinity, NaN included, never wins that scan.
     const auto &fleet = goals.fleet;
-    std::vector<Vec2> departure;
-    float best = std::numeric_limits<float>::infinity();
+    auto &candidates = candidates_;
+    candidates.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
         if (m.held || m.product || m.goal != GoalKind::automatic)
             continue;
-        const float cost = distance(m.body.position, goal);
-        if (cost < best) {
-            auto candidate = plan_route(goals.floor, fleet, goals.motion, i, goal, true);
-            if (!candidate.empty()) {
-                best = cost;
-                product.mover = i;
-                departure = std::move(candidate);
-            }
-        }
+        if (const float cost = distance(m.body.position, goal); cost < std::numeric_limits<float>::infinity())
+            candidates.emplace_back(cost, i);
     }
-    return departure;
+    std::sort(candidates.begin(), candidates.end());
+    for (const auto &[cost, i] : candidates)
+        if (auto departure = plan_route(goals.floor, fleet, goals.motion, i, goal, true);
+            !departure.empty()) {
+            product.mover = i;
+            return departure;
+        }
+    return {};
 }
 
 void Production::update_product(Product &p, Goals &goals) {
@@ -206,12 +208,7 @@ bool Production::approach(Product &p, Mover &m, Producer &producer, Goals &goals
         auto route = departure_route(p, m, goal, goals);
         if (!route)
             return false;
-        goals.set(m, goal);
-        if (!route->empty()) {
-            m.route = std::move(*route);
-            goals.fleet.progress[goals.fleet.index(m)].best_remaining =
-                route_remaining(m.body.position, m.route);
-        }
+        goals.set(m, goal, std::move(*route));
         p.state = ProductState::transporting;
     }
     return true;
