@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -548,6 +549,46 @@ const std::vector<std::size_t> &MotionStep::near_borders(const Goals &goals, std
     return near.borders;
 }
 
+const std::vector<std::pair<std::size_t, std::size_t>> &
+MotionStep::overlapping_pairs(const std::vector<Aabb> &boxes, bool finite_boxes) {
+    auto &pairs = pairs_;
+    pairs.clear();
+    const std::size_t count = boxes.size();
+    // A nonfinite box breaks the order the sweep relies on; every pair is tested then.
+    if (!finite_boxes) {
+        for (std::size_t i = 0; i < count; ++i)
+            for (std::size_t j = i + 1; j < count; ++j)
+                if (boxes[i].overlaps(boxes[j]))
+                    pairs.emplace_back(i, j);
+        return pairs;
+    }
+    // Movers sorted by the left edge of their box. Last tick's order is nearly right, as
+    // movers move little in one tick, so an insertion sort costs about one comparison each.
+    auto &order = sweep_order_;
+    if (order.size() != count) {
+        order.resize(count);
+        std::iota(order.begin(), order.end(), std::size_t{0});
+    }
+    for (std::size_t a = 1; a < count; ++a) {
+        const std::size_t id = order[a];
+        const float left = boxes[id].min.x;
+        std::size_t b = a;
+        for (; b > 0 && boxes[order[b - 1]].min.x > left; --b)
+            order[b] = order[b - 1];
+        order[b] = id;
+    }
+    // A box overlaps on x exactly the boxes that start after its left edge and no later than
+    // its right edge, since every box ends at or after it starts; overlaps() decides the rest.
+    for (std::size_t a = 0; a < count; ++a) {
+        const auto &box = boxes[order[a]];
+        for (std::size_t b = a + 1; b < count && boxes[order[b]].min.x <= box.max.x; ++b)
+            if (box.overlaps(boxes[order[b]]))
+                pairs.push_back(std::minmax(order[a], order[b]));
+    }
+    std::sort(pairs.begin(), pairs.end());
+    return pairs;
+}
+
 void MotionStep::resolve_contacts(Goals &goals) {
     auto &movers = goals.fleet.movers;
     const auto borders = goals.floor.borders();
@@ -557,17 +598,18 @@ void MotionStep::resolve_contacts(Goals &goals) {
     auto &current = current_;
     current.clear();
     // Pairs are found on these copies, so resolving one pair never changes which pairs follow.
-    // Every pair is tested on bounds computed once per mover: with about a hundred movers this
-    // is cheaper than a spatial-index query per mover, and it keeps the pair order trivially.
     const std::size_t count = movers.size();
     auto &integrated = integrated_;
     auto &boxes = contact_boxes_;
     integrated.clear();
     boxes.clear();
+    bool finite_boxes = true;
     for (std::size_t i = 0; i < count; ++i) {
         integrated.push_back(movers[i].body);
         boxes.push_back(box_of(i, movers[i].body));
+        finite_boxes = finite_boxes && finite(boxes.back().min) && finite(boxes.back().max);
     }
+    const auto &pairs = overlapping_pairs(boxes, finite_boxes);
     for (auto &m : movers)
         m.contacting = false;
     auto contact = [&](std::size_t a, std::size_t b) {
@@ -589,9 +631,11 @@ void MotionStep::resolve_contacts(Goals &goals) {
         }
         ++movers[a].collision_ticks;
     };
+    std::size_t next = 0;
     for (std::size_t i = 0; i < count; ++i) {
-        for (std::size_t j = i + 1; j < count; ++j)
-            if (boxes[i].overlaps(boxes[j]) && !apart(integrated[i], integrated[j]))
+        for (; next < pairs.size() && pairs[next].first == i; ++next) {
+            const std::size_t j = pairs[next].second;
+            if (!apart(integrated[i], integrated[j]))
                 if (auto c = collide(integrated[i], integrated[j]); c && c->penetration > 0) {
                     contact(i, j);
                     ++movers[j].collision_ticks;
@@ -605,6 +649,7 @@ void MotionStep::resolve_contacts(Goals &goals) {
                     resolve_contact(a, b, *c);
                     a.motion = b.motion = Motion::controlled;
                 }
+        }
         for (const std::size_t j : near_borders(goals, i, integrated[i])) {
             const auto &edge = borders[j];
             Body wall;

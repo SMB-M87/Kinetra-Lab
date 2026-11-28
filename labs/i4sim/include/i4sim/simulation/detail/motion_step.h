@@ -116,6 +116,13 @@ class MotionStep {
     std::vector<NearBorders> near_;
     const std::vector<std::size_t> &near_borders(const Goals &goals, std::size_t mover,
                                                  const kinetra::Body &body);
+    /// The pairs `(i, j > i)` of `boxes` that overlap, ascending, found by sweeping the boxes
+    /// sorted by their left edge, or by testing every pair when `finite_boxes` is false.
+    /// `sweep_order_` keeps that order from tick to tick; `pairs_` is the result's storage.
+    const std::vector<std::pair<std::size_t, std::size_t>> &
+    overlapping_pairs(const std::vector<kinetra::Aabb> &boxes, bool finite_boxes);
+    std::vector<std::size_t> sweep_order_;
+    std::vector<std::pair<std::size_t, std::size_t>> pairs_;
     void resolve_contacts(Goals &goals);
 };
 } // namespace i4sim::detail
