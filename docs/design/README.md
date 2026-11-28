@@ -12,6 +12,7 @@ One design document per Lab branch, written before the code and kept after mergi
 
 | Date | Document | Status |
 | --- | --- | --- |
+| 2026-11-28 | [Dotio shelter search without spikes](2026-11-28-dotio-shelter-search.md): the recovery repeats a shelter search that found nothing only when a cell, the fear or the walls change, and the behavior benchmark times ticks and a cornered enemy; a cornered enemy from 2,694 to 3.5 µs per update, every fingerprint unchanged | implemented |
 | 2026-11-28 | [i4sim hotspot 13](2026-11-28-i4sim-hotspot-13.md): Lab's contact resolution copies the bodies only before a tick's first contact, a body without vertices is assigned field by field, and RIGHT OF WAY's checks wait until it steps; 4–6% fewer instructions, every result unchanged | implemented |
 | 2026-11-28 | [i4sim hotspot 11](2026-11-28-i4sim-hotspot-11.md): Lab's contact pairs by a sweep over sorted boxes, border candidates kept per mover and unrotated boxes bounded directly; a million ticks 14% faster on `3840x2400`, 200,000 on `8640x4800` 22%, every result unchanged | implemented |
 | 2026-11-28 | [Sharper launcher previews](2026-11-28-sharper-launcher-previews.md): the launcher's stills grow from 320 × 180 to 480 × 270, close to the size it draws them at, and Dotio gets a preview scene of its own | implemented |
