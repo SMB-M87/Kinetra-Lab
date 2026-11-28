@@ -163,7 +163,7 @@ void apply_scenario(const Scenario &scenario, Simulation &simulation) {
         }
         if (!index)
             throw std::runtime_error("Scenario goal names no mover: " + target.mover);
-        const bool sent = scenario.repeat == ScenarioRepeat::shuttle
+        const auto sent = scenario.repeat == ScenarioRepeat::shuttle
                               ? simulation.shuttle(*index, target.position)
                               : simulation.move_to(*index, target.position);
         if (!sent)
