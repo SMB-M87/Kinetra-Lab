@@ -2,6 +2,7 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -28,9 +29,17 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
             block_area(definition.position - Vec2{radius, radius}, {radius * 2, radius * 2});
     borders_ = grid_.borders();
     border_boxes_.reserve(borders_.size());
-    for (const auto &edge : borders_)
+    border_walls_.reserve(borders_.size());
+    for (const auto &edge : borders_) {
         border_boxes_.push_back({{std::min(edge.start.x, edge.end.x), std::min(edge.start.y, edge.end.y)},
                                  {std::max(edge.start.x, edge.end.x), std::max(edge.start.y, edge.end.y)}});
+        auto &wall = border_walls_.emplace_back();
+        wall.shape = Shape::box;
+        wall.motion = Motion::fixed;
+        wall.position = (edge.start + edge.end) / 2;
+        wall.half_extents = {std::max(0.001f, std::abs(edge.end.x - edge.start.x) / 2),
+                             std::max(0.001f, std::abs(edge.end.y - edge.start.y) / 2)};
+    }
     border_index_.rebuild(border_boxes_);
     find_junctions();
     junction_count_ = zones_.size();

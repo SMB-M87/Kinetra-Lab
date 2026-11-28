@@ -1498,6 +1498,28 @@ TEST_CASE("the event log records each contact once with its tick and participant
     CHECK(border.movers[1] < wall.borders().size());
 }
 
+TEST_CASE("a tick finds its contacts on the bodies as they moved, before it pushes any apart") {
+    // The moving mover overlaps both parked ones. Resolving its contact with the first pushes
+    // it clear of the second, which it touched before the tick resolved anything.
+    auto b = fixture();
+    b.producers.clear();
+    const float width = 2 * Simulation(b).movers()[0].body.half_extents.x;
+    const Vec2 parked = b.movers[0].position;
+    b.movers.push_back({"moving", Model::APM4220, parked + Vec2{10, 0}});
+    b.movers.push_back({"behind", Model::APM4220, parked + Vec2{15 - width, 0}});
+    Simulation s(b);
+    s.set_workload(false);
+    s.record_events(true);
+    REQUIRE(s.move_to(1, parked + Vec2{600, 0}));
+    s.single_step();
+    std::vector<std::array<std::size_t, 2>> pairs;
+    for (const auto &event : s.events())
+        if (event.kind == EventKind::contact && !event.border)
+            pairs.push_back(event.movers);
+    CHECK(pairs == std::vector<std::array<std::size_t, 2>>{{0, 1}, {0, 2}, {1, 2}});
+    CHECK(s.movers()[1].body.position.x - parked.x > width - 1);
+}
+
 TEST_CASE("contact episodes group the repeated contacts of one pair") {
     const auto contact = [](std::uint64_t tick, std::size_t a, std::size_t b, bool border = false) {
         SimulationEvent event{.tick = tick, .kind = EventKind::contact, .movers = {a, b}};
@@ -2135,6 +2157,43 @@ TEST_CASE("a stop line never crosses the mover it stops") {
     line = detail::stop_before(body, area);
     CHECK(line.start.y == 20);
     CHECK(line.end.y == 20);
+}
+
+TEST_CASE("assigning a body field by field gives what an assignment gives") {
+    kinetra::Body box;
+    box.shape = kinetra::Shape::box;
+    box.motion = kinetra::Motion::fixed;
+    box.position = {1, 2};
+    box.velocity = {3, 4};
+    box.acceleration = {5, 6};
+    box.half_extents = {7, 8};
+    box.radius = 9;
+    box.angle = 0.5f;
+    box.angular_velocity = 0.25f;
+    box.mass = 11;
+    box.restitution = 0.75f;
+    box.friction = 0.125f;
+    auto polygon = kinetra::regular_polygon(5, 3);
+    polygon.position = {-1, -2};
+    const kinetra::Body plain;
+    auto same = [](const kinetra::Body &a, const kinetra::Body &b) {
+        return a.shape == b.shape && a.motion == b.motion && a.position == b.position &&
+               a.velocity == b.velocity && a.acceleration == b.acceleration &&
+               a.half_extents == b.half_extents && a.radius == b.radius && a.angle == b.angle &&
+               a.angular_velocity == b.angular_velocity && a.mass == b.mass &&
+               a.restitution == b.restitution && a.friction == b.friction && a.vertices == b.vertices;
+    };
+    // Without vertices on either side only the fields are assigned; with them on either, the
+    // whole body.
+    const std::array<const kinetra::Body *, 3> bodies{&box, &polygon, &plain};
+    for (const auto *from : bodies)
+        for (const auto *to : bodies) {
+            auto assigned = *to, copied = *to;
+            assigned = *from;
+            detail::assign_body(copied, *from);
+            CHECK(same(copied, assigned));
+            CHECK(same(copied, *from));
+        }
 }
 
 TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
