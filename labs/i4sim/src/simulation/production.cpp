@@ -123,11 +123,7 @@ void Production::schedule(Product &product, Goals &goals) {
         }
         return;
     }
-    goals.set(m, goal);
-    if (!departure.empty()) {
-        m.route = std::move(departure);
-        fleet.progress[*product.mover].best_remaining = route_remaining(m.body.position, m.route);
-    }
+    goals.set(m, goal, std::move(departure));
     product.state = ProductState::transporting;
 }
 
@@ -210,12 +206,7 @@ bool Production::approach(Product &p, Mover &m, Producer &producer, Goals &goals
         auto route = departure_route(p, m, goal, goals);
         if (!route)
             return false;
-        goals.set(m, goal);
-        if (!route->empty()) {
-            m.route = std::move(*route);
-            goals.fleet.progress[goals.fleet.index(m)].best_remaining =
-                route_remaining(m.body.position, m.route);
-        }
+        goals.set(m, goal, std::move(*route));
         p.state = ProductState::transporting;
     }
     return true;
