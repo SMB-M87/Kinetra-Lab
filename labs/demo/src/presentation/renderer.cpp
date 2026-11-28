@@ -9,6 +9,7 @@
 #include <cmath>
 #include <limits>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace demo {
@@ -20,6 +21,9 @@ enum class Bodies { fixed, moving };
 
 /// Seconds of motion a velocity vector shows.
 constexpr float velocity_vector_scale = 0.3f;
+/// World units of a force arrow per unit/s² of steering: 12 units/s², the default
+/// acceleration limit, is 1.8 units.
+constexpr float force_arrow_scale = 0.15f;
 
 /// The player's route; agents' routes have the PATHS layer color.
 constexpr Color player_route_color{0.6f, 1, 0.3f};
@@ -157,6 +161,21 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
     const auto route_color = [&](std::size_t body) {
         return body == scene.player() ? player_route_color : layer_color::paths;
     };
+    // The parts of FORCES that are on, each with its color, for body `id`; none for a body
+    // that was not steered in the last tick.
+    const auto forces_of = [&](std::size_t id) {
+        std::vector<std::pair<Vec2, Color>> arrows;
+        const auto *forces = options.forces ? scene.forces(id) : nullptr;
+        if (!forces)
+            return arrows;
+        if (layers.seek_force)
+            arrows.emplace_back(forces->seek * force_arrow_scale, layer_color::seek_force);
+        if (layers.avoidance_force)
+            arrows.emplace_back(forces->avoidance * force_arrow_scale, layer_color::avoidance_force);
+        if (layers.separation_force && !scene.reciprocal_avoidance())
+            arrows.emplace_back(forces->separation * force_arrow_scale, layer_color::separation_force);
+        return arrows;
+    };
     const auto draw_bodies = [&](Bodies which) {
         const bool moving = which == Bodies::moving;
         for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
@@ -172,6 +191,10 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             if (moving && options.vectors)
                 kinetra_lab::draw_vector_start(runtime, body.position, body.velocity * velocity_vector_scale,
                                                inner_radius(body), layer_color::vectors);
+            if (moving)
+                for (const auto &[force, color] : forces_of(id))
+                    kinetra_lab::draw_vector_start(runtime, body.position, force, inner_radius(body), color,
+                                                   kinetra::force_arrow);
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
@@ -181,7 +204,7 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
                     route_color(id));
         }
     };
-    // Terrain first, then the velocity vectors, the steering probes and every route, then
+    // Terrain first, then the velocity vectors, the steering forces and every route, then
     // whatever moves, so none of them hides a player or an agent while they still cross the
     // terrain they pass.
     draw_bodies(Bodies::fixed);
@@ -193,18 +216,13 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             draw_debug_vector(runtime, position(id), simulated.velocity * velocity_vector_scale,
                               layer_color::vectors);
         }
-    if (options.probes)
-        for (std::size_t probe = 0; probe < scene.world().bodies().size(); ++probe) {
-            const auto &simulated = scene.world().body(probe);
+    if (options.forces)
+        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
+            const auto &simulated = scene.world().body(id);
             if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
                 continue;
-            const Body body = presented(probe, simulated);
-            const auto direction =
-                length(body.velocity) > 0.01f ? normalized(body.velocity) : rotated(Vec2{1, 0}, body.angle);
-            for (float angle : {0.f, 2.35619449f, -2.35619449f})
-                runtime.line(body.position,
-                             body.position + rotated(direction, angle) * (angle == 0 ? 4.f : 2.f),
-                             3.f / runtime.camera.pixels_per_unit, layer_color::probes);
+            for (const auto &[force, color] : forces_of(id))
+                draw_debug_force(runtime, position(id), force, color);
         }
     for (std::size_t body = 0; body < routes.size(); ++body)
         if (!routes[body].empty())

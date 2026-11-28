@@ -235,6 +235,8 @@ bool Scene::evict_distant(Aabb retained) {
 }
 
 void Scene::keep_only(std::span<const Body> movers) {
+    // The recorded forces belong to the old body ids.
+    forces_.clear();
     world_.clear();
     for (const auto &body : movers)
         world_.add(body);
@@ -431,9 +433,17 @@ struct Scene::Tick {
     std::vector<Circle> terrain_circles;
 };
 
+void Scene::record_forces(bool record) {
+    records_forces_ = record;
+    if (!record)
+        forces_.clear();
+}
+
 void Scene::update(float dt, const PlayerControl &control) {
     validate(tuning_);
     avoidance_limited_ = 0;
+    if (records_forces_)
+        forces_.assign(moving_body_count_, std::nullopt);
     passing_events_.clear();
     if (showcase_)
         advance_showcase(dt);
@@ -538,10 +548,16 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
     }
     if (reciprocal) {
         const auto preferred = body.velocity + steer(body, target, {}, steering) * steering.response_time;
-        const auto result = avoid_collisions({id, body.position, body.velocity, bounding_radius(body)},
-                                             preferred, agents, dt, avoidance);
+        const AvoidanceAgent self{id, body.position, body.velocity, bounding_radius(body)};
+        const auto result = avoid_collisions(self, preferred, agents, dt, avoidance);
         if (!result.feasible)
             ++avoidance_limited_;
+        if (records_forces_) {
+            // Seek is what the agent would do alone, avoidance what its neighbors changed.
+            const auto alone = avoid_collisions(self, preferred, {}, dt, avoidance).acceleration;
+            forces_[id] = SteerForces{
+                .seek = alone, .avoidance = result.acceleration - alone, .acceleration = result.acceleration};
+        }
         return result.acceleration;
     }
     auto settings = steering;
@@ -549,7 +565,11 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
         settings.separation_radius = tuning_.motion.separation_radius;
         settings.separation_weight = tuning_.motion.separation_weight;
     }
-    return steer(body, target, obstacles, settings);
+    if (!records_forces_)
+        return steer(body, target, obstacles, settings);
+    // The same acceleration as steer(), with its parts for the FORCES layer.
+    forces_[id] = steer_forces(body, target, obstacles, settings);
+    return forces_[id]->acceleration;
 }
 
 std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &tick) {

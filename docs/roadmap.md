@@ -28,9 +28,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Unlock i4sim head-on standstills** · i4sim, with Kinetra · added 2026-11-28
   Under Reciprocal two movers that stand nose to nose, each heading for the place behind the other, lock for good: avoidance cancels their seek exactly, RIGHT OF WAY needs a mover pushed back, and recovery plans the same route again. A 300,000-tick sweep under the fullest configuration locked `test-environment` in three of ten seeds with SAFETY STOP and two without. Under SAFETY STOP, Improved also locks more often on the tight floors, where it got past parked neighbors by touching them (`1680x960+` 48 → 23 products on average).
   Next step: in Kinetra, grant RIGHT OF WAY for an `opposing_mover` stall to one of the pair, with a Kinetra roadmap item and design; replay the reproductions and rerun the sweep for products and stops. A mover's first route recovery resets its ticks without progress at exactly RIGHT OF WAY's threshold, which belongs to the same work. See [open points](design/2026-11-28-i4sim-no-contacts.md#open-points).
-- **Show steering forces in all labs** · shared debug drawing, Demo, Dotio, i4sim · added 2026-11-27
-  Remove the steering-probe overlays in Demo and Dotio as steering-force arrows become available. Keep velocity and force distinct, give the forces visible arrowheads and longer, thicker shafts, and keep detection ranges and other agents' paths behind moving bodies. i4sim already draws force components, while Demo and Dotio draw velocity arrows.
-  Next step: identify the applied force or acceleration each lab can expose and check the arrows with several agents and camera zooms. Consider a selected-agent collision prediction indicator if the arrows cannot show which neighbor triggered the response. See [debug layers under bodies](design/2026-11-27-paths-under-bodies.md) and [Kinetra's shared diagnostics follow-up](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later).
 
 ## Later
 
@@ -84,6 +81,9 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Measure i4sim congestion costs and route refinement** · i4sim · added 2026-11-27
   Compare plain A*, the current occupancy-weighted A* and a cost based on sustained congestion or reserved passages. Measure the route refinement around stationary movers independently to tell whether gains come from the route cost, local clearance or parking. Keep the visual heatmap useful for replaying which costs influenced a route.
   Next step: use paired runs with parking held fixed, prioritizing the fewest contacts and blockages. Record route-planning time, replans and production, then test promising variants with demand-based parking. Measure expanded cells before considering a search budget, and record its effect on route availability. See [current routing and occupancy weights](../labs/i4sim/README.md#steering-profiles) and [Kinetra's route-search follow-up](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later).
+- **Show the neighbor behind a predicted encounter** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
+  FORCES now draws steering's parts in every lab ([design](design/2026-11-28-steering-force-arrows.md)), but an avoidance or predictive arrow does not say which neighbor it answers. For a selected agent, a line to that neighbor would; the user's first wish asked for such a collision prediction indicator if the arrows could not show it.
+  Next step: Kinetra's [item of the same name](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later) first, which finds whether the solvers can name the neighbor cheaply.
 
 ## Ideas
 

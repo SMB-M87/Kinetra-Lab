@@ -70,6 +70,9 @@ Color color_of_state(dotio::Enemy &enemy) {
 }
 /// Seconds of motion the velocity vector of an enemy or the player shows.
 constexpr float velocity_vector_scale = 0.3f;
+/// World units of a force arrow per legacy pixel per update of steering: a wandering
+/// enemy's push of 0.75 is 2.4 units.
+constexpr float force_arrow_scale = 80;
 /// The velocity vectors of the crates.
 constexpr Color prop_vector_color{1, 0.8f, 0.2f};
 void panel(Runtime &runtime, Vec2 center, Vec2 half, Color color) {
@@ -134,9 +137,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             if (application.debug && application.collisions)
                 draw_debug_box(runtime, center, {2, 2}, 0, {0.6f, 0.8f, 1});
         }
-    // The velocity vectors and the steering probes go under the bodies, as the routes below do,
-    // so no arrow, feeler or wall contact hides the player, a crate or an enemy. The start of a
-    // body's own vector is drawn again over that body alone, right after it.
+    // The velocity vectors and the steering forces go under the bodies, as the routes below do,
+    // so no arrow hides the player, a crate or an enemy. The start of a body's own arrow is drawn
+    // again over that body alone, right after it.
     const bool vectors = application.debug && application.vectors;
     const auto enemy_vector = [](const dotio::Enemy &enemy) {
         return to_world(enemy.velocity) * velocity_vector_scale;
@@ -153,30 +156,16 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         draw_debug_vector(runtime, to_world(world.get_player().position), player_vector,
                           layer_color::vectors);
     }
-    if (application.debug && application.probes)
-        for (auto &enemy : world.get_enemies()) {
-            if (!enemy.is_active)
-                continue;
-            const Vec2 position = to_world(enemy.position);
-            const Vec2 heading = normalized(to_world(enemy.velocity));
-            // A feeler and, where it meets a wall, the point of contact.
-            const auto draw_probe = [&](kinetra::Segment probe) {
-                runtime.line(to_world(probe.start), to_world(probe.end), 0.04f, color_of_state(enemy));
-                kinetra::Vec2 hit{};
-                if (application.world().grid().is_intersecting_any_cell(probe, hit))
-                    runtime.circle(to_world(hit), 0.12f, {1, 1, 0});
-            };
-            // An enemy that wanders by steering shows the three feelers its steering
-            // tests; every other one the original probes: forward and two to the rear.
-            if (!enemy.frozen && enemy.is_wandering() &&
-                world.enemy_tuning().wander == dotio::WanderMode::steering)
-                for (const auto &feeler : dotio::wander_feelers(enemy))
-                    draw_probe(feeler);
-            else
-                for (const float angle : {0.f, 2.35619449f, -2.35619449f})
-                    draw_probe({enemy.position,
-                                from_world(position + rotated(heading, angle) * (angle == 0 ? 4.f : 1.2f))});
-        }
+    // The steering of each active enemy: the velocity change its state applied in the last
+    // update, which kinetra::steer() has no part in, so it is one force.
+    const bool forces = application.debug && application.forces;
+    const auto enemy_force = [](const dotio::Enemy &enemy) {
+        return to_world(enemy.steering()) * force_arrow_scale;
+    };
+    if (forces)
+        for (auto &enemy : world.get_enemies())
+            if (enemy.is_active)
+                draw_debug_force(runtime, to_world(enemy.position), enemy_force(enemy), layer_color::forces);
     // Every enemy's route goes under the bodies, so it never hides the player, a crate or
     // another enemy; the start of an enemy's own route is drawn over that enemy alone, right
     // after it, so the enemies drawn later cover it again where they overlap.
@@ -210,6 +199,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         if (vectors)
             kinetra_lab::draw_vector_start(runtime, to_world(enemy.position), enemy_vector(enemy),
                                            enemy.radius / 25, layer_color::vectors);
+        if (forces && enemy.is_active)
+            kinetra_lab::draw_vector_start(runtime, to_world(enemy.position), enemy_force(enemy),
+                                           enemy.radius / 25, layer_color::forces, kinetra::force_arrow);
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
             const auto start = kinetra_lab::route_start(enemy.position, enemy.path.remaining(),

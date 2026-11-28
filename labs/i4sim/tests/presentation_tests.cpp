@@ -930,7 +930,7 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
     layers.toggle(i4sim::Layer::forces);
     layers.toggle(i4sim::Layer::seek_force);
     const auto &movers = simulation.movers();
-    // The smaller half extent of a mover spans 10 screen pixels, so an arrow of at least 24
+    // The smaller half extent of a mover spans 10 screen pixels, so a force arrow of at least 40
     // pixels reaches past its own mover.
     runtime.camera.pixels_per_unit =
         10 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
@@ -941,13 +941,12 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
         // The seek color, {0, 1, 0}.
         return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
     };
-    // The shaft of a mover's seek arrow as draw_debug_vector draws it (factory space): 50 times
-    // the force, at least 1.5 units and 24 screen pixels long.
+    // The shaft of a mover's seek arrow as the force style draws it (factory space): 50 times
+    // the force, at least 40 screen pixels long.
     const auto shaft = [&](const i4sim::Mover &mover) {
-        const auto force = mover.forces.seek * 50.f;
-        const float size = std::max({length(force), 1.5f, 24.f / runtime.camera.pixels_per_unit});
-        return std::pair{shown(mover),
-                         length(force) > 0 ? shown(mover) + normalized(force) * size : shown(mover)};
+        const auto arrow = kinetra::debug_arrow(shown(mover), mover.forces.seek * 50.f,
+                                                runtime.camera.pixels_per_unit, kinetra::force_arrow);
+        return arrow ? std::pair{arrow->start, arrow->tip} : std::pair{shown(mover), shown(mover)};
     };
     // Points (factory space) where the seek arrow of a mover crosses the middle of a mover
     // listed before it, which the old drawing order covered, clear of that mover's own arrow.

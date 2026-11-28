@@ -7,6 +7,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -78,10 +79,9 @@ TEST_CASE("the menu starts with the simulation section open and ends with zoom g
 TEST_CASE("a section heading opens its rows and closes the open section") {
     Fixture f;
     f.row("LAYERS").action();
-    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "STEERING PROBES",
-                                                 "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE",
-                                                 "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA",
-                                                 "RESET PARAMETERS"});
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "FORCES", "PATHS",
+                                                 "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE", "MOTION",
+                                                 "AGENTS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
     f.row("LAYERS").action();
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "ZOOM",
                                                  "GHOST CAMERA", "RESET PARAMETERS"});
@@ -91,7 +91,7 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
     Fixture f;
     f.open("LAYERS");
     // A scenario opens with VECTORS and PATHS only.
-    for (const char *label : {"VECTORS", "STEERING PROBES", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"}) {
+    for (const char *label : {"VECTORS", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"}) {
         CAPTURE(label);
         const auto row = f.row(label);
         const bool on = std::string(label) == "VECTORS" || std::string(label) == "PATHS";
@@ -99,8 +99,10 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
         CHECK(row.swatch);
     }
     CHECK_FALSE(f.row("HOME RANGE").active());
+    // FORCES is drawn in the colors of its parts, so its own row has none.
+    CHECK((f.row("FORCES").depth == 1 && !f.row("FORCES").active() && !f.row("FORCES").swatch));
     const auto start = f.panel.layers(true);
-    CHECK((start.vectors && start.paths && !start.probes && !start.collisions && !start.active_agents &&
+    CHECK((start.vectors && start.paths && !start.forces && !start.collisions && !start.active_agents &&
            !start.home_range));
     const auto paths = f.row("PATHS");
     REQUIRE(paths.swatch);
@@ -112,8 +114,49 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
     CHECK_FALSE(layers.vectors);
     const auto hidden = f.panel.layers(false);
     CHECK_MESSAGE((!hidden.home_range && !hidden.paths && !hidden.collisions && !hidden.active_agents &&
-                   !hidden.probes),
+                   !hidden.forces),
                   "outside debug mode no layer is drawn");
+}
+
+TEST_CASE("FORCES lists its parts while it is on and makes the scene record the forces") {
+    Fixture f;
+    f.open("LAYERS");
+    CHECK_FALSE(f.application.scene().records_forces());
+    f.row("FORCES").action();
+    // Reciprocal avoidance, the default, has no separation to show.
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "FORCES", "SEEK",
+                                                 "AVOIDANCE", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS",
+                                                 "HOME RANGE", "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA",
+                                                 "RESET PARAMETERS"});
+    for (const auto &[label, color] : {std::pair{"SEEK", demo::layer_color::seek_force},
+                                       std::pair{"AVOIDANCE", demo::layer_color::avoidance_force}}) {
+        CAPTURE(label);
+        const auto row = f.row(label);
+        CHECK((row.depth == 2 && row.active() && row.swatch && row.swatch->r == color.r &&
+               row.swatch->g == color.g && row.swatch->b == color.b));
+    }
+    FrameCommands commands;
+    f.panel.apply(commands, true, false, 0);
+    CHECK(commands.forces);
+    f.application.advance(1.0 / 60, commands, f.camera);
+    CHECK(f.application.scene().records_forces());
+    CHECK(f.application.presentation().forces);
+    // Outside Debug Mode nothing is drawn, so nothing is recorded.
+    f.panel.apply(commands, false, false, 0);
+    CHECK_FALSE(commands.forces);
+    f.application.advance(1.0 / 60, commands, f.camera);
+    CHECK_FALSE(f.application.scene().records_forces());
+
+    f.open("MOTION");
+    f.row("AVOIDANCE").action();
+    f.row("LEGACY").action();
+    f.open("LAYERS");
+    CHECK(f.row("SEPARATION").depth == 2);
+    f.row("FORCES").action();
+    CHECK_FALSE(f.panel.layers(true).forces);
+    for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION"})
+        for (const auto &row : f.panel.entries())
+            CHECK_MESSAGE(row.label != part, "a part is listed while FORCES is off");
 }
 
 TEST_CASE("the motion section lists the rows of the chosen avoidance model") {
@@ -297,7 +340,7 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     FrameCommands commands;
     f.panel.apply(commands, false, false, 0);
     CHECK_FALSE(commands.ghost);
-    CHECK_FALSE(commands.probes);
+    CHECK_FALSE(commands.forces);
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.scene().world().gravity.y == 0);
     CHECK(f.application.scene().following());

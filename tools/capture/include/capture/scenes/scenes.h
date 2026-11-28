@@ -54,7 +54,7 @@ void apply_menu_click(std::span<const kinetra::DebugEntry> menu, const MenuClick
 inline constexpr std::array<MenuClick, 13> dotio_debug_clicks{{{5, "INVULNERABLE"},
                                                                {6, "LAYERS"},
                                                                {2, "VECTORS"},
-                                                               {3, "STEERING PROBES"},
+                                                               {3, "FORCES"},
                                                                {4, "PATHS"},
                                                                {5, "WANDER"},
                                                                {6, "PURSUE"},

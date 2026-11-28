@@ -5,7 +5,6 @@
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/engine.h>
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -28,22 +27,21 @@ inline void draw_line_start(kinetra::Runtime &runtime, std::array<kinetra::Vec2,
         runtime.line(points[i - 1], points[i], width, color);
 }
 
-/// Draws the part of the arrow that kinetra::draw_debug_vector draws for `position` and
-/// `vector` that lies within `radius` of `position`: the whole arrow when it ends inside,
-/// otherwise its shaft up to the edge.
+/// Draws the part of the arrow in `style` (kinetra::vector_arrow, as draw_debug_vector draws it,
+/// or kinetra::force_arrow, as draw_debug_force does) for `position` and `vector` that lies
+/// within `radius` of `position`: the whole arrow when it ends inside, otherwise its shaft up to
+/// the edge.
 inline void draw_vector_start(kinetra::Runtime &runtime, kinetra::Vec2 position, kinetra::Vec2 vector,
-                              float radius, kinetra::Color color) {
-    const float magnitude = kinetra::length(vector);
-    if (magnitude == 0)
+                              float radius, kinetra::Color color,
+                              const kinetra::ArrowStyle &style = kinetra::vector_arrow) {
+    const auto arrow = kinetra::debug_arrow(position, vector, runtime.camera.pixels_per_unit, style);
+    if (!arrow)
         return;
-    // The arrow's length as draw_debug_vector draws it.
-    const float size = std::max({magnitude, 1.5f, 24.f / runtime.camera.pixels_per_unit});
-    const float width = 2.f / runtime.camera.pixels_per_unit;
-    if (size <= radius - width / 2) {
-        kinetra::draw_debug_vector(runtime, position, vector, color);
+    if (arrow->length() <= radius - arrow->width / 2) {
+        kinetra::draw_debug_arrow(runtime, *arrow, color);
         return;
     }
-    draw_line_start(runtime, {position, position + vector / magnitude * size}, width, radius, color);
+    draw_line_start(runtime, {arrow->start, arrow->tip}, arrow->width, radius, color);
 }
 
 } // namespace kinetra_lab
