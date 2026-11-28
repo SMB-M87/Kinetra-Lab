@@ -46,7 +46,7 @@ class MotionStep {
     /// same movers as avoidance agents (Reciprocal only), and nearby borders followed by its
     /// stop lines; `border_ids` index `Simulation::borders()` for the first entries of `edges`.
     struct Surroundings {
-        std::vector<kinetra::Body> neighbors;
+        std::vector<kinetra::ValidBody> neighbors;
         std::vector<std::size_t> neighbor_ids;
         std::vector<kinetra::AvoidanceAgent> agents;
         std::vector<kinetra::Segment> edges;
@@ -99,6 +99,10 @@ class MotionStep {
     /// bounds and touching pairs after they moved, with the bodies as they moved once the
     /// tick resolves a contact.
     std::vector<kinetra::Body> snapshot_, integrated_;
+    /// The snapshot's bodies, each validated once in a tick, when it first becomes a neighbor.
+    std::vector<std::optional<kinetra::ValidBody>> valid_snapshot_;
+    /// The neighbors as plain bodies, for the experimental RVO profile's tangent steering.
+    std::vector<kinetra::Body> plain_neighbors_;
     std::vector<kinetra::Aabb> boxes_, contact_boxes_;
     std::optional<kinetra::SpatialGrid> index_;
     float index_cell_{};
@@ -107,6 +111,8 @@ class MotionStep {
     std::vector<kinetra::StallMover> stall_movers_;
     void choose_acceleration(const Goals &goals, Mover &mover, const kinetra::Body &start,
                              const Surroundings &around, Vec2 target, bool arrival);
+    /// `around.neighbors` as plain bodies, in plain_neighbors_.
+    const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);
     void integrate(Goals &goals, Production &production, std::size_t mover, const Surroundings &around,
                    bool controlled);
     /// SAFETY STOP: the part of `move` that mover `mover` can travel this tick without coming
