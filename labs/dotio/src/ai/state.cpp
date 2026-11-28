@@ -229,13 +229,27 @@ void RecoverState::update() {
                               std::abs(enemy_->position.y - enemy_->target.y) <= Grid::cell_size * 2.5f;
     if (!seen_without_route && !player_close)
         return;
-    if (cell_of(enemy_->position).row < 0)
+    const auto enemy_cell = cell_of(enemy_->position);
+    if (enemy_cell.row < 0)
         return;
-    if (auto shelter =
-            plan_shelter(enemy_->get_world().grid(), enemy_->position, enemy_->target, enemy_->fear);
-        !shelter.empty())
-        enemy_->path = std::move(shelter);
-    else if (enemy_->hits_remaining == 1)
+    const auto &grid = enemy_->get_world().grid();
+    const auto player_cell = cell_of(enemy_->target);
+    const Search search{enemy_cell.row * Grid::columns + enemy_cell.column,
+                        player_cell.row * Grid::columns + player_cell.column, enemy_->fear, grid.revision(),
+                        enemy_->generation()};
+    // A search that found nothing is repeated only when one of its cells, the fear, the walls
+    // or the spawn changed. Sight is tested from the player's exact position, so a step within
+    // its cell could hide a cell that was in sight; that shelter waits for the next cell change.
+    if (failed_ != search) {
+        if (auto shelter = plan_shelter(grid, enemy_->position, enemy_->target, enemy_->fear);
+            !shelter.empty()) {
+            enemy_->path = std::move(shelter);
+            failed_.reset();
+            return;
+        }
+        failed_ = search;
+    }
+    if (enemy_->hits_remaining == 1)
         enemy_->set_state(enemy_->get_kamikaze_state());
 }
 
