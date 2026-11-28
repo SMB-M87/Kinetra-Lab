@@ -10,7 +10,6 @@ The `kinetra` executable: one window with a menu from which Demo, Dotio and i4si
 - [Arguments](#arguments)
 - [Changing this module](#changing-this-module)
 - [Tests](#tests)
-- [Open points](#open-points)
 
 [Parent guide](../README.md) · [Project overview](../README.md) · [Documentation index](../docs/README.md)
 
@@ -48,7 +47,7 @@ stateDiagram-v2
 
 *Takeaway:* sessions leave through their own requests; the launcher binds no keys.
 
-1. `main` reads the arguments and draws one random world seed, printed for reproduction.
+1. `main` reads the arguments and takes the world seed from `--seed`, or draws a random one, and prints it, so `--seed` can start the same world again.
 2. `launcher::applications(options)` builds the registrations. Each factory resets the camera and creates a fresh session from the options.
 3. `kinetra::run_launcher` shows the menu, or starts `--variant` directly, and hosts one session at a time with `launcher::bindings` (no menu key, no Escape shutdown).
 
@@ -64,6 +63,7 @@ Selecting an application always creates a new session, so returning to the menu 
 | `--difficulty` | `easy`, `medium`, `hard` for Dotio; default `medium` |
 | `--scenario` | `terrain`, `gravity`, `maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`. Starts Demo directly. The default for `--variant demo` is `terrain` |
 | `--agents` | 0–300 initial agents in Demo's Terrain scenario. Default 48 |
+| `--seed` | 0–4294967295, the world seed of every session the run starts, as with `kinetra_dotio` and `kinetra_i4sim`; omit for a random seed. The seed fixes the world, not the input |
 | `--frames` | 1–100000 rendered frames; omit for unlimited |
 
 Controls are in the [Demo](../labs/demo/README.md), [Dotio](../labs/dotio/README.md) and [i4sim](../labs/i4sim/README.md) guides.
@@ -81,13 +81,10 @@ To refresh a preview, pass the lab's preview scene (`demo-preview`, `dotio-previ
 | --- | --- | --- |
 | `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, defaults, and configuration picking at resized viewports | Runtime build, no window |
 | `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY and EXIT requests | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
-| `kinetra_smoke:launcher*` | `kinetra` starts in the menu and with each `--variant`, draws 120 frames and exits with 0 | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
+| `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed` stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
+| `kinetra_smoke:launcher*` | `kinetra` starts in the menu and with each `--variant` at seed 42, draws 120 frames and exits with 0; `launcher-seed` checks that `--seed 4294967295` is the printed world seed | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
 
 ```sh
-ctest --preset dev -R '^kinetra_menu'
+ctest --preset dev -R '^kinetra_(menu|launcher):'
 cmake --workflow --preset graphics
 ```
-
-## Open points
-
-- The bundled launcher has no `--seed` option, so a launcher run cannot be replayed exactly; of the direct executables `kinetra_i4sim` and `kinetra_dotio` take one.

@@ -12,6 +12,7 @@ One design document per Lab branch, written before the code and kept after mergi
 
 | Date | Document | Status |
 | --- | --- | --- |
+| 2026-11-28 | [Launcher `--seed`](2026-11-28-launcher-seed.md): `kinetra --seed N` starts every session of the run from world seed `N`; invalid seeds stop before a window opens | implemented |
 | 2026-11-28 | [Steering force arrows in every lab](2026-11-28-steering-force-arrows.md): Kinetra's `steer_forces()` and one arrow geometry with a force style; FORCES replaces the steering probes in Demo and Dotio, and i4sim's forces take the force style | implemented |
 | 2026-11-28 | [i4sim rejected manual goals](2026-11-28-i4sim-rejected-goal.md): a manual goal within half a mover of a wall or a blocked cell moves to the nearest point of its cell where the mover fits, and a refused goal names its one reason in the HUD | implemented |
 | 2026-11-28 | [Dotio shelter search without spikes](2026-11-28-dotio-shelter-search.md): the recovery repeats a shelter search that found nothing only when a cell, the fear or the walls change, and the behavior benchmark times ticks and a cornered enemy; a cornered enemy from 2,694 to 3.5 µs per update, every fingerprint unchanged | implemented |
