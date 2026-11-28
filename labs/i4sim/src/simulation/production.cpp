@@ -13,7 +13,9 @@ using namespace kinetra;
 Production::Production(const Blueprint &blueprint, std::uint32_t seed)
     : max_queue_(blueprint.producer_max_queue), random_(seed) {
     for (const auto &definition : blueprint.producers) {
-        Producer p;
+        // Value-initialized: a default-initialized producer leaves its definition's model
+        // uninitialized, and GCC 16 on Windows took the assignment below for a read of it.
+        Producer p{};
         p.definition = definition;
         producers_.push_back(p);
     }
