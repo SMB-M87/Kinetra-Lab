@@ -3,6 +3,7 @@
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/weighted_grid.h>
 
@@ -41,6 +42,9 @@ class FloorPlan {
     const kinetra::SpatialGrid &border_index() const { return border_index_; }
     /// The boxes border_index() holds, by border index.
     std::span<const kinetra::Aabb> border_boxes() const { return border_boxes_; }
+    /// Every border as the fixed box that contact resolution pushes a mover out of, by border
+    /// index: centered on the segment, at least 0.001 mm thick on each axis.
+    std::span<const kinetra::Body> border_walls() const { return border_walls_; }
     /// All traffic zones: junctions first, then corridors.
     std::span<const ZoneGeometry> zones() const { return zones_; }
     /// Number of junctions, which are the first zones.
@@ -78,6 +82,7 @@ class FloorPlan {
     kinetra::SpatialGrid zone_index_, border_index_;
     std::vector<kinetra::Segment> borders_;
     std::vector<kinetra::Aabb> border_boxes_;
+    std::vector<kinetra::Body> border_walls_;
     std::vector<ZoneGeometry> zones_;
     std::size_t junction_count_{};
     std::vector<bool> processing_cells_;

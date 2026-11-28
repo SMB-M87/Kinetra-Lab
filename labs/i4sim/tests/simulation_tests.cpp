@@ -1498,6 +1498,28 @@ TEST_CASE("the event log records each contact once with its tick and participant
     CHECK(border.movers[1] < wall.borders().size());
 }
 
+TEST_CASE("a tick finds its contacts on the bodies as they moved, before it pushes any apart") {
+    // The moving mover overlaps both parked ones. Resolving its contact with the first pushes
+    // it clear of the second, which it touched before the tick resolved anything.
+    auto b = fixture();
+    b.producers.clear();
+    const float width = 2 * Simulation(b).movers()[0].body.half_extents.x;
+    const Vec2 parked = b.movers[0].position;
+    b.movers.push_back({"moving", Model::APM4220, parked + Vec2{10, 0}});
+    b.movers.push_back({"behind", Model::APM4220, parked + Vec2{15 - width, 0}});
+    Simulation s(b);
+    s.set_workload(false);
+    s.record_events(true);
+    REQUIRE(s.move_to(1, parked + Vec2{600, 0}));
+    s.single_step();
+    std::vector<std::array<std::size_t, 2>> pairs;
+    for (const auto &event : s.events())
+        if (event.kind == EventKind::contact && !event.border)
+            pairs.push_back(event.movers);
+    CHECK(pairs == std::vector<std::array<std::size_t, 2>>{{0, 1}, {0, 2}, {1, 2}});
+    CHECK(s.movers()[1].body.position.x - parked.x > width - 1);
+}
+
 TEST_CASE("contact episodes group the repeated contacts of one pair") {
     const auto contact = [](std::uint64_t tick, std::size_t a, std::size_t b, bool border = false) {
         SimulationEvent event{.tick = tick, .kind = EventKind::contact, .movers = {a, b}};

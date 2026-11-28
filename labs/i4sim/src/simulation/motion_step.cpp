@@ -628,21 +628,30 @@ MotionStep::overlapping_pairs(const std::vector<Aabb> &boxes, bool finite_boxes)
 
 void MotionStep::resolve_contacts(Goals &goals) {
     auto &movers = goals.fleet.movers;
-    const auto borders = goals.floor.borders();
+    const auto walls = goals.floor.border_walls();
     // Count contacts before correction and resolve each unordered pair once.
     // Pairs are found in ascending order, every mover pair (i, j > i) before i's borders
     // (i, movers + j), so `current` is sorted without sorting and `contacts_` can be searched.
     auto &current = current_;
     current.clear();
-    // Pairs are found on these copies, so resolving one pair never changes which pairs follow.
+    // Pairs are found on the bodies as integrated, so resolving one pair never changes which
+    // pairs follow. Until a contact is resolved every mover's body is exactly that, and most
+    // ticks resolve none, so the bodies are copied only before the first contact moves one.
     const std::size_t count = movers.size();
     auto &integrated = integrated_;
     auto &boxes = contact_boxes_;
     integrated.clear();
     boxes.clear();
+    auto body = [&](std::size_t k) -> const Body & {
+        return integrated.empty() ? movers[k].body : integrated[k];
+    };
+    auto keep_integrated = [&] {
+        if (integrated.empty())
+            for (const auto &m : movers)
+                integrated.push_back(m.body);
+    };
     bool finite_boxes = true;
     for (std::size_t i = 0; i < count; ++i) {
-        integrated.push_back(movers[i].body);
         boxes.push_back(box_of(i, movers[i].body));
         finite_boxes = finite_boxes && finite(boxes.back().min) && finite(boxes.back().max);
     }
@@ -672,8 +681,9 @@ void MotionStep::resolve_contacts(Goals &goals) {
     for (std::size_t i = 0; i < count; ++i) {
         for (; next < pairs.size() && pairs[next].first == i; ++next) {
             const std::size_t j = pairs[next].second;
-            if (!apart(integrated[i], integrated[j]))
-                if (auto c = collide(integrated[i], integrated[j]); c && c->penetration > 0) {
+            if (!apart(body(i), body(j)))
+                if (auto c = collide(body(i), body(j)); c && c->penetration > 0) {
+                    keep_integrated();
                     contact(i, j);
                     ++movers[j].collision_ticks;
                     auto &a = movers[i].body;
@@ -687,23 +697,20 @@ void MotionStep::resolve_contacts(Goals &goals) {
                     a.motion = b.motion = Motion::controlled;
                 }
         }
-        for (const std::size_t j : near_borders(goals, i, integrated[i])) {
-            const auto &edge = borders[j];
-            Body wall;
-            wall.shape = Shape::box;
-            wall.motion = Motion::fixed;
-            wall.position = (edge.start + edge.end) / 2;
-            wall.half_extents = {std::max(0.001f, std::abs(edge.end.x - edge.start.x) / 2),
-                                 std::max(0.001f, std::abs(edge.end.y - edge.start.y) / 2)};
-            if (apart(integrated[i], wall))
+        for (const std::size_t j : near_borders(goals, i, body(i))) {
+            if (apart(body(i), walls[j]))
                 continue;
-            if (auto c = collide(integrated[i], wall); c && c->penetration > 0.0011f) {
+            if (auto c = collide(body(i), walls[j]); c && c->penetration > 0.0011f) {
                 // The thin collision proxy extends 0.001 mm into free space;
                 // touching that artificial skin is not a physical wall contact.
                 c->penetration -= 0.001f;
+                keep_integrated();
                 contact(i, movers.size() + j);
-                if (!movers[i].held)
+                if (!movers[i].held) {
+                    // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
+                    Body wall = walls[j];
                     resolve_contact(movers[i].body, wall, *c);
+                }
             }
         }
     }

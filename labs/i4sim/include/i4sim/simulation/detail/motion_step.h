@@ -93,7 +93,8 @@ class MotionStep {
     /// Storage that run() and resolve_contacts() refill every tick, so a tick allocates no
     /// snapshot, bounds, mover index or contact list: the bodies and their bounds before the
     /// movers move, the index over those bounds (made for the floor's cell size), and the
-    /// bodies, bounds and touching pairs after they moved.
+    /// bounds and touching pairs after they moved, with the bodies as they moved once the
+    /// tick resolves a contact.
     std::vector<kinetra::Body> snapshot_, integrated_;
     std::vector<kinetra::Aabb> boxes_, contact_boxes_;
     std::optional<kinetra::SpatialGrid> index_;
