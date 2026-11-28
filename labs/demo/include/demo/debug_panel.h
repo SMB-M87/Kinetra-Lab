@@ -15,8 +15,12 @@ namespace demo {
 /// The colors of the Demo's debug layers: what the renderer draws them in and what their
 /// menu rows show as swatches.
 namespace layer_color {
-inline constexpr kinetra::Color vectors{0.8f, 0.95f, 0.4f}, probes{1, 0.65f, 0.2f}, paths{0.3f, 0.7f, 1},
-    collisions{1, 0.4f, 0.4f}, active_agents{1, 1, 0}, home_range{0.75f, 0.5f, 1};
+inline constexpr kinetra::Color vectors{0.8f, 0.95f, 0.4f}, paths{0.3f, 0.7f, 1}, collisions{1, 0.4f, 0.4f},
+    active_agents{1, 1, 0}, home_range{0.75f, 0.5f, 1};
+/// The parts of FORCES, as i4sim draws its seek and collision forces: seek green, avoidance
+/// red; separation violet.
+inline constexpr kinetra::Color seek_force{0, 1, 0}, avoidance_force{1, 0.15f, 0.15f},
+    separation_force{0.85f, 0.35f, 1};
 } // namespace layer_color
 
 /// Which debug layers the Demo draws. A session starts with VECTORS and PATHS on, so a
@@ -24,8 +28,9 @@ inline constexpr kinetra::Color vectors{0.8f, 0.95f, 0.4f}, probes{1, 0.65f, 0.2
 struct DebugLayers {
     /// Velocity arrows of the movers.
     bool vectors{true};
-    /// The three feelers ahead of and behind every mover.
-    bool probes{};
+    /// The steering forces of every steered body, in the parts that are on: seek toward
+    /// the target, avoidance of neighbors and obstacles, and separation (legacy steering).
+    bool forces{}, seek_force{true}, avoidance_force{true}, separation_force{true};
     /// The planned routes of the player and of agents that follow one.
     bool paths{true};
     /// Outlines of the collision shapes.
@@ -35,7 +40,17 @@ struct DebugLayers {
     /// A line from every awake agent to its home, and the home range of the selected agent.
     bool home_range{};
     /// No layer: what the Demo draws outside Debug Mode.
-    static constexpr DebugLayers none() { return {false, false, false, false, false, false}; }
+    static constexpr DebugLayers none() {
+        return {.vectors = false,
+                .forces = false,
+                .seek_force = false,
+                .avoidance_force = false,
+                .separation_force = false,
+                .paths = false,
+                .collisions = false,
+                .active_agents = false,
+                .home_range = false};
+    }
 };
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.

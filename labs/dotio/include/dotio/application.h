@@ -42,7 +42,7 @@ inline constexpr kinetra::Color wander{0, 0.5f, 1}, pursue{1, 0.65f, 0}, attack{
 /// The colors of the debug layers that are drawn in one color, for their menu rows.
 namespace layer_color {
 inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1}, active_agents{1, 1, 0},
-    hiding_hits{0, 1, 0};
+    hiding_hits{0, 1, 0}, forces{1, 0.4f, 0.9f};
 } // namespace layer_color
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.
@@ -126,7 +126,7 @@ class Application {
 
     void add_layer_entries(std::vector<kinetra::DebugEntry> &entries) {
         entries.push_back(layer_row("VECTORS", vectors, layer_color::vectors));
-        entries.push_back(kinetra::debug_check("STEERING PROBES", probes));
+        entries.push_back(layer_row("FORCES", forces, layer_color::forces));
         entries.push_back(kinetra::debug_check("PATHS", paths[0]));
         // As in i4sim, a layer lists its parts only while it is on. Each part is drawn in
         // the color of its AI state.
@@ -200,7 +200,7 @@ class Application {
 
   public:
     bool paused{}, debug{}, ghost{};
-    bool vectors{}, collisions{}, ai{}, probes{}, invulnerable{};
+    bool vectors{}, collisions{}, ai{}, forces{}, invulnerable{};
     bool statistics{}, active_agents{}, frame_times{};
     /// Ticks per elapsed second, set by the debug menu's UPS row; real_time_ups is real time.
     std::uint64_t ups{real_time_ups};

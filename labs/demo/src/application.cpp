@@ -31,7 +31,8 @@ void Application::apply_actions(const FrameCommands &commands) {
         gravity_ = !gravity_;
     if (commands.toggle_paths)
         presentation_.paths = !presentation_.paths;
-    presentation_.probes = commands.probes;
+    presentation_.forces = commands.forces;
+    scene_.record_forces(commands.forces);
     scene_.set_gravity(gravity_ ? falling_gravity : kinetra::Vec2{});
 }
 

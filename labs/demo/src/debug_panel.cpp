@@ -17,8 +17,8 @@ const char *wander_name(WanderMode mode) {
 }
 
 /// A check row for a debug layer, with the color the renderer draws it in.
-DebugEntry layer_row(std::string label, bool &flag, kinetra::Color color) {
-    auto row = kinetra::debug_check(std::move(label), flag);
+DebugEntry layer_row(std::string label, bool &flag, kinetra::Color color, int depth = 1) {
+    auto row = kinetra::debug_check(std::move(label), flag, depth);
     row.swatch = color;
     return row;
 }
@@ -46,7 +46,17 @@ void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
 
 void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
     entries.push_back(layer_row("VECTORS", layers_.vectors, layer_color::vectors));
-    entries.push_back(layer_row("STEERING PROBES", layers_.probes, layer_color::probes));
+    // As in i4sim and Dotio, a layer lists its parts only while it is on; FORCES is drawn in
+    // the colors of its parts, so it shows no swatch of its own.
+    entries.push_back(kinetra::debug_check("FORCES", layers_.forces));
+    if (layers_.forces) {
+        entries.push_back(layer_row("SEEK", layers_.seek_force, layer_color::seek_force, 2));
+        entries.push_back(layer_row("AVOIDANCE", layers_.avoidance_force, layer_color::avoidance_force, 2));
+        // Only legacy steering separates; reciprocal avoidance would draw nothing for it.
+        if (!reciprocal_)
+            entries.push_back(
+                layer_row("SEPARATION", layers_.separation_force, layer_color::separation_force, 2));
+    }
     entries.push_back(layer_row("PATHS", layers_.paths, layer_color::paths));
     entries.push_back(layer_row("COLLISION SHAPES", layers_.collisions, layer_color::collisions));
     entries.push_back(layer_row("ACTIVE AGENTS", layers_.active_agents, layer_color::active_agents));
@@ -145,7 +155,7 @@ void DebugPanel::apply(FrameCommands &commands, bool debug_mode, bool pointer_ca
     const auto &shown = application_.presentation();
     commands.debug = debug_mode;
     commands.ghost = ghost_;
-    commands.probes = debug_mode && layers_.probes;
+    commands.forces = debug_mode && layers_.forces;
     commands.toggle_vectors = (debug_mode && layers_.vectors) != shown.vectors;
     commands.toggle_paths = (debug_mode && layers_.paths) != shown.paths;
     const auto &scene = application_.scene();

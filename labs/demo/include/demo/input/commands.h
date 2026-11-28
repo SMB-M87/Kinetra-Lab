@@ -44,8 +44,9 @@ struct FrameCommands {
     float zoom_steps{};
     /// Each flips its setting once in this frame.
     bool toggle_pause{}, toggle_vectors{}, toggle_gravity{}, toggle_paths{};
-    /// Debug Mode is on; the ghost camera is on (only in Debug Mode); steering probes show.
-    bool debug{}, ghost{}, probes{};
+    /// Debug Mode is on; the ghost camera is on (only in Debug Mode); steering forces show,
+    /// so the scene records them.
+    bool debug{}, ghost{}, forces{};
     /// Agents use reciprocal avoidance rather than legacy steering.
     bool reciprocal_avoidance{true};
     /// Agents on commanded travel pass each other head-on in agreed side lanes.
@@ -65,8 +66,8 @@ struct FrameCommands {
 
 /// What the renderer draws besides the scene, as the commands switched it.
 struct PresentationOptions {
-    /// Velocity arrows, planned routes and steering probes.
-    bool vectors{}, paths{}, probes{};
+    /// Velocity arrows, planned routes and steering forces.
+    bool vectors{}, paths{}, forces{};
 };
 
 /// Outcome of the last pointer action, for the status text.
