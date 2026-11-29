@@ -187,16 +187,57 @@ The gaps of *The safety net* do not guard the foundation's moves, which leave th
 
 ## Review
 
-Not started.
+Each step records the author's review of its own diff, against the branch below it.
+
+### Step 1: numbers and time
+
+| Finding | Resolution |
+| --- | --- |
+| Demo's `ticks_in` and i4sim's `steps_in` are not one function: Demo rounded a float quotient `seconds / dt`, i4sim rounds a double product `seconds * rate`. Over 900,000 tried step lengths the two differ in 35, by one tick, where the quotient lies within float rounding of a half (0.33 s at a step of 1/250 s gives 83 against 82) | The engine holds i4sim's form, which is exact for i4sim. Demo calls it with `1 / dt`: both forms give 40, 480 and 120 ticks at Demo's fixed tick of 1/120 s, and 20, 240 and 60 at the 1/60 s of its tests. Demo does not run another tick length. Named in the commit |
+| `uniform_index` throws for a count below one, where Dotio's `index` drew and returned -1 | Both call sites pass a count that is positive: the candidate list is checked for empty one line above, and the other count is a constant |
+| `steps_in` gave a wrapped count near 2^64 for a negative duration; `ticks_in` gives one tick | No caller passes a negative duration: the durations are constants, and `FlowMetrics` refuses a `stuck_seconds` that is not positive. i4sim's contract did not name the case |
+| `uniform_between` would change the rounding of `0.6f + unit() * 1.8f`, since `2.4f - 0.6f` is not `1.8f` | Demo's terrain keeps that form on `uniform_unit`. `uniform_between` replaces a copy only where the bounds are small whole numbers, or where the old code already computed `low + unit * (high - low)` |
+| With `random.h` gone, Dotio's `math/` held one file, against the directory rule | `cell.h` and `cell.cpp` moved to `navigation/`, in a commit of their own; the namespace `dotio::math` stays until the Dotio phase |
+| doctest prints both operands of a comparison, and a generator prints its whole state, which does not even compile without `<ostream>` | The three generator comparisons are evaluated before the assertion |
+| The consumer test's new exit code 24 was taken | 26 |
+
+Checked without a finding: the order of draws (every replaced pair of draws sits in a braced initializer, which evaluates left to right, as before); that each engine function takes one draw, which the tests assert; the capture tool's `x / 2^23 - 1` against the engine's `x / 2^24 * 2 - 1`, both exact in a float.
 
 ## Verification
 
-Not started.
+### Step 1: numbers and time
+
+Kinetra's code at `331d657`, which its branch head `89ab8da` changes only by the merge of `main` and a roadmap line, and Lab's `refactor/seeded-random`, on the cloud machine (GCC 13.3, four threads), 2026-11-29.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Baseline before the step | `cmake --build --preset dev`, `ctest --preset dev -j4` at `978321f` | No warning; 482 of 482 passed |
+| Kinetra, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` in `external/Kinetra` | No warning; 411 of 411 passed, 5 of them new |
+| The new engine cases fail without their rule | `ticks_in` without its floor of one tick; `uniform_unit` from 25 bits | 4 of the 5 cases failed (`ticks_in(0.05, 1)`, `ticks_in(-3, 60)`, the first value of a default generator, `signed_unit < 1`); all pass with the rules |
+| External consumer | `cmake -S tests/consumer -B build-consumer -DCONSUMER_GRAPHICS=ON`, build, `./build-consumer/consumer` | Exit 0 |
+| The two forms of whole ticks | A scratch program over the steps 1/n for n to 100,000 and 0.00001 to 2 s, for 0.33, 4 and 1 s | 35 of 900,000 differ, none at 1/60 or 1/120 s |
+| Dotio | `ctest --preset dev -R '^kinetra_dotio:'` | 56 of 56 passed, the seeded fingerprint unchanged |
+| Demo | `ctest --preset dev -R '^kinetra_demo' -LE soak` | 100 of 100 passed, the four crowd fingerprints unchanged |
+| Whole branch, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` | No warning; 482 of 482 passed in 438 s, the soak, golden, pressure, contact, fingerprint and characterization suites included |
+| No recorded line changed | `git diff 978321f...HEAD -- '*tests*'` | No test file changed in Lab |
+| No copy left | `git grep -n -E '16777216\|8388608\|[^_]signed_unit\|math::unit\|math/random' -- labs tools launcher` | No hit |
+| Format, docs | `clang-format --dry-run --Werror` on the changed files of both repositories; `check_docs.py` in both | Clean; all links resolve |
+
+Not run here: the graphics suites, the `headless` preset and the `windows` job. The step is at the Full level only when the pull requests' checks pass.
 
 ## Pull request
 
-Not written yet.
+The stack's pull requests, bottom-up. Each description follows the workflow's parts and is written from this document.
+
+| Step | Kinetra | Lab |
+| --- | --- | --- |
+| 0. Plan and rule | [Kinetra#95](https://github.com/SMB-M87/Kinetra/pull/95), merged | [#195](https://github.com/SMB-M87/Kinetra-Lab/pull/195), merged |
+| 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), `refactor/seeded-random`: `feat(simulation): seeded uniform values and ticks_in` | `refactor/seeded-random`: `refactor(labs): seeded values and whole ticks from Kinetra` |
+
+Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
 ## Open points
 
 - The first-frame difference of `Tour::step` is to be reproduced before it is called a bug.
+- Dotio's maze shuffles its directions with `std::shuffle` (`labs/dotio/src/navigation/grid.cpp:91`), whose order the C++ standard leaves to the library, so the terrain of a seed can differ between standard libraries. Linux and the Windows build of CI both use libstdc++. A shuffle from raw bits would change the terrain and the fingerprint, so it belongs with the replacements that need a new recording.
+- Demo's maze and terrain and Dotio's grid draw whole numbers as `random() % n`, which is the same on every library but not the recipe of `uniform_index`; replacing them would change every recorded result.
