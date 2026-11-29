@@ -81,14 +81,11 @@ struct Commands {
 /// now sequentially on the main thread rather than racing the update/render loop.
 class Application {
     std::unique_ptr<dotio::World> world_ = std::make_unique<dotio::World>();
-    kinetra::TickClock clock_{double(real_time_ups)};
-    /// Ticks the last advance() ran.
-    std::uint64_t ticks_run_{};
+    /// The ticks of each frame: the UPS, the pause and a single tick.
+    kinetra::RunClock run_{double(real_time_ups)};
     int tick_{};
     /// moving_positions() before and after the last tick; presentation only.
     std::vector<std::optional<kinetra::Vec2>> before_tick_, after_tick_;
-    /// Whether the previous frame was paused; the first running frame drops the old snapshots.
-    bool was_paused_{};
     /// Set by the SINGLE TICK row; the next advance() runs one tick of the paused world.
     bool step_requested_{};
     /// The selected pool slot and lifetime. A respawn in the same slot expires it.
@@ -250,7 +247,7 @@ class Application {
     const std::vector<std::optional<kinetra::Vec2>> &after_tick() const { return after_tick_; }
     /// Fraction of the next tick already accumulated, in [0, 1); one while paused, so a
     /// paused frame shows the exact state.
-    double interpolation() const { return paused ? 1.0 : clock_.interpolation(); }
+    double interpolation() const { return paused ? 1.0 : run_.interpolation(); }
     /// A world for `seed` at `difficulty`; the same seed and the same commands give the same run.
     explicit Application(std::uint32_t seed, dotio::Difficulty difficulty = dotio::Difficulty::medium) {
         world_->initialize(seed, difficulty);
@@ -288,7 +285,7 @@ class Application {
     /// before its UPS could be set.
     static constexpr std::uint64_t default_tick_limit = 8;
     /// Ticks the last advance() ran, for the session's tick budget; a single tick counts.
-    std::uint64_t ticks_run() const { return ticks_run_; }
+    std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Reject destinations overlapping terrain, physical props or active enemies. `point` and
     /// `radius` are in legacy pixels of the resident window, not world units.
     bool teleport_clear(kinetra::Vec2 point, float radius) {
@@ -352,33 +349,29 @@ class Application {
         const auto center = world_->get_player().position;
         // A single tick runs in a paused world: exactly one, whatever time has passed.
         const bool single_tick = paused && std::exchange(step_requested_, false);
-        const bool running = !paused || single_tick;
+        const auto mode = !paused       ? kinetra::RunMode::running
+                          : single_tick ? kinetra::RunMode::single_tick
+                                        : kinetra::RunMode::paused;
+        // A new rate starts from the last tick, and no time passes while paused.
+        run_.follow_rate(double(ups));
+        const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, mode));
         // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
-        // A new rate starts from the last tick.
-        if (clock_.rate() != double(ups))
-            clock_.rate(double(ups));
-        const auto due = clock_.advance(elapsed, tick_limit);
-        const int steps = single_tick ? 1 : static_cast<int>(due);
-        ticks_run_ = running ? std::uint64_t(steps) : 0;
         // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
         world_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
                                {camera.viewport.x * 4.5f, camera.viewport.y * 4.5f},
                                {camera.viewport.x * 6.25f, camera.viewport.y * 6.25f},
-                               running ? float(steps * tick_seconds) : 0.f);
+                               float(steps * tick_seconds));
         auto aim = from_world(commands.aim) - initial_shift;
         frame_rate.count();
         // Snapshots from before a pause would draw the first running frames behind the state
         // shown while paused; start from the current state instead.
-        if (!paused && was_paused_)
+        if (run_.resumed())
             before_tick_ = after_tick_ = moving_positions();
-        was_paused_ = paused;
         std::uint64_t resets_before_tick = 0;
         for (int step = 0; step < steps; ++step) {
             auto &player = world_->get_player();
             player.heading =
                 ghost ? kinetra::Vec2{} : kinetra::Vec2{commands.direction.x, -commands.direction.y};
-            if (!running)
-                continue;
             if (step == steps - 1) {
                 before_tick_ = moving_positions();
                 resets_before_tick = world_->reset_count();
