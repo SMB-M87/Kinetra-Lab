@@ -335,7 +335,7 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     const auto entries = std::array{debug_check("RUNNING", running)};
     InspectorView view;
     const InspectorSnapshot snapshot{
-        "MOVER 0", {{"MOTION", {{"LONG VALUE", std::string(100, 'A')}, {"LAST", "0 MM/TICK"}}}}};
+        "MOVER 0", {{"MOTION", {{"LONG VALUE", std::string(100, 'A')}, {"LAST", "0 MM/S"}}}}};
     FrameTimes times;
     for (std::size_t i = 0; i < FrameTimes::capacity; ++i)
         times.record(0.01);

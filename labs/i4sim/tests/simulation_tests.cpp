@@ -4306,10 +4306,18 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     CHECK(step.processing == 2000);
     CHECK(step.right_of_way == 960);
     CHECK(step.passing_sample == 8);
+    // A whole number of steps stays whole: in float arithmetic 0.3 s at 50 per second would be
+    // 15.000001 steps, and the prediction would count 16.
+    MotionSettings fifty;
+    fifty.steps_per_second = 50;
+    fifty.horizon = 15.0 / 50;
+    CHECK(horizon_steps(fifty) == 15.0f);
+    CHECK(step_motion(fifty).horizon == 15.0f);
     MotionSettings coarse;
     coarse.steps_per_second = 1;
     CHECK_MESSAGE(steps_in(0.05, coarse) == 1, "no rule shrinks to zero steps");
     CHECK(steps_in(2, coarse) == 2);
+    CHECK(steps_in(1e300, coarse) == std::numeric_limits<std::uint64_t>::max());
 }
 
 TEST_CASE("a mover crosses the floor in about the same simulated time at twice the steps") {
@@ -4355,22 +4363,36 @@ TEST_CASE("a change of step while running keeps each mover's speed and adds up t
         s.tick();
     const auto before = s.movers()[0].body;
     REQUIRE(kinetra::length(before.velocity) > 1);
+    // A coarser step first: the velocity per step doubles, which the top speed, doubled too,
+    // does not limit, so only the conversion can give it.
     auto motion = s.motion_settings();
+    motion.steps_per_second = 100;
+    s.configure_motion(motion);
+    const auto coarse = s.movers()[0].body;
+    CHECK(coarse.velocity.x == doctest::Approx(before.velocity.x * 2));
+    CHECK(coarse.velocity.y == doctest::Approx(before.velocity.y * 2));
+    CHECK(coarse.acceleration.x == doctest::Approx(before.acceleration.x * 4));
+    CHECK(coarse.acceleration.y == doctest::Approx(before.acceleration.y * 4));
+    CHECK(kinetra::distance(coarse.position, before.position) == 0);
+    CHECK(s.time() == doctest::Approx(0.5));
+    for (int i = 0; i < 50; ++i)
+        s.tick();
+    CHECK(s.time() == doctest::Approx(1.0));
+    const auto middle = s.movers()[0].body;
+    REQUIRE(kinetra::length(middle.velocity) > 1);
     motion.steps_per_second = 400;
     s.configure_motion(motion);
-    const auto &after = s.movers()[0].body;
-    CHECK(after.velocity.x == doctest::Approx(before.velocity.x / 2));
-    CHECK(after.velocity.y == doctest::Approx(before.velocity.y / 2));
-    CHECK(after.acceleration.x == doctest::Approx(before.acceleration.x / 4));
-    CHECK(after.acceleration.y == doctest::Approx(before.acceleration.y / 4));
-    CHECK(kinetra::distance(after.position, before.position) == 0);
-    CHECK(s.time() == doctest::Approx(0.5));
+    const auto &fine = s.movers()[0].body;
+    CHECK(fine.velocity.x == doctest::Approx(middle.velocity.x / 4));
+    CHECK(fine.velocity.y == doctest::Approx(middle.velocity.y / 4));
+    CHECK(fine.acceleration.x == doctest::Approx(middle.acceleration.x / 16));
+    CHECK(fine.acceleration.y == doctest::Approx(middle.acceleration.y / 16));
     for (int i = 0; i < 100; ++i)
         s.tick();
-    CHECK(s.ticks() == 200);
-    CHECK(s.time() == doctest::Approx(0.75));
+    CHECK(s.ticks() == 250);
+    CHECK(s.time() == doctest::Approx(1.25));
     CHECK_MESSAGE(kinetra::length(s.movers()[0].body.velocity) <= 1.0f + 1e-6f,
-                  "the top speed per step halved");
+                  "the top speed per step is 1 mm");
 }
 
 TEST_CASE("the time cap holds at every step and across a change of step") {

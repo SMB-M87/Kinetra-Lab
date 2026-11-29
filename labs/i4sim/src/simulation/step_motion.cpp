@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace i4sim {
 // The conversions run in double and round once to float: 400 / 200, 24,000 / 200² and
@@ -19,7 +20,11 @@ float horizon_steps(const MotionSettings &settings) {
     return float(settings.horizon * settings.steps_per_second);
 }
 std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
-    return std::max<std::uint64_t>(1, std::uint64_t(std::llround(seconds * settings.steps_per_second)));
+    const double steps = seconds * settings.steps_per_second;
+    // llround is undefined past its range; a duration that long never ends in a run anyway.
+    if (!(steps < 9e18))
+        return std::numeric_limits<std::uint64_t>::max();
+    return std::max<std::uint64_t>(1, std::uint64_t(std::llround(steps)));
 }
 } // namespace i4sim
 

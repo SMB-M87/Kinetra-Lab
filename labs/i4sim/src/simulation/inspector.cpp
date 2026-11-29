@@ -87,7 +87,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
         {std::move(state),
          {"MOTION",
           {{"PROFILE", profile_name(settings.profile)},
-           {"STEP", std::to_string(settings.steps_per_second) + " /S"},
+           {"STEP", std::to_string(settings.steps_per_second) + " STEPS/S"},
            {"SPEED LIMIT", inspector_number(settings.speed) + " MM/S"},
            {"FORCE LIMIT", inspector_number(settings.force) + acceleration_unit},
            {"HORIZON", inspector_number(settings.horizon) + " S"},

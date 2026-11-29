@@ -127,7 +127,7 @@ float force_per_step(const MotionSettings &settings);
 /// Prediction horizon of `settings` in steps.
 float horizon_steps(const MotionSettings &settings);
 /// Steps that `seconds` last at the step of `settings`: `round(seconds * steps_per_second)`,
-/// at least one.
+/// at least one, and the largest count for a duration too long to count (or not a number).
 std::uint64_t steps_in(double seconds, const MotionSettings &settings);
 /// The two products of the original factory.
 enum class ProductKind { trimmer, personalized };
