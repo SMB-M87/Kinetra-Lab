@@ -165,7 +165,7 @@ TEST_CASE("an invalid sweep file names its fault") {
     expect(sweep_text(R"({"a": {"profle": "reciprocal"}})"), "modes.a: profle");
     expect(sweep_text(R"({"a": {"profile": "quick"}})"), "Unknown profile: quick");
     expect(sweep_text(R"({"a": {"makeWay": 1}})"), "makeway must be true or false");
-    expect(sweep_text(R"({"a": {"horizon": 0.325}})"), "horizon must be at most 64 steps");
+    expect(sweep_text(R"({"a": {"horizon": 5.125}})"), "horizon must be at most 1024 steps");
     expect(sweep_text(R"({"a": {"speed": -1}})"), "speed");
     expect(sweep_text(R"({"a": []})"), "modes.a must be an object");
 }

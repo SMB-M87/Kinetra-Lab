@@ -1013,10 +1013,11 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     step(controller, "HORIZON", false);
     CHECK_MESSAGE(motion.horizon == doctest::Approx(0.155), "the horizon moves by one step of 5 ms");
     CHECK(entry(controller, "HORIZON").value() == "0.155");
-    for (int i = 0; i < 40; ++i)
+    for (int i = 0; i < i4sim::longest_horizon_steps; ++i)
         step(controller, "HORIZON");
-    CHECK_MESSAGE(horizon_steps(motion) == 64, "the horizon stops at its limit of 64 steps");
-    CHECK(motion.horizon == doctest::Approx(0.32));
+    CHECK_MESSAGE(horizon_steps(motion) == i4sim::longest_horizon_steps,
+                  "the horizon stops at its limit of 1024 steps");
+    CHECK(motion.horizon == doctest::Approx(5.12));
     open_section(controller, "SIMULATION");
     CHECK(entry(controller, "UPS").value() == "200");
     step(controller, "UPS");
@@ -1059,11 +1060,25 @@ TEST_CASE("the step row halves and doubles the step with UPS, within the horizon
     CHECK_MESSAGE(simulation.updates_per_second() == 600, "the factory plays at the same speed on screen");
     CHECK(entry(controller, "STEP").value() == "400/S");
     CHECK(controller.message().empty());
-    // 0.16 s are 64 steps at 400 per second: a finer step would need a shorter horizon.
+    // 0.16 s are 512 steps at 3,200 per second, within the limit of 1024: the row reaches its
+    // finest step with the default horizon and stops there.
+    for (int i = 0; i < 4; ++i)
+        step(controller, "STEP");
+    CHECK(simulation.motion_settings().steps_per_second == 3200);
+    CHECK(controller.message().empty());
+    for (int i = 0; i < 3; ++i)
+        step(controller, "STEP", false);
+    REQUIRE(simulation.motion_settings().steps_per_second == 400);
+    // A horizon of 513 steps at 400 per second would span 1026 at 800: the row refuses it.
+    for (int i = 0; i < 449; ++i)
+        step(controller, "HORIZON");
+    REQUIRE(horizon_steps(simulation.motion_settings()) == 513);
+    const unsigned ups = simulation.updates_per_second();
     step(controller, "STEP");
     CHECK(simulation.motion_settings().steps_per_second == 400);
-    CHECK(simulation.updates_per_second() == 600);
-    CHECK(controller.message().find("HORIZON TOO LONG FOR THIS STEP") != std::string::npos);
+    CHECK(simulation.updates_per_second() == ups);
+    CHECK(controller.message().find("HORIZON TOO LONG FOR THIS STEP: AT MOST 1024 STEPS") !=
+          std::string::npos);
     for (int i = 0; i < 4; ++i)
         step(controller, "STEP", false);
     CHECK_MESSAGE(simulation.motion_settings().steps_per_second == 25,

@@ -48,9 +48,10 @@ inline constexpr unsigned most_updates_per_second = 1000000;
 /// of i4sim's clock before its rate could exceed 10,000.
 inline constexpr std::uint64_t default_tick_limit = 256;
 /// Longest prediction horizon `Simulation::configure_motion` accepts, in steps: the limit of
-/// Kinetra's priority and tangent steering. In seconds it is this divided by
-/// `MotionSettings::steps_per_second`.
-inline constexpr int longest_horizon_steps = 64;
+/// Kinetra's priority and tangent steering, 1024. In seconds it is this divided by
+/// `MotionSettings::steps_per_second`: 5.12 s at the default 200, and the default 0.16 s
+/// horizon runs at up to 6,400 steps per second.
+inline constexpr int longest_horizon_steps = kinetra::longest_prediction_steps;
 /// Fewest and most steps per simulated second `Simulation::configure_motion` accepts.
 inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
