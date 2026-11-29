@@ -1,6 +1,6 @@
 {
   "name": "Third mover crossing a passing lane (manual)",
-  "tickCap": 100000,
+  "timeCap": 500,
   "dimension": {"x": 2400, "y": 1600},
   "cellsize": {"x": 200, "y": 200},
   "moverMaxExtent": 155,

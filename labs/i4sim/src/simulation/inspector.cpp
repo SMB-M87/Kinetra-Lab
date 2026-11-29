@@ -38,7 +38,11 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
     using kinetra::InspectorGroup;
     const auto &mover = simulation.movers().at(index);
     const auto &settings = simulation.motion_settings();
-    const char *acceleration_unit = " MM/TICK/TICK";
+    const char *acceleration_unit = " MM/S/S";
+    // A mover's velocity and accelerations are per step; the inspector shows them per second.
+    const double rate = settings.steps_per_second;
+    const auto per_second = [rate](Vec2 value) { return value * float(rate); };
+    const auto per_second_squared = [rate](Vec2 value) { return value * float(rate * rate); };
     InspectorGroup route{"ROUTE",
                          {{"GOAL", inspector_vector(mover.destination, " MM")},
                           {"GOAL TYPE", goal_name(mover.goal)},
@@ -78,21 +82,23 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
         if (stall->blocker)
             state.rows.push_back({"STALL NEIGHBOR", simulation.movers().at(*stall->blocker).definition.id});
     }
-    return {"MOVER " + std::to_string(index) + " / " + mover.definition.id,
-            {std::move(state),
-             {"MOTION",
-              {{"PROFILE", profile_name(settings.profile)},
-               {"SPEED LIMIT", inspector_number(settings.speed) + " MM/TICK"},
-               {"FORCE LIMIT", inspector_number(settings.force) + acceleration_unit},
-               {"HORIZON", inspector_number(settings.horizon) + " TICKS"},
-               {"SPEED", inspector_number(kinetra::length(mover.body.velocity)) + " MM/TICK"},
-               {"ACCELERATION", inspector_vector(mover.body.acceleration, acceleration_unit)},
-               {"SEEK", inspector_vector(mover.forces.seek, acceleration_unit)},
-               {"BORDER", inspector_vector(mover.forces.border, acceleration_unit)},
-               {"COLLISION", inspector_vector(mover.forces.collision, acceleration_unit)},
-               {"PREDICTIVE", inspector_vector(mover.forces.predictive, acceleration_unit)}}},
-             std::move(passing),
-             std::move(route)}};
+    return {
+        "MOVER " + std::to_string(index) + " / " + mover.definition.id,
+        {std::move(state),
+         {"MOTION",
+          {{"PROFILE", profile_name(settings.profile)},
+           {"STEP", std::to_string(settings.steps_per_second) + " STEPS/S"},
+           {"SPEED LIMIT", inspector_number(settings.speed) + " MM/S"},
+           {"FORCE LIMIT", inspector_number(settings.force) + acceleration_unit},
+           {"HORIZON", inspector_number(settings.horizon) + " S"},
+           {"SPEED", inspector_number(kinetra::length(per_second(mover.body.velocity))) + " MM/S"},
+           {"ACCELERATION", inspector_vector(per_second_squared(mover.body.acceleration), acceleration_unit)},
+           {"SEEK", inspector_vector(per_second_squared(mover.forces.seek), acceleration_unit)},
+           {"BORDER", inspector_vector(per_second_squared(mover.forces.border), acceleration_unit)},
+           {"COLLISION", inspector_vector(per_second_squared(mover.forces.collision), acceleration_unit)},
+           {"PREDICTIVE", inspector_vector(per_second_squared(mover.forces.predictive), acceleration_unit)}}},
+         std::move(passing),
+         std::move(route)}};
 }
 
 } // namespace i4sim

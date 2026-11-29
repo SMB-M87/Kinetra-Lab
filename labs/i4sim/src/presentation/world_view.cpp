@@ -36,8 +36,8 @@ constexpr Color detection_color{0.25f, 0.4f, 0.6f};
 constexpr Color seek_force_color{0, 1, 0}, collision_force_color{1, 0, 0}, border_force_color{1, .5f, 0},
     predictive_force_color{1, 0, 1}, velocity_color{0, 1, 1}, acceleration_color{1, 1, 0};
 /// Arrow length per unit, so per-tick values are visible at factory scale: steering
-/// components and acceleration are in millimeters per tick squared, velocity in millimeters
-/// per tick.
+/// components and acceleration are in millimeters per step squared, velocity in millimeters
+/// per step.
 constexpr float steering_arrow_scale = 50, velocity_line_scale = 40, acceleration_line_scale = 100;
 
 /// Color of a producer by model: the robots have their brand colors, the manual station
@@ -182,7 +182,8 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         const auto &motion = simulation.motion_settings();
         for (const auto &mover : simulation.movers())
             draw_debug_circle(runtime, flip_y(shown_position(mover, blend)),
-                              length(mover.body.half_extents) + motion.speed * motion.horizon,
+                              length(mover.body.half_extents) +
+                                  speed_per_step(motion) * horizon_steps(motion),
                               detection_color);
     }
     const bool routes = layers.shows(Layer::routes);

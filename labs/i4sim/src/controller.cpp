@@ -28,9 +28,11 @@ constexpr float pan_speed = 400;
 /// Longest frame time that still moves the camera its full distance, in seconds: after a
 /// hitch the view does not jump.
 constexpr double longest_pan_frame = 0.1;
-/// Factor of one SPEED or FORCE step, and the shortest horizon in ticks; the longest is
-/// `longest_motion_horizon`.
-constexpr float parameter_step = 1.25f, shortest_horizon = 1;
+/// Factor of one SPEED or FORCE step.
+constexpr double parameter_step = 1.25;
+/// Bounds of the STEP row, in steps per second: halving or doubling from the default 200
+/// reaches them. The simulation accepts a wider range.
+constexpr unsigned coarsest_menu_step = 25, finest_menu_step = 3200;
 /// Size of the RUN button in screen pixels, the margin it keeps from the viewport's sides, and
 /// its top: below the 24-pixel toolbar, in the band the camera fit keeps free above the floor.
 constexpr Vec2 start_button_size{200, 40};
@@ -65,12 +67,22 @@ void choose_planner(MotionSettings &motion, Planner choice) {
         motion.heatmap = choice == Planner::heat_astar;
 }
 
-/// A motion parameter for a menu row: three significant digits, so even the largest float
-/// ends before the row's [-] button.
-std::string number_text(float value) {
+/// A motion parameter for a menu row: three significant digits, and a whole number from 100
+/// on, so 24000 reads as such rather than 2.4e+04; up to 1e9 it ends before the row's [-]
+/// button, and larger values fall back to the exponent.
+std::string number_text(double value) {
     std::ostringstream text;
-    text << std::setprecision(3) << value;
+    if (value >= 100 && value < 1e9)
+        text << std::llround(value);
+    else
+        text << std::setprecision(3) << value;
     return text.str();
+}
+/// `motion` with its horizon moved by `delta` steps, within 1 and `longest_horizon_steps`.
+void step_horizon(MotionSettings &motion, int delta) {
+    const auto steps =
+        std::clamp<long long>(std::llround(horizon_steps(motion)) + delta, 1, longest_horizon_steps);
+    motion.horizon = double(steps) / motion.steps_per_second;
 }
 
 /// The debug layers in menu order with their row labels, each layer followed by its parts.
@@ -217,6 +229,24 @@ void FactoryController::change_motion(const std::function<void(MotionSettings &)
     } catch (const std::exception &e) {
         show_for_a_while(e.what());
     }
+}
+
+void FactoryController::change_step(MotionSettings settings, unsigned steps_per_second) {
+    const unsigned before = simulation_->motion_settings().steps_per_second;
+    settings.steps_per_second = steps_per_second;
+    try {
+        simulation_->configure_motion(settings);
+        clear_message();
+    } catch (const std::exception &e) {
+        show_for_a_while(horizon_steps(settings) > float(longest_horizon_steps)
+                             ? "HORIZON TOO LONG FOR THIS STEP: AT MOST " +
+                                   std::to_string(longest_horizon_steps) + " STEPS"
+                             : std::string(e.what()));
+        return;
+    }
+    const double scaled = double(simulation_->updates_per_second()) * steps_per_second / before;
+    simulation_->updates_per_second(unsigned(
+        std::clamp(std::llround(scaled), (long long)slowest_update_rate, (long long)fastest_update_rate)));
 }
 
 void FactoryController::change_update_rate(bool faster) {
@@ -474,17 +504,32 @@ void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &ent
         [](MotionSettings &m) { m.force *= parameter_step; }));
     entries.push_back(motion_number(
         "HORIZON", [motion] { return number_text(motion().horizon); },
-        [](MotionSettings &m) { m.horizon = std::max(shortest_horizon, m.horizon - 1); },
-        [](MotionSettings &m) { m.horizon = std::min(longest_motion_horizon, m.horizon + 1); }));
+        [](MotionSettings &m) { step_horizon(m, -1); }, [](MotionSettings &m) { step_horizon(m, 1); }));
+    // The step halves or doubles, and UPS with it; its own row, since change_motion keeps UPS.
+    entries.push_back({.label = "STEP",
+                       .value = [motion] { return std::to_string(motion().steps_per_second) + "/S"; },
+                       .decrease =
+                           [this] {
+                               const auto settings = simulation_->motion_settings();
+                               if (settings.steps_per_second / 2 >= coarsest_menu_step)
+                                   change_step(settings, settings.steps_per_second / 2);
+                           },
+                       .increase =
+                           [this] {
+                               const auto settings = simulation_->motion_settings();
+                               if (settings.steps_per_second * 2 <= finest_menu_step)
+                                   change_step(settings, settings.steps_per_second * 2);
+                           },
+                       .depth = 1});
     entries.push_back({.label = "RESET PARAMETERS",
                        .action =
                            [this] {
-                               change_motion([](MotionSettings &m) {
-                                   const MotionSettings defaults;
-                                   m.speed = defaults.speed;
-                                   m.force = defaults.force;
-                                   m.horizon = defaults.horizon;
-                               });
+                               auto settings = simulation_->motion_settings();
+                               const MotionSettings defaults;
+                               settings.speed = defaults.speed;
+                               settings.force = defaults.force;
+                               settings.horizon = defaults.horizon;
+                               change_step(settings, defaults.steps_per_second);
                            },
                        .depth = 1});
 }

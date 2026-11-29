@@ -31,9 +31,13 @@ Body box_over(Aabb area) {
 Traffic::Traffic(const FloorPlan &floor) : zones_(floor.zones().size()) {
 }
 
-void Traffic::configure(const FloorPlan &floor, const MotionSettings &settings) {
+void Traffic::configure(const FloorPlan &floor, const StepMotion &motion) {
+    stall_steps_ = motion.stall;
+    retry_steps_ = motion.corridor_retry;
+    stop_speed_ = motion.stop_speed;
     for (std::size_t j = 0; j < zones_.size(); ++j)
-        if (!(floor.zones()[j].corridor ? settings.corridor_traffic : settings.junction_traffic)) {
+        if (!(floor.zones()[j].corridor ? motion.settings.corridor_traffic
+                                        : motion.settings.junction_traffic)) {
             zones_[j].gate.clear();
             zones_[j].exit.reset();
             zones_[j].recovery.reset();
@@ -79,7 +83,7 @@ void Traffic::cancel_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tic
                 fleet.controls[id].reset();
         }
         zone.recovery.reset();
-        zone.retry_at = tick + corridor_retry_ticks;
+        zone.retry_at = tick + retry_steps_;
     }
 }
 
@@ -112,7 +116,7 @@ void Traffic::release_recovery(std::size_t j, Fleet &fleet, std::uint64_t tick, 
             route_remaining(fleet.movers[id].body.position, fleet.movers[id].route);
     }
     zone.recovery.reset();
-    zone.retry_at = tick + corridor_retry_ticks;
+    zone.retry_at = tick + retry_steps_;
 }
 
 void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet &fleet, std::uint64_t tick,
@@ -130,12 +134,12 @@ void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet 
     const auto &a = fleet.movers[occupants[0]], &b = fleet.movers[occupants[1]];
     // Only two stalled movers that stand still and want to pass each other.
     if (a.goal == GoalKind::making_way || b.goal == GoalKind::making_way || a.held || b.held || !a.moving() ||
-        !b.moving() || fleet.progress[occupants[0]].no_progress < stall_ticks ||
-        fleet.progress[occupants[1]].no_progress < stall_ticks || length(a.body.velocity) > stop_speed ||
-        length(b.body.velocity) > stop_speed ||
+        !b.moving() || fleet.progress[occupants[0]].no_progress < stall_steps_ ||
+        fleet.progress[occupants[1]].no_progress < stall_steps_ || length(a.body.velocity) > stop_speed_ ||
+        length(b.body.velocity) > stop_speed_ ||
         axis(a.destination - a.body.position) * axis(b.destination - b.body.position) >= 0)
         return;
-    zone.retry_at = tick + corridor_retry_ticks;
+    zone.retry_at = tick + retry_steps_;
     float best = std::numeric_limits<float>::infinity();
     for (auto id : occupants) {
         bool claimed = false;
@@ -215,7 +219,7 @@ void Traffic::steer_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet
         recovery.route.erase(recovery.route.begin());
     recovery.yielded =
         recovery.yielded || (distance(yielding.body.position, recovery.refuge) < arrival_distance_mm &&
-                             length(yielding.body.velocity) < stop_speed);
+                             length(yielding.body.velocity) < stop_speed_);
     fleet.controls[recovery.yielding] = TrafficControl{j, recovery.route.front(), recovery.route.size() == 1};
     yielding.coordination.corridor_retreating = true;
     if (recovery.yielded)
@@ -226,9 +230,9 @@ void Traffic::steer_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet
     }
 }
 
-void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const MotionSettings &motion,
-                    const SpatialGrid &index, std::span<const Aabb> bodies) {
-    if (!motion.junction_traffic && !motion.corridor_traffic)
+void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion, const SpatialGrid &index,
+                    std::span<const Aabb> bodies) {
+    if (!motion.settings.junction_traffic && !motion.settings.corridor_traffic)
         return;
     const float reach =
         2 * std::max(floor.cell_size().x, floor.cell_size().y) + braking_distance(motion.speed, motion.force);
@@ -247,8 +251,8 @@ void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const MotionSettings &
     protect_exits(requests, fleet, motion, index, bodies, reach, floor);
 }
 
-Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fleet,
-                                         const MotionSettings &motion, float reach) const {
+Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fleet, const StepMotion &motion,
+                                         float reach) const {
     Requests result;
     result.requests.resize(zones_.size());
     result.occupants.resize(zones_.size());
@@ -259,7 +263,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
         const auto range = Vec2{reach, reach} + m.body.half_extents;
         for (auto j : floor.zone_index().query({m.body.position - range, m.body.position + range})) {
             const auto &shape = floor.zones()[j];
-            if (!(shape.corridor ? motion.corridor_traffic : motion.junction_traffic))
+            if (!(shape.corridor ? motion.settings.corridor_traffic : motion.settings.junction_traffic))
                 continue;
             const Vec2 half = shape.half_extents + clearance;
             const auto offset = m.body.position - shape.center;
@@ -317,8 +321,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
 }
 
 void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &requests, Fleet &fleet,
-                         const MotionSettings &motion, const SpatialGrid &index,
-                         std::span<const Aabb> bodies) {
+                         const StepMotion &motion, const SpatialGrid &index, std::span<const Aabb> bodies) {
     auto &zone = zones_[j];
     const auto &shape = floor.zones()[j];
     const auto &waiting = requests.requests[j];
@@ -364,7 +367,7 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
 }
 
 bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet &fleet,
-                        const MotionSettings &motion, const SpatialGrid &index,
+                        const StepMotion &motion, const SpatialGrid &index,
                         std::span<const Aabb> bodies) const {
     const auto pocket = box_over(exit);
     const float stopping = motion.speed * (motion.speed / motion.force + 1);
@@ -387,7 +390,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
     return available;
 }
 
-void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const MotionSettings &motion,
+void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMotion &motion,
                             const SpatialGrid &index, std::span<const Aabb> bodies, float reach,
                             const FloorPlan &floor) const {
     // Keep approaching traffic out of an admitted mover's exit pocket. Agents
@@ -421,7 +424,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const Motion
 }
 
 std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, const ZoneGeometry &shape,
-                                        const MotionSettings &motion) const {
+                                        const StepMotion &motion) const {
     Body zone;
     zone.position = shape.center;
     zone.half_extents = shape.half_extents + clearance;

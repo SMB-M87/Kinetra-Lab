@@ -32,7 +32,7 @@ class MakeWay {
     /// its own: neither moving home nor held.
     std::vector<std::optional<std::uint64_t>> ended_;
     /// Gives a yielding mover back to the factory when it has stood still on its own for
-    /// `stranded_ticks` after its trip ended: its way back stays blocked, often by the mover it
+    /// `StepMotion::stranded` steps after its trip ended: its way back stays blocked, often by the mover it
     /// made way for, which in turn waits for it. Without a product it heads for its parking place.
     void release_stranded(Goals &goals);
 };

@@ -72,6 +72,9 @@ std::span<const kinetra::Segment> Simulation::borders() const {
 std::uint64_t Simulation::ticks() const {
     return core_->ticks();
 }
+double Simulation::time() const {
+    return core_->time();
+}
 std::uint64_t Simulation::completed() const {
     return core_->completed();
 }

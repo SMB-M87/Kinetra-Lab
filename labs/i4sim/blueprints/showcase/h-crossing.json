@@ -1,6 +1,6 @@
 {
   "name": "H-shaped hall",
-  "tickCap": 3600000,
+  "timeCap": 18000,
   "dimension": {
     "X": 1440,
     "Y": 960
@@ -72,7 +72,7 @@
   ],
   "scenario": {
     "description": "H crossing: four movers swap diagonal corners without path planning, by steering alone.",
-    "motion": {"profile": "improved", "pathPlanning": false, "heatmap": false, "force": 0.5, "horizon": 16},
+    "motion": {"profile": "improved", "pathPlanning": false, "heatmap": false, "force": 20000, "horizon": 0.08},
     "workload": false,
     "repeat": "shuttle",
     "goals": [

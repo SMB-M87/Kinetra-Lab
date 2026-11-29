@@ -45,7 +45,7 @@ std::string motion_text(const Simulation &simulation) {
     const auto &motion = simulation.motion_settings();
     std::ostringstream text;
     text << (simulation.running() ? "RUNNING" : "PAUSED") << " SPEED " << motion.speed << " FORCE "
-         << motion.force << " HORIZON " << motion.horizon;
+         << motion.force << " HORIZON " << motion.horizon << " STEP " << motion.steps_per_second;
     if (motion.profile == SteeringProfile::reciprocal)
         text << " AVOID LIMIT " << simulation.avoidance_limited();
     if (motion.parking_traffic)

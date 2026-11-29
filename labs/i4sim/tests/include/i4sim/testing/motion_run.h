@@ -17,13 +17,13 @@ namespace i4sim::test {
 /// The outcome of one run: the benchmark's columns but the floor and the seed.
 struct MotionRun {
     std::uint64_t completed{}, contacts{}, contact_ticks{};
-    /// Summed changes in commanded acceleration, millimeters per tick squared.
+    /// Summed changes in commanded acceleration, millimeters per step squared.
     double acceleration_change{};
     std::uint64_t waiting_ticks{};
     std::size_t stuck_movers{}, stuck_at_end{};
     std::size_t passing_plans{}, passing_cancelled{}, passing_contacts{}, contact_episodes{};
     std::uint64_t safety_stops{}, safety_stop_ticks{};
-    /// Ticks run: fewer than asked when the blueprint's tick cap ends the run first.
+    /// Ticks run: fewer than asked when the blueprint's time cap ends the run first.
     std::uint64_t ticks{};
     /// Wall-clock time of the ticks, the flow metrics and the acceleration sum, in seconds.
     double seconds{};

@@ -1,6 +1,6 @@
 {
   "name": "3840x2400",
-  "tickCap": 3600000,
+  "timeCap": 18000,
   "dimension": {
     "X": 3840,
     "Y": 2400

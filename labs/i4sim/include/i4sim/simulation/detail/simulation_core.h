@@ -35,6 +35,7 @@ class SimulationCore {
     const kinetra::WeightedGrid &grid() const { return floor_.grid(); }
     std::span<const kinetra::Segment> borders() const { return floor_.borders(); }
     std::uint64_t ticks() const { return ticks_; }
+    double time() const;
     std::uint64_t completed() const { return production_.completed(); }
     std::uint64_t collisions() const { return motion_step_.collisions(); }
     /// Movers with infeasible reciprocal constraints or overridden avoidance in the last movement tick.
@@ -81,7 +82,7 @@ class SimulationCore {
     /// log grows without bound while recording is on. The span is valid until the next
     /// call that can record (a tick, a goal, a motion change); copy what must outlive it.
     std::span<const SimulationEvent> events() const { return log_.events(); }
-    /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the tick cap.
+    /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the time cap.
     /// Does nothing in any other state.
     void single_step();
     /// Fraction of the next tick that advance() has accumulated, in [0, 1): how far drawing
@@ -102,7 +103,7 @@ class SimulationCore {
     /// non-finite `elapsed`.
     void advance(double elapsed, std::uint64_t tick_limit);
     /// Runs one tick while `running`, and does nothing otherwise. Reaching the blueprint's
-    /// tick cap moves the simulation to `finished`.
+    /// time cap moves the simulation to `finished`.
     void tick();
     void updates_per_second(unsigned rate);
     unsigned updates_per_second() const { return ups_; }
@@ -117,7 +118,9 @@ class SimulationCore {
 
   private:
     /// The goal view over this simulation's components at the current tick.
-    Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, motion_, ticks_}; }
+    Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, ticks_}; }
+    /// The tick at which the blueprint's time cap ends the run at the current step.
+    std::uint64_t finishing_tick() const;
     /// Aligns every mover's previous position with its current one.
     void settle_previous_positions();
     /// Gives mover `index` the manual goal `target`, moved to where its footprint fits, when
@@ -131,6 +134,8 @@ class SimulationCore {
     RunState state_{RunState::paused};
     bool workload_{true};
     MotionSettings motion_;
+    /// `motion_` at its step.
+    StepMotion step_{step_motion(motion_)};
     // Declared before the components that are built from it.
     Blueprint blueprint_;
     FloorPlan floor_;
@@ -150,5 +155,9 @@ class SimulationCore {
     kinetra::TickClock clock_{200};
     unsigned ups_{200};
     std::uint64_t ticks_{};
+    /// Simulated seconds and ticks at the last change of the step: `time()` adds the ticks
+    /// since at the current step.
+    double time_at_step_change_{};
+    std::uint64_t ticks_at_step_change_{};
 };
 } // namespace i4sim::detail

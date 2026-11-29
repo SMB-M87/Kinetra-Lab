@@ -8,22 +8,26 @@
 namespace i4sim {
 /// Thresholds that decide when a mover counts as waiting or stuck.
 struct FlowLimits {
-    /// Speed below which a mover with an active goal waits, in mm/tick.
-    float waiting_speed{0.05f};
+    /// Speed below which a mover with an active goal waits, in mm/s.
+    double waiting_speed{10};
     /// Distance to the destination within which slow motion is the final approach and
     /// not waiting, in mm.
     float arrival_distance{10};
     /// Distance by which a mover must get closer to its destination to count as
     /// progress, in mm.
     float progress_distance{10};
-    /// Observations without progress after which a mover with an active goal counts as
-    /// stuck.
-    std::uint64_t stuck_ticks{2000};
+    /// Seconds without progress after which a mover with an active goal counts as stuck,
+    /// counted in observations, one per step at the step of the observed simulation.
+    double stuck_seconds{10};
 };
 
-/// Whether a mover with an active goal is below the waiting speed and outside its final approach.
-inline bool waiting_for_progress(const Mover &mover, const FlowLimits &limits = {}) {
-    return mover.moving() && !mover.held && kinetra::length(mover.body.velocity) < limits.waiting_speed &&
+/// Whether a mover with an active goal is below the waiting speed and outside its final
+/// approach, for a mover of a simulation at `steps_per_second`.
+inline bool waiting_for_progress(const Mover &mover, unsigned steps_per_second,
+                                 const FlowLimits &limits = {}) {
+    // The speed limit converted to the step, as the mover's velocity is per step.
+    const auto waiting_speed = float(limits.waiting_speed / steps_per_second);
+    return mover.moving() && !mover.held && kinetra::length(mover.body.velocity) < waiting_speed &&
            kinetra::distance(mover.body.position, mover.destination) > limits.arrival_distance;
 }
 
@@ -34,8 +38,8 @@ inline bool waiting_for_progress(const Mover &mover, const FlowLimits &limits = 
 /// read the simulation, so observing never changes a run.
 class FlowMetrics {
   public:
-    /// Throws `std::invalid_argument` when a distance or speed is not finite and
-    /// positive, or `stuck_ticks` is zero.
+    /// Throws `std::invalid_argument` when a distance, speed or `stuck_seconds` is not
+    /// finite and positive.
     explicit FlowMetrics(FlowLimits limits = {});
     /// Adds the state after the latest tick. Throws `std::invalid_argument` when the
     /// simulation has a different number of movers than the first one observed.
@@ -45,7 +49,7 @@ class FlowMetrics {
     std::uint64_t waiting_ticks() const { return waiting_ticks_; }
     /// Distinct movers that were stuck at least once: with an active goal, their
     /// straight-line distance to the destination did not drop `progress_distance` below
-    /// its best value for `stuck_ticks` observations. This covers standing still as well
+    /// its best value for `stuck_seconds` of observations. This covers standing still as well
     /// as moving back and forth without getting closer. A detour that leads away from the
     /// destination for that long also counts. A mover within `arrival_distance` of its
     /// destination is in its final approach and never counts, even if it stays there.

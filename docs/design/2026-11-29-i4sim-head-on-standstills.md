@@ -25,7 +25,7 @@ The fullest configuration of the [contact suite](../../labs/i4sim/tests/contact_
 
 The event log of seed 5 shows the cause the [no-contacts design](2026-11-28-i4sim-no-contacts.md#problem) named (cause 5): 708 of its 1,306 stall episodes are `opposing_mover`. Two movers stand nose to nose; Reciprocal's avoidance takes from each preferred velocity exactly the part that drives into the other, so neither moves. RIGHT OF WAY grants only a mover that a neighbor pushes back ([`RightOfWay::step`](../../external/Kinetra/src/simulation/right_of_way.cpp)), and neither is pushed. Route recovery plans the same route again, since it treats the other as a fixed obstacle in a lane only one mover wide.
 
-The roadmap item also names a second gap: a mover's first route recovery, at 120 ticks without progress ([`follow_route`](../../labs/i4sim/src/simulation/motion_step.cpp)), resets the count at exactly RIGHT OF WAY's threshold, so RIGHT OF WAY reads at most 119 for a first stall and only grants after the second.
+The roadmap item also names a second gap: a mover's first route recovery, at 120 ticks without progress (0.6 seconds since the physical time step) ([`follow_route`](../../labs/i4sim/src/simulation/motion_step.cpp)), resets the count at exactly RIGHT OF WAY's threshold, so RIGHT OF WAY reads at most 119 for a first stall and only grants after the second.
 
 ## Goals and non-goals
 
@@ -97,8 +97,8 @@ Lab: `labs/i4sim/include/i4sim/simulation/detail/motion_step.h`, `labs/i4sim/src
 On 2026-11-29, `release` preset (GCC 13.3), cloud machine with four threads; `main` is Lab `ac73918` with Kinetra `54a9e81`, the branch Kinetra `f216745`.
 
 - Kinetra `ctest --preset dev`: 402 of 402. Failure evidence: with the head-on lookup in `RightOfWay::step` removed, the two head-on grant cases fail; without the turns, the turns case fails.
-- Lab `ctest --preset release -R '^kinetra_i4sim'` and `ctest --preset dev -R '^kinetra_i4sim'`: 226 of 226 each; the `dev` build reports no warning. Failure evidence: the corridor case fails without the clearing steering, with grants alone (both movers still 840 and 875 mm from their goals after 5,000 ticks); with it both arrive at tick 2,018. The contact case fails on `main` (18 products, at least 28 required) and passes on the branch (35).
-- `head-on.json` (40 runs of 300,000 ticks, 44 s), `main` → branch:
+- Lab `ctest --preset release -R '^kinetra_i4sim'` and `ctest --preset dev -R '^kinetra_i4sim'`: 226 of 226 each before the merge of `main`; the `dev` build reports no warning. Failure evidence: the corridor case fails without the clearing steering, with grants alone (both movers still 840 and 875 mm from their goals after 5,000 ticks); with it both arrive at tick 2,018. The contact case fails on `main` (18 products, at least 28 required) and passes on the branch (35).
+- `head-on.json` (40 runs of 300,000 ticks, 1,500 simulated seconds, 44 s), `main` → branch:
 
   | Floor | Products, mean | Runs ending with stuck movers | Safety stops | Waiting ticks per run |
   | --- | --- | --- | --- | --- |
@@ -113,6 +113,7 @@ On 2026-11-29, `release` preset (GCC 13.3), cloud machine with four threads; `ma
 - Standard sweep (400 runs of 50,000 ticks) compared run by run with `main`: only `reciprocal-relief`, the one mode with RIGHT OF WAY, changes (180 differences in 50 runs); products 48.0 → 48.5, safety stops 1,875 → 1,727, movers stuck at the end 1 → 2. Every other mode equals `main` but for the times. Wall time 74.8 s on `main`, 71.1 to 73.2 s on the branch.
 - Rejected variants, `head-on.json`: the grant alone, without clearing steering: `test-environment` 94, stuck movers at the end in six of ten runs; a step straight across instead of aside and back: `test-environment` 96, seed 4 only 11 products; the first route recovery one tick past the threshold: `1680x960+` 119 → 98, four runs locked with a stall of reason `unknown`.
 - Improved, which RIGHT OF WAY's default leaves alone: with recovery, MAKE WAY and RIGHT OF WAY on `test-environment` and `1680x960+`, seeds as above, 95 → 98 and 87 → 87 products; its defaults unchanged.
+- After merging Lab `main` at `975ae90` ([#189](https://github.com/SMB-M87/Kinetra-Lab/pull/189), the physical time step; Kinetra pointer unchanged): i4sim 234 of 234 in `release`; `head-on.json`, now 1,500 simulated seconds per run, gives every run of the table above, compared run by run, and `main` the base's; the standard sweep against that `main` again changes only `reciprocal-relief`, with the same figures. No capture shows RIGHT OF WAY, so no media changes.
 - `clang-format`, `check_docs.py`, `check_copies.py` in both repositories.
 
 ## Pull request

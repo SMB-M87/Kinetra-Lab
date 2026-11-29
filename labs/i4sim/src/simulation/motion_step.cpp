@@ -19,7 +19,7 @@ namespace {
 constexpr float border_search_margin_mm = 10;
 /// How much wider, in millimeters on each side, a mover's border query is than the area it
 /// needs: the borders it finds serve until the mover's area leaves the wider square, which
-/// at the default 2 mm per tick is at least 16 ticks later.
+/// at the default 2 mm per step is at least 16 steps later.
 constexpr float border_slack_mm = 32;
 /// SAFETY STOP keeps a mover this far, in millimeters, from every neighbor: more than the
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
@@ -89,10 +89,6 @@ Vec2 clear_move(Vec2 offset, Vec2 move, Vec2 extent, float gap) {
     (entering == 0 ? move.x : move.y) *= enter;
     return move;
 }
-/// Ticks a pushed-back mover keeps the right of way: four stall windows, the best of the
-/// windows measured under the prototype's return rule (design: stall remedies in the engine).
-constexpr std::uint64_t right_of_way_ticks = 4 * stall_ticks;
-
 /// What a mover is to RIGHT OF WAY at the start of a tick, from the coordination of the last
 /// tick: on its own route, standing, or under another control (a traffic control, a wait at a
 /// junction or corridor, a corridor retreat, a passing plan, a make-way trip). The first tick
@@ -143,7 +139,7 @@ void MotionStep::update_right_of_way(Goals &goals) {
         if (goals.log.recording())
             goals.log.add({.tick = goals.tick, .kind = kind, .movers = {mover, pusher}});
     };
-    if (!goals.motion.right_of_way || !supports_right_of_way(goals.motion.profile)) {
+    if (!goals.motion.settings.right_of_way || !supports_right_of_way(goals.motion.settings.profile)) {
         end_right_of_way(goals.fleet, goals.tick, goals.log);
         return;
     }
@@ -161,7 +157,7 @@ void MotionStep::update_right_of_way(Goals &goals) {
     }
     right_of_way_stepped_ = true;
     for (const auto &event :
-         right_of_way_.step(movers, stall_observation(goals.motion), {right_of_way_ticks}, goals.tick))
+         right_of_way_.step(movers, stall_observation(goals.motion), {goals.motion.right_of_way}, goals.tick))
         record(event.kind == RightOfWayEvent::Kind::granted ? EventKind::right_of_way_granted
                                                             : EventKind::right_of_way_ended,
                event.mover, event.neighbor.value_or(0));
@@ -178,9 +174,9 @@ void MotionStep::run(Goals &goals, Production &production) {
     auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
     // With coordination on, every route is prepared before coordination reads them.
-    const bool prepare_together = (motion.junction_traffic && goals.floor.junction_count() > 0) ||
-                                  (motion.corridor_traffic && goals.floor.corridor_count() > 0) ||
-                                  (PredictivePassing::enabled(motion) && fleet.movers.size() > 1);
+    const bool prepare_together = (motion.settings.junction_traffic && goals.floor.junction_count() > 0) ||
+                                  (motion.settings.corridor_traffic && goals.floor.corridor_count() > 0) ||
+                                  (PredictivePassing::enabled(motion.settings) && fleet.movers.size() > 1);
     // Decided from the state the last tick left, before any route preparation of this tick.
     update_right_of_way(goals);
     if (prepare_together)
@@ -226,7 +222,7 @@ void MotionStep::run(Goals &goals, Production &production) {
     if (right_of_way_stepped_)
         for (std::size_t i = 0; i < fleet.movers.size(); ++i)
             fleet.movers[i].coordination.right_of_way = right_of_way_.granted(i);
-    if (motion.corridor_traffic)
+    if (motion.settings.corridor_traffic)
         goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, index);
     goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
     goals.traffic.admit(goals.floor, fleet, motion, index, boxes);
@@ -266,8 +262,8 @@ bool MotionStep::follow_route(Goals &goals, std::size_t i) {
     // Congestion includes this mover's footprint; it is not evidence that
     // its route is obstructed. Replan only after sustained lack of progress.
     const bool temporary = m.goal == GoalKind::making_way;
-    if (!temporary && !m.detour && ++tracking.replan >= replan_ticks &&
-        tracking.no_progress >= obstruction_ticks) {
+    if (!temporary && !m.detour && ++tracking.replan >= goals.motion.replan &&
+        tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
         if (!route.empty()) {
             m.route = std::move(route);
@@ -280,9 +276,10 @@ bool MotionStep::follow_route(Goals &goals, std::size_t i) {
         if (m.lifecycle == MoverLifecycle::unreachable)
             return false;
     }
-    if (++tracking.no_progress >= stall_ticks + std::min(recovery_backoff_limit, tracking.recovery_attempts) *
-                                                    recovery_backoff_ticks &&
-        goals.motion.recovery && !temporary) {
+    if (++tracking.no_progress >=
+            goals.motion.stall + std::min(recovery_backoff_limit, tracking.recovery_attempts) *
+                                     goals.motion.recovery_backoff &&
+        goals.motion.settings.recovery && !temporary) {
         recover_route(goals.floor, goals.fleet, i);
         ++tracking.recovery_attempts;
     }
@@ -317,7 +314,7 @@ void MotionStep::surroundings(const Goals &goals, std::size_t i, const std::vect
             }
             around.neighbors.push_back(valid);
             around.neighbor_ids.push_back(id);
-            if (motion.profile == SteeringProfile::reciprocal) {
+            if (motion.settings.profile == SteeringProfile::reciprocal) {
                 // Movers stopped by traffic do not cooperate: the others avoid them alone.
                 const auto &other = snapshot[id];
                 around.agents.push_back({id, other.position, other.velocity, bounding_radius(other),
@@ -356,7 +353,7 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         .arrival_radius = length(m.body.half_extents * 2) * 0.45f,
         .border_distance = 2,
         .border_strength = 10,
-        .border_lookahead = 2,
+        .border_lookahead = motion.border_lookahead,
         .prediction_steps = int(std::ceil(motion.horizon)),
         .prediction_step = 1,
         .safety_multiplier = 1.025f,
@@ -366,23 +363,23 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
     assign_valid(agent, m.body);
     // Only Original moves by priority steering's acceleration; the other profiles take its
     // collision force alone, unless a view shows the rest.
-    if (diagnose_forces_ || motion.profile == SteeringProfile::original)
+    if (diagnose_forces_ || motion.settings.profile == SteeringProfile::original)
         m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
     else
         m.forces = {.collision = overlap_recovery(agent, around.neighbors)};
-    if (motion.profile == SteeringProfile::original)
+    if (motion.settings.profile == SteeringProfile::original)
         return;
     Steering recovery;
     recovery.max_speed = motion.speed;
     recovery.max_acceleration = motion.force;
-    recovery.response_time = 1;
+    recovery.response_time = motion.response_time;
     recovery.slow_radius = arrival ? settings.arrival_radius : 3;
     recovery.stop_radius = 0.01f;
     recovery.lookahead = motion.horizon;
     recovery.clearance = clearance_mm;
     recovery.rectangular_clearance = true;
     bool avoidance_limited = false;
-    if (motion.profile == SteeringProfile::reciprocal) {
+    if (motion.settings.profile == SteeringProfile::reciprocal) {
         AvoidanceSettings avoidance;
         avoidance.max_speed = motion.speed;
         avoidance.max_acceleration = motion.force;
@@ -390,7 +387,7 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         avoidance.clearance = recovery.clearance;
         m.forces.seek = kinetra::steer(start, target, {}, recovery);
         const auto preferred = start.velocity + m.forces.seek;
-        // i4sim velocities/accelerations are per tick: one control step is dt=1.
+        // i4sim velocities and accelerations are per step: one control step is dt = 1.
         const auto result = avoid_collisions({goals.fleet.index(m), start.position, start.velocity,
                                               bounding_radius(start), true, start.half_extents},
                                              preferred, around.agents, 1, avoidance);
@@ -398,7 +395,7 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         m.forces.predictive = result.acceleration - m.forces.seek;
         avoidance_limited = !result.feasible;
     } else {
-        m.forces.acceleration = motion.profile == SteeringProfile::experimental_rvo
+        m.forces.acceleration = motion.settings.profile == SteeringProfile::experimental_rvo
                                     ? tangent_steer(m.body, target, plain_neighbors(around), motion.speed,
                                                     motion.force, motion.horizon, arrival)
                                     : kinetra::steer(agent, target, around.neighbors, recovery);
@@ -408,7 +405,7 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
     const auto acceleration = m.forces.acceleration;
     m.forces.acceleration = constrain_borders(agent, acceleration, around.edges, settings);
     m.forces.border = m.forces.acceleration - acceleration;
-    if (motion.profile == SteeringProfile::reciprocal &&
+    if (motion.settings.profile == SteeringProfile::reciprocal &&
         (avoidance_limited || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f))
         ++avoidance_limited_;
 }
@@ -426,7 +423,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
     auto &tracking = goals.fleet.progress[i];
     m.body.acceleration = m.forces.acceleration;
     m.body.velocity = limited(m.body.velocity + m.body.acceleration, goals.motion.speed);
-    if (goals.motion.safety_stop) {
+    if (goals.motion.settings.safety_stop) {
         std::optional<std::size_t> blocker;
         const auto move = safe_move(goals, i, m.body.velocity, around, blocker);
         if (length(m.body.velocity - move) > negligible_cut_mm) {
@@ -467,7 +464,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
         ++m.transport_ticks;
     // A live reservation can enclose the brake target. Finish braking at the
     // current position without snapping into the invalidated route.
-    if (controlled && tracking.make_way_braking && length(m.body.velocity) < stop_speed) {
+    if (controlled && tracking.make_way_braking && length(m.body.velocity) < goals.motion.stop_speed) {
         m.destination = m.body.position;
         m.body.velocity = {};
         m.body.acceleration = {};
@@ -478,7 +475,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
     // Snap to the destination once the mover is there, slow, and the snap touches nothing.
     if (!controlled && m.route.size() == 1 &&
         distance(m.body.position, m.destination) < arrival_distance_mm &&
-        length(m.body.velocity) < stop_speed &&
+        length(m.body.velocity) < goals.motion.stop_speed &&
         goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents) && [&] {
             Body parked = m.body;
             parked.position = m.destination;
@@ -488,7 +485,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
             };
             // SAFETY STOP stops short of the gap, so the snap closes it; it only checks that
             // the place touches no neighbor where that one stands now.
-            if (goals.motion.safety_stop)
+            if (goals.motion.settings.safety_stop)
                 return std::none_of(around.neighbor_ids.begin(), around.neighbor_ids.end(),
                                     [&](std::size_t id) { return touches(goals.fleet.movers[id].body); });
             return std::none_of(around.neighbors.begin(), around.neighbors.end(), touches);

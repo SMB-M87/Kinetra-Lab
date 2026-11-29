@@ -12,7 +12,8 @@ class FactoryController;
 }
 
 namespace capture {
-/// Speed above which a mover counts as driving, in millimeters per tick; movers drive at 2.
+/// Speed above which a mover counts as driving, in millimeters per step; movers drive at 2 at
+/// the default step.
 inline constexpr float driving_speed = 0.3f;
 
 /// Runs the actions of `clicks` on the debug menu of `controller`, each on the menu as the
