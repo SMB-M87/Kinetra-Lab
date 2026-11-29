@@ -2,6 +2,7 @@
 #include "demo/presentation/session.h"
 #include "demo/world/inspector.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
 
 #include <kinetra/runtime/engine.h>
@@ -51,12 +52,9 @@ int main(int argc, char **argv) {
             if (i + 1 >= argc)
                 throw std::invalid_argument("Missing argument for " + std::string(option));
             const std::string_view value = argv[++i];
-            if (option == "--frames") {
-                std::size_t used{};
-                frames = std::stoi(std::string(value), &used);
-                if (used != value.size() || frames < 1 || frames > 100000)
-                    throw std::invalid_argument("Invalid frame limit");
-            } else if (option == "--seed")
+            if (option == "--frames")
+                frames = kinetra_lab::number_argument<int>(value, "Invalid frame limit", 1, 100000);
+            else if (option == "--seed")
                 seed = inspector_argument<std::uint32_t>(value);
             else if (option == "--ticks")
                 ticks = inspector_argument<std::uint64_t>(value);

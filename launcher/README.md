@@ -81,7 +81,8 @@ To refresh a preview, pass the lab's preview scene (`demo-preview`, `dotio-previ
 | --- | --- | --- |
 | `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, defaults, and configuration picking at resized viewports | Runtime build, no window |
 | `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY and EXIT requests | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
-| `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed` stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
+| `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed`, or one with a plus sign, stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
+| `kinetra_launcher:frames-text`, `kinetra_launcher:agents-too-many` | A `--frames` that is text and an `--agents` above 300 stop `kinetra` with `Argument outside supported range` before a window opens | Runtime build, no window |
 | `kinetra_smoke:launcher*` | `kinetra` starts in the menu and with each `--variant` at seed 42, draws 120 frames and exits with 0; `launcher-seed` checks that `--seed 4294967295` is the printed world seed | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
 
 ```sh

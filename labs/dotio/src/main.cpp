@@ -1,6 +1,7 @@
 #include "dotio/application.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
 #include <cstddef>
 #include <cstdint>
@@ -42,20 +43,11 @@ int main(int argc, char **argv) {
             const std::string option = argv[i];
             if (option == "--difficulty" && i + 1 < argc)
                 difficulty = dotio::difficulty_index(argv[++i]);
-            else if (option == "--frames" && i + 1 < argc) {
-                const std::string value = argv[++i];
-                std::size_t used{};
-                frames = std::stoi(value, &used);
-                if (used != value.size() || frames <= 0)
-                    throw std::invalid_argument("Invalid frame count");
-            } else if (option == "--seed" && i + 1 < argc) {
-                const std::string value = argv[++i];
-                std::size_t used{};
-                const auto parsed = std::stoull(value, &used);
-                if (used != value.size() || parsed > 0xFFFFFFFFull)
-                    throw std::invalid_argument("Invalid seed");
-                seed = static_cast<std::uint32_t>(parsed);
-            } else if (option == "--ticks" && i + 1 < argc)
+            else if (option == "--frames" && i + 1 < argc)
+                frames = kinetra_lab::number_argument<int>(argv[++i], "Invalid frame count", 1);
+            else if (option == "--seed" && i + 1 < argc)
+                seed = kinetra_lab::number_argument<std::uint32_t>(argv[++i], "Invalid seed");
+            else if (option == "--ticks" && i + 1 < argc)
                 ticks = kinetra_lab::inspector_argument<std::uint64_t>(argv[++i]);
             else if (option == "--inspect" && i + 1 < argc)
                 inspect = argv[++i];

@@ -65,5 +65,12 @@ if(KINETRA_BUILD_RUNTIME)
             "-DTICKS=3" "-DEXPECTED=CLI SELECTOR"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
     endif()
+    # Window-free: a number that is not one stops kinetra_demo with its own words.
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-text kinetra_demo
+        "Demo: Invalid frame limit" --frames abc)
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-plus kinetra_demo
+        "Demo: Invalid frame limit" --frames +5)
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-too-many kinetra_demo
+        "Demo: Invalid frame limit" --frames 100001)
     kinetra_lab_add_smoke(demo kinetra_demo)
 endif()
