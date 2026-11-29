@@ -1,6 +1,6 @@
 # Shared Lab duplication: one copy of what the applications repeat
 
-Status: implemented · Branch: `ccr-658c965c-mx4ax5` (Lab, stacked on [#192](https://github.com/SMB-M87/Kinetra-Lab/pull/192)), `refactor/choice-lists-and-session-step` (Kinetra) · Related: [Kinetra#94](https://github.com/SMB-M87/Kinetra/pull/94), [i4sim convergence](2026-11-29-i4sim-convergence.md), roadmap *Split the large classes*
+Status: implemented · Branch: `ccr-658c965c-mx4ax5` (Lab, started on the branch of [#192](https://github.com/SMB-M87/Kinetra-Lab/pull/192), which merged before this pull request opened), `refactor/choice-lists-and-session-step` (Kinetra) · Related: [Kinetra#94](https://github.com/SMB-M87/Kinetra/pull/94), [i4sim convergence](2026-11-29-i4sim-convergence.md), roadmap *Split the large classes*
 
 The user asked to apply coroutines and templates across Lab and Kinetra, because the code feels messy and its parts could be separated better. A survey of both repositories on 2026-11-29 found few places for either technique and the real mess elsewhere: eight classes that each do too much, and about 180 lines that the three applications, the launcher and the capture tool repeat. This first phase removes the repeated lines. The large classes follow in later phases, as roadmap items.
 
@@ -89,7 +89,7 @@ Settled with the user on 2026-11-29 in three rounds, after the surveys of *Probl
 | Command-line error texts | Kept word for word; the shared function takes the range and the message | As recommended. Chosen over one wording, which changes visible text, the launcher's `seed` test and its README |
 | Edges of the number parsers | One strict parser for all six, as a `fix` commit of its own with tests: text that is no number gets the program's own message instead of `stoi`, and a plus sign, a space before the number and a minus sign on a seed are refused | As recommended, asked on 2026-11-29 when the three kinds showed. Chosen over merging only the two strict copies, which leaves four, and over dropping the group |
 | Pull requests | The agent opens both when the work is done locally and reviewed: Kinetra first, then Lab; the user merges | As recommended. Presentation code, every `main.cpp` and the launcher loop are verified only when CI passes |
-| Stack | This branch is built on #192 | The user's instruction of 2026-11-29 |
+| Stack | This branch is built on #192 | The user's instruction of 2026-11-29. #192 merged on the same day, while this branch was verified, so the pull request goes to `main` and shows only its own commits |
 
 ## Design
 
@@ -158,7 +158,7 @@ Level: **Full**, since the change holds presentation code, every `main.cpp`, the
 
 ## Review
 
-The author's review of the whole diff against the branch below (`git diff 81221ea...HEAD`) and of Kinetra's against its `main`, on 2026-11-29.
+The author's review of the whole diff against the head of #192 (`git diff 81221ea...HEAD`, the same tree as `main` after its merge) and of Kinetra's against its `main`, on 2026-11-29.
 
 | Finding | Resolution |
 | --- | --- |
@@ -199,11 +199,11 @@ Not run here: the `windows` job (no MinGW on this machine) and CI as a whole. Th
 
 **Kinetra** · [Kinetra#94](https://github.com/SMB-M87/Kinetra/pull/94) · `refactor/choice-lists-and-session-step` → `main` · title: `feat(runtime): choice lists and a session step for any loop`
 
-**Lab** · `ccr-658c965c-mx4ax5` → `ccr-9ae033a3-8fxi95` (the branch of #192) · title: `refactor(labs): one copy of what the applications repeat`
+**Lab** · `ccr-658c965c-mx4ax5` → `main` · title: `refactor(labs): one copy of what the applications repeat`
 
 The descriptions follow the workflow's parts and are written from this document: the summary of the first paragraph, the changes of *Affected areas*, this page as the design, the table of *Verification*, the findings of *Review*, and the order below.
 
-Merge order: #192 first; Kinetra's pull request with a merge commit; then Lab's, with its pointer at `a84e827`; then the pointer-only pull request that Kinetra's `lab-pointer` workflow opens.
+Merge order: Kinetra's pull request with a merge commit; then Lab's, with its pointer at `a84e827`; then the pointer-only pull request that Kinetra's `lab-pointer` workflow opens. #192, which this branch started on, merged as `3fa857b`, whose tree is that of `81221ea`.
 
 ## Open points
 
