@@ -1,0 +1,202 @@
+# Code structure: engine moves, class splits and names
+
+Status: accepted · Branch: `ccr-f145c072-fbwunm` (Lab) and `docs/engine-boundary` (Kinetra) for the plan and the rule; one `refactor/<topic>` branch per step in each repository, listed under [Design](#the-foundation) · Related: [ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md), [Shared Lab duplication](2026-11-29-shared-lab-duplication.md)
+
+The user finds the code base fairly good, but some classes hold too many responsibilities. The user wants as much generic code as possible to move from Lab into Kinetra, readable code and good names, and a structure in which things are clearer and better arranged. The first phase of the earlier plan removed what the applications repeat. This document holds the survey for what follows, the decisions settled with the user, and the plan in phases. It is the one design document of the foundation's stack; each later phase writes its own.
+
+## Table of contents
+
+- [Problem](#problem)
+- [Goals and non-goals](#goals-and-non-goals)
+- [Decisions](#decisions)
+- [Design](#design)
+- [Affected areas](#affected-areas)
+- [Test plan](#test-plan)
+- [Review](#review)
+- [Verification](#verification)
+- [Pull request](#pull-request)
+- [Open points](#open-points)
+
+[Directory guide](README.md) · [Project overview](../../README.md) · [Documentation index](../README.md)
+
+## Problem
+
+Four read-only surveys on 2026-11-29, at Lab `978321f` and Kinetra `05890c8`, each read every header and source of its area: the shared Lab code with the launcher and the capture tool, Dotio, Demo, and i4sim. Line numbers are of that state. On the same state `cmake --build --preset dev` gave no warning and `ctest --preset dev -j4` passed 482 of 482 tests in 446 s.
+
+### Classes that do too much
+
+| Class | Size | Responsibilities | Where it does not cut cleanly |
+| --- | --- | --- | --- |
+| `dotio::Application` (`labs/dotio/include/dotio/application.h:82`) | 29 data members, 20 of them public; `advance` of 93 lines in the header | 9: run control, one game tick, snapshots for drawing, camera, activity window, view flags, menu rows, statistics, inspector selection | The snapshots are taken inside the tick loop; three test files copy the tick's order |
+| `dotio::World` (`labs/dotio/include/dotio/world.h:27`) | 29 data members, 41 public functions | 10: entities and pools, terrain window, population and spawning, props, enemy step and neighbor index, passing, projectiles and combat, balance, random streams, drawing | A terrain shift rewrites every other group; retiring, spawning and freezing share one pass whose order of random draws the fingerprint pins |
+| `dotio::Enemy` (`labs/dotio/include/dotio/entities/enemy.h:19`) | 34 data members, 36 public functions | 7: state machine, weapon counters, perception, movement and separation, contact combat, lifetime, drawing | The state is known by comparing addresses, so label, color and force per state are chains of conditions in 7 places |
+| `demo::Scene` (`labs/demo/include/demo/world/scene.h:33`) | 26 data members, 42 public functions; code in `scene.cpp` and `scenarios.cpp` | 10: body store, construction and layouts, terrain streaming and population, navigation, player walking, camera, selection and commands, steering per tick, passing, showcase script | `kinetra::World` cannot remove a body, so `Scene` keeps movers first and rebuilds the world on every terrain change; that renumbering reaches 9 other members |
+| `demo::Application`, `DebugPanel`, `Showcase`, `Agent` | 10, 13, 14 and 16 data members | Gravity and the layers are stored three and two times and kept alike through "toggles" per frame; `Showcase` holds three scripts behind a kind; `Agent` holds five activity flags | |
+| i4sim `MotionStep` (`labs/i4sim/include/i4sim/simulation/detail/motion_step.h:25`) | 32 data members; `resolve_contacts` of 134 lines | 7: tick order, RIGHT OF WAY adapter, route following, neighbor query, steering per profile, integration with SAFETY STOP, contacts | `integrate` mixes five concerns; the contact code shares buffers with the neighbor query |
+| i4sim `Simulation` and `SimulationCore` | 58 member functions each; the core has 22 data members | `Simulation` forwards every function in one line; the core forwards 39 of them again | Every query is written three times; `simulation.h` is the facade and the data model, so every detail header includes it; `simulation_tests.cpp` includes ten detail headers |
+| i4sim `FactoryController` (`labs/i4sim/include/i4sim/controller.h`) | 19 data members; 214 of 553 lines build menu rows | 9: blueprint lifecycle, message, keys, pointer, camera, pause, setting edits, menu rows, frame pacing | |
+| Capture `Tour` (`tools/capture/include/capture/tour/tour.h:50`) | 28 data members, 35 public functions | 5: launcher loop, synthetic input, human timing, video compositor, overlay locator | `Stage` repeats three of them |
+
+Functions above the conventions' 60 lines, the longest first: Dotio's `render` 205, Demo's `render` 171, capture's `demo_chapter` 145, i4sim's `resolve_contacts` 134, capture's `i4sim_chapter` 117, Dotio's `stream_enemies` 115, `Grid::terrain_cell` 107 and i4sim's `main` 107, `Enemy::spatial_partitioning` 99, `Application::advance` 93, Demo's `maze` 87, and 14 more between 61 and 83 lines.
+
+### Mechanisms without game rules that live in Lab
+
+| Group | What | Evidence |
+| --- | --- | --- |
+| Three copies | Run control around `TickClock`: pause, single tick, rate, tick cap, and a blend of 1 while paused | `labs/dotio/include/dotio/application.h:353-362`, `labs/demo/src/application.cpp:97-117`, `labs/i4sim/src/simulation/simulation_core.cpp:167-208` |
+| Three copies | The poses before and after the last tick, blended for drawing | `labs/dotio/include/dotio/application.h:241-250`, `labs/demo/src/application.cpp:121-133`, i4sim's `Mover::previous_position` |
+| Many copies | A uniform value from the raw bits of a seeded `std::mt19937`, the same on every standard library | `labs/dotio/include/dotio/math/random.h:12`, five times in Demo, twice in the capture tool; Kinetra has none |
+| Shared, rule-free | About half of `labs/shared`: `ScopedCameraShift`, `layer_row`, `add_sections`, `without_keys`, `ModalPause`, `route_start`, `rows_while_shown`, `timed_ticks`, `draw_line_start`, `draw_vector_start`; with a label or number as a parameter also `ZoomControl`, the inspector's layout and `draw_route` | `labs/shared/include/kinetra_lab/` |
+| Two users, small | Seconds to whole ticks (`ticks_in`, `steps_in`), pixels to a world length (four times), camera pan with a frame-time cap (three times), a fixed box or circle `Body`, a box swept along a polyline (five loops), a position to a raster cell and back (six times in Dotio), an intercept point (Dotio and the capture tool) | Demo `scene.cpp:35`, i4sim `step_motion.cpp:22`, and the rows of the surveys |
+| Capture tool | One launcher frame with supplied input and time, a synthetic input device (written by hand 74 times in Lab's tests and 24 times in Kinetra's), the screen point of a menu or settings row | `tools/capture/src/tour/tour.cpp:145-163`, `tools/capture/src/stage.cpp:120-200` |
+| One user | i4sim's `overlapping_pairs`, `BorderCandidates`, `fitting_goal`, `LabelStack`, the clip of a box move with a gap; Demo's chunk cache; Dotio's raster and planner kept in step | Rule-free, but shaped by the one application that uses them |
+| Gaps in the engine that an application fills by hand | Removing a body, sleeping bodies, rotated obstacles in reciprocal avoidance, `steer` combined with `avoid_collisions`, a route follower that keeps its own state, contact events, `Navigation`'s index cell fixed at 4 | Demo `scene.cpp:203-281`, `:45-68`, `:549-561`; i4sim `routing.cpp:156-194` |
+| Replaced by the engine, with a changed result | Dotio's neighbor hash against `SpatialGrid`, its entities against a held `kinetra::Body`, its `Route` against `route_target` | The fingerprint depends on the neighbor order and on the order of floating-point operations |
+
+What stays in Lab by the [boundary rule](../../external/Kinetra/AGENTS.md#architecture-boundaries): labels, key bindings, tuning values, world generation, AI decisions, combat, spawning, the factory's traffic, production and parking rules, and the shape of the `--inspect` trace. The four i4sim files that share a name with an engine header (`make_way`, `stall_detector`, `traffic`, `predictive_passing`) add only such policy on top of the engine type.
+
+### Names
+
+- **One role, three names.** The headless world is `demo::Scene`, `dotio::World` and i4sim's `Simulation`; `dotio::World` also collides with `kinetra::World`, the physics world.
+- **One thing, several words.** Tick, step and update; path and route; entry, row and menu for a `DebugEntry`; `ups`, `updates_per_second`, `update_rate` and "ticks per second"; active, awake, dormant, sleeping and asleep for one agent state; collisions and contacts; held and blocked.
+- **One word, several things.** "Partition" (four meanings in Dotio), "world" (three), "recovery" (four in i4sim), "scenario" and "showcase", "frame" in the capture tool.
+- **Names that say something else.** `Enemy::debug` means invulnerable; `countdown_` counts up; `ammo_` counts arrows fired; `apply_force(force, mass)` ignores the mass; i4sim's `force` is an acceleration limit; `MotionStep` and `StepMotion` are two unrelated types; `Mover::goal` is who chose the goal; `Tracker` is a pool; `DebugPanel` is no panel; `Showcase` is a script; `route_start` clips to a radius; `under_bodies.h` draws over a body.
+- **Names that are contracts.** `--variant`, the blueprint value `experimental_rvo`, the summary's `blocked`, the menu's PATH against the inspector's ROUTE, the CTest prefix `kinetra_i4sim` for the simulation suite.
+
+### The safety net
+
+| Area | Pinned | Not pinned |
+| --- | --- | --- |
+| Dotio | A fingerprint of 1,800 ticks at seed 42 (`labs/dotio/tests/dotio_tests.cpp:681`) | Passing, projectiles, props and routes are not in the hash; the tests set up worlds by writing fields directly |
+| Demo | Four crowd fingerprints, terrain with reciprocal avoidance only | Legacy steering, every authored scenario, passing, the player's route, teleport, gravity; eviction of a selected agent |
+| i4sim | Ten golden and ten pressure fingerprints; the standard sweep of 400 runs outside CTest | Contact resolution (every golden records no contact), RIGHT OF WAY and MAKE WAY |
+| Capture tool | The whole tour played, by hand | |
+
+### Found on the way
+
+- `Tour::step` renders the first frame of a new session without advancing it, where `run_launcher` advances first (`tools/capture/src/tour/tour.cpp:147-159`, `external/Kinetra/src/runtime/launcher.cpp:353-364`). Read, not run.
+- i4sim's `core.h:62-66` describes `configure_motion` otherwise than the code does; Dotio's README and the roadmap call `route_target` missing while Kinetra has it.
+- Dead code proven by a search: three members of `TrackerData`, the virtual functions of Dotio's entity bases, `Tour::right_click` with its flags, `kinetra::ZoomRow`, i4sim's `mover_status`, and about twenty smaller items.
+
+## Goals and non-goals
+
+Goals of the whole work, which the phases reach together:
+
+- Every class of the first table holds one responsibility, or is a thin class that orders others.
+- A mechanism without game rules that is an engine topic exists once, in Kinetra ([ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md)).
+- One word per concept across Lab and Kinetra, and names that say what a thing means.
+
+Goals of the foundation, the phase this document designs:
+
+- The mechanisms of the first five rows of *Mechanisms without game rules that live in Lab* live in Kinetra, with a `///` contract and their own engine tests, and Demo, Dotio, i4sim and the capture tool use them; no copy stays behind.
+- No behavior changes: every golden, fingerprint and characterization test passes without a recorded line changing, and the 482 tests of the baseline pass after every step.
+- The boundary the user chose is a rule that later sessions follow: an ADR, and the rule in both `AGENTS.md`.
+- The later phases are roadmap items in both repositories.
+
+Non-goals:
+
+- Splitting a class: the later phases. The foundation only takes out of a class what moves to the engine.
+- A changed recorded result: a replacement that changes one is a pull request of its own after the split of its application (*Decisions*).
+- Command-line options, JSON fields of blueprints, sweeps and `summary.json`, CTest names, units and timing: they stay as they are.
+- Coroutines, and a base class that fixes a session's frame order: decided on 2026-11-29 ([Shared Lab duplication](2026-11-29-shared-lab-duplication.md#decisions)).
+- New features in the applications.
+
+## Decisions
+
+Carried over from 2026-11-29 and not asked again: no coroutines; templates only where they remove demonstrated duplication; the shared session steps are free functions; Kinetra's pull request merges before Lab's; i4sim's own classes come after the convergence stack.
+
+Settled with the user on 2026-11-29, in rounds, after the surveys of *Problem*.
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Order: what comes first | The foundation: the mechanisms that the applications share move to Kinetra and all three applications use them; the classes follow per application | As recommended. Chosen over Dotio first, as the roadmap had it, which splits the tick loop and touches it again when it moves, and over a rename pass first, part of which would rename code that then moves or goes |
+| Threshold for a move to Kinetra | Everything without game rules, also with one user | **Differs from the recommendation**, which was two users or an addition to an existing engine type. Chosen over that and over proven duplication only. The engine grows by roughly 55 functions and types; a piece shaped by its one application is made general first |
+| How far "everything" reaches | Engine topics only: simulation, view, runtime and launcher. Command-line numbers, the program's path, JSON readers, the PNG writer and test helpers stay in `labs/shared` | **Differs from the recommendation**, which also moved the command line, the path and the test helpers, without a new library. Chosen over that and over optional targets for JSON and zlib. Kinetra stays an engine and gets no new dependency |
+| A recorded result that changes when a Lab mechanism is replaced by the engine's | Allowed, each in a pull request of its own after the split of its application, with the results before and after compared; the user approves the new recording | As recommended. Chosen over no recorded result changing, which keeps Dotio's own neighbor index, entities and route, and over replacing during the split, where a changed result has more than one possible cause |
+| Existing public API of Kinetra | May change: a name or header may be renamed, split or removed, with Lab and the consumer test following in the same stack | As recommended. Kinetra is at 0.1.0 and the known consumers are Lab and its own consumer test. Chosen over additions only and over a deprecated old form kept for a time |
+| Gaps in the engine that an application fills by hand | Each addition is a Kinetra pull request of its own, in the phase of the application that needs it | As recommended. Chosen over body removal alone and over no new feature, which leaves `Scene` rebuilding the world in one class |
+| i4sim in the foundation | i4sim adopts the shared mechanisms; `MotionStep`, `Simulation` and the traffic rules wait for the convergence stack | As recommended. Chosen over i4sim waiting altogether, which keeps its copy, and over splitting its classes now, which reverses the decision of the same day |
+| Where the new boundary is recorded | An ADR in Kinetra, and the rule in the `AGENTS.md` of Kinetra and of Lab, each in a docs-only pull request | As recommended. Chosen over the rule alone, which loses the reason, and over this document alone, which no later session reads at the start of a task |
+| Pace of the foundation | The agent builds, verifies, opens and merges each step under the merge rule and goes on to the next; the user checks afterwards | As recommended. Chosen over waiting for the user after every step and over the first step alone with the rest as roadmap items |
+| Lab branches | A branch per step in Lab, `refactor/<topic>`, with the pull requests stacked; the session's own branch `ccr-f145c072-fbwunm` carries this document, the roadmap and the rule | **Differs from the recommendation**, which was one Lab branch that starts again from `main` after each merge. The user allowed the extra branches on 2026-11-29, so a step does not wait for the merge of the one below |
+
+## Design
+
+### Phases
+
+| Phase | What | Where it is planned |
+| --- | --- | --- |
+| 0 | This document, the roadmaps, ADR 0019 and the rule in both `AGENTS.md` | Docs-only pull requests from `docs/engine-boundary` (Kinetra) and `ccr-f145c072-fbwunm` (Lab) |
+| 1 | The foundation: the mechanisms that the applications share move to Kinetra | Below; roadmap *Now* |
+| 2 | Dotio: `Application`, `World`, `Enemy` | Roadmap *Later* |
+| 3 | Demo: `Scene`, after body removal in the engine | Roadmap *Later* |
+| 4 | The capture tool: `Tour` and `Stage` | Roadmap *Later* |
+| 5 | i4sim: `MotionStep`, `Simulation`, `FactoryController`, after the convergence stack | Roadmap *Later* |
+| 6 | The engine: `Runtime::Impl`, `World::step`, `debug_view.h` | Kinetra's roadmap |
+| Apart | Replacements that change a recorded result, each approved by the user | Roadmap *Later*, after the phase of their application |
+
+Each phase after the foundation gets its own design document and its own decision round.
+
+### The foundation
+
+Five steps. Each is a pull request in Kinetra and one in Lab that uses it, on a branch of the same name in both, stacked on the step below. The names are proposals until the code exists; a piece gets its good name at the move.
+
+| Step | Branch | Moves to Kinetra | Lab then uses it in |
+| --- | --- | --- | --- |
+| 1. Numbers and time | `refactor/seeded-random` | Uniform values from the raw bits of a seeded `std::mt19937` (a value in [0, 1), a value in a range, an index), in a new `simulation/random.h`; seconds to whole ticks, at least one, beside `TickClock` | Dotio's `math/random.h`, Demo's five copies, the capture tool's two, Demo's `ticks_in`, i4sim's `steps_in` |
+| 2. The tick loop | `refactor/run-control` | Run control around `TickClock`: pause, single tick, rate, tick cap, a blend of 1 while paused, and the signal that a run resumed; the poses before and after the last tick with their blend rule | `dotio::Application::advance`, `demo::Application`, `SimulationCore::advance` |
+| 3. Menu, input and camera | `refactor/shared-view-helpers` | From `labs/shared`: sections of a debug menu, the layer row with a swatch, input without keys, the pause of a modal panel, the camera shift, zoom steps, rows only while the menu shows, the timing of a frame's ticks, the inspector's layout, a route clipped to a radius and its drawing, the label and depth of each row. From the applications: menu rows that write through a setter, one number format, a layer set with parts, camera pan with a frame-time cap, pixels to a world length | The three debug menus and sessions, the three renderers, the capture tool |
+| 4. Geometry | `refactor/geometry-helpers` | A fixed box or circle `Body`, a box swept along a polyline, a position to a cell of `CollisionGrid` and back, an intercept point, an angle wrapped to one turn, whether a body is free at a place and which body is at a point | Demo's scenarios and tests, i4sim's traffic, routing, goals and making way, Dotio's cells and aim, the capture tool's Dotio player |
+| 5. Launcher frame and input | `refactor/launcher-frame` | One launcher frame with supplied input and time, which `run_launcher` calls too; a synthetic input device that turns key, button and wheel state into one `Input` per frame; the screen point of a debug-menu row and of a settings row; a frame's pixels without alpha | `capture::Tour`, `capture::Stage`, the graphics tests of Lab and of Kinetra |
+
+What stays in `labs/shared` after step 3 is Lab's policy: the labels of its rows, the WASD binding, the limits of UPS, the share of a frame for ticks, the width of a route line, the settings rows, the `--inspect` trace, the number parser and `kinetra_lab::Session`.
+
+### Method
+
+- **One refactoring per commit**, named in its message, built and tested before the next (`refactor` skill). A refactoring commit changes no behavior; a bug found on the way is reported under *Open points*, not fixed in passing.
+- **The engine first, then the use.** A step's Kinetra commits add the mechanism with its contract and tests; its Lab commits replace each copy by a call, one application per commit.
+- **The same bits.** A mechanism that a recorded result depends on moves with its arithmetic unchanged: the same operations in the same order. The step compares the recorded lines before and after, and no line may differ.
+- **Made general where it had one user.** A tolerance bound to an application's unit becomes an argument, and the engine test runs the mechanism translated and at another scale of world units ([lesson](../../external/Kinetra/docs/review-lessons.md#code), Kinetra#64).
+- **Names.** One word per concept: tick, not step or update; route, not path; entry for a `DebugEntry`; contact, not collision. A name that is a contract (an option, a JSON field, a label, a CTest name) is not changed in this phase.
+- **Every copy of a changed name** is searched with `check_copies.py` and `git grep --recurse-submodules`, as [Verification in Lab](../../AGENTS.md#verification-in-lab) says.
+
+## Affected areas
+
+Phase 0: `docs/design/`, `docs/roadmap.md`, `AGENTS.md` and the `external/Kinetra` pointer in Lab; `docs/decisions/`, `AGENTS.md`, `docs/conventions.md` and `docs/roadmap.md` in Kinetra.
+
+The foundation, by step; each step fills in its files when it is built:
+
+- Kinetra: new headers under `include/kinetra/simulation/`, `view/` and `runtime/` with their sources and tests, and additions to `clock.h`, `camera.h`, `input.h`, `debug_menu.h`, `debug_view.h`, `inspector_view.h`, `collision_grid.h`, `physics.h`, `math.h` and `launcher.h`; the module guides and the engine contract pages; the external-consumer test where a public name changes.
+- Lab: `labs/shared/include/kinetra_lab/` (headers shrink or go), the logic and presentation of Demo, Dotio and i4sim where they hold a copy, `tools/capture/`, the tests that use a moved helper, the module READMEs, `docs/launcher-overlays.md`, `tools/verify/impact.md` and the functionality index in `AGENTS.md`.
+- Public API: additions to Kinetra, and changes of existing names where a move asks for one, each named in the pull request that makes it.
+- Media: none expected, since nothing drawn changes; a step that changes a capture refreshes it.
+
+## Test plan
+
+Level: **Full** for every step of the foundation (public engine headers, presentation code, the pointer). Phase 0 is the Docs level.
+
+| Goal | Scenario | Check |
+| --- | --- | --- |
+| A moved mechanism does what its contract says | Ordinary use, the edges of its arguments, invalid input; for geometry also translated and at another scale | New cases in Kinetra's suites, per step; each fails when its rule is left out |
+| The applications behave as before | Every seeded run of Demo, Dotio and i4sim | The golden, pressure, contact, fingerprint and characterization suites, with no recorded line changed; the 482 tests of the baseline |
+| Each application uses the engine's mechanism | The run control, the menus and the drawing of each application | Each application's own cases for pause, single tick, UPS, the menu rows and routes, unchanged; the three `*_graphics` suites and the smoke runs in CI |
+| No copy stays behind | The names of the removed copies | `git grep --recurse-submodules` for each removed name finds only this document and history |
+| The capture tool still records | Every scene and the tour | `kinetra_capture`, `kinetra_capture_smoke`; the tour played before and after step 5 |
+
+The gaps of *The safety net* do not guard the foundation's moves, which leave the classes as they are; they are closed with characterization tests in the phase that splits the class they guard.
+
+## Review
+
+Not started.
+
+## Verification
+
+Not started.
+
+## Pull request
+
+Not written yet.
+
+## Open points
+
+- The first-frame difference of `Tour::step` is to be reproduced before it is called a bug.
