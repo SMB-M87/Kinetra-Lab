@@ -29,7 +29,7 @@ flowchart TD
     Logic --> Contact["kinetra_i4sim_contact (7)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
-    Logic --> Sweep["kinetra_i4sim_sweep (7)<br/>sweep files, threads, comparison"]
+    Logic --> Sweep["kinetra_i4sim_sweep (9)<br/>sweep files, threads, comparison"]
     Presentation["kinetra_i4sim_presentation<br/>session and drawing"] --> Graphics["kinetra_i4sim_graphics (12)<br/>session input and rendering"]
     Logic --> Presentation
 ```
@@ -45,7 +45,7 @@ flowchart TD
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (55) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
-| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (7), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the summary, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
+| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (9), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the bundled sweep files, the summary with its seconds at each step and per floor, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
 
 Shared test code, in [include/i4sim/testing/](include/i4sim/testing/) and linked through the `kinetra_i4sim_testing` target: `recorder.h` (the per-tick fingerprint of the golden and pressure suites), `event_counts.h` (counts over the event log, among them contact episodes, also used by the benchmark), `motion_run.h` (one headless run and what it counts, which the benchmark and the sweep share), `sweep.h` (the sweep, which `kinetra_i4sim_sweep` runs) and `showcase.h` (paths of the blueprints in the source tree: `showcase_blueprint` in the catalog, which the target passes as `KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR`, and `fixture_blueprint` in this directory, passed as `KINETRA_I4SIM_TEST_FIXTURE_DIR`). The four `pressure-*.json` files are the fixtures of the pressure suite. `test-environment.json` is the original MAS blueprint of the C# reference (`MAS-demonstrator`), unchanged apart from its file name and its `name`; it left the catalog, but the controller, golden and simulation suites, the graphics suite and the benchmark still run it.
 
@@ -348,3 +348,14 @@ The runs go in the order mode, floor, seed, whatever thread finished first, so t
 The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 250 simulated seconds, 50,000 ticks at the default step: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
 
 The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 1,500 simulated seconds (300,000 ticks at the default step), long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).
+
+The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 70 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-29 ([design](../../../docs/design/2026-11-29-i4sim-convergence.md#verification)):
+
+| Step | Products per run | Seconds in SAFETY STOP | Stuck at the end |
+| --- | --- | --- | --- |
+| 200 | 46.6 | 95.7 | 10 |
+| 400 | 47.3 | 58.6 | 6 |
+| 800 | 46.9 | 16.8 | 10 |
+| 1600 | 30.6 | 53.1 | 48 |
+
+From 200 to 800 the products agree and the time in SAFETY STOP falls, as it should when stops are an artifact of a coarse step. At 1600 `8640x4800` breaks, from 100 products per run to 20, with 43,121 stops and 31 movers stuck, and `1680x960+` falls from 16.2 to 12.6; the other three floors keep theirs. Some quantity still depends on the step; the second step of the convergence stack looks for it.
