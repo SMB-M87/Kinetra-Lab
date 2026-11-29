@@ -126,7 +126,7 @@ Under Reciprocal two movers nose to nose, each bound for the place behind the ot
 
 ## Changes
 
-- **Kinetra** (SMB-M87/Kinetra, merges first): `RightOfWay` grants one of a head-on pair (the first to reach the threshold, then each in turn); `opposing_neighbor()` shares the detector's head-on test; `clearing_direction()`; `RightOfWay::grant()` and `RightOfWayEvent::neighbor`/`reason` replace `pusher`.
+- **Kinetra** ([SMB-M87/Kinetra#92](https://github.com/SMB-M87/Kinetra/pull/92), merges first): `RightOfWay` grants one of a head-on pair (the first to reach the threshold, then each in turn); `opposing_neighbor()` shares the detector's head-on test; `clearing_direction()`; `RightOfWay::grant()` and `RightOfWayEvent::neighbor`/`reason` replace `pusher`.
 - **i4sim**: the neighbor of a head-on holder steers along `clearing_direction()` while it blocks the holder's leg. Off by default with RIGHT OF WAY.
 - **Tests**: the corridor fixture's head-on standstill now ends; test-environment, seed 5, no longer stops producing (soak).
 - **Sweep**: `labs/i4sim/sweeps/head-on.json`, the reproduction.
@@ -146,7 +146,7 @@ The recovery-threshold fix the roadmap item proposed was measured and left out: 
 
 ## Dependencies and merge order
 
-Kinetra pull request first, with a merge commit; this pull request records its branch commit. Kinetra's `lab-pointer` workflow then moves the pointer to the merge commit.
+[Kinetra#92](https://github.com/SMB-M87/Kinetra/pull/92) merges first, with a merge commit; this pull request records its branch commit. Kinetra's `lab-pointer` workflow then moves the pointer to the merge commit.
 
 ## Follow-up
 
