@@ -3,6 +3,7 @@
 #include "demo/world/agent.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/random.h>
 
 #include <cstdint>
 #include <optional>
@@ -131,8 +132,6 @@ class Showcase {
     /// The agents commanded by the last update().
     std::vector<std::size_t> commanded_;
 
-    /// A seeded random value in [0, 1).
-    float unit() { return float(random_() >> 8) / 16777216.f; }
     /// Position and unit direction of `lure` after `distance` units along its loop.
     static std::pair<kinetra::Vec2, kinetra::Vec2> along(const Lure &lure, float distance);
     /// Sends agent `index` to its next stop or point, unless it is dormant.

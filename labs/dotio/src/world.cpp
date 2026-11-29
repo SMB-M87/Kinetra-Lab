@@ -1,8 +1,10 @@
 #include "dotio/world.h"
 #include "dotio/ai/fuzzy.h"
 #include "dotio/entities/physics_adapter.h"
-#include "dotio/math/random.h"
 #include "dotio/navigation/route.h"
+
+#include <kinetra/simulation/random.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -75,7 +77,7 @@ void World::initialize(std::uint32_t seed, Difficulty difficulty) {
 
     for (std::size_t i = 0; i < get_enemies().get_capacity(); i++) {
         const float fear =
-            dotio::math::uniform(behavior_random_, Enemy::spawn_fear_min, Enemy::spawn_fear_max);
+            kinetra::uniform_between(behavior_random_, Enemy::spawn_fear_min, Enemy::spawn_fear_max);
         add_enemy(grid_.generate_position(placement_random_), get_player().position, fear);
         enemies_[i].initialize();
         // Slots start dormant; player-centered streaming alone chooses spawn density.
@@ -236,7 +238,7 @@ void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kine
             continue;
         }
         if (!enemy.is_active && spawn_due && attempts++ < 8) {
-            const auto unit = [&]() { return dotio::math::unit(population_random_); };
+            const auto unit = [&]() { return kinetra::uniform_unit(population_random_); };
             const kinetra::Vec2 position{center.x + (unit() * 2 - 1) * placement_half.x,
                                          center.y + (unit() * 2 - 1) * placement_half.y};
             dotio::math::GridEntry cell;

@@ -1,9 +1,7 @@
 #include "i4sim/simulation/detail/step_motion.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
+#include <kinetra/simulation/clock.h>
 
 namespace i4sim {
 // The conversions run in double and round once to float: 400 / 200, 24,000 / 200² and
@@ -20,11 +18,7 @@ float horizon_steps(const MotionSettings &settings) {
     return float(settings.horizon * settings.steps_per_second);
 }
 std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
-    const double steps = seconds * settings.steps_per_second;
-    // llround is undefined past its range; a duration that long never ends in a run anyway.
-    if (!(steps < 9e18))
-        return std::numeric_limits<std::uint64_t>::max();
-    return std::max<std::uint64_t>(1, std::uint64_t(std::llround(steps)));
+    return kinetra::ticks_in(seconds, settings.steps_per_second);
 }
 } // namespace i4sim
 

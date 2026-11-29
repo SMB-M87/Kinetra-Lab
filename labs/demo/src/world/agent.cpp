@@ -86,7 +86,8 @@ kinetra::Vec2 Agent::steer_wander(float dt, const kinetra::Body &body, const Tun
     route_.clear();
     // Idle timers: a switch to route wander plans its first leg at once.
     replan_in_ = wander_remaining_ = 0;
-    wander_angle_ = std::remainder(wander_angle_ + (unit() * 2 - 1) * wander.jitter * dt, full_turn);
+    wander_angle_ =
+        std::remainder(wander_angle_ + kinetra::uniform_signed_unit(random_) * wander.jitter * dt, full_turn);
     if (length(body.velocity) > tuning.motion.max_speed * stall_speed_fraction) {
         heading_ = kinetra::atan2(body.velocity.y, body.velocity.x);
         stalled_ = std::max(stalled_ - dt, 0.f);
@@ -125,7 +126,7 @@ void Agent::choose_wander_goal(const kinetra::Body &body, const kinetra::Navigat
     const float heading =
         kinetra::length(to_home) > wander.range ? kinetra::atan2(to_home.y, to_home.x) : heading_;
     for (int attempt = 0; attempt < 12; ++attempt) {
-        const float turn = (unit() * 2 - 1) * (attempt < 6 ? 0.7f : 3.14159265f);
+        const float turn = kinetra::uniform_signed_unit(random_) * (attempt < 6 ? 0.7f : 3.14159265f);
         const float distance = 4 + unit() * 4;
         auto candidate = body.position + kinetra::rotated({distance, 0}, heading + turn);
         auto path = navigation.path(body.position, candidate);

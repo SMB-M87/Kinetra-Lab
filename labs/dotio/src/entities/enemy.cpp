@@ -2,9 +2,11 @@
 #include "dotio/ai/state.h"
 #include "dotio/ai/wander.h"
 #include "dotio/entities/physics_adapter.h"
-#include "dotio/math/random.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/world.h"
+
+#include <kinetra/simulation/random.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -312,7 +314,7 @@ void Enemy::reset() {
     ++generation_;
     steering_ = {};
     hits_remaining = world_->difficulty_settings().enemy_hits;
-    fear = dotio::math::uniform(world_->behavior_random(), spawn_fear_min, spawn_fear_max);
+    fear = kinetra::uniform_between(world_->behavior_random(), spawn_fear_min, spawn_fear_max);
     state_ = &wander_;
     randomize_wander(*this);
     is_active = true;

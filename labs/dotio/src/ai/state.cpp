@@ -2,10 +2,11 @@
 #include "dotio/ai/fuzzy.h"
 #include "dotio/ai/wander.h"
 #include "dotio/entities/enemy.h"
-#include "dotio/math/random.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/navigation/route.h"
 #include "dotio/world.h"
+
+#include <kinetra/simulation/random.h>
 
 #include <cmath>
 #include <numbers>
@@ -104,7 +105,7 @@ void WanderState::execute(const float delta) {
     // The original game aims at a random point around the waypoint, wider than tall, every
     // update, so path wanderers sway along their route.
     const float angle =
-        dotio::math::unit(enemy_->get_world().behavior_random()) * 2 * std::numbers::pi_v<float>;
+        kinetra::uniform_unit(enemy_->get_world().behavior_random()) * 2 * std::numbers::pi_v<float>;
     const kinetra::Vec2 displacement{Grid::cell_size * std::cos(angle),
                                      Grid::cell_size * 0.4f * std::sin(angle)};
     const kinetra::Vec2 force = kinetra::normalized(*point + displacement - enemy_->position) *
@@ -210,8 +211,8 @@ void RecoverState::execute(const float delta) {
 
 void RecoverState::update() {
     if (enemy_->has_reloaded_ammo()) {
-        enemy_->fear = dotio::math::uniform(enemy_->get_world().behavior_random(), Enemy::spawn_fear_min,
-                                            Enemy::reloaded_fear_max);
+        enemy_->fear = kinetra::uniform_between(enemy_->get_world().behavior_random(), Enemy::spawn_fear_min,
+                                                Enemy::reloaded_fear_max);
         enemy_->path.clear();
         enemy_->reset_pursue();
         enemy_->set_state(enemy_->get_pursue_state());

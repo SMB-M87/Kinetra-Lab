@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <kinetra/simulation/avoidance.h>
+#include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/random.h>
 #include <kinetra/simulation/steering.h>
 #include <random>
 #include <stdexcept>
@@ -30,11 +32,6 @@ constexpr int passing_sample_ticks = 4;
 /// wait and the longest stretch without progress; and the pause before a pair whose plan
 /// failed may plan again.
 constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
-
-/// Whole ticks of `dt` seconds in `seconds`, at least one.
-std::uint64_t ticks_in(float seconds, float dt) {
-    return std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::lround(seconds / dt)));
-}
 
 /// Appends to `circles` the circles that cover terrain body `obstacle`, for reciprocal
 /// avoidance, which knows moving circles but no rotated boxes. A circle stands for itself.
@@ -101,8 +98,7 @@ void Scene::populate_initial(int count, std::uint32_t seed) {
     for (int i = 0; i < count; ++i) {
         bool placed = false;
         for (int attempt = 0; attempt < 1000 && !placed; ++attempt) {
-            const auto unit = [&]() { return float(random() >> 8) / 16777216.f; };
-            const Vec2 position{-36 + unit() * 72, -42 + unit() * 48};
+            const Vec2 position{uniform_between(random, -36, 36), uniform_between(random, -42, 6)};
             placed = spawn(position, spawn_terrain.chunks());
         }
         if (!placed)
@@ -259,8 +255,8 @@ bool Scene::populate_chunks(Aabb active_view, std::span<const Body> movers, bool
         added = true;
         for (int attempt = 0, made = 0; attempt < 160 && made < 12 && agents_.size() < maximum_agents;
              ++attempt) {
-            const auto unit = [&]() { return float(random() >> 8) / 16777216.f; };
-            if (spawn(corner + Vec2{2 + unit() * 28, 2 + unit() * 28}, terrain_.chunks()))
+            if (spawn(corner + Vec2{uniform_between(random, 2, 30), uniform_between(random, 2, 30)},
+                      terrain_.chunks()))
                 ++made;
         }
     }
@@ -666,6 +662,7 @@ void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &ta
     const MotionTuning &motion = tuning_.motion;
     // The coordinator counts in ticks: speeds become world units per tick.
     const float speed = motion.max_speed * dt;
+    const double ticks_per_second = 1.0 / dt;
     const PassingCoordination settings{.margins = {passing_gap, passing_exit_offset, passing_formation_room},
                                        .prediction = {speed, motion.max_acceleration * dt * dt,
                                                       static_cast<int>(std::ceil(motion.horizon / dt)),
@@ -673,9 +670,9 @@ void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &ta
                                        .clearance = {motion.clearance, motion.clearance},
                                        .arrival_distance = passing_arrival_distance,
                                        .stop_speed = speed * passing_stop_fraction,
-                                       .resume_steps = ticks_in(passing_resume_seconds, dt),
-                                       .timeout_steps = ticks_in(passing_timeout_seconds, dt),
-                                       .retry_steps = ticks_in(passing_retry_seconds, dt)};
+                                       .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
+                                       .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
+                                       .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second)};
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
     std::vector<PassingMover> movers(moving_body_count_);

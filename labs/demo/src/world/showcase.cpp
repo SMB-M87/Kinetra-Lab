@@ -128,8 +128,8 @@ void Showcase::send(std::size_t index, Agent &agent) {
         agent.retarget(state.stops[state.stop]);
         break;
     case Kind::roam:
-        agent.retarget({area_.min.x + unit() * (area_.max.x - area_.min.x),
-                        area_.min.y + unit() * (area_.max.y - area_.min.y)});
+        agent.retarget({kinetra::uniform_between(random_, area_.min.x, area_.max.x),
+                        kinetra::uniform_between(random_, area_.min.y, area_.max.y)});
         break;
     case Kind::follow:
         agent.retarget(slot_target(index));

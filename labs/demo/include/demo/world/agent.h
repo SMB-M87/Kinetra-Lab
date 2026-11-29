@@ -3,6 +3,7 @@
 #include "demo/world/tuning.h"
 
 #include <kinetra/simulation/navigation.h>
+#include <kinetra/simulation/random.h>
 
 #include <cstdint>
 #include <random>
@@ -94,7 +95,7 @@ class Agent {
     void choose_wander_goal(const kinetra::Body &body, const kinetra::Navigation &navigation,
                             const WanderTuning &wander);
     /// A seeded random value in [0, 1).
-    float unit() { return float(random_() >> 8) / 16777216.f; }
+    float unit() { return kinetra::uniform_unit(random_); }
     /// Ends commanded travel: the agent holds at its goal when it holds on arrival, and
     /// wanders otherwise.
     void end_travel();
