@@ -426,10 +426,11 @@ Pitfalls:
 | `kinetra_i4sim_graphics` | The session as a whole: blueprint screen, panels, rendered overlays, catalog recovery, showcase scenes | An OpenGL context |
 | `kinetra_smoke:i4sim`, `kinetra_smoke:i4sim-run` | `kinetra_i4sim --frames 120` on the blueprint screen, and with `3840x2400.json` running, starts, draws and exits with 0; the running one also fails when its blueprint does not load | An OpenGL context |
 | `kinetra_i4sim_relocation` | The catalog is found beside a relocated executable | Nothing |
+| `kinetra_i4sim_sweep`, `kinetra_i4sim_sweep_end_to_end` | Sweep files, the order of the runs, results independent of the threads, the summary and the comparison of two sweeps; the program `kinetra_i4sim_sweep` itself runs outside CTest ([sweeps](tests/README.md#sweeps)) | Nothing |
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark
+cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_sweep kinetra_i4sim_sweep_tests
 ctest --preset release -R '^kinetra_i4sim'
 cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
 ```

@@ -39,13 +39,14 @@ Build the workloads in the `release` preset:
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target kinetra_i4sim_motion_benchmark kinetra_demo_crowd_tests \
+cmake --build --preset release --target kinetra_i4sim_motion_benchmark kinetra_i4sim_sweep kinetra_demo_crowd_tests \
     kinetra_demo_crowd_characterization_tests kinetra_dotio_behavior_benchmark
 ```
 
 | Application | Command | Time it reports |
 | --- | --- | --- |
 | i4sim | `./build-release/kinetra_i4sim_motion_benchmark` runs 1,000,000 ticks per layout and seed by default. Add `--ticks 50000` to reproduce the earlier baseline | `elapsed_ms` and `ticks_per_second` per layout and seed ([motion benchmark](../labs/i4sim/tests/README.md#motion-benchmark)) |
+| i4sim | `./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json` runs 400 runs of 50,000 ticks on every hardware thread; `--compare DIR` checks a change against an earlier sweep's results | The wall time against the sweep's budget, 150 s; 95 s on the cloud machine's four threads ([sweeps](../labs/i4sim/tests/README.md#sweeps)) |
 | Demo | `./build-release/kinetra_demo_crowd_tests --test-case='agents stay around a standing player*' --duration=true` | Doctest's elapsed time for each 100,000-tick case. Divide ticks by seconds for measured UPS |
 | Demo | `./build-release/kinetra_demo_crowd_characterization_tests --duration=true` | the same for the golden scenarios, 1.6–2.2 s each; 90% of it is the simulation, with the same profile as the soak cases |
 | Dotio | `./build-release/kinetra_dotio_behavior_benchmark --seeds 1` runs 100,000 ticks per difficulty. Omit `--seeds 1` for all 12 seeds | Total ticks, elapsed seconds and measured UPS ([behavior benchmark](../labs/dotio/README.md#behavior-benchmark)) |
