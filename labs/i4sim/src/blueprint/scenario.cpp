@@ -67,12 +67,12 @@ SteeringProfile profile(const Json &value) {
             return SteeringProfile(i);
     throw std::runtime_error("Unknown profile: " + value.get<std::string>());
 }
-MotionSettings motion(const Json &object) {
+MotionSettings motion(const Json &object, std::string_view where) {
     only_keys(object,
               {"profile", "pathplanning", "heatmap", "recovery", "parkingtraffic", "junctiontraffic",
                "corridortraffic", "predictivepassing", "makeway", "departurecheck", "rightofway",
                "safetystop", "speed", "force", "horizon"},
-              "scenario.motion");
+              where);
     MotionSettings settings;
     if (object.contains("profile"))
         settings.profile = profile(object.at("profile"));
@@ -114,6 +114,16 @@ ScenarioGoal goal(const Json &object) {
 }
 } // namespace
 
+MotionSettings parse_motion_settings(std::string_view text, std::string_view where) {
+    Json object;
+    try {
+        object = json_fields::normalize(Json::parse(text));
+    } catch (const nlohmann::json::exception &e) {
+        throw std::runtime_error(std::string(where) + ": " + e.what());
+    }
+    return motion(object, where);
+}
+
 std::optional<Scenario> load_scenario(const std::filesystem::path &path) {
     try {
         std::ifstream stream(path);
@@ -131,7 +141,7 @@ std::optional<Scenario> load_scenario(const std::filesystem::path &path) {
             scenario.description = section.at("description").get<std::string>();
         }
         if (section.contains("motion"))
-            scenario.motion = motion(section.at("motion"));
+            scenario.motion = motion(section.at("motion"), "scenario.motion");
         scenario.workload = flag(section, "workload", scenario.workload);
         if (section.contains("repeat"))
             scenario.repeat = repeat(section.at("repeat"));
