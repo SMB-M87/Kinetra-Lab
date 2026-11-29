@@ -273,7 +273,7 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | 0. Plan and rule | [Kinetra#95](https://github.com/SMB-M87/Kinetra/pull/95), merged | [#195](https://github.com/SMB-M87/Kinetra-Lab/pull/195), merged |
 | 0. Pointer | | [#196](https://github.com/SMB-M87/Kinetra-Lab/pull/196), opened and merged by the `lab-pointer` workflow: Kinetra `main` at `714a65c` |
 | 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), merged: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), merged: `refactor(labs): seeded values and whole ticks from Kinetra` |
-| 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), `refactor/run-control`: `feat(simulation): RunClock, a tick clock the user can pause and step` | `refactor/run-control`: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
+| 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), `refactor/run-control`: `feat(simulation): RunClock, a tick clock the user can pause and step` | [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198), `refactor/run-control`: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
