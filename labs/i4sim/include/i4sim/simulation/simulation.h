@@ -239,10 +239,10 @@ struct Producer {
     /// pauses its processing.
     bool blocked{};
     /// Products assigned to this producer, by id; the head is processed next. A vector, not
-    /// a deque: production reads the size of every supporting producer's queue for each
-    /// waiting product every tick, which a deque computes from its blocks, and a queue holds
-    /// no more than the open products, which `Simulation::add_product` keeps to the number of
-    /// movers.
+    /// a deque: production reads the size of every supporting producer's queue when it looks
+    /// for a waiting product's producer, which a deque computes from its blocks, and a queue
+    /// holds no more than the open products, which `Simulation::add_product` keeps to the
+    /// number of movers.
     std::vector<std::uint64_t> queue;
     /// Product being processed, by id.
     std::optional<std::uint64_t> product;

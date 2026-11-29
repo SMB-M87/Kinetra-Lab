@@ -85,14 +85,25 @@ class MotionStep {
         bool valid{};
         kinetra::Aabb wide;
         std::vector<std::size_t> ids;
+        /// Whether `ids` serve `area`: it lies inside the square they were found for.
+        bool covers(kinetra::Aabb area) const {
+            return valid && area.min.x >= wide.min.x && area.min.y >= wide.min.y &&
+                   area.max.x <= wide.max.x && area.max.y <= wide.max.y;
+        }
     };
+    /// Borders, ascending, among them every border whose box overlaps `area`. They are
+    /// `known.ids`, which a query of the floor's border index refills, for a square wider than
+    /// `area`, only when `area` leaves the one it holds. When the index rejects the wider
+    /// square, `known` is invalid and they are what the exact query writes into `exact`,
+    /// which throws for an area the index rejects too.
+    static const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandidates &known,
+                                                      kinetra::Aabb area, std::vector<std::size_t> &exact);
     /// Writes into `result` what `floor.border_index().query(area, result)` writes: the borders
-    /// whose boxes overlap `area`, ascending. They are picked from `known`, which a query
-    /// refills, for a square wider than `area`, only when `area` leaves it.
+    /// whose boxes overlap `area`, ascending, picked from candidates().
     static void borders_in(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,
                            std::vector<std::size_t> &result);
     /// Per mover, the candidates of its steering borders in surroundings() and of the borders
-    /// it may touch in near_borders().
+    /// it may touch in resolve_contacts().
     std::vector<BorderCandidates> steering_borders_, contact_borders_;
     /// Storage that surroundings() reuses from mover to mover and tick to tick, so a tick
     /// allocates no lists per mover.
@@ -104,8 +115,15 @@ class MotionStep {
     /// bounds and touching pairs after they moved, with the bodies as they moved once the
     /// tick resolves a contact.
     std::vector<kinetra::Body> snapshot_, integrated_;
-    /// The snapshot's bodies, each validated once in a tick, when it first becomes a neighbor.
-    std::vector<std::optional<kinetra::ValidBody>> valid_snapshot_;
+    /// The snapshot's bodies as valid bodies, kept from tick to tick: each is assigned once in
+    /// a tick, when it first becomes a neighbor, with assign_valid(), which checks only what
+    /// changed since the tick it was last read in. `valid_in_` holds the run() of that tick,
+    /// counted by `run_` from one, so a new mover's zero matches none.
+    std::vector<kinetra::ValidBody> valid_snapshot_;
+    std::vector<std::uint64_t> valid_in_;
+    std::uint64_t run_{};
+    /// Per mover, its own body as steering last took it, assigned the same way.
+    std::vector<kinetra::ValidBody> valid_agents_;
     /// The neighbors as plain bodies, for the experimental RVO profile's tangent steering.
     std::vector<kinetra::Body> plain_neighbors_;
     std::vector<kinetra::Aabb> boxes_, contact_boxes_;
@@ -135,16 +153,23 @@ class MotionStep {
     };
     std::vector<KnownBox> boxes_of_;
     kinetra::Aabb box_of(std::size_t mover, const kinetra::Body &body);
-    /// Borders near enough to `body`, mover `mover`'s body before contact resolution, to
-    /// touch it, ascending; remembered per mover until its position or extents change.
+    /// Where contact resolution last saw a mover, as its body was before the tick's contacts,
+    /// and what follows from it: how near a border's segment must be to touch the body
+    /// (`reach`, in millimeters) and how far around the body the border index is asked for
+    /// such borders (`limit`), both from `half_extents`. Once the mover stood there for a
+    /// second tick (`listed`), `borders` are the borders of its area whose segment lies
+    /// within reach, ascending.
     struct NearBorders {
-        bool valid{};
+        bool valid{}, listed{};
         Vec2 position, half_extents;
+        float reach{}, limit{};
         std::vector<std::size_t> borders;
+        /// The square in which a border within `reach` has its bounding box.
+        kinetra::Aabb area() const { return {position - Vec2{limit, limit}, position + Vec2{limit, limit}}; }
     };
     std::vector<NearBorders> near_;
-    const std::vector<std::size_t> &near_borders(const Goals &goals, std::size_t mover,
-                                                 const kinetra::Body &body);
+    /// Fills `near.borders` for mover `mover`, which stands at `near.position`.
+    void list_borders(const FloorPlan &floor, std::size_t mover, NearBorders &near);
     /// The pairs `(i, j > i)` of `boxes` that overlap, ascending, found by sweeping the boxes
     /// sorted by their left edge, or by testing every pair when `finite_boxes` is false.
     /// `sweep_order_` keeps that order from tick to tick; `pairs_` is the result's storage.

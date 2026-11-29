@@ -45,6 +45,8 @@ class Production {
   private:
     /// Every interaction of `Interaction`, which ends with `remove_assy`.
     static constexpr std::size_t interaction_count = std::size_t(Interaction::remove_assy) + 1;
+    /// Every kind of `ProductKind`, which ends with `personalized`.
+    static constexpr std::size_t product_kind_count = std::size_t(ProductKind::personalized) + 1;
     std::size_t max_queue_;
     std::vector<Producer> producers_;
     /// Per interaction, the producers whose model supports it, ascending. A producer's model
@@ -59,6 +61,28 @@ class Production {
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     /// allocate_mover()'s free movers by distance and index; kept for its storage.
     std::vector<std::pair<float, std::size_t>> candidates_;
+    /// Counts the changes of what schedule()'s search for a producer reads of the producers: a
+    /// queue that gained or lost a product, a producer blocked or unblocked. It starts at one,
+    /// so that zero in unavailable_at_ matches no count.
+    std::uint64_t availability_{1};
+    /// Per product kind and recipe step, the count of availability_ at which schedule() last
+    /// found every producer that supports the step blocked, full or with a blocked processing
+    /// goal; zero before the first. While the count is still that one, a waiting product of
+    /// that kind at that step is not scheduled: schedule() would find the same. Each kind has
+    /// an entry per step of its recipe; a step beyond it has none, and schedule() rejects it.
+    std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
+    /// `product`'s entry of unavailable_at_, or null when its kind or step has none.
+    std::uint64_t *unavailable_at(const Product &product) {
+        const auto kind = std::size_t(product.kind);
+        return kind < unavailable_at_.size() && product.step < unavailable_at_[kind].size()
+                   ? &unavailable_at_[kind][product.step]
+                   : nullptr;
+    }
+
+    /// Appends `product` to `producer`'s queue, or removes it. Every change of a queue goes
+    /// through these two, which count it in availability_.
+    void enqueue(Producer &producer, std::uint64_t product);
+    void dequeue(Producer &producer, std::uint64_t product);
 
     void schedule(Product &product, Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);

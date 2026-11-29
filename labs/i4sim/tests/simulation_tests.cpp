@@ -11,6 +11,7 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
+#include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
@@ -2990,6 +2991,146 @@ TEST_CASE("a blocked producer pauses its recipe and resumes it") {
     for (int i = 0; i < 30000 && !blocked.completed(); ++i)
         blocked.tick();
     CHECK_MESSAGE(blocked.completed() == 1, "Blocked producer could not resume its recipe");
+}
+
+TEST_CASE("a product that found every producer blocked is scheduled in the tick after one opens") {
+    // While every producer of its step is unavailable, a waiting product skips the search for
+    // one; unblocking a producer must end that at once.
+    Simulation simulation(fixture());
+    simulation.set_workload(false);
+    for (std::size_t i = 0; i < simulation.producers().size(); ++i)
+        simulation.toggle_producer(i);
+    simulation.add_product(ProductKind::trimmer);
+    simulation.run();
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.products().size() == 1);
+    REQUIRE(simulation.products()[0].state == ProductState::waiting);
+    REQUIRE_FALSE(simulation.products()[0].producer);
+    // The Staubli takes no housing, so its opening changes nothing for this product.
+    simulation.toggle_producer(1);
+    simulation.tick();
+    CHECK_FALSE(simulation.products()[0].producer);
+    simulation.toggle_producer(0);
+    simulation.tick();
+    CHECK(simulation.products()[0].producer == 0u);
+    CHECK(simulation.products()[0].mover == 0u);
+    CHECK(simulation.products()[0].state == ProductState::transporting);
+}
+
+TEST_CASE("a product that found every queue full takes the place a completed product leaves") {
+    // With one place per queue and the Staubli blocked, only the Manuel places a lever. The
+    // second trimmer leaves the Kuka while the first is still at the Manuel, finds its queue
+    // full and waits without a producer; the first one's completion, which queues nothing
+    // else, must let it in.
+    auto blueprint = fixture();
+    blueprint.producer_max_queue = 1;
+    blueprint.movers.push_back({"APM4220_2", Model::APM4220, {300, 900}});
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.toggle_producer(1);
+    const auto first = simulation.add_product(ProductKind::trimmer);
+    const auto second = simulation.add_product(ProductKind::trimmer);
+    simulation.run();
+    const auto &manuel = simulation.producers()[3];
+    bool waited = false;
+    for (int tick = 0; tick < 30000 && simulation.completed() == 0; ++tick) {
+        simulation.tick();
+        for (const auto &product : simulation.products())
+            waited = waited || (product.id == second && product.step == 2 && !product.producer &&
+                                manuel.product == first);
+    }
+    INFO(recipe_diagnostics(simulation));
+    REQUIRE(simulation.completed() == 1);
+    REQUIRE_MESSAGE(waited, "The second product never waited for the Manuel's full queue");
+    // In the tick the first product completed, after it in the product order.
+    REQUIRE(manuel.queue.size() == 1);
+    CHECK(manuel.queue.front() == second);
+    for (int tick = 0; tick < 30000 && simulation.completed() < 2; ++tick)
+        simulation.tick();
+    CHECK(simulation.completed() == 2);
+}
+
+TEST_CASE("a search that found a free producer and chose none is repeated in the next tick") {
+    // Only a search that skipped every producer is remembered. A mover infinitely far away
+    // makes every transport cost infinite, so the search finds the Kuka free and chooses
+    // nothing; with the mover back, and no queue or producer changed, the next tick's search
+    // must run and choose it.
+    const auto blueprint = fixture();
+    const Simulation built(blueprint);
+    const detail::FloorPlan floor(blueprint);
+    detail::Fleet fleet;
+    fleet.movers = built.movers();
+    fleet.progress.resize(fleet.movers.size());
+    fleet.max_half = fleet.movers[0].body.half_extents;
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const auto settings = built.motion_settings();
+    detail::Goals goals{floor, fleet, traffic, passing, log, settings, 0};
+    detail::Production production(blueprint, 42);
+    production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
+    const auto &product = production.products()[0];
+    production.update(goals);
+    REQUIRE(product.producer == 0u);
+    REQUIRE(product.mover == 0u);
+    // Blocking the Kuka takes the product out of its queue; it keeps its mover.
+    production.toggle_producer(0);
+    production.update(goals);
+    REQUIRE(product.state == ProductState::waiting);
+    REQUIRE_FALSE(product.producer);
+    REQUIRE(product.mover == 0u);
+    production.toggle_producer(0);
+    const auto home = fleet.movers[0].body.position;
+    fleet.movers[0].body.position.x = std::numeric_limits<float>::infinity();
+    production.update(goals);
+    REQUIRE_FALSE(product.producer);
+    fleet.movers[0].body.position = home;
+    production.update(goals);
+    CHECK(product.producer == 0u);
+}
+
+TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {
+    // Contact resolution tests the border candidates around a mover directly in its first tick
+    // at a place, and from the second tick on the borders it lists there. Both must find the
+    // wall the mover overlaps, and no wall for the second mover, which stands clear of them.
+    auto blueprint = fixture();
+    blueprint.movers[0].position = {-10, 700};
+    blueprint.movers.push_back({"APM4220_2", Model::APM4220, {1000, 700}});
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    // Held, the mover stays 10 mm inside the west wall: contact resolution leaves it there.
+    simulation.toggle_mover(0);
+    simulation.run();
+    const auto start = simulation.movers()[0].body.position;
+    std::uint64_t contact_ticks = 0;
+    for (int tick = 0; tick < 4; ++tick) {
+        simulation.tick();
+        CAPTURE(tick);
+        CHECK(simulation.contact_ticks() == ++contact_ticks);
+        CHECK(simulation.movers()[0].contacting);
+        CHECK(simulation.movers()[0].body.position == start);
+    }
+    // Released, it is pushed out a part of the overlap per tick: at a new place in every tick
+    // at first, then at rest on the wall's skin of 0.001 mm, still counted as touching.
+    simulation.toggle_mover(0);
+    float x = start.x;
+    int moved = 0, rested = 0;
+    for (int tick = 0; tick < 60; ++tick) {
+        simulation.tick();
+        CAPTURE(tick);
+        CHECK(simulation.contact_ticks() == ++contact_ticks);
+        CHECK(simulation.movers()[0].contacting);
+        const float now = simulation.movers()[0].body.position.x;
+        CHECK(now >= x);
+        (now > x ? moved : rested) += 1;
+        x = now;
+    }
+    CHECK(moved > 5);
+    CHECK(rested > 5);
+    CHECK(x > start.x + 9.99f);
+    CHECK(simulation.collisions() == 1);
+    CHECK_FALSE(simulation.movers()[1].contacting);
 }
 
 TEST_CASE("seeded simulations are deterministic") {
