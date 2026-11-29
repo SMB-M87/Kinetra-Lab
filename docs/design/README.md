@@ -12,6 +12,7 @@ One design document per Lab branch, written before the code and kept after mergi
 
 | Date | Document | Status |
 | --- | --- | --- |
+| 2026-11-29 | [i4sim hotspot 17](2026-11-29-i4sim-hotspot-17.md): a waiting product skips the producers while none changed, contact resolution tests a moving mover's border candidates directly, and the snapshot's valid bodies are kept from tick to tick | draft |
 | 2026-11-28 | [Impact-based verification script](2026-11-28-verify-impact-script.md): `tools/verify/verify_impact.py` shows or runs the level, targets and CTest regex for the changed paths, from a table in `tools/verify/impact.md` that `AGENTS.md` links | implemented |
 | 2026-11-28 | [Launcher `--seed`](2026-11-28-launcher-seed.md): `kinetra --seed N` starts every session of the run from world seed `N`; invalid seeds stop before a window opens | implemented |
 | 2026-11-28 | [Steering force arrows in every lab](2026-11-28-steering-force-arrows.md): Kinetra's `steer_forces()` and one arrow geometry with a force style; FORCES replaces the steering probes in Demo and Dotio, and i4sim's forces take the force style | implemented |
