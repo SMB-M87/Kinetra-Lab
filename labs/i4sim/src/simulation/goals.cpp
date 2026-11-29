@@ -34,7 +34,8 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     // park around it meanwhile close it in, and when its turn comes it cannot leave, while
     // the product it carries holds a place in the producer queue (MAS-demonstrator).
     const bool carrying = m.product.has_value();
-    if (!(carrying && fleet.parks_enclosed(fleet.index(m))) && floor.grid().cell(m.parking) != floor.grid().cell(target) &&
+    if (!(carrying && fleet.parks_enclosed(fleet.index(m))) &&
+        floor.grid().cell(m.parking) != floor.grid().cell(target) &&
         distance(m.parking, target) > length(m.body.half_extents) * 2 &&
         (!motion.settings.parking_traffic || !parking_conflict(m, m.parking)) &&
         !floor.grid().path(m.body.position, m.parking, m.body.half_extents).empty())
