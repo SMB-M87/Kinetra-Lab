@@ -40,9 +40,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Frame pacing in WSLg** · runtime, build · added 2026-11-21
   The Linux build stutters in WSLg and the Windows build does not; the design document lists three options and recommends measuring option 1 (Wayland with frame callbacks) first. On 2026-11-22 the user kept the choice open.
   Next step: the user's choice, when they come back to it. Where: [Frame pacing in WSLg](design/2026-11-20-wslg-frame-pacing.md) (draft).
-- **Impact-based verification script** · tools · added 2026-11-21
-  One command that reads the changed paths and runs the level, targets and CTest regex of the table in [verification in Lab](../AGENTS.md#verification-in-lab), with that table in a file both the script and the page use. The `verify` skill and developers then run the same selection, and a forgotten target becomes rare.
-  Next step: a design: where the table lives, and how Kinetra's own table joins it.
 - **Reproducible Dotio captures** · capture, media · added 2026-11-21
   Dotio draws from its seed since phase 6, and the capture tool starts it with `capture_seed`, yet the capture README and `capture_tour.sh` still say its part differs per run, and its scripts react to the world instead of following a timeline. Check whether two captures are now identical, and update the docs and scripts. The tour is no longer rendered here: on 2026-11-23 the user decided that one more tour video is made, for YouTube (*Tour video for YouTube*).
   Where: [capture tool open points](../tools/capture/README.md#open-points).
@@ -81,6 +78,9 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Measure i4sim congestion costs and route refinement** · i4sim · added 2026-11-27
   Compare plain A*, the current occupancy-weighted A* and a cost based on sustained congestion or reserved passages. Measure the route refinement around stationary movers independently to tell whether gains come from the route cost, local clearance or parking. Keep the visual heatmap useful for replaying which costs influenced a route.
   Next step: use paired runs with parking held fixed, prioritizing the fewest contacts and blockages. Record route-planning time, replans and production, then test promising variants with demand-based parking. Measure expanded cells before considering a search budget, and record its effect on route availability. See [current routing and occupancy weights](../labs/i4sim/README.md#steering-profiles) and [Kinetra's route-search follow-up](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later).
+- **Kinetra's verification table for Lab's script** · tools, with Kinetra · added 2026-11-28
+  `tools/verify/verify_impact.py` reads Kinetra's table at `external/Kinetra/tools/verify/impact.md` on a pointer move, but Kinetra's [targeted tests](../external/Kinetra/docs/testing.md#choosing-targeted-tests) are still prose, so a pointer move with engine changes shows Full without Kinetra's targets. Turn that table into Lab's format, with paths relative to Kinetra's root, and let the `verify` skill in Kinetra's `.agents` call the script.
+  Next step: a Kinetra design document and a linked Kinetra roadmap item. Where: [verification tool open points](../tools/verify/README.md#open-points).
 - **Show the neighbor behind a predicted encounter** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
   FORCES now draws steering's parts in every lab ([design](design/2026-11-28-steering-force-arrows.md)), but an avoidance or predictive arrow does not say which neighbor it answers. For a selected agent, a line to that neighbor would; the user's first wish asked for such a collision prediction indicator if the arrows could not show it.
   Next step: Kinetra's [item of the same name](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later) first, which finds whether the solvers can name the neighbor cheaply.

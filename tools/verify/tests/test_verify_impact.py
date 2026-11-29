@@ -1,0 +1,327 @@
+"""Tests of tools/verify/verify_impact.py and of Lab's table in tools/verify/impact.md.
+
+Run: python3 -B -m unittest discover -s tools/verify/tests -v   (CTest: kinetra_verify_impact)
+With KINETRA_VERIFY_BUILD_DIR set to a configured build tree, as CTest sets it, the table's
+regexes are also checked against the tests that tree registers.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+# No __pycache__ next to the tool, where it would show up as an untracked changed path.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "tools" / "verify"))
+
+import verify_impact as vi  # noqa: E402
+
+PATTERNS = vi.read_patterns((ROOT / vi.NEEDS_BUILD).read_text(encoding="utf-8"))
+LAB_ROWS = vi.parse_table((ROOT / vi.LAB_TABLE).read_text(encoding="utf-8"), str(vi.LAB_TABLE))
+
+HEAD = "| Area | Paths | Level | Preset | Targets | CTest regex | Note |\n| --- | --- | --- | --- | --- | --- | --- |\n"
+
+
+def table(*rows: str) -> str:
+    return "# Title\n\n" + HEAD + "".join(row + "\n" for row in rows) + "\nAfter.\n"
+
+
+def plan_for(paths, rows=LAB_ROWS, pointer=None, kinetra_rows=None) -> vi.Plan:
+    return vi.classify(list(paths), rows, PATTERNS, pointer, kinetra_rows)
+
+
+class GlobTests(unittest.TestCase):
+    def test_single_star_stays_in_one_directory(self):
+        self.assertTrue(vi.glob_match("labs/*.txt", "labs/a.txt"))
+        self.assertFalse(vi.glob_match("labs/*.txt", "labs/x/a.txt"))
+
+    def test_double_star_spans_directories(self):
+        self.assertTrue(vi.glob_match("labs/**", "labs/i4sim/src/a.cpp"))
+        self.assertTrue(vi.glob_match("**/CMakeLists.txt", "CMakeLists.txt"))
+        self.assertTrue(vi.glob_match("**/CMakeLists.txt", "labs/demo/CMakeLists.txt"))
+        self.assertTrue(vi.glob_match("labs/i4sim/**/presentation/**", "labs/i4sim/src/presentation/view.cpp"))
+        self.assertFalse(vi.glob_match("labs/i4sim/**/presentation/**", "labs/i4sim/src/presentational.cpp"))
+
+    def test_plain_glob_matches_the_whole_path(self):
+        self.assertTrue(vi.glob_match("README.md", "README.md"))
+        self.assertFalse(vi.glob_match("README.md", "labs/demo/README.md"))
+        self.assertFalse(vi.glob_match("external/Kinetra", "external/Kinetra/README.md"))
+
+
+class ParseTests(unittest.TestCase):
+    def test_parse_reads_globs_exclusions_targets_and_escaped_pipes(self):
+        rows = vi.parse_table(
+            table("| a | `x/**` `!x/y/**` | Targeted | dev | `t1 t2` | `^(a\\|b)` | note |")
+        )
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row.include, ("x/**",))
+        self.assertEqual(row.exclude, ("x/y/**",))
+        self.assertEqual(row.targets, ("t1", "t2"))
+        self.assertEqual(row.regex, "^(a|b)")
+        self.assertTrue(row.applies("x/z.cpp"))
+        self.assertFalse(row.applies("x/y/z.cpp"))
+
+    def test_parse_allows_empty_targets_and_regex(self):
+        row = vi.parse_table(table("| b | `CMakeLists.txt` | Full | dev | | | |"))[0]
+        self.assertEqual(row.targets, ())
+        self.assertEqual(row.regex, "")
+
+    def test_parse_rejects_malformed_rows(self):
+        bad = [
+            "| a | `x` | Sometimes | dev | | | |",
+            "| a | `x` | Full | windows | | | |",
+            "| a | x | Full | dev | | | |",
+            "| a | `x` | Full | dev | | |",
+            "| a | `x` | Full | dev | | `(` | |",
+            "| a | `x` | Full | dev | | `a` `b` | |",
+        ]
+        for line in bad:
+            with self.subTest(line=line), self.assertRaises(vi.TableError):
+                vi.parse_table(table(line))
+
+    def test_parse_needs_the_header(self):
+        with self.assertRaises(vi.TableError):
+            vi.parse_table("| Area | Paths |\n| --- | --- |\n| a | `x` |\n")
+
+    def test_lab_table_parses_with_rows_for_every_area(self):
+        areas = {row.area for row in LAB_ROWS}
+        for area in ("i4sim", "demo", "dotio", "shared", "launcher", "capture", "verify", "build", "kinetra"):
+            self.assertIn(area, areas)
+
+
+class PatternTests(unittest.TestCase):
+    def test_build_free_patterns_come_from_needs_build(self):
+        self.assertEqual(set(PATTERNS), set(vi.PATTERN_NAMES))
+        for path in ("docs/roadmap.md", "AGENTS.md", ".agents/skills/x/SKILL.md", "docs/design/a.png"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for([path]).level, "Docs")
+        for path in ("README.md", "docs/media/clip.gif", "labs/i4sim/blueprints/README.md"):
+            with self.subTest(path=path):
+                self.assertNotEqual(plan_for([path]).level, "Docs")
+
+    def test_missing_pattern_line_is_an_error(self):
+        with self.assertRaises(vi.TableError):
+            vi.read_patterns("docs='(x)'\nread_anyway='(y)'\n")
+
+
+class ClassifyTests(unittest.TestCase):
+    def test_unmapped_path_is_full(self):
+        plan = plan_for([".clang-format"])
+        self.assertEqual(plan.level, "Full")
+        self.assertIn("no row", plan.entries[0].reason)
+
+    def test_i4sim_logic_is_targeted_in_dev(self):
+        plan = plan_for(["labs/i4sim/src/simulation/production.cpp", "labs/i4sim/tests/README.md"])
+        self.assertEqual(plan.level, "Targeted")
+        rows = plan.lab_rows()
+        self.assertEqual([r.preset for r in rows], ["dev"])
+        self.assertIn("kinetra_i4sim_golden_tests", rows[0].targets)
+        self.assertEqual(rows[0].regex, "^kinetra_i4sim")
+
+    def test_presentation_is_full_in_graphics_only(self):
+        plan = plan_for(["labs/demo/src/presentation/session.cpp"])
+        self.assertEqual(plan.level, "Full")
+        self.assertEqual([(r.area, r.preset) for r in plan.lab_rows()], [("demo", "graphics")])
+
+    def test_launcher_registrations_are_not_the_launcher_loop(self):
+        plan = plan_for(["launcher/src/applications.cpp"])
+        self.assertEqual(plan.level, "Targeted")
+        self.assertEqual(plan.lab_rows()[0].targets, ("kinetra_menu_tests",))
+        self.assertEqual(plan_for(["launcher/src/main.cpp"]).level, "Full")
+
+    def test_several_areas_are_full(self):
+        plan = plan_for(["labs/dotio/src/world.cpp", "labs/shared/src/input.cpp"])
+        self.assertTrue(plan.several_areas)
+        self.assertEqual(plan.level, "Full")
+
+    def test_a_docs_row_is_not_an_area(self):
+        plan = plan_for(["tools/release/package_windows.sh", "tools/release/needs_build.sh"])
+        self.assertFalse(plan.several_areas)
+        self.assertEqual(plan.level, "Targeted")
+
+    def test_a_row_that_names_a_markdown_path_overrides_the_docs_shortcut(self):
+        plan = plan_for(["tools/verify/impact.md"])
+        self.assertEqual(plan.level, "Targeted")
+        self.assertEqual(plan.lab_rows()[0].regex, "^kinetra_verify_impact$")
+
+    def test_cmake_lifts_its_area_to_full(self):
+        plan = plan_for(["labs/i4sim/CMakeLists.txt"])
+        self.assertEqual(plan.level, "Full")
+        self.assertIn("i4sim", {r.area for r in plan.lab_rows()})
+
+
+class PointerTests(unittest.TestCase):
+    KINETRA_ROWS = vi.parse_table(
+        table("| steering | `src/simulation/steering.cpp` | Targeted | dev | `kinetra_tests` | `^kinetra_behavior` | |")
+    )
+
+    def pointer(self, paths):
+        return vi.Pointer("a" * 40, "b" * 40, paths)
+
+    def test_build_free_range_is_docs(self):
+        plan = plan_for(["external/Kinetra"], pointer=self.pointer(["docs/a.md", ".github/x.yml", "tools/y.py"]))
+        self.assertEqual(plan.level, "Docs")
+
+    def test_empty_range_is_docs(self):
+        self.assertEqual(plan_for(["external/Kinetra"], pointer=self.pointer([])).level, "Docs")
+
+    def test_kinetra_media_runs_lab_capture_tests(self):
+        plan = plan_for(["external/Kinetra"], pointer=self.pointer(["docs/media/menu.gif"]))
+        self.assertEqual(plan.level, "Full")
+        self.assertIn("kinetra_capture_tests", {t for r in plan.lab_rows() for t in r.targets})
+
+    def test_source_range_takes_kinetra_rows(self):
+        plan = plan_for(
+            ["external/Kinetra"],
+            pointer=self.pointer(["src/simulation/steering.cpp", "src/other.cpp", "docs/x.md"]),
+            kinetra_rows=self.KINETRA_ROWS,
+        )
+        self.assertEqual(plan.level, "Full")
+        self.assertEqual([r.area for r in plan.kinetra_rows], ["steering"])
+        self.assertEqual([e.path for e in plan.kinetra_entries], ["src/simulation/steering.cpp", "src/other.cpp"])
+        self.assertEqual(plan.kinetra_entries[1].reason, "no row in Kinetra's table")
+        commands = vi.commands_for(plan, "origin/main", [], "dev", False)
+        kinetra = [c for c in commands if c.cwd == "external/Kinetra"]
+        self.assertIn(["ctest", "--preset", "dev", "-R", "^kinetra_behavior"], [c.argv for c in kinetra])
+
+    def test_missing_kinetra_table_is_full_with_a_note(self):
+        plan = plan_for(["external/Kinetra"], pointer=self.pointer(["src/simulation/steering.cpp"]))
+        self.assertEqual(plan.level, "Full")
+        self.assertTrue(any("testing.md" in note for note in plan.notes))
+
+    def test_unknown_range_is_full(self):
+        plan = plan_for(["external/Kinetra"], pointer=vi.Pointer("a", "b", None, "not in history"))
+        self.assertEqual(plan.level, "Full")
+        self.assertIn("not in history", plan.entries[0].reason)
+
+
+class CommandTests(unittest.TestCase):
+    def test_docs_level_runs_only_the_checks(self):
+        commands = vi.commands_for(plan_for(["docs/roadmap.md"]), "origin/main", ["old word"], "dev", False)
+        self.assertEqual([c.label for c in commands], ["docs", "copies"])
+        self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
+
+    def test_graphics_tests_are_optional_unless_asked(self):
+        plan = plan_for(["labs/dotio/src/presentation/renderer.cpp"])
+        for graphics in (False, True):
+            commands = vi.commands_for(plan, "origin/main", [], "dev", graphics)
+            test = [c for c in commands if c.label == "test graphics"][0]
+            self.assertEqual(test.optional, not graphics)
+            self.assertEqual(test.argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
+
+    def test_dev_rows_take_the_preset_given(self):
+        plan = plan_for(["labs/dotio/src/world.cpp"])
+        commands = vi.commands_for(plan, "origin/main", [], "release", False)
+        dotio = plan.lab_rows()[0].regex
+        self.assertIn(["ctest", "--preset", "release", "-R", dotio], [c.argv for c in commands])
+
+    def test_several_regexes_are_joined(self):
+        plan = plan_for(["labs/dotio/src/world.cpp", "launcher/src/applications.cpp"])
+        dotio, menu = (row.regex for row in plan.lab_rows())
+        self.assertEqual(menu, "^kinetra_menu:")
+        self.assertEqual(vi.joined_regex(plan.lab_rows()), f"({dotio})|({menu})")
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class ChangedPathTests(unittest.TestCase):
+    def test_changed_paths_lists_committed_uncommitted_untracked_and_both_sides_of_a_rename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*args):
+                subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True)
+
+            git("init", "-q", "-b", "main")
+            git("config", "user.email", "test@example.com")
+            git("config", "user.name", "test")
+            for name in ("src.cpp", "edit.cpp", "keep.cpp"):
+                Path(directory, name).write_text(name + "\n")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            git("switch", "-q", "-c", "topic")
+            git("mv", "src.cpp", "docs.md")
+            git("commit", "-q", "-m", "rename")
+            Path(directory, "edit.cpp").write_text("changed\n")
+            Path(directory, "new.cpp").write_text("new\n")
+            cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                paths = vi.changed_paths(vi.git("merge-base", "main", "HEAD").strip())
+            finally:
+                os.chdir(cwd)
+        self.assertEqual(paths, ["docs.md", "edit.cpp", "new.cpp", "src.cpp"])
+
+
+KNOWN_TARGET = re.compile(r"(?:kinetra_add_doctest|add_executable)\(\s*([A-Za-z0-9_]+)")
+
+
+class LabTableTests(unittest.TestCase):
+    def test_lab_table_targets_exist(self):
+        declared = set()
+        for directory in ("labs", "launcher", "tools"):
+            for path in (ROOT / directory).rglob("*"):
+                if path.name == "CMakeLists.txt" or path.suffix == ".cmake":
+                    declared |= set(KNOWN_TARGET.findall(path.read_text(encoding="utf-8")))
+        for row in LAB_ROWS:
+            for target in row.targets:
+                with self.subTest(area=row.area, target=target):
+                    self.assertIn(target, declared)
+
+    def test_every_lab_target_has_a_row(self):
+        declared = set()
+        for directory in ("labs", "launcher", "tools"):
+            for path in (ROOT / directory).rglob("*"):
+                if path.name == "CMakeLists.txt" or path.suffix == ".cmake":
+                    declared |= set(KNOWN_TARGET.findall(path.read_text(encoding="utf-8")))
+        named = {target for row in LAB_ROWS for target in row.targets}
+        self.assertEqual(sorted(declared - named), [])
+
+    @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
+    def test_lab_table_regexes_select_tests(self):
+        build = os.environ["KINETRA_VERIFY_BUILD_DIR"]
+        ctest = os.environ.get("KINETRA_VERIFY_CTEST", "ctest")
+        listing = subprocess.run([ctest, "--test-dir", build, "-N"], capture_output=True, text=True)
+        if listing.returncode != 0:
+            self.skipTest("cannot list the tests of the build tree")
+        names = [name.strip() for name in re.findall(r"Test\s+#\d+: (.+)", listing.stdout)]
+        soak = subprocess.run([ctest, "--test-dir", build, "-N", "-L", "soak"], capture_output=True, text=True)
+        soak_names = {name.strip() for name in re.findall(r"Test\s+#\d+: (.+)", soak.stdout)}
+        graphics = any(name.startswith("kinetra_smoke:") for name in names)
+
+        def built(target: str) -> bool:
+            # Executables land in the root of the build tree. A suite that this tree does not
+            # declare, or has not built yet, lists no cases: its row cannot be checked here.
+            exists = any(Path(build, target + suffix).exists() for suffix in ("", ".exe"))
+            return exists and not any(name.startswith(f"{target}_NOT_BUILT") for name in names)
+
+        checked = 0
+        for row in LAB_ROWS:
+            if not row.regex or (row.preset == "graphics" and not graphics):
+                continue
+            # Every target of the row: a headless tree, for one, builds no launcher, so it
+            # registers none of the launcher's command-line checks.
+            if not all(built(t) for t in row.targets):
+                continue
+            with self.subTest(area=row.area, regex=row.regex):
+                self.assertTrue(any(re.search(row.regex, name) for name in names))
+            checked += 1
+        self.assertGreater(checked, 0)
+        # Every test of the tree, built or about to be, belongs to a row, so none is forgotten.
+        unselected = [
+            name
+            for name in names
+            if "_NOT_BUILT" not in name
+            and name not in soak_names
+            and not any(row.regex and re.search(row.regex, name) for row in LAB_ROWS)
+        ]
+        self.assertEqual(unselected, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
