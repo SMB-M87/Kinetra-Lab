@@ -122,11 +122,11 @@ labs/dotio/
     entities/      arrow.h bolt.h enemy.h player.h moving_object.h
                    physics_object.h static_object.h physics_adapter.h
     ai/            state.h wander.h fuzzy.h tracker.h
-    navigation/    grid.h route.h
-    math/          cell.h random.h
+    navigation/    grid.h route.h cell.h
+    math/          random.h
     presentation/  session.h presentation.h
   src/  world.cpp difficulty.cpp main.cpp
-        entities/ ai/ navigation/ math/ presentation/
+        entities/ ai/ navigation/ presentation/
   tests/  dotio_tests.cpp passing_tests.cpp presentation_tests.cpp
 ```
 
@@ -135,8 +135,8 @@ labs/dotio/
 | top level | The application, the world, difficulty presets and the legacy drawing interface |
 | `entities/` | Moving and static world objects and their physics |
 | `ai/` | The enemy state machine, steering wander, fuzzy decisions and the population tracker |
-| `navigation/` | The occupancy grid with its route planner (Kinetra's `WeightedGrid`), and enemy routes |
-| `math/` | Grid cells and seeded random values, in namespace `dotio::math`; vectors, segments and colors are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`) |
+| `navigation/` | The occupancy grid with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math` |
+| `math/` | Seeded random values, in namespace `dotio::math`; vectors, segments and colors are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`) |
 | `presentation/` | Session and drawing; needs `Kinetra::Runtime` |
 
 ### Top level
@@ -196,12 +196,12 @@ classDiagram
 | --- | --- | --- |
 | [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and the route planner kept in step with it, seeded terrain, collision and sight queries |
 | [route.h](include/dotio/navigation/route.h) | [route.cpp](src/navigation/route.cpp) | `Route` (the waypoints an enemy follows), `plan_route` and the fear-biased shelter search `plan_shelter`, both on the grid's `kinetra::WeightedGrid` |
+| [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from and to legacy positions, and the neighbor partitions enemies separate by |
 
 ### math/
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
-| [cell.h](include/dotio/math/cell.h) | [cell.cpp](src/math/cell.cpp) | Grid cells (`GridEntry`): conversion from and to legacy positions, and the neighbor partitions enemies separate by |
 | [random.h](include/dotio/math/random.h) | header only | Uniform values from the raw bits of a seeded `std::mt19937`, the same on every standard library |
 
 ### presentation/
