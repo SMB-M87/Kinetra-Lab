@@ -59,6 +59,19 @@ class Production {
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     /// allocate_mover()'s free movers by distance and index; kept for its storage.
     std::vector<std::pair<float, std::size_t>> candidates_;
+    /// Counts the changes of what schedule()'s search for a producer reads of the producers: a
+    /// queue that gained or lost a product, a producer blocked or unblocked. It starts at one,
+    /// so that zero in unavailable_at_ matches no count.
+    std::uint64_t availability_{1};
+    /// Per interaction, the count of availability_ at which a search last found every
+    /// supporting producer blocked, full or with a blocked processing goal; zero before the
+    /// first. While the count is still that one, a waiting product skips the search.
+    std::array<std::uint64_t, interaction_count> unavailable_at_{};
+
+    /// Appends `product` to `producer`'s queue, or removes it. Every change of a queue goes
+    /// through these two, which count it in availability_.
+    void enqueue(Producer &producer, std::uint64_t product);
+    void dequeue(Producer &producer, std::uint64_t product);
 
     void schedule(Product &product, Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);

@@ -2992,6 +2992,64 @@ TEST_CASE("a blocked producer pauses its recipe and resumes it") {
     CHECK_MESSAGE(blocked.completed() == 1, "Blocked producer could not resume its recipe");
 }
 
+TEST_CASE("a product that found every producer blocked is scheduled in the tick after one opens") {
+    // While every producer of its step is unavailable, a waiting product skips the search for
+    // one; unblocking a producer must end that at once.
+    Simulation simulation(fixture());
+    simulation.set_workload(false);
+    for (std::size_t i = 0; i < simulation.producers().size(); ++i)
+        simulation.toggle_producer(i);
+    simulation.add_product(ProductKind::trimmer);
+    simulation.run();
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.products().size() == 1);
+    REQUIRE(simulation.products()[0].state == ProductState::waiting);
+    REQUIRE_FALSE(simulation.products()[0].producer);
+    // The Staubli takes no housing, so its opening changes nothing for this product.
+    simulation.toggle_producer(1);
+    simulation.tick();
+    CHECK_FALSE(simulation.products()[0].producer);
+    simulation.toggle_producer(0);
+    simulation.tick();
+    CHECK(simulation.products()[0].producer == 0u);
+    CHECK(simulation.products()[0].mover == 0u);
+    CHECK(simulation.products()[0].state == ProductState::transporting);
+}
+
+TEST_CASE("a product that found every queue full takes the place a completed product leaves") {
+    // With one place per queue and the Staubli blocked, only the Manuel places a lever. The
+    // second trimmer leaves the Kuka while the first is still at the Manuel, finds its queue
+    // full and waits without a producer; the first one's completion, which queues nothing
+    // else, must let it in.
+    auto blueprint = fixture();
+    blueprint.producer_max_queue = 1;
+    blueprint.movers.push_back({"APM4220_2", Model::APM4220, {300, 900}});
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.toggle_producer(1);
+    const auto first = simulation.add_product(ProductKind::trimmer);
+    const auto second = simulation.add_product(ProductKind::trimmer);
+    simulation.run();
+    const auto &manuel = simulation.producers()[3];
+    bool waited = false;
+    for (int tick = 0; tick < 30000 && simulation.completed() == 0; ++tick) {
+        simulation.tick();
+        for (const auto &product : simulation.products())
+            waited = waited || (product.id == second && product.step == 2 && !product.producer &&
+                                manuel.product == first);
+    }
+    INFO(recipe_diagnostics(simulation));
+    REQUIRE(simulation.completed() == 1);
+    REQUIRE_MESSAGE(waited, "The second product never waited for the Manuel's full queue");
+    // In the tick the first product completed, after it in the product order.
+    REQUIRE(manuel.queue.size() == 1);
+    CHECK(manuel.queue.front() == second);
+    for (int tick = 0; tick < 30000 && simulation.completed() < 2; ++tick)
+        simulation.tick();
+    CHECK(simulation.completed() == 2);
+}
+
 TEST_CASE("seeded simulations are deterministic") {
     const auto a = seeded_run(), b = seeded_run();
     CHECK_MESSAGE((a.ticks() == b.ticks() &&

@@ -45,6 +45,17 @@ void Production::generate(std::size_t movers, std::uint64_t tick) {
 void Production::toggle_producer(std::size_t index) {
     auto &p = producers_.at(index);
     p.blocked = !p.blocked;
+    ++availability_;
+}
+
+void Production::enqueue(Producer &producer, std::uint64_t product) {
+    producer.queue.push_back(product);
+    ++availability_;
+}
+
+void Production::dequeue(Producer &producer, std::uint64_t product) {
+    std::erase(producer.queue, product);
+    ++availability_;
 }
 
 void Production::add_distance(std::uint64_t product, float moved) {
@@ -74,6 +85,14 @@ void Production::schedule(Product &product, Goals &goals) {
         throw std::out_of_range("Product recipe step out of range");
     const auto interaction = steps[product.step];
     if (!product.producer) {
+        // A product waits here every tick while every producer of its step is blocked or
+        // full. Whether one can take it depends on its blocked flag and its queue, which
+        // availability_ counts, and on the queue limit and the floor's blocked cells, which
+        // never change: until the count moves, the search would skip every producer again.
+        auto &unavailable_at = unavailable_at_[std::size_t(interaction)];
+        if (unavailable_at == availability_)
+            return;
+        bool available = false;
         // The cheapest supporting producer, weighing its queue against the transport distance.
         double best = std::numeric_limits<double>::infinity();
         for (const std::size_t i : supporting_[std::size_t(interaction)]) {
@@ -83,6 +102,7 @@ void Production::schedule(Product &product, Goals &goals) {
             const auto goal = floor.processing_goal(p.definition.processing_position);
             if (floor.grid().blocked(floor.grid().cell(goal)))
                 continue;
+            available = true;
             const double transport =
                 product.mover ? 1 + distance(fleet.movers[*product.mover].body.position, goal) : 1;
             const double cost = double(3 + 5 * p.queue.size()) * transport;
@@ -91,9 +111,15 @@ void Production::schedule(Product &product, Goals &goals) {
                 product.producer = i;
             }
         }
-        if (!product.producer)
+        if (!product.producer) {
+            // Only a search that skipped every producer is remembered: one that found a
+            // producer and chose none, as a nonfinite transport distance makes it, depends on
+            // the mover's position too.
+            if (!available)
+                unavailable_at = availability_;
             return;
-        producers_[*product.producer].queue.push_back(product.id);
+        }
+        enqueue(producers_[*product.producer], product.id);
     }
     const auto goal = floor.processing_goal(producers_[*product.producer].definition.processing_position);
     std::vector<Vec2> departure;
@@ -170,7 +196,7 @@ void Production::update_product(Product &p, Goals &goals) {
     }
     if (producer.blocked && p.state != ProductState::processing) {
         departure_waits_.erase(p.id);
-        std::erase(producer.queue, p.id);
+        dequeue(producer, p.id);
         p.producer.reset();
         p.state = ProductState::waiting;
         goals.set(m, m.parking);
@@ -251,7 +277,7 @@ void Production::process(Product &p, Mover &m, Producer &producer, Goals &goals)
         return;
     }
     producer.product.reset();
-    std::erase(producer.queue, p.id);
+    dequeue(producer, p.id);
     p.producer.reset();
     if (p.step == steps.size()) {
         ++completed_;
