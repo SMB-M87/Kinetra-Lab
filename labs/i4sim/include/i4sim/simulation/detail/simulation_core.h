@@ -63,7 +63,7 @@ class SimulationCore {
     /// features it turns off and sets every moving mover's goal again, which ends passing
     /// plans and corridor recoveries; bodies do not move. Throws std::invalid_argument for
     /// an unknown profile or a speed, force or horizon that is not finite and positive
-    /// (horizon at most 64 ticks); the settings are then unchanged.
+    /// (horizon at most `longest_horizon_steps` steps); the settings are then unchanged.
     void configure_motion(MotionSettings settings);
     std::uint64_t contact_ticks() const { return motion_step_.contact_ticks(); }
     std::uint64_t safety_stops() const { return motion_step_.safety_stops(); }
