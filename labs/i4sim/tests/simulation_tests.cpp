@@ -565,6 +565,38 @@ TEST_CASE("the corridor fixture stalls head-on without corridor traffic") {
                   "Corridor fixture no longer reproduces the head-on stall");
 }
 
+TEST_CASE("right of way unlocks the corridor fixture's head-on standstill") {
+    // The standstill of the case above: nose to nose in the corridor, each bound for the
+    // place behind the other, neither makes headway. RIGHT OF WAY grants one of them the
+    // right of way, and the other backs out of its leg aside and back until it has passed.
+    Simulation corridor(corridor_fixture());
+    corridor.set_workload(false);
+    auto config = corridor.motion_settings();
+    config.profile = SteeringProfile::reciprocal;
+    config.right_of_way = true;
+    corridor.configure_motion(config);
+    REQUIRE((corridor.move_to(0, {1900, 700}) && corridor.move_to(1, {300, 700})));
+    corridor.record_events(true);
+    corridor.run();
+    std::uint64_t arrived = 0;
+    for (int tick = 0; tick < 5000 && !arrived; ++tick) {
+        corridor.tick();
+        if (!corridor.movers()[0].moving() && !corridor.movers()[1].moving())
+            arrived = corridor.ticks();
+    }
+    CAPTURE(arrived);
+    CHECK(arrived > 0);
+    CHECK(kinetra::distance(corridor.movers()[0].body.position, {1900, 700}) < 1);
+    CHECK(kinetra::distance(corridor.movers()[1].body.position, {300, 700}) < 1);
+    CHECK(corridor.collisions() == 0);
+    const auto &events = corridor.events();
+    const auto granted = std::find_if(events.begin(), events.end(), [](const SimulationEvent &event) {
+        return event.kind == EventKind::right_of_way_granted;
+    });
+    REQUIRE(granted != events.end());
+    CHECK(granted->movers[1] == 1 - granted->movers[0]);
+}
+
 TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held") {
     Simulation standstill(corridor_fixture());
     start_corridor(standstill, false, {1900, 700}, {300, 700});
