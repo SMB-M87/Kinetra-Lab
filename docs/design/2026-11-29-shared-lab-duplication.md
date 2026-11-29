@@ -31,10 +31,20 @@ Three read-only surveys of `labs/`, `launcher/`, `tools/capture/` and `external/
 | RUNNING and SINGLE TICK rows, the layer row with a swatch, and the dispatch over the open section | 3 each | The same three files |
 | Steps of a session's frame: rows only while the menu shows, keys withheld while a number is typed, the inspector's area, update and reset, the tick budget around `advance`, `debug_rows_of` | 3 | `labs/*/src/presentation/session.cpp` |
 | A route drawn as a polyline of one width | 3 | `labs/demo/src/presentation/renderer.cpp`, `labs/dotio/src/presentation/presentation.cpp`, `labs/i4sim/src/presentation/world_view.cpp` |
-| A whole number read from a command-line argument, with a range | 6 | `labs/shared/include/kinetra_lab/inspector_trace.h:15`, `labs/i4sim/tests/sweep_main.cpp:25`, `labs/i4sim/src/main.cpp:14`, `labs/dotio/src/main.cpp:45`, `labs/demo/src/main.cpp:54`, `launcher/src/main.cpp:20` |
+| A whole number read from a command-line argument, with a range | 6, in three kinds (below) | `labs/shared/include/kinetra_lab/inspector_trace.h:15`, `labs/i4sim/tests/sweep_main.cpp:25`, `labs/i4sim/src/main.cpp:14`, `labs/dotio/src/main.cpp:45`, `labs/demo/src/main.cpp:54`, `launcher/src/main.cpp:20` |
 | The trace loop of `--inspect` | 3 | The three `main.cpp` files |
 | Test helpers: the tally of passing events, and `wall()` and `mover()` | 2 each | `labs/demo/tests/passing_tests.cpp`, `labs/dotio/tests/passing_tests.cpp`, `labs/demo/tests/showcase_tests.cpp` |
 | The handling of a session's request (exit, back to the menu, show its configurations) | 2 | `tools/capture/src/tour/tour.cpp:153-163`, with the comment "as in run_launcher", and `external/Kinetra/src/runtime/launcher.cpp:349-360` |
+
+**The six number parsers are three kinds.** Reading them for the change showed that they are not six copies:
+
+| Kind | Where | On `abc` | On `+5` or ` 5` |
+| --- | --- | --- | --- |
+| Strict, `std::from_chars` | `inspector_argument`, the sweep tool's `number` | The caller's message | Refused |
+| Lenient, `std::stoi` or `std::stoull` | `--frames` and `--seed` of Demo, Dotio and i4sim, `--frames` and `--agents` of the launcher | The library's own word: `Demo: stoi`, `stoull` | Accepted |
+| Lenient with a catch | The launcher's `--seed` | `Invalid seed` | Accepted |
+
+`std::stoull` also wraps a minus sign: Dotio read `--seed -18446744073709551615` as seed 1. One function cannot copy all three, so merging them changes these edges (*Decisions*).
 
 **What does not repeat, although it looks alike.** The grids of Dotio and Kinetra use different conventions; the passing adapters of Demo, Dotio and i4sim build their movers by application policy; the `*_name` switches keep the compiler's missing-case warning; the launcher's registrations erase a type on purpose. These stay as they are.
 
@@ -49,7 +59,7 @@ Three read-only surveys of `labs/`, `launcher/`, `tools/capture/` and `external/
 Goals:
 
 - Each group of the table above exists once, in the place the [conventions](../../external/Kinetra/docs/conventions.md) give it: a reusable mechanism in Kinetra, application policy in `kinetra_lab`, test helpers in `kinetra_lab_testing`.
-- No behavior changes: every golden, fingerprint and characterization test passes without a recorded line changing, every error text of the command line stays word for word, and no capture changes.
+- No behavior changes, with one exception the user chose: every golden, fingerprint and characterization test passes without a recorded line changing, and no capture changes. The exception is the command line: every documented error text stays word for word, and a text that is no number is now refused with that text (*Decisions*).
 - The engine changes only by additions. No existing public signature changes.
 - The conventions say that simulation state stays a value that can be copied, and that coroutines are therefore not used in it.
 - The later phases are roadmap items, so the large classes are not lost.
@@ -77,6 +87,7 @@ Settled with the user on 2026-11-29 in three rounds, after the surveys of *Probl
 | Where the coroutine decision is recorded | This table, and one sentence in Kinetra's conventions | As recommended. Chosen over this document alone, which no later session reads at the start of a task, and over an ADR, which is for decisions that are hard to reverse |
 | Shape of the shared session steps | Free functions in `kinetra_lab` that each session calls in its own order | As recommended. Chosen over a `LabSession<Derived>` base, which would force one frame order on three sessions that differ on purpose, and over the tick budget alone |
 | Command-line error texts | Kept word for word; the shared function takes the range and the message | As recommended. Chosen over one wording, which changes visible text, the launcher's `seed` test and its README |
+| Edges of the number parsers | One strict parser for all six, as a `fix` commit of its own with tests: text that is no number gets the program's own message instead of `stoi`, and a plus sign, a space before the number and a minus sign on a seed are refused | As recommended, asked on 2026-11-29 when the three kinds showed. Chosen over merging only the two strict copies, which leaves four, and over dropping the group |
 | Pull requests | The agent opens both when the work is done locally and reviewed: Kinetra first, then Lab; the user merges | As recommended. Presentation code, every `main.cpp` and the launcher loop are verified only when CI passes |
 | Stack | This branch is built on #192 | The user's instruction of 2026-11-29 |
 
@@ -92,34 +103,58 @@ A draft; the names are proposals until the code exists.
 
 ### Lab
 
-- **`kinetra_lab/debug.h`** (headless): the RUNNING and SINGLE TICK rows from two callables, since their effect differs per application; the layer row with a swatch; the dispatch over sections from a list of label and function.
-- **`kinetra_lab` session steps** (need the runtime): the rows while the menu shows, the input a session reads while the menu has the keys, and a function template that runs a callable under the tick budget and records what it returns as the ticks run. i4sim's count, which starts again after a restart, stays in the callable it passes.
-- **Route polyline:** one function template over the mapping to the screen, next to the debug layers in `kinetra_lab/under_bodies.h`.
-- **Command line:** one function template over the number type, with a range and the caller's message; `inspector_argument` becomes a call of it. A guess: the launcher's `main.cpp` can use it, which needs a check of what `kinetra` links. The `--inspect` loop becomes one function template over the advance and inspect callables.
-- **Tests:** a passing tally in `kinetra_lab_testing`; Demo's `wall()` and `mover()` in Demo's own test helpers.
-- **i4sim's choice lists** keep their rule that a choice equal to the current value only closes the list, because configuring motion replans every route: the rule stays inside the callable i4sim passes.
+- **`kinetra_lab/debug.h`** (headless):
+  - `add_run_rows(entries, RunControls)`: the RUNNING and SINGLE TICK rows from three functions, `running`, `toggle` and `single_tick`, since pausing differs per application: Demo asks for a pause on the next frame, Dotio flips a flag, i4sim calls its simulation.
+  - `layer_row(label, flag, color, depth)`: Demo's and Dotio's check row with a swatch. i4sim's layer rows read a `ViewLayers` value, not a flag, and stay as they are.
+  - `add_sections(entries, folds, {{label, add}, ...})`: every heading in order, and the rows of the open section below its heading.
+- **`kinetra_lab/session.h`** (needs the runtime): `rows_while_shown(menu, rows)`, the menu's rows only while it shows, and `timed_ticks(budget, advance)`, which runs a frame's ticks and records in the tick budget the ticks the callable returns and the time it took. i4sim's count, which starts again after a restart, stays in the callable it passes.
+- **`kinetra_lab/under_bodies.h`**: `draw_route(runtime, start, route, color, to_world)`, a function template over the mapping to the world: `std::identity` in Demo, `to_world` in Dotio, `flip_y` in i4sim.
+- **`kinetra_lab/arguments.h`** (headless, standard library only): `number_argument<Number>(text, message, minimum, maximum)`, the whole text or `std::invalid_argument(message)`. `inspector_argument` and the sweep tool's `number` are calls of it with their own messages, with the behavior they had. Demo, Dotio, i4sim and the launcher pass theirs; i4sim keeps two: `Invalid numeric argument` for a text that is no number and `Argument outside supported range` for a number above what the option takes.
+- **Tests:** `PassingTally` in `kinetra_lab/testing/test_support.h`, which Demo's and Dotio's `Run` derive from; Demo's `wall()` and `mover()` in `demo/testing/bodies.h`, through a new `kinetra_demo_testing` target, as i4sim has.
+- **i4sim's choice lists** keep their rule that a choice equal to the current value only closes the list, because configuring motion replans every route: the rule is inside the `choose` function i4sim passes.
+- **The capture tour** calls `SessionHost::step()` where it held a copy of `run_launcher`'s lines.
+
+### What stayed as it was
+
+Read again for the change, three parts of the plan did not hold:
+
+- **The `--inspect` trace loop.** Demo's and Dotio's are five lines around a different advance and a different inspection, and i4sim's loop also times its ticks and stops with the simulation. A shared loop would need two callables and save no line.
+- **More session steps.** The keys a typed number takes (`without_keys`), the inspector's area and drawing (`inspector_area`, `draw_inspector`), the pause (`ModalPause`) and the rows a tool sees (`debug_rows_of`) were shared already. What a session does around them (Dotio's selection and ghost camera, i4sim's early return under a panel) is its own.
+- **The section dispatch stays in Lab.** It uses only `DebugFolds`, so it is a mechanism by the conventions' rule, but the engine's part of this phase was settled as the choice list and the session step; it can move to `DebugFolds` when a consumer outside Lab builds sections.
 
 ### Order
 
-1. Kinetra: the two additions with their tests, then the sentence in the conventions.
-2. Lab: one refactoring per commit, each built and tested before the next: test helpers, debug menus, command line, session steps, route polyline, the tour on the engine's step.
-3. Roadmap items for the later phases, in both roadmaps.
+1. Kinetra: the two additions with their tests, the guides, the sentence in the conventions, the roadmap item.
+2. Lab, one step per commit, each built and tested before the next: the choice lists; the run rows, layer row and sections; the test helpers; the shared number parser as a refactor of the two strict copies; the fix of the four lenient ones; the session steps; the route line; the tour.
+3. The documentation and the roadmap items for the later phases.
 
 ## Affected areas
 
-- Kinetra: `include/kinetra/view/debug_menu.h`, `include/kinetra/runtime/launcher.h`, `src/runtime/launcher.cpp`, their tests, `docs/conventions.md`, the module READMEs that list these types.
-- Lab: `labs/shared/`, the three `debug` sources, the three `session.cpp`, the three renderers, four `main.cpp` (the launcher's included), `labs/i4sim/tests/sweep_main.cpp`, `tools/capture/src/tour/tour.cpp`, the passing and showcase tests, the READMEs that name the moved functions, `docs/roadmap.md`, the `external/Kinetra` pointer.
-- Public API: additions to `kinetra::DebugFolds` and `kinetra::SessionHost`. No blueprint field, command-line option or error text changes.
+- Kinetra: `include/kinetra/view/debug_menu.h` (`DebugChoices`, `DebugFolds::choices`), `include/kinetra/runtime/launcher.h` and `src/runtime/launcher.cpp` (`SessionStep`, `SessionHost::step`, `run_launcher` on it), `tests/presentation_tests.cpp`, `tests/launcher_tests.cpp`, `docs/engine/launcher-overlays.md`, `src/runtime/README.md`, `tests/README.md`, `docs/conventions.md`, `docs/roadmap.md`.
+- Lab, shared: `labs/shared/include/kinetra_lab/` (`arguments.h` new, `debug.h`, `session.h`, `under_bodies.h`, `inspector_trace.h`), `labs/shared/tests/`.
+- Lab, applications: `debug_panel.cpp` (Demo), `application.h` (Dotio), `controller.cpp` (i4sim); the three `presentation/session.cpp`; `renderer.cpp`, `presentation.cpp`, `world_view.cpp`; four `main.cpp`, the launcher's included; `labs/i4sim/tests/sweep_main.cpp`; the passing and showcase tests and `demo/testing/bodies.h` (new).
+- Lab, tools and build: `tools/capture/src/tour/tour.cpp`; the root `CMakeLists.txt` (`kinetra_lab_add_argument_check`), the CMake of the three applications and the launcher; three rows in `tools/verify/impact.md`; the `external/Kinetra` pointer.
+- Lab, pages: `labs/README.md`, the READMEs of Demo, Dotio, i4sim, the launcher and the capture tool, `docs/launcher-overlays.md`, `docs/roadmap.md`, the functionality index in `AGENTS.md`.
+- Public API: additions to `kinetra::DebugFolds` and `kinetra::SessionHost`, and the types `DebugChoices` and `SessionStep`. No blueprint field and no command-line option changes; the command line's edges change as *Decisions* says.
+- Media: none. Kinetra's media guide names `ui-launcher` for a change to `SessionHost` or `run_launcher`; this change does not alter what that GIF shows, and no capture is refreshed.
 
 ## Test plan
 
-Level: **Full**, since the change holds presentation code, every `main.cpp`, the launcher loop and the pointer.
+Level: **Full**, since the change holds presentation code, every `main.cpp`, the launcher loop, CMake and the pointer.
 
-- Safety net first: the suites of the touched areas pass before the first step. Where a row of a debug menu or an error text has no test, a characterization test comes first, in its own commit.
-- New engine code gets its own cases: a choice list that opens, lists its values, marks the current one, applies a choice and closes; the host's step for each of the three requests.
-- Each shared Lab function gets a case in `labs/shared/tests/shared_tests.cpp`.
-- After every step: the targeted build and tests of the area from [Lab's table](../../tools/verify/impact.md).
-- Before the pull requests: the golden, fingerprint and characterization suites of the three applications and the capture tests, unchanged.
+| Goal | Scenario | Check |
+| --- | --- | --- |
+| A choice list from `DebugFolds::choices` | Closed, open, the value in effect marked, a choice applied and the list closed, the value in effect chosen again, a deeper list, a missing function | Kinetra `kinetra_presentation`, two new cases; each fails when `close_list()` is left out |
+| The lists of the applications as before | AVOIDANCE and WANDER (Demo), WANDER (Dotio), PROFILE and PLANNER (i4sim): values, marks, a choice, the list closing, i4sim's rule for the value in effect | The existing cases of `kinetra_demo`, `kinetra_dotio` and `kinetra_i4sim_controller`, unchanged |
+| A session's request served in one place | No session, a first frame, a later frame, `exit`, `menu`, `configurations` on the page of what ran | Kinetra `kinetra_launcher`, one new case; it fails when the configuration page is not opened. `run_launcher` itself: Kinetra's `kinetra_engine_graphics` and Lab's `kinetra_graphics` |
+| Run rows, layer row, sections | Labels, kinds, depths, state and actions of each helper | `kinetra_lab`, three new cases; per application the existing RUNNING, SINGLE TICK and section cases |
+| Session steps | No rows and no call while the menu is hidden; ticks run once and their cost recorded; a frame without ticks records nothing | `kinetra_lab`, two new cases; the sessions themselves in the three `*_graphics` suites |
+| The route line | Routes in Demo, Dotio and i4sim | The presentation suites, which check routes under and over bodies; six screenshots compared byte for byte before and after |
+| The number parser | Whole numbers at and inside the limits; empty, text, a plus sign, spaces, trailing characters, a hexadecimal or exponent form, a minus sign on an unsigned type, overflow, out of range | `kinetra_lab`, two new cases |
+| The command line of each executable | Text, a plus sign and a value above the limit for Demo; text and zero frames and a text or negative seed for Dotio; text, a trailing character, a negative number and too many ticks for i4sim; a plus sign on the seed, text frames and too many agents for the launcher | `kinetra_demo_arguments` (3), `kinetra_dotio_arguments` (4), `kinetra_i4sim_arguments` (4), `kinetra_launcher:` (7), window-free; 8 of the 18 fail on the old parsers |
+| The passing tally and Demo's bodies | The passing suites of Demo and Dotio and Demo's showcase suite | `kinetra_demo_passing`, `kinetra_demo`, `kinetra_dotio`, unchanged cases |
+| The tour on the engine's step | Every request of the tour: scenarios, difficulties, blueprints, LAUNCHER and EXIT | `kinetra_capture` and `kinetra_capture_smoke`; the whole tour played before and after |
+| Nothing else moved | Every seeded run | The golden, pressure, contact, fingerprint and characterization suites, with no recorded line changed |
 
 ## Review
 
