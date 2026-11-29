@@ -85,13 +85,6 @@ void Production::schedule(Product &product, Goals &goals) {
         throw std::out_of_range("Product recipe step out of range");
     const auto interaction = steps[product.step];
     if (!product.producer) {
-        // A product waits here every tick while every producer of its step is blocked or
-        // full. Whether one can take it depends on its blocked flag and its queue, which
-        // availability_ counts, and on the queue limit and the floor's blocked cells, which
-        // never change: until the count moves, the search would skip every producer again.
-        auto &unavailable_at = unavailable_at_[std::size_t(interaction)];
-        if (unavailable_at == availability_)
-            return;
         bool available = false;
         // The cheapest supporting producer, weighing its queue against the transport distance.
         double best = std::numeric_limits<double>::infinity();
@@ -112,11 +105,15 @@ void Production::schedule(Product &product, Goals &goals) {
             }
         }
         if (!product.producer) {
-            // Only a search that skipped every producer is remembered: one that found a
-            // producer and chose none, as a nonfinite transport distance makes it, depends on
-            // the mover's position too.
-            if (!available)
-                unavailable_at = availability_;
+            // Whether a producer can take the product depends on its blocked flag and its
+            // queue, which availability_ counts, and on the queue limit and the floor's blocked
+            // cells, which never change: until the count moves, a search for this kind and
+            // step would skip every producer again, and update_product() leaves it out. Only a
+            // search that skipped every producer is remembered: one that found a producer and
+            // chose none, as a nonfinite transport distance makes it, depends on the mover's
+            // position too.
+            if (auto *unavailable = unavailable_at(product); unavailable && !available)
+                *unavailable = availability_;
             return;
         }
         enqueue(producers_[*product.producer], product.id);
@@ -183,7 +180,12 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
 
 void Production::update_product(Product &p, Goals &goals) {
     if (p.state == ProductState::waiting) {
-        schedule(p, goals);
+        // A product waits here every tick while every producer of its step is blocked or
+        // full. While nothing changed since a search for its kind and step found that,
+        // schedule() would pass its checks, skip every producer again and return.
+        const auto *unavailable = p.producer ? nullptr : unavailable_at(p);
+        if (!unavailable || *unavailable != availability_)
+            schedule(p, goals);
         return;
     }
     auto &m = goals.fleet.movers.at(*p.mover);

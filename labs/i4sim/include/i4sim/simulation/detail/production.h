@@ -63,10 +63,19 @@ class Production {
     /// queue that gained or lost a product, a producer blocked or unblocked. It starts at one,
     /// so that zero in unavailable_at_ matches no count.
     std::uint64_t availability_{1};
-    /// Per interaction, the count of availability_ at which a search last found every
-    /// supporting producer blocked, full or with a blocked processing goal; zero before the
-    /// first. While the count is still that one, a waiting product skips the search.
-    std::array<std::uint64_t, interaction_count> unavailable_at_{};
+    /// Per product kind and recipe step, the count of availability_ at which schedule() last
+    /// found every producer that supports the step blocked, full or with a blocked processing
+    /// goal; zero before the first. While the count is still that one, a waiting product of
+    /// that kind at that step is not scheduled: schedule() would find the same. A kind or a
+    /// step beyond the table has no entry and is scheduled every tick.
+    std::array<std::array<std::uint64_t, 8>, 2> unavailable_at_{};
+    /// `product`'s entry of unavailable_at_, or null when its kind or step has none.
+    std::uint64_t *unavailable_at(const Product &product) {
+        const auto kind = std::size_t(product.kind);
+        return kind < unavailable_at_.size() && product.step < unavailable_at_[kind].size()
+                   ? &unavailable_at_[kind][product.step]
+                   : nullptr;
+    }
 
     /// Appends `product` to `producer`'s queue, or removes it. Every change of a queue goes
     /// through these two, which count it in availability_.
