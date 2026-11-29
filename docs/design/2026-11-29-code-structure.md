@@ -232,7 +232,8 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | Step | Kinetra | Lab |
 | --- | --- | --- |
 | 0. Plan and rule | [Kinetra#95](https://github.com/SMB-M87/Kinetra/pull/95), merged | [#195](https://github.com/SMB-M87/Kinetra-Lab/pull/195), merged |
-| 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), `refactor/seeded-random`: `feat(simulation): seeded uniform values and ticks_in` | `refactor/seeded-random`: `refactor(labs): seeded values and whole ticks from Kinetra` |
+| 0. Pointer | | [#196](https://github.com/SMB-M87/Kinetra-Lab/pull/196), opened and merged by the `lab-pointer` workflow: Kinetra `main` at `714a65c` |
+| 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), `refactor/seeded-random`: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), `refactor/seeded-random`: `refactor(labs): seeded values and whole ticks from Kinetra` |
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
