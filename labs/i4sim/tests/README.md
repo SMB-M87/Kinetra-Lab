@@ -350,13 +350,13 @@ The standard sweep runs the four profiles, Reciprocal with every traffic policy,
 
 The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 1,500 simulated seconds (300,000 ticks at the default step), long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).
 
-The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 70 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-29 ([design](../../../docs/design/2026-11-29-i4sim-convergence.md#verification)):
+The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 82 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-29 ([design](../../../docs/design/2026-11-29-i4sim-convergence.md#verification)):
 
 | Step | Products per run | Seconds in SAFETY STOP | Stuck at the end |
 | --- | --- | --- | --- |
-| 200 | 46.6 | 95.7 | 10 |
-| 400 | 47.3 | 58.6 | 6 |
-| 800 | 46.9 | 16.8 | 10 |
-| 1600 | 30.6 | 53.1 | 48 |
+| 200 | 51.2 | 60.6 | 1 |
+| 400 | 51.8 | 17.7 | 1 |
+| 800 | 51.7 | 13.0 | 7 |
+| 1600 | 34.3 | 8.7 | 5 |
 
-From 200 to 800 the products agree and the time in SAFETY STOP falls, as it should when stops are an artifact of a coarse step. At 1600 `8640x4800` breaks, from 100 products per run to 20, with 43,121 stops and 31 movers stuck; `test-environment`, `3840x2400` and `4320x2400` keep theirs at every step, and `1680x960+` (12.6 products per run at 200 and 1600, 16.2 at 400 and 800) is too spread over five seeds to call. Some quantity still depends on the step; the second step of the convergence stack looks for it.
+From 200 to 800 the products agree, and the time in SAFETY STOP falls at every finer step, as it should when a stop is an artifact of a coarse step. At 1600 `8640x4800` breaks, from 112.6 products per run to 23.8, without a jam (little time in SAFETY STOP or waiting); the other four floors keep theirs at every step. Some quantity still depends on the step; the second step of the convergence stack looks for it.

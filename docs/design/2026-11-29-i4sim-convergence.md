@@ -23,7 +23,7 @@ The third step of the roadmap item *Thorough i4sim tests: parallel sweeps, a phy
 
 - `priority_steer()` and `tangent_steer()` refuse a prediction of more than 64 steps (`external/Kinetra/src/simulation/priority_steering.cpp`, the checks `s.prediction_steps > 64` and `horizon > 64`), and i4sim copies the limit as `longest_horizon_steps` ([simulation.h](../../labs/i4sim/include/i4sim/simulation/simulation.h)). A horizon of 0.16 s is `0.16 × steps_per_second` steps, so 800 and 1600 steps per second (128 and 256 steps) were refused, by `configure_motion`, a scenario, a sweep mode and the STEP row. Nothing in Kinetra needs 64: since `priority_steer` searches an interval of steps, the prediction work per neighbor is proportional to the steps only for a neighbor that can meet the agent within the horizon.
 - The sweep summary counts the time in SAFETY STOP, in contact and waiting in ticks (`safety_stop_ticks`, `contact_ticks`, `waiting_ticks` in [motion_run.h](../../labs/i4sim/tests/include/i4sim/testing/motion_run.h)), and it summarizes per mode only. Runs at 200 and 1600 steps per second then report the same seconds as counts eight times apart, and a mean over five floors hides a floor that breaks.
-- A first exploration, with the limit raised locally to 1024, of 5 floors × 5 seeds × 250 s per step: from 200 to 800 steps per second the mean products stay at 46.6, 47.3 and 46.9 and the safety stops fall from 9,714 to 7,409 and 4,480, which looks like convergence with the step's artifacts going away. At 1600 they break: 30.6 products and 53,268 stops, almost all on `8640x4800`, from 500 products to 101 with 43,121 stops and 31 movers stuck at the end. With 0.04 s of horizon, 64 steps, the collapse is the same (22 products), and without SAFETY STOP the five runs touch 55,183 times; the longer prediction is not the cause, a quantity that still depends on the step is.
+- A first exploration, before Lab `main` brought the enclosed parking places (#191), with the limit raised locally to 1024, of 5 floors × 5 seeds × 250 s per step: from 200 to 800 steps per second the mean products stay at 46.6, 47.3 and 46.9 and the safety stops fall from 9,714 to 7,409 and 4,480, which looks like convergence with the step's artifacts going away. At 1600 they break: 30.6 products and 53,268 stops, almost all on `8640x4800`, from 500 products to 101 with 43,121 stops and 31 movers stuck at the end. With 0.04 s of horizon, 64 steps, the collapse is the same (22 products), and without SAFETY STOP the five runs touch 55,183 times; the longer prediction is not the cause, a quantity that still depends on the step is.
 
 ## Goals and non-goals
 
@@ -65,7 +65,7 @@ Settled with the user on 2026-11-29, after the exploration sweep of *Problem*.
 
 ### Convergence sweep and report
 
-`labs/i4sim/sweeps/convergence.json` runs four modes, `step-200` to `step-1600`, each `{"stepsPerSecond": n}` with the other defaults, on the five floors of the standard sweep and five seeds for 250 simulated seconds: 100 runs, about 70 s on the cloud machine's four threads.
+`labs/i4sim/sweeps/convergence.json` runs four modes, `step-200` to `step-1600`, each `{"stepsPerSecond": n}` with the other defaults, on the five floors of the standard sweep and five seeds for 250 simulated seconds: 100 runs, about 80 s on the cloud machine's four threads.
 
 `ModeSummary` gains `blueprint` (empty for all floors), `safety_stop_seconds`, `contact_seconds` and `waiting_seconds`: each run's ticks divided by its mode's `steps_per_second`, added up. `summarize_sweep` takes a flag to summarize per mode and floor. `summary.csv` gets the three columns in seconds; the new `floors.csv` has `blueprint` after `mode` and otherwise the same columns. The table on standard output adds `stop s`, the seconds in SAFETY STOP. `--compare` reads `runs.csv` only, so it is unaffected.
 
@@ -109,23 +109,23 @@ The author's review of the whole diff in both repositories, against `main`:
 | Kinetra warnings | `kinetra_weighted_navigation_tests` in a build with `-DKINETRA_WARNINGS=ON -DKINETRA_WARNINGS_AS_ERRORS=ON` | No warning |
 | Kinetra mutation | The old limit of 64 left in `priority_steering.cpp` | Three cases fail: both "accepts the longest prediction" cases and the brute-force comparison at 256 and 1024 steps |
 | Long horizons predict alike | The brute-force comparison | Equal in every scene; 25 of 100 scenes at 256 steps and 31 of 100 at 1024 predict an overlap |
-| i4sim, every suite | `cmake --preset dev`, `cmake --build --preset dev --target` the nine i4sim targets of `verify_impact.py`, `ctest --preset dev -R '^kinetra_i4sim' -j4` | Built without a warning (`KINETRA_LAB_WARNINGS` on in `dev`); 236 of 236 CTest entries pass, in 191 s |
+| i4sim, every suite | `cmake --preset dev`, `cmake --build --preset dev --target` the nine i4sim targets of `verify_impact.py`, `ctest --preset dev -R '^kinetra_i4sim' -j4` | Built without a warning (`KINETRA_LAB_WARNINGS` on in `dev`); 236 of 236 CTest entries pass, in 191 s, and on the head with `main` merged 240 of 240, in 183 s |
 | Report mutation | `safety_stop_seconds` divided by 200 instead of the mode's step, and the floor filter removed | The seconds case fails, 22 of its assertions |
-| Defaults unchanged, every profile and policy | `kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --events`, built from Lab `main` (`4b30ab5`, Kinetra `f216745`), then the same built from this branch with `--compare` | "Every run equals the earlier sweep's, but for the times": all 400 runs and their event logs; 114.8 s of a budget of 150 |
-| Convergence sweep | `kinetra_i4sim_sweep labs/i4sim/sweeps/convergence.json --output DIR`, Release, four threads | 100 runs in 70.1 s of a budget of 120; the table below |
+| Defaults unchanged, every profile and policy | `kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --events`, built from Lab `main`, then the same built from this branch with `--compare` | "Every run equals the earlier sweep's, but for the times", all 400 runs and their event logs: against `main` `4b30ab5` (Kinetra `f216745`) before the merge of `main`, and again after it, against `7632850`, in 131.5 s of a budget of 150 |
+| Convergence sweep | `kinetra_i4sim_sweep labs/i4sim/sweeps/convergence.json --output DIR`, Release, four threads | After the merge of `main` (`7632850`): 100 runs in 81.6 s of a budget of 120; the table below |
 | Formatting and docs | `clang-format --dry-run --Werror` on every changed C++ file in both repositories; `python3 external/Kinetra/tools/check_docs.py`; `check_copies.py --base origin/main` with the terms `64 steps`, `at most 64`, `longest_horizon_steps`, `prediction limit`, `400 per second`, `summary.csv`; `git grep --recurse-submodules -n -i` for the old limit | Clean; the copies left name the new limit or the unchanged `summary.csv` |
 | Full | The CI of both pull requests | Pending |
 
-The convergence sweep per mode, 25 runs each, and the floor that breaks:
+The convergence sweep per mode, 25 runs each, and the floor that breaks, on the merged head:
 
 | Mode | Products per run | Safety stops | Seconds in SAFETY STOP | Stuck at the end | `8640x4800` products per run |
 | --- | --- | --- | --- | --- | --- |
-| `step-200` | 46.6 (4 to 101) | 9,714 | 95.7 | 10 | 100.0 |
-| `step-400` | 47.3 (4 to 104) | 7,409 | 58.6 | 6 | 100.4 |
-| `step-800` | 46.9 (4 to 101) | 4,480 | 16.8 | 10 | 97.6 |
-| `step-1600` | 30.6 (4 to 63) | 53,268 | 53.1 | 48 | 20.2 |
+| `step-200` | 51.2 (16 to 112) | 4,720 | 60.6 | 1 | 110.0 |
+| `step-400` | 51.8 (17 to 114) | 2,802 | 17.7 | 1 | 112.4 |
+| `step-800` | 51.7 (17 to 114) | 2,432 | 13.0 | 7 | 112.6 |
+| `step-1600` | 34.3 (16 to 62) | 8,548 | 8.7 | 5 | 23.8 |
 
-No mode touches. `1680x960+` gives 12.6 products per run at 200 and at 1600 and 16.2 at 400 and 800, too spread over five seeds to call; `test-environment`, `3840x2400` and `4320x2400` keep theirs at every step (11.0 to 11.6, 59.0 to 60.6 and 48.6 to 50.0). In the exploration, a horizon of 0.04 s (64 steps) at 1600 broke `8640x4800` just the same (22 products per run), and at 200 it did not (103.2); without SAFETY STOP the same five runs touched 55,183 times. The cause is the step, not the length of the prediction.
+No mode touches, and the time in SAFETY STOP falls at every finer step, as it should when a stop is an artifact of a coarse step. The other four floors keep their products at every step: `test-environment` 16.6 to 17.2 per run, `1680x960+` 17.4, `3840x2400` 59.8 to 61.0, `4320x2400` 50.6 to 52.8. `8640x4800` at 1600 breaks without the signs of a jam: 7.9 mover-seconds in SAFETY STOP, 16.4 waiting and 5 movers stuck at the end over five runs, against 12.4, 12.1 and 6 at 800, yet a fifth of the products. Before the merge of `main` the same sweep gave 46.6, 47.3, 46.9 and 30.6 products per run, and `8640x4800` broke as well (100.0 to 20.2), then with 43,121 stops and 31 movers stuck. In the exploration, a horizon of 0.04 s (64 steps) at 1600 broke `8640x4800` just the same (22 products per run), and at 200 it did not (103.2); without SAFETY STOP the same five runs touched 55,183 times. The cause is the step, not the length of the prediction.
 
 ## Pull request
 
@@ -133,13 +133,13 @@ Title: `feat(i4sim): a convergence sweep at 200 to 1600 steps per second, on Kin
 
 Description:
 
-> **Summary.** The first of three steps toward i4sim's convergence tests (roadmap *Thorough i4sim tests*). Kinetra's priority and tangent steering now predict up to 1024 steps ([Kinetra#93](https://github.com/SMB-M87/Kinetra/pull/93)), i4sim's horizon follows, and a convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second, with the summary in seconds and per floor. From 200 to 800 the products agree and the time in SAFETY STOP falls; at 1600 `8640x4800` breaks, from 100 products per run to 20. Finding why is the next step.
+> **Summary.** The first of three steps toward i4sim's convergence tests (roadmap *Thorough i4sim tests*). Kinetra's priority and tangent steering now predict up to 1024 steps ([Kinetra#93](https://github.com/SMB-M87/Kinetra/pull/93)), i4sim's horizon follows, and a convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second, with the summary in seconds and per floor. From 200 to 800 the products agree, and the time in SAFETY STOP falls at every finer step; at 1600 `8640x4800` breaks, from 112.6 products per run to 23.8, while the other four floors keep theirs. Finding why is the next step.
 >
 > **Changes.** The pointer to Kinetra `feat/longer-prediction`; `longest_horizon_steps` is `kinetra::longest_prediction_steps` (1024), so `configure_motion`, scenarios, sweep modes and the HORIZON and STEP rows take the default horizon at up to 6,400 steps per second; `sweeps/convergence.json`; `ModeSummary` with `safety_stop_seconds`, `contact_seconds`, `waiting_seconds` and `blueprint`, `summary.csv` with three columns in seconds, a new `floors.csv`, `stop s` in the table; tests and docs for each.
 >
 > **Design.** `docs/design/2026-11-29-i4sim-convergence.md`; the limit, its i4sim form, the stack and what the checks of step 3 prove were settled with the user.
 >
-> **Verification.** See the design's *Verification*: Kinetra 344 of 344; i4sim's 236 CTest entries in `dev`; the standard sweep equals `main`'s in all 400 runs and their event logs; the convergence sweep's table; mutations of the limit and of the report fail their cases.
+> **Verification.** See the design's *Verification*: Kinetra 344 of 344; i4sim's 240 CTest entries in `dev` on the merged head; the standard sweep equals `main`'s in all 400 runs and their event logs; the convergence sweep's table; mutations of the limit and of the report fail their cases.
 >
 > **Review notes.** The STEP row's refusal now needs a horizon above 0.32 s, so its case provokes it with 513 steps at 400 per second.
 >
@@ -149,5 +149,5 @@ Description:
 
 ## Open points
 
-- At 1600 steps per second `8640x4800` falls from 100 products per run to 20, with many short safety stops (43,121 on `8640x4800`, 53.1 mover-seconds in all) and 48 movers stuck. Some quantity of i4sim or Kinetra still counts in steps or in units per step; candidates are the border recovery (`border_distance` 2 and `border_strength` 10 of `PrioritySteering`, in millimeters and per step), the thresholds in `motion_step.cpp` (`length(m.forces.border) > 0.00001f`, the safety gaps in millimeters, which a mover crosses in fewer steps at a coarse step) and Kinetra's own constants. The second step of the stack, roadmap *Thorough i4sim tests*.
+- At 1600 steps per second `8640x4800` falls from 112.6 products per run to 23.8, the only floor that does, and without a jam: little time in SAFETY STOP or waiting, few movers stuck (*Verification*). Before the merge of `main` it broke as well, then with 43,121 short safety stops. Some quantity of i4sim or Kinetra still counts in steps or in units per step; candidates are the border recovery (`border_distance` 2 and `border_strength` 10 of `PrioritySteering`, in millimeters and per step), the thresholds in `motion_step.cpp` (`length(m.forces.border) > 0.00001f`, the safety gaps in millimeters, which a mover crosses in fewer steps at a coarse step), Kinetra's own constants, and what only `8640x4800` has among the five floors. The floor's event log at 800 and 1600 (`--events`) is the first place to look. The second step of the stack, roadmap *Thorough i4sim tests*.
 - The STEP row stops at 3,200 steps per second, half of what the default horizon now allows; a finer step is a sweep's business, not a menu's.
