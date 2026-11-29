@@ -81,7 +81,7 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 | `motion.heatmap` | boolean, `true` | Congestion costs in route planning |
 | `motion.recovery`, `parkingTraffic`, `junctionTraffic`, `corridorTraffic`, `predictivePassing`, `makeWay`, `departureCheck`, `rightOfWay` | boolean, `false` | Coordination features, as in DEBUG → MOTION and TRAFFIC |
 | `motion.safetyStop` | boolean, `true` | SAFETY STOP, as in DEBUG → MOTION: movers stop short instead of touching |
-| `motion.speed`, `motion.force`, `motion.horizon` | positive numbers, `400`, `24000`, `0.16` | Top speed in millimeters per second, acceleration in millimeters per second squared, prediction horizon in seconds (at most 64 steps) |
+| `motion.speed`, `motion.force`, `motion.horizon` | positive numbers, `400`, `24000`, `0.16` | Top speed in millimeters per second, acceleration in millimeters per second squared, prediction horizon in seconds (at most 1024 steps: 5.12 s at the default step) |
 | `motion.stepsPerSecond` | whole number from 1 to 100,000, `200` | Steps per simulated second: the length of one tick. Every rule of the simulation is in seconds, so a finer step simulates the same factory more finely |
 | `workload` | boolean, `true` | Automatic product workload |
 | `repeat` | `none` (default), `shuttle`, `restart` | How the scene repeats once its movers have arrived; see [Showcase scenes](#showcase-scenes) |

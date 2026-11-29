@@ -95,9 +95,12 @@ void write_sweep_runs(std::ostream &out, const Sweep &sweep, std::span<const Swe
                       std::span<const MotionRun> results, std::string_view program,
                       std::string_view sweep_file);
 
-/// What the runs of one mode give together.
+/// What the runs of one mode give together, on every floor or on one.
 struct ModeSummary {
     std::string mode;
+    /// The floor's name as the sweep file writes it, for a summary per mode and floor; empty
+    /// for one over every floor.
+    std::string blueprint;
     std::size_t runs{};
     double completed_mean{};
     std::uint64_t completed_min{}, completed_max{};
@@ -105,17 +108,25 @@ struct ModeSummary {
     /// Runs with at least one contact.
     std::size_t runs_with_contacts{};
     std::size_t stuck_at_end{};
+    /// Simulated seconds, added up over the runs: mover-seconds in SAFETY STOP, pair-seconds in
+    /// contact and mover-seconds waiting (MotionRun's `safety_stop_ticks`, `contact_ticks` and
+    /// `waiting_ticks`, each divided by its mode's steps per second), so that modes at
+    /// different steps compare.
+    double safety_stop_seconds{}, contact_seconds{}, waiting_seconds{};
     std::uint64_t ticks{};
     /// The runs' own times added up, in seconds.
     double run_seconds{};
 };
 
-/// One summary per mode that has runs, in the sweep's order of modes.
+/// One summary per mode that has runs, in the sweep's order of modes; with `per_floor`, one per
+/// mode and floor that have runs, the floors of a mode in the sweep's order.
 std::vector<ModeSummary> summarize_sweep(const Sweep &sweep, std::span<const SweepRun> runs,
-                                         std::span<const MotionRun> results);
+                                         std::span<const MotionRun> results, bool per_floor = false);
 
-/// Writes `summary.csv`: a header and one line per mode.
-void write_sweep_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries);
+/// Writes `summary.csv`, a header and one line per summary; with `per_floor`, `floors.csv`,
+/// which adds the `blueprint` column after `mode`.
+void write_sweep_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries,
+                             bool per_floor = false);
 
 /// Writes the summary as an aligned table for a reader.
 void write_sweep_summary_table(std::ostream &out, std::span<const ModeSummary> summaries);

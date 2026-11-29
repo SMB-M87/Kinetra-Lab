@@ -1902,7 +1902,7 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
     }
     CHECK_MESSAGE(invalid_profile, "Unknown steering profile accepted");
     config.profile = SteeringProfile::improved;
-    config.horizon = 0.325;
+    config.horizon = 5.125; // 1025 steps at 200 per second, one more than the longest horizon
     bool rejected = false;
     try {
         probe.configure_motion(config);
@@ -2916,10 +2916,10 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
           std::string::npos);
     CHECK(load_error(with_scenario(R"({"motion": {"force": "soft"}})"))
               .find("force must be a positive number") != std::string::npos);
-    CHECK(load_error(with_scenario(R"({"motion": {"horizon": 0.325}})"))
-              .find("horizon must be at most 64 steps") != std::string::npos);
-    CHECK(load_error(with_scenario(R"({"motion": {"stepsPerSecond": 400, "horizon": 0.165}})"))
-              .find("horizon must be at most 64 steps") != std::string::npos);
+    CHECK(load_error(with_scenario(R"({"motion": {"horizon": 5.125}})"))
+              .find("horizon must be at most 1024 steps") != std::string::npos);
+    CHECK(load_error(with_scenario(R"({"motion": {"stepsPerSecond": 1600, "horizon": 0.640625}})"))
+              .find("horizon must be at most 1024 steps") != std::string::npos);
     CHECK(load_error(with_scenario(R"({"motion": {"stepsPerSecond": 0}})"))
               .find("stepsPerSecond must be a whole number from 1 to 100000") != std::string::npos);
     CHECK(load_error(with_scenario(R"({"motion": {"stepsPerSecond": 200.5}})"))
@@ -4592,14 +4592,16 @@ TEST_CASE("the step and the horizon in steps are checked") {
     };
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 0; }));
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = most_steps_per_second + 1; }));
-    CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 800; }));
-    CHECK(rejected([](MotionSettings &m) { m.horizon = 0.325; }));
+    // The default 0.16 s span 1024 steps at 6,400 per second, the longest horizon.
+    CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 6401; }));
+    CHECK(rejected([](MotionSettings &m) { m.horizon = 5.125; }));
     CHECK(rejected([](MotionSettings &m) { m.speed = std::numeric_limits<double>::infinity(); }));
     CHECK(rejected([](MotionSettings &m) { m.force = 1e300; }));
-    CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 400; }));
+    CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 1600; }));
+    CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 6400; }));
     CHECK_FALSE(rejected([](MotionSettings &m) {
-        m.steps_per_second = 800;
-        m.horizon = 0.08;
+        m.steps_per_second = 200;
+        m.horizon = 5.12;
     }));
 }
 

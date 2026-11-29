@@ -10,6 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace i4sim;
@@ -165,7 +166,7 @@ TEST_CASE("an invalid sweep file names its fault") {
     expect(sweep_text(R"({"a": {"profle": "reciprocal"}})"), "modes.a: profle");
     expect(sweep_text(R"({"a": {"profile": "quick"}})"), "Unknown profile: quick");
     expect(sweep_text(R"({"a": {"makeWay": 1}})"), "makeway must be true or false");
-    expect(sweep_text(R"({"a": {"horizon": 0.325}})"), "horizon must be at most 64 steps");
+    expect(sweep_text(R"({"a": {"horizon": 5.125}})"), "horizon must be at most 1024 steps");
     expect(sweep_text(R"({"a": {"speed": -1}})"), "speed");
     expect(sweep_text(R"({"a": []})"), "modes.a must be an object");
 }
@@ -254,8 +255,90 @@ TEST_CASE("the summary adds up and bounds the runs of each mode") {
     std::ostringstream csv, table;
     write_sweep_summary_csv(csv, summaries);
     write_sweep_summary_table(table, summaries);
-    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0,0.0\n") != std::string::npos);
+    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0.000,0.000,0.000,0,0.0\n") != std::string::npos);
     CHECK(table.str().find("7.0 (4-10)") != std::string::npos);
+}
+
+TEST_CASE(
+    "every bundled sweep file loads, and the convergence sweep runs the standard floors at four steps") {
+    const auto directory = fixture_blueprint("test-environment").parent_path().parent_path() / "sweeps";
+    for (const char *name : {"smoke.json", "standard.json", "head-on.json", "convergence.json"}) {
+        CAPTURE(name);
+        CHECK_NOTHROW(load_sweep(directory / name));
+    }
+    const auto standard = load_sweep(directory / "standard.json");
+    const auto convergence = load_sweep(directory / "convergence.json");
+    REQUIRE(convergence.floors.size() == standard.floors.size());
+    for (std::size_t f = 0; f < standard.floors.size(); ++f)
+        CHECK(convergence.floors[f].name == standard.floors[f].name);
+    std::vector<unsigned> steps;
+    for (const auto &mode : convergence.modes) {
+        CAPTURE(mode.name);
+        // Each mode differs from the defaults only in its step.
+        const auto &m = mode.settings;
+        const MotionSettings d;
+        CHECK(m.profile == d.profile);
+        CHECK(std::tuple(m.speed, m.force, m.horizon) == std::tuple(d.speed, d.force, d.horizon));
+        CHECK(std::tuple(m.path_planning, m.heatmap, m.recovery, m.parking_traffic, m.junction_traffic,
+                         m.corridor_traffic, m.predictive_passing, m.make_way, m.departure_check,
+                         m.right_of_way, m.safety_stop) ==
+              std::tuple(d.path_planning, d.heatmap, d.recovery, d.parking_traffic, d.junction_traffic,
+                         d.corridor_traffic, d.predictive_passing, d.make_way, d.departure_check,
+                         d.right_of_way, d.safety_stop));
+        steps.push_back(m.steps_per_second);
+    }
+    CHECK(steps == std::vector<unsigned>{200, 400, 800, 1600});
+}
+
+TEST_CASE("the summary gives the times in seconds at each mode's step, over every floor and per floor") {
+    // The same simulated seconds at 200 and 1600 steps per second are eight times the ticks.
+    const auto sweep =
+        parse(R"({"seconds": 1.5, "blueprints": ["test-environment", "1680x960+"], "seeds": [1],
+                                 "modes": {"coarse": {}, "fine": {"stepsPerSecond": 1600}}})");
+    const auto runs = sweep_runs(sweep);
+    REQUIRE(runs.size() == 4);
+    std::vector<MotionRun> results(4);
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const std::uint64_t scale = runs[i].mode == 0 ? 1 : 8;
+        // 0.5 s in SAFETY STOP on the first floor, 1 s on the second; contact and waiting alike.
+        results[i].safety_stop_ticks = (runs[i].floor + 1) * 100 * scale;
+        results[i].contact_ticks = (runs[i].floor + 1) * 20 * scale;
+        results[i].waiting_ticks = (runs[i].floor + 1) * 300 * scale;
+        results[i].completed = runs[i].floor == 0 ? 2 : 6;
+    }
+    const auto modes = summarize_sweep(sweep, runs, results);
+    REQUIRE(modes.size() == 2);
+    for (const auto &mode : modes) {
+        CAPTURE(mode.mode);
+        CHECK(mode.blueprint.empty());
+        CHECK(mode.runs == 2);
+        CHECK(mode.safety_stop_seconds == doctest::Approx(1.5));
+        CHECK(mode.contact_seconds == doctest::Approx(0.3));
+        CHECK(mode.waiting_seconds == doctest::Approx(4.5));
+    }
+    const auto floors = summarize_sweep(sweep, runs, results, true);
+    REQUIRE(floors.size() == 4);
+    CHECK(floors[0].mode == "coarse");
+    CHECK(floors[0].blueprint == "test-environment");
+    CHECK(floors[1].mode == "coarse");
+    CHECK(floors[1].blueprint == "1680x960+");
+    CHECK(floors[2].mode == "fine");
+    CHECK(floors[2].blueprint == "test-environment");
+    for (const auto &floor : floors) {
+        CAPTURE(floor.mode);
+        CAPTURE(floor.blueprint);
+        const double share = floor.blueprint == "test-environment" ? 1 : 2;
+        CHECK(floor.runs == 1);
+        CHECK(floor.completed_mean == (share == 1 ? 2.0 : 6.0));
+        CHECK(floor.safety_stop_seconds == doctest::Approx(0.5 * share));
+        CHECK(floor.contact_seconds == doctest::Approx(0.1 * share));
+        CHECK(floor.waiting_seconds == doctest::Approx(1.5 * share));
+    }
+    std::ostringstream csv;
+    write_sweep_summary_csv(csv, floors, true);
+    CHECK(csv.str().rfind("mode,blueprint,runs,", 0) == 0);
+    CHECK(csv.str().find("\nfine,1680x960+,1,6.00,6,6,0,0,0,0,0,1.000,0.200,3.000,0,0.0\n") !=
+          std::string::npos);
 }
 
 TEST_CASE("a comparison finds every changed counter and missing run, and ignores the times") {

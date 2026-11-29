@@ -29,7 +29,7 @@ flowchart TD
     Logic --> Contact["kinetra_i4sim_contact (8)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
-    Logic --> Sweep["kinetra_i4sim_sweep (7)<br/>sweep files, threads, comparison"]
+    Logic --> Sweep["kinetra_i4sim_sweep (9)<br/>sweep files, threads, comparison"]
     Presentation["kinetra_i4sim_presentation<br/>session and drawing"] --> Graphics["kinetra_i4sim_graphics (12)<br/>session input and rendering"]
     Logic --> Presentation
 ```
@@ -45,7 +45,7 @@ flowchart TD
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (55) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
-| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (7), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the summary, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
+| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (9), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the bundled sweep files, the summary with its seconds at each step and per floor, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
 
 Shared test code, in [include/i4sim/testing/](include/i4sim/testing/) and linked through the `kinetra_i4sim_testing` target: `recorder.h` (the per-tick fingerprint of the golden and pressure suites), `event_counts.h` (counts over the event log, among them contact episodes, also used by the benchmark), `motion_run.h` (one headless run and what it counts, which the benchmark and the sweep share), `sweep.h` (the sweep, which `kinetra_i4sim_sweep` runs) and `showcase.h` (paths of the blueprints in the source tree: `showcase_blueprint` in the catalog, which the target passes as `KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR`, and `fixture_blueprint` in this directory, passed as `KINETRA_I4SIM_TEST_FIXTURE_DIR`). The four `pressure-*.json` files are the fixtures of the pressure suite. `test-environment.json` is the original MAS blueprint of the C# reference (`MAS-demonstrator`), unchanged apart from its file name and its `name`; it left the catalog, but the controller, golden and simulation suites, the graphics suite and the benchmark still run it.
 
@@ -73,7 +73,7 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | Blueprints | All five originals in the catalog load and have no scenario, groups expand as in the reference, and invalid input is rejected with the path and the cause |
 | Production | Both recipes complete. The test environment continues to complete products between its 50,000-tick checkpoint and the end at 100,000 ticks. Queues stay bounded, a blocked producer pauses and resumes, and an interaction takes exactly its duration. A product that found every producer of its step blocked or full is scheduled in the tick after one opens, and in the tick a completed product leaves its queue; a search that found a free producer and chose none is repeated in the next tick |
 | Run state | The run states and the time cap; a single step while paused; a motion change while running equals pausing around it |
-| Time step | The default step gives every setting and rule the tick count of before the physical time step, exactly; a finer step keeps them in seconds; a mover crosses the floor in about the same simulated time at 400 steps per second as at 200; a change of step while running keeps each mover's speed in mm/s and adds up the time; the time cap holds at every step and across a change; invalid steps and horizons of more than 64 steps are refused; a blueprint's `timeCap` is read and `tickCap` refused |
+| Time step | The default step gives every setting and rule the tick count of before the physical time step, exactly; a finer step keeps them in seconds; a mover crosses the floor in about the same simulated time at 400 steps per second as at 200; a change of step while running keeps each mover's speed in mm/s and adds up the time; the time cap holds at every step and across a change; invalid steps and horizons of more than 1024 steps (`longest_horizon_steps`, Kinetra's longest prediction) are refused, and the default horizon is accepted up to 6,400 steps per second; a blueprint's `timeCap` is read and `tickCap` refused |
 | Parking places | On `test-environment` the movers its parking block shuts in (0 to 2) have enclosed parking places; a mover with a product waits away from an enclosed one and clear of the processing goal, an outer one at its own place; a free mover at an enclosed place counts one mover length farther in allocation |
 | Goals | A manual goal reserves its mover against allocation until arrival; the goal kinds; a goal names the reason it is refused, and one whose footprint does not fit moves to the nearest point of its cell where it does; the HUD status order |
 | Steering | Every profile runs; invalid horizons are rejected; head-on and crossing encounters end without contact under Improved and Reciprocal; a mover does not stall on its own heatmap footprint; a valid detour never reports a stall; a contact cannot displace a parked mover; a mover that overlaps a wall counts the contact in every tick, held in place, pushed out and at rest against it; steering diagnostics change no run under any profile, and without them Improved and RVO leave the seek and predictive forces zero |
@@ -90,7 +90,7 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | Path planning off | A mover's route is its destination alone, a goal without a grid route is still rejected, and a mover crosses the H past its convex corners without stopping |
 | Event log | A plan's formation, crossing and completion; the `goal_changed` and `participant_held` reasons; mover and border contacts with tick and pair; recording changes no pose; contact episodes group the repeated contacts of one pair; a tick finds its contacts on the bodies as they moved, also a pair that a contact resolved before it pushed apart; a body assigned field by field equals an assigned one, and a valid body given another takes every field of it, bit for bit, and rejects an invalid one |
 | Flow metrics | A free trip, a corridor standstill, a held mover, invalid limits |
-| Scenarios | The six showcase scenes load and apply; each runs tick for tick like the same setup built by hand, past its first turn; invalid scenario sections, including wrong path-planning flags, out-of-range speed, force, horizon or `stepsPerSecond`, and a horizon of more than 64 steps, are rejected with their cause |
+| Scenarios | The six showcase scenes load and apply; each runs tick for tick like the same setup built by hand, past its first turn; invalid scenario sections, including wrong path-planning flags, out-of-range speed, force, horizon or `stepsPerSecond`, and a horizon of more than 1024 steps, are rejected with their cause |
 | Shuttle and restart | Shuttling movers wait for each other, stand `shuttle_pause_seconds` and turn together; a manual goal ends shuttling for that mover only; every shuttling scene completes four legs in a row without contacts, and each scene with a coordination feature shows it on every leg; the h-crossing scene completes its legs without contacts when any one mover starts up to 300 ticks late; corridor recovery shows its retreat and its restart is due exactly one pause after its movers settle |
 | Large factories | `3840x2400` and `8640x4800` with seed `915839214` and route recovery on, which guards the spatial query limits |
 | Determinism and export | Equal runs for equal inputs; the summary file |
@@ -325,7 +325,7 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json)):
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json), [convergence.json](../sweeps/convergence.json)):
 
 | Property | Meaning |
 | --- | --- |
@@ -340,7 +340,8 @@ An unknown property or setting, a duplicate floor, seed or mode, and a blueprint
 The runs go in the order mode, floor, seed, whatever thread finished first, so two sweeps of the same file give the same tables but for the times. Standard output has the summary per mode and the wall time against the budget. `--output DIR` writes:
 
 - `runs.csv`: per run `mode`, `blueprint` and `seed`, the [benchmark's columns](#motion-benchmark) from `completed` to `ticks_per_second`, and `replay`, the command that repeats that run alone;
-- `summary.csv`: per mode the runs, products (mean, minimum, maximum), contacts, contact episodes, the runs with a contact, safety stops, movers stuck at the end, ticks and the runs' own seconds added up;
+- `summary.csv`: per mode the runs, products (mean, minimum, maximum), contacts, contact episodes, the runs with a contact, safety stops, movers stuck at the end, the simulated seconds in SAFETY STOP (mover-seconds), in contact (pair-seconds) and waiting (mover-seconds), ticks and the runs' own seconds added up. The seconds are each run's ticks over its mode's step, so modes at different steps compare; the table on standard output shows those in SAFETY STOP as `stop s`;
+- `floors.csv`: the same per mode and floor, with the floor's name in `blueprint`, so a floor that breaks does not hide in a mode's mean;
 - with `--events`, each run's event log as `events/<mode>/<floor>-<seed>.csv`, in the benchmark's format.
 
 `--compare DIR` matches this sweep's runs with `DIR/runs.csv` by mode, blueprint and seed. Every column but `elapsed_ms`, `ticks_per_second` and `replay` must be equal, and with `--events` both event logs byte for byte. It prints each difference and each run missing on either side (for a filtered sweep, only the runs it ran) and exits with 1 when there is one; invalid input or a failed run exits with 2, and so do `--output` and `--compare` on one directory. `acceleration_change` is written with seventeen digits, so the comparison sees any change in the movement. `--mode`, `--floor` and `--seed`, each repeatable, run only the matching runs.
@@ -348,3 +349,14 @@ The runs go in the order mode, floor, seed, whatever thread finished first, so t
 The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 250 simulated seconds, 50,000 ticks at the default step: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
 
 The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 1,500 simulated seconds (300,000 ticks at the default step), long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).
+
+The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 82 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-29 ([design](../../../docs/design/2026-11-29-i4sim-convergence.md#verification)):
+
+| Step | Products per run | Seconds in SAFETY STOP | Stuck at the end |
+| --- | --- | --- | --- |
+| 200 | 51.2 | 60.6 | 1 |
+| 400 | 51.8 | 17.7 | 1 |
+| 800 | 51.7 | 13.0 | 7 |
+| 1600 | 34.3 | 8.7 | 5 |
+
+From 200 to 800 the products agree, and the time in SAFETY STOP falls at every finer step, as it should when a stop is an artifact of a coarse step. At 1600 `8640x4800` breaks, from 112.6 products per run to 23.8, without a jam (little time in SAFETY STOP or waiting); the other four floors keep theirs at every step. Some quantity still depends on the step; the second step of the convergence stack looks for it.
