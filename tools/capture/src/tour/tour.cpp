@@ -4,6 +4,7 @@
 #include "dotio/presentation/session.h"
 
 #include <kinetra/runtime/debug_view.h>
+#include <kinetra/simulation/random.h>
 #include <kinetra_lab/settings.h>
 
 #include <algorithm>
@@ -64,11 +65,6 @@ launcher::Options tour_options() {
 
 std::size_t index(Key key) {
     return static_cast<std::size_t>(key);
-}
-
-/// Uniform value in [0, 1) from 24 raw bits.
-double unit(std::mt19937 &random) {
-    return static_cast<double>(random() >> 8) / 16777216.0;
 }
 
 int frames_for(double seconds) {
@@ -256,7 +252,7 @@ void Tour::wait(double seconds) {
 }
 
 void Tour::pause(double shortest, double longest) {
-    wait(shortest + (longest - shortest) * unit(random_));
+    wait(shortest + (longest - shortest) * static_cast<double>(kinetra::uniform_unit(random_)));
 }
 
 void Tour::play(double seconds, const std::function<void(int frame)> &before) {

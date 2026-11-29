@@ -1,5 +1,7 @@
 #include "capture/tour/pointer_path.h"
 
+#include <kinetra/simulation/random.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -10,12 +12,6 @@ using kinetra::Vec2;
 /// Fitts' law for a hand on a mouse: seconds before the move starts to count, seconds per
 /// doubling of the distance, and the distance in pixels that counts as one unit.
 constexpr double reaction = 0.2, per_doubling = 0.11, unit_distance = 24;
-
-/// Uniform value in [-1, 1) from 24 raw bits, so a seed gives the same paths with every
-/// standard library.
-float signed_unit(std::mt19937 &random) {
-    return static_cast<float>(random() >> 8) / 8388608.f - 1.f;
-}
 } // namespace
 
 double minimum_jerk(double u) {
@@ -38,7 +34,7 @@ PointerPath plan_pointer_path(Vec2 from, Vec2 to, std::mt19937 &random) {
     const float distance = kinetra::length(way);
     // The bend is drawn even for a move of no length, so the moves after it do not depend
     // on whether an earlier one was needed.
-    const float bend = signed_unit(random) * largest_bend;
+    const float bend = kinetra::uniform_signed_unit(random) * largest_bend;
     if (distance == 0)
         return {from, to, from, 0};
     const Vec2 sideways = kinetra::perpendicular(way / distance) * (distance * bend);
