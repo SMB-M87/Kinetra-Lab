@@ -1,0 +1,301 @@
+// Tests of the sweep: reading a sweep file, the order and filters of its runs, results that do
+// not depend on the threads, the summary per mode, and the comparison of two sweeps.
+#include "i4sim/testing/showcase.h"
+#include "i4sim/testing/sweep.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace i4sim;
+using namespace i4sim::test;
+
+namespace {
+/// A sweep's JSON text with `modes` and `extra` properties, on the test fixture.
+std::string sweep_text(const std::string &modes = R"({"improved": {}})", const std::string &extra = "") {
+    return R"({"ticks": 300, "blueprints": ["test-environment"], "seeds": [1, 2], "modes": )" + modes +
+           extra + "}";
+}
+
+Sweep parse(const std::string &text) {
+    return parse_sweep(text, fixture_blueprint("test-environment").parent_path());
+}
+
+/// The message of the std::runtime_error that parsing `text` throws, or "" when it does not.
+std::string fault(const std::string &text) {
+    try {
+        parse(text);
+    } catch (const std::runtime_error &e) {
+        return e.what();
+    }
+    return "";
+}
+
+/// Every counter of two runs but the time.
+void check_same(const MotionRun &a, const MotionRun &b) {
+    CHECK(a.completed == b.completed);
+    CHECK(a.contacts == b.contacts);
+    CHECK(a.contact_ticks == b.contact_ticks);
+    CHECK(a.acceleration_change == b.acceleration_change);
+    CHECK(a.waiting_ticks == b.waiting_ticks);
+    CHECK(a.stuck_movers == b.stuck_movers);
+    CHECK(a.stuck_at_end == b.stuck_at_end);
+    CHECK(a.passing_plans == b.passing_plans);
+    CHECK(a.passing_cancelled == b.passing_cancelled);
+    CHECK(a.passing_contacts == b.passing_contacts);
+    CHECK(a.contact_episodes == b.contact_episodes);
+    CHECK(a.safety_stops == b.safety_stops);
+    CHECK(a.safety_stop_ticks == b.safety_stop_ticks);
+    CHECK(a.ticks == b.ticks);
+}
+
+std::string runs_csv(const Sweep &sweep, const std::vector<SweepRun> &runs,
+                     const std::vector<MotionRun> &results) {
+    std::ostringstream out;
+    write_sweep_runs(out, sweep, runs, results, "kinetra_i4sim_sweep", "sweep.json");
+    return out.str();
+}
+} // namespace
+
+TEST_CASE("a sweep file is read as written") {
+    const auto sweep = parse(R"({
+        "description": "Two modes",
+        "ticks": 1234,
+        "budgetSeconds": 90.5,
+        "blueprints": ["test-environment", "3840x2400", "../blueprints/showcase/corridor-passing.json"],
+        "seeds": [7, 0, 4294967295],
+        "modes": {
+            "zz-first": {"profile": "reciprocal", "pathPlanning": false, "heatMap": false, "recovery": true,
+                         "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true,
+                         "predictivePassing": true, "makeWay": true, "departureCheck": true,
+                         "rightOfWay": true, "safetyStop": false, "speed": 1.5, "force": 0.25, "horizon": 16},
+            "a_second": {}
+        }})");
+    CHECK(sweep.description == "Two modes");
+    CHECK(sweep.ticks == 1234);
+    REQUIRE(sweep.budget_seconds);
+    CHECK(*sweep.budget_seconds == 90.5);
+    REQUIRE(sweep.floors.size() == 3);
+    CHECK(sweep.floors[0].path == fixture_blueprint("test-environment"));
+    CHECK(sweep.floors[1].path == default_blueprint_directory() / "3840x2400.json");
+    CHECK(sweep.floors[2].path.filename() == "corridor-passing.json");
+    CHECK(sweep.floors[2].name == "../blueprints/showcase/corridor-passing.json");
+    CHECK(sweep.seeds == std::vector<std::uint32_t>{7, 0, 4294967295u});
+    // The modes keep the file's order, not the alphabet's.
+    REQUIRE(sweep.modes.size() == 2);
+    CHECK(sweep.modes[0].name == "zz-first");
+    CHECK(sweep.modes[1].name == "a_second");
+    const auto &set = sweep.modes[0].settings;
+    CHECK(set.profile == SteeringProfile::reciprocal);
+    CHECK_FALSE(set.path_planning);
+    CHECK_FALSE(set.heatmap);
+    CHECK(set.recovery);
+    CHECK(set.parking_traffic);
+    CHECK(set.junction_traffic);
+    CHECK(set.corridor_traffic);
+    CHECK(set.predictive_passing);
+    CHECK(set.make_way);
+    CHECK(set.departure_check);
+    CHECK(set.right_of_way);
+    CHECK_FALSE(set.safety_stop);
+    CHECK(set.speed == 1.5f);
+    CHECK(set.force == 0.25f);
+    CHECK(set.horizon == 16);
+    const MotionSettings defaults;
+    const auto &plain = sweep.modes[1].settings;
+    CHECK(plain.profile == defaults.profile);
+    CHECK(plain.safety_stop == defaults.safety_stop);
+    CHECK(plain.speed == defaults.speed);
+}
+
+TEST_CASE("an invalid sweep file names its fault") {
+    const auto expect = [](const std::string &text, const std::string &part) {
+        CAPTURE(text);
+        const auto message = fault(text);
+        CAPTURE(message);
+        CHECK(message.find(part) != std::string::npos);
+    };
+    expect("[1]", "JSON object");
+    expect("{", "Not a JSON sweep");
+    expect(sweep_text(R"({"a": {}})", R"(, "seed": 3)"), "Unknown property in the sweep: seed");
+    expect(R"({"blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})", "needs ticks");
+    expect(R"({"ticks": 0, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})", "ticks");
+    expect(R"({"ticks": 100000001, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
+           "ticks");
+    expect(R"({"ticks": 1.5, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
+           "ticks");
+    expect(sweep_text(R"({"a": {}})", R"(, "budgetSeconds": 0)"), "budgetSeconds");
+    expect(R"({"ticks": 9, "blueprints": [], "seeds": [1], "modes": {"a": {}}})", "blueprints");
+    expect(R"({"ticks": 9, "blueprints": ["no-such-floor"], "seeds": [1], "modes": {"a": {}}})",
+           "Blueprint no-such-floor");
+    expect(
+        R"({"ticks": 9, "blueprints": ["test-environment", "test-environment"], "seeds": [1], "modes": {"a": {}}})",
+        "Duplicate blueprint");
+    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [], "modes": {"a": {}}})", "seeds");
+    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [-1], "modes": {"a": {}}})", "seed");
+    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [4294967296], "modes": {"a": {}}})",
+           "seed");
+    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [3, 3], "modes": {"a": {}}})",
+           "Duplicate seed: 3");
+    expect(sweep_text("{}"), "modes");
+    expect(sweep_text(R"({"a b": {}})"), "Mode names");
+    expect(sweep_text(R"({"Fast": {}, "fast": {}})"), "Duplicate mode: fast");
+    expect(sweep_text(R"({"a": {"profle": "reciprocal"}})"), "modes.a: profle");
+    expect(sweep_text(R"({"a": {"profile": "quick"}})"), "Unknown profile: quick");
+    expect(sweep_text(R"({"a": {"makeWay": 1}})"), "makeway must be true or false");
+    expect(sweep_text(R"({"a": {"horizon": 65}})"), "horizon");
+    expect(sweep_text(R"({"a": {"speed": -1}})"), "speed");
+    expect(sweep_text(R"({"a": []})"), "modes.a must be an object");
+}
+
+TEST_CASE("runs follow mode, floor, seed, and a filter chooses among them") {
+    const auto sweep = parse(R"({"ticks": 9, "blueprints": ["test-environment", "1680x960+"], "seeds": [5, 3],
+                                 "modes": {"b": {}, "a": {}}})");
+    const auto all = sweep_runs(sweep);
+    REQUIRE(all.size() == 8);
+    const std::vector<std::tuple<std::size_t, std::size_t, std::uint32_t>> order{
+        {0, 0, 5}, {0, 0, 3}, {0, 1, 5}, {0, 1, 3}, {1, 0, 5}, {1, 0, 3}, {1, 1, 5}, {1, 1, 3}};
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        CAPTURE(i);
+        CHECK(std::tuple(all[i].mode, all[i].floor, all[i].seed) == order[i]);
+    }
+    const auto one = sweep_runs(sweep, {.modes = {"a"}, .floors = {"1680x960+"}, .seeds = {3}});
+    REQUIRE(one.size() == 1);
+    CHECK(std::tuple(one[0].mode, one[0].floor, one[0].seed) ==
+          std::tuple(std::size_t{1}, std::size_t{1}, 3u));
+    CHECK(sweep_runs(sweep, {.modes = {}, .floors = {}, .seeds = {5}}).size() == 4);
+    CHECK_THROWS_AS(sweep_runs(sweep, {.modes = {"c"}, .floors = {}, .seeds = {}}), std::runtime_error);
+    CHECK_THROWS_AS(sweep_runs(sweep, {.modes = {}, .floors = {"3840x2400"}, .seeds = {}}),
+                    std::runtime_error);
+    CHECK_THROWS_AS(sweep_runs(sweep, {.modes = {}, .floors = {}, .seeds = {4}}), std::runtime_error);
+}
+
+TEST_CASE("a sweep's results do not depend on its threads and equal run_motion()'s") {
+    // Long enough for the two profiles to steer apart.
+    auto sweep = parse(sweep_text(R"({"improved": {}, "reciprocal": {"profile": "reciprocal"}})"));
+    sweep.ticks = 3000;
+    const auto runs = sweep_runs(sweep);
+    REQUIRE(runs.size() == 4);
+    const auto alone = run_sweep(sweep, runs, 1);
+    const auto pooled = run_sweep(sweep, runs, 4);
+    REQUIRE(alone.size() == runs.size());
+    REQUIRE(pooled.size() == runs.size());
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        CAPTURE(i);
+        check_same(alone[i], pooled[i]);
+        const auto direct = run_motion(sweep.floors[runs[i].floor].blueprint, runs[i].seed,
+                                       sweep.modes[runs[i].mode].settings, sweep.ticks, false);
+        check_same(direct, pooled[i]);
+        CHECK(pooled[i].ticks == 3000);
+    }
+    // The profiles give the slots something to tell apart, so a run in the wrong slot shows.
+    CHECK(alone[0].acceleration_change != alone[2].acceleration_change);
+    CHECK(alone[1].acceleration_change != alone[3].acceleration_change);
+}
+
+TEST_CASE("the summary adds up and bounds the runs of each mode") {
+    const auto sweep = parse(sweep_text(R"({"a": {}, "b": {}, "c": {}})"));
+    const auto runs = sweep_runs(sweep, {.modes = {"a", "c"}, .floors = {}, .seeds = {}});
+    REQUIRE(runs.size() == 4);
+    std::vector<MotionRun> results(4);
+    results[0].completed = 10;
+    results[0].contacts = 2;
+    results[0].contact_episodes = 1;
+    results[0].stuck_at_end = 1;
+    results[1].completed = 4;
+    results[1].safety_stops = 3;
+    results[2].completed = 7;
+    results[3].completed = 7;
+    results[3].contacts = 5;
+    results[3].ticks = 300;
+    results[3].seconds = 1.5;
+    const auto summaries = summarize_sweep(sweep, runs, results);
+    REQUIRE(summaries.size() == 2);
+    CHECK(summaries[0].mode == "a");
+    CHECK(summaries[0].runs == 2);
+    CHECK(summaries[0].completed_mean == 7.0);
+    CHECK(summaries[0].completed_min == 4);
+    CHECK(summaries[0].completed_max == 10);
+    CHECK(summaries[0].contacts == 2);
+    CHECK(summaries[0].contact_episodes == 1);
+    CHECK(summaries[0].runs_with_contacts == 1);
+    CHECK(summaries[0].safety_stops == 3);
+    CHECK(summaries[0].stuck_at_end == 1);
+    CHECK(summaries[1].mode == "c");
+    CHECK(summaries[1].completed_min == 7);
+    CHECK(summaries[1].completed_max == 7);
+    CHECK(summaries[1].runs_with_contacts == 1);
+    CHECK(summaries[1].ticks == 300);
+    CHECK(summaries[1].run_seconds == 1.5);
+    std::ostringstream csv, table;
+    write_sweep_summary_csv(csv, summaries);
+    write_sweep_summary_table(table, summaries);
+    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0,0.0\n") != std::string::npos);
+    CHECK(table.str().find("7.0 (4-10)") != std::string::npos);
+}
+
+TEST_CASE("a comparison finds every changed counter and missing run, and ignores the times") {
+    const auto sweep = parse(sweep_text(R"({"a": {}})"));
+    const auto runs = sweep_runs(sweep);
+    std::vector<MotionRun> results(2);
+    results[0].completed = 3;
+    results[1].completed = 5;
+    const auto earlier = runs_csv(sweep, runs, results);
+    CHECK(compare_sweep_runs(earlier, earlier, true).empty());
+
+    auto timed = results;
+    timed[0].seconds = 4;
+    timed[0].ticks = 0;
+    CHECK(compare_sweep_runs(earlier, runs_csv(sweep, runs, timed), true).empty());
+
+    auto changed = results;
+    changed[1].completed = 6;
+    changed[1].safety_stop_ticks = 2;
+    const auto differences = compare_sweep_runs(earlier, runs_csv(sweep, runs, changed), true);
+    REQUIRE(differences.size() == 2);
+    CHECK(differences[0] == "a/test-environment/2: completed 5 -> 6");
+    CHECK(differences[1] == "a/test-environment/2: safety_stop_ticks 0 -> 2");
+
+    const std::vector<SweepRun> first{runs[0]};
+    const auto part = runs_csv(sweep, first, std::vector<MotionRun>{results[0]});
+    CHECK(compare_sweep_runs(earlier, part, false).empty());
+    const auto missing = compare_sweep_runs(earlier, part, true);
+    REQUIRE(missing.size() == 1);
+    CHECK(missing[0] == "a/test-environment/2: not run in this sweep");
+    const auto extra = compare_sweep_runs(part, earlier, true);
+    REQUIRE(extra.size() == 1);
+    CHECK(extra[0] == "a/test-environment/2: not in the earlier sweep");
+
+    CHECK_THROWS_AS(compare_sweep_runs("mode,blueprint\n", earlier, true), std::runtime_error);
+    CHECK_THROWS_AS(compare_sweep_runs(earlier + "a,b\n", earlier, true), std::runtime_error);
+}
+
+TEST_CASE("each run writes its event log, and the logs of two sweeps compare byte for byte") {
+    const auto sweep = parse(sweep_text(R"({"a": {"profile": "reciprocal"}})"));
+    const auto runs = sweep_runs(sweep);
+    const auto root = std::filesystem::temp_directory_path() / "kinetra_i4sim_sweep_events";
+    std::filesystem::remove_all(root);
+    const auto results = run_sweep(sweep, runs, 2, root / "first");
+    run_sweep(sweep, runs, 1, root / "second");
+    for (const auto &result : results)
+        CHECK(result.events.empty());
+    for (const auto &run : runs)
+        CHECK(std::filesystem::exists(root / "first" / sweep_event_file(sweep, run)));
+    CHECK(sweep_event_file(sweep, runs[1]) == std::filesystem::path("a") / "test-environment-2.csv");
+    CHECK(compare_sweep_events(sweep, runs, root / "first", root / "second").empty());
+    {
+        std::ofstream out(root / "second" / sweep_event_file(sweep, runs[0]), std::ios::app);
+        out << "changed\n";
+    }
+    std::filesystem::remove(root / "first" / sweep_event_file(sweep, runs[1]));
+    const auto differences = compare_sweep_events(sweep, runs, root / "first", root / "second");
+    REQUIRE(differences.size() == 2);
+    CHECK(differences[0] == "a/test-environment-1.csv: the event logs differ");
+    CHECK(differences[1] == "a/test-environment-2.csv: no event log in the earlier sweep");
+    std::filesystem::remove_all(root);
+}
