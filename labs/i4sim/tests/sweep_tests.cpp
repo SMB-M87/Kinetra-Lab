@@ -136,6 +136,10 @@ TEST_CASE("an invalid sweep file names its fault") {
     expect(
         R"({"ticks": 9, "blueprints": ["test-environment", "test-environment"], "seeds": [1], "modes": {"a": {}}})",
         "Duplicate blueprint");
+    // Event logs are named by the floor's file name, which a file system may compare without case.
+    expect(
+        R"({"ticks": 9, "blueprints": ["test-environment", "Test-Environment.json"], "seeds": [1], "modes": {"a": {}}})",
+        "Duplicate blueprint");
     expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [], "modes": {"a": {}}})", "seeds");
     expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [-1], "modes": {"a": {}}})", "seed");
     expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [4294967296], "modes": {"a": {}}})",
@@ -260,6 +264,13 @@ TEST_CASE("a comparison finds every changed counter and missing run, and ignores
     REQUIRE(differences.size() == 2);
     CHECK(differences[0] == "a/test-environment/2: completed 5 -> 6");
     CHECK(differences[1] == "a/test-environment/2: safety_stop_ticks 0 -> 2");
+
+    // The movement's sum is written exactly, so a difference far below its sixth digit shows.
+    auto finer = results;
+    finer[0].acceleration_change = 1.0000000001;
+    auto finest = results;
+    finest[0].acceleration_change = 1.0000000002;
+    CHECK(compare_sweep_runs(runs_csv(sweep, runs, finer), runs_csv(sweep, runs, finest), true).size() == 1);
 
     const std::vector<SweepRun> first{runs[0]};
     const auto part = runs_csv(sweep, first, std::vector<MotionRun>{results[0]});

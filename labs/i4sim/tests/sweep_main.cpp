@@ -87,6 +87,15 @@ int main(int argc, char **argv) {
             throw std::invalid_argument(std::string(usage));
         if (events && !output)
             throw std::invalid_argument("--events needs --output");
+        // The earlier results are read before this sweep writes its own, and may not be the
+        // directory it writes: the comparison would then read what this sweep just wrote.
+        std::optional<std::string> earlier;
+        if (compare) {
+            if (output && std::filesystem::exists(*output) && std::filesystem::exists(*compare) &&
+                std::filesystem::equivalent(*output, *compare))
+                throw std::invalid_argument("--output and --compare must name different directories");
+            earlier = read_file(*compare / "runs.csv");
+        }
         const auto sweep = load_sweep(*file);
         const auto runs = sweep_runs(sweep, filter);
         std::optional<std::filesystem::path> event_directory;
@@ -117,8 +126,7 @@ int main(int argc, char **argv) {
             write_file(*output / "summary.csv", summary.str());
         }
         if (compare) {
-            auto differences =
-                compare_sweep_runs(read_file(*compare / "runs.csv"), table.str(), filter.empty());
+            auto differences = compare_sweep_runs(*earlier, table.str(), filter.empty());
             if (event_directory && std::filesystem::exists(*compare / "events")) {
                 const auto logs = compare_sweep_events(sweep, runs, *compare / "events", *event_directory);
                 differences.insert(differences.end(), logs.begin(), logs.end());

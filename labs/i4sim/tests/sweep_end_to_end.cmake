@@ -30,3 +30,5 @@ if(NOT output MATCHES "1 runs of 2000 ticks" OR NOT output MATCHES "Every run eq
 endif()
 
 sweep(2 --mode none)
+# Comparing with the directory it writes would compare the sweep with itself.
+sweep(2 --output "${TEST_DIR}/first" --compare "${TEST_DIR}/first")

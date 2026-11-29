@@ -150,8 +150,12 @@ Sweep parse_sweep(std::string_view text, const std::filesystem::path &base) {
             throw std::runtime_error("Every blueprint must be a name or a path");
         const auto name = entry.get<std::string>();
         const auto path = floor_path(name, base);
-        // Event logs are named by the floor's stem, so two floors may not share one.
-        if (!stems.insert(path.stem().string()).second)
+        // Event logs are named by the floor's stem, so two floors may not share one, in any
+        // case: a file system that ignores case would make the two logs one file.
+        std::string stem;
+        for (const char c : path.stem().string())
+            stem += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        if (!stems.insert(stem).second)
             throw std::runtime_error("Duplicate blueprint: " + name);
         try {
             sweep.floors.push_back({name, path, load_blueprint(path)});
@@ -257,8 +261,17 @@ std::vector<MotionRun> run_sweep(const Sweep &sweep, std::span<const SweepRun> r
     const unsigned threads =
         std::max(1u, std::min<unsigned>(jobs, unsigned(std::max<std::size_t>(runs.size(), 1))));
     std::vector<std::thread> pool;
-    for (unsigned t = 1; t < threads; ++t)
-        pool.emplace_back(work);
+    try {
+        for (unsigned t = 1; t < threads; ++t)
+            pool.emplace_back(work);
+    } catch (...) {
+        // A thread that cannot start leaves the others to finish: stop them at their next
+        // run and join them, since a joinable thread that is destroyed ends the program.
+        failed = true;
+        for (auto &thread : pool)
+            thread.join();
+        throw;
+    }
     work();
     for (auto &thread : pool)
         thread.join();
@@ -284,11 +297,12 @@ void write_sweep_runs(std::ostream &out, const Sweep &sweep, std::span<const Swe
         out << ',';
         write_csv_field(out, floor);
         out << ',' << run.seed << ',' << result.completed << ',' << result.contacts << ','
-            << result.contact_ticks << ',' << result.acceleration_change << ',' << result.waiting_ticks << ','
-            << result.stuck_movers << ',' << result.stuck_at_end << ',' << result.passing_plans << ','
-            << result.passing_cancelled << ',' << result.passing_contacts << ',' << result.contact_episodes
-            << ',' << result.safety_stops << ',' << result.safety_stop_ticks << ',' << result.ticks << ','
-            << elapsed << ',' << ticks_per_second(result) << ',';
+            << result.contact_ticks << ',' << std::setprecision(17) << result.acceleration_change
+            << std::setprecision(6) << ',' << result.waiting_ticks << ',' << result.stuck_movers << ','
+            << result.stuck_at_end << ',' << result.passing_plans << ',' << result.passing_cancelled << ','
+            << result.passing_contacts << ',' << result.contact_episodes << ',' << result.safety_stops << ','
+            << result.safety_stop_ticks << ',' << result.ticks << ',' << elapsed << ','
+            << ticks_per_second(result) << ',';
         write_csv_field(out, std::string(program) + ' ' + std::string(sweep_file) + " --mode " + mode +
                                  " --floor " + floor + " --seed " + std::to_string(run.seed));
         out << '\n';

@@ -88,7 +88,7 @@ Non-goals: parallelism inside one run; the physical time step and the convergenc
 | A run of a sweep equals the benchmark's run of the same configuration | New, in the thread case: each run of the sweep against `run_motion()` called directly; and the benchmark, which calls `run_motion()`, against `main` in sixteen modes | Targeted |
 | The summary sums and bounds the runs | New: a summary from hand-made runs | Targeted |
 | A comparison finds every difference and every missing run, and ignores the times | New: equal tables, a changed counter, a missing run, an extra run, a changed time | Targeted |
-| The program works end to end | New CTest `kinetra_i4sim_sweep_end_to_end`: `smoke.json` with `--output --events` on two threads, again on one compared with the first, exit 0; one run alone by its replay filters, compared with the first; an unknown mode, exit 2 | Targeted |
+| The program works end to end | New CTest `kinetra_i4sim_sweep_end_to_end`: `smoke.json` with `--output --events` on two threads, again on one compared with the first, exit 0; one run alone by its replay filters, compared with the first; an unknown mode, and `--output` and `--compare` on one directory, exit 2 | Targeted |
 | The standard sweep runs within its budget | Run once on the cloud machine; the time recorded in its file and in *Verification* | Targeted |
 
 ## Verification
@@ -99,6 +99,7 @@ On 2026-11-29, against Lab `main` `d592580`, cloud machine with four cores, GCC 
 - `ctest --preset dev -R '(^kinetra_i4sim)|(^kinetra_verify_impact$)'`: 225 of 225, among them the seven `kinetra_i4sim_sweep` cases and `kinetra_i4sim_sweep_end_to_end`; the targets of the i4sim row built in `dev`, where warnings in `labs/i4sim` are errors: no warnings. `kinetra_i4sim_sweep` also builds in `headless`, without the runtime.
 - The standard sweep in Release: 95 s on four threads, 373 s of runs (3.9 times one thread's work), within its budget of 150 s; again on three threads, 127 s, and `--compare` with the first: every one of the 400 runs equal but for the times.
 - What the standard sweep shows, seeds 1 to 10, 50,000 ticks: no contact in any mode with SAFETY STOP; Improved without it touches in 45 of 50 runs (7,415 contacts, 962 episodes); RVO completes the fewest products (38.4 on average) and leaves the most movers stuck (124).
+- After the review's fixes, `kinetra_i4sim_sweep` 7 cases and the end-to-end script pass again in `dev`, without warnings; with each fix undone, the case that covers it fails.
 - The new cases fail as planned: a result stored in another run's slot (2 assertions), a comparison that skips `completed` (1), one that ignores a run the current sweep did not run (1), a filter that ignores the seeds (1), a summary that counts every run as touching (3).
 - `clang-format`; `check_docs.py`; `check_copies.py`; `git grep --recurse-submodules` for `--run`, `motion benchmark` and the old roadmap wording.
 
@@ -110,6 +111,7 @@ The author's review of the diff against `main`, 2026-11-29:
 - **Errors.** A run that throws stops the other threads at their next run; the first failed run in the matrix's order is rethrown after all have joined, so no thread outlives the call. The file, every floor's blueprint and the filters are checked before the first run.
 - **The benchmark.** Its loop moved into `run_motion()` unchanged: the settings it configures start from a default `MotionSettings`, which is what `Simulation::motion_settings()` held before, as no blueprint sets motion; the benchmark's output is the same in sixteen modes.
 - **The scenario reader.** `parse_motion_settings()` is the old `motion()` with the error's location as a parameter; showcase scenes read as before (`kinetra_i4sim` and the controller suite load them).
+- **An independent review** by a sub-agent found two bugs and two smaller points, all fixed in one commit, each with a check that fails without its fix but the second: `--output` and `--compare` on one directory compared the sweep with the results it had just written and reported it equal, now an error (exit 2, the end-to-end script), and the earlier `runs.csv` is read before the sweep runs; a thread that could not start left the started ones joinable, which ends the program, now they are stopped and joined and the error passes on (no test: a thread cannot be made to fail to start portably); `acceleration_change` was written with six digits, so movement that differed below them compared equal, now seventeen (the comparison case); and floors whose file names differ only in case would share an event log where the file system ignores case, now a duplicate (the invalid-file case).
 - **Limits.** The time a sweep takes depends on the machine; the budget is reported, never enforced. `--compare` reads `runs.csv` only; it does not check that the earlier sweep ran the same file.
 
 ## Pull request
@@ -134,6 +136,7 @@ The first step of the reshaped roadmap item *Thorough i4sim tests*: `kinetra_i4s
 - `ctest --preset dev -R '(^kinetra_i4sim)|(^kinetra_verify_impact$)'` 225 of 225, no warnings in `dev`.
 - The benchmark after the refactor equal to `main`'s in sixteen modes, its 96 event logs byte-identical.
 - The standard sweep: 95 s on four threads, 127 s on three, the two equal in all 400 runs but for the times.
+- An independent review's two bugs (`--output` and `--compare` on one directory, a thread that cannot start) and two smaller points (`acceleration_change` written with six digits, floors that differ only in case) fixed, with checks.
 - The new cases fail as the test plan says; `clang-format`, `check_docs.py`, `check_copies.py`.
 
 ### Review notes
