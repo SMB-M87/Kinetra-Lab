@@ -144,12 +144,18 @@ Five steps. Each is a pull request in Kinetra and one in Lab that uses it, on a 
 | Step | Branch | Moves to Kinetra | Lab then uses it in |
 | --- | --- | --- | --- |
 | 1. Numbers and time | `refactor/seeded-random` | Uniform values from the raw bits of a seeded `std::mt19937` (a value in [0, 1), a value in a range, an index), in a new `simulation/random.h`; seconds to whole ticks, at least one, beside `TickClock` | Dotio's `math/random.h`, Demo's five copies, the capture tool's two, Demo's `ticks_in`, i4sim's `steps_in` |
-| 2. The tick loop | `refactor/run-control` | Run control around `TickClock`: pause, single tick, rate, tick cap, a blend of 1 while paused, and the signal that a run resumed; the poses before and after the last tick with their blend rule | `dotio::Application::advance`, `demo::Application`, `SimulationCore::advance` |
+| 2. The tick loop | `refactor/run-control` | `RunClock`, a `TickClock` the user can pause and step: the ticks of a frame from a `RunMode` (running, paused, single tick), the rate, a blend of 1 unless the last frame ran, and the signal that a run resumed. The poses before and after the last tick stay in the applications ([below](#what-stayed-as-it-was)) | `dotio::Application::advance`, `demo::Application::advance`, `SimulationCore::advance` |
 | 3. Menu, input and camera | `refactor/shared-view-helpers` | From `labs/shared`: sections of a debug menu, the layer row with a swatch, input without keys, the pause of a modal panel, the camera shift, zoom steps, rows only while the menu shows, the timing of a frame's ticks, the inspector's layout, a route clipped to a radius and its drawing, the label and depth of each row. From the applications: menu rows that write through a setter, one number format, a layer set with parts, camera pan with a frame-time cap, pixels to a world length | The three debug menus and sessions, the three renderers, the capture tool |
 | 4. Geometry | `refactor/geometry-helpers` | A fixed box or circle `Body`, a box swept along a polyline, a position to a cell of `CollisionGrid` and back, an intercept point, an angle wrapped to one turn, whether a body is free at a place and which body is at a point | Demo's scenarios and tests, i4sim's traffic, routing, goals and making way, Dotio's cells and aim, the capture tool's Dotio player |
 | 5. Launcher frame and input | `refactor/launcher-frame` | One launcher frame with supplied input and time, which `run_launcher` calls too; a synthetic input device that turns key, button and wheel state into one `Input` per frame; the screen point of a debug-menu row and of a settings row; a frame's pixels without alpha | `capture::Tour`, `capture::Stage`, the graphics tests of Lab and of Kinetra |
 
 What stays in `labs/shared` after step 3 is Lab's policy: the labels of its rows, the WASD binding, the limits of UPS, the share of a frame for ticks, the width of a route line, the settings rows, the `--inspect` trace, the number parser and `kinetra_lab::Session`.
+
+### What stayed as it was
+
+Read again for a step, parts of the plan did not hold:
+
+- **The poses before and after the last tick** (step 2). The blend is `kinetra::lerp`, which Demo and i4sim call and Dotio writes out. What each application adds is its own rule for when a pose is stale, and the three rules differ: Demo draws position and angle exactly as soon as either changed since the tick, Dotio compares a position with the world's offset added and takes the offset off again, and i4sim keeps one earlier position per mover and no later one. A shared function for one field would change Demo's joint test, and a container for two vectors of snapshots would hide no rule.
 
 ### Method
 
@@ -203,6 +209,20 @@ Each step records the author's review of its own diff, against the branch below 
 
 Checked without a finding: the order of draws (every replaced pair of draws sits in a braced initializer, which evaluates left to right, as before); that each engine function takes one draw, which the tests assert; the capture tool's `x / 2^23 - 1` against the engine's `x / 2^24 * 2 - 1`, both exact in a float.
 
+### Step 2: the tick loop
+
+| Finding | Resolution |
+| --- | --- |
+| The three applications did not treat a pause alike. Demo and Dotio kept advancing their `TickClock` while paused and threw the ticks away, so the fraction of a tick left over after a pause depended on the length of the pause; i4sim did not advance its clock while paused | `RunClock` lets no time pass while paused, as i4sim did. In Demo and Dotio the first tick after a resume can therefore come up to one tick length (8 or 17 ms) earlier or later than before. The ticks themselves, and every seeded run, are the same; no test and no recorded run pauses between ticks. Named in both commits |
+| Dotio ran its tick loop while paused, as many times as ticks were due, only to write the player's `heading` | `heading` is read in `Player::update` alone, which runs in a tick, after the loop has set it again. The paused write went with the loop's `continue` |
+| Demo and Dotio did not take the first frame of all for a resume; i4sim did (`resume_pending_` started true) | `RunClock::resumed()` is true for the first running frame of all. Demo and Dotio then start their snapshots from the current poses in their first frame, where they had none; both draw the exact state either way |
+| i4sim sets its rate again on every `updates_per_second()`, also to the rate in effect, and that starts from the last tick; Demo and Dotio pass their UPS in every frame and must not restart | Two functions: `rate()` restarts as `TickClock::rate()` does, `follow_rate()` changes nothing for the rate in effect |
+| `interpolation()` is one unless the last `advance()` ran. i4sim's own test was `running()`, so a caller that started a run and drew before the next `advance()` got the clock's fraction and a blend behind the state shown | Kept: the exact state is what that frame should show. i4sim's session advances before it draws, so its frames are as before |
+| A changed UPS starts Demo's and Dotio's clock from the last tick, but leaves the snapshots, so the frame after it draws the movers a tick back; i4sim settles its previous positions for this | Not fixed here: a refactoring step changes no drawing. Under *Open points* |
+| The first case compared `run.ticks()` with a sum that held `run.ticks()` itself | The case keeps the returned count and compares both with it |
+
+Checked without a finding: that an invalid frame time still throws in a paused frame of Demo and Dotio, as their clock did (`RunClock::advance` checks it in every mode, before it changes anything); that a single tick still runs with a tick limit of zero; Dotio's `float(steps * tick_seconds)`, which is `0.f` for no steps as the old branch gave.
+
 ## Verification
 
 ### Step 1: numbers and time
@@ -225,6 +245,25 @@ Kinetra's code at `331d657`, which its branch head `89ab8da` changes only by the
 
 Not run here: the graphics suites, the `headless` preset and the `windows` job. The step is at the Full level only when the pull requests' checks pass.
 
+CI on 2026-11-29: [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96) passed `linux` and `checks`; [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197) passed `linux`, `windows` and `checks` on its head `1cb4d01`. Both merged.
+
+### Step 2: the tick loop
+
+Kinetra's code at `8bf55db`, which its branch head `eff7240` changes only by pages and the merge of `main`, and Lab's `refactor/run-control`, on the cloud machine, 2026-11-29.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Kinetra, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` in `external/Kinetra` | No warning; 417 of 417 passed, 6 of them new |
+| The new engine cases fail without their rule | Time passing while paused; `resumed()` never set; `follow_rate()` always restarting | 1, 2 and 1 of the 6 cases failed; all pass with the rules |
+| Demo | `ctest --preset dev -R '^kinetra_demo' -LE soak` | 100 of 100 passed, with the cases for the tick limit, a single step, a pause without replayed time and the drawn poses unchanged |
+| Dotio | `ctest --preset dev -R '^kinetra_dotio'` | 64 of 64 passed, the seeded fingerprint and the case for UPS, tick limit and single tick unchanged |
+| Whole branch, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` | No warning; 482 of 482 passed in 432 s, the soak, golden, pressure, contact, fingerprint and characterization suites included |
+| No recorded line changed | `git diff origin/main...HEAD -- '*tests*'` | No test file changed in Lab |
+| No copy left | `git grep -n -E 'was_paused_\|resume_pending_\|kinetra::TickClock' -- labs tools launcher` | No hit |
+| Format, docs | `clang-format --dry-run --Werror` on the changed files of both repositories; `check_docs.py` in both | Clean; all links resolve |
+
+Not run here: the graphics suites, which hold the sessions' frame loops, the `headless` preset and the `windows` job.
+
 ## Pull request
 
 The stack's pull requests, bottom-up. Each description follows the workflow's parts and is written from this document.
@@ -233,7 +272,8 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | --- | --- | --- |
 | 0. Plan and rule | [Kinetra#95](https://github.com/SMB-M87/Kinetra/pull/95), merged | [#195](https://github.com/SMB-M87/Kinetra-Lab/pull/195), merged |
 | 0. Pointer | | [#196](https://github.com/SMB-M87/Kinetra-Lab/pull/196), opened and merged by the `lab-pointer` workflow: Kinetra `main` at `714a65c` |
-| 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), `refactor/seeded-random`: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), `refactor/seeded-random`: `refactor(labs): seeded values and whole ticks from Kinetra` |
+| 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), merged: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), merged: `refactor(labs): seeded values and whole ticks from Kinetra` |
+| 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), `refactor/run-control`: `feat(simulation): RunClock, a tick clock the user can pause and step` | `refactor/run-control`: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
@@ -241,4 +281,5 @@ Merge order per step: Kinetra's pull request with a merge commit, then Lab's wit
 
 - The first-frame difference of `Tour::step` is to be reproduced before it is called a bug.
 - Dotio's maze shuffles its directions with `std::shuffle` (`labs/dotio/src/navigation/grid.cpp:91`), whose order the C++ standard leaves to the library, so the terrain of a seed can differ between standard libraries. Linux and the Windows build of CI both use libstdc++. A shuffle from raw bits would change the terrain and the fingerprint, so it belongs with the replacements that need a new recording.
+- After a change of UPS, Demo and Dotio draw their movers one tick back for a frame: the clock starts from the last tick, and the snapshots of the tick before stay. i4sim settles its previous positions on a rate change. The fix is one line per application, `before = after` when the rate changes, and changes what a frame draws.
 - Demo's maze and terrain and Dotio's grid draw whole numbers as `random() % n`, which is the same on every library but not the recipe of `uniform_index`; replacing them would change every recorded result.
