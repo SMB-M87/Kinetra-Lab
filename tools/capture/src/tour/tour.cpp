@@ -148,19 +148,10 @@ void Tour::step(const Input &input) {
         if (const auto selection = menu_.update(input, camera.viewport))
             host_.start(*selection, camera);
         finished_ = menu_.exit_requested();
-    } else {
-        host_.advance(frame_seconds, input, camera);
-        const auto request = host_.session()->request();
-        if (request == kinetra::SessionRequest::exit)
-            finished_ = true;
-        else if (request == kinetra::SessionRequest::menu ||
-                 request == kinetra::SessionRequest::configurations) {
-            const auto ran = host_.selection();
-            // Destroyed before the menu draws, and back on the page of what ran, as in run_launcher.
-            host_.return_to_menu();
-            if (request == kinetra::SessionRequest::configurations && ran)
-                menu_.show_configurations(*ran);
-        }
+    } else if (host_.step(frame_seconds, input, camera, menu_) == kinetra::SessionStep::exit) {
+        // The step run_launcher takes: a session that asks for the menu or its configurations
+        // is gone before the menu draws, with the menu on the page of what ran.
+        finished_ = true;
     }
     if (finished_)
         return;
