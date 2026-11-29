@@ -7,6 +7,7 @@
 // reaches its goal, and where a plan holds, no two enemies touch. The cases assert outcomes, not a
 // recorded fingerprint, so they hold on every toolchain.
 #include "dotio/world.h"
+#include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
 
@@ -36,8 +37,7 @@ struct Trip {
 };
 
 /// What passing did, and whether every enemy arrived.
-struct Run {
-    std::size_t formed{}, crossings{}, completed{}, obstructed{}, other_ends{};
+struct Run : kinetra_lab::testing::PassingTally {
     /// Updates after which two of the enemies touched. Contact resolution separates bodies
     /// within the update, so enemies that ran into each other end it touching.
     std::size_t contact_updates{};
@@ -95,18 +95,8 @@ struct Arena {
                     if (enemy.is_active && !enemy.frozen)
                         enemy.tick();
             world->update_enemies(1, false);
-            for (const auto &event : world->passing_events()) {
-                if (event.kind == PassingEventKind::formed)
-                    ++result.formed;
-                else if (event.kind == PassingEventKind::crossing)
-                    ++result.crossings;
-                else if (event.outcome == PassingOutcome::completed)
-                    ++result.completed;
-                else if (event.outcome == PassingOutcome::obstructed)
-                    ++result.obstructed;
-                else
-                    ++result.other_ends;
-            }
+            for (const auto &event : world->passing_events())
+                result.count(event);
             bool contact = false;
             for (std::size_t a = 0; a < trips.size(); ++a) {
                 const auto &enemy = world->get_enemies()[a];

@@ -8,6 +8,8 @@
 // recorded fingerprint, so they hold on every toolchain (see the roadmap item *Golden
 // tests on Windows*).
 #include "demo/application.h"
+#include "demo/testing/bodies.h"
+#include "kinetra_lab/testing/test_support.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -19,9 +21,9 @@
 #include <vector>
 
 namespace {
+using demo::testing::mover;
+using demo::testing::wall;
 using kinetra::Body;
-using kinetra::PassingEventKind;
-using kinetra::PassingOutcome;
 using kinetra::Vec2;
 
 /// The Demo's fixed tick in seconds.
@@ -32,32 +34,13 @@ constexpr float max_penetration = 0.01f;
 /// Distance from its goal within which an agent has arrived; the agent's own threshold.
 constexpr float arrival = 0.6f;
 
-Body wall(Vec2 position, Vec2 half_extents) {
-    Body body;
-    body.shape = kinetra::Shape::box;
-    body.motion = kinetra::Motion::fixed;
-    body.position = position;
-    body.half_extents = half_extents;
-    return body;
-}
-
-Body mover(Vec2 position, float radius = 0.45f) {
-    Body body;
-    body.motion = kinetra::Motion::controlled;
-    body.position = position;
-    body.radius = radius;
-    body.friction = 0;
-    return body;
-}
-
 /// One trip: an agent's start and goal.
 struct Trip {
     Vec2 from, to;
 };
 
 /// Outcome of a run: what passing did and whether every agent arrived without contact.
-struct Run {
-    std::size_t formed{}, crossings{}, completed{}, obstructed{}, other_ends{};
+struct Run : kinetra_lab::testing::PassingTally {
     /// Ticks in which some pair of moving bodies overlapped by more than max_penetration.
     std::size_t contact_ticks{};
     std::vector<bool> arrived;
@@ -99,18 +82,8 @@ struct Arena {
         result.arrived.assign(trips.size(), false);
         for (int t = 0; t < ticks; ++t) {
             scene.update(tick, {});
-            for (const auto &event : scene.passing_events()) {
-                if (event.kind == PassingEventKind::formed)
-                    ++result.formed;
-                else if (event.kind == PassingEventKind::crossing)
-                    ++result.crossings;
-                else if (event.outcome == PassingOutcome::completed)
-                    ++result.completed;
-                else if (event.outcome == PassingOutcome::obstructed)
-                    ++result.obstructed;
-                else
-                    ++result.other_ends;
-            }
+            for (const auto &event : scene.passing_events())
+                result.count(event);
             const auto &world = scene.world();
             bool contact = false;
             for (std::size_t a = 0; a < scene.moving_body_count(); ++a)

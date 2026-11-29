@@ -4,6 +4,7 @@
 // The cases assert outcomes (who turns when, who arrives where, no deep overlaps), not
 // recorded lines, so they hold on every toolchain.
 #include "demo/application.h"
+#include "demo/testing/bodies.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -23,6 +24,8 @@ using demo::Scenario;
 using demo::Scene;
 using demo::Showcase;
 using demo::Turn;
+using demo::testing::mover;
+using demo::testing::wall;
 using kinetra::Body;
 using kinetra::Vec2;
 
@@ -34,24 +37,6 @@ constexpr float max_penetration = 0.01f;
 /// Distance within which an agent counts as at a stop: the agent's own arrival threshold
 /// and the little that steering and neighbors move a holding agent.
 constexpr float at_stop = 0.7f;
-
-Body wall(Vec2 position, Vec2 half_extents) {
-    Body body;
-    body.shape = kinetra::Shape::box;
-    body.motion = kinetra::Motion::fixed;
-    body.position = position;
-    body.half_extents = half_extents;
-    return body;
-}
-
-Body mover(Vec2 position, float radius = 0.45f) {
-    Body body;
-    body.motion = kinetra::Motion::controlled;
-    body.position = position;
-    body.radius = radius;
-    body.friction = 0;
-    return body;
-}
 
 /// An empty arena of the authored size with the player in a corner and one agent at each
 /// of `starts`; the agents hold no showcase yet.
