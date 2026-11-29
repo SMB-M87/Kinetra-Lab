@@ -12,6 +12,7 @@ A local C++20 factory simulation, ported from the C# Industry 4.0 reference. Mov
 - [How it works](#how-it-works)
   - [A frame of the session](#a-frame-of-the-session)
   - [A tick of the simulation](#a-tick-of-the-simulation)
+  - [Waiting for a producer](#waiting-for-a-producer)
   - [Steering profiles](#steering-profiles)
   - [Safety stop](#safety-stop)
   - [Junction traffic](#junction-traffic)
@@ -263,6 +264,18 @@ Two design choices explain most of the code:
 - **One snapshot per tick.** Every decision of a tick reads the same positions, and movers are handled in a stable order. That makes a run reproducible: the same blueprint, seed, settings and commands give the same run, tick for tick.
 - **Policy targets.** A traffic policy can put up a stop line or select a temporary target that the existing steering follows. A stop line only brakes: a mover that already reaches past it gets the line at its own front face, so the border constraint never pushes it out sideways into a neighbor. MAKE WAY assigns a temporary goal and retains the parking reservation and any product. The mover returns to its reserved parking place on a checked route.
 
+### Waiting for a producer
+
+*Problem:* a parking block holds movers that cannot leave while their neighbors stand beside them, such as the top row of `test-environment`'s 4 × 2 block, between the north wall and a forbidden zone. A mover there that waited for its producer turn at its own parking place was shut in by the neighbors that parked around it meanwhile, among them the mover of the next product in the same queue, and the factory stopped for good: after about 110,000 ticks with both benchmark seeds ([design](../../docs/design/2026-11-29-i4sim-enclosed-parking.md)).
+
+Three rules, always on:
+
+- **Enclosed parking places.** At construction, with every mover at its parking place, a mover that has no clearance route to any processing goal past the others has an *enclosed* parking place (`Fleet::enclosed`). On `test-environment` these are movers 0 to 2.
+- **Outer movers first.** A new product takes the nearest free mover that can depart, as before, but a mover at an enclosed place counts one mover length (`mover_max_extent`) farther, so an outer mover goes first unless an inner one stands clearly nearer.
+- **Holding places.** A mover whose product waits for its turn holds at its own parking place, unless that place is enclosed: then it waits at the reachable free cell that is nearest the producer and clear of other movers, their goals, processing cells and, by two mover lengths beyond touching, the producer's processing goal, so that the mover whose turn it is can drive in.
+
+When its product heads the queue, a waiting mover leaves along a route refined around the movers that stand still, as a newly allocated mover does, when there is one; otherwise along the plain grid route. On the plain route a mover in a parking row steered into the corner of the neighbor beside it, where SAFETY STOP held it. DEPARTURE CHECK adds the wait for such a route ([departure check](#departure-check)).
+
 ### Steering profiles
 
 A route comes from A* on the weighted grid. With the heatmap, cells where movers stand cost more, so routes avoid crowds. A mover that makes no progress along its route for 0.5 seconds plans again. With path planning off (PLANNER → OFF, or `pathPlanning` in a scenario), the route is the destination alone: the mover steers straight at its goal, slides along walls that stand in the way, and passes their convex corners. A goal still needs a grid route to be accepted. Steering alone cannot leave a concave pocket, so OFF suits open floors such as the H.
@@ -367,9 +380,9 @@ Before movement, an automatic parking return whose parking footprint lies on ano
 
 ### Departure check
 
-*Problem:* a mover that carries a product waits for its turn at its holding place, often its own parking place in a row of parked movers. When its product heads the producer queue it used to leave along the plain grid route, which can run through a parked neighbor's footprint: it squeezes past under Improved or stalls under Reciprocal.
+*Problem:* a mover that carries a product waits for its turn at its holding place, often its own parking place in a row of parked movers. When its product heads the producer queue it leaves along a route refined around stationary footprints when there is one ([waiting for a producer](#waiting-for-a-producer)); when there is none, the plain grid route runs through a parked neighbor's footprint: it squeezes past under Improved or stalls under Reciprocal.
 
-**DEBUG → TRAFFIC → DEPARTURE CHECK** is off by default. With it, that departure uses the same check as a newly allocated mover: the route is refined around stationary footprints (`plan_route` with `require_departure`). When no such route exists, the mover stays at its holding place with its product and tries again every tick, so the producer waits. This holds for a mover standing at its holding place, whether its product queued there or was rescheduled while it waited (after a blocked producer, for example); a mover still driving to its holding place turns toward the producer as before. After 6 seconds (`departure_wait_seconds`, longer than any wait measured on the bundled floors) it departs as without the check, so a mover sealed in for good still moves and its stall can be observed and handed to MAKE WAY. A departure from a processing place to the next producer is not held back: a mover waiting there would block the producer. The check pays off under Reciprocal: over the 50,000-tick benchmark products rise (334 → 347, or 344 → 349 with MAKE WAY) and waiting falls by 40 to 44%, without a contact. Under Improved it is a trade: contacts halve, but products fall by 2 to 4, and without MAKE WAY waiting doubles. [Design and measurements](../../docs/design/2026-11-27-stall-remedies-in-the-engine.md)
+**DEBUG → TRAFFIC → DEPARTURE CHECK** is off by default. With it, that departure uses the same check as a newly allocated mover (`plan_route` with `require_departure`) and does not fall back at once. When no such route exists, the mover stays at its holding place with its product and tries again every tick, so the producer waits. This holds for a mover standing at its holding place, whether its product queued there or was rescheduled while it waited (after a blocked producer, for example); a mover still driving to its holding place turns toward the producer as before. After 6 seconds (`departure_wait_seconds`, longer than any wait measured on the bundled floors) it departs as without the check, so a mover sealed in for good still moves and its stall can be observed and handed to MAKE WAY. A departure from a processing place to the next producer is not held back: a mover waiting there would block the producer. The check paid off under Reciprocal, measured while a departure without it took the plain route: over the 50,000-tick benchmark products rise (334 → 347, or 344 → 349 with MAKE WAY) and waiting falls by 40 to 44%, without a contact. Under Improved it is a trade: contacts halve, but products fall by 2 to 4, and without MAKE WAY waiting doubles. [Design and measurements](../../docs/design/2026-11-27-stall-remedies-in-the-engine.md)
 
 ### Right of way
 
@@ -423,7 +436,7 @@ Pitfalls:
 | --- | --- | --- |
 | `kinetra_i4sim` | Blueprints, recipes, production, motion and every traffic policy, the event log, flow metrics, scenarios | Nothing |
 | `kinetra_i4sim_golden`, `kinetra_i4sim_pressure` | Ten seeded runs and ten passing cases under pressure (five scenarios, two profiles), each pinned to one recorded line; the pressure cases also require no contact and every mover arrived | Exact floating point |
-| `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory under the fullest motion configuration and under every profile's defaults; products complete, SAFETY STOP stays rare and no mover stays stranded after MAKE WAY | Nothing; about 30 seconds in Release |
+| `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory under the fullest motion configuration and under every profile's defaults; products complete, SAFETY STOP stays rare and no mover stays stranded after MAKE WAY; `test-environment` keeps producing for 250,000 ticks | Nothing; about 30 seconds in Release |
 | `kinetra_i4sim_controller` | Loading, keys, pointer, camera, modal pause and the debug-menu entries | Nothing |
 | `kinetra_i4sim_graphics` | The session as a whole: blueprint screen, panels, rendered overlays, catalog recovery, showcase scenes | An OpenGL context |
 | `kinetra_smoke:i4sim`, `kinetra_smoke:i4sim-run` | `kinetra_i4sim --frames 120` on the blueprint screen, and with `3840x2400.json` running, starts, draws and exits with 0; the running one also fails when its blueprint does not load | An OpenGL context |

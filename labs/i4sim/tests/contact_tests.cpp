@@ -161,3 +161,26 @@ TEST_CASE("every steering profile with its defaults never touches") {
             CHECK(outcome.completed > 0);
         }
 }
+
+TEST_CASE("test-environment keeps producing past the ticks at which its parking block locked") {
+    // With the default motion, both seeds stopped for good on 2026-11-27, after 44 products at
+    // tick 128,008 and 39 at tick 109,454: the mover heading Kuka's queue stood at an enclosed
+    // place of the parking block, shut in by the mover of the next product, which waited at its
+    // own parking place below it. With that fixed, seed 915839214 stopped at tick 184,466 while
+    // a queue head left its parking row on the plain grid route, into the corner of the
+    // neighbor beside it, where SAFETY STOP held it. Products must keep completing after both.
+    for (const std::uint32_t seed : {42u, 915839214u}) {
+        CAPTURE(seed);
+        Simulation simulation(load_blueprint(blueprint_path("test-environment")), seed);
+        simulation.run();
+        constexpr std::uint64_t checkpoint = 200'000, end = 250'000;
+        while (simulation.ticks() < checkpoint)
+            simulation.tick();
+        const auto at_checkpoint = simulation.completed();
+        while (simulation.ticks() < end)
+            simulation.tick();
+        CHECK(at_checkpoint >= 60);
+        CHECK(simulation.completed() >= at_checkpoint + 10);
+        CHECK(simulation.collisions() == 0);
+    }
+}
