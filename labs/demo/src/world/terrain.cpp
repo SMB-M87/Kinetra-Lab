@@ -1,5 +1,7 @@
 #include "demo/world/terrain.h"
 
+#include <kinetra/simulation/random.h>
+
 #include <cmath>
 #include <random>
 #include <stdexcept>
@@ -57,7 +59,7 @@ std::vector<kinetra::Body> Terrain::generate(Coordinate coordinate) const {
     using namespace kinetra;
     std::seed_seq sequence{seed_, std::uint32_t(coordinate.first), std::uint32_t(coordinate.second)};
     std::mt19937 random(sequence);
-    const auto unit = [&]() { return float(random() >> 8) / 16777216.f; };
+    const auto unit = [&]() { return uniform_unit(random); };
     const int count = 5 + int(random() % 5);
     std::vector<Body> result;
     for (int i = 0; i < count; ++i) {
