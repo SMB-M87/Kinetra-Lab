@@ -358,4 +358,4 @@ The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per seco
 | 800 | 46.9 | 16.8 | 10 |
 | 1600 | 30.6 | 53.1 | 48 |
 
-From 200 to 800 the products agree and the time in SAFETY STOP falls, as it should when stops are an artifact of a coarse step. At 1600 `8640x4800` breaks, from 100 products per run to 20, with 43,121 stops and 31 movers stuck, and `1680x960+` falls from 16.2 to 12.6; the other three floors keep theirs. Some quantity still depends on the step; the second step of the convergence stack looks for it.
+From 200 to 800 the products agree and the time in SAFETY STOP falls, as it should when stops are an artifact of a coarse step. At 1600 `8640x4800` breaks, from 100 products per run to 20, with 43,121 stops and 31 movers stuck; `test-environment`, `3840x2400` and `4320x2400` keep theirs at every step, and `1680x960+` (12.6 products per run at 200 and 1600, 16.2 at 400 and 800) is too spread over five seeds to call. Some quantity still depends on the step; the second step of the convergence stack looks for it.
