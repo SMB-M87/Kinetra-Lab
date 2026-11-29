@@ -1,6 +1,6 @@
 # Shared Lab duplication: one copy of what the applications repeat
 
-Status: accepted · Branch: `ccr-658c965c-mx4ax5` (Lab, stacked on [#192](https://github.com/SMB-M87/Kinetra-Lab/pull/192)), `refactor/choice-lists-and-session-step` (Kinetra) · Related: [i4sim convergence](2026-11-29-i4sim-convergence.md), roadmap *Split the large classes*
+Status: implemented · Branch: `ccr-658c965c-mx4ax5` (Lab, stacked on [#192](https://github.com/SMB-M87/Kinetra-Lab/pull/192)), `refactor/choice-lists-and-session-step` (Kinetra) · Related: [Kinetra#94](https://github.com/SMB-M87/Kinetra/pull/94), [i4sim convergence](2026-11-29-i4sim-convergence.md), roadmap *Split the large classes*
 
 The user asked to apply coroutines and templates across Lab and Kinetra, because the code feels messy and its parts could be separated better. A survey of both repositories on 2026-11-29 found few places for either technique and the real mess elsewhere: eight classes that each do too much, and about 180 lines that the three applications, the launcher and the capture tool repeat. This first phase removes the repeated lines. The large classes follow in later phases, as roadmap items.
 
@@ -158,10 +158,55 @@ Level: **Full**, since the change holds presentation code, every `main.cpp`, the
 
 ## Review
 
+The author's review of the whole diff against the branch below (`git diff 81221ea...HEAD`) and of Kinetra's against its `main`, on 2026-11-29.
+
+| Finding | Resolution |
+| --- | --- |
+| The first `DebugFolds::choices` took seven positional parameters, against the conventions' rule beyond four | A parameter object, `DebugChoices<Value>`, with named fields |
+| `DebugChoices` without default member initializers warned (`-Wmissing-field-initializers`) wherever a designated initializer left a field out | Every field has one, as `DebugEntry`'s have |
+| The six number parsers were planned as one refactor, but they are three kinds with different edges (*Problem*) | Asked the user; split into a refactor of the two strict copies and a `fix` of the four lenient ones, with a check per executable |
+| The example given to the user for Dotio's wrapped seed, `-4294967295`, was wrong: `std::stoull` wraps in 64 bits, so that value was already refused | The check uses `-18446744073709551615`, which the old parser read as seed 1; reported to the user |
+| The overlay guide's suite table said `kinetra_lab` tests the route line, which needs a `Runtime` | Removed from that row; the presentation suites and the screenshots cover it |
+| The planned shared `--inspect` loop and further session steps would have saved no line | Left out, with the reasons under *What stayed as it was* |
+| `i4sim` now answers `--seed 42x` with `Invalid numeric argument`, where it said `Argument outside supported range` | Kept: the text is no number. Named in the commit, the README row and the pull request |
+| The lines the change saves | The applications lose 129 lines net (143 added, 272 removed); the shared Lab headers gain 122 and the engine's code 69, comments included. The gain is one copy with a contract and a test, not a smaller code base |
+
+Checked without a finding: lifetimes (the functions of a `DebugChoices` are copied into the rows, which borrow what the caller's lambdas borrow, as the hand-built rows did); the order inside `run_launcher` and `Tour::step` (advance, read the request, destroy before the menu draws); headless against runtime (`debug.h` and `arguments.h` include no runtime header; `session.h` and `under_bodies.h` did already); each application's own test for its lists and run rows; the copies search (`check_copies.py` with the removed wordings as terms, and `git grep --recurse-submodules` for the moved names: every hit is a page this change wrote or history).
+
 ## Verification
+
+Lab's code at `0ebc0da`, after which the branch changes only this page and its index, with Kinetra at `a84e827`, on the cloud machine (GCC 13.3, four threads, software OpenGL), 2026-11-29.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Safety net before the first step | `cmake --build --preset dev`, `ctest --preset dev -j4` at `81221ea` | 461 of 461 passed, no warning |
+| After every step | The targeted build and suites of the step, in `dev` | Passed at each of the eight steps; the choice lists also in `release` (177 of 177) |
+| Whole branch, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` | 482 of 482 passed, the soak, golden, pressure, contact, fingerprint and characterization suites included; 0 warnings |
+| Headless | `cmake --build --preset headless`, `ctest --preset headless -LE soak` | 404 of 404 passed |
+| Graphics, Lab | `cmake --build --preset graphics`, `ctest --preset graphics -L graphics` | 49 of 49 passed, the three `*_graphics` suites, `kinetra_graphics` and the smoke runs included |
+| Kinetra, `dev` | `ctest --preset dev` in `external/Kinetra` | 406 of 406 passed, no warning |
+| Kinetra, graphics | `ctest --preset graphics` in `external/Kinetra` | 432 of 432 passed, with `run_launcher returns to the menu on a menu request` and `... to the configuration page on a configurations request` |
+| New engine cases fail without their rule | `close_list()` left out of `choices`; `show_configurations` left out of `step` | `kinetra_presentation` failed at "a choice closes its list", `kinetra_launcher` at "the page of what ran is open"; both pass with the rule |
+| Command-line checks fail on the old parsers | `ctest --preset dev -R 'arguments:\|^kinetra_launcher:'` before the fix | 8 of 18 failed (text for Demo, Dotio, i4sim and the launcher, a plus sign for Demo and the launcher, a trailing character for i4sim); after the fix 18 of 18. Dotio's negative seed was then changed to the value the old parser wrapped, which that run did not measure |
+| The route line draws the same | `kinetra_capture <dir> demo demo-debug dotio dotio-debug i4sim i4sim-debug launcher` before and after `74d1309` | Six files byte for byte the same. `demo-debug.png` differs between two runs of one build, so it proves nothing; after the change it equals the second of them |
+| The capture tool | `ctest --preset dev -R '^kinetra_capture'`, `ctest --preset graphics -R kinetra_capture_smoke` | 36 of 36 and 1 of 1 passed |
+| The whole tour | `kinetra_capture --tour -` before and after `e5ca67d` | Both play to the end with exit 0: 19,129 frames, 318 s, the same number before and after |
+| Format, docs, table | `clang-format --dry-run --Werror` on every `.h` and `.cpp` of both repositories, `check_docs.py` in both, `ctest -R '^kinetra_verify_impact$'` | Clean; all links resolve in 130 and 115 pages; passed |
+
+Not run here: the `windows` job (no MinGW on this machine) and CI as a whole. The change is at the Full level only when the pull requests' checks pass.
 
 ## Pull request
 
+**Kinetra** · [Kinetra#94](https://github.com/SMB-M87/Kinetra/pull/94) · `refactor/choice-lists-and-session-step` → `main` · title: `feat(runtime): choice lists and a session step for any loop`
+
+**Lab** · `ccr-658c965c-mx4ax5` → `ccr-9ae033a3-8fxi95` (the branch of #192) · title: `refactor(labs): one copy of what the applications repeat`
+
+The descriptions follow the workflow's parts and are written from this document: the summary of the first paragraph, the changes of *Affected areas*, this page as the design, the table of *Verification*, the findings of *Review*, and the order below.
+
+Merge order: #192 first; Kinetra's pull request with a merge commit; then Lab's, with its pointer at `a84e827`; then the pointer-only pull request that Kinetra's `lab-pointer` workflow opens.
+
 ## Open points
 
-- Later phases, as roadmap items: Dotio (`Application`, `World`, `TrackerData`, the unused virtual functions), Demo (`Scene`), the capture tool's `Tour`, i4sim (`MotionStep`, `FactoryController`, `SimulationCore`) after #192 and the two items of *Next*, and the engine (`Runtime`, `World::step`, `debug_view.h`).
+- Later phases, in the roadmap item *Split the large classes* of Lab and of Kinetra: Dotio (`Application`, `World`, `TrackerData`, the unused virtual functions), Demo (`Scene`), the capture tool's `Tour`, i4sim (`MotionStep`, `FactoryController`, `SimulationCore`) after #192 and the two items of *Next*, and the engine (`Runtime`, `World::step`, `debug_view.h`).
+- `kinetra_lab::add_sections` uses nothing of Lab. It can move to `DebugFolds` when a consumer outside Lab builds sections.
+- `demo-debug.png` differs between two runs of one build. The tick budget follows the wall clock, so the number of ticks in a frame can differ; the roadmap's *Reproducible Dotio captures* looks at the same for Dotio.
