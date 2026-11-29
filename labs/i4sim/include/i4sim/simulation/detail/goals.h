@@ -37,10 +37,12 @@ struct Goals {
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
 
     /// A place where `mover` can wait near `destination`: its own parking place when that
-    /// is reachable, far enough away and (with parking traffic) not on another mover's
-    /// route; otherwise the reachable free cell center with the lowest distance-plus-
-    /// heatmap score that keeps clear of other movers, their goals and processing cells.
-    /// Falls back to the parking place when no cell qualifies.
+    /// is reachable, far enough away, (with parking traffic) not on another mover's route
+    /// and, for a mover with a product, not enclosed (`Fleet::enclosed`); otherwise the
+    /// reachable free cell center with the lowest distance-plus-heatmap score that keeps
+    /// clear of other movers, their goals and processing cells, and for a mover with a
+    /// product of `destination` by two mover lengths beyond touching. Falls back to the
+    /// parking place when no cell qualifies.
     Vec2 holding_position(const Mover &mover, Vec2 destination) const;
 
     /// True when `mover`, standing at `position`, would block the route of another active

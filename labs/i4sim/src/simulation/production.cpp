@@ -161,7 +161,11 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     // tried nearest first and the first with a route is taken: the mover a scan in index
     // order chooses, with its route, without planning for the movers it would replace.
     // A distance that is not below infinity, NaN included, never wins that scan.
+    // A mover at an enclosed parking place counts one mover length farther: an outer mover
+    // goes first, so the inner ones stay where their neighbors will not close them in, unless
+    // one stands clearly nearer.
     const auto &fleet = goals.fleet;
+    const float enclosed_cost = goals.floor.mover_max_extent();
     auto &candidates = candidates_;
     candidates.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
@@ -169,7 +173,7 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
         if (m.held || m.product || m.goal != GoalKind::automatic)
             continue;
         if (const float cost = distance(m.body.position, goal); cost < std::numeric_limits<float>::infinity())
-            candidates.emplace_back(cost, i);
+            candidates.emplace_back(fleet.parks_enclosed(i) ? cost + enclosed_cost : cost, i);
     }
     std::sort(candidates.begin(), candidates.end());
     for (const auto &[cost, i] : candidates)
@@ -247,17 +251,23 @@ bool Production::approach(Product &p, Mover &m, Producer &producer, Goals &goals
 
 std::optional<std::vector<Vec2>> Production::departure_route(const Product &p, const Mover &m, Vec2 goal,
                                                              const Goals &goals) {
-    if (!goals.motion.settings.departure_check || m.lifecycle != MoverLifecycle::idle) {
-        // A wait that the operator ended by turning the check off does not count later. A mover
-        // still on its way to its holding place turns toward the producer as before: held back
-        // in the aisle it would drive on into its parking row and could seal itself in.
+    if (m.lifecycle != MoverLifecycle::idle) {
+        // A mover still on its way to its holding place turns toward the producer as before:
+        // held back in the aisle it would drive on into its parking row and could seal itself in.
         departure_waits_.erase(p.id);
         return std::vector<Vec2>{};
     }
     // A queued mover waits at its holding place, often a parking row, where parked
     // neighbors can stand on the plain grid route. Like a newly allocated mover it leaves
-    // only along a route refined around stationary footprints.
+    // along a route refined around stationary footprints: on the plain route it would steer
+    // into the corner of a parked neighbor, and SAFETY STOP would hold it there.
     auto route = plan_route(goals.floor, goals.fleet, goals.motion, goals.fleet.index(m), goal, true);
+    if (!goals.motion.settings.departure_check) {
+        // Without the check it takes the plain route when no refined one exists. A wait that
+        // the operator ended by turning the check off does not count later.
+        departure_waits_.erase(p.id);
+        return route;
+    }
     const auto since = departure_waits_.try_emplace(p.id, goals.tick).first->second;
     if (route.empty() && goals.tick - since < goals.motion.departure_wait)
         return std::nullopt;

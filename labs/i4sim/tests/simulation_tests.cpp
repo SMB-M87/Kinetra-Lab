@@ -12,6 +12,7 @@
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
@@ -1773,8 +1774,10 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
         simulation.tick();
         replay.tick();
         if (tick == production_checkpoint_ticks) {
+            // 14 since 2026-11-29: an enclosed mover with a product waits away from its parking
+            // place, a few products later in this run's first 50,000 ticks.
             completed_at_checkpoint = simulation.completed();
-            CHECK(completed_at_checkpoint >= 15);
+            CHECK(completed_at_checkpoint >= 14);
         }
         for (std::size_t i = 0; i < simulation.movers().size(); ++i) {
             const auto &m = simulation.movers()[i];
@@ -2152,11 +2155,12 @@ TEST_CASE("turning departure check off releases a waiting mover") {
     CHECK(simulation.movers()[0].moving());
 }
 
-TEST_CASE("departure check routes a queued Improved departure around its parked neighbors") {
-    // Recorded on 1680x960+, seed 42: at tick 4847 mover 5's product heads its queue, and the
-    // plain grid route squeezes it between parked movers 2 and 6 (contacts from tick 4890).
-    // The recording measures steering alone, so SAFETY STOP is off; with it on, neither run
-    // touches.
+TEST_CASE("a queued Improved departure goes around its parked neighbors with or without departure check") {
+    // Recorded on 1680x960+, seed 42, before 2026-11-29: at tick 4847 mover 5's product headed
+    // its queue, and the plain grid route squeezed it between parked movers 2 and 6 (contacts
+    // from tick 4890) unless DEPARTURE CHECK was on. Since then a queue head takes the route
+    // refined around stationary movers without the check too. The recording measures steering
+    // alone, so SAFETY STOP is off in two of the runs.
     for (const bool safety_stop : {false, true})
         for (const bool check : {false, true}) {
             CAPTURE(safety_stop);
@@ -2169,17 +2173,18 @@ TEST_CASE("departure check routes a queued Improved departure around its parked 
             simulation.run();
             for (int tick = 0; tick < 5200; ++tick)
                 simulation.tick();
-            CHECK((simulation.collisions() == 0) == (check || safety_stop));
+            CHECK(simulation.collisions() == 0);
         }
 }
 
-TEST_CASE("SAFETY STOP keeps default motion on test-environment from touching") {
-    // The golden run of default motion touched 16 times in 20,000 ticks: Improved steering
-    // leaves the last millimeters to borders and contact resolution.
+TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
+    // Without it, default motion touches in 20,000 ticks: Improved steering leaves the last
+    // millimeters to borders and contact resolution. On test-environment, seed 42, it touched
+    // 16 times until 2026-11-29, when queue heads began to leave around their parked neighbors.
     std::uint64_t unguarded = 0;
     for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
-        Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
+        Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
         auto settings = simulation.motion_settings();
         CHECK_MESSAGE(settings.safety_stop, "SAFETY STOP is on by default");
         settings.safety_stop = safety_stop;
@@ -3143,6 +3148,104 @@ TEST_CASE("a search that found a free producer and chose none is repeated in the
     CHECK(product.producer == 0u);
 }
 
+namespace {
+/// The movers of `blueprint` at their parking places, as `detail::Fleet` holds them, with
+/// `Fleet::enclosed` as a simulation sets it.
+detail::Fleet parked_fleet(const Blueprint &blueprint, const detail::FloorPlan &floor) {
+    const Simulation built(blueprint);
+    detail::Fleet fleet;
+    fleet.movers = built.movers();
+    fleet.progress.resize(fleet.movers.size());
+    for (const auto &m : fleet.movers) {
+        fleet.max_half.x = std::max(fleet.max_half.x, m.body.half_extents.x);
+        fleet.max_half.y = std::max(fleet.max_half.y, m.body.half_extents.y);
+    }
+    std::vector<Vec2> goals;
+    for (const auto &p : blueprint.producers)
+        goals.push_back(floor.processing_goal(p.processing_position));
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+        fleet.enclosed.push_back(detail::enclosed(floor, fleet, i, goals));
+    return fleet;
+}
+} // namespace
+
+TEST_CASE("the movers test-environment's parking block shuts in have enclosed parking places") {
+    // The 4 by 2 block lies against the north wall with a forbidden zone to its west: with every
+    // mover parked, the top row but its east end has no way out, the bottom row and the
+    // APM4330 row south of the aisle have.
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const detail::FloorPlan floor(blueprint);
+    const auto fleet = parked_fleet(blueprint, floor);
+    REQUIRE(fleet.movers.size() == 11);
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+        CAPTURE(fleet.movers[i].definition.id);
+        CHECK(fleet.enclosed[i] == (i < 3));
+    }
+    // Without a goal to reach, no place counts as enclosed.
+    CHECK_FALSE(detail::enclosed(floor, fleet, 0, {}));
+}
+
+TEST_CASE("a mover with a product waits clear of an enclosed parking place and of the processing goal") {
+    // On test-environment, a mover whose product is queued behind another waits at its parking
+    // place only when that is not enclosed: at an enclosed one, the neighbors that park around it
+    // meanwhile close it in before its turn (the run that stopped producing on 2026-11-27).
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const detail::FloorPlan floor(blueprint);
+    auto fleet = parked_fleet(blueprint, floor);
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const auto step = detail::step_motion(MotionSettings{});
+    const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+    const auto kuka = floor.processing_goal(blueprint.producers[0].processing_position);
+    auto &inner = fleet.movers[0];
+    auto &outer = fleet.movers[4];
+    REQUIRE(fleet.enclosed[0]);
+    REQUIRE_FALSE(fleet.enclosed[4]);
+    // Without a product both wait at their parking places, as before.
+    CHECK(goals.holding_position(inner, kuka) == inner.parking);
+    CHECK(goals.holding_position(outer, kuka) == outer.parking);
+    inner.product = 1;
+    outer.product = 2;
+    CHECK(goals.holding_position(outer, kuka) == outer.parking);
+    const auto hold = goals.holding_position(inner, kuka);
+    CHECK(hold != inner.parking);
+    CHECK(kinetra::distance(hold, kuka) >=
+          kinetra::length(inner.body.half_extents + fleet.max_half) + 2 * floor.mover_max_extent());
+    CHECK_FALSE(floor.processing_cell(floor.grid().cell(hold)));
+}
+
+TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
+    // Two free movers on the open fixture floor; the one marked enclosed stands nearer the Kuka.
+    // It is taken only when it stands more than `mover_max_extent` nearer, so an outer mover
+    // leaves first and the inner places stay where neighbors cannot close them in.
+    const auto allocated = [](float inner_x) {
+        auto blueprint = fixture();
+        blueprint.movers = {{"outer", Model::APM4220, {1000, 700}},
+                            {"inner", Model::APM4220, {inner_x, 700}}};
+        const detail::FloorPlan floor(blueprint);
+        auto fleet = parked_fleet(blueprint, floor);
+        REQUIRE(fleet.enclosed == std::vector<bool>{false, false});
+        fleet.enclosed = {false, true};
+        detail::Traffic traffic(floor);
+        detail::PredictivePassing passing;
+        detail::EventLog log;
+        const auto step = detail::step_motion(MotionSettings{});
+        detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+        detail::Production production(blueprint, 42);
+        production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
+        production.update(goals);
+        const auto &product = production.products()[0];
+        REQUIRE(product.producer == 0u);
+        REQUIRE(product.mover);
+        return *product.mover;
+    };
+    // 7 mm beside it and about 100 mm nearer: the outer mover goes.
+    CHECK(allocated(880) == 0u);
+    // About 230 mm nearer: the inner one does.
+    CHECK(allocated(700) == 1u);
+}
+
 TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {
     // Contact resolution tests the border candidates around a mover directly in its first tick
     // at a place, and from the second tick on the borders it lists there. Both must find the
@@ -3968,31 +4071,32 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
 }
 
 TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagnosed as pushed back") {
-    // Seed 7 under Reciprocal with MAKE WAY: from tick 10615 mover 8, bound north, pushes
-    // mover 7 away from its processing goal 30 mm south of it for over a thousand ticks. The
-    // recording is of steering alone, without SAFETY STOP.
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 7);
+    // Seed 9 under Reciprocal with MAKE WAY: from tick 7069 mover 21 pushes mover 17 away from
+    // its goal for over a thousand ticks. The recording is of steering alone, without SAFETY
+    // STOP. (Until 2026-11-29 seed 7, mover 8 pushing mover 7; queue heads that leave around
+    // their parked neighbors changed that run.)
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 9);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
     settings.safety_stop = false;
     simulation.configure_motion(settings);
     simulation.run();
-    while (simulation.ticks() < 10615)
+    while (simulation.ticks() < 7069)
         simulation.tick();
-    const auto stall = simulation.stall_details(7);
+    const auto stall = simulation.stall_details(17);
     REQUIRE(stall);
-    CHECK(stall->detected_at == 10615);
+    CHECK(stall->detected_at == 7069);
     CHECK(stall->reason == StallReason::pushed_back);
-    CHECK(stall->blocker == 8u);
+    CHECK(stall->blocker == 21u);
 }
 
 namespace {
-/// Runs `4320x2400`, seed 7, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
-/// RIGHT OF WAY, and returns the longest stall episode of mover 7 and the simulation. Without
+/// Runs `4320x2400`, seed 9, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
+/// RIGHT OF WAY, and returns the longest stall episode of mover 17 and the simulation. Without
 /// SAFETY STOP, as the stall was recorded.
 std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 7);
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 9);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -4005,21 +4109,23 @@ std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
         simulation.tick();
     std::uint64_t longest = 0;
     for (const auto &event : simulation.events())
-        if (event.kind == EventKind::stall_ended && event.movers[0] == 7)
+        if (event.kind == EventKind::stall_ended && event.movers[0] == 17)
             longest = std::max(longest, event.tick - event.stall->detected_at);
     return {longest, std::move(simulation)};
 }
 } // namespace
 
 TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal") {
-    // Without it, mover 8 pushes mover 7 off its processing goal for 1,183 ticks.
+    // Without it, mover 21 pushes mover 17 off its goal for 1,483 ticks; with it, the stall
+    // ends within one right of way, 480 ticks (284 when recorded on 2026-11-29).
     CHECK(pushed_mover_run(false).first > 1000);
     auto [longest, simulation] = pushed_mover_run(true);
-    CHECK(longest < 200);
+    CHECK(longest < 480);
     CHECK(simulation.collisions() == 0);
     const auto &events = simulation.events();
     CHECK(std::any_of(events.begin(), events.end(), [](const SimulationEvent &event) {
-        return event.kind == EventKind::right_of_way_granted && event.movers[0] == 7 && event.movers[1] == 8;
+        return event.kind == EventKind::right_of_way_granted && event.movers[0] == 17 &&
+               event.movers[1] == 21;
     }));
     // Every right of way that started and ended lasted its window of four stall windows, or
     // ended early when its mover left its route.
@@ -4167,29 +4273,34 @@ TEST_CASE("right of way runs from the first tick of a scene whose movers already
         REQUIRE_NOTHROW(simulation.tick());
 }
 
-TEST_CASE("make way clears the recorded 4320x2400 departures") {
-    for (const auto seed : {2026u, 915839214u}) {
-        CAPTURE(seed);
-        Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), seed);
-        auto settings = simulation.motion_settings();
-        settings.profile = SteeringProfile::reciprocal;
-        settings.make_way = true;
-        simulation.configure_motion(settings);
-        simulation.record_events(true);
-        simulation.run();
-        for (int tick = 0; tick < 12000; ++tick)
-            simulation.tick();
-        CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [](const auto &event) {
-            return event.movers[0] == 25 && event.make_way_end == MakeWayEnd::cleared;
-        }));
-        CHECK_FALSE(simulation.stall_details(25));
-        CHECK_FALSE(simulation.stall_details(23));
-        CHECK(simulation.collisions() == 0);
-    }
+TEST_CASE("make way clears the recorded 4320x2400 departure") {
+    // Seed 2: at tick 13878 mover 6 makes way for stalled mover 9, which clears the space it
+    // needed at tick 14589. (Until 2026-11-29 seeds 2026 and 915839214, mover 25; queue heads
+    // that leave around their parked neighbors no longer stall there.)
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 2);
+    auto settings = simulation.motion_settings();
+    settings.profile = SteeringProfile::reciprocal;
+    settings.make_way = true;
+    simulation.configure_motion(settings);
+    simulation.record_events(true);
+    simulation.run();
+    for (int tick = 0; tick < 16000; ++tick)
+        simulation.tick();
+    CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [](const auto &event) {
+        return event.kind == EventKind::make_way_ended && event.movers[0] == 9 && event.movers[1] == 6 &&
+               event.make_way_end == MakeWayEnd::cleared;
+    }));
+    CHECK_FALSE(simulation.stall_details(9));
+    CHECK_FALSE(simulation.stall_details(6));
+    CHECK(simulation.collisions() == 0);
 }
 
 TEST_CASE("make way preserves a parked product and lets the recorded test-environment recipe resume") {
-    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
+    // Seed 8: at tick 34443 mover 7, parked with a queued product, makes way for stalled mover 4.
+    // (Until 2026-11-29 seed 42, mover 4 for mover 0; an enclosed mover with a product no longer
+    // waits at its parking place, which changed that run.)
+    const std::size_t yielding = 7, beneficiary = 4;
+    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 8);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -4197,8 +4308,8 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     simulation.record_events(true);
     simulation.run();
 
-    const auto &blocker = simulation.movers()[4];
-    for (int tick = 0; tick < 30000 && blocker.goal != GoalKind::making_way; ++tick)
+    const auto &blocker = simulation.movers()[yielding];
+    for (int tick = 0; tick < 40000 && blocker.goal != GoalKind::making_way; ++tick)
         simulation.tick();
     REQUIRE(blocker.goal == GoalKind::making_way);
     REQUIRE(blocker.product);
@@ -4222,11 +4333,11 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     // Hold the clone at its refuge until the preceding product leaves the queue.
     // After releasing the hold, MAKE WAY itself must defer the now-ready product.
     auto queue_head = simulation;
-    for (int tick = 0; tick < 1200 && queue_head.movers()[4].moving(); ++tick)
+    for (int tick = 0; tick < 1200 && queue_head.movers()[yielding].moving(); ++tick)
         queue_head.tick();
-    REQUIRE(queue_head.movers()[4].goal == GoalKind::making_way);
-    REQUIRE_FALSE(queue_head.movers()[4].moving());
-    queue_head.toggle_mover(4);
+    REQUIRE(queue_head.movers()[yielding].goal == GoalKind::making_way);
+    REQUIRE_FALSE(queue_head.movers()[yielding].moving());
+    queue_head.toggle_mover(yielding);
     const auto is_front = [&] {
         const auto &queue = queue_head.producers()[*producer].queue;
         return !queue.empty() && queue.front() == product;
@@ -4234,10 +4345,10 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     for (int tick = 0; tick < 5000 && !is_front(); ++tick)
         queue_head.tick();
     REQUIRE(is_front());
-    queue_head.toggle_mover(4);
+    queue_head.toggle_mover(yielding);
     queue_head.tick();
     CHECK(is_front());
-    CHECK(queue_head.movers()[4].goal == GoalKind::making_way);
+    CHECK(queue_head.movers()[yielding].goal == GoalKind::making_way);
     CHECK(queue_head.producers()[*producer].product != product);
 
     for (int tick = 0; tick < 6000 && blocker.goal == GoalKind::making_way; ++tick) {
@@ -4245,7 +4356,7 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
         const auto current =
             std::find_if(simulation.products().begin(), simulation.products().end(), carries_product);
         REQUIRE(current != simulation.products().end());
-        CHECK((current->step == step && current->producer == producer && current->mover == 4));
+        CHECK((current->step == step && current->producer == producer && current->mover == yielding));
         const auto &queue = simulation.producers()[*producer].queue;
         const auto slot = std::find(queue.begin(), queue.end(), product);
         REQUIRE(std::count(queue.begin(), queue.end(), product) == 1);
@@ -4278,8 +4389,9 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
         }
     }
     CHECK(processed_after_return);
-    CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [](const auto &event) {
-        return event.movers[0] == 0 && event.make_way_end == MakeWayEnd::cleared;
+    CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [&](const auto &event) {
+        return event.movers[0] == beneficiary && event.movers[1] == yielding &&
+               event.make_way_end == MakeWayEnd::cleared;
     }));
     const auto completed_at_checkpoint = simulation.completed();
     CHECK(completed_at_checkpoint >= 15);

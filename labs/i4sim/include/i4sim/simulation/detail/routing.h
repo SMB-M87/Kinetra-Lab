@@ -28,6 +28,9 @@ std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const S
 std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &mover, Vec2 target,
                                   std::span<const kinetra::Body *const> obstacles, bool planning);
 
+/// Whether `mover` has no clearance route (see clearance_route) to any of `goals` while every
+/// other mover of `fleet` stands where it is now. False for no goals.
+bool enclosed(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, std::span<const Vec2> goals);
 /// Replaces the route of `mover` with a Navigation route around blocked cells and all other
 /// movers, when one reaches the destination, and marks it as a detour. Resets the progress
 /// measurement either way.

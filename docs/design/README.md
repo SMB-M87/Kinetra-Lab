@@ -12,6 +12,7 @@ One design document per Lab branch, written before the code and kept after mergi
 
 | Date | Document | Status |
 | --- | --- | --- |
+| 2026-11-29 | [i4sim enclosed parking places](2026-11-29-i4sim-enclosed-parking.md): `MAS-demonstrator` no longer stops producing; outer movers go first, a mover with a product waits away from an enclosed parking place, and a queue head leaves around its parked neighbors; the standard sweep gains 2 to 9% per mode, 500,000-step runs up to 123% per floor | implemented |
 | 2026-11-29 | [i4sim head-on standstills](2026-11-29-i4sim-head-on-standstills.md): RIGHT OF WAY grants one of two movers that stand nose to nose the right of way, and the other steps aside and back off its leg (Kinetra's `clearing_direction()`); on `test-environment` 87 → 106 products over 300,000 ticks, and 7 → 2 of 40 seeds that stop producing | implemented |
 | 2026-11-29 | [i4sim physical time step](2026-11-29-i4sim-physical-time-step.md): motion settings in mm/s and seconds, every rule in seconds, the step a setting (`MotionSettings::steps_per_second`, 200 by default) that can change during a run; blueprints cap a run in seconds; the default step changes no result | implemented |
 | 2026-11-29 | [i4sim sweeps](2026-11-29-i4sim-sweeps.md): `kinetra_i4sim_sweep` runs a sweep file's modes × floors × seeds on all cores, writes a table per run and per mode, compares itself with an earlier sweep and repeats any one run; the standard sweep, 400 runs, takes 95 s on four threads | implemented |

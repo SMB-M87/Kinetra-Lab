@@ -144,6 +144,15 @@ std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 t
         return {};
     return refine_route(floor, m, route, obstacles);
 }
+bool enclosed(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, std::span<const Vec2> goals) {
+    std::vector<const Body *> obstacles;
+    for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+        if (j != mover)
+            obstacles.push_back(&fleet.movers[j].body);
+    return !goals.empty() && std::none_of(goals.begin(), goals.end(), [&](Vec2 goal) {
+        return !clearance_route(floor, fleet.movers[mover], goal, obstacles, true).empty();
+    });
+}
 void recover_route(const FloorPlan &floor, Fleet &fleet, std::size_t mover) {
     auto &m = fleet.movers[mover];
     std::vector<Body> obstacles;

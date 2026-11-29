@@ -32,9 +32,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Later
 
-- **MAS stops producing in a long run** · i4sim · added 2026-11-27
-  In the motion benchmark's first million-tick runs, `MAS-demonstrator` with seed 915839214 completed 29 products, against 202 with seed 42, and ended with a stuck mover: the run stalls early and stays stalled. 50,000 ticks did not show it. After Kinetra's border-face fix of 2026-11-27 both seeds stall: 71 and 93 products, each with a mover stuck at the end.
-  Next step: replay the run with `--events` and find the tick where production stops. Where: [tick rates, step 1](design/2026-11-27-tick-rates.md#verification).
 - **Golden tests on Windows** · tests, with Kinetra · added 2026-11-22
   Four Demo crowd characterization cases and i4sim's RVO case still differ on Windows after Kinetra's `atan2` and `asin`, so the Windows presets exclude them; Dotio's fingerprint and the rest hold there. Another function of Windows' C runtime rounds differently, among `sinf`, `cosf`, `expf`, `powf` and `hypot`. Routing it through Kinetra as well would also move the recorded lines on Linux, because glibc's `sinf` and `cosf` are not correctly rounded either, so the lines would be recorded again once.
   Next step: find the function by trying each on Windows CI with a correctly rounded replacement, then the user decides whether to re-record. Where: [Windows tests](windows.md#tests), [Linux beyond Arch, open points](design/2026-11-22-linux-beyond-arch.md#open-points).
@@ -85,9 +82,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Show the neighbor behind a predicted encounter** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
   FORCES now draws steering's parts in every lab ([design](design/2026-11-28-steering-force-arrows.md)), but an avoidance or predictive arrow does not say which neighbor it answers. For a selected agent, a line to that neighbor would; the user's first wish asked for such a collision prediction indicator if the arrows could not show it.
   Next step: Kinetra's [item of the same name](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later) first, which finds whether the solvers can name the neighbor cheaply.
-- **Improved beside parked neighbors under SAFETY STOP** · i4sim · added 2026-11-28
-  Under SAFETY STOP, Improved locks more often on the tight floors, because it got past parked neighbors by touching them (`1680x960+` 48 → 23 products on average over 300,000 ticks, `test-environment` 38 → 29). RIGHT OF WAY changes little there: with recovery and MAKE WAY, 95 → 98 products on `test-environment` with the head-on rule of 2026-11-29.
-  Where: [no contacts, open points](design/2026-11-28-i4sim-no-contacts.md#open-points), [head-on standstills, verification](design/2026-11-29-i4sim-head-on-standstills.md#verification).
 
 ## Ideas
 
