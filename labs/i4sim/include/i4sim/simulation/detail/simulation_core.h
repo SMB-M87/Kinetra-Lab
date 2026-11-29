@@ -88,7 +88,7 @@ class SimulationCore {
     /// Fraction of the next tick that advance() has accumulated, in [0, 1): how far drawing
     /// should blend from each mover's `previous_position` to its `body.position`. One unless
     /// `running`, so a paused, finished or single-stepped scene shows its exact state.
-    double interpolation() const { return running() ? clock_.interpolation() : 1.0; }
+    double interpolation() const { return running() ? run_.interpolation() : 1.0; }
     RunState state() const { return state_; }
     bool running() const { return state_ == RunState::running; }
     /// Moves a `paused` simulation to `running`; a `finished` one stays finished.
@@ -149,10 +149,8 @@ class SimulationCore {
     StallDetector stalls_;
     MakeWay make_way_;
     std::uint32_t seed_;
-    /// Set while not running; the first running advance() then aligns previous positions
-    /// with the current ones, so drawing does not step back behind the state shown.
-    bool resume_pending_{true};
-    kinetra::TickClock clock_{200};
+    /// The ticks of each advance() at the update rate; no time passes while not running.
+    kinetra::RunClock run_{200};
     unsigned ups_{200};
     std::uint64_t ticks_{};
     /// Simulated seconds and ticks at the last change of the step: `time()` adds the ticks

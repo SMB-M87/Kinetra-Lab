@@ -184,7 +184,7 @@ void SimulationCore::updates_per_second(unsigned rate) {
     if (rate < 1 || rate > most_updates_per_second)
         throw std::invalid_argument("UPS must be in 1.." + std::to_string(most_updates_per_second));
     ups_ = rate;
-    clock_.rate(rate);
+    run_.rate(rate);
     // The new clock starts with no accumulated time; blending from the last tick's start
     // would draw the movers a tick back.
     settle_previous_positions();
@@ -196,15 +196,12 @@ void SimulationCore::settle_previous_positions() {
 void SimulationCore::advance(double elapsed, std::uint64_t tick_limit) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Invalid elapsed time");
-    if (!running()) {
-        resume_pending_ = true;
-        return;
-    }
-    if (resume_pending_) {
+    const auto count =
+        run_.advance(elapsed, tick_limit, running() ? kinetra::RunMode::running : kinetra::RunMode::paused);
+    // The first running frame after a pause aligns previous positions with the current ones,
+    // so drawing does not step back behind the state shown.
+    if (run_.resumed())
         settle_previous_positions();
-        resume_pending_ = false;
-    }
-    const auto count = clock_.advance(elapsed, tick_limit);
     for (std::uint64_t i = 0; i < count && running(); ++i)
         tick();
 }
