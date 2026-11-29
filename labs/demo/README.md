@@ -281,7 +281,7 @@ Commanded travel always plans a route, because its goal can lie behind obstacles
 
 ## Tests
 
-Every test program is a doctest suite: each `TEST_CASE` is one behavior, named after its expected outcome, and CTest registers it as `<suite>:<case>` ([writing a doctest suite](../../external/Kinetra/docs/testing.md#writing-a-doctest-suite)). All suites except the presentation one run without a window.
+Every test program is a doctest suite: each `TEST_CASE` is one behavior, named after its expected outcome, and CTest registers it as `<suite>:<case>` ([writing a doctest suite](../../external/Kinetra/docs/testing.md#writing-a-doctest-suite)). All suites except the presentation one run without a window. The passing and showcase suites build the walls and movers of their arenas with [demo/testing/bodies.h](tests/include/demo/testing/bodies.h) (target `kinetra_demo_testing`).
 
 | Source | CTest suite (cases) | Coverage |
 | --- | --- | --- |
