@@ -1,0 +1,131 @@
+#pragma once
+// A sweep: modes × floors × seeds of headless runs, read from a sweep file, run on a pool of
+// threads, and written as one table per run and one per mode, which a later sweep can be
+// compared with. The program kinetra_i4sim_sweep is a thin layer over these functions.
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/motion_run.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <ostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace i4sim::test {
+/// A named motion configuration of a sweep.
+struct SweepMode {
+    /// Letters, digits, `-` and `_`.
+    std::string name;
+    MotionSettings settings;
+};
+
+/// A floor of a sweep: its name as the sweep file writes it, and the blueprint it names.
+struct SweepFloor {
+    std::string name;
+    std::filesystem::path path;
+    Blueprint blueprint;
+};
+
+/// A sweep file, read and checked: every combination of its modes, floors and seeds is a run.
+struct Sweep {
+    std::string description;
+    /// Ticks per run, from 1 to 100,000,000.
+    std::uint64_t ticks{};
+    /// The wall time the whole sweep should take, in seconds; reported against, never enforced.
+    std::optional<double> budget_seconds;
+    std::vector<SweepFloor> floors;
+    std::vector<std::uint32_t> seeds;
+    std::vector<SweepMode> modes;
+};
+
+/// One run of a sweep, by index into its modes and floors, and its seed.
+struct SweepRun {
+    std::size_t mode{}, floor{};
+    std::uint32_t seed{};
+};
+
+/// Reads a sweep file's JSON text: `ticks`, `blueprints`, `seeds` and `modes`, and optionally
+/// `description` and `budgetSeconds`. A floor is a catalog name (`3840x2400`), the test
+/// fixture `test-environment`, or a path ending in `.json`, relative to `base`. A mode is a
+/// motion object as a scenario writes it (see parse_motion_settings()). Loads every floor's
+/// blueprint. Throws std::runtime_error naming the problem: an unknown property, a wrong
+/// type, no floors, seeds or modes, a duplicate floor, seed or mode, a bad mode name, ticks
+/// out of range or a blueprint that does not load.
+Sweep parse_sweep(std::string_view text, const std::filesystem::path &base);
+
+/// parse_sweep() of the file at `path`, relative to its directory; errors name the file.
+Sweep load_sweep(const std::filesystem::path &path);
+
+/// Which runs of a sweep to run: every one when a list is empty, otherwise those whose mode,
+/// floor and seed are all in the lists.
+struct SweepFilter {
+    std::vector<std::string> modes, floors;
+    std::vector<std::uint32_t> seeds;
+    bool empty() const { return modes.empty() && floors.empty() && seeds.empty(); }
+};
+
+/// The runs of `sweep` that `filter` selects, in the order mode, floor, seed. Throws
+/// std::runtime_error for a filter value the sweep does not have.
+std::vector<SweepRun> sweep_runs(const Sweep &sweep, const SweepFilter &filter = {});
+
+/// Runs `runs` of `sweep` on `jobs` threads (at least one), each run its own Simulation, and
+/// returns their results in the order of `runs`, whatever thread finished first. With
+/// `events`, each run's event log is written to `events / mode / (floor-seed.csv)` by the
+/// thread that ran it and not kept. Rethrows the exception of the first run, in that order,
+/// that threw, after every thread has stopped.
+std::vector<MotionRun> run_sweep(const Sweep &sweep, std::span<const SweepRun> runs, unsigned jobs,
+                                 const std::optional<std::filesystem::path> &events = std::nullopt);
+
+/// The event log file of `run` under an events directory.
+std::filesystem::path sweep_event_file(const Sweep &sweep, const SweepRun &run);
+
+/// Writes `runs.csv`: a header and one line per run, with the command that repeats it alone
+/// (`program sweep_file --mode M --floor F --seed S`).
+void write_sweep_runs(std::ostream &out, const Sweep &sweep, std::span<const SweepRun> runs,
+                      std::span<const MotionRun> results, std::string_view program,
+                      std::string_view sweep_file);
+
+/// What the runs of one mode give together.
+struct ModeSummary {
+    std::string mode;
+    std::size_t runs{};
+    double completed_mean{};
+    std::uint64_t completed_min{}, completed_max{};
+    std::uint64_t contacts{}, contact_episodes{}, safety_stops{};
+    /// Runs with at least one contact.
+    std::size_t runs_with_contacts{};
+    std::size_t stuck_at_end{};
+    std::uint64_t ticks{};
+    /// The runs' own times added up, in seconds.
+    double run_seconds{};
+};
+
+/// One summary per mode that has runs, in the sweep's order of modes.
+std::vector<ModeSummary> summarize_sweep(const Sweep &sweep, std::span<const SweepRun> runs,
+                                         std::span<const MotionRun> results);
+
+/// Writes `summary.csv`: a header and one line per mode.
+void write_sweep_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries);
+
+/// Writes the summary as an aligned table for a reader.
+void write_sweep_summary_table(std::ostream &out, std::span<const ModeSummary> summaries);
+
+/// Compares an earlier sweep's `runs.csv` text with this sweep's, run by run, keyed by mode,
+/// blueprint and seed: every column but `elapsed_ms`, `ticks_per_second` and `replay` must be
+/// equal. Returns one line per difference: a column that differs, a run missing from the
+/// earlier sweep, and, when `whole`, a run of the earlier sweep that this one did not run.
+/// Throws std::runtime_error when a header does not match or a line has the wrong number of
+/// fields.
+std::vector<std::string> compare_sweep_runs(std::string_view earlier, std::string_view current, bool whole);
+
+/// Compares the event logs of `runs` under two events directories byte for byte; one line
+/// per log that differs or is missing in either.
+std::vector<std::string> compare_sweep_events(const Sweep &sweep, std::span<const SweepRun> runs,
+                                              const std::filesystem::path &earlier,
+                                              const std::filesystem::path &current);
+} // namespace i4sim::test

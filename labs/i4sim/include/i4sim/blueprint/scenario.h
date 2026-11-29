@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace i4sim {
@@ -46,6 +47,14 @@ struct Scenario {
 /// inside the section are rejected, so a misspelled setting cannot be silently ignored.
 /// Throws std::runtime_error with the path and the problem.
 std::optional<Scenario> load_scenario(const std::filesystem::path &path);
+/// Reads a `motion` object as a scenario's `motion` section writes it, from JSON text: the
+/// profile (`improved`, `original`, `experimentalRvo`, `reciprocal`), the policies as true or
+/// false (`pathPlanning`, `heatmap`, `recovery`, `parkingTraffic`, `junctionTraffic`,
+/// `corridorTraffic`, `predictivePassing`, `makeWay`, `departureCheck`, `rightOfWay`,
+/// `safetyStop`) and `speed`, `force` and `horizon` as positive numbers; names are
+/// case-insensitive and absent fields keep their defaults. Throws std::runtime_error naming
+/// `where` for text that is not a JSON object, an unknown name or a value out of range.
+MotionSettings parse_motion_settings(std::string_view text, std::string_view where);
 /// Configures `simulation` as `scenario` describes and sends the goals in order, as
 /// shuttles when `scenario.repeat` is `ScenarioRepeat::shuttle`. Leaves
 /// the run state unchanged. Throws std::runtime_error when a goal names no mover, names several,

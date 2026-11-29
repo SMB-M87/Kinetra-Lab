@@ -1,0 +1,17 @@
+{
+  "description": "Standard sweep: every profile, the traffic and relief policies, passing and no SAFETY STOP on five floors and ten seeds",
+  "ticks": 50000,
+  "budgetSeconds": 150,
+  "blueprints": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "modes": {
+    "improved": {},
+    "original": {"profile": "original"},
+    "rvo": {"profile": "experimentalRvo"},
+    "reciprocal": {"profile": "reciprocal"},
+    "reciprocal-traffic": {"profile": "reciprocal", "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true},
+    "reciprocal-relief": {"profile": "reciprocal", "recovery": true, "makeWay": true, "rightOfWay": true},
+    "improved-passing": {"predictivePassing": true},
+    "improved-no-stop": {"safetyStop": false}
+  }
+}

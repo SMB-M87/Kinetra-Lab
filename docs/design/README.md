@@ -12,6 +12,7 @@ One design document per Lab branch, written before the code and kept after mergi
 
 | Date | Document | Status |
 | --- | --- | --- |
+| 2026-11-29 | [i4sim sweeps](2026-11-29-i4sim-sweeps.md): `kinetra_i4sim_sweep` runs a sweep file's modes × floors × seeds on all cores, writes a table per run and per mode, compares itself with an earlier sweep and repeats any one run; the standard sweep, 400 runs, takes 95 s on four threads | implemented |
 | 2026-11-29 | [i4sim hotspot 17](2026-11-29-i4sim-hotspot-17.md): a waiting product skips the producers while none changed, contact resolution tests a moving mover's border candidates directly, and the snapshot's valid bodies are kept from tick to tick | implemented |
 | 2026-11-28 | [Impact-based verification script](2026-11-28-verify-impact-script.md): `tools/verify/verify_impact.py` shows or runs the level, targets and CTest regex for the changed paths, from a table in `tools/verify/impact.md` that `AGENTS.md` links | implemented |
 | 2026-11-28 | [Launcher `--seed`](2026-11-28-launcher-seed.md): `kinetra --seed N` starts every session of the run from world seed `N`; invalid seeds stop before a window opens | implemented |

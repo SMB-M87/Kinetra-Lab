@@ -14,6 +14,7 @@ The suites that pin i4sim's behavior, the demonstrations that double as fixtures
 - [Corridor demonstration](#corridor-demonstration)
 - [Passing demonstration](#passing-demonstration)
 - [Motion benchmark](#motion-benchmark)
+- [Sweeps](#sweeps)
 
 [Parent guide](../README.md) · [Project overview](../../../README.md) · [Documentation index](../../../docs/README.md)
 
@@ -28,6 +29,7 @@ flowchart TD
     Logic --> Contact["kinetra_i4sim_contact (6)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
+    Logic --> Sweep["kinetra_i4sim_sweep (7)<br/>sweep files, threads, comparison"]
     Presentation["kinetra_i4sim_presentation<br/>session and drawing"] --> Graphics["kinetra_i4sim_graphics (12)<br/>session input and rendering"]
     Logic --> Presentation
 ```
@@ -43,8 +45,9 @@ flowchart TD
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (54) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
+| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (7), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the summary, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
 
-Shared test code, in [include/i4sim/testing/](include/i4sim/testing/) and linked through the `kinetra_i4sim_testing` target: `recorder.h` (the per-tick fingerprint of the golden and pressure suites), `event_counts.h` (counts over the event log, among them contact episodes, also used by the benchmark) and `showcase.h` (paths of the blueprints in the source tree: `showcase_blueprint` in the catalog, which the target passes as `KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR`, and `fixture_blueprint` in this directory, passed as `KINETRA_I4SIM_TEST_FIXTURE_DIR`). The four `pressure-*.json` files are the fixtures of the pressure suite. `test-environment.json` is the original MAS blueprint of the C# reference (`MAS-demonstrator`), unchanged apart from its file name and its `name`; it left the catalog, but the controller, golden and simulation suites, the graphics suite and the benchmark still run it.
+Shared test code, in [include/i4sim/testing/](include/i4sim/testing/) and linked through the `kinetra_i4sim_testing` target: `recorder.h` (the per-tick fingerprint of the golden and pressure suites), `event_counts.h` (counts over the event log, among them contact episodes, also used by the benchmark), `motion_run.h` (one headless run and what it counts, which the benchmark and the sweep share), `sweep.h` (the sweep, which `kinetra_i4sim_sweep` runs) and `showcase.h` (paths of the blueprints in the source tree: `showcase_blueprint` in the catalog, which the target passes as `KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR`, and `fixture_blueprint` in this directory, passed as `KINETRA_I4SIM_TEST_FIXTURE_DIR`). The four `pressure-*.json` files are the fixtures of the pressure suite. `test-environment.json` is the original MAS blueprint of the C# reference (`MAS-demonstrator`), unchanged apart from its file name and its `name`; it left the catalog, but the controller, golden and simulation suites, the graphics suite and the benchmark still run it.
 
 ## Running
 
@@ -52,12 +55,12 @@ From the repository root:
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark
+cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_sweep kinetra_i4sim_sweep_tests
 ctest --preset release -R '^kinetra_i4sim' --output-on-failure
 cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics; needs an OpenGL context
 ```
 
-One case runs on its own through CTest (`-R 'kinetra_i4sim:a T-junction'`) or the executable (`./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`). The `8640x4800` recovery case takes most of the simulation suite's time; in a Debug build the large-factory cases take minutes. The contact suite takes about 30 seconds in a Release build on four cores, most of it the `8640x4800` run; `-LE soak` leaves it out. The three `kinetra_i4sim_benchmark_*` cases run `kinetra_i4sim_motion_benchmark`, so build it too.
+One case runs on its own through CTest (`-R 'kinetra_i4sim:a T-junction'`) or the executable (`./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`). The `8640x4800` recovery case takes most of the simulation suite's time; in a Debug build the large-factory cases take minutes. The contact suite takes about 30 seconds in a Release build on four cores, most of it the `8640x4800` run; `-LE soak` leaves it out. The three `kinetra_i4sim_benchmark_*` cases run `kinetra_i4sim_motion_benchmark`, and `kinetra_i4sim_sweep_end_to_end` runs `kinetra_i4sim_sweep`, so build them too.
 
 For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/tests/test-environment.json --ticks 1000000 --seed 42 --output /tmp/i4sim-check`. The direct batch loop reports its measured headless UPS.
 
@@ -307,3 +310,37 @@ The interlock keeps a returning mover from sealing in a neighbor that is about t
 Junction and corridor traffic change none of these six results: the three layouts contain no junction or corridor that the detectors accept. Their behavior is established by the [crossing](#crossing-demonstration) and [corridor](#corridor-demonstration) fixtures instead.
 
 These runs do not establish freedom from contacts or starvation in general, and software-rendered runs say nothing about desktop smoothness.
+
+## Sweeps
+
+`kinetra_i4sim_sweep` runs every mode × floor × seed of a sweep file, each run its own `Simulation`, on a pool of threads, by default one per hardware thread:
+
+```sh
+./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-main
+# after a change: the same sweep, compared run by run with the earlier one
+./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-branch --compare /tmp/sweep-main
+# one run alone, with its event log, as runs.csv's replay column writes it
+./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
+```
+
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json)):
+
+| Property | Meaning |
+| --- | --- |
+| `ticks` | Ticks per run, 1 to 100,000,000; a blueprint's tick cap can end a run sooner |
+| `blueprints` | Floors: a catalog name (`3840x2400`), the fixture `test-environment`, or a path ending in `.json`, relative to the sweep file. No two may share a file name, in any case |
+| `seeds` | Distinct seeds, 0 to 4294967295 |
+| `modes` | Named motion settings, in the order they run: each a `motion` object as a showcase scenario writes it ([scenario format](../blueprints/README.md#scenario-section-format)), `{}` for the defaults. Names use letters, digits, `-` and `_` |
+| `description`, `budgetSeconds` | Optional: a title for the output, and the wall time the sweep should take, which it reports against and never enforces |
+
+An unknown property or setting, a duplicate floor, seed or mode, and a blueprint that does not load stop the sweep before its first run.
+
+The runs go in the order mode, floor, seed, whatever thread finished first, so two sweeps of the same file give the same tables but for the times. Standard output has the summary per mode and the wall time against the budget. `--output DIR` writes:
+
+- `runs.csv`: per run `mode`, `blueprint` and `seed`, the [benchmark's columns](#motion-benchmark) from `completed` to `ticks_per_second`, and `replay`, the command that repeats that run alone;
+- `summary.csv`: per mode the runs, products (mean, minimum, maximum), contacts, contact episodes, the runs with a contact, safety stops, movers stuck at the end, ticks and the runs' own seconds added up;
+- with `--events`, each run's event log as `events/<mode>/<floor>-<seed>.csv`, in the benchmark's format.
+
+`--compare DIR` matches this sweep's runs with `DIR/runs.csv` by mode, blueprint and seed. Every column but `elapsed_ms`, `ticks_per_second` and `replay` must be equal, and with `--events` both event logs byte for byte. It prints each difference and each run missing on either side (for a filtered sweep, only the runs it ran) and exits with 1 when there is one; invalid input or a failed run exits with 2, and so do `--output` and `--compare` on one directory. `acceleration_change` is written with seventeen digits, so the comparison sees any change in the movement. `--mode`, `--floor` and `--seed`, each repeatable, run only the matching runs.
+
+The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 50,000 ticks: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.

@@ -3,9 +3,8 @@
 // (waiting and stuck movers), predictive passing outcomes and ticks per second; `--events`
 // also writes each run's event log. Outside CTest: comparisons are useful, but too slow for
 // every test run.
-#include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/simulation.h"
-#include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/motion_run.h"
 #include "i4sim/testing/showcase.h"
 
 #include <charconv>
@@ -29,46 +28,6 @@ constexpr std::uint64_t default_ticks = 1000000;
 /// Most ticks `--ticks` accepts.
 constexpr std::uint64_t most_ticks = 100000000;
 
-void write_csv_field(std::ostream &out, std::string_view field) {
-    if (field.find_first_of(",\"\r\n") == std::string_view::npos) {
-        out << field;
-        return;
-    }
-    out << '"';
-    for (char character : field) {
-        if (character == '"')
-            out << '"';
-        out << character;
-    }
-    out << '"';
-}
-
-/// Writes every recorded event of one run as CSV, so a contact or a passing plan can be
-/// replayed from its blueprint, seed and tick.
-void write_events(const std::filesystem::path &file, std::span<const i4sim::SimulationEvent> events) {
-    std::ofstream out(file);
-    out << "tick,kind,plan,first,second,end,border,passing,stall_reason,stall_blocker,stall_detected_at,make_"
-           "way_end\n";
-    for (const auto &event : events) {
-        out << event.tick << ',' << i4sim::name(event.kind) << ',' << event.plan << ',' << event.movers[0]
-            << ',' << event.movers[1] << ',' << (event.end ? i4sim::name(*event.end) : "") << ','
-            << event.border << ',' << event.passing << ',';
-        if (event.stall) {
-            out << i4sim::name(event.stall->reason) << ',';
-            if (event.stall->blocker)
-                out << *event.stall->blocker;
-            out << ',' << event.stall->detected_at;
-        } else {
-            out << ",,";
-        }
-        out << ',';
-        if (event.make_way_end)
-            out << i4sim::name(*event.make_way_end);
-        out << '\n';
-    }
-    if (!out)
-        throw std::runtime_error("Cannot write event log: " + file.string());
-}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -201,8 +160,7 @@ int main(int argc, char **argv) {
             // the volume treats some distinct Unicode stems as equivalent.
             const auto log_stem = numbered_logs ? std::to_string(index + 1) + '-' + name : name;
             for (auto seed : seeds) {
-                Simulation simulation(load_blueprint(file), seed);
-                auto settings = simulation.motion_settings();
+                MotionSettings settings;
                 settings.predictive_passing = predictive_passing;
                 settings.make_way = make_way;
                 settings.departure_check = departure_check;
@@ -215,38 +173,20 @@ int main(int argc, char **argv) {
                 settings.safety_stop = safety_stop;
                 settings.path_planning = path_planning;
                 settings.heatmap = heatmap;
-                simulation.configure_motion(settings);
-                simulation.record_events(true);
-                simulation.run();
-                FlowMetrics flow;
-                double acceleration_change = 0;
-                const auto started = std::chrono::steady_clock::now();
-                std::vector<Vec2> previous(simulation.movers().size());
-                // Counted, because a simulation that stops running ends the loop early.
-                std::uint64_t ran = 0;
-                for (; ran < ticks && simulation.running(); ++ran) {
-                    simulation.tick();
-                    flow.observe(simulation);
-                    for (std::size_t i = 0; i < previous.size(); ++i) {
-                        const auto acceleration = simulation.movers()[i].body.acceleration;
-                        acceleration_change += kinetra::distance(previous[i], acceleration);
-                        previous[i] = acceleration;
-                    }
-                }
-                const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
+                const auto run = test::run_motion(load_blueprint(file), seed, settings, ticks,
+                                                  event_directory.has_value());
+                const std::chrono::duration<double> seconds(run.seconds);
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(seconds).count();
-                const auto rate = seconds.count() > 0 ? std::llround(double(ran) / seconds.count()) : 0;
-                const auto events = simulation.events();
                 if (event_directory)
-                    write_events(*event_directory / (log_stem + '-' + std::to_string(seed) + ".csv"), events);
-                write_csv_field(std::cout, name);
-                std::cout << ',' << seed << ',' << simulation.completed() << ',' << simulation.collisions()
-                          << ',' << simulation.contact_ticks() << ',' << acceleration_change << ','
-                          << flow.waiting_ticks() << ',' << flow.stuck_movers() << ',' << flow.stuck_now()
-                          << ',' << test::count(events, EventKind::passing_formed) << ','
-                          << test::cancelled_plans(events) << ',' << test::passing_contacts(events) << ','
-                          << test::contact_episodes(events) << ',' << simulation.safety_stops() << ','
-                          << simulation.safety_stop_ticks() << ',' << ran << ',' << elapsed << ',' << rate
+                    test::write_events(*event_directory / (log_stem + '-' + std::to_string(seed) + ".csv"),
+                                       run.events);
+                test::write_csv_field(std::cout, name);
+                std::cout << ',' << seed << ',' << run.completed << ',' << run.contacts << ','
+                          << run.contact_ticks << ',' << run.acceleration_change << ',' << run.waiting_ticks
+                          << ',' << run.stuck_movers << ',' << run.stuck_at_end << ',' << run.passing_plans
+                          << ',' << run.passing_cancelled << ',' << run.passing_contacts << ','
+                          << run.contact_episodes << ',' << run.safety_stops << ',' << run.safety_stop_ticks
+                          << ',' << run.ticks << ',' << elapsed << ',' << test::ticks_per_second(run)
                           << std::endl;
             }
         }
