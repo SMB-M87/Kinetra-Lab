@@ -123,7 +123,6 @@ labs/dotio/
                    physics_object.h static_object.h physics_adapter.h
     ai/            state.h wander.h fuzzy.h tracker.h
     navigation/    grid.h route.h cell.h
-    math/          random.h
     presentation/  session.h presentation.h
   src/  world.cpp difficulty.cpp main.cpp
         entities/ ai/ navigation/ presentation/
@@ -135,8 +134,7 @@ labs/dotio/
 | top level | The application, the world, difficulty presets and the legacy drawing interface |
 | `entities/` | Moving and static world objects and their physics |
 | `ai/` | The enemy state machine, steering wander, fuzzy decisions and the population tracker |
-| `navigation/` | The occupancy grid with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math` |
-| `math/` | Seeded random values, in namespace `dotio::math`; vectors, segments and colors are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`) |
+| `navigation/` | The occupancy grid with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math`. Vectors, segments, colors and seeded random values are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`, `kinetra/simulation/random.h`) |
 | `presentation/` | Session and drawing; needs `Kinetra::Runtime` |
 
 ### Top level
@@ -197,12 +195,6 @@ classDiagram
 | [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and the route planner kept in step with it, seeded terrain, collision and sight queries |
 | [route.h](include/dotio/navigation/route.h) | [route.cpp](src/navigation/route.cpp) | `Route` (the waypoints an enemy follows), `plan_route` and the fear-biased shelter search `plan_shelter`, both on the grid's `kinetra::WeightedGrid` |
 | [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from and to legacy positions, and the neighbor partitions enemies separate by |
-
-### math/
-
-| Header | Source | Responsibility |
-| --- | --- | --- |
-| [random.h](include/dotio/math/random.h) | header only | Uniform values from the raw bits of a seeded `std::mt19937`, the same on every standard library |
 
 ### presentation/
 
@@ -326,7 +318,7 @@ Player bolts sweep relative to each enemy's start/end movement and include their
 
 ### Randomness and seeds
 
-Every random value comes from a stream the world seeds in `World::initialize` from its seed and a fixed tag, drawn as raw generator bits ([random.h](include/dotio/math/random.h)), so standard libraries cannot change a run:
+Every random value comes from a stream the world seeds in `World::initialize` from its seed and a fixed tag, drawn as raw generator bits (Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h)), so standard libraries cannot change a run:
 
 | Stream | Draws |
 | --- | --- |
@@ -366,7 +358,7 @@ Separate streams keep one feature from shifting another's sequence. The executab
 ## Changing this module
 
 - **Change how an enemy plans or follows a route.** Edit [route.cpp](src/navigation/route.cpp) or the helpers at the top of [state.cpp](src/ai/state.cpp). Run the route invariants (`routes between free cells…`, `a pursuer far away…`, `no enemy stands still…`), then the golden fingerprint: it will change; record the new value and say why in the commit. Compare with the [behavior benchmark](#behavior-benchmark).
-- **Add a random decision.** Draw from the stream of its purpose (or add a stream with its own tag in `World::initialize`) through [random.h](include/dotio/math/random.h); never from a standard distribution. The golden fingerprint changes when an existing stream draws more.
+- **Add a random decision.** Draw from the stream of its purpose (or add a stream with its own tag in `World::initialize`) through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h) (`uniform_unit`, `uniform_signed_unit`, `uniform_between`, `uniform_index`); never from a standard distribution. The golden fingerprint changes when an existing stream draws more.
 - **Add an AI state.** Derive from `State`, embed it in `Enemy` next to the others with a getter and an `is_…` query, bind it in `Enemy::initialize()`, add its color to `state_color` and the drawing, and give it a transition test in `dotio_tests.cpp`.
 - **Tune a difficulty.** Change the preset in [difficulty.h](include/dotio/difficulty.h), keep it inside `validate`, and update the [difficulty table](#difficulty) and the tests that compare presets.
 - **Pitfall:** a constructor parameter with a member's name silently assigns the parameter to itself (`velocity = velocity`); name parameters differently (`start`, `start_velocity`).

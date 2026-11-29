@@ -1,6 +1,8 @@
 #include "dotio/navigation/grid.h"
 #include "dotio/entities/physics_adapter.h"
-#include "dotio/math/random.h"
+
+#include <kinetra/simulation/random.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -190,7 +192,7 @@ dotio::math::GridEntry Grid::generate_grid_entry(dotio::math::GridEntry around, 
                 candidates.push_back({row, col});
     if (candidates.empty())
         throw std::runtime_error("No free Dotio wander cell in the local neighborhood");
-    return candidates[std::size_t(dotio::math::index(random, int(candidates.size())))];
+    return candidates[std::size_t(kinetra::uniform_index(random, int(candidates.size())))];
 }
 
 kinetra::Vec2 Grid::generate_position(std::mt19937 &random) const {
@@ -199,8 +201,8 @@ kinetra::Vec2 Grid::generate_position(std::mt19937 &random) const {
     constexpr int choices = rows - 2 * margin + 1;
     int row, column;
     do {
-        row = margin + dotio::math::index(random, choices);
-        column = margin + dotio::math::index(random, choices);
+        row = margin + kinetra::uniform_index(random, choices);
+        column = margin + kinetra::uniform_index(random, choices);
     } while (cells_[row][column] != 0);
     float pos_x = static_cast<float>(column) * dotio::Grid::cell_size + (dotio::Grid::cell_size * 0.5f);
     float pos_y = static_cast<float>(row) * dotio::Grid::cell_size + (dotio::Grid::cell_size * 0.5f);
