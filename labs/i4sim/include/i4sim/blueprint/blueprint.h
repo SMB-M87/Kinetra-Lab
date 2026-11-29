@@ -79,8 +79,9 @@ struct Zone {
 struct Blueprint {
     /// Shown as the scene's name; never empty.
     std::string name;
-    /// Tick at which a simulation of this blueprint finishes; unlimited by default.
-    std::uint64_t tick_cap{std::numeric_limits<std::uint64_t>::max()};
+    /// Simulated seconds after which a simulation of this blueprint finishes: it ends with
+    /// the tick whose step reaches them. Unlimited by default.
+    double time_cap{std::numeric_limits<double>::infinity()};
     /// Size of the floor, and of one cell of its route grid.
     Vec2 dimension, cell_size;
     /// Side of the square a processing place reserves: the largest mover that may use it.

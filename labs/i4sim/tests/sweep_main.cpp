@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
                 event_directory = *output / "events";
         }
         std::cout << (sweep.description.empty() ? file->string() : sweep.description) << ": " << runs.size()
-                  << " runs of " << sweep.ticks << " ticks on " << jobs << " threads" << std::endl;
+                  << " runs of " << sweep.seconds << " s on " << jobs << " threads" << std::endl;
         const auto started = std::chrono::steady_clock::now();
         const auto results = run_sweep(sweep, runs, jobs, event_directory);
         const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;

@@ -1,0 +1,31 @@
+#pragma once
+// The motion settings in the units of one step, which the simulation components and Kinetra
+// read. Private to the i4sim library.
+#include "i4sim/simulation/simulation.h"
+
+#include <cstdint>
+
+namespace i4sim::detail {
+/// `MotionSettings` converted to the current step, once per `configure_motion`: speeds in
+/// millimeters per step, accelerations in millimeters per step squared, and every rule of
+/// `simulation_constants.h` as a count of steps (`steps_in`). At the default 200 steps per
+/// second each value is the one the factory used before the physical time step, exactly.
+struct StepMotion {
+    /// The public settings, physical, for the profile and the policy switches. Components
+    /// read speed, force and horizon from the fields below, never from here.
+    MotionSettings settings;
+    /// Top speed in millimeters per step, acceleration limit in millimeters per step squared,
+    /// and prediction horizon in steps.
+    float speed{}, force{}, horizon{};
+    /// Speed in millimeters per step below which a mover counts as standing still.
+    float stop_speed{};
+    /// The recovery steering's response time and priority steering's border lookahead, in steps.
+    float response_time{}, border_lookahead{};
+    /// The rules of `simulation_constants.h`, in steps, under the names of their durations.
+    std::uint64_t obstruction{}, replan{}, stall{}, recovery_backoff{}, departure_wait{}, corridor_retry{},
+        passing_retry{}, passing_timeout{}, passing_resume{}, passing_sample{}, processing{},
+        heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{};
+};
+/// `settings` converted to its step. Expects settings that `configure_motion` accepts.
+StepMotion step_motion(const MotionSettings &settings);
+} // namespace i4sim::detail

@@ -1,6 +1,7 @@
 #pragma once
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/step_motion.h"
 
 #include <cstddef>
 #include <span>
@@ -10,15 +11,15 @@ namespace i4sim::detail {
 /// Plans a grid route for `mover` to `destination`; empty when there is none.
 ///
 /// A plain grid route is returned unless the mover departs (`require_departure`), returns
-/// to its own parking place, or has made no progress for `obstruction_ticks`. Then the
+/// to its own parking place, or has made no progress for `obstruction_seconds`. Then the
 /// route is checked against every stationary or obstructed mover and, when one is in the
 /// way, refined through the corners around those movers. With `require_departure`, a route
 /// that cannot be cleared is empty; otherwise the plain grid route is kept.
 ///
-/// With `motion.path_planning` off, the grid route still decides whether the destination
+/// With `motion.settings.path_planning` off, the grid route still decides whether the destination
 /// is reachable (and, with `require_departure`, whether the mover can depart), but the route
 /// returned is the destination alone: the mover steers straight at it.
-std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const MotionSettings &motion,
+std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const StepMotion &motion,
                              std::size_t mover, Vec2 destination, bool require_departure = false);
 
 /// Finds a route with the mover's full static clearance and clearance from every given

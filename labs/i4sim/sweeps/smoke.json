@@ -1,6 +1,6 @@
 {
   "description": "Smoke sweep: two modes, one floor, two seeds, for the end-to-end test",
-  "ticks": 2000,
+  "seconds": 10,
   "budgetSeconds": 60,
   "blueprints": ["test-environment"],
   "seeds": [1, 2],

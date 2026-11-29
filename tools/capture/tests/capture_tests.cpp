@@ -269,7 +269,7 @@ static std::filesystem::path showcase_file(const std::string &name) {
 
 TEST_CASE("a showcase cycle holds the scene's pauses and is the same on every run") {
     // The pause in which the movers stand before they turn or the scene restarts, in steps.
-    const auto pause = static_cast<int>(double(i4sim::shuttle_pause_ticks) /
+    const auto pause = static_cast<int>(double(i4sim::steps_in(i4sim::shuttle_pause_seconds, {})) /
                                         capture::i4sim_updates_per_second / capture::Stage::step_seconds);
     // Shuttles stand twice per cycle, at the goal and back at the start; corridor recovery
     // stands once, before it restarts.

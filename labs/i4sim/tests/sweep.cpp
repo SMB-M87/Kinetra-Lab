@@ -121,7 +121,7 @@ Sweep parse_sweep(std::string_view text, const std::filesystem::path &base) {
     if (!root.is_object())
         throw std::runtime_error("A sweep must be a JSON object");
     for (auto it = root.begin(); it != root.end(); ++it)
-        if (it.key() != "description" && it.key() != "ticks" && it.key() != "budgetSeconds" &&
+        if (it.key() != "description" && it.key() != "seconds" && it.key() != "budgetSeconds" &&
             it.key() != "blueprints" && it.key() != "seeds" && it.key() != "modes")
             throw std::runtime_error("Unknown property in the sweep: " + it.key());
     Sweep sweep;
@@ -130,11 +130,10 @@ Sweep parse_sweep(std::string_view text, const std::filesystem::path &base) {
             throw std::runtime_error("description must be a string");
         sweep.description = root.at("description").get<std::string>();
     }
-    const auto &ticks = member(root, "ticks");
-    if (!ticks.is_number_unsigned() || ticks.get<std::uint64_t>() == 0 ||
-        ticks.get<std::uint64_t>() > most_ticks)
-        throw std::runtime_error("ticks must be a whole number from 1 to 100000000");
-    sweep.ticks = ticks.get<std::uint64_t>();
+    const auto &seconds = member(root, "seconds");
+    if (!seconds.is_number() || !std::isfinite(seconds.get<double>()) || seconds.get<double>() <= 0)
+        throw std::runtime_error("seconds must be a positive number");
+    sweep.seconds = seconds.get<double>();
     if (root.contains("budgetSeconds")) {
         const auto &budget = root.at("budgetSeconds");
         if (!budget.is_number() || !std::isfinite(budget.get<double>()) || budget.get<double>() <= 0)
@@ -189,8 +188,17 @@ Sweep parse_sweep(std::string_view text, const std::filesystem::path &base) {
         if (!lowered.insert(lower).second)
             throw std::runtime_error("Duplicate mode: " + it.key());
         sweep.modes.push_back({it.key(), parse_motion_settings(it.value().dump(), "modes." + it.key())});
+        if (sweep.seconds * sweep.modes.back().settings.steps_per_second > double(most_ticks))
+            throw std::runtime_error("seconds give mode " + it.key() + " more than 100000000 ticks");
     }
     return sweep;
+}
+
+std::uint64_t sweep_ticks(const Sweep &sweep, const SweepMode &mode) {
+    // Rounded up, so a run lasts at least the seconds asked; the tolerance keeps 250 s at 200
+    // steps per second at 50,000 ticks.
+    const double ticks = sweep.seconds * mode.settings.steps_per_second;
+    return std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
 }
 
 Sweep load_sweep(const std::filesystem::path &path) {
@@ -246,8 +254,9 @@ std::vector<MotionRun> run_sweep(const Sweep &sweep, std::span<const SweepRun> r
         for (std::size_t i = next++; i < runs.size() && !failed; i = next++) {
             const auto &run = runs[i];
             try {
-                results[i] = run_motion(sweep.floors[run.floor].blueprint, run.seed,
-                                        sweep.modes[run.mode].settings, sweep.ticks, events.has_value());
+                results[i] =
+                    run_motion(sweep.floors[run.floor].blueprint, run.seed, sweep.modes[run.mode].settings,
+                               sweep_ticks(sweep, sweep.modes[run.mode]), events.has_value());
                 if (events) {
                     write_events(*events / sweep_event_file(sweep, run), results[i].events);
                     results[i].events = {};

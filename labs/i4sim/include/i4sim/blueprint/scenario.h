@@ -24,7 +24,7 @@ enum class ScenarioRepeat {
     /// (`Simulation::shuttle`); the simulation turns them.
     shuttle,
     /// The scene starts again from its blueprint once every mover has stood still for
-    /// `shuttle_pause_ticks`. The session rebuilds the simulation when `RestartTimer` says
+    /// `shuttle_pause_seconds`. The session rebuilds the simulation when `RestartTimer` says
     /// so; for a scene that cannot drive back, such as movers that start inside a corridor.
     restart,
 };
@@ -51,9 +51,11 @@ std::optional<Scenario> load_scenario(const std::filesystem::path &path);
 /// profile (`improved`, `original`, `experimentalRvo`, `reciprocal`), the policies as true or
 /// false (`pathPlanning`, `heatmap`, `recovery`, `parkingTraffic`, `junctionTraffic`,
 /// `corridorTraffic`, `predictivePassing`, `makeWay`, `departureCheck`, `rightOfWay`,
-/// `safetyStop`) and `speed`, `force` and `horizon` as positive numbers; names are
-/// case-insensitive and absent fields keep their defaults. Throws std::runtime_error naming
-/// `where` for text that is not a JSON object, an unknown name or a value out of range.
+/// `safetyStop`), `speed` (mm/s), `force` (mm/s²) and `horizon` (seconds) as positive
+/// numbers, and `stepsPerSecond` as a whole number; names are case-insensitive and absent
+/// fields keep their defaults. The horizon may span at most `longest_horizon_steps` steps. Throws
+/// std::runtime_error naming `where` for text that is not a JSON object, an unknown name or a value out of
+/// range.
 MotionSettings parse_motion_settings(std::string_view text, std::string_view where);
 /// Configures `simulation` as `scenario` describes and sends the goals in order, as
 /// shuttles when `scenario.repeat` is `ScenarioRepeat::shuttle`. Leaves
@@ -62,9 +64,9 @@ MotionSettings parse_motion_settings(std::string_view text, std::string_view whe
 /// setup, so the caller discards it.
 void apply_scenario(const Scenario &scenario, Simulation &simulation);
 /// Decides when a `ScenarioRepeat::restart` scene starts again: once every mover of the
-/// simulation, not only those with a scenario goal, has stood idle for `shuttle_pause_ticks`
-/// ticks. A scene whose movers keep working (the workload on) therefore never restarts.
-/// Use one timer per simulation.
+/// simulation, not only those with a scenario goal, has stood idle for `shuttle_pause_seconds`,
+/// counted in steps of the current step. A scene whose movers keep working (the workload on) therefore never
+/// restarts. Use one timer per simulation.
 class RestartTimer {
   public:
     /// Observes `simulation` after it advanced; true when the scene is due to restart. The

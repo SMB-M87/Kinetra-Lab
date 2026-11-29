@@ -99,17 +99,17 @@ std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, const std
 
 /// The grid route of plan_route, refined around stationary movers where needed.
 std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, Vec2 target,
-                             bool require_departure) {
+                             bool require_departure, std::uint64_t obstruction_steps) {
     const auto &m = fleet.movers[mover];
     auto route = floor.grid().path(m.body.position, target, m.body.half_extents);
     if (route.empty() || (!require_departure && distance(target, m.parking) > same_point_mm &&
-                          fleet.progress[mover].no_progress < obstruction_ticks))
+                          fleet.progress[mover].no_progress < obstruction_steps))
         return route;
     std::vector<const Body *> obstacles;
     for (std::size_t j = 0; j < fleet.movers.size(); ++j) {
         const auto &other = fleet.movers[j];
         if (j != mover &&
-            (!other.moving() || other.held || fleet.progress[j].no_progress >= obstruction_ticks))
+            (!other.moving() || other.held || fleet.progress[j].no_progress >= obstruction_steps))
             obstacles.push_back(&other.body);
     }
     auto refined = refine_route(floor, m, route, obstacles);
@@ -118,12 +118,12 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::si
     return refined;
 }
 } // namespace
-std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const MotionSettings &motion,
+std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const StepMotion &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
-    auto route = grid_route(floor, fleet, mover, target, require_departure);
+    auto route = grid_route(floor, fleet, mover, target, require_departure, motion.obstruction);
     // Without path planning the grid still decides reachability and, for a departure,
     // whether stationary movers leave a way out; only the route followed is direct.
-    if (!motion.path_planning && !route.empty())
+    if (!motion.settings.path_planning && !route.empty())
         return {target};
     return route;
 }

@@ -34,8 +34,8 @@ struct SweepFloor {
 /// A sweep file, read and checked: every combination of its modes, floors and seeds is a run.
 struct Sweep {
     std::string description;
-    /// Ticks per run, from 1 to 100,000,000.
-    std::uint64_t ticks{};
+    /// Simulated seconds per run, positive; see sweep_ticks().
+    double seconds{};
     /// The wall time the whole sweep should take, in seconds; reported against, never enforced.
     std::optional<double> budget_seconds;
     std::vector<SweepFloor> floors;
@@ -49,13 +49,18 @@ struct SweepRun {
     std::uint32_t seed{};
 };
 
-/// Reads a sweep file's JSON text: `ticks`, `blueprints`, `seeds` and `modes`, and optionally
+/// Ticks a run of `mode` takes to simulate `sweep.seconds` at its step, rounded up: at the
+/// default 200 steps per second, 250 seconds are 50,000 ticks.
+std::uint64_t sweep_ticks(const Sweep &sweep, const SweepMode &mode);
+
+/// Reads a sweep file's JSON text: `seconds`, `blueprints`, `seeds` and `modes`, and optionally
 /// `description` and `budgetSeconds`. A floor is a catalog name (`3840x2400`), the test
 /// fixture `test-environment`, or a path ending in `.json`, relative to `base`. A mode is a
 /// motion object as a scenario writes it (see parse_motion_settings()). Loads every floor's
 /// blueprint. Throws std::runtime_error naming the problem: an unknown property, a wrong
-/// type, no floors, seeds or modes, a duplicate floor, seed or mode, a bad mode name, ticks
-/// out of range or a blueprint that does not load.
+/// type, no floors, seeds or modes, a duplicate floor, seed or mode, a bad mode name, seconds
+/// that are not positive or that some mode would run for more than 100,000,000 ticks, or a
+/// blueprint that does not load.
 Sweep parse_sweep(std::string_view text, const std::filesystem::path &base);
 
 /// parse_sweep() of the file at `path`, relative to its directory; errors name the file.
