@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <initializer_list>
 #include <string>
 #include <utility>
+#include <vector>
 
 /// Debug-menu rows every Lab application shows. Headless: it uses only Kinetra's plain menu
 /// and camera types, so an application's logic layer builds and tests its menu with them.
@@ -59,6 +62,55 @@ inline kinetra::DebugEntry ups_entry(std::uint64_t &ups, int depth = 1) {
     return kinetra::debug_rate(
         "UPS", [&ups] { return ups; }, [&ups](std::uint64_t value) { ups = value; }, slowest_ups, fastest_ups,
         depth);
+}
+
+/// A check row for a debug layer over `flag`, which the row borrows, with a swatch of the
+/// color the layer is drawn in.
+inline kinetra::DebugEntry layer_row(std::string label, bool &flag, kinetra::Color color, int depth = 1) {
+    auto row = kinetra::debug_check(std::move(label), flag, depth);
+    row.swatch = color;
+    return row;
+}
+
+/// What the RUNNING and SINGLE TICK rows do in one application. Pausing differs per
+/// application (a request for the next frame, a flag, a call on the simulation), so the rows
+/// only fix what the user sees. The functions are borrowed like a kinetra::DebugEntry's.
+struct RunControls {
+    /// Whether the simulation advances on its own.
+    std::function<bool()> running{};
+    /// A click on RUNNING: pauses a running simulation and resumes a paused one.
+    std::function<void()> toggle{};
+    /// A click on SINGLE TICK: advances one tick and leaves the simulation paused.
+    std::function<void()> single_tick{};
+};
+
+/// Appends the first two rows of every Lab application's SIMULATION section: RUNNING, a check
+/// that is on while `controls.running()`, and SINGLE TICK, a command; both at depth 1.
+inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, RunControls controls) {
+    entries.push_back({.label = "RUNNING",
+                       .action = std::move(controls.toggle),
+                       .kind = kinetra::DebugEntryKind::check,
+                       .active = std::move(controls.running),
+                       .depth = 1});
+    entries.push_back({.label = "SINGLE TICK", .action = std::move(controls.single_tick), .depth = 1});
+}
+
+/// One section of a debug menu: the label of its heading, and what appends its rows.
+struct DebugSection {
+    std::string label{};
+    /// Appends the section's rows; called only while the section is open.
+    std::function<void(std::vector<kinetra::DebugEntry> &)> add{};
+};
+
+/// Appends the heading of every section of `sections`, in order, and below the heading of
+/// the one that is open in `folds` its rows.
+inline void add_sections(std::vector<kinetra::DebugEntry> &entries, kinetra::DebugFolds &folds,
+                         std::initializer_list<DebugSection> sections) {
+    for (const auto &section : sections) {
+        entries.push_back(folds.section(section.label));
+        if (folds.section_open(section.label))
+            section.add(entries);
+    }
 }
 
 } // namespace kinetra_lab

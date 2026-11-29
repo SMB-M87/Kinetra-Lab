@@ -150,6 +150,80 @@ TEST_CASE("the UPS row halves, doubles and takes a typed rate within Lab's limit
     CHECK(row.value() == "1000000");
 }
 
+TEST_CASE("a layer row flips its borrowed flag and shows the layer's color") {
+    bool shown = false;
+    const kinetra::Color color{0.25f, 0.5f, 0.75f, 1};
+    auto row = kinetra_lab::layer_row("PATHS", shown, color);
+    CHECK(row.label == "PATHS");
+    CHECK(row.kind == kinetra::DebugEntryKind::check);
+    CHECK(row.depth == 1);
+    REQUIRE(row.swatch);
+    CHECK((row.swatch->r == color.r && row.swatch->g == color.g && row.swatch->b == color.b));
+    CHECK_FALSE(row.active());
+    row.action();
+    CHECK(shown);
+    CHECK(row.active());
+    CHECK_MESSAGE(kinetra_lab::layer_row("SEEK", shown, color, 2).depth == 2, "a part sits one level deeper");
+}
+
+TEST_CASE("the run rows are RUNNING and SINGLE TICK over the application's own controls") {
+    bool running = true;
+    int toggles = 0, ticks = 0;
+    std::vector<kinetra::DebugEntry> entries;
+    kinetra_lab::add_run_rows(entries, {.running = [&] { return running; },
+                                        .toggle =
+                                            [&] {
+                                                running = !running;
+                                                ++toggles;
+                                            },
+                                        .single_tick = [&] { ++ticks; }});
+    REQUIRE(entries.size() == 2);
+    CHECK(entries[0].label == "RUNNING");
+    CHECK(entries[0].kind == kinetra::DebugEntryKind::check);
+    CHECK(entries[0].depth == 1);
+    CHECK(entries[0].active());
+    entries[0].action();
+    CHECK_MESSAGE((!entries[0].active() && toggles == 1),
+                  "RUNNING shows and toggles the application's state");
+    CHECK(entries[1].label == "SINGLE TICK");
+    CHECK(entries[1].kind == kinetra::DebugEntryKind::button);
+    CHECK(entries[1].depth == 1);
+    CHECK_MESSAGE(!entries[1].active, "a command has no state");
+    entries[1].action();
+    CHECK_MESSAGE((ticks == 1 && toggles == 1), "SINGLE TICK runs only its own control");
+}
+
+TEST_CASE("sections list every heading in order and the rows of the open one below it") {
+    kinetra::DebugFolds folds("LAYERS");
+    const auto labels = [&] {
+        std::vector<kinetra::DebugEntry> entries;
+        kinetra_lab::add_sections(
+            entries, folds,
+            {{"SIMULATION", [](auto &rows) { rows.push_back({.label = "RUNNING", .depth = 1}); }},
+             {"LAYERS",
+              [](auto &rows) {
+                  rows.push_back({.label = "PATHS", .depth = 1});
+                  rows.push_back({.label = "VECTORS", .depth = 1});
+              }},
+             {"MOTION", [](auto &rows) { rows.push_back({.label = "SPEED", .depth = 1}); }}});
+        std::vector<std::string> result;
+        for (const auto &entry : entries)
+            result.push_back(entry.label);
+        return std::pair{result, std::move(entries)};
+    };
+    auto [open_layers, entries] = labels();
+    CHECK(open_layers == std::vector<std::string>{"SIMULATION", "LAYERS", "PATHS", "VECTORS", "MOTION"});
+    CHECK(entries[0].kind == kinetra::DebugEntryKind::group);
+    CHECK(entries[0].depth == 0);
+    CHECK_MESSAGE((entries[1].active() && !entries[0].active()), "only the open section is marked");
+
+    entries[4].action();
+    CHECK(labels().first == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "SPEED"});
+    folds.section("MOTION").action();
+    CHECK_MESSAGE((labels().first == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION"}),
+                  "with every section closed only the headings remain");
+}
+
 TEST_CASE("a route's start ends where the route first leaves its body") {
     using kinetra::Vec2;
     const std::vector<Vec2> route{{0.25f, 0}, {0.25f, 3}, {5, 3}};
