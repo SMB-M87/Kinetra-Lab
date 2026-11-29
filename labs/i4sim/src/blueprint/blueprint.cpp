@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <kinetra/simulation/weighted_grid.h>
 #include <nlohmann/json.hpp>
@@ -111,8 +112,16 @@ Blueprint read_floor(const Json &root) {
     positive(b.cell_size, "cellSize");
     // Constructed for its validation only: it rejects a floor the route grid cannot hold.
     kinetra::WeightedGrid validate_grid(b.dimension, b.cell_size);
+    // The time cap was a tick cap before the physical time step; a file that still has one
+    // would otherwise run without a cap.
     if (root.contains("tickcap"))
-        b.tick_cap = integer(root.at("tickcap"));
+        throw std::runtime_error("tickCap is no longer read: give timeCap in seconds instead (ticks / 200)");
+    if (root.contains("timecap")) {
+        const auto &cap = root.at("timecap");
+        b.time_cap = cap.is_number() ? cap.get<double>() : 0;
+        if (!std::isfinite(b.time_cap) || b.time_cap <= 0)
+            throw std::runtime_error("timeCap must be a positive number of seconds");
+    }
     b.mover_max_extent = number(root.at("movermaxextent"));
     if (b.mover_max_extent <= 0)
         throw std::runtime_error("moverMaxExtent must be positive");

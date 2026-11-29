@@ -32,7 +32,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     // known safe waiting area over filling a narrow factory aisle with queues.
     if (floor.grid().cell(m.parking) != floor.grid().cell(target) &&
         distance(m.parking, target) > length(m.body.half_extents) * 2 &&
-        (!motion.parking_traffic || !parking_conflict(m, m.parking)) &&
+        (!motion.settings.parking_traffic || !parking_conflict(m, m.parking)) &&
         !floor.grid().path(m.body.position, m.parking, m.body.half_extents).empty())
         return m.parking;
     float best = std::numeric_limits<float>::infinity();
@@ -49,7 +49,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
                  (other.moving() && distance(candidate, other.destination) <
                                         length(m.body.half_extents + other.body.half_extents) + 10)))
                 available = false;
-        if (!available || (motion.parking_traffic && parking_conflict(m, candidate)))
+        if (!available || (motion.settings.parking_traffic && parking_conflict(m, candidate)))
             continue;
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
@@ -77,7 +77,7 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
     return false;
 }
 void Goals::coordinate_parking() {
-    if (!motion.parking_traffic)
+    if (!motion.settings.parking_traffic)
         return;
     for (auto &m : fleet.movers) {
         const bool staging = m.goal == GoalKind::parking_staging;

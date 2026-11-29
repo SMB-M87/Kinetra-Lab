@@ -6,14 +6,14 @@
 
 namespace i4sim {
 namespace {
-bool positive(float value) {
+bool positive(double value) {
     return std::isfinite(value) && value > 0;
 }
 } // namespace
 
 FlowMetrics::FlowMetrics(FlowLimits limits) : limits_(limits) {
     if (!positive(limits.waiting_speed) || !positive(limits.arrival_distance) ||
-        !positive(limits.progress_distance) || limits.stuck_ticks == 0)
+        !positive(limits.progress_distance) || !positive(limits.stuck_seconds))
         throw std::invalid_argument("Invalid flow limits");
 }
 
@@ -26,6 +26,8 @@ void FlowMetrics::observe(const Simulation &simulation) {
         throw std::invalid_argument("FlowMetrics observes one simulation");
     }
     ++observations_;
+    const auto &motion = simulation.motion_settings();
+    const auto stuck_steps = steps_in(limits_.stuck_seconds, motion);
     for (std::size_t i = 0; i < movers.size(); ++i) {
         const auto &mover = movers[i];
         auto &track = tracks_[i];
@@ -35,7 +37,7 @@ void FlowMetrics::observe(const Simulation &simulation) {
         }
         const float remaining = kinetra::distance(mover.body.position, mover.destination);
         const bool arriving = remaining <= limits_.arrival_distance;
-        if (waiting_for_progress(mover, limits_))
+        if (waiting_for_progress(mover, motion.steps_per_second, limits_))
             ++waiting_ticks_;
         // Progress is measured against the best distance so far, not the latest one, so
         // moving back and forth without getting closer counts as no progress. A new goal
@@ -47,7 +49,7 @@ void FlowMetrics::observe(const Simulation &simulation) {
             track.since = observations_;
             track.active = true;
         }
-        track.stuck = observations_ - track.since + 1 >= limits_.stuck_ticks;
+        track.stuck = observations_ - track.since + 1 >= stuck_steps;
         track.ever_stuck = track.ever_stuck || track.stuck;
     }
 }

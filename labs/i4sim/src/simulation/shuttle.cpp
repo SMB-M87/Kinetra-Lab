@@ -16,7 +16,8 @@ bool Shuttle::contains(std::size_t mover) const {
     return std::any_of(members_.begin(), members_.end(),
                        [&](const Member &member) { return member.mover == mover; });
 }
-std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::uint64_t tick) {
+std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::uint64_t tick,
+                                        std::uint64_t pause_steps) {
     // Arrival turns a manual goal automatic, so only a moving mover still needs a manual
     // one; an automatic goal while moving means production or parking took the mover.
     std::erase_if(members_, [&](const Member &member) {
@@ -35,7 +36,7 @@ std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::u
     }
     if (!arrived_)
         arrived_ = tick;
-    if (tick - *arrived_ < shuttle_pause_ticks)
+    if (tick - *arrived_ < pause_steps)
         return {};
     arrived_.reset();
     std::vector<ShuttleLeg> legs;

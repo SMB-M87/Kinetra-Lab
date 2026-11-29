@@ -37,8 +37,8 @@ StallMoverState state(const Mover &mover) {
 
 } // namespace
 
-StallObservation stall_observation(const MotionSettings &motion) {
-    return {.threshold_steps = stall_ticks,
+StallObservation stall_observation(const StepMotion &motion) {
+    return {.threshold_steps = motion.stall,
             .excursion = excursion_distance_mm,
             .oscillation_reversals = oscillation_reversals,
             // A tiny force accepted by configure_motion can make the braking distance
@@ -47,14 +47,13 @@ StallObservation stall_observation(const MotionSettings &motion) {
                 std::min(motion.speed * motion.horizon + braking_distance(motion.speed, motion.force),
                          std::numeric_limits<float>::max()),
             .clearance = clearance,
-            .stop_speed = stop_speed,
+            .stop_speed = motion.stop_speed,
             .opposing_cosine = opposing_cosine,
             .pushing_reach = pushing_reach,
             .ahead_cosine = ahead_cosine};
 }
 
-void StallDetector::observe(const Fleet &fleet, const MotionSettings &motion, std::uint64_t tick,
-                            EventLog &log) {
+void StallDetector::observe(const Fleet &fleet, const StepMotion &motion, std::uint64_t tick, EventLog &log) {
     // Each tick the detector reads of a mover only what decides whether it watches it and
     // where it moved; it asks for the bodies and targets only in a tick in which an episode
     // starts, which few ticks are.

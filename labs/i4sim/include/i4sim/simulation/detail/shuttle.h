@@ -35,10 +35,11 @@ class Shuttle {
     ///
     /// First removes members that left: unreachable, carrying a product, or following a goal
     /// that is not manual. Once every remaining member is idle and not held, it waits
-    /// `shuttle_pause_ticks`; then it returns one leg per member, to the end the member did
-    /// not head for last, in join order. Any member that moves or is held during the pause
-    /// restarts the wait. Returns an empty list otherwise. `movers` must hold every member.
-    std::vector<ShuttleLeg> update(const std::vector<Mover> &movers, std::uint64_t tick);
+    /// `pause_steps` ticks, `shuttle_pause_seconds` at the current step; then it returns one leg per member,
+    /// to the end the member did not head for last, in join order. Any member that moves or is held during
+    /// the pause restarts the wait. Returns an empty list otherwise. `movers` must hold every member.
+    std::vector<ShuttleLeg> update(const std::vector<Mover> &movers, std::uint64_t tick,
+                                   std::uint64_t pause_steps);
 
   private:
     struct Member {

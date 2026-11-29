@@ -74,9 +74,9 @@ constexpr unsigned simulation = 0, layers_below_simulation = 6, motion_below_sim
 /// LAYERS open: heading on row 1, then GRID, HEATMAP and PATHS.
 constexpr unsigned layers = 1, paths = 4;
 /// MOTION open: heading on row 2, then PROFILE, PLANNER, RECOVERY, SAFETY STOP, SPEED, FORCE,
-/// HORIZON and RESET PARAMETERS, then the TRAFFIC heading.
+/// HORIZON, STEP and RESET PARAMETERS, then the TRAFFIC heading.
 constexpr unsigned motion = 2, profile = 3, planner = 4, speed = 7, force = 8, horizon = 9,
-                   traffic_below_motion = 11;
+                   traffic_below_motion = 12;
 /// The values of the open PROFILE list, below its row.
 constexpr unsigned improved = 4, original = 5, reciprocal = 7;
 /// The values of the open PLANNER list, below its row.
@@ -335,7 +335,7 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     const auto entries = std::array{debug_check("RUNNING", running)};
     InspectorView view;
     const InspectorSnapshot snapshot{
-        "MOVER 0", {{"MOTION", {{"LONG VALUE", std::string(100, 'A')}, {"LAST", "0 MM/TICK"}}}}};
+        "MOVER 0", {{"MOTION", {{"LONG VALUE", std::string(100, 'A')}, {"LAST", "0 MM/S"}}}}};
     FrameTimes times;
     for (std::size_t i = 0; i < FrameTimes::capacity; ++i)
         times.record(0.01);
@@ -888,7 +888,8 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
             const auto half = movers[index].body.half_extents;
             for (std::size_t later = index + 1; later < movers.size(); ++later) {
                 const auto origin = shown(movers[later]);
-                const float range = length(movers[later].body.half_extents) + motion.speed * motion.horizon;
+                const float range =
+                    length(movers[later].body.half_extents) + speed_per_step(motion) * horizon_steps(motion);
                 if (length(center - origin) == 0)
                     continue;
                 const auto point = origin + normalized(center - origin) * range;

@@ -25,7 +25,7 @@ endif()
 
 # The replay command of one run, as runs.csv writes it, compared with the whole first sweep.
 sweep(0 --mode reciprocal --floor test-environment --seed 2 --compare "${TEST_DIR}/first")
-if(NOT output MATCHES "1 runs of 2000 ticks" OR NOT output MATCHES "Every run equals")
+if(NOT output MATCHES "1 runs of 10 s" OR NOT output MATCHES "Every run equals")
     message(FATAL_ERROR "The replay of one run did not equal its run in the sweep:\n${output}")
 endif()
 

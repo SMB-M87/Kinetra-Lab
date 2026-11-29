@@ -1,6 +1,8 @@
 #pragma once
 // Tuning values shared by the i4sim simulation components. Positions are in millimeters,
-// speeds in millimeters per tick and durations in ticks (200 ticks per simulated second).
+// speeds in millimeters per second and durations in seconds; `step_motion()` converts them
+// to the current step, at 200 steps per second to the tick counts of the factory before the
+// physical time step.
 //
 // Each value replaces a literal that was repeated in the code. The golden and pressure
 // suites pin the exact results, so a changed value is a behavior change.
@@ -15,8 +17,8 @@ inline constexpr float clearance_mm = 2;
 /// `clearance_mm` on both axes.
 inline constexpr kinetra::Vec2 clearance{clearance_mm, clearance_mm};
 
-/// Speed in millimeters per tick below which a mover counts as standing still.
-inline constexpr float stop_speed = 0.05f;
+/// Speed in millimeters per second below which a mover counts as standing still.
+inline constexpr double stop_speed_mm_s = 10;
 /// Distance in millimeters below which two goal positions count as the same place.
 inline constexpr float same_point_mm = 0.05f;
 /// Distance in millimeters below which a mover counts as arrived at a target.
@@ -25,42 +27,61 @@ inline constexpr float arrival_distance_mm = 0.1f;
 /// head for the next one when the straight line there is clear.
 inline constexpr float waypoint_reach_mm = 3;
 
-/// Ticks without route progress after which a mover counts as an obstacle for others'
+/// Seconds without route progress after which a mover counts as an obstacle for others'
 /// route refinement, and after which its own route may be replanned.
-inline constexpr unsigned obstruction_ticks = 100;
-/// Ticks between two replanning attempts of a mover that makes no progress.
-inline constexpr unsigned replan_ticks = 100;
-/// Ticks without route progress used by corridor recovery, route recovery and the
+inline constexpr double obstruction_seconds = 0.5;
+/// Seconds between two replanning attempts of a mover that makes no progress.
+inline constexpr double replan_seconds = 0.5;
+/// Seconds without route progress used by corridor recovery, route recovery and the
 /// stall detector.
-inline constexpr unsigned stall_ticks = 120;
-/// Extra ticks route recovery waits per earlier attempt, so a mover that keeps failing
-/// does not plan a Navigation route every tick.
-inline constexpr unsigned recovery_backoff_ticks = 30;
+inline constexpr double stall_seconds = 0.6;
+/// Extra seconds route recovery waits per earlier attempt, so a mover that keeps failing
+/// does not plan a Navigation route every step.
+inline constexpr double recovery_backoff_seconds = 0.15;
 /// Number of earlier attempts after which the route recovery wait stops growing.
 inline constexpr unsigned recovery_backoff_limit = 10;
-/// Ticks DEPARTURE CHECK keeps a queued mover waiting for a checked route. Longer than any
-/// wait measured on the bundled floors (672 ticks), and as long as a make-way trip may
-/// last, so a mover sealed in for good still departs and its stall can be observed.
-inline constexpr std::uint64_t departure_wait_ticks = 10 * stall_ticks;
-/// Ticks a corridor waits after a recovery ended before it tries a new one.
-inline constexpr std::uint64_t corridor_retry_ticks = 120;
-/// Ticks a mover waits after its passing plan failed (obstructed, without progress, or a
+/// Seconds DEPARTURE CHECK keeps a queued mover waiting for a checked route. Longer than any
+/// wait measured on the bundled floors (3.36 s), and as long as a make-way trip may last,
+/// so a mover sealed in for good still departs and its stall can be observed.
+inline constexpr double departure_wait_seconds = 10 * stall_seconds;
+/// Seconds a corridor waits after a recovery ended before it tries a new one.
+inline constexpr double corridor_retry_seconds = 0.6;
+/// Seconds a mover waits after its passing plan failed (obstructed, without progress, or a
 /// participant stopped, was held or came under traffic control) before it may join a new
 /// one. A completed plan, a new goal and switching passing off impose no wait; switching it
 /// off also ends the waits that are running.
-inline constexpr std::uint64_t passing_retry_ticks = 120;
-/// Ticks a passing plan may go without its participants getting closer to their targets.
-inline constexpr std::uint64_t passing_timeout_ticks = 240;
-/// Ticks one producer interaction takes, as in the original factory.
-inline constexpr unsigned processing_ticks = 1000;
-/// Heatmap weights are refreshed on the first tick of every period of this many ticks.
-inline constexpr std::uint64_t heatmap_period_ticks = 10;
+inline constexpr double passing_retry_seconds = 0.6;
+/// Seconds a passing plan may go without its participants getting closer to their targets.
+inline constexpr double passing_timeout_seconds = 1.2;
+/// Seconds the lane ahead of a waiting passing participant must stay clear before it drives
+/// on, so a mover passing close by does not make it start and stop in turn.
+inline constexpr double passing_resume_seconds = 0.1;
+/// Seconds between two predicted positions of another mover in the passing lane check; at
+/// the default speed a mover moves 8 mm in it, far less than any footprint.
+inline constexpr double passing_sample_seconds = 0.02;
+/// Seconds one producer interaction takes, as in the original factory.
+inline constexpr double processing_seconds = 5;
+/// Heatmap weights are refreshed on the first step of every period of this many seconds.
+inline constexpr double heatmap_period_seconds = 0.05;
+/// Seconds a pushed-back mover keeps the right of way: four stall windows, the best of the
+/// windows measured under the prototype's return rule (design: stall remedies in the engine).
+inline constexpr double right_of_way_seconds = 4 * stall_seconds;
+/// Seconds a yielding mover may stand still on its own after its make-way trip ended before
+/// it is given back to the factory.
+inline constexpr double stranded_seconds = 2 * stall_seconds;
+/// Longest make-way trip, and the wait before a blocker may be asked again, in seconds.
+inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;
+/// Time constant in seconds of the recovery steering's approach to its desired velocity.
+inline constexpr double response_seconds = 0.005;
+/// How far ahead in seconds priority steering damps the approach speed toward a wall.
+inline constexpr double border_lookahead_seconds = 0.01;
 /// Share of the remaining route length that counts as progress, so the slowing final
 /// approach still counts as converging.
 inline constexpr float progress_step_fraction = 0.05f;
 
-/// Distance in millimeters a mover at `speed` mm/tick needs to stop when it brakes with
-/// `force` mm/tick²: the `speed * speed / force` bound the coordination code reserves.
+/// Distance in millimeters a mover at `speed` needs to stop when it brakes with `force`, both
+/// per step or both per second: the `speed * speed / force` bound the coordination code
+/// reserves.
 constexpr float braking_distance(float speed, float force) {
     return speed * speed / force;
 }
