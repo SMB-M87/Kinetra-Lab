@@ -4299,7 +4299,7 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     // Seed 8: at tick 34443 mover 7, parked with a queued product, makes way for stalled mover 4.
     // (Until 2026-11-29 seed 42, mover 4 for mover 0; an enclosed mover with a product no longer
     // waits at its parking place, which changed that run.)
-    constexpr std::size_t yielding = 7, beneficiary = 4;
+    const std::size_t yielding = 7, beneficiary = 4;
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 8);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
@@ -4389,7 +4389,7 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
         }
     }
     CHECK(processed_after_return);
-    CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [](const auto &event) {
+    CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [&](const auto &event) {
         return event.movers[0] == beneficiary && event.movers[1] == yielding &&
                event.make_way_end == MakeWayEnd::cleared;
     }));

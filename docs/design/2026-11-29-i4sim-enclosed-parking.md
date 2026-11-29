@@ -1,6 +1,6 @@
 # i4sim: enclosed parking places and queue departures
 
-Status: implemented · Branch: `fix/i4sim-sealed-queue-head` · Related: roadmap items *MAS stops producing in a long run* and *Improved beside parked neighbors under SAFETY STOP*, both closed here; [tick rates, step 1](2026-11-27-tick-rates.md#verification), [no contacts, open points](2026-11-28-i4sim-no-contacts.md#open-points)
+Status: implemented · Branch: `ccr-9d240471-lz5rea` · Related: roadmap items *MAS stops producing in a long run* and *Improved beside parked neighbors under SAFETY STOP*, both closed here; [tick rates, step 1](2026-11-27-tick-rates.md#verification), [no contacts, open points](2026-11-28-i4sim-no-contacts.md#open-points)
 
 In million-tick runs `MAS-demonstrator` stopped producing for good after about 110,000 ticks. A replay shows a circular wait, not a contact: the mover whose product heads Kuka's queue stands at an inner place of the parking block, and the neighbors around it, one of them the mover of the next product in that queue, close it in. This change keeps movers with a product out of enclosed parking places, sends outer movers first, and lets a queue head leave along a route around the movers that stand still.
 
