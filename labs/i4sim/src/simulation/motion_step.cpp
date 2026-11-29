@@ -207,9 +207,11 @@ void MotionStep::run(Goals &goals, Production &production) {
     }
     auto &index = *index_;
     index.rebuild(boxes);
+    // The valid bodies of the last tick stay, each to be assigned when this tick first reads it.
+    ++run_;
     valid_snapshot_.resize(snapshot.size());
-    for (auto &valid : valid_snapshot_)
-        valid.reset();
+    valid_agents_.resize(snapshot.size());
+    valid_in_.resize(snapshot.size());
     // Corridor recovery and passing claim movers first; admission then skips their zones.
     Traffic::begin_tick(fleet);
     // begin_tick() cleared every mover's flag, which only a grant sets again.
@@ -292,11 +294,14 @@ void MotionStep::surroundings(const Goals &goals, std::size_t i, const std::vect
     index.query({m.body.position - Vec2{reach, reach}, m.body.position + Vec2{reach, reach}}, ids);
     for (auto id : ids)
         if (id != i) {
-            // Validated once a tick, the neighbors need no validation in steering.
+            // Validated once a tick, the neighbors need no validation in steering. From tick to
+            // tick a body changes in its motion only, which is then all assign_valid() checks.
             auto &valid = valid_snapshot_[id];
-            if (!valid)
-                valid.emplace(snapshot[id]);
-            around.neighbors.push_back(*valid);
+            if (valid_in_[id] != run_) {
+                assign_valid(valid, snapshot[id]);
+                valid_in_[id] = run_;
+            }
+            around.neighbors.push_back(valid);
             around.neighbor_ids.push_back(id);
             if (motion.profile == SteeringProfile::reciprocal) {
                 // Movers stopped by traffic do not cooperate: the others avoid them alone.
@@ -342,8 +347,9 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         .prediction_step = 1,
         .safety_multiplier = 1.025f,
     };
-    // Validated once for the three steering calls below.
-    const ValidBody agent{m.body};
+    // Validated once for the three steering calls below, as the neighbors are.
+    auto &agent = valid_agents_[goals.fleet.index(m)];
+    assign_valid(agent, m.body);
     // Only Original moves by priority steering's acceleration; the other profiles take its
     // collision force alone, unless a view shows the rest.
     if (diagnose_forces_ || motion.profile == SteeringProfile::original)

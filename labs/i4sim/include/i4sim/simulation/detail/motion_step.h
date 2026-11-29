@@ -114,8 +114,15 @@ class MotionStep {
     /// bounds and touching pairs after they moved, with the bodies as they moved once the
     /// tick resolves a contact.
     std::vector<kinetra::Body> snapshot_, integrated_;
-    /// The snapshot's bodies, each validated once in a tick, when it first becomes a neighbor.
-    std::vector<std::optional<kinetra::ValidBody>> valid_snapshot_;
+    /// The snapshot's bodies as valid bodies, kept from tick to tick: each is assigned once in
+    /// a tick, when it first becomes a neighbor, with assign_valid(), which checks only what
+    /// changed since the tick it was last read in. `valid_in_` holds the run() of that tick,
+    /// counted by `run_` from one, so a new mover's zero matches none.
+    std::vector<kinetra::ValidBody> valid_snapshot_;
+    std::vector<std::uint64_t> valid_in_;
+    std::uint64_t run_{};
+    /// Per mover, its own body as steering last took it, assigned the same way.
+    std::vector<kinetra::ValidBody> valid_agents_;
     /// The neighbors as plain bodies, for the experimental RVO profile's tangent steering.
     std::vector<kinetra::Body> plain_neighbors_;
     std::vector<kinetra::Aabb> boxes_, contact_boxes_;
