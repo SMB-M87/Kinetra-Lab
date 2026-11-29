@@ -41,7 +41,7 @@ class Application {
         float angle{};
     };
     /// Ticks the last advance() ran, for the session's tick budget and UPS counter.
-    std::uint64_t ticks_run() const { return ticks_run_; }
+    std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Pose of world body `id` for drawing: between its states before and after the last
     /// fixed tick, by how much of the next tick has accumulated, so motion stays even when
     /// frames run different numbers of ticks. A body that changed since that tick (teleport,
@@ -51,15 +51,13 @@ class Application {
 
   private:
     Scene scene_;
-    kinetra::TickClock clock_{double(real_time_ups)};
-    std::uint64_t ticks_run_{};
+    /// The ticks of each frame: the UPS, the pause and a single step.
+    kinetra::RunClock run_{double(real_time_ups)};
     PresentationOptions presentation_;
     bool paused_{}, gravity_{};
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
     std::vector<Pose> before_tick_, after_tick_;
-    /// Whether the previous frame was paused; the first running frame drops the old snapshots.
-    bool was_paused_{};
 
     void apply_actions(const FrameCommands &commands);
     /// Runs one fixed tick. `snapshot` records every body's pose before and after it, for
