@@ -1,7 +1,8 @@
 // Window-free tests for the policy shared by the Lab applications
 // (labs/shared/include/kinetra_lab/): input mapping and modal pause (input.h), the debug-menu rows
-// every application shows (debug.h), the settings rows (settings.h) and the start of a route
-// drawn over its own body (route.h).
+// every application shows (debug.h), the settings rows (settings.h), the start of a route
+// drawn over its own body (route.h) and numbers from the command line (arguments.h).
+#include "kinetra_lab/arguments.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
@@ -222,6 +224,48 @@ TEST_CASE("sections list every heading in order and the rows of the open one bel
     folds.section("MOTION").action();
     CHECK_MESSAGE((labels().first == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION"}),
                   "with every section closed only the headings remain");
+}
+
+TEST_CASE("a number argument is the whole text, within its limits") {
+    using kinetra_lab::number_argument;
+    // Through a run-time value, so the compiler cannot fold the parse.
+    const std::vector<std::string> texts{"0", "42", "4294967295", "-7", "100000"};
+    CHECK(number_argument<std::uint32_t>(texts[0], "bad") == 0u);
+    CHECK(number_argument<int>(texts[1], "bad") == 42);
+    CHECK(number_argument<std::uint32_t>(texts[2], "bad") == 4294967295u);
+    CHECK(number_argument<int>(texts[3], "bad", -10, 10) == -7);
+    CHECK_MESSAGE(number_argument<int>(texts[4], "bad", 1, 100000) == 100000, "the limits are inclusive");
+    CHECK(number_argument<std::uint64_t>(texts[2], "bad") == 4294967295ull);
+    CHECK(number_argument<float>("2.5", "bad") == doctest::Approx(2.5f));
+}
+
+TEST_CASE("a number argument refuses every other text with the caller's message") {
+    using kinetra_lab::number_argument;
+    const auto message_of = [](auto parse) {
+        try {
+            parse();
+        } catch (const std::invalid_argument &error) {
+            return std::string(error.what());
+        }
+        return std::string("accepted");
+    };
+    // What std::stoi and std::stoull let through or answer with their own name.
+    for (const std::string text : {"", "abc", "+5", " 5", "5 ", "5x", "0x10", "1e3", "5.0", "--5"}) {
+        CAPTURE(text);
+        CHECK(message_of([&] { number_argument<int>(text, "Invalid frame limit"); }) ==
+              "Invalid frame limit");
+    }
+    for (const std::string text : {"-1", "-4294967295", "4294967296", "99999999999999999999999"}) {
+        CAPTURE(text);
+        CHECK_MESSAGE(message_of([&] { number_argument<std::uint32_t>(text, "Invalid seed"); }) ==
+                          "Invalid seed",
+                      "an unsigned number neither wraps a minus sign nor overflows");
+    }
+    for (const std::string text : {"0", "100001", "-3", "2147483648"}) {
+        CAPTURE(text);
+        CHECK(message_of([&] { number_argument<int>(text, "Invalid frame limit", 1, 100000); }) ==
+              "Invalid frame limit");
+    }
 }
 
 TEST_CASE("a route's start ends where the route first leaves its body") {
