@@ -395,7 +395,7 @@ TEST_CASE("r restarts a blueprint paused, awaiting its start, with its update ra
     CHECK_MESSAGE(controller.awaiting_start(), "R shows the RUN button again");
     CHECK(simulation.updates_per_second() == 360);
     CHECK(simulation.motion_settings().profile == i4sim::SteeringProfile::original);
-    CHECK(simulation.motion_settings().speed == 2.5f);
+    CHECK(simulation.motion_settings().speed == 500);
     CHECK_FALSE(controller.selected_mover());
     CHECK(controller.message().empty());
 
@@ -870,8 +870,8 @@ TEST_CASE("the motion section lists the profile, the planner and the parameters"
     open_section(controller, "MOTION");
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "PROFILE",
                                                          "PLANNER", "RECOVERY", "SAFETY STOP", "SPEED",
-                                                         "FORCE", "HORIZON", "RESET PARAMETERS", "TRAFFIC",
-                                                         "ZOOM", "FRAME SCENE"});
+                                                         "FORCE", "HORIZON", "STEP", "RESET PARAMETERS",
+                                                         "TRAFFIC", "ZOOM", "FRAME SCENE"});
     CHECK_MESSAGE(!entry(controller, "SPEED").action, "a number row changes only with its buttons");
 }
 
@@ -945,7 +945,7 @@ TEST_CASE("the profile list shows the four profiles and closes on a choice") {
     CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::reciprocal);
     CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
     CHECK_MESSAGE(!entry(controller, "PROFILE").active(), "choosing a value closes the list");
-    CHECK(labels(controller).size() == 14);
+    CHECK(labels(controller).size() == 15);
 }
 
 TEST_CASE("choosing the current value only closes the list") {
@@ -998,23 +998,25 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
     const auto &motion = controller.simulation().motion_settings();
-    CHECK(entry(controller, "SPEED").value() == "2");
+    CHECK(entry(controller, "SPEED").value() == "400");
     step(controller, "SPEED");
-    CHECK(motion.speed == 2.5f);
-    CHECK(entry(controller, "SPEED").value() == "2.5");
+    CHECK(motion.speed == 500);
+    CHECK(entry(controller, "SPEED").value() == "500");
     step(controller, "SPEED", false);
-    CHECK(motion.speed == 2);
-    CHECK(entry(controller, "FORCE").value() == "0.6");
+    CHECK(motion.speed == 400);
+    CHECK(entry(controller, "FORCE").value() == "24000");
     step(controller, "FORCE");
-    CHECK(motion.force == doctest::Approx(0.75));
+    CHECK(motion.force == 30000);
     step(controller, "FORCE", false);
-    CHECK(motion.force == doctest::Approx(0.6));
-    CHECK(entry(controller, "HORIZON").value() == "32");
+    CHECK(motion.force == 24000);
+    CHECK(entry(controller, "HORIZON").value() == "0.16");
     step(controller, "HORIZON", false);
-    CHECK(motion.horizon == 31);
+    CHECK_MESSAGE(motion.horizon == doctest::Approx(0.155), "the horizon moves by one step of 5 ms");
+    CHECK(entry(controller, "HORIZON").value() == "0.155");
     for (int i = 0; i < 40; ++i)
         step(controller, "HORIZON");
-    CHECK_MESSAGE(motion.horizon == 64, "the horizon stops at its limit");
+    CHECK_MESSAGE(horizon_steps(motion) == 64, "the horizon stops at its limit of 64 steps");
+    CHECK(motion.horizon == doctest::Approx(0.32));
     open_section(controller, "SIMULATION");
     CHECK(entry(controller, "UPS").value() == "200");
     step(controller, "UPS");
@@ -1026,12 +1028,15 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     CHECK(controller.message().empty());
 }
 
-TEST_CASE("reset parameters restores the default speed, force and horizon") {
+TEST_CASE("reset parameters restores the default speed, force, horizon and step") {
     FactoryController controller(42, true, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
-    for (const char *label : {"SPEED", "FORCE", "HORIZON"})
+    step(controller, "HORIZON", false);
+    for (const char *label : {"SPEED", "FORCE", "STEP"})
         step(controller, label);
+    REQUIRE(controller.simulation().motion_settings().steps_per_second == 400);
+    REQUIRE(controller.simulation().updates_per_second() == 400);
 
     choose(controller, "RESET PARAMETERS");
     const auto &motion = controller.simulation().motion_settings();
@@ -1039,6 +1044,32 @@ TEST_CASE("reset parameters restores the default speed, force and horizon") {
     CHECK(motion.speed == defaults.speed);
     CHECK(motion.force == defaults.force);
     CHECK(motion.horizon == defaults.horizon);
+    CHECK(motion.steps_per_second == defaults.steps_per_second);
+    CHECK_MESSAGE(controller.simulation().updates_per_second() == 200, "UPS follows the step back");
+}
+
+TEST_CASE("the step row halves and doubles the step with UPS, within the horizon's limit") {
+    FactoryController controller(42, true, 300);
+    REQUIRE(controller.load(factory));
+    open_section(controller, "MOTION");
+    const auto &simulation = controller.simulation();
+    CHECK(entry(controller, "STEP").value() == "200/S");
+    step(controller, "STEP");
+    CHECK(simulation.motion_settings().steps_per_second == 400);
+    CHECK_MESSAGE(simulation.updates_per_second() == 600, "the factory plays at the same speed on screen");
+    CHECK(entry(controller, "STEP").value() == "400/S");
+    CHECK(controller.message().empty());
+    // 0.16 s are 64 steps at 400 per second: a finer step would need a shorter horizon.
+    step(controller, "STEP");
+    CHECK(simulation.motion_settings().steps_per_second == 400);
+    CHECK(simulation.updates_per_second() == 600);
+    CHECK(controller.message().find("HORIZON TOO LONG FOR THIS STEP") != std::string::npos);
+    for (int i = 0; i < 4; ++i)
+        step(controller, "STEP", false);
+    CHECK_MESSAGE(simulation.motion_settings().steps_per_second == 25,
+                  "the row stops at 25 steps per second");
+    CHECK(simulation.updates_per_second() == 38);
+    CHECK(simulation.running());
 }
 
 TEST_CASE("the recovery and traffic entries are check boxes on the motion settings") {

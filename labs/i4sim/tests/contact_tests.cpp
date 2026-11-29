@@ -110,6 +110,13 @@ TEST_CASE("test-environment never touches under the fullest motion configuration
     }
 }
 
+TEST_CASE("test-environment's head-on standstill no longer stops production") {
+    // Seed 5 locked head-on after 18 products by tick 100,000 before RIGHT OF WAY granted one
+    // of the pair the right of way and the other cleared its leg; on 2026-11-29 it completed
+    // 35 by then.
+    check(run("test-environment", 5, fullest_motion()), 28, 1000);
+}
+
 TEST_CASE("1680x960+ never touches under the fullest motion configuration") {
     for (const std::uint32_t seed : {42u, 915839214u}) {
         CAPTURE(seed);

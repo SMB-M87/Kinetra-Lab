@@ -28,7 +28,9 @@ flowchart LR
 
 ## Contents and use
 
-Five JSON files are copied unchanged from the C# reference: `1680x960+`, `1680x960-`, `3840x2400`, `4320x2400` and `8640x4800`. The reference's `MAS-demonstrator` is not in the catalog; the tests keep it as the [fixture](../tests/README.md#suites) `test-environment` in `labs/i4sim/tests/`, unchanged apart from its file name and its `name`. The reference's `H` layout became the [h-crossing](#showcase-scenes) showcase scene, without its stations, and its seven city aliases of these layouts are not bundled. CMake copies these resources to `i4sim-blueprints/` beside the application and launcher executables. Keep that directory with a relocated executable. Pass `--blueprints DIR` for a custom catalog or `--blueprint FILE` for a direct load.
+Five JSON files are copied from the C# reference, unchanged apart from their cap: `1680x960+`, `1680x960-`, `3840x2400`, `4320x2400` and `8640x4800`. The reference's `MAS-demonstrator` is not in the catalog; the tests keep it as the [fixture](../tests/README.md#suites) `test-environment` in `labs/i4sim/tests/`, unchanged apart from its file name, its `name` and its cap. The reference's `H` layout became the [h-crossing](#showcase-scenes) showcase scene, without its stations, and its seven city aliases of these layouts are not bundled. CMake copies these resources to `i4sim-blueprints/` beside the application and launcher executables. Keep that directory with a relocated executable. Pass `--blueprints DIR` for a custom catalog or `--blueprint FILE` for a direct load.
+
+A blueprint's optional `timeCap` is the simulated time in seconds after which a run finishes: the tick whose step reaches it is the last. The reference's `tickCap` counted ticks; since the [physical time step](../../../docs/design/2026-11-29-i4sim-physical-time-step.md) the loader refuses it with a message that names `timeCap`, so an old file does not run without its cap. The bundled files carry the reference's caps converted at its 200 ticks per second: 18,000 seconds (3,600,000 ticks), and 50 seconds (10,000 ticks) for `1680x960-`.
 
 The five originals are the top-level files; discovery does not descend into subdirectories, so the catalog test finds exactly five.
 
@@ -42,14 +44,14 @@ The files in [showcase/](showcase/) are small traffic scenes that double as test
 | [corridor-passing.json](showcase/corridor-passing.json) | Corridor traffic: opposing movers take turns through a one-lane corridor | Reciprocal, corridor traffic | Shuttle |
 | [corridor-recovery.json](showcase/corridor-recovery.json) | Corridor retreat: movers meet head-on inside the corridor and one backs out | Reciprocal, corridor traffic | Restart |
 | [predictive-passing.json](showcase/predictive-passing.json) | Predictive passing: movers on a head-on course agree on sides | Reciprocal, no heatmap costs, predictive passing | Shuttle |
-| [h-crossing.json](showcase/h-crossing.json) | H crossing: the four corner movers of the original `H` layout swap diagonal corners through its two-cell middle bar without path planning; each steers straight at its goal, slides along the walls in its way and avoids the others by steering alone | Improved, no path planning, force 0.5, horizon 16 | Shuttle |
+| [h-crossing.json](showcase/h-crossing.json) | H crossing: the four corner movers of the original `H` layout swap diagonal corners through its two-cell middle bar without path planning; each steers straight at its goal, slides along the walls in its way and avoids the others by steering alone | Improved, no path planning, force 20,000 mm/s², horizon 0.08 s | Shuttle |
 | [make-way.json](showcase/make-way.json) | Make way: a mover drives through a one-cell lane in which another mover is parked; the stall detector notices the stalled mover and the parked one yields into the side bay below the lane, then parks again, on the way out and on the way back | Reciprocal, no heatmap costs, make way | Shuttle |
 
 The [README's i4sim section](../../../README.md#i4sim) shows one cycle of each scene as a looping clip.
 
 Every scene disables the workload, gives its movers goals and repeats, so the traffic situation shows again and again. A mover without a goal stays parked, as the blocker in the make-way scene does, and does not shuttle:
 
-- **Shuttle:** the movers drive back and forth between their start and their goal. A mover that arrives waits until the others have arrived too; after `shuttle_pause_ticks` (400 ticks, two seconds at the default 200 ticks per second) all turn at once, so every leg meets the same way. The simulation turns them inside its tick, so a replay and the batch mode `--ticks` shuttle identically.
+- **Shuttle:** the movers drive back and forth between their start and their goal. A mover that arrives waits until the others have arrived too; after `shuttle_pause_seconds` (two seconds, 400 ticks at the default step) all turn at once, so every leg meets the same way. The simulation turns them inside its tick, so a replay and the batch mode `--ticks` shuttle identically.
 - **Restart:** corridor recovery cannot drive back. Its movers start inside the corridor, and on the way back the first mover admitted would park inside it and block the other for good. After every mover has stood still for the same pause (so a restarting scene needs the workload off), the session rebuilds the scene from its blueprint, as `R` does, but keeps the speed and keeps it running. The batch mode does not restart.
 
 The two-mover scenes before make way are the setups the [presentation test](../tests/README.md#crossing-demonstration) builds through the debug menu, and a test runs each scene, h-crossing included, tick for tick against that setup built by hand. The golden tests use the same goals and settings, except that their corridor-recovery run switches corridor traffic on only after 1500 ticks; a scenario has no timed steps.
@@ -79,7 +81,8 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 | `motion.heatmap` | boolean, `true` | Congestion costs in route planning |
 | `motion.recovery`, `parkingTraffic`, `junctionTraffic`, `corridorTraffic`, `predictivePassing`, `makeWay`, `departureCheck`, `rightOfWay` | boolean, `false` | Coordination features, as in DEBUG → MOTION and TRAFFIC |
 | `motion.safetyStop` | boolean, `true` | SAFETY STOP, as in DEBUG → MOTION: movers stop short instead of touching |
-| `motion.speed`, `motion.force`, `motion.horizon` | positive numbers, `2`, `0.6`, `32` | Top speed in millimeters per tick, acceleration in millimeters per tick squared, prediction horizon in ticks (at most 64) |
+| `motion.speed`, `motion.force`, `motion.horizon` | positive numbers, `400`, `24000`, `0.16` | Top speed in millimeters per second, acceleration in millimeters per second squared, prediction horizon in seconds (at most 64 steps) |
+| `motion.stepsPerSecond` | whole number from 1 to 100,000, `200` | Steps per simulated second: the length of one tick. Every rule of the simulation is in seconds, so a finer step simulates the same factory more finely |
 | `workload` | boolean, `true` | Automatic product workload |
 | `repeat` | `none` (default), `shuttle`, `restart` | How the scene repeats once its movers have arrived; see [Showcase scenes](#showcase-scenes) |
 | `goals[].mover` | string | The mover's `id` from the `movers` array, without the model prefix the loader adds |

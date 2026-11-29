@@ -24,9 +24,9 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 
 ```mermaid
 flowchart TD
-    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (134)<br/>simulation_tests.cpp"]
+    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (142)<br/>simulation_tests.cpp"]
     Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (10)"]
-    Logic --> Contact["kinetra_i4sim_contact (7)<br/>long runs without a contact"]
+    Logic --> Contact["kinetra_i4sim_contact (8)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
     Logic --> Sweep["kinetra_i4sim_sweep (7)<br/>sweep files, threads, comparison"]
@@ -38,11 +38,11 @@ flowchart TD
 
 | Source | CTest suite (cases) | Purpose |
 | --- | --- | --- |
-| `simulation_tests.cpp` | `kinetra_i4sim` (134) | Required behavior of the loaders and the simulation |
+| `simulation_tests.cpp` | `kinetra_i4sim` (142) | Required behavior of the loaders and the simulation |
 | `golden_tests.cpp` | `kinetra_i4sim_golden` (10, one per scenario) | Pins whole seeded runs for refactoring |
-| `contact_tests.cpp` | `kinetra_i4sim_contact` (7, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY. One 200,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
+| `contact_tests.cpp` | `kinetra_i4sim_contact` (8, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY. One 200,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (10: five scenarios under Reciprocal and Improved) | Records predictive passing under pressure, as the baseline for roadmap phase 7 |
-| `controller_tests.cpp` | `kinetra_i4sim_controller` (54) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
+| `controller_tests.cpp` | `kinetra_i4sim_controller` (55) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
 | `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (7), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the summary, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
@@ -72,12 +72,13 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | --- | --- |
 | Blueprints | All five originals in the catalog load and have no scenario, groups expand as in the reference, and invalid input is rejected with the path and the cause |
 | Production | Both recipes complete. The test environment continues to complete products between its 50,000-tick checkpoint and the end at 100,000 ticks. Queues stay bounded, a blocked producer pauses and resumes, and an interaction takes exactly its duration. A product that found every producer of its step blocked or full is scheduled in the tick after one opens, and in the tick a completed product leaves its queue; a search that found a free producer and chose none is repeated in the next tick |
-| Run state | The run states and the tick cap; a single step while paused; a motion change while running equals pausing around it |
+| Run state | The run states and the time cap; a single step while paused; a motion change while running equals pausing around it |
+| Time step | The default step gives every setting and rule the tick count of before the physical time step, exactly; a finer step keeps them in seconds; a mover crosses the floor in about the same simulated time at 400 steps per second as at 200; a change of step while running keeps each mover's speed in mm/s and adds up the time; the time cap holds at every step and across a change; invalid steps and horizons of more than 64 steps are refused; a blueprint's `timeCap` is read and `tickCap` refused |
 | Parking places | On `test-environment` the movers its parking block shuts in (0 to 2) have enclosed parking places; a mover with a product waits away from an enclosed one and clear of the processing goal, an outer one at its own place; a free mover at an enclosed place counts one mover length farther in allocation; without DEPARTURE CHECK a queued mover leaves its parking place around the neighbor parked beside it, without a safety stop |
 | Goals | A manual goal reserves its mover against allocation until arrival; the goal kinds; a goal names the reason it is refused, and one whose footprint does not fit moves to the nearest point of its cell where it does; the HUD status order |
 | Steering | Every profile runs; invalid horizons are rejected; head-on and crossing encounters end without contact under Improved and Reciprocal; a mover does not stall on its own heatmap footprint; a valid detour never reports a stall; a contact cannot displace a parked mover; a mover that overlaps a wall counts the contact in every tick, held in place, pushed out and at rest against it; steering diagnostics change no run under any profile, and without them Improved and RVO leave the seek and predictive forces zero |
 | Stall diagnostics | Head-on stalls report both participants. The detector identifies a stationary blocker, reversals after a change of axis and oscillation across an anchor, and the recorded `4320x2400` mover pushed away from its goal as `pushed_back`. Minor jitter does not supply evidence of oscillation. Goal changes, renewed progress and controlled waits reset observation. Kinetra's own suite tests the detector's contract. |
-| Stall remedies | DEPARTURE CHECK keeps a sealed queued mover at its holding place until a checked route opens, lets one sealed in for good leave after 1,200 ticks, starts its wait again after a hold, and removes the recorded `1680x960+` contacts. MAKE WAY clears a parked blocker through a checked refuge and returns it, including when the beneficiary crosses an enabled corridor or the blocker has to brake inside a new reservation. RIGHT OF WAY ends the recorded `4320x2400` stall of a mover pushed off its goal, marks the holder in the inspector, and ends when turned off or when the holder gets a new goal |
+| Stall remedies | DEPARTURE CHECK keeps a sealed queued mover at its holding place until a checked route opens, lets one sealed in for good leave after 6 seconds, starts its wait again after a hold, and removes the recorded `1680x960+` contacts. MAKE WAY clears a parked blocker through a checked refuge and returns it, including when the beneficiary crosses an enabled corridor or the blocker has to brake inside a new reservation. RIGHT OF WAY ends the recorded `4320x2400` stall of a mover pushed off its goal and the corridor fixture's head-on standstill, marks the holder in the inspector, and ends when turned off or when the holder gets a new goal |
 | Reciprocal | A normal single step and a timed step at 1,000,000 UPS give the same motion. Acceleration stays bounded, a mover leaves through a rectangular gap whose enclosing circles overlap, and parked neighbors keep their positions |
 | Parking | Leaving and returning beside a wall, in a corner and between parked neighbors, under Improved, Original and Reciprocal: no contact, bounded acceleration, the exact parking place and no drift afterwards. Allocation skips a mover trapped behind held neighbors and takes the nearest mover that can depart, not the first by index |
 | Parking traffic | The test environment with seed 42 completes at least 15 products by tick 50,000 and continues to finish products through tick 100,000 without contact. The same replay covers waiting and release, blocked departures, a manual goal replacing a deferral, and switching the policy off without moving a body |
@@ -89,8 +90,8 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | Path planning off | A mover's route is its destination alone, a goal without a grid route is still rejected, and a mover crosses the H past its convex corners without stopping |
 | Event log | A plan's formation, crossing and completion; the `goal_changed` and `participant_held` reasons; mover and border contacts with tick and pair; recording changes no pose; contact episodes group the repeated contacts of one pair; a tick finds its contacts on the bodies as they moved, also a pair that a contact resolved before it pushed apart; a body assigned field by field equals an assigned one, and a valid body given another takes every field of it, bit for bit, and rejects an invalid one |
 | Flow metrics | A free trip, a corridor standstill, a held mover, invalid limits |
-| Scenarios | The six showcase scenes load and apply; each runs tick for tick like the same setup built by hand, past its first turn; invalid scenario sections, including wrong path-planning flags and out-of-range speed, force or horizon, are rejected with their cause |
-| Shuttle and restart | Shuttling movers wait for each other, stand `shuttle_pause_ticks` and turn together; a manual goal ends shuttling for that mover only; every shuttling scene completes four legs in a row without contacts, and each scene with a coordination feature shows it on every leg; the h-crossing scene completes its legs without contacts when any one mover starts up to 300 ticks late; corridor recovery shows its retreat and its restart is due exactly one pause after its movers settle |
+| Scenarios | The six showcase scenes load and apply; each runs tick for tick like the same setup built by hand, past its first turn; invalid scenario sections, including wrong path-planning flags, out-of-range speed, force, horizon or `stepsPerSecond`, and a horizon of more than 64 steps, are rejected with their cause |
+| Shuttle and restart | Shuttling movers wait for each other, stand `shuttle_pause_seconds` and turn together; a manual goal ends shuttling for that mover only; every shuttling scene completes four legs in a row without contacts, and each scene with a coordination feature shows it on every leg; the h-crossing scene completes its legs without contacts when any one mover starts up to 300 ticks late; corridor recovery shows its retreat and its restart is due exactly one pause after its movers settle |
 | Large factories | `3840x2400` and `8640x4800` with seed `915839214` and route recovery on, which guards the spatial query limits |
 | Determinism and export | Equal runs for equal inputs; the summary file |
 
@@ -230,12 +231,12 @@ The CSV has one line per blueprint and seed:
 | `completed` | Completed products |
 | `contacts`, `contact_ticks` | Contact episodes, and pair/segment contact ticks |
 | `acceleration_change` | Summed changes in commanded acceleration: a diagnostic for steering activity, not a physical jerk measurement; contact impulses are not included |
-| `waiting_ticks` | Mover-ticks with an active goal, below 0.05 mm/tick and more than 10 mm from the destination ([FlowMetrics](../include/i4sim/simulation/flow_metrics.h)) |
-| `stuck_movers`, `stuck_at_end` | Movers that went 2000 ticks without getting 10 mm closer to their destination at least once, and at the last tick |
+| `waiting_ticks` | Mover-ticks with an active goal, below 10 mm/s and more than 10 mm from the destination ([FlowMetrics](../include/i4sim/simulation/flow_metrics.h)) |
+| `stuck_movers`, `stuck_at_end` | Movers that went 10 seconds (2000 ticks at the default step) without getting 10 mm closer to their destination at least once, and at the last tick |
 | `passing_plans`, `passing_cancelled`, `passing_contacts` | Predictive passing plans formed, plans that ended without completing, and contacts that started while a participant was in a plan (from the event log) |
 | `contact_episodes` | Contacts grouped per mover pair (or mover and border) while less than 500 ticks lie between two of them: a pair that keeps touching counts once |
 | `safety_stops`, `safety_stop_ticks` | SAFETY STOP: stops that started, and mover-ticks it cut short by more than 0.01 mm; zero with `--no-safety-stop` |
-| `ticks` | Ticks run, fewer than `--ticks` when the blueprint's tick cap ends the run first (`1680x960-` stops at 10,000) |
+| `ticks` | Ticks run, fewer than `--ticks` when the blueprint's time cap ends the run first (`1680x960-` stops at 50 seconds, 10,000 ticks at the default step) |
 | `elapsed_ms` | Wall-clock time, including the event log and metrics; it depends on the machine and load |
 | `ticks_per_second` | Ticks run divided by that time, rounded: the throughput of the run, metrics included. A headless `kinetra_i4sim --ticks N` reports the rate without them |
 
@@ -324,11 +325,11 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json)):
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json)):
 
 | Property | Meaning |
 | --- | --- |
-| `ticks` | Ticks per run, 1 to 100,000,000; a blueprint's tick cap can end a run sooner |
+| `seconds` | Simulated seconds per run; each mode runs them at its own step, `ceil(seconds × stepsPerSecond)` ticks, at most 100,000,000. A blueprint's time cap can end a run sooner |
 | `blueprints` | Floors: a catalog name (`3840x2400`), the fixture `test-environment`, or a path ending in `.json`, relative to the sweep file. No two may share a file name, in any case |
 | `seeds` | Distinct seeds, 0 to 4294967295 |
 | `modes` | Named motion settings, in the order they run: each a `motion` object as a showcase scenario writes it ([scenario format](../blueprints/README.md#scenario-section-format)), `{}` for the defaults. Names use letters, digits, `-` and `_` |
@@ -344,4 +345,6 @@ The runs go in the order mode, floor, seed, whatever thread finished first, so t
 
 `--compare DIR` matches this sweep's runs with `DIR/runs.csv` by mode, blueprint and seed. Every column but `elapsed_ms`, `ticks_per_second` and `replay` must be equal, and with `--events` both event logs byte for byte. It prints each difference and each run missing on either side (for a filtered sweep, only the runs it ran) and exits with 1 when there is one; invalid input or a failed run exits with 2, and so do `--output` and `--compare` on one directory. `acceleration_change` is written with seventeen digits, so the comparison sees any change in the movement. `--mode`, `--floor` and `--seed`, each repeatable, run only the matching runs.
 
-The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 50,000 ticks: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
+The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 250 simulated seconds, 50,000 ticks at the default step: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
+
+The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 1,500 simulated seconds (300,000 ticks at the default step), long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).

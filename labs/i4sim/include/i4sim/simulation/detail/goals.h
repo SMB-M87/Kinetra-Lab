@@ -3,6 +3,7 @@
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/floor_plan.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
+#include "i4sim/simulation/detail/step_motion.h"
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/simulation.h"
 
@@ -22,7 +23,7 @@ struct Goals {
     Traffic &traffic;
     PredictivePassing &passing;
     EventLog &log;
-    const MotionSettings &motion;
+    const StepMotion &motion;
     /// The current tick, for retry delays and event ticks.
     std::uint64_t tick;
 

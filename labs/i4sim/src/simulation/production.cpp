@@ -138,7 +138,8 @@ void Production::schedule(Product &product, Goals &goals) {
     // A position off the grid (the strip a blueprint whose dimension is no multiple of its
     // cells leaves) is no processing place.
     const int cell = floor.grid().cell(m.body.position);
-    if (departure.empty() && goals.motion.departure_check && (cell < 0 || !floor.processing_cell(cell))) {
+    if (departure.empty() && goals.motion.settings.departure_check &&
+        (cell < 0 || !floor.processing_cell(cell))) {
         product.state = ProductState::transporting;
         // Not yet at the head, it waits at a holding place for its new producer, as a queued
         // product does.
@@ -221,7 +222,7 @@ void Production::update_product(Product &p, Goals &goals) {
     if (p.state == ProductState::queued && !producer.blocked && !producer.product &&
         !producer.queue.empty() && producer.queue.front() == p.id) {
         producer.product = p.id;
-        producer.remaining = processing_ticks;
+        producer.remaining = unsigned(goals.motion.processing);
         p.state = ProductState::processing;
     }
     if (p.state == ProductState::processing && !producer.blocked)
@@ -261,14 +262,14 @@ std::optional<std::vector<Vec2>> Production::departure_route(const Product &p, c
     // along a route refined around stationary footprints: on the plain route it would steer
     // into the corner of a parked neighbor, and SAFETY STOP would hold it there.
     auto route = plan_route(goals.floor, goals.fleet, goals.motion, goals.fleet.index(m), goal, true);
-    if (!goals.motion.departure_check) {
+    if (!goals.motion.settings.departure_check) {
         // Without the check it takes the plain route when no refined one exists. A wait that
         // the operator ended by turning the check off does not count later.
         departure_waits_.erase(p.id);
         return route;
     }
     const auto since = departure_waits_.try_emplace(p.id, goals.tick).first->second;
-    if (route.empty() && goals.tick - since < departure_wait_ticks)
+    if (route.empty() && goals.tick - since < goals.motion.departure_wait)
         return std::nullopt;
     departure_waits_.erase(p.id);
     return route;
@@ -287,7 +288,7 @@ void Production::process(Product &p, Mover &m, Producer &producer, Goals &goals)
     if (p.step < steps.size() && supports(producer.definition.model, steps[p.step])) {
         // Consecutive operations at the same station retain the
         // reservation instead of clearing and re-entering its approach.
-        producer.remaining = processing_ticks;
+        producer.remaining = unsigned(goals.motion.processing);
         return;
     }
     producer.product.reset();

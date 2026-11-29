@@ -14,15 +14,15 @@ using namespace kinetra;
 
 /// Search a bounded neighborhood around the blocker for a refuge.
 constexpr int refuge_cell_radius = 2;
-/// Ticks a yielding mover may stand still on its own after its trip ended before it is given
-/// back to the factory.
-constexpr std::uint64_t stranded_ticks = 2 * stall_ticks;
-constexpr MakeWaySettings settings{
-    .timeout_steps = 10 * stall_ticks,
-    .retry_steps = 30,
-    .max_searches = 2,
-    .home_tolerance = same_point_mm,
-};
+/// The coordinator's tuning at the step of `motion`.
+MakeWaySettings settings(const StepMotion &motion) {
+    return {
+        .timeout_steps = motion.make_way_timeout,
+        .retry_steps = motion.make_way_retry,
+        .max_searches = 2,
+        .home_tolerance = same_point_mm,
+    };
+}
 
 bool coordinated(const Mover &m) {
     const auto &c = m.coordination;
@@ -113,7 +113,8 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
             obstacles.push_back(&movers[other].body);
         }
     }
-    auto route = clearance_route(goals.floor, movers[index], target, obstacles, goals.motion.path_planning);
+    auto route =
+        clearance_route(goals.floor, movers[index], target, obstacles, goals.motion.settings.path_planning);
     // The beneficiary still uses ordinary traffic admission. The yielding mover
     // bypasses it, so only the yielding leg must steer clear of its reservations.
     if (purpose == MakeWayRoute::yielding &&
@@ -294,7 +295,8 @@ bool MakeWay::traffic_clear(const Goals &goals, const Mover &mover, std::span<co
     // Leave enabled traffic zones and their exit pockets to the existing coordinator.
     for (std::size_t i = 0; i < goals.floor.zones().size(); ++i) {
         const auto &zone = goals.floor.zones()[i];
-        if (!(zone.corridor ? goals.motion.corridor_traffic : goals.motion.junction_traffic))
+        if (!(zone.corridor ? goals.motion.settings.corridor_traffic
+                            : goals.motion.settings.junction_traffic))
             continue;
         if (!can_leave_region(
                 mover, route,
@@ -335,7 +337,7 @@ void MakeWay::release_stranded(Goals &goals) {
             ended_[i] = goals.tick;
             continue;
         }
-        if (goals.tick - *ended_[i] < stranded_ticks)
+        if (goals.tick - *ended_[i] < goals.motion.stranded)
             continue;
         // The lifecycle sees a mover that no longer yields and forgets its trip.
         ended_[i].reset();
@@ -349,6 +351,7 @@ void MakeWay::update(Goals &goals, std::span<const Product> products, const Shut
                      const StallDetector &stalls) {
     release_stranded(goals);
     FactoryMakeWayWorld world(goals, products, shuttle, stalls, ended_);
-    lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, goals.motion.make_way, settings);
+    lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, goals.motion.settings.make_way,
+                    settings(goals.motion));
 }
 } // namespace i4sim::detail

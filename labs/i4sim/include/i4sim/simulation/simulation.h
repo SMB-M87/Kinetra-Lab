@@ -47,8 +47,12 @@ inline constexpr unsigned most_updates_per_second = 1000000;
 /// Most ticks one Simulation::advance runs unless it is given another limit: the backlog cap
 /// of i4sim's clock before its rate could exceed 10,000.
 inline constexpr std::uint64_t default_tick_limit = 256;
-/// Longest prediction horizon `Simulation::configure_motion` accepts, in ticks.
-inline constexpr float longest_motion_horizon = 64;
+/// Longest prediction horizon `Simulation::configure_motion` accepts, in steps: the limit of
+/// Kinetra's priority and tangent steering. In seconds it is this divided by
+/// `MotionSettings::steps_per_second`.
+inline constexpr int longest_horizon_steps = 64;
+/// Fewest and most steps per simulated second `Simulation::configure_motion` accepts.
+inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
 struct MotionSettings {
     /// How movers steer; Improved by default.
@@ -71,23 +75,31 @@ struct MotionSettings {
     bool corridor_traffic{};
     /// Oncoming movers on the open floor agree on side lanes (Improved and Reciprocal only).
     bool predictive_passing{};
-    /// Maximum speed in millimeters per tick, maximum acceleration in millimeters per tick
-    /// squared, and prediction horizon in ticks.
-    float speed{2}, force{0.6f}, horizon{32};
+    /// Maximum speed in millimeters per second, maximum acceleration in millimeters per
+    /// second squared, and prediction horizon in seconds: 2 mm, 0.6 mm and 32 steps at the
+    /// default step. In `double`, so that the default step converts them exactly.
+    double speed{400}, force{24000}, horizon{0.16};
+    /// Steps per simulated second: one step lasts `1 / steps_per_second` seconds. Every
+    /// duration of the simulation (stalls, waits, retries, processing) is in seconds and
+    /// counts `round(seconds * steps_per_second)` steps, at least one. In
+    /// `fewest_steps_per_second..most_steps_per_second`, with the horizon at most
+    /// `longest_horizon_steps` steps.
+    unsigned steps_per_second{200};
     /// Gives a parked blocker a temporary refuge if that opens a checked route.
     bool make_way{};
     /// A mover that already carries a product, stands at its holding place, and whose product
     /// heads its producer queue, leaves only along a route checked against stationary movers,
     /// as a newly allocated mover does. This holds for a queued product and for one
     /// rescheduled away from a processing place. Without such a route it stays and tries
-    /// again every tick, for at most `departure_wait_ticks`; then it departs as without the
+    /// again every step, for at most 6 seconds; then it departs as without the
     /// check. Without the check, such a mover also takes a checked route when there is one,
     /// and the plain route at once when there is none. A mover still driving to its holding
     /// place, or leaving a processing place, takes the plain route.
     bool departure_check{};
-    /// A mover that stalls because a neighbor drives it back from its goal gets the right of
-    /// way for 480 ticks: it keeps steering at its goal and the others no longer count on it
-    /// to make room. See `Coordination::right_of_way`. Only under the profiles of
+    /// A mover that stalls because a neighbor drives it back from its goal, or one of two that
+    /// stall head-on, gets the right of way for 2.4 seconds: it keeps steering at its goal and
+    /// the others no longer count on it to make room; a head-on neighbor steps aside and back
+    /// off its leg. See `Coordination::right_of_way`. Only under the profiles of
     /// `supports_right_of_way`.
     bool right_of_way{};
     /// SAFETY STOP: just before a mover moves, its move is cut short where it would come
@@ -103,12 +115,22 @@ enum class RunState {
     paused,
     /// `tick` and `advance` move the simulation forward.
     running,
-    /// The blueprint's tick cap was reached; no further tick runs.
+    /// The blueprint's time cap was reached; no further tick runs.
     finished,
 };
-/// Ticks shuttling movers stand at their ends before they turn together: two seconds at
-/// the default 200 ticks per second. See `Simulation::shuttle`.
-inline constexpr std::uint64_t shuttle_pause_ticks = 400;
+/// Seconds shuttling movers stand at their ends before they turn together. See
+/// `Simulation::shuttle`.
+inline constexpr double shuttle_pause_seconds = 2;
+/// Top speed of `settings` in millimeters per step, the unit of a mover's `body.velocity`.
+float speed_per_step(const MotionSettings &settings);
+/// Acceleration limit of `settings` in millimeters per step squared, the unit of a mover's
+/// `body.acceleration`.
+float force_per_step(const MotionSettings &settings);
+/// Prediction horizon of `settings` in steps.
+float horizon_steps(const MotionSettings &settings);
+/// Steps that `seconds` last at the step of `settings`: `round(seconds * steps_per_second)`,
+/// at least one, and the largest count for a duration too long to count (or not a number).
+std::uint64_t steps_in(double seconds, const MotionSettings &settings);
 /// The two products of the original factory.
 enum class ProductKind { trimmer, personalized };
 /// Where a product is in its recipe.
@@ -162,11 +184,14 @@ struct Coordination {
     bool corridor_retreating{};
     /// Following the temporary targets of a predictive passing plan.
     bool passing{};
-    /// Holding the right of way after a neighbor pushed it back from its goal (RIGHT OF WAY).
+    /// Holding the right of way after a neighbor pushed it back from its goal, or stood
+    /// head-on with it (RIGHT OF WAY).
     bool right_of_way{};
 };
 /// One transport mover: its definition, physical state, goal and statistics. Positions are
-/// in millimeters, velocities in millimeters per tick. Only Simulation changes a mover.
+/// in millimeters, velocities in millimeters per step and accelerations in millimeters per
+/// step squared (`speed_per_step`); the tick counts are counts of steps. Only Simulation
+/// changes a mover.
 struct Mover {
     /// The blueprint entry: id, model and start corner.
     MoverDefinition definition;
@@ -268,8 +293,9 @@ struct Product {
     double distance{};
 };
 /// Deterministic local replacement for the original actor/message orchestration.
-/// Motion retains millimeters/tick (2 max speed, 0.6 max force); elapsed seconds
-/// select how many ticks run and never change the per-tick physical constants.
+/// One tick runs one step of `MotionSettings::steps_per_second`; the motion settings and
+/// every rule are in millimeters and seconds, so a shorter step simulates the same factory
+/// more finely. Elapsed wall-clock seconds select how many ticks run.
 ///
 /// A facade: every call forwards to a private implementation that composes the floor plan,
 /// traffic, predictive passing, production and motion components. With the same blueprint,
@@ -296,6 +322,8 @@ class Simulation {
     std::span<const kinetra::Segment> borders() const;
     /// Ticks run so far.
     std::uint64_t ticks() const;
+    /// Simulated seconds run so far: each tick adds the length of its step.
+    double time() const;
     /// Products whose recipe completed.
     std::uint64_t completed() const;
     /// Contacts that started: a mover pair or mover-border pair that keeps touching counts once.
@@ -352,7 +380,7 @@ class Simulation {
         Vec2 target;
     };
     std::optional<PassingDetails> passing_details(std::size_t mover) const;
-    /// True when the route progress counter has reached 120 ticks without corridor
+    /// True when the route progress counter has reached 0.6 seconds without corridor
     /// waiting, corridor retreat or predictive passing. Throws std::out_of_range for
     /// an unknown mover. The inspector uses stall_details() for diagnosed episodes.
     bool stalled(std::size_t mover) const;
@@ -367,9 +395,14 @@ class Simulation {
     /// or `heatmap` plans every moving mover's route again, which also ends its passing
     /// plan and corridor recovery; turning `recovery` off does so for movers on a recovery
     /// detour. Every other change keeps routes, plans and progress, so
-    /// setting the same settings again changes nothing. Throws std::invalid_argument for
-    /// an unknown profile or a speed, force or horizon that is not finite and positive
-    /// (horizon at most 64 ticks); the settings are then unchanged.
+    /// setting the same settings again changes nothing. A change of `steps_per_second`
+    /// converts each mover's velocity and acceleration to the new step, so it keeps its
+    /// speed in millimeters per second; every count of steps that runs across it (progress,
+    /// a stall, a wait, a retry, an interaction, a right of way) counts its earlier steps at
+    /// the new length. Throws std::invalid_argument for an unknown profile, a speed, force
+    /// or horizon that is not finite and positive, a step outside
+    /// `fewest_steps_per_second..most_steps_per_second`, or a horizon of more than
+    /// `longest_horizon_steps` steps; the settings are then unchanged.
     void configure_motion(MotionSettings settings);
     /// Ticks summed over all touching mover and mover-border pairs.
     std::uint64_t contact_ticks() const;
@@ -393,7 +426,7 @@ class Simulation {
     /// log grows without bound while recording is on. The span is valid until the next
     /// call that can record (a tick, a goal, a motion change); copy what must outlive it.
     std::span<const SimulationEvent> events() const;
-    /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the tick cap.
+    /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the time cap.
     /// Does nothing in any other state.
     void single_step();
     /// Fraction of the next tick that advance() has accumulated, in [0, 1): how far drawing
@@ -417,14 +450,15 @@ class Simulation {
     /// cannot reach slows the simulation down; the fraction of the next tick carries over.
     /// Throws std::invalid_argument for a negative or non-finite `elapsed`.
     void advance(double elapsed, std::uint64_t tick_limit = default_tick_limit);
-    /// Runs one tick while `running`, and does nothing otherwise. Reaching the blueprint's
-    /// tick cap moves the simulation to `finished`.
+    /// Runs one tick while `running`, and does nothing otherwise. The tick whose step reaches
+    /// the blueprint's time cap moves the simulation to `finished`.
     void tick();
     /// Sets how many ticks one wall-clock second holds, in 1..most_updates_per_second
-    /// (default 200), and drops the time accumulated so far. Throws std::invalid_argument
+    /// (default 200), and drops the time accumulated so far. It plays the factory in real
+    /// time when it equals `MotionSettings::steps_per_second`. Throws std::invalid_argument
     /// outside that range.
     void updates_per_second(unsigned rate);
-    /// Ticks per simulated second.
+    /// Ticks per wall-clock second.
     unsigned updates_per_second() const;
     /// Opens a product of `kind` and returns its id. Throws std::runtime_error when as
     /// many products are open as there are movers.
@@ -445,8 +479,8 @@ class Simulation {
     GoalResult move_to(std::size_t index, Vec2 destination);
     /// Sends mover `index` to `destination` like `move_to`, and then back and forth between
     /// its current position and `destination`. All shuttling movers turn together: once
-    /// every one of them has arrived and none is held, they stand `shuttle_pause_ticks`
-    /// ticks and then each heads for its other end. A mover stops shuttling when it gets a
+    /// every one of them has arrived and none is held, they stand `shuttle_pause_seconds`
+    /// and then each heads for its other end. A mover stops shuttling when it gets a
     /// manual goal, a product or a factory goal, or when a leg has no route; the others
     /// carry on. Calling it again for a shuttling mover replaces both ends, and `destination`
     /// moves to where the footprint fits as in `move_to`. Returns the reason, and changes

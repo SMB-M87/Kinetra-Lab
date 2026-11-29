@@ -18,7 +18,7 @@ using namespace i4sim::test;
 namespace {
 /// A sweep's JSON text with `modes` and `extra` properties, on the test fixture.
 std::string sweep_text(const std::string &modes = R"({"improved": {}})", const std::string &extra = "") {
-    return R"({"ticks": 300, "blueprints": ["test-environment"], "seeds": [1, 2], "modes": )" + modes +
+    return R"({"seconds": 1.5, "blueprints": ["test-environment"], "seeds": [1, 2], "modes": )" + modes +
            extra + "}";
 }
 
@@ -65,7 +65,7 @@ std::string runs_csv(const Sweep &sweep, const std::vector<SweepRun> &runs,
 TEST_CASE("a sweep file is read as written") {
     const auto sweep = parse(R"({
         "description": "Two modes",
-        "ticks": 1234,
+        "seconds": 6.17,
         "budgetSeconds": 90.5,
         "blueprints": ["test-environment", "3840x2400", "../blueprints/showcase/corridor-passing.json"],
         "seeds": [7, 0, 4294967295],
@@ -73,11 +73,14 @@ TEST_CASE("a sweep file is read as written") {
             "zz-first": {"profile": "reciprocal", "pathPlanning": false, "heatMap": false, "recovery": true,
                          "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true,
                          "predictivePassing": true, "makeWay": true, "departureCheck": true,
-                         "rightOfWay": true, "safetyStop": false, "speed": 1.5, "force": 0.25, "horizon": 16},
+                         "rightOfWay": true, "safetyStop": false, "speed": 300, "force": 2500, "horizon": 0.08,
+                         "stepsPerSecond": 400},
             "a_second": {}
         }})");
     CHECK(sweep.description == "Two modes");
-    CHECK(sweep.ticks == 1234);
+    CHECK(sweep.seconds == 6.17);
+    CHECK_MESSAGE(sweep_ticks(sweep, sweep.modes[1]) == 1234, "6.17 s at 200 steps per second");
+    CHECK_MESSAGE(sweep_ticks(sweep, sweep.modes[0]) == 2468, "and at 400");
     REQUIRE(sweep.budget_seconds);
     CHECK(*sweep.budget_seconds == 90.5);
     REQUIRE(sweep.floors.size() == 3);
@@ -103,9 +106,10 @@ TEST_CASE("a sweep file is read as written") {
     CHECK(set.departure_check);
     CHECK(set.right_of_way);
     CHECK_FALSE(set.safety_stop);
-    CHECK(set.speed == 1.5f);
-    CHECK(set.force == 0.25f);
-    CHECK(set.horizon == 16);
+    CHECK(set.speed == 300);
+    CHECK(set.force == 2500);
+    CHECK(set.horizon == 0.08);
+    CHECK(set.steps_per_second == 400);
     const MotionSettings defaults;
     const auto &plain = sweep.modes[1].settings;
     CHECK(plain.profile == defaults.profile);
@@ -123,28 +127,37 @@ TEST_CASE("an invalid sweep file names its fault") {
     expect("[1]", "JSON object");
     expect("{", "Not a JSON sweep");
     expect(sweep_text(R"({"a": {}})", R"(, "seed": 3)"), "Unknown property in the sweep: seed");
-    expect(R"({"blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})", "needs ticks");
-    expect(R"({"ticks": 0, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})", "ticks");
-    expect(R"({"ticks": 100000001, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
-           "ticks");
-    expect(R"({"ticks": 1.5, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
-           "ticks");
+    expect(R"({"blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})", "needs seconds");
+    expect(R"({"seconds": 0, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
+           "seconds must be a positive number");
+    expect(R"({"seconds": "9", "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
+           "seconds must be a positive number");
+    expect(R"({"seconds": 500001, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
+           "more than 100000000 ticks");
+    expect(R"({"seconds": 250001, "blueprints": ["test-environment"], "seeds": [1],
+               "modes": {"a": {}, "fine": {"stepsPerSecond": 400}}})",
+           "seconds give mode fine more than 100000000 ticks");
+    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [1], "modes": {"a": {}}})",
+           "Unknown property in the sweep: ticks");
     expect(sweep_text(R"({"a": {}})", R"(, "budgetSeconds": 0)"), "budgetSeconds");
-    expect(R"({"ticks": 9, "blueprints": [], "seeds": [1], "modes": {"a": {}}})", "blueprints");
-    expect(R"({"ticks": 9, "blueprints": ["no-such-floor"], "seeds": [1], "modes": {"a": {}}})",
+    expect(R"({"seconds": 0.045, "blueprints": [], "seeds": [1], "modes": {"a": {}}})", "blueprints");
+    expect(R"({"seconds": 0.045, "blueprints": ["no-such-floor"], "seeds": [1], "modes": {"a": {}}})",
            "Blueprint no-such-floor");
     expect(
-        R"({"ticks": 9, "blueprints": ["test-environment", "test-environment"], "seeds": [1], "modes": {"a": {}}})",
+        R"({"seconds": 0.045, "blueprints": ["test-environment", "test-environment"], "seeds": [1], "modes": {"a": {}}})",
         "Duplicate blueprint");
     // Event logs are named by the floor's file name, which a file system may compare without case.
     expect(
-        R"({"ticks": 9, "blueprints": ["test-environment", "Test-Environment.json"], "seeds": [1], "modes": {"a": {}}})",
+        R"({"seconds": 0.045, "blueprints": ["test-environment", "Test-Environment.json"], "seeds": [1], "modes": {"a": {}}})",
         "Duplicate blueprint");
-    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [], "modes": {"a": {}}})", "seeds");
-    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [-1], "modes": {"a": {}}})", "seed");
-    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [4294967296], "modes": {"a": {}}})",
+    expect(R"({"seconds": 0.045, "blueprints": ["test-environment"], "seeds": [], "modes": {"a": {}}})",
+           "seeds");
+    expect(R"({"seconds": 0.045, "blueprints": ["test-environment"], "seeds": [-1], "modes": {"a": {}}})",
            "seed");
-    expect(R"({"ticks": 9, "blueprints": ["test-environment"], "seeds": [3, 3], "modes": {"a": {}}})",
+    expect(
+        R"({"seconds": 0.045, "blueprints": ["test-environment"], "seeds": [4294967296], "modes": {"a": {}}})",
+        "seed");
+    expect(R"({"seconds": 0.045, "blueprints": ["test-environment"], "seeds": [3, 3], "modes": {"a": {}}})",
            "Duplicate seed: 3");
     expect(sweep_text("{}"), "modes");
     expect(sweep_text(R"({"a b": {}})"), "Mode names");
@@ -152,13 +165,14 @@ TEST_CASE("an invalid sweep file names its fault") {
     expect(sweep_text(R"({"a": {"profle": "reciprocal"}})"), "modes.a: profle");
     expect(sweep_text(R"({"a": {"profile": "quick"}})"), "Unknown profile: quick");
     expect(sweep_text(R"({"a": {"makeWay": 1}})"), "makeway must be true or false");
-    expect(sweep_text(R"({"a": {"horizon": 65}})"), "horizon");
+    expect(sweep_text(R"({"a": {"horizon": 0.325}})"), "horizon must be at most 64 steps");
     expect(sweep_text(R"({"a": {"speed": -1}})"), "speed");
     expect(sweep_text(R"({"a": []})"), "modes.a must be an object");
 }
 
 TEST_CASE("runs follow mode, floor, seed, and a filter chooses among them") {
-    const auto sweep = parse(R"({"ticks": 9, "blueprints": ["test-environment", "1680x960+"], "seeds": [5, 3],
+    const auto sweep =
+        parse(R"({"seconds": 0.045, "blueprints": ["test-environment", "1680x960+"], "seeds": [5, 3],
                                  "modes": {"b": {}, "a": {}}})");
     const auto all = sweep_runs(sweep);
     REQUIRE(all.size() == 8);
@@ -182,7 +196,7 @@ TEST_CASE("runs follow mode, floor, seed, and a filter chooses among them") {
 TEST_CASE("a sweep's results do not depend on its threads and equal run_motion()'s") {
     // Long enough for the two profiles to steer apart.
     auto sweep = parse(sweep_text(R"({"improved": {}, "reciprocal": {"profile": "reciprocal"}})"));
-    sweep.ticks = 3000;
+    sweep.seconds = 15;
     const auto runs = sweep_runs(sweep);
     REQUIRE(runs.size() == 4);
     const auto alone = run_sweep(sweep, runs, 1);
@@ -193,7 +207,8 @@ TEST_CASE("a sweep's results do not depend on its threads and equal run_motion()
         CAPTURE(i);
         check_same(alone[i], pooled[i]);
         const auto direct = run_motion(sweep.floors[runs[i].floor].blueprint, runs[i].seed,
-                                       sweep.modes[runs[i].mode].settings, sweep.ticks, false);
+                                       sweep.modes[runs[i].mode].settings,
+                                       sweep_ticks(sweep, sweep.modes[runs[i].mode]), false);
         check_same(direct, pooled[i]);
         CHECK(pooled[i].ticks == 3000);
     }

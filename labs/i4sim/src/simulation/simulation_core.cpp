@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -42,7 +43,7 @@ std::optional<Vec2> fitting_goal(const WeightedGrid &grid, Vec2 cell_size, int c
 } // namespace
 bool SimulationCore::stalled(std::size_t index) const {
     const auto &m = fleet_.movers.at(index);
-    return fleet_.progress[index].no_progress >= stall_ticks && !m.coordination.corridor_retreating &&
+    return fleet_.progress[index].no_progress >= step_.stall && !m.coordination.corridor_retreating &&
            !m.coordination.corridor_waiting && !m.coordination.passing;
 }
 SimulationCore::SimulationCore(Blueprint b, std::uint32_t seed)
@@ -63,6 +64,7 @@ SimulationCore::SimulationCore(Blueprint b, std::uint32_t seed)
         fleet_.movers.push_back(m);
     }
     fleet_.progress.resize(fleet_.movers.size());
+    traffic_.configure(floor_, step_);
     // Every mover stands at its parking place now: one that can reach no processing goal
     // past the others has an enclosed parking place.
     std::vector<Vec2> goals;
@@ -72,12 +74,35 @@ SimulationCore::SimulationCore(Blueprint b, std::uint32_t seed)
         fleet_.enclosed.push_back(enclosed(floor_, fleet_, i, goals));
     floor_.update_heatmap(fleet_.movers, motion_.heatmap);
 }
+double SimulationCore::time() const {
+    return time_at_step_change_ + double(ticks_ - ticks_at_step_change_) / motion_.steps_per_second;
+}
+std::uint64_t SimulationCore::finishing_tick() const {
+    if (!std::isfinite(blueprint_.time_cap))
+        return std::numeric_limits<std::uint64_t>::max();
+    // The first tick whose end reaches the cap. Without a change of step the product is exact
+    // for the bundled caps (50 s * 200 = 10,000); the tolerance keeps a cap that a change of
+    // step left a rounding error short of a whole step from costing one more tick.
+    const double remaining = (blueprint_.time_cap - time_at_step_change_) * motion_.steps_per_second;
+    if (remaining <= 0)
+        return ticks_at_step_change_;
+    const double steps = std::ceil(remaining - 1e-9 * std::max(1.0, remaining));
+    if (steps >= double(std::numeric_limits<std::uint64_t>::max() - ticks_at_step_change_))
+        return std::numeric_limits<std::uint64_t>::max();
+    return ticks_at_step_change_ + std::uint64_t(steps);
+}
 void SimulationCore::configure_motion(MotionSettings settings) {
     if (int(settings.profile) < int(SteeringProfile::improved) ||
         int(settings.profile) > int(SteeringProfile::reciprocal) || !std::isfinite(settings.speed) ||
         settings.speed <= 0 || !std::isfinite(settings.force) || settings.force <= 0 ||
         !std::isfinite(settings.horizon) || settings.horizon <= 0 ||
-        settings.horizon > longest_motion_horizon)
+        settings.steps_per_second < fewest_steps_per_second ||
+        settings.steps_per_second > most_steps_per_second ||
+        horizon_steps(settings) > float(longest_horizon_steps))
+        throw std::invalid_argument("Invalid motion settings");
+    const auto step = step_motion(settings);
+    // A speed per step this small or large is no factory; it also keeps the conversions finite.
+    if (!(step.speed > 0) || !(step.force > 0) || !std::isfinite(step.speed) || !std::isfinite(step.force))
         throw std::invalid_argument("Invalid motion settings");
     // Only these two settings change what a route is. Replanning for any other change sent
     // movers onto routes planned from mid-aisle with the heatmap of that moment, sometimes
@@ -89,7 +114,7 @@ void SimulationCore::configure_motion(MotionSettings settings) {
         return motion.right_of_way && supports_right_of_way(motion.profile);
     };
     const bool right_of_way_ends = right_of_way_runs(motion_) && !right_of_way_runs(settings);
-    traffic_.configure(floor_, settings);
+    traffic_.configure(floor_, step);
     for (auto &m : fleet_.movers) {
         auto &coordination = m.coordination;
         if (!settings.junction_traffic)
@@ -100,17 +125,32 @@ void SimulationCore::configure_motion(MotionSettings settings) {
             coordination.exit_waiting = false;
     }
     fleet_.stops.clear();
+    if (settings.steps_per_second != motion_.steps_per_second) {
+        // Each mover keeps its velocity in millimeters per second: per step it scales with the
+        // step's length, its acceleration with the square. The time run so far stays, and
+        // counts of steps go on counting (see Simulation::configure_motion).
+        time_at_step_change_ = time();
+        ticks_at_step_change_ = ticks_;
+        const float ratio = float(double(motion_.steps_per_second) / settings.steps_per_second);
+        for (auto &m : fleet_.movers) {
+            m.body.velocity = m.body.velocity * ratio;
+            m.body.acceleration = m.body.acceleration * (ratio * ratio);
+        }
+        // Drawing blends from the start of the last tick, which the change does not move.
+        settle_previous_positions();
+    }
     motion_ = settings;
-    // The tick refreshes the heatmap every heatmap_period_ticks; only switching it on or off
+    step_ = step;
+    // The tick refreshes the heatmap every `heatmap_period_seconds`; only switching it on or off
     // needs the new weights now.
     if (heatmap_changes)
         floor_.update_heatmap(fleet_.movers, motion_.heatmap);
     if (passing_ends)
-        passing_.disable(floor_, fleet_, motion_, ticks_, log_);
+        passing_.disable(floor_, fleet_, step_, ticks_, log_);
     if (right_of_way_ends)
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {
-        m.body.velocity = limited(m.body.velocity, settings.speed);
+        m.body.velocity = limited(m.body.velocity, step_.speed);
         if (!settings.parking_traffic && m.goal == GoalKind::parking_staging)
             goals().set(m, m.parking);
         else if (m.moving() && m.goal != GoalKind::making_way &&
@@ -199,7 +239,7 @@ bool SimulationCore::shuttling(std::size_t index) const {
     return shuttle_.contains(index);
 }
 void SimulationCore::turn_shuttle() {
-    for (const auto &leg : shuttle_.update(fleet_.movers, ticks_))
+    for (const auto &leg : shuttle_.update(fleet_.movers, ticks_, steps_in(shuttle_pause_seconds, motion_)))
         if (!send_manual(leg.mover, leg.destination))
             shuttle_.leave(leg.mover);
 }
@@ -280,7 +320,7 @@ std::optional<Vec2> SimulationCore::corridor_retreat_target(std::size_t mover) c
 void SimulationCore::tick() {
     if (!running())
         return;
-    if (ticks_ >= blueprint_.tick_cap) {
+    if (ticks_ >= finishing_tick()) {
         state_ = RunState::finished;
         return;
     }
@@ -289,7 +329,7 @@ void SimulationCore::tick() {
         m.previous_position = m.body.position;
     if (workload_)
         production_.generate(fleet_.movers.size(), ticks_);
-    if (ticks_ % heatmap_period_ticks == 1)
+    if ((ticks_ - 1) % step_.heatmap_period == 0)
         floor_.update_heatmap(fleet_.movers, motion_.heatmap);
     auto goals_now = goals();
     goals_now.coordinate_parking();
@@ -297,17 +337,17 @@ void SimulationCore::tick() {
     production_.update(goals_now);
     turn_shuttle();
     // Observe the completed tick, at the same point as the batch benchmark.
-    stalls_.observe(fleet_, motion_, ticks_, log_);
+    stalls_.observe(fleet_, step_, ticks_, log_);
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     for (auto &mover : fleet_.movers) {
-        if (waiting_for_progress(mover)) {
+        if (waiting_for_progress(mover, motion_.steps_per_second)) {
             ++mover.current_wait_ticks;
             ++mover.total_wait_ticks;
         } else {
             mover.current_wait_ticks = 0;
         }
     }
-    if (ticks_ >= blueprint_.tick_cap)
+    if (ticks_ >= finishing_tick())
         state_ = RunState::finished;
 }
 void SimulationCore::dump(const std::filesystem::path &directory) const {
@@ -315,6 +355,8 @@ void SimulationCore::dump(const std::filesystem::path &directory) const {
     std::filesystem::create_directories(directory);
     Json data{{"blueprint", blueprint_.name},
               {"ticks", ticks_},
+              {"seconds", time()},
+              {"stepsPerSecond", motion_.steps_per_second},
               {"completed", production_.completed()},
               {"contactTicks", motion_step_.contact_ticks()},
               {"collisions", motion_step_.collisions()},

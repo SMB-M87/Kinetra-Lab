@@ -171,6 +171,10 @@ class FactoryController {
     void toggle_pause();
     void change_motion(const std::function<void(MotionSettings &)> &change);
     void change_update_rate(bool faster);
+    /// Sets the step to `steps_per_second` with the rest of `settings`, and scales UPS by the
+    /// same factor within its bounds, so the factory plays at the same speed on screen. Shows
+    /// a message and changes nothing when the simulation refuses the settings.
+    void change_step(MotionSettings settings, unsigned steps_per_second);
     void fit(kinetra::Camera2D &camera);
     void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);

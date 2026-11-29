@@ -36,7 +36,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
     if (!(carrying && fleet.parks_enclosed(fleet.index(m))) && floor.grid().cell(m.parking) != floor.grid().cell(target) &&
         distance(m.parking, target) > length(m.body.half_extents) * 2 &&
-        (!motion.parking_traffic || !parking_conflict(m, m.parking)) &&
+        (!motion.settings.parking_traffic || !parking_conflict(m, m.parking)) &&
         !floor.grid().path(m.body.position, m.parking, m.body.half_extents).empty())
         return m.parking;
     // A mover with a product waits for a producer, `target`: clear of its processing goal by
@@ -57,7 +57,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
                  (other.moving() && distance(candidate, other.destination) <
                                         length(m.body.half_extents + other.body.half_extents) + 10)))
                 available = false;
-        if (!available || (motion.parking_traffic && parking_conflict(m, candidate)))
+        if (!available || (motion.settings.parking_traffic && parking_conflict(m, candidate)))
             continue;
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
@@ -85,7 +85,7 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
     return false;
 }
 void Goals::coordinate_parking() {
-    if (!motion.parking_traffic)
+    if (!motion.settings.parking_traffic)
         return;
     for (auto &m : fleet.movers) {
         const bool staging = m.goal == GoalKind::parking_staging;

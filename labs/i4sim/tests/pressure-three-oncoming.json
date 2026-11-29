@@ -1,6 +1,6 @@
 {
   "name": "Three oncoming movers (manual)",
-  "tickCap": 100000,
+  "timeCap": 500,
   "dimension": {"x": 3600, "y": 1600},
   "cellsize": {"x": 200, "y": 200},
   "moverMaxExtent": 155,

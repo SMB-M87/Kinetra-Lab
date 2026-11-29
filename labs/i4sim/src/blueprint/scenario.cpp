@@ -42,17 +42,26 @@ bool flag(const Json &object, const char *key, bool fallback) {
 }
 /// The motion parameter `key` of `object`, or `fallback` when it is absent. Checked here, with
 /// the limits `Simulation::configure_motion` enforces, so the error names the file.
-float parameter(const Json &object, const char *key, float fallback, float most) {
+double parameter(const Json &object, const char *key, double fallback) {
     if (!object.contains(key))
         return fallback;
     const auto &value = object.at(key);
-    const float result = value.is_number() ? value.get<float>() : 0;
-    if (!value.is_number() || !std::isfinite(result) || result <= 0 || result > most)
-        throw std::runtime_error(std::string(key) + " must be a positive number" +
-                                 (most < std::numeric_limits<float>::max()
-                                      ? " of at most " + std::to_string(int(most))
-                                      : std::string()));
+    const double result = value.is_number() ? value.get<double>() : 0;
+    if (!value.is_number() || !std::isfinite(result) || result <= 0)
+        throw std::runtime_error(std::string(key) + " must be a positive number");
     return result;
+}
+/// The step of `object`'s `stepsPerSecond`, or `fallback` when it is absent.
+unsigned steps_per_second(const Json &object, unsigned fallback) {
+    if (!object.contains("stepspersecond"))
+        return fallback;
+    const auto &value = object.at("stepspersecond");
+    if (!value.is_number_integer() || value.get<std::int64_t>() < std::int64_t(fewest_steps_per_second) ||
+        value.get<std::int64_t>() > std::int64_t(most_steps_per_second))
+        throw std::runtime_error("stepsPerSecond must be a whole number from " +
+                                 std::to_string(fewest_steps_per_second) + " to " +
+                                 std::to_string(most_steps_per_second));
+    return unsigned(value.get<std::int64_t>());
 }
 SteeringProfile profile(const Json &value) {
     if (!value.is_string())
@@ -71,7 +80,7 @@ MotionSettings motion(const Json &object, std::string_view where) {
     only_keys(object,
               {"profile", "pathplanning", "heatmap", "recovery", "parkingtraffic", "junctiontraffic",
                "corridortraffic", "predictivepassing", "makeway", "departurecheck", "rightofway",
-               "safetystop", "speed", "force", "horizon"},
+               "safetystop", "speed", "force", "horizon", "stepspersecond"},
               where);
     MotionSettings settings;
     if (object.contains("profile"))
@@ -87,10 +96,14 @@ MotionSettings motion(const Json &object, std::string_view where) {
     settings.departure_check = flag(object, "departurecheck", settings.departure_check);
     settings.right_of_way = flag(object, "rightofway", settings.right_of_way);
     settings.safety_stop = flag(object, "safetystop", settings.safety_stop);
-    const float unbounded = std::numeric_limits<float>::max();
-    settings.speed = parameter(object, "speed", settings.speed, unbounded);
-    settings.force = parameter(object, "force", settings.force, unbounded);
-    settings.horizon = parameter(object, "horizon", settings.horizon, longest_motion_horizon);
+    settings.speed = parameter(object, "speed", settings.speed);
+    settings.force = parameter(object, "force", settings.force);
+    settings.horizon = parameter(object, "horizon", settings.horizon);
+    settings.steps_per_second = steps_per_second(object, settings.steps_per_second);
+    if (horizon_steps(settings) > float(longest_horizon_steps))
+        throw std::runtime_error("horizon must be at most " + std::to_string(longest_horizon_steps) +
+                                 " steps: " + std::to_string(longest_horizon_steps) +
+                                 " / stepsPerSecond seconds");
     return settings;
 }
 ScenarioRepeat repeat(const Json &value) {
@@ -191,6 +204,6 @@ bool RestartTimer::due(const Simulation &simulation) {
     }
     if (!settled_)
         settled_ = simulation.ticks();
-    return simulation.ticks() - *settled_ >= shuttle_pause_ticks;
+    return simulation.ticks() - *settled_ >= steps_in(shuttle_pause_seconds, simulation.motion_settings());
 }
 } // namespace i4sim
