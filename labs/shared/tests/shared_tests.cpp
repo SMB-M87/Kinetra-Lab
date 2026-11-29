@@ -1,15 +1,18 @@
 // Window-free tests for the policy shared by the Lab applications
 // (labs/shared/include/kinetra_lab/): input mapping and modal pause (input.h), the debug-menu rows
 // every application shows (debug.h), the settings rows (settings.h), the start of a route
-// drawn over its own body (route.h) and numbers from the command line (arguments.h).
+// drawn over its own body (route.h), numbers from the command line (arguments.h) and the steps
+// of a session's frame (session.h).
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -266,6 +269,46 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
         CHECK(message_of([&] { number_argument<int>(text, "Invalid frame limit", 1, 100000); }) ==
               "Invalid frame limit");
     }
+}
+
+TEST_CASE("a hidden debug menu gets no rows, and builds none") {
+    kinetra::DebugMenu menu;
+    int built = 0;
+    const auto rows = [&] {
+        ++built;
+        return std::vector<kinetra::DebugEntry>{{.label = "RUNNING"}, {.label = "ZOOM"}};
+    };
+    menu.visible = false;
+    CHECK(kinetra_lab::rows_while_shown(menu, rows).empty());
+    CHECK_MESSAGE(built == 0, "a hidden menu takes no click, so its rows are not even built");
+    menu.visible = true;
+    const auto shown = kinetra_lab::rows_while_shown(menu, rows);
+    REQUIRE(shown.size() == 2);
+    CHECK(shown[1].label == "ZOOM");
+    CHECK(built == 1);
+}
+
+TEST_CASE("timed ticks run a frame's ticks once and tell the budget what they cost") {
+    kinetra::TickBudget budget(8);
+    int runs = 0;
+    CHECK(budget.ticks(1) == 8);
+    const auto ran = kinetra_lab::timed_ticks(budget, [&] {
+        ++runs;
+        // Long enough for any clock to see, so the recorded cost is not zero.
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+        while (std::chrono::steady_clock::now() < until) {
+        }
+        return std::uint64_t{4};
+    });
+    CHECK(ran == 4);
+    CHECK(runs == 1);
+    // Four ticks took at least two milliseconds: at least half a millisecond each.
+    CHECK(budget.cost() >= 0.0005);
+    CHECK_MESSAGE(budget.ticks(0.01) <= 20, "the next frame's ticks follow the measured cost");
+
+    kinetra::TickBudget idle(8);
+    CHECK(kinetra_lab::timed_ticks(idle, [] { return std::uint64_t{0}; }) == 0);
+    CHECK_MESSAGE(idle.ticks(1) == 8, "a frame without ticks measures nothing");
 }
 
 TEST_CASE("a route's start ends where the route first leaves its body") {

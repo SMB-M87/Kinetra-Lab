@@ -9,13 +9,13 @@
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/inspector.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
 
-#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -59,8 +59,8 @@ class FactorySession final : public kinetra_lab::Session {
             controller_.close_later();
             settings_.clear_request();
         }
-        // A hidden menu takes no click, so it needs no rows.
-        const auto entries = menu_.visible ? controller_.menu(layer_color) : std::vector<DebugEntry>{};
+        const auto entries =
+            kinetra_lab::rows_while_shown(menu_, [this] { return controller_.menu(layer_color); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         if (modal)
             return;
@@ -79,15 +79,12 @@ class FactorySession final : public kinetra_lab::Session {
         const auto &keys = menu_.keys_captured() ? kinetra_lab::without_keys(input) : input;
         controller_.limit_ticks(budget_.ticks(kinetra_lab::tick_share * controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
-        const auto started = std::chrono::steady_clock::now();
-        controller_.handle_input(elapsed, keys, camera, {captured || inspection.captured, debug_});
-        const auto seconds =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        // A restart (R, or a repeating scene) starts the count again.
-        const auto last_tick = controller_.simulation().ticks();
-        const auto ran = last_tick >= first_tick ? last_tick - first_tick : last_tick;
-        budget_.record(ran, seconds);
-        ups_.count(int(ran));
+        ups_.count(int(kinetra_lab::timed_ticks(budget_, [&] {
+            controller_.handle_input(elapsed, keys, camera, {captured || inspection.captured, debug_});
+            // A restart (R, or a repeating scene) starts the count again.
+            const auto last_tick = controller_.simulation().ticks();
+            return last_tick >= first_tick ? last_tick - first_tick : last_tick;
+        })));
         ups_.advance(elapsed);
         if (before != controller_.selected_mover())
             inspector_.reset();
