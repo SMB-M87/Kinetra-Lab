@@ -87,7 +87,7 @@ if(BUILD_TESTING)
         INTERFACE KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/blueprints"
                   KINETRA_I4SIM_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
     # Explicit benchmark target: comparisons are useful, but too slow for every CTest run.
-    add_executable(kinetra_i4sim_motion_benchmark tests/motion_benchmark.cpp)
+    add_executable(kinetra_i4sim_motion_benchmark tests/motion_benchmark.cpp tests/motion_run.cpp)
     target_link_libraries(kinetra_i4sim_motion_benchmark PRIVATE kinetra_i4sim_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_motion_benchmark)
     add_test(NAME kinetra_i4sim_benchmark_duplicate_blueprint_stems COMMAND ${CMAKE_COMMAND}
