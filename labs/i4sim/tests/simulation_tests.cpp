@@ -12,6 +12,7 @@
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
@@ -1962,10 +1963,10 @@ TEST_CASE("allocation takes the nearest mover that can depart, not the first one
 
 namespace {
 /// One Kuka near the northwest corner. `waiting` gets the second of two products and waits
-/// for it in its own parking place in that corner, while `front` and `side` drive in and
-/// park beside it, so no checked route leaves the corner. Returns at the tick at which the
-/// second product heads the queue.
-Simulation start_sealed_departure(bool departure_check) {
+/// for it in its own parking place in that corner, while `side` drives in and parks beside it,
+/// and with `sealed` `front` parks below it too, so no checked route leaves the corner.
+/// Returns at the tick at which the second product heads the queue.
+Simulation start_sealed_departure(bool departure_check, bool sealed = true) {
     auto b = fixture();
     b.producers = {{"Kuka", Model::Kuka, {2300, 100}, {300, 250}}};
     b.movers = {{"waiting", Model::APM4220, {5, 5}},
@@ -1988,7 +1989,8 @@ Simulation start_sealed_departure(bool departure_check) {
     REQUIRE(simulation.movers()[0].product == 2u);
     const auto corner = simulation.movers()[0].body.position;
     const auto size = simulation.movers()[0].body.half_extents * 2 + Vec2{6, 6};
-    REQUIRE(simulation.move_to(2, {corner.x, corner.y + size.y}));
+    if (sealed)
+        REQUIRE(simulation.move_to(2, {corner.x, corner.y + size.y}));
     REQUIRE(simulation.move_to(3, {corner.x + size.x, corner.y}));
     const auto &queue = simulation.producers()[0].queue;
     for (int tick = 0; tick < 6000 && queue.front() != 2u; ++tick)
@@ -2096,6 +2098,21 @@ TEST_CASE("a hold during a departure wait starts the wait again") {
     // The wait begins at the first approach after the release; without the restart the
     // mover would leave in that tick.
     CHECK(simulation.ticks() - released >= detail::departure_wait_ticks);
+}
+
+TEST_CASE("without departure check a queued mover leaves its parking place around a parked neighbor") {
+    // `side` parks 6 mm to the right of the waiting mover, and the producer lies down and to the
+    // right. The plain grid route leads diagonally into `side`'s corner, where SAFETY STOP holds
+    // the mover; the route refined around stationary movers first leads straight down.
+    auto simulation = start_sealed_departure(false, false);
+    const auto &waiting = simulation.movers()[0];
+    REQUIRE(waiting.moving());
+    const auto stops = simulation.safety_stops();
+    for (int tick = 0; tick < 3000 && simulation.producers()[0].product != 2u; ++tick)
+        simulation.tick();
+    CHECK(simulation.producers()[0].product == 2u);
+    CHECK(simulation.safety_stops() == stops);
+    CHECK(simulation.collisions() == 0);
 }
 
 TEST_CASE("turning departure check off releases a waiting mover") {
@@ -3088,6 +3105,103 @@ TEST_CASE("a search that found a free producer and chose none is repeated in the
     fleet.movers[0].body.position = home;
     production.update(goals);
     CHECK(product.producer == 0u);
+}
+
+namespace {
+/// The movers of `blueprint` at their parking places, as `detail::Fleet` holds them, with
+/// `Fleet::enclosed` as a simulation sets it.
+detail::Fleet parked_fleet(const Blueprint &blueprint, const detail::FloorPlan &floor) {
+    const Simulation built(blueprint);
+    detail::Fleet fleet;
+    fleet.movers = built.movers();
+    fleet.progress.resize(fleet.movers.size());
+    for (const auto &m : fleet.movers) {
+        fleet.max_half.x = std::max(fleet.max_half.x, m.body.half_extents.x);
+        fleet.max_half.y = std::max(fleet.max_half.y, m.body.half_extents.y);
+    }
+    std::vector<Vec2> goals;
+    for (const auto &p : blueprint.producers)
+        goals.push_back(floor.processing_goal(p.processing_position));
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+        fleet.enclosed.push_back(detail::enclosed(floor, fleet, i, goals));
+    return fleet;
+}
+} // namespace
+
+TEST_CASE("the movers test-environment's parking block shuts in have enclosed parking places") {
+    // The 4 by 2 block lies against the north wall with a forbidden zone to its west: with every
+    // mover parked, the top row but its east end has no way out, the bottom row and the
+    // APM4330 row south of the aisle have.
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const detail::FloorPlan floor(blueprint);
+    const auto fleet = parked_fleet(blueprint, floor);
+    REQUIRE(fleet.movers.size() == 11);
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+        CAPTURE(fleet.movers[i].definition.id);
+        CHECK(fleet.enclosed[i] == (i < 3));
+    }
+    // Without a goal to reach, no place counts as enclosed.
+    CHECK_FALSE(detail::enclosed(floor, fleet, 0, {}));
+}
+
+TEST_CASE("a mover with a product waits clear of an enclosed parking place and of the processing goal") {
+    // On test-environment, a mover whose product is queued behind another waits at its parking
+    // place only when that is not enclosed: at an enclosed one, the neighbors that park around it
+    // meanwhile close it in before its turn (the run that stopped producing on 2026-11-27).
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const detail::FloorPlan floor(blueprint);
+    auto fleet = parked_fleet(blueprint, floor);
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const MotionSettings settings;
+    const detail::Goals goals{floor, fleet, traffic, passing, log, settings, 0};
+    const auto kuka = floor.processing_goal(blueprint.producers[0].processing_position);
+    auto &inner = fleet.movers[0];
+    auto &outer = fleet.movers[4];
+    REQUIRE(fleet.enclosed[0]);
+    REQUIRE_FALSE(fleet.enclosed[4]);
+    // Without a product both wait at their parking places, as before.
+    CHECK(goals.holding_position(inner, kuka) == inner.parking);
+    CHECK(goals.holding_position(outer, kuka) == outer.parking);
+    inner.product = 1;
+    outer.product = 2;
+    CHECK(goals.holding_position(outer, kuka) == outer.parking);
+    const auto hold = goals.holding_position(inner, kuka);
+    CHECK(hold != inner.parking);
+    CHECK(kinetra::distance(hold, kuka) >=
+          kinetra::length(inner.body.half_extents + fleet.max_half) + 2 * floor.mover_max_extent());
+    CHECK_FALSE(floor.processing_cell(floor.grid().cell(hold)));
+}
+
+TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
+    // Two free movers on the open fixture floor; the one marked enclosed stands nearer the Kuka.
+    // It is taken only when it stands more than `mover_max_extent` nearer, so an outer mover
+    // leaves first and the inner places stay where neighbors cannot close them in.
+    const auto allocated = [](float inner_x) {
+        auto blueprint = fixture();
+        blueprint.movers = {{"outer", Model::APM4220, {1000, 700}}, {"inner", Model::APM4220, {inner_x, 700}}};
+        const detail::FloorPlan floor(blueprint);
+        auto fleet = parked_fleet(blueprint, floor);
+        REQUIRE(fleet.enclosed == std::vector<bool>{false, false});
+        fleet.enclosed = {false, true};
+        detail::Traffic traffic(floor);
+        detail::PredictivePassing passing;
+        detail::EventLog log;
+        const MotionSettings settings;
+        detail::Goals goals{floor, fleet, traffic, passing, log, settings, 0};
+        detail::Production production(blueprint, 42);
+        production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
+        production.update(goals);
+        const auto &product = production.products()[0];
+        REQUIRE(product.producer == 0u);
+        REQUIRE(product.mover);
+        return *product.mover;
+    };
+    // 7 mm beside it and about 100 mm nearer: the outer mover goes.
+    CHECK(allocated(880) == 0u);
+    // About 230 mm nearer: the inner one does.
+    CHECK(allocated(700) == 1u);
 }
 
 TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {

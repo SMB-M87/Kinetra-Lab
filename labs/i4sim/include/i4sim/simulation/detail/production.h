@@ -95,11 +95,12 @@ class Production {
     /// holding place; false while the product does not head it or DEPARTURE CHECK holds the
     /// mover back.
     bool approach(Product &product, Mover &mover, Producer &producer, Goals &goals);
-    /// The route a product's mover takes to `goal` when the product heads the queue: nothing
-    /// while DEPARTURE CHECK keeps it waiting, a route checked against stationary movers when
-    /// one exists, and an empty route, which the caller plans as usual, without the setting,
-    /// after the wait, or for a mover that is not idle (still driving, or unreachable). Only
-    /// an idle mover's wait is kept; any other drops it.
+    /// The route a product's mover takes to `goal` when the product heads the queue: for an
+    /// idle mover a route checked against stationary movers when one exists, nothing while
+    /// DEPARTURE CHECK keeps it waiting for one, and otherwise an empty route, which the
+    /// caller plans as usual: without a checked route when the setting is off or the wait
+    /// is over, and for a mover that is not idle (still driving, or unreachable). Only an
+    /// idle mover's wait is kept, and only with the setting; any other drops it.
     std::optional<std::vector<Vec2>> departure_route(const Product &product, const Mover &mover, Vec2 goal,
                                                      const Goals &goals);
     void process(Product &product, Mover &mover, Producer &producer, Goals &goals);

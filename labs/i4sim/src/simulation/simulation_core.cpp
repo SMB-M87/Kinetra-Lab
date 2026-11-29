@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/simulation_core.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/flow_metrics.h"
 
@@ -62,6 +63,13 @@ SimulationCore::SimulationCore(Blueprint b, std::uint32_t seed)
         fleet_.movers.push_back(m);
     }
     fleet_.progress.resize(fleet_.movers.size());
+    // Every mover stands at its parking place now: one that can reach no processing goal
+    // past the others has an enclosed parking place.
+    std::vector<Vec2> goals;
+    for (const auto &p : blueprint_.producers)
+        goals.push_back(floor_.processing_goal(p.processing_position));
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
+        fleet_.enclosed.push_back(enclosed(floor_, fleet_, i, goals));
     floor_.update_heatmap(fleet_.movers, motion_.heatmap);
 }
 void SimulationCore::configure_motion(MotionSettings settings) {

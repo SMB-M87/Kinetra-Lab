@@ -81,8 +81,9 @@ struct MotionSettings {
     /// as a newly allocated mover does. This holds for a queued product and for one
     /// rescheduled away from a processing place. Without such a route it stays and tries
     /// again every tick, for at most `departure_wait_ticks`; then it departs as without the
-    /// check. A mover still driving to its holding place, or leaving a processing place,
-    /// departs as without the check.
+    /// check. Without the check, such a mover also takes a checked route when there is one,
+    /// and the plain route at once when there is none. A mover still driving to its holding
+    /// place, or leaving a processing place, takes the plain route.
     bool departure_check{};
     /// A mover that stalls because a neighbor drives it back from its goal gets the right of
     /// way for 480 ticks: it keeps steering at its goal and the others no longer count on it

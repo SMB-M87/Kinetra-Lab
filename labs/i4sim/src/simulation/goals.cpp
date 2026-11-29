@@ -30,18 +30,26 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     // Each mover retains its own blueprint parking reservation. Prefer that
     // known safe waiting area over filling a narrow factory aisle with queues.
-    if (floor.grid().cell(m.parking) != floor.grid().cell(target) &&
+    // A mover with a product does not wait at an enclosed parking place: the neighbors that
+    // park around it meanwhile close it in, and when its turn comes it cannot leave, while
+    // the product it carries holds a place in the producer queue (MAS-demonstrator).
+    const bool carrying = m.product.has_value();
+    if (!(carrying && fleet.parks_enclosed(fleet.index(m))) && floor.grid().cell(m.parking) != floor.grid().cell(target) &&
         distance(m.parking, target) > length(m.body.half_extents) * 2 &&
         (!motion.parking_traffic || !parking_conflict(m, m.parking)) &&
         !floor.grid().path(m.body.position, m.parking, m.body.half_extents).empty())
         return m.parking;
+    // A mover with a product waits for a producer, `target`: clear of its processing goal by
+    // two mover lengths beyond touching, so that the mover whose turn it is can drive in.
+    const float goal_clearance =
+        carrying ? length(m.body.half_extents + fleet.max_half) + 2 * floor.mover_max_extent() : 0;
     float best = std::numeric_limits<float>::infinity();
     Vec2 result = m.parking;
     for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id) {
         if (floor.grid().blocked(id))
             continue;
         const auto candidate = floor.grid().center(id);
-        bool available = !floor.processing_cell(id);
+        bool available = !floor.processing_cell(id) && distance(candidate, target) >= goal_clearance;
         for (const auto &other : fleet.movers)
             if (&other != &m &&
                 (distance(candidate, other.body.position) <

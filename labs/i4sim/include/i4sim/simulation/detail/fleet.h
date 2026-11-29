@@ -47,9 +47,16 @@ struct Fleet {
     std::vector<std::optional<TrafficControl>> controls;
     /// Stop lines of this tick, before junctions, corridors and exit pockets.
     std::vector<std::vector<kinetra::Segment>> stops;
+    /// Per mover: whether its parking place is enclosed, so that it cannot leave it while
+    /// every other mover stands at its own parking place, as at an inner place of a parking
+    /// block. Fixed at construction, from the blueprint.
+    std::vector<bool> enclosed;
     /// The largest half extents over all movers, per axis.
     Vec2 max_half{};
 
+    /// Whether mover `index` has an enclosed parking place; false for an index `enclosed`
+    /// does not cover, as in a fleet a test assembles.
+    bool parks_enclosed(std::size_t index) const { return index < enclosed.size() && enclosed[index]; }
     /// Index of `mover`, which must be an element of `movers`.
     std::size_t index(const Mover &mover) const { return std::size_t(&mover - movers.data()); }
 };
