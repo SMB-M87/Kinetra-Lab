@@ -178,10 +178,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const float path_width = kinetra_lab::route_line_pixels / runtime.camera.pixels_per_unit;
     // Lines from `start` through `route`, in legacy pixels.
     const auto draw_path = [&](Vec2 start, std::span<const Vec2> route, Color color) {
-        for (const auto waypoint : route) {
-            runtime.line(to_world(start), to_world(waypoint), path_width, color);
-            start = waypoint;
-        }
+        kinetra_lab::draw_route(runtime, start, route, color, [](Vec2 point) { return to_world(point); });
     };
     for (auto &enemy : world.get_enemies())
         if (shows_path(enemy))

@@ -1,5 +1,6 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
+#include "kinetra_lab/arguments.h"
 #include "launcher/applications.h"
 #include <cstdint>
 #include <cstdlib>
@@ -14,26 +15,12 @@
 namespace {
 
 int argument(const char *value, int minimum, int maximum) {
-    std::size_t used{};
-    const int result = std::stoi(value, &used);
-    if (used != std::string(value).size() || result < minimum || result > maximum)
-        throw std::invalid_argument("Argument outside supported range");
-    return result;
+    return kinetra_lab::number_argument<int>(value, "Argument outside supported range", minimum, maximum);
 }
 
 /// A world seed in 0..4294967295, the range of `kinetra_dotio --seed` and `kinetra_i4sim --seed`.
 std::uint32_t seed_argument(const std::string &value) {
-    std::size_t used{};
-    unsigned long long result{};
-    try {
-        result = std::stoull(value, &used);
-    } catch (const std::logic_error &) {
-        throw std::invalid_argument("Invalid seed");
-    }
-    // std::stoull accepts a leading minus and wraps it; only plain digits name a seed.
-    if (value.empty() || value.front() == '-' || used != value.size() || result > 0xFFFFFFFFull)
-        throw std::invalid_argument("Invalid seed");
-    return static_cast<std::uint32_t>(result);
+    return kinetra_lab::number_argument<std::uint32_t>(value, "Invalid seed");
 }
 
 } // namespace

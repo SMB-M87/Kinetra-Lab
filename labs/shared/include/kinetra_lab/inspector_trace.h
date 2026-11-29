@@ -1,23 +1,21 @@
 #pragma once
 
+#include "kinetra_lab/arguments.h"
+
 #include <kinetra/view/inspector.h>
 
 #include <nlohmann/json.hpp>
 
-#include <charconv>
 #include <cstdint>
 #include <ostream>
-#include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace kinetra_lab {
-/// Read an entire numeric command-line value without locale-dependent parsing.
+/// The whole of `value` as a `Number` (number_argument), for the values of `--inspect`,
+/// `--ticks` and `--seed`; the error names the value.
 template <typename Number> Number inspector_argument(std::string_view value) {
-    Number result{};
-    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), result);
-    if (end != value.data() + value.size() || error != std::errc{})
-        throw std::invalid_argument("Invalid numeric argument: " + std::string(value));
-    return result;
+    return number_argument<Number>(value, "Invalid numeric argument: " + std::string(value));
 }
 
 /// Write one JSON record for the completed tick. A missing snapshot writes null groups

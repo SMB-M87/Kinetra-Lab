@@ -423,12 +423,9 @@ kinetra::DebugEntry FactoryController::motion_number(std::string label, std::fun
 }
 
 void FactoryController::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
-    entries.push_back({.label = "RUNNING",
-                       .action = [this] { toggle_pause(); },
-                       .kind = kinetra::DebugEntryKind::check,
-                       .active = [this] { return simulation_->running(); },
-                       .depth = 1});
-    entries.push_back({.label = "SINGLE TICK", .action = [this] { simulation_->single_step(); }, .depth = 1});
+    kinetra_lab::add_run_rows(entries, {.running = [this] { return simulation_->running(); },
+                                        .toggle = [this] { toggle_pause(); },
+                                        .single_tick = [this] { simulation_->single_step(); }});
     entries.push_back(kinetra::debug_rate(
         "UPS", [this] { return std::uint64_t(simulation_->updates_per_second()); },
         [this](std::uint64_t rate) { simulation_->updates_per_second(unsigned(rate)); }, slowest_update_rate,
@@ -459,39 +456,29 @@ void FactoryController::add_layer_entries(std::vector<kinetra::DebugEntry> &entr
 
 void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &entries) {
     const auto motion = [this]() -> const MotionSettings & { return simulation_->motion_settings(); };
-    entries.push_back(
-        folds_.list("PROFILE", [motion] { return std::string(profile_name(motion().profile)); }));
-    if (folds_.list_open("PROFILE"))
-        for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                                   SteeringProfile::experimental_rvo, SteeringProfile::reciprocal})
-            entries.push_back({.label = profile_name(profile),
-                               .action =
-                                   [this, profile] {
-                                       // Configuring motion replans every route, so choosing the
-                                       // current value only closes the list.
-                                       if (simulation_->motion_settings().profile != profile)
-                                           change_motion(
-                                               [profile](MotionSettings &m) { m.profile = profile; });
-                                       folds_.close_list();
-                                   },
-                               .kind = kinetra::DebugEntryKind::choice,
-                               .active = [motion, profile] { return motion().profile == profile; },
-                               .depth = 2});
-    entries.push_back(
-        folds_.list("PLANNER", [motion] { return std::string(planner_name(planner(motion()))); }));
-    if (folds_.list_open("PLANNER"))
-        for (const auto choice : {Planner::heat_astar, Planner::astar, Planner::off})
-            entries.push_back({.label = planner_name(choice),
-                               .action =
-                                   [this, choice] {
-                                       if (planner(simulation_->motion_settings()) != choice)
-                                           change_motion(
-                                               [choice](MotionSettings &m) { choose_planner(m, choice); });
-                                       folds_.close_list();
-                                   },
-                               .kind = kinetra::DebugEntryKind::choice,
-                               .active = [motion, choice] { return planner(motion()) == choice; },
-                               .depth = 2});
+    // Configuring motion replans every route, so choosing the value in effect only closes
+    // the list.
+    folds_.choices<SteeringProfile>(
+        entries, {.label = "PROFILE",
+                  .values = {SteeringProfile::improved, SteeringProfile::original,
+                             SteeringProfile::experimental_rvo, SteeringProfile::reciprocal},
+                  .name = profile_name,
+                  .current = [motion] { return motion().profile; },
+                  .choose =
+                      [this, motion](SteeringProfile profile) {
+                          if (motion().profile != profile)
+                              change_motion([profile](MotionSettings &m) { m.profile = profile; });
+                      }});
+    folds_.choices<Planner>(
+        entries, {.label = "PLANNER",
+                  .values = {Planner::heat_astar, Planner::astar, Planner::off},
+                  .name = planner_name,
+                  .current = [motion] { return planner(motion()); },
+                  .choose =
+                      [this, motion](Planner choice) {
+                          if (planner(motion()) != choice)
+                              change_motion([choice](MotionSettings &m) { choose_planner(m, choice); });
+                      }});
     entries.push_back(motion_check("RECOVERY", &MotionSettings::recovery));
     entries.push_back(motion_check("SAFETY STOP", &MotionSettings::safety_stop));
     entries.push_back(motion_number(
@@ -554,19 +541,11 @@ void FactoryController::add_traffic_entries(std::vector<kinetra::DebugEntry> &en
 
 std::vector<kinetra::DebugEntry> FactoryController::menu(const LayerColors &colors) {
     std::vector<kinetra::DebugEntry> entries;
-    for (const std::string label : {"SIMULATION", "LAYERS", "MOTION", "TRAFFIC"}) {
-        entries.push_back(folds_.section(label));
-        if (!folds_.section_open(label))
-            continue;
-        if (label == "SIMULATION")
-            add_simulation_entries(entries);
-        else if (label == "LAYERS")
-            add_layer_entries(entries, colors);
-        else if (label == "MOTION")
-            add_motion_entries(entries);
-        else
-            add_traffic_entries(entries);
-    }
+    kinetra_lab::add_sections(entries, folds_,
+                              {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
+                               {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }},
+                               {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
+                               {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }}});
     entries.push_back(zoom_.entry());
     entries.push_back({.label = "FRAME SCENE", .action = [this] { fit_pending_ = true; }});
     return entries;

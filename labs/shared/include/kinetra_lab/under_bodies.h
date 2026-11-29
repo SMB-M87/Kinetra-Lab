@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 
 /// The part of a body's own debug line or arrow that a Lab application draws over that body.
 /// Needs the runtime, so only presentations include it.
@@ -16,6 +17,20 @@
 /// own line is drawn again up to the body's edge, so a line shorter than the body still shows
 /// and it stays visible whose line it is; the bodies drawn later cover it again.
 namespace kinetra_lab {
+
+/// Draws the polyline from `start` through `route` in `color`, route_line_pixels wide on screen
+/// at every zoom: a route of a PATHS layer. `to_world` maps a point of the application's own
+/// space (Dotio's legacy pixels, i4sim's factory with y down) to the runtime's world;
+/// std::identity when they are the same.
+template <typename ToWorld>
+void draw_route(kinetra::Runtime &runtime, kinetra::Vec2 start, std::span<const kinetra::Vec2> route,
+                kinetra::Color color, ToWorld to_world) {
+    const float width = route_line_pixels / runtime.camera.pixels_per_unit;
+    for (const auto waypoint : route) {
+        runtime.line(to_world(start), to_world(waypoint), width, color);
+        start = waypoint;
+    }
+}
 
 /// Draws the part of `line` (a line `width` world units wide from `line[0]` to `line[1]`) that
 /// lies within `radius` of its start, edges included.

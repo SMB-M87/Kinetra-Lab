@@ -7,6 +7,10 @@ target_include_directories(kinetra_demo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(kinetra_demo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 target_compile_features(kinetra_demo_logic PUBLIC cxx_std_20)
 if(BUILD_TESTING)
+    # Helpers of Demo's own suites (demo/testing/): the bodies of a hand-built arena.
+    add_library(kinetra_demo_testing INTERFACE)
+    target_include_directories(kinetra_demo_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
+    target_link_libraries(kinetra_demo_testing INTERFACE kinetra_demo_logic kinetra_lab_testing)
     # Sustained crowd tests, labelled soak so quick runs can exclude them.
     kinetra_add_doctest(kinetra_demo_crowd_tests PREFIX kinetra_demo_crowd
         SOURCES tests/crowd_stability_tests.cpp LIBRARIES kinetra_demo_logic kinetra_lab_testing
@@ -15,13 +19,13 @@ if(BUILD_TESTING)
         SOURCES tests/crowd_characterization_tests.cpp
         LIBRARIES kinetra_demo_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_demo_passing_tests PREFIX kinetra_demo_passing
-        SOURCES tests/passing_tests.cpp LIBRARIES kinetra_demo_logic)
+        SOURCES tests/passing_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_terrain_tests PREFIX kinetra_demo_terrain
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
         SOURCES tests/application_tests.cpp tests/debug_panel_tests.cpp tests/scenario_tests.cpp
             tests/showcase_tests.cpp
-        LIBRARIES kinetra_demo_logic kinetra_lab nlohmann_json::nlohmann_json)
+        LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/session.cpp)
@@ -61,5 +65,12 @@ if(KINETRA_BUILD_RUNTIME)
             "-DTICKS=3" "-DEXPECTED=CLI SELECTOR"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
     endif()
+    # Window-free: a number that is not one stops kinetra_demo with its own words.
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-text kinetra_demo
+        "Demo: Invalid frame limit" --frames abc)
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-plus kinetra_demo
+        "Demo: Invalid frame limit" --frames +5)
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-too-many kinetra_demo
+        "Demo: Invalid frame limit" --frames 100001)
     kinetra_lab_add_smoke(demo kinetra_demo)
 endif()

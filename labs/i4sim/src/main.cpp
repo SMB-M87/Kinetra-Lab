@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
+#include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
 #ifdef I4SIM_RUNTIME
 #include "i4sim/presentation/session.h"
@@ -11,12 +12,11 @@
 #include <iostream>
 
 namespace {
+/// A whole number of at most `maximum`: one error for a text that is no number, another for
+/// a number the option does not take.
 std::uint64_t argument(const std::string &text, std::uint64_t maximum) {
-    std::size_t used{};
-    if (text.empty() || text.front() == '-')
-        throw std::invalid_argument("Invalid numeric argument");
-    const auto value = std::stoull(text, &used);
-    if (used != text.size() || value > maximum)
+    const auto value = kinetra_lab::number_argument<std::uint64_t>(text, "Invalid numeric argument");
+    if (value > maximum)
         throw std::invalid_argument("Argument outside supported range");
     return value;
 }

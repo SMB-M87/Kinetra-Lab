@@ -7,11 +7,10 @@
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/inspector.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
-
-#include <chrono>
 
 namespace demo {
 namespace {
@@ -35,10 +34,8 @@ class DemoSession final : public Session {
     kinetra_lab::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
-    /// The menu's rows while it shows. A hidden menu needs none: it takes no click and
-    /// draws nothing, and the rows are rebuilt on the frame after the shortcut shows it.
     std::vector<kinetra::DebugEntry> menu_rows() {
-        return menu_.visible ? panel_.entries() : std::vector<kinetra::DebugEntry>{};
+        return kinetra_lab::rows_while_shown(menu_, [this] { return panel_.entries(); });
     }
 
   public:
@@ -70,11 +67,10 @@ class DemoSession final : public Session {
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
         commands.tick_limit = budget_.ticks(kinetra_lab::tick_share * panel_.frame_rate().interval());
-        const auto started = std::chrono::steady_clock::now();
-        application_.advance(elapsed, commands, camera);
-        budget_.record(application_.ticks_run(),
-                       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
-        ups_.count(int(application_.ticks_run()));
+        ups_.count(int(kinetra_lab::timed_ticks(budget_, [&] {
+            application_.advance(elapsed, commands, camera);
+            return application_.ticks_run();
+        })));
         const auto after = application_.scene().selected_agent();
         if (before != after)
             inspector_.reset();

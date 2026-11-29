@@ -22,7 +22,8 @@ target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(kinetra_dotio_logic PUBLIC Kinetra::Simulation kinetra_lab)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
-        SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp LIBRARIES kinetra_dotio_logic nlohmann_json::nlohmann_json)
+        SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp
+        LIBRARIES kinetra_dotio_logic kinetra_lab_testing nlohmann_json::nlohmann_json)
     # Seeded statistics of enemy behavior. CTest uses one seed for each duration.
     add_executable(kinetra_dotio_behavior_benchmark tests/behavior_benchmark.cpp)
     target_link_libraries(kinetra_dotio_behavior_benchmark PRIVATE kinetra_dotio_logic kinetra_lab_testing)
@@ -58,5 +59,15 @@ if(KINETRA_BUILD_RUNTIME)
             "-DTICKS=300" "-DEXPECTED=ENEMY 0-2" "-DALL_ABSENT=ON"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
     endif()
+    # Window-free: a number that is not one stops kinetra_dotio with its own words.
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-text kinetra_dotio
+        "^Invalid frame count" --frames abc)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-zero kinetra_dotio
+        "^Invalid frame count" --frames 0)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-text kinetra_dotio
+        "^Invalid seed" --seed abc)
+    # std::stoull wrapped this one around to seed 1.
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
+        "^Invalid seed" --seed -18446744073709551615)
     kinetra_lab_add_smoke(dotio kinetra_dotio --difficulty medium --seed 42)
 endif()

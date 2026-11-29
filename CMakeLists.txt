@@ -32,6 +32,16 @@ function(kinetra_lab_add_smoke name target)
         set_tests_properties(kinetra_smoke:${name} PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
     endif()
 endfunction()
+# Registers `<target> <args>` as the CTest entry `<name>`, which passes when the output holds
+# `expected`: a check of an executable's command line. The arguments must be ones the program
+# refuses before it opens a window, so the check runs without one.
+function(kinetra_lab_add_argument_check name target expected)
+    if(BUILD_TESTING)
+        add_test(NAME ${name} COMMAND $<TARGET_FILE:${target}> ${ARGN})
+        set_tests_properties(${name} PROPERTIES
+            LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "${expected}")
+    endif()
+endfunction()
 # Application CMake uses this local switch for its existing presentation targets.
 set(KINETRA_BUILD_RUNTIME ${KINETRA_LAB_BUILD_RUNTIME})
 add_subdirectory(labs)

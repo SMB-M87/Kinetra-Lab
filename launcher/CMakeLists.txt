@@ -32,7 +32,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     endif()
     if(BUILD_TESTING)
         # Window-free: a seed outside 0..4294967295 stops kinetra before it opens a window.
-        foreach(case IN ITEMS "negative:-1" "too-large:4294967296" "text:abc" "trailing:42x")
+        foreach(case IN ITEMS "negative:-1" "too-large:4294967296" "text:abc" "trailing:42x" "plus:+5")
             string(REPLACE ":" ";" parts "${case}")
             list(GET parts 0 name)
             list(GET parts 1 value)
@@ -40,6 +40,11 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             set_tests_properties(kinetra_launcher:seed-${name} PROPERTIES
                 LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "Kinetra: Invalid seed")
         endforeach()
+        # The same for --frames and --agents: a text that is no number gets the launcher's words.
+        kinetra_lab_add_argument_check(kinetra_launcher:frames-text kinetra
+            "Kinetra: Argument outside supported range" --frames abc)
+        kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
+            "Kinetra: Argument outside supported range" --agents 301)
     endif()
     if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
         find_package(SDL2 REQUIRED)

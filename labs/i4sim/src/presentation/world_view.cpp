@@ -166,11 +166,7 @@ Vec2 shown_position(const Mover &mover, float blend) {
 
 /// Lines from `start` through `route` (factory space) in the route color.
 void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route) {
-    for (const auto waypoint : route) {
-        runtime.line(flip_y(start), flip_y(waypoint), screen_pixels(runtime, kinetra_lab::route_line_pixels),
-                     route_color);
-        start = waypoint;
-    }
+    kinetra_lab::draw_route(runtime, start, route, route_color, [](Vec2 point) { return flip_y(point); });
 }
 
 void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,

@@ -99,7 +99,7 @@ One section is open at a time (`kinetra::DebugFolds`). The rows of each applicat
 | `run_launcher` requests, the configuration page, menu key and Escape policy | Kinetra `kinetra_engine_graphics` |
 | The settings panel's SCENARIOS and DIFFICULTY ask for the configuration page, with Debug Mode off | `kinetra_graphics` |
 | The settings panel's BLUEPRINTS returns to the blueprint screen; LAUNCHER on its two pages leaves | `kinetra_i4sim_graphics` |
-| Movement mapping, input without keys, modal pause, the settings rows, the ZOOM and UPS rows | `kinetra_lab` |
+| Movement mapping, input without keys, modal pause, the settings rows, the ZOOM and UPS rows, a menu's sections, run rows and layer rows, a frame's rows and timed ticks, numbers from the command line | `kinetra_lab` |
 | Each application's menu rows and what they change | `kinetra_demo_logic`, `kinetra_dotio`, `kinetra_i4sim_controller` |
 | The registrations: names, order, Dotio difficulties and default | `kinetra_menu` |
 | Real sessions: settings, zoom, debug gating and navigation with an OpenGL context | `kinetra_graphics` and the application `*_graphics` suites |

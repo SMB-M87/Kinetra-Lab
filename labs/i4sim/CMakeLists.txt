@@ -69,6 +69,16 @@ if(KINETRA_BUILD_RUNTIME)
         set_tests_properties(kinetra_smoke:i4sim-run PROPERTIES FAIL_REGULAR_EXPRESSION "i4sim: ")
     endif()
 endif()
+# Window-free, and in the headless build too: a text that is no number, and a number above
+# what its option takes, each stop kinetra_i4sim with their own words.
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:frames-text kinetra_i4sim
+    "i4sim: Invalid numeric argument" --frames abc)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-trailing kinetra_i4sim
+    "i4sim: Invalid numeric argument" --seed 42x)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-negative kinetra_i4sim
+    "i4sim: Invalid numeric argument" --seed -1)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:ticks-too-many kinetra_i4sim
+    "i4sim: Argument outside supported range" --ticks 100000001)
 if(BUILD_TESTING)
     add_test(NAME kinetra_i4sim_inspector_trace COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_i4sim>"

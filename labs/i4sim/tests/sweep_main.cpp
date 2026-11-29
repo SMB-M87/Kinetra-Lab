@@ -4,8 +4,8 @@
 // a sweep is too slow for every test run. Exit codes: 0 done, 1 differences found by
 // --compare, 2 invalid input or a run that failed.
 #include "i4sim/testing/sweep.h"
+#include "kinetra_lab/arguments.h"
 
-#include <charconv>
 #include <chrono>
 #include <fstream>
 #include <iomanip>
@@ -23,11 +23,8 @@ constexpr std::string_view usage =
     "[--mode NAME ...] [--floor NAME ...] [--seed N ...]";
 
 template <typename Number> Number number(std::string_view text, const char *option) {
-    Number value{};
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc{} || end != text.data() + text.size())
-        throw std::invalid_argument(std::string(option) + " needs a whole number: " + std::string(text));
-    return value;
+    return kinetra_lab::number_argument<Number>(text, std::string(option) +
+                                                          " needs a whole number: " + std::string(text));
 }
 
 std::string read_file(const std::filesystem::path &path) {

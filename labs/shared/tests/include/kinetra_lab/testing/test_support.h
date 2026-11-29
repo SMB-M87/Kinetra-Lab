@@ -1,11 +1,14 @@
 #pragma once
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/passing_coordinator.h>
 
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 
-/// Helpers shared by Lab tests and benchmarks through the `kinetra_lab_testing` target.
+/// Helpers shared by Lab tests and benchmarks through the `kinetra_lab_testing` target: a
+/// fingerprint of a seeded run and a tally of passing events.
 /// Applications can use this header independently of one another.
 namespace kinetra_lab::testing {
 
@@ -34,6 +37,26 @@ class Fingerprint {
   private:
     static constexpr std::uint64_t prime = 0x100000001b3;
     std::uint64_t hash_{0xcbf29ce484222325};
+};
+
+/// What a kinetra::PassingCoordinator did over a run, counted from its events.
+struct PassingTally {
+    /// Plans that formed, crossings that began, and ended plans by outcome: completed,
+    /// obstructed, and every other end.
+    std::size_t formed{}, crossings{}, completed{}, obstructed{}, other_ends{};
+    /// Counts one event of a tick.
+    void count(const kinetra::PassingEvent &event) {
+        if (event.kind == kinetra::PassingEventKind::formed)
+            ++formed;
+        else if (event.kind == kinetra::PassingEventKind::crossing)
+            ++crossings;
+        else if (event.outcome == kinetra::PassingOutcome::completed)
+            ++completed;
+        else if (event.outcome == kinetra::PassingOutcome::obstructed)
+            ++obstructed;
+        else
+            ++other_ends;
+    }
 };
 
 } // namespace kinetra_lab::testing

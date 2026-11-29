@@ -4,10 +4,10 @@
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/inspector.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/simulation/clock.h>
 
-#include <chrono>
 #include <stdexcept>
 namespace dotio {
 namespace {
@@ -35,9 +35,8 @@ class DotioSession final : public Session {
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
         const bool modal = settings_.update(input, camera);
-        // A hidden menu takes no click, so it needs no rows.
         const auto entries =
-            menu_.visible ? application_.debug_entries() : std::vector<kinetra::DebugEntry>{};
+            kinetra_lab::rows_while_shown(menu_, [this] { return application_.debug_entries(); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
@@ -78,10 +77,10 @@ class DotioSession final : public Session {
         }
         application_.tick_limit =
             budget_.ticks(kinetra_lab::tick_share * application_.frame_rate_setting.interval());
-        const auto started = std::chrono::steady_clock::now();
-        application_.advance(elapsed, commands, camera);
-        budget_.record(application_.ticks_run(),
-                       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+        kinetra_lab::timed_ticks(budget_, [&] {
+            application_.advance(elapsed, commands, camera);
+            return application_.ticks_run();
+        });
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();
