@@ -1,6 +1,6 @@
 # i4sim physical time step
 
-Status: accepted · Branch: `ccr-a461d153-ujtyfb` · Related: [roadmap: thorough i4sim tests](../roadmap.md#now), [i4sim sweeps](2026-11-29-i4sim-sweeps.md), [i4sim](../../labs/i4sim/README.md)
+Status: implemented · Branch: `ccr-a461d153-ujtyfb` · Related: [roadmap: thorough i4sim tests](../roadmap.md#now), [i4sim sweeps](2026-11-29-i4sim-sweeps.md), [i4sim](../../labs/i4sim/README.md)
 
 The second step of the roadmap item *Thorough i4sim tests: parallel sweeps, a physical time step and convergence*. i4sim's motion settings and rules count in ticks: a speed is millimeters per tick, a stall is 120 ticks. This change gives them physical units, millimeters per second and seconds, and makes the length of one step a setting, `MotionSettings::steps_per_second`, with today's 200 as its default. A smaller step is then a finer simulation of the same factory instead of slower movers under faster rules, which the convergence tests of the item's third step need. At the default step every result stays exactly as it was.
 
@@ -51,7 +51,7 @@ Non-goals:
 | Data formats | All physical: `speed`, `force`, `horizon` and `stepsPerSecond` in scenario and sweep modes; a blueprint's `timeCap` in seconds replaces `tickCap`; a sweep's `seconds` replaces `ticks` | Chosen by the user over keeping `tickCap` and over new field names next to the old ones. A blueprint with `tickCap` is refused with a message that names `timeCap`, so an old file does not run without its cap. This is a contract change of the blueprint format; the bundled blueprints change from 3,600,000 and 10,000 ticks to 18,000 and 50 seconds |
 | Units inside the simulation | An internal `detail::StepMotion`, derived from `MotionSettings`, whose `speed`, `force` and `horizon` are per step and which carries every rule in steps; the components take it instead of `MotionSettings` | The engine takes per-step values, so the conversion happens once per settings change, in one function. A separate type keeps a physical `MotionSettings` from reaching a component that expects steps |
 | Rounding of a duration | `max(1, round(seconds × steps_per_second))` steps | At 200 steps per second every rule gives today's count exactly; no rule shrinks to zero steps |
-| Floating point of the defaults | `speed`, `force` and `horizon` are `double`; the step values are computed in `double` and then stored as `float` | `0.16f × 200` is 31.999999, which would change Reciprocal's horizon; in `double` it is 32 exactly, and 400/200 and 24,000/40,000 round to the floats 2 and 0.6 |
+| Floating point of the settings | `speed`, `force` and `horizon` are `double`; the step values are computed in `double` and then stored as `float` | A whole number of steps must stay whole: in `float` arithmetic 0.3 s at 50 steps per second is 15.000001 steps, which the prediction rounds up to 16; in `double` it is 15. The defaults convert exactly either way (32, and 400/200 and 24,000/40,000 round to the floats 2 and 0.6) |
 | A change of the step during a run | Velocities and accelerations of the movers are converted to the new step; every count of steps that runs across the change (progress, a stall episode, a wait, a retry, an interaction, RIGHT OF WAY) counts its earlier steps at the new length | The motion must stay continuous, or a mover would jump to twice or half its speed. Converting every count would need a hook in each component and in the engine's coordinators; the error is at most the part of one duration that ran before the change |
 | Horizon limit | At most 64 steps (`longest_horizon_steps`), the limit of Kinetra's priority and tangent steering; `configure_motion` refuses `horizon × steps_per_second > 64` | The engine's limit is in steps. With the default 0.16 s horizon the finest step is 400 per second; the convergence tests need the engine's limit raised or the horizon shortened (*Open points*) |
 | Range of the step | 1 to 100,000 steps per second | Wide enough for any convergence test; a step longer than a second makes no factory |
@@ -99,16 +99,71 @@ Level: Full (logic, presentation, data files).
 
 ## Verification
 
-To be filled in.
+At pointer `54a9e81` (Kinetra `main`), on the cloud machine (four threads):
+
+| Goal | Command | Result |
+| --- | --- | --- |
+| Defaults unchanged, every profile, policy and floor | `kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --events --compare` against the same sweep built from `main` (`ac73918`) | Equal in all 400 runs and their event logs, "but for the times": once with the old `ticks` format right after the conversion, once with the final branch and `"seconds": 250` (104.8 s of a budget of 150 s) |
+| Defaults unchanged, pinned runs | `ctest --preset dev -R '(^kinetra_i4sim)\|(^kinetra_capture)'`, the golden, pressure and contact (soak) suites among them | 268 of 268, soak included; no recorded value changed |
+| Defaults unchanged, the showcase scenes | `capture_media.sh` for the six showcase clips | Every frame equals the committed clip but for the HUD line, which now shows the units: the scenes, h-crossing's converted force and horizon included, move exactly as before |
+| Conversion, a finer step, a change while running, the time cap, validation, formats | The new cases in `simulation_tests.cpp`, `sweep_tests.cpp` and `controller_tests.cpp` | Pass. Mutations: a horizon computed in `float` (`float(horizon) * float(rate)`) fails the finer-step case (15.000001 steps for 0.3 s at 50 per second); a change of step that does not scale the velocity fails the change case (1.72 for 3.45 mm per step). A first version of both cases passed with the mutations: the default horizon converts exactly in `float` too, and a change to a finer step let the new top speed halve a mover at full speed. The cases now test 50 steps per second and a change to a coarser step first |
+| Menu, HUD, drawing | `cmake --build --preset graphics` and `ctest --preset graphics -L graphics -R '(kinetra_i4sim_graphics\|kinetra_smoke:i4sim)\|(kinetra_capture_smoke)'` | 15 of 15 |
+| Warnings | `dev` with `KINETRA_LAB_WARNINGS` and `-Werror` on i4sim | None |
+| Docs | `check_docs.py`; `check_copies.py --base origin/main` with the old terms (`mm/tick`, `per tick`, `tick cap`, `tickCap`, `shuttle_pause_ticks`, `stall_ticks`, `departure_wait_ticks`, `right_of_way_ticks`, `stranded_ticks`, `stuck_ticks`, `longest_motion_horizon`, `horizon in ticks`, `120 ticks`, `480 ticks`, `1,200 ticks`); `git grep --recurse-submodules` for the same | Every hit read: the copies that describe the rules now give seconds, with the tick count at the default step where a measurement is quoted. Kinetra's `navigation.md` keeps "i4sim's 480 ticks", a measurement at the default step |
+| Full | The pull request's CI | See the pull request |
+
+Captures: `i4sim`, `i4sim-debug`, `i4sim-clip`, `i4sim-debug-clip` and the six `i4sim-showcase-*-clip` refreshed, since their HUD line names the units; `i4sim-preview` and `launcher` came out byte-identical and stay. `i4sim.png` and `i4sim-clip.gif` also differ on the floor: `i4sim-debug.png`, rendered from the same run, differs only in its HUD line, so the committed normal view was older than its debug twin.
 
 ## Review
 
-To be filled in.
+The author's review of the whole diff against `main`:
+
+- **Precision of the conversion.** `speed`, `force` and `horizon` are `double`, converted in `double` and rounded once to `float`: in `float` arithmetic a whole number of steps can come out a hair above it (15.000001 for 0.3 s at 50 per second), and the prediction would count one step more. A test pins every converted default to the old value exactly, and one the 15 steps.
+- **Tests that passed a mutation.** Two of the new cases first passed with the mutation they were written against (*Verification*); both were sharpened and now fail it.
+- **Traffic had no settings in its corridor recovery.** Its functions take a tick but no motion, so `Traffic::configure` now takes the `StepMotion` and keeps the stall threshold, the retry and the standing speed; `SimulationCore` calls it once in its constructor, which it did not before, so a corridor recovery has its counts before the first `configure_motion`.
+- **The heatmap period.** `ticks % period == 1` never holds for a period of one step (a step of 20 per second or less); it is `(ticks - 1) % period == 0`, the same ticks at the default.
+- **`steps_in` past `llround`'s range.** A `FlowLimits::stuck_seconds` of 1e300 would have been undefined; such a duration now counts as the largest number of steps.
+- **The STEP row.** It changes UPS with the step, so the factory plays at the same speed on screen; a step the horizon cannot take shows *HORIZON TOO LONG FOR THIS STEP* and changes nothing.
+- **What a change of step does not convert.** Counts that run across it (a stall, a wait, an interaction, a right of way) count their earlier steps at the new length. The alternative, a hook in every component and in Kinetra's coordinators, was not worth it for a setting that the convergence tests fix per run; the contract of `configure_motion` says so.
+- **Applying a scenario with `stepsPerSecond`** sets the step but not UPS, so such a scene plays slower or faster than real time; no bundled scene sets it (*Open points*).
 
 ## Pull request
 
-To be filled in.
+**feat(i4sim): a physical time step, motion in mm/s and every rule in seconds**, `ccr-a461d153-ujtyfb` → `main`.
+
+### Summary
+
+The second step of the roadmap item *Thorough i4sim tests*. i4sim's motion settings and rules counted ticks; they are now in millimeters per second and seconds, and the length of a step is a setting, `MotionSettings::steps_per_second` (200 by default). A smaller step is then a finer simulation of the same factory instead of slower movers under faster rules, which the convergence tests of the next step need. At the default step every result is unchanged: the standard sweep equals `main`'s in all 400 runs and their event logs. The units, the step, the change of step during a run and the data formats were decided with the user ([decisions](#decisions)).
+
+### Changes
+
+- `MotionSettings`: `speed` 400 mm/s, `force` 24,000 mm/s², `horizon` 0.16 s (`double`), `steps_per_second` 200; `speed_per_step`, `force_per_step`, `horizon_steps`, `steps_in`; `Simulation::time()`; `longest_horizon_steps` (64, Kinetra's limit) replaces `longest_motion_horizon`; `shuttle_pause_seconds` replaces `shuttle_pause_ticks`.
+- `detail::StepMotion` and `step_motion()`: the settings per step and every rule of `simulation_constants.h`, now in seconds, as counts of steps; the components take it instead of `MotionSettings`.
+- `configure_motion`: a change of step converts the movers' velocities and accelerations, keeps the time and the cap; it refuses a step outside 1..100,000 and a horizon of more than 64 steps.
+- Blueprints: `timeCap` in seconds; `tickCap` refused with a message. Every bundled blueprint and test fixture converted (3,600,000 → 18,000 s, 10,000 → 50 s, 100,000 → 500 s); h-crossing's force and horizon converted.
+- Scenarios and sweep modes: `speed`, `force`, `horizon` in the new units and `stepsPerSecond`; sweeps: `seconds` instead of `ticks` (`standard.json` 250 s, `smoke.json` 10 s).
+- `FlowLimits`: `waiting_speed` 10 mm/s and `stuck_seconds` 10.
+- Debug menu: STEP row (with UPS), HORIZON by one step, RESET PARAMETERS resets the step; inspector and HUD show mm/s, mm/s², seconds and the step.
+- Tests: seven new simulation cases, one controller case, the sweep, scenario and controller cases in the new units.
+- Docs: i4sim's README (units, menu, rules in seconds, open point), its test guide and blueprint guide, the factory architecture page, the roadmap (step 2 done, back to *Next* with the convergence tests), this document; ten i4sim captures refreshed.
+
+### Verification
+
+See [Verification](#verification): the standard sweep equal to `main`'s in every run and event log; the i4sim and capture suites 268 of 268, soak included; graphics 15 of 15; the showcase clips equal frame by frame but for the HUD line; two mutations caught, after two cases were sharpened; docs and copies checks. Full once CI passes.
+
+### Review notes
+
+See [Review](#review): the precision of the conversion, the two sharpened cases, Traffic's settings, the heatmap period, and what a change of step does not convert.
+
+### Dependencies and merge order
+
+None: Lab only, no Kinetra change and no pointer move. The blueprint format changes (`timeCap`): a blueprint with `tickCap` is refused with a message that names the fix.
+
+### Follow-up
+
+The convergence tests, which first need Kinetra's 64-step prediction limit raised ([open points](#open-points), roadmap *Thorough i4sim tests*).
 
 ## Open points
 
 - Kinetra's priority and tangent steering accept at most 64 prediction steps, so with the default 0.16 s horizon the finest step is 400 per second. The convergence tests at 800 and 1600 steps per second need that limit raised, in Kinetra, or a horizon sampled every few steps.
+- A scenario that sets `stepsPerSecond` does not change UPS, so in a window it plays faster or slower than real time; no bundled scene sets it. The session could scale UPS as the STEP row does.

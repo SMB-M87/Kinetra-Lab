@@ -97,14 +97,14 @@ flowchart TD
 
 1. Count the tick and remember every mover's position for drawing.
 2. Open a random product while the workload is on and fewer products than movers are open.
-3. Refresh the heatmap on the first tick of every ten.
+3. Refresh the heatmap on the first tick of every period of 0.05 s (ten ticks at the default step).
 4. Run the parking interlock (`Goals::coordinate_parking`).
 5. Move (`MotionStep::run`): prepare routes, grant and end rights of way (RIGHT OF WAY), snapshot the bodies, then corridor recovery, predictive passing and zone admission, then steer each mover against the snapshot and integrate it, with its move cut short where it would touch a neighbor where that one stands now, or cross a border (SAFETY STOP), and finally count and resolve contacts.
 6. Advance production and drop completed products.
-7. Turn the shuttle: once every shuttling mover has stood still for `shuttle_pause_ticks` (400), send each one to its other end through the checks of `move_to`.
+7. Turn the shuttle: once every shuttling mover has stood still for `shuttle_pause_seconds` (2 s, 400 ticks at the default step), send each one to its other end through the checks of `move_to`.
 8. Observe stall episodes, give stranded yielding movers back to the factory, then advance MAKE WAY trips.
 9. Update waiting counters.
-10. At the blueprint's tick cap, change to `RunState::finished`.
+10. At the tick whose step reaches the blueprint's time cap, change to `RunState::finished`.
 
 **Mover state.** Each axis of a mover's state is one value. The lifecycle:
 
@@ -125,9 +125,9 @@ The goal kind says who chose the goal: `automatic` (production, parking), `manua
 
 A fixed tick generates bounded local workload, refreshes occupancy, moves agents using a consistent neighbor snapshot, and advances products through waiting, transport, queue and processing states. Recipes retain their mover until completion. A producer reserves a bounded queue slot before transport starts. Queue heads own the processing position; other reservations wait outside it. Consecutive supported interactions retain the same station reservation. Other completed interactions release the processor and clear its approach area. Blocked producer/mover controls retain products for resumption or retry; no network services participate.
 
-Grid occupancy uses the original four-corner contributions of 4/8/16 per mover according to its size relative to a cell. The occupancy includes the querying mover itself, so high local weight alone does not trigger replanning. After 100 ticks without progress, weighted A* reconsiders the route; progress is measured along the remaining polyline rather than straight-line distance to the destination. With `MotionSettings::path_planning` off, the grid route only decides whether a goal is reachable; the route a mover follows is the destination alone, and local steering with the wall constraints carries it there. Optional route recovery uses the existing finer geometric planner around actual bodies; it is disabled by default. Steering profiles never switch automatically. Improved prediction, original priority steering, experimental tangent/spring steering and experimental Reciprocal avoidance are selected explicitly. The local priority is overlap safety, predictive avoidance, then seek/arrival, followed by wall-normal velocity constraints; acceleration and speed are capped in original tick units. Lab's default lookahead is 32 ticks. Improved steering opts into exact rectangular clearance for axis-aligned mover pairs; the engine's conservative circular envelope remains the default for existing consumers. Parked/processing movers have zero prediction velocity and are fixed during mover-pair contact correction, so passing traffic cannot displace their reservations.
+Grid occupancy uses the original four-corner contributions of 4/8/16 per mover according to its size relative to a cell. The occupancy includes the querying mover itself, so high local weight alone does not trigger replanning. After 0.5 s without progress, weighted A* reconsiders the route; progress is measured along the remaining polyline rather than straight-line distance to the destination. With `MotionSettings::path_planning` off, the grid route only decides whether a goal is reachable; the route a mover follows is the destination alone, and local steering with the wall constraints carries it there. Optional route recovery uses the existing finer geometric planner around actual bodies; it is disabled by default. Steering profiles never switch automatically. Improved prediction, original priority steering, experimental tangent/spring steering and experimental Reciprocal avoidance are selected explicitly. The local priority is overlap safety, predictive avoidance, then seek/arrival, followed by wall-normal velocity constraints; acceleration and speed are capped at `MotionSettings::speed` and `force`, given in mm/s and mm/s² and converted to the step (2 mm and 0.6 mm per tick at the default 200 steps per second). Lab's default lookahead is 0.16 s, 32 steps. Improved steering opts into exact rectangular clearance for axis-aligned mover pairs; the engine's conservative circular envelope remains the default for existing consumers. Parked/processing movers have zero prediction velocity and are fixed during mover-pair contact correction, so passing traffic cannot displace their reservations.
 
-Reciprocal adapts the shared [avoidance controller](../external/Kinetra/include/kinetra/simulation/avoidance.h) to millimeters per tick with `dt = 1`. It reads an immutable snapshot; parked and blocked neighbors are noncooperative. Pairs use exact fixed axis-aligned rectangular envelopes with 2 mm clearance per axis; mixed shapes in the shared controller retain enclosing circles. Improved remains the default while factory throughput and contact behavior are evaluated. The last movement tick's `AVOID LIMIT` counter includes infeasible constraints and subsequent contact/border overrides. Existing wall constraints and rectangular contact correction still apply; reciprocal feasibility alone does not certify the final command or guarantee progress.
+Reciprocal adapts the shared [avoidance controller](../external/Kinetra/include/kinetra/simulation/avoidance.h) in millimeters per step with `dt = 1`. It reads an immutable snapshot; parked and blocked neighbors are noncooperative. Pairs use exact fixed axis-aligned rectangular envelopes with 2 mm clearance per axis; mixed shapes in the shared controller retain enclosing circles. Improved remains the default while factory throughput and contact behavior are evaluated. The last movement tick's `AVOID LIMIT` counter includes infeasible constraints and subsequent contact/border overrides. Existing wall constraints and rectangular contact correction still apply; reciprocal feasibility alone does not certify the final command or guarantee progress.
 
 Optional `MotionSettings::parking_traffic` is application-owned parking coordination,
 independent of the steering profile and disabled by default. Before movement, an
@@ -204,13 +204,13 @@ exits, and `LANE WAIT` reports waiting movers/detected corridor count. Admission
 reservation state are cleared only for disabled policy types.
 
 With exactly two active, unblocked opposing occupants, recovery may start after
-both have at least 120 ticks without route progress and speed at most 0.05 mm/tick.
+both have at least 0.6 s without route progress and speed at most 10 mm/s.
 At most four candidates are checked: either mover reversing to either side of its
 entrance room. Static footprint-aware routing and 2 mm peer/reservation clearance
 must validate the complete retreat path and refuge against the current snapshot.
 Refuges account for the mover's full rectangular footprint, including bodies longer
 than a cell. The shortest valid path wins; equal costs prefer the higher stable ID.
-Unsuccessful checks retry no more often than every 120 ticks.
+Unsuccessful checks retry no more often than every 0.6 s.
 
 The passing mover holds its initial position while the yielding mover follows a
 private temporary route. Once settled in the refuge, the yielding mover waits until
@@ -235,12 +235,12 @@ merged so raster seams do not create artificial corners. Wall constraints bound
 approach speed and penetration recovery without replacing steering along a wall;
 all profiles retain their goal braking. Debug border vectors show the applied
 acceleration correction. Final arrival requires position error below 0.1 mm,
-speed below 0.05 mm/tick and a clear snap to the reserved destination.
+speed below 10 mm/s and a clear snap to the reserved destination.
 
 Parking routes whose cell-center approach crosses a stationary mover are refined
 with a bounded visibility graph using the original grid waypoints and expanded
 rectangular mover corners. The same refinement runs after sustained lack of
-progress, including movers that have stalled for at least 100 ticks. This supplies
+progress, including movers that have stalled for at least 0.5 s. This supplies
 safe aisle approaches without a circular envelope excluding a tight parking slot.
 Initial transport allocation requires a clear departure route around stationary or
 stalled bodies. If refinement finds no connection or exceeds its 256-node budget,
@@ -249,7 +249,7 @@ cases. When a product already has a mover and reaches the front of the producer'
 queue, dispatch uses ordinary routing by default. The [stall detection replay](design/2026-11-26-i4sim-stall-detection.md#problem)
 shows how that can leave a mover with an obstructed first leg. With DEPARTURE CHECK on, that
 departure needs the same refined route as an allocation; without one the mover keeps
-waiting at its holding place for at most 1,200 ticks, then departs as before
+waiting at its holding place for at most 6 s, then departs as before
 ([departure check](../labs/i4sim/README.md#departure-check)). Other moving
 traffic still uses local avoidance. Optional geometric recovery is a separate policy.
 
@@ -283,7 +283,7 @@ original goals. Formation requires longitudinal separation of at least twice the
 combined projected half extents plus 32 mm. Lane offsets use each rectangular
 footprint plus 8 mm; two side choices and three shared lateral translations allow
 passing near a wall. Temporary points use intermediate-waypoint braking. Both
-participants must be within 0.1 mm and below 0.05 mm/tick before a stage completes.
+participants must be within 0.1 mm and below 10 mm/s before a stage completes.
 
 Every formation/crossing sweep checks static grid clearance with 2 mm footprint
 inflation, all other mover footprints in the snapshot, detected traffic zones, and
@@ -296,14 +296,14 @@ bodies. A stationary mover (idle, unreachable or held) on a remaining leg, or a 
 driving toward the participant along its lane, ends the plan as `obstructed`. A mover
 predicted, along its current velocity, to enter the lane the participant reaches within
 the steering horizon plus its braking distance makes the participant stop at its braking
-point; it resumes once that lane has been clear for 20 ticks, and a 240-tick wait ends
+point; it resumes once that lane has been clear for 0.1 s, and a 1.2-second wait ends
 the plan as `obstructed`. Participants yield to movers outside every plan and to older
 plans, and ignore movers behind them.
 
 Disabling the feature, blocking a participant or issuing a new goal releases the
-pair and rebuilds the original routes. A pair also releases after 240 ticks without
-measurable progress. After a plan that did not complete, both participants wait 120
-ticks before retrying; after a completed one, or one that a new goal or switching the
+pair and rebuilds the original routes. A pair also releases after 1.2 s without
+measurable progress. After a plan that did not complete, both participants wait 0.6
+s before retrying; after a completed one, or one that a new goal or switching the
 feature off ended, they may pair again from the next tick. Body positions
 are never snapped by this policy. Existing local avoidance and contact correction
 remain active. The guard predicts along current velocities; this is not a general
