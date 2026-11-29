@@ -29,16 +29,12 @@ constexpr float force_arrow_scale = 0.15f;
 constexpr Color player_route_color{0.6f, 1, 0.3f};
 
 void draw_polyline(Runtime &runtime, std::span<const Vec2> points, Color color) {
-    for (std::size_t i = 1; i < points.size(); ++i)
-        runtime.line(points[i - 1], points[i],
-                     kinetra_lab::route_line_pixels / runtime.camera.pixels_per_unit, color);
+    if (!points.empty())
+        kinetra_lab::draw_route(runtime, points.front(), points.subspan(1), color, std::identity{});
 }
 
 void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route, Color color) {
-    for (const auto waypoint : route) {
-        runtime.line(start, waypoint, kinetra_lab::route_line_pixels / runtime.camera.pixels_per_unit, color);
-        start = waypoint;
-    }
+    kinetra_lab::draw_route(runtime, start, route, color, std::identity{});
     if (!route.empty())
         runtime.circle(route.back(), 0.2f, color);
 }
