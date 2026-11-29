@@ -1,0 +1,9 @@
+{
+  "description": "Head-on standstills: Reciprocal with every policy, the configuration of the contact suite, for 300,000 ticks",
+  "ticks": 300000,
+  "blueprints": ["test-environment", "1680x960+", "3840x2400", "4320x2400"],
+  "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 42, 915839214],
+  "modes": {
+    "fullest": {"profile": "reciprocal", "pathPlanning": true, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true}
+  }
+}

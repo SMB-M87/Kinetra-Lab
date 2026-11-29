@@ -24,9 +24,9 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 
 ```mermaid
 flowchart TD
-    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (130)<br/>simulation_tests.cpp"]
+    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (131)<br/>simulation_tests.cpp"]
     Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (10)"]
-    Logic --> Contact["kinetra_i4sim_contact (6)<br/>long runs without a contact"]
+    Logic --> Contact["kinetra_i4sim_contact (7)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
     Logic --> Sweep["kinetra_i4sim_sweep (7)<br/>sweep files, threads, comparison"]
@@ -38,9 +38,9 @@ flowchart TD
 
 | Source | CTest suite (cases) | Purpose |
 | --- | --- | --- |
-| `simulation_tests.cpp` | `kinetra_i4sim` (130) | Required behavior of the loaders and the simulation |
+| `simulation_tests.cpp` | `kinetra_i4sim` (131) | Required behavior of the loaders and the simulation |
 | `golden_tests.cpp` | `kinetra_i4sim_golden` (10, one per scenario) | Pins whole seeded runs for refactoring |
-| `contact_tests.cpp` | `kinetra_i4sim_contact` (6, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY |
+| `contact_tests.cpp` | `kinetra_i4sim_contact` (7, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (10: five scenarios under Reciprocal and Improved) | Records predictive passing under pressure, as the baseline for roadmap phase 7 |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (54) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
@@ -76,7 +76,7 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | Goals | A manual goal reserves its mover against allocation until arrival; the goal kinds; a goal names the reason it is refused, and one whose footprint does not fit moves to the nearest point of its cell where it does; the HUD status order |
 | Steering | Every profile runs; invalid horizons are rejected; head-on and crossing encounters end without contact under Improved and Reciprocal; a mover does not stall on its own heatmap footprint; a valid detour never reports a stall; a contact cannot displace a parked mover; a mover that overlaps a wall counts the contact in every tick, held in place, pushed out and at rest against it; steering diagnostics change no run under any profile, and without them Improved and RVO leave the seek and predictive forces zero |
 | Stall diagnostics | Head-on stalls report both participants. The detector identifies a stationary blocker, reversals after a change of axis and oscillation across an anchor, and the recorded `4320x2400` mover pushed away from its goal as `pushed_back`. Minor jitter does not supply evidence of oscillation. Goal changes, renewed progress and controlled waits reset observation. Kinetra's own suite tests the detector's contract. |
-| Stall remedies | DEPARTURE CHECK keeps a sealed queued mover at its holding place until a checked route opens, lets one sealed in for good leave after 1,200 ticks, starts its wait again after a hold, and removes the recorded `1680x960+` contacts. MAKE WAY clears a parked blocker through a checked refuge and returns it, including when the beneficiary crosses an enabled corridor or the blocker has to brake inside a new reservation. RIGHT OF WAY ends the recorded `4320x2400` stall of a mover pushed off its goal, marks the holder in the inspector, and ends when turned off or when the holder gets a new goal |
+| Stall remedies | DEPARTURE CHECK keeps a sealed queued mover at its holding place until a checked route opens, lets one sealed in for good leave after 1,200 ticks, starts its wait again after a hold, and removes the recorded `1680x960+` contacts. MAKE WAY clears a parked blocker through a checked refuge and returns it, including when the beneficiary crosses an enabled corridor or the blocker has to brake inside a new reservation. RIGHT OF WAY ends the recorded `4320x2400` stall of a mover pushed off its goal and the corridor fixture's head-on standstill, marks the holder in the inspector, and ends when turned off or when the holder gets a new goal |
 | Reciprocal | A normal single step and a timed step at 1,000,000 UPS give the same motion. Acceleration stays bounded, a mover leaves through a rectangular gap whose enclosing circles overlap, and parked neighbors keep their positions |
 | Parking | Leaving and returning beside a wall, in a corner and between parked neighbors, under Improved, Original and Reciprocal: no contact, bounded acceleration, the exact parking place and no drift afterwards. Allocation skips a mover trapped behind held neighbors and takes the nearest mover that can depart, not the first by index |
 | Parking traffic | The test environment with seed 42 completes at least 15 products by tick 50,000 and continues to finish products through tick 100,000 without contact. The same replay covers waiting and release, blocked departures, a manual goal replacing a deferral, and switching the policy off without moving a body |
@@ -323,7 +323,7 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json)):
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json)):
 
 | Property | Meaning |
 | --- | --- |
@@ -344,3 +344,5 @@ The runs go in the order mode, floor, seed, whatever thread finished first, so t
 `--compare DIR` matches this sweep's runs with `DIR/runs.csv` by mode, blueprint and seed. Every column but `elapsed_ms`, `ticks_per_second` and `replay` must be equal, and with `--events` both event logs byte for byte. It prints each difference and each run missing on either side (for a filtered sweep, only the runs it ran) and exits with 1 when there is one; invalid input or a failed run exits with 2, and so do `--output` and `--compare` on one directory. `acceleration_change` is written with seventeen digits, so the comparison sees any change in the movement. `--mode`, `--floor` and `--seed`, each repeatable, run only the matching runs.
 
 The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 50,000 ticks: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
+
+The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 300,000 ticks, long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).
