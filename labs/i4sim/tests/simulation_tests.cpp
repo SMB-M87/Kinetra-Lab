@@ -3050,6 +3050,49 @@ TEST_CASE("a product that found every queue full takes the place a completed pro
     CHECK(simulation.completed() == 2);
 }
 
+TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {
+    // Contact resolution tests the border candidates around a mover directly in its first tick
+    // at a place, and from the second tick on the borders it lists there. Both must find the
+    // wall the mover overlaps, and no wall for the second mover, which stands clear of them.
+    auto blueprint = fixture();
+    blueprint.movers[0].position = {-10, 700};
+    blueprint.movers.push_back({"APM4220_2", Model::APM4220, {1000, 700}});
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    // Held, the mover stays 10 mm inside the west wall: contact resolution leaves it there.
+    simulation.toggle_mover(0);
+    simulation.run();
+    const auto start = simulation.movers()[0].body.position;
+    std::uint64_t contact_ticks = 0;
+    for (int tick = 0; tick < 4; ++tick) {
+        simulation.tick();
+        CAPTURE(tick);
+        CHECK(simulation.contact_ticks() == ++contact_ticks);
+        CHECK(simulation.movers()[0].contacting);
+        CHECK(simulation.movers()[0].body.position == start);
+    }
+    // Released, it is pushed out a part of the overlap per tick: at a new place in every tick
+    // at first, then at rest on the wall's skin of 0.001 mm, still counted as touching.
+    simulation.toggle_mover(0);
+    float x = start.x;
+    int moved = 0, rested = 0;
+    for (int tick = 0; tick < 60; ++tick) {
+        simulation.tick();
+        CAPTURE(tick);
+        CHECK(simulation.contact_ticks() == ++contact_ticks);
+        CHECK(simulation.movers()[0].contacting);
+        const float now = simulation.movers()[0].body.position.x;
+        CHECK(now >= x);
+        (now > x ? moved : rested) += 1;
+        x = now;
+    }
+    CHECK(moved > 5);
+    CHECK(rested > 5);
+    CHECK(x > start.x + 9.99f);
+    CHECK(simulation.collisions() == 1);
+    CHECK_FALSE(simulation.movers()[1].contacting);
+}
+
 TEST_CASE("seeded simulations are deterministic") {
     const auto a = seeded_run(), b = seeded_run();
     CHECK_MESSAGE((a.ticks() == b.ticks() &&

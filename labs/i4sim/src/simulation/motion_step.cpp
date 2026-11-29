@@ -561,24 +561,29 @@ Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
     return known.box;
 }
 
+bool MotionStep::cover(const FloorPlan &floor, BorderCandidates &known, Aabb area) {
+    if (known.covers(area))
+        return true;
+    const Vec2 slack{border_slack_mm, border_slack_mm};
+    const Aabb wide{area.min - slack, area.max + slack};
+    try {
+        floor.border_index().query(wide, known.ids);
+    } catch (const std::invalid_argument &) {
+        known.valid = false;
+        return false;
+    }
+    known.valid = true;
+    known.wide = wide;
+    return true;
+}
+
 void MotionStep::borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area,
                             std::vector<std::size_t> &result) {
-    const bool inside = known.valid && area.min.x >= known.wide.min.x && area.min.y >= known.wide.min.y &&
-                        area.max.x <= known.wide.max.x && area.max.y <= known.wide.max.y;
-    if (!inside) {
-        const Vec2 slack{border_slack_mm, border_slack_mm};
-        const Aabb wide{area.min - slack, area.max + slack};
-        try {
-            floor.border_index().query(wide, known.ids);
-        } catch (const std::invalid_argument &) {
-            // A square the index rejects only for its size: the exact query then decides, and
-            // throws as it did for an area it rejects too.
-            known.valid = false;
-            floor.border_index().query(area, result);
-            return;
-        }
-        known.valid = true;
-        known.wide = wide;
+    if (!cover(floor, known, area)) {
+        // A square the index rejects only for its size: the exact query then decides, and
+        // throws as it did for an area it rejects too.
+        floor.border_index().query(area, result);
+        return;
     }
     // The index returns exactly the boxes that overlap a query, so the wider square's borders
     // whose boxes overlap `area` are the ones a query of `area` returns, in the same order.
@@ -589,34 +594,15 @@ void MotionStep::borders_in(const FloorPlan &floor, BorderCandidates &known, Aab
             result.push_back(id);
 }
 
-const std::vector<std::size_t> &MotionStep::near_borders(const Goals &goals, std::size_t mover,
-                                                         const Body &body) {
-    if (near_.size() <= mover)
-        near_.resize(mover + 1);
-    auto &near = near_[mover];
-    // The borders are the floor's and never change, so the same position and extents give
-    // the same borders: a mover that stands still, as parked and processing ones do, skips
-    // the search.
-    if (near.valid && near.position == body.position && near.half_extents == body.half_extents)
-        return near.borders;
-    near.valid = true;
-    near.position = body.position;
-    near.half_extents = body.half_extents;
+void MotionStep::list_borders(const FloorPlan &floor, std::size_t mover, NearBorders &near) {
     near.borders.clear();
-    // A border within `reach` has its bounding box within `reach` too; the margin covers the
-    // rounding of the distance, so the index skips only borders the distance test rejects, and
-    // returns the others in ascending order, as the loop over every border did.
-    const float reach = length(body.half_extents) + .01f;
-    const float limit = reach + border_search_margin_mm;
-    const auto borders = goals.floor.borders();
-    if (contact_borders_.size() <= mover)
-        contact_borders_.resize(mover + 1);
-    borders_in(goals.floor, contact_borders_[mover],
-               {body.position - Vec2{limit, limit}, body.position + Vec2{limit, limit}}, ids_);
+    const auto borders = floor.borders();
+    // The index returns the borders in ascending order, as a loop over every border would.
+    borders_in(floor, contact_borders_[mover], near.area(), ids_);
     for (const std::size_t j : ids_)
-        if (distance_to_segment(body.position, borders[j].start, borders[j].end) <= reach)
+        if (distance_to_segment(near.position, borders[j].start, borders[j].end) <= near.reach)
             near.borders.push_back(j);
-    return near.borders;
+    near.listed = true;
 }
 
 const std::vector<std::pair<std::size_t, std::size_t>> &
@@ -662,6 +648,8 @@ MotionStep::overlapping_pairs(const std::vector<Aabb> &boxes, bool finite_boxes)
 void MotionStep::resolve_contacts(Goals &goals) {
     auto &movers = goals.fleet.movers;
     const auto walls = goals.floor.border_walls();
+    const auto borders = goals.floor.borders();
+    const auto border_boxes = goals.floor.border_boxes();
     // Count contacts before correction and resolve each unordered pair once.
     // Pairs are found in ascending order, every mover pair (i, j > i) before i's borders
     // (i, movers + j), so `current` is sorted without sorting and `contacts_` can be searched.
@@ -710,6 +698,24 @@ void MotionStep::resolve_contacts(Goals &goals) {
         }
         ++movers[a].collision_ticks;
     };
+    auto border_contact = [&](std::size_t i, std::size_t j) {
+        if (auto c = collide(body(i), walls[j]); c && c->penetration > 0.0011f) {
+            // The thin collision proxy extends 0.001 mm into free space;
+            // touching that artificial skin is not a physical wall contact.
+            c->penetration -= 0.001f;
+            keep_integrated();
+            contact(i, movers.size() + j);
+            if (!movers[i].held) {
+                // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
+                Body wall = walls[j];
+                resolve_contact(movers[i].body, wall, *c);
+            }
+        }
+    };
+    if (near_.size() < count)
+        near_.resize(count);
+    if (contact_borders_.size() < count)
+        contact_borders_.resize(count);
     std::size_t next = 0;
     for (std::size_t i = 0; i < count; ++i) {
         for (; next < pairs.size() && pairs[next].first == i; ++next) {
@@ -730,22 +736,47 @@ void MotionStep::resolve_contacts(Goals &goals) {
                     a.motion = b.motion = Motion::controlled;
                 }
         }
-        for (const std::size_t j : near_borders(goals, i, body(i))) {
-            if (apart(body(i), walls[j]))
-                continue;
-            if (auto c = collide(body(i), walls[j]); c && c->penetration > 0.0011f) {
-                // The thin collision proxy extends 0.001 mm into free space;
-                // touching that artificial skin is not a physical wall contact.
-                c->penetration -= 0.001f;
-                keep_integrated();
-                contact(i, movers.size() + j);
-                if (!movers[i].held) {
-                    // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
-                    Body wall = walls[j];
-                    resolve_contact(movers[i].body, wall, *c);
-                }
-            }
+        // A border reaches collide() when it is not apart() from the mover, its box overlaps
+        // the mover's area and its segment lies within reach. The borders are the floor's and
+        // never change, so a mover that stands still, as parked and processing ones do, has
+        // those that pass the last two tests listed in its second tick at a place and skips
+        // the search from then on. For a mover that moved, listing them costs more than the
+        // contact tests: apart() first rejects nearly every candidate of its wider square,
+        // and the other two tests then decide as the list would, so the same borders follow,
+        // in the same ascending order.
+        // By value: body(i) is movers[i].body until a contact of this tick moves it.
+        const Vec2 position = body(i).position, half_extents = body(i).half_extents;
+        auto &near = near_[i];
+        const bool same_extents = near.valid && near.half_extents == half_extents;
+        if (same_extents && near.position == position) {
+            if (!near.listed)
+                list_borders(goals.floor, i, near);
+            for (const std::size_t j : near.borders)
+                if (!apart(body(i), walls[j]))
+                    border_contact(i, j);
+            continue;
         }
+        if (!same_extents) {
+            // The margin covers the rounding of the distance to a segment.
+            near.half_extents = half_extents;
+            near.reach = length(half_extents) + .01f;
+            near.limit = near.reach + border_search_margin_mm;
+        }
+        near.valid = true;
+        near.listed = false;
+        near.position = position;
+        const Aabb area = near.area();
+        auto &known = contact_borders_[i];
+        const std::vector<std::size_t> *candidates = &known.ids;
+        if (!known.covers(area) && !cover(goals.floor, known, area)) {
+            // The exact query decides, and throws for an area it rejects too.
+            goals.floor.border_index().query(area, ids_);
+            candidates = &ids_;
+        }
+        for (const std::size_t j : *candidates)
+            if (!apart(body(i), walls[j]) && border_boxes[j].overlaps(area) &&
+                distance_to_segment(position, borders[j].start, borders[j].end) <= near.reach)
+                border_contact(i, j);
     }
     // The swap keeps both buffers' storage for the next tick.
     std::swap(contacts_, current);
