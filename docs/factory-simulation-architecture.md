@@ -99,7 +99,7 @@ flowchart TD
 2. Open a random product while the workload is on and fewer products than movers are open.
 3. Refresh the heatmap on the first tick of every period of 0.05 s (ten ticks at the default step).
 4. Run the parking interlock (`Goals::coordinate_parking`).
-5. Move (`MotionStep::run`): prepare routes, grant and end rights of way (RIGHT OF WAY), snapshot the bodies, then corridor recovery, predictive passing and zone admission, then steer each mover against the snapshot and integrate it, with its move cut short where it would touch a neighbor where that one stands now, or cross a border (SAFETY STOP), and finally count and resolve contacts.
+5. Move (`MotionStep::run`): prepare routes, grant and end rights of way and find the way a head-on holder's neighbor clears its leg (RIGHT OF WAY), snapshot the bodies, then corridor recovery, predictive passing and zone admission, then steer each mover against the snapshot and integrate it, with its move cut short where it would touch a neighbor where that one stands now, or cross a border (SAFETY STOP), and finally count and resolve contacts.
 6. Advance production and drop completed products.
 7. Turn the shuttle: once every shuttling mover has stood still for `shuttle_pause_seconds` (2 s, 400 ticks at the default step), send each one to its other end through the checks of `move_to`.
 8. Observe stall episodes, give stranded yielding movers back to the factory, then advance MAKE WAY trips.

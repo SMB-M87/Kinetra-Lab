@@ -120,6 +120,7 @@ bool apart(const Body &a, const Body &b) {
 } // namespace
 
 void MotionStep::end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
+    clearing_.clear();
     if (!right_of_way_stepped_)
         return;
     for (std::size_t i = 0; i < fleet.movers.size(); ++i)
@@ -159,7 +160,14 @@ void MotionStep::update_right_of_way(Goals &goals) {
          right_of_way_.step(movers, stall_observation(goals.motion), {goals.motion.right_of_way}, goals.tick))
         record(event.kind == RightOfWayEvent::Kind::granted ? EventKind::right_of_way_granted
                                                             : EventKind::right_of_way_ended,
-               event.mover, event.pusher.value_or(0));
+               event.mover, event.neighbor.value_or(0));
+    // The neighbor of a head-on holder steps aside and back until it clears the holder's leg:
+    // avoiding a fixed body alone, as the others do, only stops it, nose to nose.
+    clearing_.assign(fleet.movers.size(), std::nullopt);
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+        if (const auto grant = right_of_way_.grant(i); grant && grant->reason == StallReason::opposing_mover)
+            clearing_[grant->neighbor] =
+                clearing_direction(movers, i, grant->neighbor, stall_observation(goals.motion));
 }
 
 void MotionStep::run(Goals &goals, Production &production) {
@@ -232,8 +240,14 @@ void MotionStep::run(Goals &goals, Production &production) {
         // Admission runs after route preparation and can reserve a new exit.
         const bool make_way_stop =
             m.goal == GoalKind::making_way && !MakeWay::traffic_clear(goals, m, m.route);
-        const auto target = make_way_stop ? m.body.position : control ? control->target : m.route.front();
-        const bool arrival = make_way_stop || (control ? control->arrival : m.route.size() == 1);
+        const auto clearing =
+            i < clearing_.size() && !control && !make_way_stop ? clearing_[i] : std::nullopt;
+        const auto target = make_way_stop ? m.body.position
+                            : control     ? control->target
+                            : clearing    ? m.body.position + *clearing * (motion.speed * motion.horizon)
+                                          : m.route.front();
+        const bool arrival =
+            !clearing && (make_way_stop || (control ? control->arrival : m.route.size() == 1));
         choose_acceleration(goals, m, snapshot[i], around, target, arrival);
         integrate(goals, production, i, around, make_way_stop || control.has_value());
     }

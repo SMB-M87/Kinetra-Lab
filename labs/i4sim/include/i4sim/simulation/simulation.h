@@ -95,9 +95,10 @@ struct MotionSettings {
     /// check. A mover still driving to its holding place, or leaving a processing place,
     /// departs as without the check.
     bool departure_check{};
-    /// A mover that stalls because a neighbor drives it back from its goal gets the right of
-    /// way for 2.4 seconds: it keeps steering at its goal and the others no longer count on it
-    /// to make room. See `Coordination::right_of_way`. Only under the profiles of
+    /// A mover that stalls because a neighbor drives it back from its goal, or one of two that
+    /// stall head-on, gets the right of way for 2.4 seconds: it keeps steering at its goal and
+    /// the others no longer count on it to make room; a head-on neighbor steps aside and back
+    /// off its leg. See `Coordination::right_of_way`. Only under the profiles of
     /// `supports_right_of_way`.
     bool right_of_way{};
     /// SAFETY STOP: just before a mover moves, its move is cut short where it would come
@@ -182,7 +183,8 @@ struct Coordination {
     bool corridor_retreating{};
     /// Following the temporary targets of a predictive passing plan.
     bool passing{};
-    /// Holding the right of way after a neighbor pushed it back from its goal (RIGHT OF WAY).
+    /// Holding the right of way after a neighbor pushed it back from its goal, or stood
+    /// head-on with it (RIGHT OF WAY).
     bool right_of_way{};
 };
 /// One transport mover: its definition, physical state, goal and statistics. Positions are

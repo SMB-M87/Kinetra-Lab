@@ -70,6 +70,9 @@ class MotionStep {
     /// Whether right_of_way_ may hold a grant: it has stepped since it was last cleared. With
     /// RIGHT OF WAY off, as by default, it never does, and the tick skips asking per mover.
     bool right_of_way_stepped_{};
+    /// Per mover, the direction in which it clears the leg of a head-on holder that RIGHT OF
+    /// WAY names it for, decided at the start of the tick; empty when it yields to none.
+    std::vector<std::optional<kinetra::Vec2>> clearing_;
 
     /// Grants and ends rights of way from the state at the end of the last tick, and logs it.
     void update_right_of_way(Goals &goals);

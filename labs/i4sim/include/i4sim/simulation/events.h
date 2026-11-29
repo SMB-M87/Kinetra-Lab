@@ -29,8 +29,8 @@ enum class EventKind {
     make_way_unavailable,
     /// The request ended and the yielding mover can return when a route clears.
     make_way_ended,
-    /// A stalled mover that a neighbor pushed back got the right of way; the second mover is
-    /// the pushing neighbor.
+    /// A stalled mover that a neighbor pushed back, or that stood head-on with one, got the
+    /// right of way; the second mover is that neighbor.
     right_of_way_granted,
     /// The right of way ended: its window passed, the mover left its route or the policy
     /// was turned off.
