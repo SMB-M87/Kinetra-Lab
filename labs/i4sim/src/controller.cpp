@@ -459,39 +459,29 @@ void FactoryController::add_layer_entries(std::vector<kinetra::DebugEntry> &entr
 
 void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &entries) {
     const auto motion = [this]() -> const MotionSettings & { return simulation_->motion_settings(); };
-    entries.push_back(
-        folds_.list("PROFILE", [motion] { return std::string(profile_name(motion().profile)); }));
-    if (folds_.list_open("PROFILE"))
-        for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                                   SteeringProfile::experimental_rvo, SteeringProfile::reciprocal})
-            entries.push_back({.label = profile_name(profile),
-                               .action =
-                                   [this, profile] {
-                                       // Configuring motion replans every route, so choosing the
-                                       // current value only closes the list.
-                                       if (simulation_->motion_settings().profile != profile)
-                                           change_motion(
-                                               [profile](MotionSettings &m) { m.profile = profile; });
-                                       folds_.close_list();
-                                   },
-                               .kind = kinetra::DebugEntryKind::choice,
-                               .active = [motion, profile] { return motion().profile == profile; },
-                               .depth = 2});
-    entries.push_back(
-        folds_.list("PLANNER", [motion] { return std::string(planner_name(planner(motion()))); }));
-    if (folds_.list_open("PLANNER"))
-        for (const auto choice : {Planner::heat_astar, Planner::astar, Planner::off})
-            entries.push_back({.label = planner_name(choice),
-                               .action =
-                                   [this, choice] {
-                                       if (planner(simulation_->motion_settings()) != choice)
-                                           change_motion(
-                                               [choice](MotionSettings &m) { choose_planner(m, choice); });
-                                       folds_.close_list();
-                                   },
-                               .kind = kinetra::DebugEntryKind::choice,
-                               .active = [motion, choice] { return planner(motion()) == choice; },
-                               .depth = 2});
+    // Configuring motion replans every route, so choosing the value in effect only closes
+    // the list.
+    folds_.choices<SteeringProfile>(
+        entries, {.label = "PROFILE",
+                  .values = {SteeringProfile::improved, SteeringProfile::original,
+                             SteeringProfile::experimental_rvo, SteeringProfile::reciprocal},
+                  .name = profile_name,
+                  .current = [motion] { return motion().profile; },
+                  .choose =
+                      [this, motion](SteeringProfile profile) {
+                          if (motion().profile != profile)
+                              change_motion([profile](MotionSettings &m) { m.profile = profile; });
+                      }});
+    folds_.choices<Planner>(
+        entries, {.label = "PLANNER",
+                  .values = {Planner::heat_astar, Planner::astar, Planner::off},
+                  .name = planner_name,
+                  .current = [motion] { return planner(motion()); },
+                  .choose =
+                      [this, motion](Planner choice) {
+                          if (planner(motion()) != choice)
+                              change_motion([choice](MotionSettings &m) { choose_planner(m, choice); });
+                      }});
     entries.push_back(motion_check("RECOVERY", &MotionSettings::recovery));
     entries.push_back(motion_check("SAFETY STOP", &MotionSettings::safety_stop));
     entries.push_back(motion_number(

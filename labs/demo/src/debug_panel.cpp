@@ -65,18 +65,11 @@ void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
 
 void DebugPanel::add_motion_entries(std::vector<DebugEntry> &entries) {
     auto &motion = application_.tuning().motion;
-    entries.push_back(folds_.list("AVOIDANCE", [this] { return std::string(avoidance_name(reciprocal_)); }));
-    if (folds_.list_open("AVOIDANCE"))
-        for (const bool reciprocal : {true, false})
-            entries.push_back({.label = avoidance_name(reciprocal),
-                               .action =
-                                   [this, reciprocal] {
-                                       reciprocal_ = reciprocal;
-                                       folds_.close_list();
-                                   },
-                               .kind = DebugEntryKind::choice,
-                               .active = [this, reciprocal] { return reciprocal_ == reciprocal; },
-                               .depth = 2});
+    folds_.choices<bool>(entries, {.label = "AVOIDANCE",
+                                   .values = {true, false},
+                                   .name = avoidance_name,
+                                   .current = [this] { return reciprocal_; },
+                                   .choose = [this](bool reciprocal) { reciprocal_ = reciprocal; }});
     entries.push_back(kinetra::debug_number("MAX SPEED", motion.max_speed, tuning_step::max_speed));
     entries.push_back(
         kinetra::debug_number("ACCELERATION", motion.max_acceleration, tuning_step::max_acceleration));
@@ -98,18 +91,11 @@ void DebugPanel::add_motion_entries(std::vector<DebugEntry> &entries) {
 
 void DebugPanel::add_agent_entries(std::vector<DebugEntry> &entries) {
     auto &wander = application_.tuning().wander;
-    entries.push_back(folds_.list("WANDER", [&wander] { return std::string(wander_name(wander.mode)); }));
-    if (folds_.list_open("WANDER"))
-        for (const WanderMode mode : {WanderMode::steering, WanderMode::route})
-            entries.push_back({.label = wander_name(mode),
-                               .action =
-                                   [this, &wander, mode] {
-                                       wander.mode = mode;
-                                       folds_.close_list();
-                                   },
-                               .kind = DebugEntryKind::choice,
-                               .active = [&wander, mode] { return wander.mode == mode; },
-                               .depth = 2});
+    folds_.choices<WanderMode>(entries, {.label = "WANDER",
+                                         .values = {WanderMode::steering, WanderMode::route},
+                                         .name = wander_name,
+                                         .current = [&wander] { return wander.mode; },
+                                         .choose = [&wander](WanderMode mode) { wander.mode = mode; }});
     entries.push_back(kinetra::debug_number("HOME RANGE", wander.range, tuning_step::home_range));
     if (wander.mode == WanderMode::steering) {
         entries.push_back(kinetra::debug_number("WANDER REACH", wander.reach, tuning_step::wander_reach));

@@ -149,19 +149,12 @@ class Application {
         const auto wander_name = [](dotio::WanderMode mode) {
             return mode == dotio::WanderMode::path ? "PATH" : "STEERING";
         };
-        entries.push_back(
-            folds.list("WANDER", [&tuning, wander_name] { return std::string(wander_name(tuning.wander)); }));
-        if (folds.list_open("WANDER"))
-            for (const auto mode : {dotio::WanderMode::steering, dotio::WanderMode::path})
-                entries.push_back({.label = wander_name(mode),
-                                   .action =
-                                       [this, &tuning, mode] {
-                                           tuning.wander = mode;
-                                           folds.close_list();
-                                       },
-                                   .kind = kinetra::DebugEntryKind::choice,
-                                   .active = [&tuning, mode] { return tuning.wander == mode; },
-                                   .depth = 2});
+        folds.choices<dotio::WanderMode>(
+            entries, {.label = "WANDER",
+                      .values = {dotio::WanderMode::steering, dotio::WanderMode::path},
+                      .name = wander_name,
+                      .current = [&tuning] { return tuning.wander; },
+                      .choose = [&tuning](dotio::WanderMode mode) { tuning.wander = mode; }});
         entries.push_back(debug_number("MOVE SPEED", settings.movement_multiplier, tuning_step::movement));
         entries.push_back(
             debug_number("FIRE INTERVAL", settings.fire_interval_multiplier, tuning_step::fire_interval));
