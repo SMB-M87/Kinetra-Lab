@@ -567,35 +567,36 @@ Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
     return known.box;
 }
 
-bool MotionStep::cover(const FloorPlan &floor, BorderCandidates &known, Aabb area) {
+const std::vector<std::size_t> &MotionStep::candidates(const FloorPlan &floor, BorderCandidates &known,
+                                                       Aabb area, std::vector<std::size_t> &exact) {
     if (known.covers(area))
-        return true;
+        return known.ids;
     const Vec2 slack{border_slack_mm, border_slack_mm};
     const Aabb wide{area.min - slack, area.max + slack};
     try {
         floor.border_index().query(wide, known.ids);
     } catch (const std::invalid_argument &) {
+        // A square the index rejects only for its size: the exact query then decides, and
+        // throws as it did for an area it rejects too.
         known.valid = false;
-        return false;
+        floor.border_index().query(area, exact);
+        return exact;
     }
     known.valid = true;
     known.wide = wide;
-    return true;
+    return known.ids;
 }
 
 void MotionStep::borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area,
                             std::vector<std::size_t> &result) {
-    if (!cover(floor, known, area)) {
-        // A square the index rejects only for its size: the exact query then decides, and
-        // throws as it did for an area it rejects too.
-        floor.border_index().query(area, result);
+    const auto &from = candidates(floor, known, area, result);
+    if (&from == &result)
         return;
-    }
     // The index returns exactly the boxes that overlap a query, so the wider square's borders
     // whose boxes overlap `area` are the ones a query of `area` returns, in the same order.
     const auto boxes = floor.border_boxes();
     result.clear();
-    for (const std::size_t id : known.ids)
+    for (const std::size_t id : from)
         if (boxes[id].overlaps(area))
             result.push_back(id);
 }
@@ -772,14 +773,12 @@ void MotionStep::resolve_contacts(Goals &goals) {
         near.listed = false;
         near.position = position;
         const Aabb area = near.area();
+        // covers() is asked here first, inline: for a mover that moved it nearly always holds,
+        // and the call of candidates() costs more than the walk over the few borders it finds.
         auto &known = contact_borders_[i];
-        const std::vector<std::size_t> *candidates = &known.ids;
-        if (!known.covers(area) && !cover(goals.floor, known, area)) {
-            // The exact query decides, and throws for an area it rejects too.
-            goals.floor.border_index().query(area, ids_);
-            candidates = &ids_;
-        }
-        for (const std::size_t j : *candidates)
+        const auto &near_candidates =
+            known.covers(area) ? known.ids : candidates(goals.floor, known, area, ids_);
+        for (const std::size_t j : near_candidates)
             if (!apart(body(i), walls[j]) && border_boxes[j].overlaps(area) &&
                 distance_to_segment(position, borders[j].start, borders[j].end) <= near.reach)
                 border_contact(i, j);

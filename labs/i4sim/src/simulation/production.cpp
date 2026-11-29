@@ -23,6 +23,8 @@ Production::Production(const Blueprint &blueprint, std::uint32_t seed)
         for (std::size_t k = 0; k < interaction_count; ++k)
             if (supports(producers_[i].definition.model, Interaction(k)))
                 supporting_[k].push_back(i);
+    for (std::size_t k = 0; k < product_kind_count; ++k)
+        unavailable_at_[k].assign(recipe(ProductKind(k)).size(), 0);
 }
 
 std::uint64_t Production::add_product(ProductKind kind, std::size_t movers, std::uint64_t tick) {

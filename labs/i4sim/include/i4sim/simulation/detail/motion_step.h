@@ -91,14 +91,15 @@ class MotionStep {
                    area.max.x <= wide.max.x && area.max.y <= wide.max.y;
         }
     };
-    /// Makes `known` hold the candidates of a square that contains `area`: the borders whose
-    /// boxes overlap that square, ascending, among them every border whose box overlaps
-    /// `area`. A query of the floor's border index refills it, for a square wider than `area`,
-    /// only when `area` leaves the one it holds. False, with `known` invalid, when the index
-    /// rejects the wider square.
-    static bool cover(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area);
+    /// Borders, ascending, among them every border whose box overlaps `area`. They are
+    /// `known.ids`, which a query of the floor's border index refills, for a square wider than
+    /// `area`, only when `area` leaves the one it holds. When the index rejects the wider
+    /// square, `known` is invalid and they are what the exact query writes into `exact`,
+    /// which throws for an area the index rejects too.
+    static const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandidates &known,
+                                                      kinetra::Aabb area, std::vector<std::size_t> &exact);
     /// Writes into `result` what `floor.border_index().query(area, result)` writes: the borders
-    /// whose boxes overlap `area`, ascending, picked from `known` after cover().
+    /// whose boxes overlap `area`, ascending, picked from candidates().
     static void borders_in(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,
                            std::vector<std::size_t> &result);
     /// Per mover, the candidates of its steering borders in surroundings() and of the borders

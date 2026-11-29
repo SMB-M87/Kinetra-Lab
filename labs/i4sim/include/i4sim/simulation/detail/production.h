@@ -45,6 +45,8 @@ class Production {
   private:
     /// Every interaction of `Interaction`, which ends with `remove_assy`.
     static constexpr std::size_t interaction_count = std::size_t(Interaction::remove_assy) + 1;
+    /// Every kind of `ProductKind`, which ends with `personalized`.
+    static constexpr std::size_t product_kind_count = std::size_t(ProductKind::personalized) + 1;
     std::size_t max_queue_;
     std::vector<Producer> producers_;
     /// Per interaction, the producers whose model supports it, ascending. A producer's model
@@ -66,9 +68,9 @@ class Production {
     /// Per product kind and recipe step, the count of availability_ at which schedule() last
     /// found every producer that supports the step blocked, full or with a blocked processing
     /// goal; zero before the first. While the count is still that one, a waiting product of
-    /// that kind at that step is not scheduled: schedule() would find the same. A kind or a
-    /// step beyond the table has no entry and is scheduled every tick.
-    std::array<std::array<std::uint64_t, 8>, 2> unavailable_at_{};
+    /// that kind at that step is not scheduled: schedule() would find the same. Each kind has
+    /// an entry per step of its recipe; a step beyond it has none, and schedule() rejects it.
+    std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
     /// `product`'s entry of unavailable_at_, or null when its kind or step has none.
     std::uint64_t *unavailable_at(const Product &product) {
         const auto kind = std::size_t(product.kind);

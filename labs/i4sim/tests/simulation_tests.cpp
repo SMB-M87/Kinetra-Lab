@@ -11,6 +11,7 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
+#include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
@@ -3048,6 +3049,45 @@ TEST_CASE("a product that found every queue full takes the place a completed pro
     for (int tick = 0; tick < 30000 && simulation.completed() < 2; ++tick)
         simulation.tick();
     CHECK(simulation.completed() == 2);
+}
+
+TEST_CASE("a search that found a free producer and chose none is repeated in the next tick") {
+    // Only a search that skipped every producer is remembered. A mover infinitely far away
+    // makes every transport cost infinite, so the search finds the Kuka free and chooses
+    // nothing; with the mover back, and no queue or producer changed, the next tick's search
+    // must run and choose it.
+    const auto blueprint = fixture();
+    const Simulation built(blueprint);
+    const detail::FloorPlan floor(blueprint);
+    detail::Fleet fleet;
+    fleet.movers = built.movers();
+    fleet.progress.resize(fleet.movers.size());
+    fleet.max_half = fleet.movers[0].body.half_extents;
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const auto settings = built.motion_settings();
+    detail::Goals goals{floor, fleet, traffic, passing, log, settings, 0};
+    detail::Production production(blueprint, 42);
+    production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
+    const auto &product = production.products()[0];
+    production.update(goals);
+    REQUIRE(product.producer == 0u);
+    REQUIRE(product.mover == 0u);
+    // Blocking the Kuka takes the product out of its queue; it keeps its mover.
+    production.toggle_producer(0);
+    production.update(goals);
+    REQUIRE(product.state == ProductState::waiting);
+    REQUIRE_FALSE(product.producer);
+    REQUIRE(product.mover == 0u);
+    production.toggle_producer(0);
+    const auto home = fleet.movers[0].body.position;
+    fleet.movers[0].body.position.x = std::numeric_limits<float>::infinity();
+    production.update(goals);
+    REQUIRE_FALSE(product.producer);
+    fleet.movers[0].body.position = home;
+    production.update(goals);
+    CHECK(product.producer == 0u);
 }
 
 TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {
