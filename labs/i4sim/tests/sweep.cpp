@@ -319,47 +319,63 @@ void write_sweep_runs(std::ostream &out, const Sweep &sweep, std::span<const Swe
 }
 
 std::vector<ModeSummary> summarize_sweep(const Sweep &sweep, std::span<const SweepRun> runs,
-                                         std::span<const MotionRun> results) {
+                                         std::span<const MotionRun> results, bool per_floor) {
     std::vector<ModeSummary> summaries;
     for (std::size_t m = 0; m < sweep.modes.size(); ++m) {
-        ModeSummary summary{.mode = sweep.modes[m].name};
-        double completed = 0;
-        for (std::size_t i = 0; i < runs.size(); ++i) {
-            if (runs[i].mode != m)
+        // Without `per_floor`, one summary takes the runs of every floor.
+        const std::size_t floors = per_floor ? sweep.floors.size() : 1;
+        for (std::size_t f = 0; f < floors; ++f) {
+            ModeSummary summary{.mode = sweep.modes[m].name,
+                                .blueprint = per_floor ? sweep.floors[f].name : std::string{}};
+            // The counters in ticks become seconds at this mode's step.
+            const double rate = sweep.modes[m].settings.steps_per_second;
+            double completed = 0;
+            for (std::size_t i = 0; i < runs.size(); ++i) {
+                if (runs[i].mode != m || (per_floor && runs[i].floor != f))
+                    continue;
+                const auto &result = results[i];
+                summary.completed_min =
+                    summary.runs == 0 ? result.completed : std::min(summary.completed_min, result.completed);
+                summary.completed_max = std::max(summary.completed_max, result.completed);
+                ++summary.runs;
+                completed += double(result.completed);
+                summary.contacts += result.contacts;
+                summary.contact_episodes += result.contact_episodes;
+                summary.safety_stops += result.safety_stops;
+                summary.runs_with_contacts += result.contacts > 0 ? 1 : 0;
+                summary.stuck_at_end += result.stuck_at_end;
+                summary.safety_stop_seconds += double(result.safety_stop_ticks) / rate;
+                summary.contact_seconds += double(result.contact_ticks) / rate;
+                summary.waiting_seconds += double(result.waiting_ticks) / rate;
+                summary.ticks += result.ticks;
+                summary.run_seconds += result.seconds;
+            }
+            if (summary.runs == 0)
                 continue;
-            const auto &result = results[i];
-            summary.completed_min =
-                summary.runs == 0 ? result.completed : std::min(summary.completed_min, result.completed);
-            summary.completed_max = std::max(summary.completed_max, result.completed);
-            ++summary.runs;
-            completed += double(result.completed);
-            summary.contacts += result.contacts;
-            summary.contact_episodes += result.contact_episodes;
-            summary.safety_stops += result.safety_stops;
-            summary.runs_with_contacts += result.contacts > 0 ? 1 : 0;
-            summary.stuck_at_end += result.stuck_at_end;
-            summary.ticks += result.ticks;
-            summary.run_seconds += result.seconds;
+            summary.completed_mean = completed / double(summary.runs);
+            summaries.push_back(std::move(summary));
         }
-        if (summary.runs == 0)
-            continue;
-        summary.completed_mean = completed / double(summary.runs);
-        summaries.push_back(summary);
     }
     return summaries;
 }
 
-void write_sweep_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries) {
-    out << "mode,runs,completed_mean,completed_min,completed_max,contacts,contact_episodes,runs_with_"
-           "contacts,"
-           "safety_stops,stuck_at_end,ticks,run_seconds\n";
+void write_sweep_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries, bool per_floor) {
+    out << (per_floor ? "mode,blueprint," : "mode,")
+        << "runs,completed_mean,completed_min,completed_max,contacts,contact_episodes,runs_with_contacts,"
+           "safety_stops,stuck_at_end,safety_stop_seconds,contact_seconds,waiting_seconds,ticks,run_"
+           "seconds\n";
     for (const auto &s : summaries) {
         write_csv_field(out, s.mode);
+        if (per_floor) {
+            out << ',';
+            write_csv_field(out, s.blueprint);
+        }
         out << ',' << s.runs << ',' << std::fixed << std::setprecision(2) << s.completed_mean
             << std::defaultfloat << ',' << s.completed_min << ',' << s.completed_max << ',' << s.contacts
             << ',' << s.contact_episodes << ',' << s.runs_with_contacts << ',' << s.safety_stops << ','
-            << s.stuck_at_end << ',' << s.ticks << ',' << std::fixed << std::setprecision(1) << s.run_seconds
-            << std::defaultfloat << '\n';
+            << s.stuck_at_end << ',' << std::fixed << std::setprecision(3) << s.safety_stop_seconds << ','
+            << s.contact_seconds << ',' << s.waiting_seconds << std::defaultfloat << ',' << s.ticks << ','
+            << std::fixed << std::setprecision(1) << s.run_seconds << std::defaultfloat << '\n';
     }
 }
 
@@ -369,8 +385,8 @@ void write_sweep_summary_table(std::ostream &out, std::span<const ModeSummary> s
         width = std::max(width, s.mode.size());
     out << std::left << std::setw(int(width)) << "mode" << std::right << std::setw(6) << "runs"
         << std::setw(26) << "products mean (min-max)" << std::setw(10) << "contacts" << std::setw(10)
-        << "episodes" << std::setw(12) << "touch runs" << std::setw(8) << "stops" << std::setw(8) << "stuck"
-        << '\n';
+        << "episodes" << std::setw(12) << "touch runs" << std::setw(8) << "stops" << std::setw(9) << "stop s"
+        << std::setw(8) << "stuck" << '\n';
     for (const auto &s : summaries) {
         std::ostringstream products;
         products << std::fixed << std::setprecision(1) << s.completed_mean << " (" << s.completed_min << '-'
@@ -378,7 +394,8 @@ void write_sweep_summary_table(std::ostream &out, std::span<const ModeSummary> s
         out << std::left << std::setw(int(width)) << s.mode << std::right << std::setw(6) << s.runs
             << std::setw(26) << products.str() << std::setw(10) << s.contacts << std::setw(10)
             << s.contact_episodes << std::setw(12) << s.runs_with_contacts << std::setw(8) << s.safety_stops
-            << std::setw(8) << s.stuck_at_end << '\n';
+            << std::fixed << std::setprecision(1) << std::setw(9) << s.safety_stop_seconds
+            << std::defaultfloat << std::setw(8) << s.stuck_at_end << '\n';
     }
 }
 

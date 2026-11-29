@@ -1,0 +1,13 @@
+{
+  "description": "Convergence sweep: the defaults at 2, 1, 0.5 and 0.25 mm per step on five floors and five seeds",
+  "seconds": 250,
+  "budgetSeconds": 120,
+  "blueprints": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": [1, 2, 3, 4, 5],
+  "modes": {
+    "step-200": {},
+    "step-400": {"stepsPerSecond": 400},
+    "step-800": {"stepsPerSecond": 800},
+    "step-1600": {"stepsPerSecond": 1600}
+  }
+}

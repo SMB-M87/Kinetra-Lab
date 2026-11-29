@@ -324,7 +324,7 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json)):
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json), [convergence.json](../sweeps/convergence.json)):
 
 | Property | Meaning |
 | --- | --- |
@@ -339,7 +339,8 @@ An unknown property or setting, a duplicate floor, seed or mode, and a blueprint
 The runs go in the order mode, floor, seed, whatever thread finished first, so two sweeps of the same file give the same tables but for the times. Standard output has the summary per mode and the wall time against the budget. `--output DIR` writes:
 
 - `runs.csv`: per run `mode`, `blueprint` and `seed`, the [benchmark's columns](#motion-benchmark) from `completed` to `ticks_per_second`, and `replay`, the command that repeats that run alone;
-- `summary.csv`: per mode the runs, products (mean, minimum, maximum), contacts, contact episodes, the runs with a contact, safety stops, movers stuck at the end, ticks and the runs' own seconds added up;
+- `summary.csv`: per mode the runs, products (mean, minimum, maximum), contacts, contact episodes, the runs with a contact, safety stops, movers stuck at the end, the simulated seconds in SAFETY STOP (mover-seconds), in contact (pair-seconds) and waiting (mover-seconds), ticks and the runs' own seconds added up. The seconds are each run's ticks over its mode's step, so modes at different steps compare; the table on standard output shows those in SAFETY STOP as `stop s`;
+- `floors.csv`: the same per mode and floor, with the floor's name in `blueprint`, so a floor that breaks does not hide in a mode's mean;
 - with `--events`, each run's event log as `events/<mode>/<floor>-<seed>.csv`, in the benchmark's format.
 
 `--compare DIR` matches this sweep's runs with `DIR/runs.csv` by mode, blueprint and seed. Every column but `elapsed_ms`, `ticks_per_second` and `replay` must be equal, and with `--events` both event logs byte for byte. It prints each difference and each run missing on either side (for a filtered sweep, only the runs it ran) and exits with 1 when there is one; invalid input or a failed run exits with 2, and so do `--output` and `--compare` on one directory. `acceleration_change` is written with seventeen digits, so the comparison sees any change in the movement. `--mode`, `--floor` and `--seed`, each repeatable, run only the matching runs.

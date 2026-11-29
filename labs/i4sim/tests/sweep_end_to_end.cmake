@@ -12,7 +12,7 @@ function(sweep expected_code)
 endfunction()
 
 sweep(0 --jobs 2 --output "${TEST_DIR}/first" --events)
-foreach(file runs.csv summary.csv events/improved/test-environment-1.csv events/reciprocal/test-environment-2.csv)
+foreach(file runs.csv summary.csv floors.csv events/improved/test-environment-1.csv events/reciprocal/test-environment-2.csv)
     if(NOT EXISTS "${TEST_DIR}/first/${file}")
         message(FATAL_ERROR "The sweep wrote no ${file}")
     endif()

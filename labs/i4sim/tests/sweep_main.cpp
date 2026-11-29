@@ -1,5 +1,5 @@
 // kinetra_i4sim_sweep: runs a sweep file's modes × floors × seeds on all cores, prints the
-// summary per mode, writes runs.csv and summary.csv with --output, compares with an earlier
+// summary per mode, writes runs.csv, summary.csv and floors.csv with --output, compares with an earlier
 // sweep with --compare, and repeats one run with --mode, --floor and --seed. Outside CTest:
 // a sweep is too slow for every test run. Exit codes: 0 done, 1 differences found by
 // --compare, 2 invalid input or a run that failed.
@@ -124,6 +124,9 @@ int main(int argc, char **argv) {
             std::ostringstream summary;
             write_sweep_summary_csv(summary, summaries);
             write_file(*output / "summary.csv", summary.str());
+            std::ostringstream floors;
+            write_sweep_summary_csv(floors, summarize_sweep(sweep, runs, results, true), true);
+            write_file(*output / "floors.csv", floors.str());
         }
         if (compare) {
             auto differences = compare_sweep_runs(*earlier, table.str(), filter.empty());
