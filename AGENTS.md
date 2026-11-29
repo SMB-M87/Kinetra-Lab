@@ -36,7 +36,8 @@ The Kinetra pages live in the `external/Kinetra` submodule. If that directory is
 ## Scope
 
 - Lab owns the runnable applications (Demo, Dotio, i4sim), the bundled launcher executable `kinetra`, and their tests and media.
-- The engine stays in Kinetra. A mechanism that two applications need, or that has no game rules in it, is a candidate for Kinetra. Move it there with a Kinetra design document, and an ADR when it changes a boundary.
+- The engine stays in Kinetra. A mechanism that holds no game rule and is an engine topic (simulation, view, runtime or launcher) lives in Kinetra, also when one application uses it; it does not wait for a second copy ([rule](external/Kinetra/AGENTS.md#architecture-boundaries), [ADR 0019](external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md)). Move it there with a design document, pass an application's tuning value or label as a parameter, and write an ADR when it changes a boundary.
+- Numbers from the command line, the program's path, JSON readers, image file writers and test helpers are no engine topic: they stay in Lab, shared ones in `labs/shared`.
 
 ## Lab boundaries
 
