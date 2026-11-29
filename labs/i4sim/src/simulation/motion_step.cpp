@@ -147,7 +147,7 @@ void MotionStep::update_right_of_way(Goals &goals) {
         return;
     }
     auto &movers = stall_movers_;
-    // Assigned into last tick's entries, as the stall observation is.
+    // Assigned into last tick's entries, so assign_valid() moves each body.
     movers.resize(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];

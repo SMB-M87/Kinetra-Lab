@@ -30,7 +30,9 @@ class StallDetector {
   private:
     std::size_t movers_;
     kinetra::StallDetector detector_;
-    /// The movers as the detector sees them, refilled every tick without allocating.
+    /// What the detector reads of each mover every tick, refilled without allocating.
+    std::vector<kinetra::StallProgress> progress_;
+    /// The movers in full, refilled only in a tick in which the detector asks for them.
     std::vector<kinetra::StallMover> observed_;
 };
 } // namespace i4sim::detail

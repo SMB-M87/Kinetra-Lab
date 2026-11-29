@@ -56,8 +56,9 @@ inline void assign_body(kinetra::Body &to, const kinetra::Body &from) {
 /// velocity and acceleration only, so when every other field of `from` has the bits of
 /// `to`'s, which validate() accepted, only those three are checked, by
 /// kinetra::ValidBody::move_to(); any other body, one with vertices included, is validated
-/// in full. The stall observation and RIGHT OF WAY's movers take every body every tick this
-/// way, and the motion step each neighbor of its snapshot and each mover it steers.
+/// in full. RIGHT OF WAY's movers take every body every tick this way, the stall observation
+/// every body in a tick in which an episode starts, and the motion step each neighbor of its
+/// snapshot and each mover it steers.
 inline void assign_valid(kinetra::ValidBody &to, const kinetra::Body &from) {
     static_assert(sizeof(kinetra::Body) == sizeof(BodyFields),
                   "assign_valid() must compare every field of Body");
