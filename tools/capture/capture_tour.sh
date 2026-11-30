@@ -10,8 +10,8 @@
 #                    (default: build-graphics in the repository)
 #   output-file      the video to write (default: .docs/kinetra-lab-tour.mp4)
 # Needs bash, ffmpeg with libx264 and a kinetra_capture binary in the build directory. The
-# tool renders offscreen with software Mesa, so it needs no display. Whether Dotio's part of
-# the tour, whose player reacts to the enemies, is the same on every run is not checked.
+# tool renders offscreen with software Mesa, so it needs no display. Two renders give the same
+# frames, Dotio's part included, whose player reacts to the enemies.
 set -euo pipefail
 
 repository=$(cd "$(dirname "$0")/../.." && pwd)

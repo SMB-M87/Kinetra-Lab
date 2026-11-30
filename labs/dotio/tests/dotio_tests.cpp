@@ -1298,6 +1298,35 @@ TEST_CASE("agent statistics count resident enemies and Medium is the default dif
                   "Death/reset spawned the whole pool or lost difficulty");
 }
 
+TEST_CASE("an enemy is pushed out of the neighbors of a cell in pool order, whatever order they "
+          "registered in") {
+    // Each contact moves the enemy before the next is tested, so the order decides where it
+    // ends. A hash table of pointers would list the neighbors in the order they registered in.
+    const auto pushed = [](std::array<std::size_t, 2> registration) {
+        auto world = fixture();
+        auto &enemies = world->get_enemies();
+        auto &enemy = enemies[0];
+        world->add_enemy(enemy.position + kinetra::Vec2{enemy.radius, 0}, enemy.target, 8);
+        world->add_enemy(enemy.position + kinetra::Vec2{0.5f * enemy.radius, enemy.radius}, enemy.target, 8);
+        dotio::math::GridEntry cell;
+        REQUIRE(dotio::math::GridEntry::from_world(enemy.position, dotio::Grid::origin,
+                                                   dotio::Grid::cell_size, dotio::Grid::grid_size, cell));
+        for (int row = cell.row - 1; row <= cell.row + 1; ++row)
+            for (int column = cell.column - 1; column <= cell.column + 1; ++column)
+                for (const auto index : registration)
+                    world->enemy_partition_map[{row, column}].insert(&enemies[index]);
+        std::vector<const dotio::PhysicsObject *> order(world->enemy_partition_map[cell].begin(),
+                                                        world->enemy_partition_map[cell].end());
+        const std::vector<const dotio::PhysicsObject *> pool_order{&enemies[1], &enemies[2]};
+        CHECK_MESSAGE(order == pool_order, "A cell does not list its enemies in pool order");
+        enemy.update(1);
+        REQUIRE(enemy.separation() != kinetra::Vec2{});
+        return enemy.position;
+    };
+    CHECK_MESSAGE(pushed({1, 2}) == pushed({2, 1}),
+                  "The order in which neighbors registered changed where the enemy ended");
+}
+
 TEST_CASE("enemies freeze outside the activity window and release their state when evicted") {
     auto world = fixture();
     auto &enemy = world->get_enemies()[0];
