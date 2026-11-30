@@ -2,8 +2,6 @@
 #include "dotio/entities/physics_adapter.h"
 
 namespace dotio {
-PhysicsObject::~PhysicsObject() = default;
-
 PhysicsObject::PhysicsObject() {
 }
 
@@ -25,10 +23,6 @@ void PhysicsObject::update(const float delta) {
     auto body = dotio::physics_body(*this);
     kinetra::integrate(body, delta, friction_);
     dotio::apply_body(*this, body);
-}
-
-void PhysicsObject::tick() {
-    MovingObject::tick();
 }
 
 float PhysicsObject::get_diameter() const {

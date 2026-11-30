@@ -102,7 +102,6 @@ class Enemy final : public PhysicsObject {
     explicit Enemy(Simulation *world, kinetra::Vec2 position, kinetra::Vec2 target, float direction,
                    float fear);
 
-    ~Enemy() override = default;
     /// Lifetime counter for this pool slot. reset() begins a new lifetime.
     std::uint64_t generation() const { return generation_; }
     /// Velocity change applied by the AI state during the latest update, in legacy pixels/update;
@@ -138,12 +137,12 @@ class Enemy final : public PhysicsObject {
     /// Movement of one update: the current state's execute(), or the approach to
     /// passing_target while that is set, then separation from the enemies in its neighbor
     /// cells. Does nothing while frozen.
-    void update(float delta) override;
+    void update(float delta);
 
     /// The decision tick: counts the cooldown down, handles contact with the player (a
     /// kamikaze explodes, any other enemy is caught and rewards mana), updates
     /// line_of_sight and runs the current state's update(). Does nothing while frozen.
-    void tick() override;
+    void tick();
 
     /// Sets the hits of the world's difficulty and draws a wander heading. Call once the enemy
     /// sits in its pool slot.

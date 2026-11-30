@@ -39,11 +39,9 @@ class Player final : public PhysicsObject {
 
     explicit Player(Simulation *world, kinetra::Vec2 position, float direction);
 
-    ~Player() override = default;
-
     /// Regenerates, counts the cooldown down and accelerates along `heading` over `delta`
     /// updates. Diagonal input is scaled so it is no faster than straight input.
-    void update(float delta) override;
+    void update(float delta);
 
     /// Fires a bolt from the player toward `mouse` (legacy pixels) when the cooldown is over
     /// and at least 10 mana is left. When `invulnerable` (the invulnerable debug mode) it costs

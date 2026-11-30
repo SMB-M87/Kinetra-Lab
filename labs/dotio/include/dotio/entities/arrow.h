@@ -16,6 +16,6 @@ struct Arrow : MovingObject {
 
     Arrow();
 
-    void update(float delta) override;
+    void update(float delta);
 };
 } // namespace dotio

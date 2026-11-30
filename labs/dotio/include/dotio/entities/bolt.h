@@ -18,6 +18,6 @@ struct Bolt : MovingObject {
 
     Bolt();
 
-    void update(float delta) override;
+    void update(float delta);
 };
 } // namespace dotio

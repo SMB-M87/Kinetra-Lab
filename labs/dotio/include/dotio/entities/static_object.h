@@ -15,7 +15,5 @@ class StaticObject {
     float direction{};
 
     explicit StaticObject(kinetra::Vec2 position, float direction, bool active);
-
-    virtual ~StaticObject();
 };
 } // namespace dotio
