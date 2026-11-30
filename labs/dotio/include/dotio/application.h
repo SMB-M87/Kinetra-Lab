@@ -280,6 +280,9 @@ class Application {
     static constexpr double tick_seconds = 1.0 / 60;
     /// The UPS at which the world runs in real time.
     static constexpr std::uint64_t real_time_ups = 60;
+    /// Speed of the ghost camera in screen pixels per second, so panning feels the same at
+    /// every zoom.
+    static constexpr float ghost_pan_pixels_per_second = 400;
     /// Most ticks a frame runs when nothing else limits it: the backlog cap of Dotio's clock
     /// before its UPS could be set.
     static constexpr std::uint64_t default_tick_limit = 8;
@@ -342,7 +345,7 @@ class Application {
         if (ghost) {
             const auto pan = kinetra::normalized(commands.camera_pan + commands.direction);
             world_->get_ghost().position +=
-                from_world(pan * (float(std::min(elapsed, 0.1)) * 400.f / camera.pixels_per_unit));
+                from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
         }
         const auto initial_shift = world_->stream_around_player();
         const auto center = world_->get_player().position;

@@ -62,7 +62,7 @@ void draw_collision_shape(Runtime &runtime, const Body &body) {
         for (std::size_t i = 0; i < body.vertices.size(); ++i)
             runtime.line(body.position + rotated(body.vertices[i], body.angle),
                          body.position + rotated(body.vertices[(i + 1) % body.vertices.size()], body.angle),
-                         1.f / runtime.camera.pixels_per_unit, layer_color::collisions);
+                         runtime.camera.world_length(1), layer_color::collisions);
     } else
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, layer_color::collisions);
 }
@@ -228,7 +228,7 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
     if (layers.home_range) {
         // Every awake agent is tied to its home; the range itself would clutter the view for
         // a whole crowd, so only the selected agent shows it.
-        const float width = 1.f / runtime.camera.pixels_per_unit;
+        const float width = runtime.camera.world_length(1);
         for (const auto &agent : scene.agents()) {
             if (!agent.active())
                 continue;
