@@ -52,7 +52,7 @@ void accelerate_toward(Enemy &enemy, kinetra::Vec2 point, float force, float del
 /// asin(sin(angle) * target_speed / arrow_speed), with the sine clamped to [-1, 1] when the
 /// arrow is too slow.
 float intercept(float target_speed, float arrow_speed, float angle) {
-    float sine = std::sin(angle) * target_speed / arrow_speed;
+    float sine = kinetra::sin(angle) * target_speed / arrow_speed;
     if (sine > 1)
         sine = 1;
     else if (sine < -1)
@@ -106,8 +106,8 @@ void WanderState::execute(const float delta) {
     // update, so path wanderers sway along their route.
     const float angle =
         kinetra::uniform_unit(enemy_->get_world().behavior_random()) * 2 * std::numbers::pi_v<float>;
-    const kinetra::Vec2 displacement{Grid::cell_size * std::cos(angle),
-                                     Grid::cell_size * 0.4f * std::sin(angle)};
+    const kinetra::Vec2 displacement{Grid::cell_size * kinetra::cos(angle),
+                                     Grid::cell_size * 0.4f * kinetra::sin(angle)};
     const kinetra::Vec2 force = kinetra::normalized(*point + displacement - enemy_->position) *
                                 enemy_->get_world().enemy_tuning().wander_force;
     enemy_->apply_force(force * (delta * enemy_->get_world().difficulty_settings().movement_multiplier),

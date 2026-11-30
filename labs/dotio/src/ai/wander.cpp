@@ -16,7 +16,7 @@ constexpr float pi = std::numbers::pi_v<float>;
 
 /// Unit vector of a heading in legacy coordinates.
 kinetra::Vec2 direction(float heading) {
-    return {std::cos(heading), std::sin(heading)};
+    return {kinetra::cos(heading), kinetra::sin(heading)};
 }
 
 /// Keeps a heading in [-pi, pi], so it stays precise however long an enemy wanders.
