@@ -101,16 +101,19 @@ Statistics remains visible whenever enabled, even without Debug Mode. It shows F
 ```mermaid
 flowchart LR
     Session["Session: input, commands, debug panel"] --> App["Application: fixed clock, commands, debug rows"]
-    App --> Simulation["Simulation: residency, population, combat"]
-    Simulation --> Grid["Grid: raster + kinetra::WeightedGrid"]
-    Simulation --> Enemy["Enemy: AI states and route"]
+    App --> Simulation["Simulation: residency, population, order of an update"]
+    Simulation --> Grid["Grid: kinetra::OccupancyRaster"]
+    Simulation --> Enemy["Enemy: AI state, bow and route"]
+    Simulation --> Projectiles["Projectiles: arrows, bolts, hits"]
+    Simulation --> Crates["Crates"]
+    Simulation --> Passing["EnemyPassing: kinetra::PassingCoordinator"]
     Enemy --> Grid
     Simulation --> Physics["physics_adapter: Kinetra bodies, contacts, sweeps"]
     Presentation["Presentation: camera, drawing"] --> App
     Presentation --> Runtime["Kinetra Runtime"]
 ```
 
-*Takeaway:* the session and presentation are the only parts that know the runtime; the world, its enemies and the grid are headless, and the grid is the single owner of walls for collision, sight and planning.
+*Takeaway:* the session and presentation are the only parts that know the runtime and the only parts that draw; the simulation, its enemies, projectiles, crates and the grid are headless, and the grid is the single owner of walls for collision, sight and planning.
 
 `Application` owns the `Simulation` through a `unique_ptr`, so its address stays stable: enemies and their AI states keep pointers to it. The session is a `dotio::Session` ([session.h](include/dotio/presentation/session.h)): a Lab session that also returns its `Application`, so a tool that plays the game reads the world between frames and answers with ordinary input (the [capture tool](../../tools/capture/README.md)'s scripted player). The launcher uses only the base type.
 
@@ -122,9 +125,9 @@ Headers live under `include/dotio/` and are included as `"dotio/<folder>/<file>.
 labs/dotio/
   include/dotio/
     application.h simulation.h difficulty.h zoom.h
-    entities/      arrow.h bolt.h enemy.h player.h moving_object.h
-                   physics_object.h static_object.h physics_adapter.h
-    ai/            state.h wander.h fuzzy.h tracker.h
+    entities/      arrow.h bolt.h crates.h enemy.h player.h projectiles.h weapon.h
+                   moving_object.h physics_object.h static_object.h physics_adapter.h
+    ai/            state.h wander.h fuzzy.h passing.h tracker.h
     navigation/    grid.h route.h cell.h
     presentation/  session.h presentation.h
   src/  simulation.cpp difficulty.cpp main.cpp
@@ -145,7 +148,7 @@ labs/dotio/
 | Header | Source | Responsibility |
 | --- | --- | --- |
 | [application.h](include/dotio/application.h) | header only | Application state, stable Simulation ownership, the fixed clock, commands, debug-menu rows and tuning steps (headless: no runtime header) |
-| [simulation.h](include/dotio/simulation.h) | [simulation.cpp](src/simulation.cpp) | Simulation ownership, streaming, pools, population, progression and projectile ordering |
+| [simulation.h](include/dotio/simulation.h) | [simulation.cpp](src/simulation.cpp) | The headless game: the resident window and streaming, the enemy pool and population, the order of an update, and the parts it holds: `Balance`, `RandomStreams`, `Crates`, `Projectiles` and `EnemyPassing` |
 | [difficulty.h](include/dotio/difficulty.h) | [difficulty.cpp](src/difficulty.cpp) | Difficulty presets, the enemy tuning a world can change while it runs, and their validation |
 | [zoom.h](include/dotio/zoom.h) | header only | Zoom limits and initial zoom in pixels per world unit, apart from the world headers so the launcher can start Dotio without compiling the world; the application reads it too, so it stays outside `presentation/` |
 
@@ -161,6 +164,8 @@ labs/dotio/
 | [weapon.h](include/dotio/entities/weapon.h) | header only | An enemy's bow: arrows fired since the last reload and the cooldown |
 | [arrow.h](include/dotio/entities/arrow.h) | [arrow.cpp](src/entities/arrow.cpp) | Enemy projectiles |
 | [bolt.h](include/dotio/entities/bolt.h) | [bolt.cpp](src/entities/bolt.cpp) | Player projectiles |
+| [projectiles.h](include/dotio/entities/projectiles.h) | [projectiles.cpp](src/entities/projectiles.cpp) | The arrow and bolt pools and what each projectile hits: walls, crates, the player, enemies, and the rewards of a kill |
+| [crates.h](include/dotio/entities/crates.h) | [crates.cpp](src/entities/crates.cpp) | The crates: one per loaded room, their contacts, shifting with the window, the first one a projectile meets |
 | [physics_adapter.h](include/dotio/entities/physics_adapter.h) | header only | Conversion between legacy bodies and Kinetra bodies and simulation |
 
 ### ai/
@@ -170,6 +175,7 @@ labs/dotio/
 | [state.h](include/dotio/ai/state.h) | [state.cpp](src/ai/state.cpp) | The five AI states (wander, attack, pursue, recover, kamikaze) and their transitions |
 | [wander.h](include/dotio/ai/wander.h) | [wander.cpp](src/ai/wander.cpp) | Steering wander: heading drift, wall feelers and their constants |
 | [fuzzy.h](include/dotio/ai/fuzzy.h) | [fuzzy.cpp](src/ai/fuzzy.cpp) | Fuzzy combat and density decisions |
+| [passing.h](include/dotio/ai/passing.h) | [passing.cpp](src/ai/passing.cpp) | PASSING: `EnemyPassing` steps Kinetra's `PassingCoordinator` with the enemies that follow a route, and its tuning |
 | [tracker.h](include/dotio/ai/tracker.h) | header only | Fixed-pool population storage with circular slot reuse |
 
 An enemy holds its state as a value (`EnemyState`) and borrows its Simulation; the state's movement and decision are functions that take the enemy.
@@ -311,7 +317,7 @@ A search that finds nothing settles every cell it may enter and casts a ray from
 
 ### Passing
 
-With PASSING on, `Simulation::update_enemies` first hands every pool slot and the player to Kinetra's [`PassingCoordinator`](../../external/Kinetra/include/kinetra/simulation/passing_coordinator.h) ([contract](../../external/Kinetra/docs/engine/navigation.md#predictive-passing)), in legacy pixels and updates. A slot without an active enemy is absent, so plans keep their indices while the pool fills and empties. A kill can empty a slot after one passing step and a spawn refill it before the next, so the world also keeps each slot's `Enemy::generation()` and cancels the slot's plan when a new lifetime starts in it. An enemy that follows a route (pursue, recover, path wander) and is not frozen is free, with the heading to its next waypoint and its route's end as destination; a frozen enemy is standing; attacking and kamikaze enemies are busy, and so is the player, which never joins a plan and is standing while slower than the stop speed. Two enemies whose headings will bring them into contact agree on side lanes, which `WeightedGrid::clear` checks with the enemy's footprint. While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement: `steer_passing` accelerates toward the target with the state's force and slows down within reach of it, so the enemy stops there. When a plan ends, its enemies plan their routes again from where they stand, to the same destination. Streaming shifts, `reset` and `initialize` end every plan; a new world starts with PASSING off, the player's death keeps it. The tuning is in `simulation.cpp`: a 6-pixel gap, exits 12 pixels past the midpoint, 24 pixels of formation room, a one-second horizon, arrival within 15 pixels below a quarter of the top speed (four times the largest route force times MOVE SPEED), a 4-second timeout and a 1-second retry. Pursuers that converge on the player find no lanes, because an exit must leave room before the destination; passing matters for recovering enemies against pursuers, and for path wanderers. With PASSING off, which is the default, an update computes exactly what it did before.
+With PASSING on, `Simulation::update_enemies` first hands every pool slot and the player to Kinetra's [`PassingCoordinator`](../../external/Kinetra/include/kinetra/simulation/passing_coordinator.h) ([contract](../../external/Kinetra/docs/engine/navigation.md#predictive-passing)), in legacy pixels and updates. A slot without an active enemy is absent, so plans keep their indices while the pool fills and empties. A kill can empty a slot after one passing step and a spawn refill it before the next, so the world also keeps each slot's `Enemy::generation()` and cancels the slot's plan when a new lifetime starts in it. An enemy that follows a route (pursue, recover, path wander) and is not frozen is free, with the heading to its next waypoint and its route's end as destination; a frozen enemy is standing; attacking and kamikaze enemies are busy, and so is the player, which never joins a plan and is standing while slower than the stop speed. Two enemies whose headings will bring them into contact agree on side lanes, which `WeightedGrid::clear` checks with the enemy's footprint. While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement: `steer_passing` accelerates toward the target with the state's force and slows down within reach of it, so the enemy stops there. When a plan ends, its enemies plan their routes again from where they stand, to the same destination. Streaming shifts, `reset` and `initialize` end every plan; a new world starts with PASSING off, the player's death keeps it. The tuning is in `passing.cpp`: a 6-pixel gap, exits 12 pixels past the midpoint, 24 pixels of formation room, a one-second horizon, arrival within 15 pixels below a quarter of the top speed (four times the largest route force times MOVE SPEED), a 4-second timeout and a 1-second retry. Pursuers that converge on the player find no lanes, because an exit must leave room before the destination; passing matters for recovering enemies against pursuers, and for path wanderers. With PASSING off, which is the default, an update computes exactly what it did before.
 
 ### Steering wander
 
