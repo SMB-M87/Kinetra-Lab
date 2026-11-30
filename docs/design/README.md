@@ -12,6 +12,7 @@ One design document per Lab branch, written before the code and kept after mergi
 
 | Date | Document | Status |
 | --- | --- | --- |
+| 2026-11-30 | [Reproducible Dotio captures: neighbors in pool order, and two runs compared](2026-11-30-reproducible-dotio-captures.md): an enemy is pushed out of its neighbors in the order of the enemy pool instead of a hash table's, the capture smoke test renders a Dotio clip twice and requires the same frames, and the tour's Dotio chapter is measured the same on every run | accepted |
 | 2026-11-30 | [Reproducible captures: every due tick in the capture tool](2026-11-30-reproducible-captures.md): a Lab session can run every tick that falls due instead of what its wall-clock tick budget allows, and the capture tool switches that on, so two runs give the same captures on a busy machine too | implemented |
 | 2026-11-30 | [Debug arrows that read as a share of the limit, and aids that explain motion](2026-11-30-debug-arrows-and-motion-aids.md): VELOCITY, the parts of FORCES and RESULT mean the same in Demo, Dotio and i4sim, an arrow's length is the share of the body's limit and scales with the world; a second step adds the predicted encounter, the wanted velocity, a trail, the sensing range and a camera that locks on the selected agent | implemented |
 | 2026-11-30 | [Golden tests on Windows](2026-11-30-golden-tests-on-windows.md): `sinf`, `cosf` and `expf` round differently on Windows, measured in CI; with Kinetra's `sin`, `cos` and `exp` the five excluded cases run there, their lines recorded once more | implemented |
