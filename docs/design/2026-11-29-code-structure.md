@@ -146,8 +146,7 @@ Five steps. Each is a pull request in Kinetra and one in Lab that uses it, on a 
 | 1. Numbers and time | `refactor/seeded-random` | Uniform values from the raw bits of a seeded `std::mt19937` (a value in [0, 1), a value in a range, an index), in a new `simulation/random.h`; seconds to whole ticks, at least one, beside `TickClock` | Dotio's `math/random.h`, Demo's five copies, the capture tool's two, Demo's `ticks_in`, i4sim's `steps_in` |
 | 2. The tick loop | `refactor/run-control` | `RunClock`, a `TickClock` the user can pause and step: the ticks of a frame from a `RunMode` (running, paused, single tick), the rate, a blend of 1 unless the last frame ran, and the signal that a run resumed. The poses before and after the last tick stay in the applications ([below](#what-stayed-as-it-was)) | `dotio::Application::advance`, `demo::Application::advance`, `SimulationCore::advance` |
 | 3. Menu, input and camera | `refactor/shared-view-helpers` | From `labs/shared`: sections of a debug menu (`DebugFolds::sections`), the layer row with a swatch (`debug_layer`), input without keys, the pause of a modal panel (`ModalPause`), the camera shift, the zoom row (`ZoomControl`, with the label as an argument), entries only while the menu shows, the timing of a frame's ticks, the inspector's layout (with the strip at the bottom as an argument), a polyline clipped to a radius and the drawing of a route, a line and an arrow, the label and depth of each row | The three debug menus and sessions, the three renderers, the capture tool |
-| 3b. Rows, layers and camera | `refactor/menu-rows-and-pan` | From the applications: menu rows that write through a setter, one number format, a layer set with parts, camera pan with a frame-time cap, pixels to a world length | i4sim's controller and view, Demo's and Dotio's layers and cameras |
-| 4. Geometry | `refactor/geometry-helpers` | A fixed box or circle `Body`, a box swept along a polyline, a position to a cell of `CollisionGrid` and back, an intercept point, an angle wrapped to one turn, whether a body is free at a place and which body is at a point | Demo's scenarios and tests, i4sim's traffic, routing, goals and making way, Dotio's cells and aim, the capture tool's Dotio player |
+| 4. Camera lengths | `refactor/camera-lengths` | The world length that a number of pixels covers at the camera's zoom (`Camera2D::world_length`), and the distance a camera pans in a frame at a speed in pixels, with a cap on a long frame (`pan_step`) | i4sim's world view and controller, Demo's renderer, Dotio's presentation and ghost camera |
 | 5. Launcher frame and input | `refactor/launcher-frame` | One launcher frame with supplied input and time, which `run_launcher` calls too; a synthetic input device that turns key, button and wheel state into one `Input` per frame; the screen point of a debug-menu row and of a settings row; a frame's pixels without alpha | `capture::Tour`, `capture::Stage`, the graphics tests of Lab and of Kinetra |
 
 What stays in `labs/shared` after step 3 is Lab's policy, 255 lines of the 551 it held: the labels of its rows (`zoom_entry`, `ups_entry`, `add_run_rows`), the WASD binding, the limits of UPS, the share of a frame for ticks, the width of a route line with `draw_route`, the strip for the statistics lines, the settings rows, the `--inspect` trace, the number parser and `kinetra_lab::Session`.
@@ -155,6 +154,14 @@ What stays in `labs/shared` after step 3 is Lab's policy, 255 lines of the 551 i
 ### What stayed as it was
 
 Read again for a step, parts of the plan did not hold:
+
+- **Most of the geometry of step 4, and the rows and layers of the applications** (planned as steps 3b and 4). Each candidate was read again at its call sites, and each belongs to the phase of its application:
+  - *A box swept along a polyline, and a box body over an area*: the loops sit in i4sim's `traffic.cpp`, `make_way.cpp`, `goals.cpp` and `routing.cpp`, the traffic rules that wait for the convergence stack (*Decisions*).
+  - *A position to a raster cell and back, and an intercept point*: Dotio's forms differ in their arithmetic from what `CollisionGrid` and the capture tool compute, and both lie under the seeded fingerprint.
+  - *A fixed box or circle body*: Demo's scenario builders and its test helpers are the users; i4sim's `box_over` leaves the shape at its default, so it is not the same builder.
+  - *Menu rows that write through a setter and one number format*: i4sim's controller is the one user.
+  - *A layer set with parts*: i4sim has one; Demo keeps a struct of flags and Dotio public flags and an array. Making them one set changes how both store their layers, which their phases do with the split of `DebugPanel` and `Application`.
+  What two applications wrote alike stays in step 4: the world length of a number of pixels, and the pan step.
 
 - **The poses before and after the last tick** (step 2). The blend is `kinetra::lerp`, which Demo and i4sim call and Dotio writes out. What each application adds is its own rule for when a pose is stale, and the three rules differ: Demo draws position and angle exactly as soon as either changed since the tick, Dotio compares a position with the world's offset added and takes the offset off again, and i4sim keeps one earlier position per mover and no later one. A shared function for one field would change Demo's joint test, and a container for two vectors of snapshots would hide no rule.
 
@@ -228,7 +235,7 @@ Checked without a finding: that an invalid frame time still throws in a paused f
 
 | Finding | Resolution |
 | --- | --- |
-| The step as planned held two kinds of code: the helpers of `labs/shared`, which move as they are, and code that each application holds in its own shape (menu rows through a setter, a layer set with parts, camera pan, pixels to a world length), which must be made general first | Split: this step moves the helpers of `labs/shared`; the rest is step 3b |
+| The step as planned held two kinds of code: the helpers of `labs/shared`, which move as they are, and code that each application holds in its own shape (menu rows through a setter, a layer set with parts, camera pan, pixels to a world length), which must be made general first | Split: this step moves the helpers of `labs/shared`. The rest was read again for step 4: what two applications wrote alike is step 4, and the rest goes with its application's phase ([What stayed as it was](#what-stayed-as-it-was)) |
 | Three helpers carried a value of Lab: `ZoomControl` the label "ZOOM" and the rule above its row, the inspector's layout the 70 pixels of Lab's statistics lines, `draw_route` the width of 2.5 pixels | Each is an argument in Kinetra. Lab keeps the values: `kinetra_lab::zoom_entry`, `statistics_space`, and `draw_route` with `route_line_pixels` |
 | `route_start`, `draw_line_start` and `draw_vector_start` read as "begin", while they clip to a radius; `rows_while_shown` returned entries; `DebugRow` stood beside `DebugEntry` | Named at the move: `polyline_within`, `draw_debug_line_within`, `draw_debug_arrow_within`, `entries_while_visible`, `DebugRowLabel` |
 | `under_bodies.h` drew over a body, against its name, and `inspector.h` and `camera.h` held nothing of Lab | The three headers are gone; `route.h` holds Lab's route width, its `draw_route` and the convention of drawing a body's own lines over it |
@@ -237,6 +244,16 @@ Checked without a finding: that an invalid frame time still throws in a paused f
 | `without_keys` was first inserted above `Input` in its header | The build caught it; it stands below the struct |
 
 Checked without a finding: the arithmetic of the inspector's area (the same expressions with `bottom_space` for 70 and `inspector_margin` for 8); that `labs/shared`'s logic headers stay headless (`debug.h` and `input.h` include only `kinetra/view/`), while `route.h` now needs the runtime and is included by presentations only; every call site, which the compiler checks, since each old name is gone.
+
+### Step 4: camera lengths
+
+| Finding | Resolution |
+| --- | --- |
+| The plan's fourth step, small geometry, and the rows and layers left from step 3 did not survive a second reading at their call sites | Listed under [What stayed as it was](#what-stayed-as-it-was), each with the phase it goes to. The step holds what two applications wrote alike |
+| Dotio's ghost camera panned at a bare `400.f` with a bare `0.1` | `Application::ghost_pan_pixels_per_second`; the cap of a tenth of a second is `pan_step`'s default |
+| Demo pans in world units per second, not in pixels | Left as it is: another rule, and one user |
+
+Checked without a finding: the arithmetic of both functions against every replaced expression (`pixels / pixels_per_unit`, and `float(min(elapsed, cap)) * speed / pixels_per_unit` in that order).
 
 ## Verification
 
@@ -296,6 +313,20 @@ Kinetra's `refactor/shared-view-helpers` at `3aedc36` and Lab's branch of the sa
 
 Not run here: the graphics suites, which draw with the moved helpers and hold the sessions that call them, the `headless` preset and the `windows` job. The drawing helpers have no window-free case; CI's graphics run is their check.
 
+### Step 4: camera lengths
+
+Kinetra's and Lab's `refactor/camera-lengths`, on the cloud machine, 2026-11-30.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Kinetra, `dev` | `cmake --build --preset dev`, `ctest --preset dev` in `external/Kinetra` | No warning; 437 of 437 passed, 2 of them new |
+| Whole branch, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` | No warning; 469 of 469 passed in 336 s |
+| The pan and the controller | `ctest --preset dev -R '^kinetra_i4sim_controller\|^kinetra_dotio:'` | Passed, with the cases for the pan keys and the ghost camera unchanged |
+| No copy left | `git grep -n 'screen_pixels' -- labs tools` | No hit |
+| Format, docs | `clang-format --dry-run --Werror` on the changed files of both repositories; `check_docs.py` in both | Clean; all links resolve |
+
+Not run here: the graphics suites, which draw the lines whose width this step computes, the `headless` preset and the `windows` job.
+
 ## Pull request
 
 The stack's pull requests, bottom-up. Each description follows the workflow's parts and is written from this document.
@@ -306,7 +337,8 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | 0. Pointer | | [#196](https://github.com/SMB-M87/Kinetra-Lab/pull/196), opened and merged by the `lab-pointer` workflow: Kinetra `main` at `714a65c` |
 | 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), merged: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), merged: `refactor(labs): seeded values and whole ticks from Kinetra` |
 | 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), merged: `feat(simulation): RunClock, a tick clock the user can pause and step` | [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198), merged: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
-| 3. Menu, input and camera | [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98), `refactor/shared-view-helpers`: `feat(view): the helpers of Lab's shared code that hold no Lab policy` | `refactor/shared-view-helpers`: `refactor(labs): the shared helpers without Lab policy from Kinetra` |
+| 3. Menu, input and camera | [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98), `refactor/shared-view-helpers`: `feat(view): the helpers of Lab's shared code that hold no Lab policy` | [#200](https://github.com/SMB-M87/Kinetra-Lab/pull/200), `refactor/shared-view-helpers`: `refactor(labs): the shared helpers without Lab policy from Kinetra` |
+| 4. Camera lengths | `refactor/camera-lengths`: `feat(view): a world length from pixels and a pan step` | `refactor/camera-lengths`: `refactor(labs): line widths and the pan step from Kinetra's camera` |
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
