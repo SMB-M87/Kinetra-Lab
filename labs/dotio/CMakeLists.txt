@@ -5,6 +5,7 @@ add_library(kinetra_dotio_logic
     src/difficulty.cpp
     src/entities/arrow.cpp
     src/entities/bolt.cpp
+    src/entities/crates.cpp
     src/entities/enemy.cpp
     src/entities/moving_object.cpp
     src/entities/physics_object.cpp

@@ -73,7 +73,7 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     offset_row_ = offset_column_ = 0;
     resident_cells_ = {-1, -1, -1, -1};
     grid_.generate(seed);
-    populate_objects();
+    crates_.populate(grid_, offset_row_, offset_column_);
 
     set_player(dotio::Player(this, {Grid::cell_size * 80.5f, Grid::cell_size * 80.5f}, 0.0f));
     set_ghost(dotio::Player(this, grid_.generate_position(placement_random_), 0.0f));
@@ -87,40 +87,6 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
         enemies_[i].is_active = false;
         enemies_[i].frozen = true;
     }
-}
-
-std::optional<std::pair<std::size_t, float>> Simulation::first_object_hit(kinetra::Segment segment,
-                                                                          float radius) const {
-    std::optional<std::pair<std::size_t, float>> nearest;
-    for (std::size_t i = 0; i < props_.size(); ++i)
-        if (const auto hit = kinetra::segment_circle(segment.start, segment.end, props_[i].body.position,
-                                                     props_[i].body.radius + radius);
-            hit && (!nearest || *hit < nearest->second))
-            nearest = {{i, *hit}};
-    return nearest;
-}
-
-void Simulation::populate_objects() {
-    // One crate in each loaded room; no AI or navigation state belongs to these bodies.
-    for (int row = 6; row < Grid::rows - 6; ++row)
-        for (int col = 6; col < Grid::columns - 6; ++col) {
-            const int absolute_row = row + offset_row_, absolute_col = col + offset_column_;
-            if ((absolute_row % 32 + 32) % 32 != 18 || (absolute_col % 32 + 32) % 32 != 18)
-                continue;
-            if (std::any_of(props_.begin(), props_.end(), [&](const Prop &prop) {
-                    return prop.row == absolute_row && prop.column == absolute_col;
-                }))
-                continue;
-            if (grid_.cell(row, col))
-                continue;
-            kinetra::Body body;
-            body.position = kinetra::grid_cell_center({row, col}, Grid::cell_size, Grid::origin);
-            body.mass = 25;
-            body.radius = 24;
-            body.friction = 0.25f;
-            body.restitution = 0.3f;
-            props_.push_back({absolute_row, absolute_col, body});
-        }
 }
 
 kinetra::Vec2 Simulation::stream_around_player() {
@@ -159,14 +125,8 @@ kinetra::Vec2 Simulation::stream_around_player() {
         arrow.position -= shift;
     for (auto &bolt : get_bolts())
         bolt.position -= shift;
-    for (auto &prop : props_)
-        prop.body.position -= shift;
-    std::erase_if(props_, [](const Prop &prop) {
-        return prop.body.position.x < Grid::cell_size * 3 || prop.body.position.y < Grid::cell_size * 3 ||
-               prop.body.position.x > Grid::cell_size * (Grid::columns - 3) ||
-               prop.body.position.y > Grid::cell_size * (Grid::rows - 3);
-    });
-    populate_objects();
+    crates_.shift(shift);
+    crates_.populate(grid_, offset_row_, offset_column_);
     enemies_moved_ = false;
     return shift;
 }
@@ -203,7 +163,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
         for (auto &enemy : get_enemies())
             enemy.path.clear();
     }
-    std::erase_if(props_, [&](const Prop &prop) { return outside(prop.body.position, retained_half); });
+    crates_.erase_if([&](const Crates::Crate &crate) { return outside(crate.body.position, retained_half); });
     // Distance memberships count nearby threats smoothly, independent of player resources.
     // An admission limit prevents new spawns when the near-player spawn area is already busy.
     const auto &settings = difficulty_settings();
@@ -253,8 +213,8 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                                 return other.is_active &&
                                        kinetra::length(other.position - spawn) < settings.spawn_spacing;
                             }) ||
-                std::any_of(props_.begin(), props_.end(), [&](const Prop &prop) {
-                    return kinetra::length(prop.body.position - spawn) < 50;
+                std::any_of(crates_.all().begin(), crates_.all().end(), [&](const Crates::Crate &crate) {
+                    return kinetra::length(crate.body.position - spawn) < 50;
                 });
             const auto delta = spawn - player_.position;
             // Keep the complete body outside 1.1x maximum normal view, at every zoom.
@@ -284,33 +244,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
 }
 
 void Simulation::update_objects(float delta) {
-    for (auto &prop : props_)
-        kinetra::integrate(prop.body, delta, 0.015f);
-    // Iterative contacts let crates transfer momentum and settle against walls.
-    for (int pass = 0; pass < 6; ++pass) {
-        for (std::size_t i = 0; i < props_.size(); ++i) {
-            auto &body = props_[i].body;
-            auto player = dotio::physics_body(player_);
-            if (const auto hit = kinetra::collide(player, body)) {
-                kinetra::resolve_contact(player, body, *hit);
-                dotio::apply_body(player_, player);
-            }
-            for (auto &enemy : get_enemies()) {
-                if (!enemy.is_active || enemy.frozen || kinetra::length(enemy.position - body.position) > 60)
-                    continue;
-                auto actor = dotio::physics_body(enemy);
-                if (const auto hit = kinetra::collide(actor, body)) {
-                    kinetra::resolve_contact(actor, body, *hit);
-                    dotio::apply_body(enemy, actor);
-                }
-            }
-            for (std::size_t j = i + 1; j < props_.size(); ++j)
-                if (const auto hit = kinetra::collide(body, props_[j].body))
-                    kinetra::resolve_contact(body, props_[j].body, *hit);
-            kinetra::collide_grid(body, grid_.collision_view());
-        }
-        grid_.handle_grid_collision(player_);
-    }
+    crates_.update(delta, player_, get_enemies(), grid_);
 }
 
 void Simulation::reset_tuning() {
@@ -505,13 +439,13 @@ void Simulation::update_arrows(const float delta, const bool invulnerable) {
         const bool blocked = grid_.is_intersecting_any_cell(segment, wall);
         const bool hits_player =
             Grid::segment_circle_intersection(segment, get_player().position, get_player().radius, hit) & 1;
-        const auto object = first_object_hit(segment, 0);
+        const auto object = crates_.first_hit(segment, 0);
         const float object_distance = object ? object->second * kinetra::length(segment.end - segment.start)
                                              : std::numeric_limits<float>::infinity();
         if (object && (!blocked || object_distance < kinetra::length(wall - segment.start)) &&
             (!hits_player || object_distance < kinetra::length(hit - segment.start))) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
-            kinetra::apply_body_impulse(props_[object->first].body, arrow.velocity * 0.2f, point);
+            crates_.push(object->first, arrow.velocity * 0.2f, point);
             arrow.is_active = false;
         } else if (hits_player && (!blocked || kinetra::length(hit - segment.start) <
                                                    kinetra::length(wall - segment.start))) {
@@ -559,10 +493,10 @@ void Simulation::update_bolts(const float delta) {
                 victim = &enemy;
             }
         }
-        const auto object = first_object_hit(segment, Bolt::radius);
+        const auto object = crates_.first_hit(segment, Bolt::radius);
         if (object && object->second * kinetra::length(segment.end - segment.start) < nearest) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
-            kinetra::apply_body_impulse(props_[object->first].body, bolt.velocity * 0.5f, point);
+            crates_.push(object->first, bolt.velocity * 0.5f, point);
             bolt.is_active = false;
         } else if (victim) {
             bolt.is_active = false;

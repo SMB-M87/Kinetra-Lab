@@ -4,6 +4,7 @@
 #include "dotio/difficulty.h"
 #include "dotio/entities/arrow.h"
 #include "dotio/entities/bolt.h"
+#include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/player.h"
 #include "dotio/navigation/grid.h"
@@ -52,25 +53,18 @@ class Simulation {
     std::mt19937 placement_random_{0};
     int offset_row_{}, offset_column_{};
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
-    struct Prop {
-        int row, column; // Stable absolute spawn district, independent of body displacement.
-        kinetra::Body body;
-    };
-    std::vector<Prop> props_;
+    Crates crates_;
     bool passing_{};
     kinetra::PassingCoordinator passing_coordinator_;
     /// Per pool slot, the Enemy::generation() of its occupant at the last passing step.
     std::array<std::uint64_t, 666> passing_generations_{};
     std::vector<kinetra::PassingEvent> passing_events_;
-    void populate_objects();
     /// One passing step before the enemies move: sets every enemy's passing_target, and
     /// replans the route of every enemy whose plan ended.
     void coordinate_passing();
     /// Ends every passing plan and clears the enemies' passing targets; `replan` plans the
     /// routes of the participants again.
     void end_passing(bool replan);
-    std::optional<std::pair<std::size_t, float>> first_object_hit(kinetra::Segment segment,
-                                                                  float radius) const;
 
   public:
     /// Throws std::invalid_argument for a difficulty without a preset.
@@ -168,7 +162,7 @@ class Simulation {
     /// the enemies, each other and the walls.
     void update_objects(float delta);
     /// The crates: dynamic bodies without AI, one per loaded room.
-    const auto &get_objects() const { return props_; }
+    const auto &get_objects() const { return crates_.all(); }
 
     /// Seconds per decision tick: 1/20.
     float get_tick_rate() const;
