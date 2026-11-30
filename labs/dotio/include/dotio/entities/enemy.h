@@ -145,9 +145,6 @@ class Enemy final : public PhysicsObject {
     /// line_of_sight and runs the current state's update(). Does nothing while frozen.
     void tick() override;
 
-    /// Draws the body in its state's color in Debug Mode, red otherwise.
-    void draw(dotio::Renderer &renderer) override;
-
     /// Sets the hits of the world's difficulty and draws a wander heading. Call once the enemy
     /// sits in its pool slot.
     void initialize();

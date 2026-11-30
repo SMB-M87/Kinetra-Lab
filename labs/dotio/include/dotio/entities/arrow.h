@@ -17,8 +17,5 @@ struct Arrow : MovingObject {
     Arrow();
 
     void update(float delta) override;
-
-    /// Draws a 30-pixel trail behind the tip.
-    void draw(dotio::Renderer &renderer) override;
 };
 } // namespace dotio

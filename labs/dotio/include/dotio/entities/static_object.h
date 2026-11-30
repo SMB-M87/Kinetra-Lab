@@ -1,6 +1,6 @@
 #pragma once
 
-#include "dotio/renderer.h"
+#include <kinetra/simulation/math.h>
 
 namespace dotio {
 /// Base of everything the world places: the player, enemies and projectiles. Positions are
@@ -17,8 +17,5 @@ class StaticObject {
     explicit StaticObject(kinetra::Vec2 position, float direction, bool active);
 
     virtual ~StaticObject();
-
-    /// Draws the object through `renderer`; the base draws nothing.
-    virtual void draw(dotio::Renderer &renderer);
 };
 } // namespace dotio

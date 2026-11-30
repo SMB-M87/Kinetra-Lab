@@ -33,10 +33,6 @@ void Player::update(const float delta) {
     PhysicsObject::update(delta);
 }
 
-void Player::draw(dotio::Renderer &renderer) {
-    renderer.draw_circle(position, radius, {0.4f, 0.0f, 1.0f, 1.0f});
-}
-
 void Player::shoot(const kinetra::Vec2 mouse, const bool invulnerable) {
     if (mana < 10.0f || cooldown > 0.0f)
         return;

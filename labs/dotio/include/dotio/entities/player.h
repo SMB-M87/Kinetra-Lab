@@ -45,8 +45,6 @@ class Player final : public PhysicsObject {
     /// updates. Diagonal input is scaled so it is no faster than straight input.
     void update(float delta) override;
 
-    void draw(dotio::Renderer &renderer) override;
-
     /// Fires a bolt from the player toward `mouse` (legacy pixels) when the cooldown is over
     /// and at least 10 mana is left. When `invulnerable` (the invulnerable debug mode) it costs
     /// no mana.

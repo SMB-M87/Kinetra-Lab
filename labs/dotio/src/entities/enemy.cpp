@@ -81,13 +81,6 @@ void Enemy::tick() {
     decide(state_, *this);
 }
 
-void Enemy::draw(dotio::Renderer &renderer) {
-    // Unless invulnerable, every enemy is red but a kamikaze, which keeps its own color.
-    renderer.draw_circle(position, radius,
-                         state_ == EnemyState::kamikaze || invulnerable ? traits(state_).color
-                                                                        : state_color::attack);
-}
-
 void Enemy::player_bumped_into_enemy() {
     if (sqrt(pow(position.x - simulation_->get_player().position.x, 2) +
              pow(position.y - simulation_->get_player().position.y, 2)) < (radius * 2)) {

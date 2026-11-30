@@ -302,30 +302,6 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
 
 // Sweep the actual movement segment, resolving only the earliest wall/body hit.
 // This prevents vertical shots tunneling and bolts damaging enemies behind walls.
-void Simulation::draw(dotio::Renderer &renderer, const std::function<void(Enemy &)> &after_enemy) {
-    for (auto &enemy : get_enemies()) {
-        if (!enemy.is_active)
-            continue;
-        enemy.draw(renderer);
-        if (after_enemy)
-            after_enemy(enemy);
-    }
-
-    for (auto &arrow : get_arrows()) {
-        if (!arrow.is_active)
-            continue;
-        arrow.draw(renderer);
-    }
-
-    for (auto &bolt : get_bolts()) {
-        if (!bolt.is_active)
-            continue;
-        bolt.draw(renderer);
-    }
-
-    get_player().draw(renderer);
-}
-
 Tracker<Enemy> &Simulation::get_enemies() {
     return enemies_.get_tracker();
 }

@@ -19,7 +19,5 @@ struct Bolt : MovingObject {
     Bolt();
 
     void update(float delta) override;
-
-    void draw(dotio::Renderer &renderer) override;
 };
 } // namespace dotio

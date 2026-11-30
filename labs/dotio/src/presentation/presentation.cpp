@@ -34,7 +34,8 @@ Commands read_commands(const Input &input, const Camera2D &camera) {
 }
 
 namespace {
-class RuntimeRenderer final : public dotio::Renderer {
+/// Draws circles and segments given in legacy pixels, culled against the view.
+class RuntimeRenderer {
     Runtime &runtime_;
     Vec2 half_view_;
 
@@ -48,19 +49,46 @@ class RuntimeRenderer final : public dotio::Renderer {
   public:
     explicit RuntimeRenderer(Runtime &runtime)
         : runtime_(runtime), half_view_(runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit)) {}
-    void draw_circle(kinetra::Vec2 center, float radius, kinetra::Color color) override {
+    void draw_circle(kinetra::Vec2 center, float radius, kinetra::Color color) {
         const auto position = to_world(center);
         const float world_radius = radius / 25;
         if (visible(position, {world_radius, world_radius}))
             runtime_.circle(position, world_radius, color);
     }
-    void draw_segment(kinetra::Segment segment, kinetra::Color color) override {
+    void draw_segment(kinetra::Segment segment, kinetra::Color color) {
         const auto start = to_world(segment.start), end = to_world(segment.end);
         const Vec2 half{std::abs(end.x - start.x) / 2 + 0.03f, std::abs(end.y - start.y) / 2 + 0.03f};
         if (visible((start + end) / 2, half))
             runtime_.line(start, end, 0.06f, color);
     }
 };
+
+/// The bodies, in the order they overlap: every active enemy, each followed by `after_enemy`
+/// before the next is drawn, then the arrows, the bolts and the player. An enemy is red, but a
+/// kamikaze, and every enemy while it is invulnerable, shows its state's color.
+void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation,
+                 const std::function<void(dotio::Enemy &)> &after_enemy) {
+    for (auto &enemy : simulation.get_enemies()) {
+        if (!enemy.is_active)
+            continue;
+        const auto state = enemy.state();
+        renderer.draw_circle(enemy.position, enemy.radius,
+                             state == dotio::EnemyState::kamikaze || enemy.invulnerable
+                                 ? dotio::traits(state).color
+                                 : dotio::state_color::attack);
+        after_enemy(enemy);
+    }
+    for (auto &arrow : simulation.get_arrows())
+        if (arrow.is_active)
+            renderer.draw_segment(
+                {arrow.position, arrow.position - kinetra::normalized(arrow.velocity) * 30.0f},
+                {1.0f, 0.8f, 0.8f, 1.0f});
+    for (auto &bolt : simulation.get_bolts())
+        if (bolt.is_active)
+            renderer.draw_circle(bolt.position, dotio::Bolt::radius, {1.0f, 0.3f, 0.0f, 1.0f});
+    const auto &player = simulation.get_player();
+    renderer.draw_circle(player.position, player.radius, {0.4f, 0.0f, 1.0f, 1.0f});
+}
 Color color_of_state(dotio::Enemy &enemy) {
     return traits(enemy.state()).color;
 }
@@ -265,7 +293,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         if (application.debug && application.collisions)
             draw_debug_circle(runtime, center, prop.body.radius / 25, {1, 0.8f, 0.2f});
     }
-    world.draw(renderer, [&](dotio::Enemy &enemy) {
+    draw_bodies(renderer, world, [&](dotio::Enemy &enemy) {
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
             const auto start = kinetra::polyline_within(enemy.position, enemy.path.remaining(),
@@ -273,7 +301,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             draw_path(start.front(), std::span(start).subspan(1), color_of_state(enemy));
         }
     });
-    // Simulation::draw draws the player last; the arrows follow, over every body. What changed each
+    // draw_bodies() draws the player last; the arrows follow, over every body. What changed each
     // active enemy's velocity in the last update, which kinetra::steer() has no part in: its
     // state or the approach to a passing target, the push out of its neighbors, and their sum.
     if (vectors) {
