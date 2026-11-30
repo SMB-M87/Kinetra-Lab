@@ -107,8 +107,8 @@ TEST_CASE("the factory with default motion reproduces its recorded summary") {
         run_factory(recorder, fixture_blueprint("test-environment"), 42, MotionSettings{}, 20000);
     check_summary(
         "factory default motion", recorder, simulation,
-        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=27083.156 "
-        "trajectory=cb3307c92156298c");
+        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=27103.059 "
+        "trajectory=af54c38278731c4b");
 }
 
 TEST_CASE("the coordinated factory reproduces its recorded summary") {
@@ -117,8 +117,8 @@ TEST_CASE("the coordinated factory reproduces its recorded summary") {
         run_factory(recorder, fixture_blueprint("test-environment"), 42, coordinated_motion(), 20000);
     check_summary(
         "factory coordinated", recorder, simulation,
-        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25330.340 "
-        "trajectory=21eaa82974294adc");
+        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25234.484 "
+        "trajectory=f7f9510f81d3ef90");
 }
 
 TEST_CASE("the coordinated large factory reproduces its recorded summary") {
@@ -127,8 +127,8 @@ TEST_CASE("the coordinated large factory reproduces its recorded summary") {
         run_factory(recorder, catalog_blueprint("3840x2400"), 915839214, coordinated_motion(), 12000);
     check_summary(
         "large factory coordinated", recorder, simulation,
-        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=61 distance_mm=68364.391 "
-        "trajectory=4687c906194839fa");
+        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=61 distance_mm=68359.943 "
+        "trajectory=b0d09e310de917f2");
 }
 
 TEST_CASE("the original steering profile reproduces its recorded summary") {
@@ -136,8 +136,8 @@ TEST_CASE("the original steering profile reproduces its recorded summary") {
     const auto simulation = run_factory(recorder, catalog_blueprint("1680x960+"), 7,
                                         profile_motion(SteeringProfile::original), 10000);
     check_summary("original profile", recorder, simulation,
-                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8964.233 "
-                  "trajectory=6f50ae1dac6c4bb6");
+                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8964.230 "
+                  "trajectory=306f45004e3c90f5");
 }
 
 TEST_CASE("the experimental RVO profile reproduces its recorded summary") {
@@ -146,8 +146,8 @@ TEST_CASE("the experimental RVO profile reproduces its recorded summary") {
                                         profile_motion(SteeringProfile::experimental_rvo), 10000);
     check_summary(
         "experimental rvo profile", recorder, simulation,
-        "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=13 distance_mm=20961.913 "
-        "trajectory=795cab1f48d66bcd");
+        "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=13 distance_mm=20942.467 "
+        "trajectory=88769f72d24e4d1d");
 }
 
 TEST_CASE("the improved profile with recovery reproduces its recorded summary") {
@@ -156,8 +156,8 @@ TEST_CASE("the improved profile with recovery reproduces its recorded summary") 
         recorder, catalog_blueprint("1680x960+"), 7,
         profile_motion(SteeringProfile::improved, [](MotionSettings &m) { m.recovery = true; }), 10000);
     check_summary("improved profile with recovery", recorder, simulation,
-                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8948.609 "
-                  "trajectory=c1d053aa5c06ac73");
+                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8948.611 "
+                  "trajectory=22adc7dbcb41ab42");
 }
 
 TEST_CASE("the junction crossing reproduces its recorded summary") {
@@ -168,7 +168,7 @@ TEST_CASE("the junction crossing reproduces its recorded summary") {
         {1100, 700}, {700, 1100}, 3000);
     check_summary("junction crossing", recorder, simulation,
                   "ticks=3000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=1604.742 "
-                  "trajectory=ca08c2981c7b0de5");
+                  "trajectory=1134666160b8c9cb");
 }
 
 TEST_CASE("corridor passing reproduces its recorded summary") {
@@ -178,16 +178,16 @@ TEST_CASE("corridor passing reproduces its recorded summary") {
         profile_motion(SteeringProfile::reciprocal, [](MotionSettings &m) { m.corridor_traffic = true; }),
         {1900, 700}, {300, 700}, 5000);
     check_summary("corridor passing", recorder, simulation,
-                  "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3894.937 "
-                  "trajectory=3c1878d51b3249aa");
+                  "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3894.833 "
+                  "trajectory=70704db85cf4460e");
 }
 
 TEST_CASE("corridor recovery reproduces its recorded summary") {
     Recorder recorder;
     const auto simulation = run_corridor_recovery(recorder);
     check_summary("corridor recovery", recorder, simulation,
-                  "ticks=7500 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3322.049 "
-                  "trajectory=32a56480b9ed1ded");
+                  "ticks=7500 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3690.495 "
+                  "trajectory=51be4b783683e7b2");
 }
 
 TEST_CASE("predictive passing reproduces its recorded summary") {
@@ -200,6 +200,6 @@ TEST_CASE("predictive passing reproduces its recorded summary") {
                                                     }),
                                      {1900, 800}, {500, 800}, 5000);
     check_summary("predictive passing", recorder, simulation,
-                  "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=2984.297 "
-                  "trajectory=10d7c9a7f3702bc1");
+                  "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=2984.298 "
+                  "trajectory=e2ce5c674aa12953");
 }

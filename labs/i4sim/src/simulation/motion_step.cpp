@@ -27,10 +27,6 @@ constexpr float safety_gap_mm = 0.05f;
 /// The same for a border, which a mover may touch, as at a parking place against a wall, but
 /// not cross: twice the rounding of a position on the largest floor.
 constexpr float border_gap_mm = 0.001f;
-/// A cut of at most this many millimeters is the end of an approach that steering already
-/// slows, not a stop: SAFETY STOP applies it but does not count it.
-constexpr float negligible_cut_mm = 0.01f;
-
 /// Distance in millimeters within which a box counts as flush with an obstacle on one axis
 /// although rounding put it slightly inside: it slides along without a stop.
 constexpr float flush_mm = 0.001f;
@@ -351,12 +347,14 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         .max_speed = motion.speed,
         .max_acceleration = motion.force,
         .arrival_radius = length(m.body.half_extents * 2) * 0.45f,
-        .border_distance = 2,
-        .border_strength = 10,
+        .border_distance = border_distance_mm,
+        .border_strength = motion.border_strength,
         .border_lookahead = motion.border_lookahead,
         .prediction_steps = int(std::ceil(motion.horizon)),
         .prediction_step = 1,
         .safety_multiplier = 1.025f,
+        .response_time = motion.response_time,
+        .push_acceleration = motion.push_acceleration,
     };
     // Validated once for the three steering calls below, as the neighbors are.
     auto &agent = valid_agents_[goals.fleet.index(m)];
@@ -366,7 +364,7 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
     if (diagnose_forces_ || motion.settings.profile == SteeringProfile::original)
         m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
     else
-        m.forces = {.collision = overlap_recovery(agent, around.neighbors)};
+        m.forces = {.collision = overlap_recovery(agent, around.neighbors, motion.push_acceleration)};
     if (motion.settings.profile == SteeringProfile::original)
         return;
     Steering recovery;
@@ -378,6 +376,7 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
     recovery.lookahead = motion.horizon;
     recovery.clearance = clearance_mm;
     recovery.rectangular_clearance = true;
+    recovery.travel_speed = motion.travel_speed;
     bool avoidance_limited = false;
     if (motion.settings.profile == SteeringProfile::reciprocal) {
         AvoidanceSettings avoidance;
@@ -385,6 +384,8 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         avoidance.max_acceleration = motion.force;
         avoidance.horizon = motion.horizon;
         avoidance.clearance = recovery.clearance;
+        avoidance.overlap_horizon = motion.reaction;
+        avoidance.passing_bias = motion.passing_bias;
         m.forces.seek = kinetra::steer(start, target, {}, recovery);
         const auto preferred = start.velocity + m.forces.seek;
         // i4sim velocities and accelerations are per step: one control step is dt = 1.
@@ -395,10 +396,11 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
         m.forces.predictive = result.acceleration - m.forces.seek;
         avoidance_limited = !result.feasible;
     } else {
-        m.forces.acceleration = motion.settings.profile == SteeringProfile::experimental_rvo
-                                    ? tangent_steer(m.body, target, plain_neighbors(around), motion.speed,
-                                                    motion.force, motion.horizon, arrival)
-                                    : kinetra::steer(agent, target, around.neighbors, recovery);
+        m.forces.acceleration =
+            motion.settings.profile == SteeringProfile::experimental_rvo
+                ? tangent_steer(m.body, target, plain_neighbors(around), motion.speed, motion.force,
+                                motion.horizon, arrival, motion.response_time)
+                : kinetra::steer(agent, target, around.neighbors, recovery);
     }
     if (length(m.forces.collision) > 0)
         m.forces.acceleration = limited(m.forces.collision, motion.force);
@@ -425,8 +427,10 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
     m.body.velocity = limited(m.body.velocity + m.body.acceleration, goals.motion.speed);
     if (goals.motion.settings.safety_stop) {
         std::optional<std::size_t> blocker;
-        const auto move = safe_move(goals, i, m.body.velocity, around, blocker);
-        if (length(m.body.velocity - move) > negligible_cut_mm) {
+        // The move as advance() makes it below, with what earlier moves left over.
+        const Vec2 wanted = m.body.velocity + tracking.carry;
+        const auto move = safe_move(goals, i, wanted, around, blocker);
+        if (length(wanted - move) > goals.motion.negligible_cut) {
             if (stopped_until_.size() < goals.fleet.movers.size())
                 stopped_until_.resize(goals.fleet.movers.size());
             // A stop that went on in the last tick continues; one after a free tick starts.
@@ -443,11 +447,18 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
             stopped_until_[i] = goals.tick + 1;
             ++safety_stop_ticks_;
         }
-        // The mover brakes at once, harder than its force allows, as a safety stop does.
-        m.body.velocity = move;
+        // The mover brakes at once, harder than its force allows, as a safety stop does. The
+        // cut move is the whole move: nothing is left over for the next one.
+        if (move != wanted) {
+            m.body.velocity = move;
+            tracking.carry = {};
+        }
     }
     const auto before = m.body.position;
-    m.body.position += m.body.velocity;
+    // A slow approach moves less in a step than a float position can hold, at a fine step less
+    // than half the spacing of floats above 4096 mm: added on its own, such a move is lost,
+    // and the mover stands still short of its goal. advance() keeps what the sum drops.
+    advance(m.body.position, m.body.velocity, tracking.carry);
     const float moved = distance(before, m.body.position);
     m.distance += moved;
     if (m.product)
@@ -493,6 +504,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
         m.body.position = m.destination;
         m.body.velocity = {};
         m.body.acceleration = {};
+        tracking.carry = {};
         m.lifecycle = MoverLifecycle::idle;
         if (m.goal == GoalKind::manual)
             m.goal = GoalKind::automatic;
@@ -727,6 +739,8 @@ void MotionStep::resolve_contacts(Goals &goals) {
                 // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
                 Body wall = walls[j];
                 resolve_contact(movers[i].body, wall, *c);
+                // The contact set the position: what its moves left over belongs to the old one.
+                goals.fleet.progress[i].carry = {};
             }
         }
     };
@@ -751,6 +765,7 @@ void MotionStep::resolve_contacts(Goals &goals) {
                     if (movers[j].held || !movers[j].moving())
                         b.motion = Motion::fixed;
                     resolve_contact(a, b, *c);
+                    goals.fleet.progress[i].carry = goals.fleet.progress[j].carry = {};
                     a.motion = b.motion = Motion::controlled;
                 }
         }

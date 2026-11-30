@@ -36,6 +36,9 @@ constexpr float passing_gap = 6, passing_exit_offset = 12, passing_formation_roo
 constexpr float passing_arrival = 15;
 /// Share of the top speed below which an enemy at a lane target counts as standing there.
 constexpr float passing_stop_fraction = 0.25f;
+/// Share of the distance of one update at the top speed by which the participants of a plan
+/// must come closer to their targets, together, to count as progressing.
+constexpr float passing_progress_fraction = 0.05f;
 /// Updates over which conflicts are predicted (one second at 60 Hz), and between two
 /// predicted positions of another mover in the lane guard.
 constexpr int passing_horizon = 60, passing_sample_updates = 4;
@@ -418,7 +421,8 @@ void World::coordinate_passing() {
         .stop_speed = speed * passing_stop_fraction,
         .resume_steps = passing_resume,
         .timeout_steps = passing_timeout,
-        .retry_steps = passing_retry};
+        .retry_steps = passing_retry,
+        .progress_distance = speed * passing_progress_fraction};
     // One mover per pool slot, so plans keep their indices while slots fill and empty, and
     // the player after them as a mover that never joins a plan.
     auto &enemies = get_enemies();

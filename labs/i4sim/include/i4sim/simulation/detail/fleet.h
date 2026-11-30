@@ -33,6 +33,11 @@ struct RouteProgress {
     unsigned recovery_attempts{};
     /// An invalidated make-way leg is braking in place until a checked return opens.
     bool make_way_braking{};
+    /// The part of the mover's moves that its float position could not hold yet, in
+    /// millimeters, which the next move takes along (`kinetra::advance`): under half the
+    /// spacing of floats at the position on each axis. Zero after a stop, a contact or an
+    /// arrival set the position.
+    Vec2 carry{};
 };
 
 /// The movers and the per-mover data the components share. Every vector is indexed by

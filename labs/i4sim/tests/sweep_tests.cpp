@@ -260,9 +260,10 @@ TEST_CASE("the summary adds up and bounds the runs of each mode") {
 }
 
 TEST_CASE(
-    "every bundled sweep file loads, and the convergence sweep runs the standard floors at four steps") {
+    "every bundled sweep file loads, and the convergence sweeps run the standard floors at four steps") {
     const auto directory = fixture_blueprint("test-environment").parent_path().parent_path() / "sweeps";
-    for (const char *name : {"smoke.json", "standard.json", "head-on.json", "convergence.json"}) {
+    for (const char *name :
+         {"smoke.json", "standard.json", "head-on.json", "convergence.json", "convergence-profiles.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load_sweep(directory / name));
     }
@@ -288,6 +289,34 @@ TEST_CASE(
         steps.push_back(m.steps_per_second);
     }
     CHECK(steps == std::vector<unsigned>{200, 400, 800, 1600});
+    // The sweep of the other profiles and policies: six configurations, each at the same four
+    // steps and otherwise alike, on the same floors.
+    const auto profiles = load_sweep(directory / "convergence-profiles.json");
+    REQUIRE(profiles.floors.size() == standard.floors.size());
+    for (std::size_t f = 0; f < standard.floors.size(); ++f)
+        CHECK(profiles.floors[f].name == standard.floors[f].name);
+    REQUIRE(profiles.modes.size() == 6 * steps.size());
+    for (std::size_t m = 0; m < profiles.modes.size(); ++m) {
+        CAPTURE(profiles.modes[m].name);
+        auto mode = profiles.modes[m].settings;
+        CHECK(mode.steps_per_second == steps[m % steps.size()]);
+        const auto &first = profiles.modes[m - m % steps.size()].settings;
+        mode.steps_per_second = first.steps_per_second;
+        CHECK(std::tuple(mode.profile, mode.speed, mode.force, mode.horizon, mode.steps_per_second) ==
+              std::tuple(first.profile, first.speed, first.force, first.horizon, first.steps_per_second));
+        CHECK(std::tuple(mode.path_planning, mode.heatmap, mode.recovery, mode.parking_traffic,
+                         mode.junction_traffic, mode.corridor_traffic, mode.predictive_passing, mode.make_way,
+                         mode.departure_check, mode.right_of_way, mode.safety_stop) ==
+              std::tuple(first.path_planning, first.heatmap, first.recovery, first.parking_traffic,
+                         first.junction_traffic, first.corridor_traffic, first.predictive_passing,
+                         first.make_way, first.departure_check, first.right_of_way, first.safety_stop));
+    }
+    // Every configuration but the defaults, which the convergence sweep runs.
+    const MotionSettings defaults;
+    for (std::size_t m = 0; m < profiles.modes.size(); m += steps.size()) {
+        const auto &first = profiles.modes[m].settings;
+        CHECK((first.profile != defaults.profile || first.predictive_passing || !first.safety_stop));
+    }
 }
 
 TEST_CASE("the summary gives the times in seconds at each mode's step, over every floor and per floor") {

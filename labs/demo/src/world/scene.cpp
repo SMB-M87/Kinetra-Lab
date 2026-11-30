@@ -26,6 +26,9 @@ constexpr float passing_arrival_distance = 0.3f;
 /// Share of the top speed below which an agent at a lane target counts as standing there.
 /// Steering slows down within slow_radius, so an agent passes this well before it stops.
 constexpr float passing_stop_fraction = 0.25f;
+/// Share of the distance of one tick at the speed limit by which the participants of a plan
+/// must come closer to their targets, together, to count as progressing.
+constexpr float passing_progress_fraction = 0.05f;
 /// Ticks between two predicted positions of another mover in the lane guard.
 constexpr int passing_sample_ticks = 4;
 /// Seconds the lane ahead of a waiting agent stays clear before it drives on; the longest
@@ -672,7 +675,8 @@ void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &ta
                                        .stop_speed = speed * passing_stop_fraction,
                                        .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
                                        .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
-                                       .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second)};
+                                       .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
+                                       .progress_distance = speed * passing_progress_fraction};
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
     std::vector<PassingMover> movers(moving_body_count_);

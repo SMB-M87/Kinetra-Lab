@@ -33,6 +33,14 @@ StepMotion step_motion(const MotionSettings &settings) {
             .stop_speed = float(stop_speed_mm_s / rate),
             .response_time = float(response_seconds * rate),
             .border_lookahead = float(border_lookahead_seconds * rate),
+            .reaction = float(reaction_seconds * rate),
+            .travel_speed = float(travel_speed_mm_s / rate),
+            .border_strength = float(border_strength_mm_s / rate),
+            .push_acceleration = float(push_acceleration_mm_s2 / (rate * rate)),
+            .negligible_cut = float(negligible_cut_mm_s / rate),
+            // A distance: the speed in millimeters per second times seconds.
+            .passing_progress = float(settings.speed * passing_progress_seconds),
+            .passing_bias = float(passing_bias_share / (reaction_seconds * rate)),
             .obstruction = steps(obstruction_seconds),
             .replan = steps(replan_seconds),
             .stall = steps(stall_seconds),
@@ -48,6 +56,7 @@ StepMotion step_motion(const MotionSettings &settings) {
             .right_of_way = steps(right_of_way_seconds),
             .stranded = steps(stranded_seconds),
             .make_way_timeout = steps(make_way_timeout_seconds),
-            .make_way_retry = steps(make_way_retry_seconds)};
+            .make_way_retry = steps(make_way_retry_seconds),
+            .generation = steps(generation_seconds)};
 }
 } // namespace i4sim::detail

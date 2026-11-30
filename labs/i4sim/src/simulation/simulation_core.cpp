@@ -324,7 +324,8 @@ void SimulationCore::tick() {
     ++ticks_;
     for (auto &m : fleet_.movers)
         m.previous_position = m.body.position;
-    if (workload_)
+    // One product at most per `generation_seconds`, on the first step of each such period.
+    if (workload_ && (ticks_ - 1) % step_.generation == 0)
         production_.generate(fleet_.movers.size(), ticks_);
     if ((ticks_ - 1) % step_.heatmap_period == 0)
         floor_.update_heatmap(fleet_.movers, motion_.heatmap);
