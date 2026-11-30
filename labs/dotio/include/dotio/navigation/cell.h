@@ -18,9 +18,6 @@ typedef struct GridEntry {
     /// A square size: `size` rows and `size` columns.
     explicit GridEntry(const int size);
     GridEntry(const int row, const int column);
-    /// Legacy position of the corner of cell (row, column).
-    static kinetra::Vec2 to_world(const int row, const int column, const float cell_size,
-                                  const kinetra::Vec2 &origin);
     /// Whether `entry` lies inside a grid of `size`.
     static bool in_bounds(const GridEntry &entry, const GridEntry &size);
     /// Stores the cell containing `position` in `output` and returns whether it lies inside a

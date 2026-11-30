@@ -28,7 +28,7 @@ Dotio is the survival game of Kinetra-Lab: the player walks a seeded, endless ma
 
 ## Purpose and scope
 
-Dotio owns its game rules: the maze, the population, the AI states, combat, difficulty and its debug menu. Reusable mechanisms come from Kinetra: route planning (`kinetra::WeightedGrid`), physics, collision, sweeps and head-on passing (`kinetra::PassingCoordinator`), all in `Kinetra::Simulation`, and the window, overlays and session hosting (`Kinetra::Runtime`). Dotio does not plan with `kinetra::Navigation` or steer with Kinetra's steering models; those work on body geometry, while Dotio's world is a raster of square cells.
+Dotio owns its game rules: the maze, the population, the AI states, combat, difficulty and its debug menu. Reusable mechanisms come from Kinetra: route planning (`kinetra::WeightedGrid`) on a raster kept in step with it (`kinetra::OccupancyRaster`), the cell of a position and back (`kinetra::grid_cell`, `kinetra::grid_cell_center`), the lead angle of an aimed arrow (`kinetra::lead_angle`), physics, collision, sweeps and head-on passing (`kinetra::PassingCoordinator`), all in `Kinetra::Simulation`, and the window, overlays and session hosting (`Kinetra::Runtime`). Dotio does not plan with `kinetra::Navigation` or steer with Kinetra's steering models; those work on body geometry, while Dotio's world is a raster of square cells.
 
 The logic (`kinetra_dotio_logic`) is headless and builds without the runtime. The presentation (`kinetra_dotio_presentation`) maps input to commands and draws; it contains no game rules.
 
@@ -137,7 +137,7 @@ labs/dotio/
 | top level | The application, the world, difficulty presets and the legacy drawing interface |
 | `entities/` | Moving and static world objects and their physics |
 | `ai/` | The enemy state machine, steering wander, fuzzy decisions and the population tracker |
-| `navigation/` | The occupancy grid with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math`. Vectors, segments, colors and seeded random values are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`, `kinetra/simulation/random.h`) |
+| `navigation/` | The occupancy grid on Kinetra's `OccupancyRaster`, with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math`. Vectors, segments, colors and seeded random values are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`, `kinetra/simulation/random.h`) |
 | `presentation/` | Session and drawing; needs `Kinetra::Runtime` |
 
 ### Top level
@@ -195,7 +195,7 @@ classDiagram
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
-| [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and the route planner kept in step with it, seeded terrain, collision and sight queries |
+| [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and route planner (a `kinetra::OccupancyRaster`), the cell of a position and back, seeded terrain, collision and sight queries |
 | [route.h](include/dotio/navigation/route.h) | [route.cpp](src/navigation/route.cpp) | `Route` (the waypoints an enemy follows), `plan_route` and the fear-biased shelter search `plan_shelter`, both on the grid's `kinetra::WeightedGrid` |
 | [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from and to legacy positions, and the neighbor partitions enemies separate by |
 
@@ -288,7 +288,7 @@ The fuzzy kamikaze rule ([fuzzy.h](include/dotio/ai/fuzzy.h)) fires only for a c
 
 ### How the AI states use navigation
 
-All planning goes through the world's grid ([route.h](include/dotio/navigation/route.h)). The grid owns a `kinetra::WeightedGrid` with one planning cell per raster cell, in legacy pixels; `Grid::set_cell` writes both, so a route never disagrees with the walls an enemy collides with. Routes are planned for a point (zero half extents) with eight neighbors and no corner cutting; a route is the centers of the cells between start and goal, then the goal itself, without the start.
+All planning goes through the world's grid ([route.h](include/dotio/navigation/route.h)). The grid keeps its walls in a `kinetra::OccupancyRaster`, which owns a `kinetra::WeightedGrid` with one planning cell per raster cell, in legacy pixels; `Grid::set_cell` writes both, so a route never disagrees with the walls an enemy collides with. `Grid::cell_of` and `Grid::center_of` turn a position into its cell and back through Kinetra's `grid_cell` and `grid_cell_center`. Routes are planned for a point (zero half extents) with eight neighbors and no corner cutting; a route is the centers of the cells between start and goal, then the goal itself, without the start.
 
 | State | When it plans | What it plans | How it follows |
 | --- | --- | --- | --- |
