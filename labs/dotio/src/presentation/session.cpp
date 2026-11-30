@@ -51,15 +51,12 @@ class DotioSession final : public Session {
                                                                         kinetra_lab::statistics_space));
             if (examination.close)
                 application_.clear_selected_enemy();
+            else if (examination.toggle_lock)
+                application_.camera_locked = !application_.camera_locked;
             else if (!examination.captured && input.right_clicked &&
                      (input.down(kinetra::Key::shift) || input.hit(kinetra::Key::shift))) {
-                const auto simulated_player = to_world(application_.world().get_player().position);
-                const PresentedPositions presented(application_);
-                const auto offset =
-                    application_.ghost
-                        ? kinetra::Vec2{}
-                        : to_world(application_.world().get_player().position) - simulated_player;
-                application_.select_enemy(camera.screen_to_world(input.mouse) + offset);
+                application_.select_enemy(camera.screen_to_world(input.mouse) +
+                                          drawn_camera_shift(application_));
             }
         }
         if (!was_ghost && application_.ghost) {

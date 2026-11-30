@@ -22,7 +22,9 @@ Enemy::Enemy(World *world, kinetra::Vec2 start, kinetra::Vec2 first_target, cons
 }
 
 void Enemy::update(const float delta) {
-    steering_ = separation_ = {};
+    steering_ = separation_ = wanted_ = {};
+    sensed_cells_.clear();
+    contacts_.clear();
     steered_passing_ = false;
     if (frozen || target == position)
         return;
@@ -34,6 +36,9 @@ void Enemy::update(const float delta) {
     else
         state_->execute(delta);
     steering_ = velocity - initial_velocity;
+    // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
+    if (aided && !steered_passing_)
+        wanted_ = kinetra::normalized(steering_) * settling_speed(steering_limit());
     spatial_partitioning(delta);
 }
 
@@ -61,6 +66,8 @@ void Enemy::steer_passing(const float delta) {
     // times its size. Within that reach the wanted speed shrinks with the distance, a fifth
     // of it per update, so the enemy comes to rest at the target instead of circling it.
     const float wanted = std::min(4 * force, kinetra::length(offset) / 5);
+    if (aided)
+        wanted_ = kinetra::normalized(offset) * wanted;
     const kinetra::Vec2 change = kinetra::normalized(offset) * wanted - velocity;
     apply_force(kinetra::length(change) > force ? kinetra::normalized(change) * force : change,
                 0.5f * get_mass());
@@ -138,6 +145,10 @@ void Enemy::spatial_partitioning(const float delta) {
                                            dotio::Grid::grid_size, partitions);
 
     bool keep[4]{false, false, false, false};
+    if (aided)
+        for (const auto &cell : partitions)
+            if (cell.row >= 0 && cell.column >= 0)
+                sensed_cells_.push_back(cell);
 
     // Where the enemy would be without its neighbors, to record what they push it by.
     const kinetra::Vec2 unpushed = next;
@@ -160,6 +171,8 @@ void Enemy::spatial_partitioning(const float delta) {
                     kinetra::resolve_contact(body, neighbor, *contact);
                     next = body.position;
                     dotio::apply_body(other, neighbor);
+                    if (aided)
+                        contacts_.push_back({other.position, other.radius});
                 }
             }
     }

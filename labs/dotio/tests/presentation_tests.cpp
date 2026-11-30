@@ -888,3 +888,69 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     application.clear_selected_enemy();
     CHECK_MESSAGE(brighter(without_layers, ring()) == 0, "The ring shows without VELOCITY or FORCES");
 }
+
+namespace {
+/// The pixels of the last frame within a small distance of `color`.
+int pixels_of(const Runtime &runtime, kinetra::Color color) {
+    const auto &frame = runtime.frame();
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            const auto near = [](std::uint8_t channel, float value) {
+                return std::abs(float(channel) - value * 255) <= 20;
+            };
+            count += near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+        }
+    return count;
+}
+} // namespace
+
+TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the cells it searched") {
+    Runtime runtime("Dotio aids", 800, 800);
+    runtime.read_back(true);
+    dotio::Application application(42);
+    application.debug = application.invulnerable = true;
+    runtime.camera.pixels_per_unit = 40;
+    auto &world = application.world();
+    dotio::Enemy *found = nullptr;
+    for (int frame = 0; frame < 3000 && !found; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        for (auto &enemy : world.get_enemies())
+            if (enemy.is_active && !enemy.frozen) {
+                found = &enemy;
+                break;
+            }
+    }
+    REQUIRE_MESSAGE(found, "No enemy is awake");
+    application.select_enemy(dotio::to_world(found->position));
+    REQUIRE(application.selected_enemy() == found);
+    // LOCKED keeps the enemy in the middle of the view while it moves.
+    application.camera_locked = true;
+    application.aids = true;
+    for (int frame = 0; frame < 240; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        REQUIRE(application.selected_enemy() == found);
+    }
+    REQUIRE(found->wanted() != Vec2{});
+    const auto colors =
+        std::array{dotio::layer_color::wanted, dotio::layer_color::trail, dotio::layer_color::sensing};
+    const auto counts = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        std::array<int, 3> result{};
+        for (std::size_t i = 0; i < colors.size(); ++i)
+            result[i] = pixels_of(runtime, colors[i]);
+        return result;
+    };
+    const auto with = counts();
+    application.aids = false;
+    const auto without = counts();
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        CAPTURE(i);
+        CHECK(with[i] > without[i] + 40);
+    }
+    // A part that is off draws nothing more than the view without aids.
+    application.aids = true;
+    application.aid_parts.sensing = false;
+    CHECK(counts()[2] <= without[2]);
+}

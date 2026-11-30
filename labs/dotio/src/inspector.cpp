@@ -29,7 +29,11 @@ const Enemy *Application::selected_enemy() const {
 }
 
 std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy() const {
-    return selected_enemy_ ? inspect_enemy(selected_enemy_->slot, selected_enemy_->generation) : std::nullopt;
+    auto snapshot =
+        selected_enemy_ ? inspect_enemy(selected_enemy_->slot, selected_enemy_->generation) : std::nullopt;
+    if (snapshot)
+        snapshot->lock = camera_locked;
+    return snapshot;
 }
 
 std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t slot,

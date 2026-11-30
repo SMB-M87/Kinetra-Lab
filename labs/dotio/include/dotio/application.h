@@ -13,6 +13,7 @@
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/inspector.h>
 #include <kinetra/view/timing.h>
+#include <kinetra/view/trail.h>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -48,6 +49,11 @@ inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1
 /// white, as in every lab.
 inline constexpr kinetra::Color state_force{1, 0.4f, 0.9f}, passing_force{0.2f, 0.9f, 1},
     separation_force{0.6f, 0.35f, 1}, result_force{1, 1, 1};
+/// The parts of AIDS, as in Demo where the colors allow: the passing partner orange, since
+/// pink is STATE's; the wanted velocity teal, the trail light gray and the searched cells
+/// pale amber.
+inline constexpr kinetra::Color encounter{1, 0.55f, 0.1f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
+    sensing{1, 0.85f, 0.5f};
 } // namespace layer_color
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.
@@ -99,6 +105,55 @@ class Application {
         std::uint64_t generation;
     };
     std::optional<EnemySelection> selected_enemy_;
+    /// Ticks run since the start, for the trails' simulated time.
+    std::uint64_t ticks_total_{};
+    /// A trail of the AIDS layer, by the enemy's slot and lifetime, in legacy pixels with the
+    /// world offset, so streaming does not move it.
+    struct KeptTrail {
+        EnemySelection enemy;
+        kinetra::Trail trail{trail_seconds};
+    };
+    std::vector<KeptTrail> trails_;
+
+    /// Marks the enemies whose aids the next updates record: the selected one, or with ALL
+    /// BODIES every one, while AIDS shows.
+    void mark_aided() {
+        const auto *selected = selected_enemy();
+        const bool shown = debug && aids;
+        for (auto &enemy : world_->get_enemies())
+            enemy.aided = shown && (aid_parts.all_bodies || &enemy == selected);
+    }
+    /// Adds the drawn position of every aided enemy to its trail and forgets the others.
+    void update_trails() {
+        std::vector<KeptTrail> kept;
+        if (debug && aids && aid_parts.trail) {
+            // Drawn between the last two ticks: one tick back and the share of the next, or the
+            // last tick itself while paused (interpolation() is one then).
+            const double time = (double(ticks_total_) - 1 + interpolation()) * tick_seconds;
+            const auto offset = world_->world_offset();
+            auto &enemies = world_->get_enemies();
+            for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
+                const auto &enemy = enemies[slot];
+                if (!enemy.is_active || !enemy.aided)
+                    continue;
+                KeptTrail trail{{slot, enemy.generation()}};
+                for (auto &old : trails_)
+                    if (old.enemy.slot == slot && old.enemy.generation == enemy.generation())
+                        trail.trail = std::move(old.trail);
+                // The enemy's object follows the player in moving_objects().
+                const std::size_t object = slot + 1;
+                auto drawn = enemy.position + offset;
+                if (object < before_tick_.size() && object < after_tick_.size() && before_tick_[object] &&
+                    after_tick_[object] && *after_tick_[object] == drawn)
+                    drawn = *before_tick_[object] +
+                            (*after_tick_[object] - *before_tick_[object]) * float(interpolation());
+                const auto times = trail.trail.times();
+                trail.trail.add(times.empty() ? time : std::max(time, times.back()), drawn);
+                kept.push_back(std::move(trail));
+            }
+        }
+        trails_ = std::move(kept);
+    }
 
     void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
         kinetra_lab::add_run_rows(entries, {.running = [this] { return !paused; },
@@ -126,6 +181,16 @@ class Application {
             entries.push_back(
                 debug_layer("SEPARATION", force_parts.separation, layer_color::separation_force, 2));
             entries.push_back(debug_layer("RESULT", force_parts.result, layer_color::result_force, 2));
+        }
+        // The aids explain one enemy's motion; ALL BODIES is a part like the others.
+        entries.push_back(kinetra::debug_check("AIDS", aids));
+        if (aids) {
+            using kinetra::debug_layer;
+            entries.push_back(debug_layer("ENCOUNTER", aid_parts.encounter, layer_color::encounter, 2));
+            entries.push_back(debug_layer("WANTED", aid_parts.wanted, layer_color::wanted, 2));
+            entries.push_back(debug_layer("TRAIL", aid_parts.trail, layer_color::trail, 2));
+            entries.push_back(debug_layer("SENSING", aid_parts.sensing, layer_color::sensing, 2));
+            entries.push_back(kinetra::debug_check("ALL BODIES", aid_parts.all_bodies, 2));
         }
         entries.push_back(kinetra::debug_check("PATHS", paths[0]));
         // Each part of PATHS is drawn in the color of its AI state.
@@ -201,6 +266,18 @@ class Application {
     struct ForceParts {
         bool state{true}, passing{true}, separation{true}, result{true};
     } force_parts;
+    /// The AIDS layer: for the selected enemy, or with `all_bodies` for every one, the
+    /// partner of its planned pass, the velocity it wants as its share of the speed it can
+    /// reach, its trail and the partition cells it searched for neighbors to push out of.
+    bool aids{};
+    struct AidParts {
+        bool encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
+    } aid_parts;
+    /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
+    /// on the selected enemy, unless the ghost camera is on (camera_target()).
+    bool camera_locked{};
+    /// How long a trail of the AIDS layer is, in simulated seconds.
+    static constexpr double trail_seconds = 3;
     bool statistics{}, active_agents{}, frame_times{};
     /// Ticks per elapsed second, set by the debug menu's UPS row; real_time_ups is real time.
     std::uint64_t ups{real_time_ups};
@@ -294,6 +371,18 @@ class Application {
     void clear_selected_enemy() { selected_enemy_.reset(); }
     /// The live selection, borrowed until the next simulation update, or null if it expired.
     const Enemy *selected_enemy() const;
+    /// The enemy the camera is centered on: the selected one while LOCKED is on and the ghost
+    /// camera off; null otherwise, when the camera follows the player or the ghost.
+    const Enemy *camera_target() const { return camera_locked && !ghost ? selected_enemy() : nullptr; }
+    /// Where the enemy in pool slot `slot` was drawn in the last trail_seconds of simulated
+    /// time, in legacy pixels with the world offset, while the AIDS layer keeps its trail; null
+    /// for another slot. Valid until the next advance().
+    const kinetra::Trail *trail(std::size_t slot) const {
+        for (const auto &kept : trails_)
+            if (kept.enemy.slot == slot)
+                return &kept.trail;
+        return nullptr;
+    }
     /// Read the current selection's details without advancing the simulation.
     std::optional<kinetra::InspectorSnapshot> inspect_enemy() const;
     /// Snapshot of a particular slot and lifetime, or empty when it is absent.
@@ -392,7 +481,9 @@ class Application {
         if (run_.resumed())
             before_tick_ = after_tick_ = moving_positions();
         std::uint64_t resets_before_tick = 0;
+        mark_aided();
         for (int step = 0; step < steps; ++step) {
+            ++ticks_total_;
             auto &player = world_->get_player();
             player.heading =
                 ghost ? kinetra::Vec2{} : kinetra::Vec2{commands.direction.x, -commands.direction.y};
@@ -433,7 +524,11 @@ class Application {
         frame_rate.advance(elapsed);
         update_rate.advance(elapsed);
         decision_rate.advance(elapsed);
-        camera.position = to_world(ghost ? world_->get_ghost().position : world_->get_player().position);
+        const auto *followed = camera_target();
+        camera.position = to_world(ghost      ? world_->get_ghost().position
+                                   : followed ? followed->position
+                                              : world_->get_player().position);
+        update_trails();
     }
 };
 } // namespace dotio
