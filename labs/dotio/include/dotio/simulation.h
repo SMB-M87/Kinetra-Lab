@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dotio/ai/passing.h"
 #include "dotio/ai/tracker.h"
 #include "dotio/difficulty.h"
 #include "dotio/entities/arrow.h"
@@ -54,17 +55,7 @@ class Simulation {
     int offset_row_{}, offset_column_{};
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
-    bool passing_{};
-    kinetra::PassingCoordinator passing_coordinator_;
-    /// Per pool slot, the Enemy::generation() of its occupant at the last passing step.
-    std::array<std::uint64_t, 666> passing_generations_{};
-    std::vector<kinetra::PassingEvent> passing_events_;
-    /// One passing step before the enemies move: sets every enemy's passing_target, and
-    /// replans the route of every enemy whose plan ended.
-    void coordinate_passing();
-    /// Ends every passing plan and clears the enemies' passing targets; `replan` plans the
-    /// routes of the participants again.
-    void end_passing(bool replan);
+    EnemyPassing passing_;
 
   public:
     /// Throws std::invalid_argument for a difficulty without a preset.
@@ -190,16 +181,16 @@ class Simulation {
     /// Whether enemies that follow a route (pursue, recover, path wander) pass each other
     /// head-on in agreed side lanes (kinetra::PassingCoordinator). Off in a new world;
     /// the player's death keeps it.
-    bool passing() const { return passing_; }
+    bool passing() const { return passing_.on(); }
     /// Turns passing on or off from the next update. Turning it off ends every plan, and its
     /// participants plan their routes again.
     void set_passing(bool passing);
     /// The active passing plans. Mover indices are pool slots; the player is the index
     /// after the last slot.
-    std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_coordinator_.plans(); }
+    std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_.plans(); }
     /// What happened to passing plans in the last update, in order, with the indices of
     /// passing_plans().
-    std::span<const kinetra::PassingEvent> passing_events() const { return passing_events_; }
+    std::span<const kinetra::PassingEvent> passing_events() const { return passing_.events(); }
 
     /// Moves the arrows and stops each at the first wall, crate or player hit; a player hit
     /// costs 10 health (none when `invulnerable`), and resets the world at zero.

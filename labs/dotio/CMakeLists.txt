@@ -1,5 +1,6 @@
 add_library(kinetra_dotio_logic
     src/ai/fuzzy.cpp
+    src/ai/passing.cpp
     src/ai/state.cpp
     src/ai/wander.cpp
     src/difficulty.cpp
