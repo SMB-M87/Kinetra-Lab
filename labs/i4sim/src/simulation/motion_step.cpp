@@ -363,8 +363,10 @@ void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &s
     // collision force alone, unless a view shows the rest.
     if (diagnose_forces_ || motion.settings.profile == SteeringProfile::original)
         m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
-    else
-        m.forces = {.collision = overlap_recovery(agent, around.neighbors, motion.push_acceleration)};
+    else {
+        m.forces = {};
+        m.forces.collision = overlap_recovery(agent, around.neighbors, motion.push_acceleration);
+    }
     if (motion.settings.profile == SteeringProfile::original)
         return;
     Steering recovery;
