@@ -3,6 +3,7 @@
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_view.h>
+#include <kinetra/view/inspector.h>
 
 #include <algorithm>
 #include <span>
@@ -37,6 +38,10 @@ constexpr Color seek_force_color{0, 1, 0}, collision_force_color{1, 0, 0}, borde
     predictive_force_color{1, 0, 1}, result_force_color{1, 1, 1}, velocity_color{0, 1, 1};
 /// The ring around the selected mover that shows where an arrow at its limit ends.
 constexpr Color limit_ring_color{1, 1, 1, 0.35f};
+/// The parts of AIDS, as in Demo where the colors allow: the encounter pink, the wanted
+/// velocity teal, the trail light gray and what steering took pale amber.
+constexpr Color encounter_color{1, 0.25f, 0.6f}, wanted_color{0.2f, 0.95f, 0.8f},
+    trail_color{0.8f, 0.8f, 0.8f}, sensing_color{1, 0.85f, 0.5f};
 
 /// Color of a producer by model: the robots have their brand colors, the manual station
 /// is blue-gray.
@@ -144,6 +149,9 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
         if (layers.shows(steering.layer))
             arrow(flip_y(kinetra::arrow_vector(steering.force, force_per_step(motion), reference)),
                   steering.color, steering.style);
+    if (const auto *aids = layers.shows(Layer::wanted) ? simulation.aids(index) : nullptr)
+        arrow(flip_y(kinetra::arrow_vector(aids->wanted, speed_per_step(motion), reference)), wanted_color,
+              kinetra::velocity_arrow);
 }
 
 /// Where a mover is drawn: between its last two ticks, so motion stays even when a frame
@@ -157,8 +165,66 @@ void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route) {
     kinetra_lab::draw_route(runtime, start, route, route_color, [](Vec2 point) { return flip_y(point); });
 }
 
+/// What AIDS draws under the movers for every aided mover: its trail, what its steering
+/// took, and the line to the neighbor its steering answers.
+void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
+                     const MoverTrails &trails, float blend) {
+    if (!layers.selected(Layer::aids))
+        return;
+    const auto &movers = simulation.movers();
+    const float width = runtime.camera.world_length(2);
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        if (layers.shows(Layer::trail) && trails)
+            if (const auto *trail = trails(i))
+                kinetra::draw_debug_trail(runtime, *trail, trail_color, 2,
+                                          [](Vec2 point) { return flip_y(point); });
+        const auto *aids = simulation.aids(i);
+        if (!aids)
+            continue;
+        if (layers.shows(Layer::sensing)) {
+            draw_debug_box(runtime, flip_y(aids->position), {aids->range, aids->range}, 0, sensing_color);
+            draw_debug_circle(runtime, flip_y(aids->position), aids->border_range, sensing_color);
+            for (const auto other : aids->movers)
+                draw_debug_box(runtime, flip_y(shown_position(movers[other], blend)),
+                               movers[other].body.half_extents, 0, sensing_color);
+            const auto borders = simulation.borders();
+            for (const auto border : aids->borders)
+                runtime.line(flip_y(borders[border].start), flip_y(borders[border].end), 2 * width,
+                             sensing_color);
+        }
+        if (layers.shows(Layer::encounter) && aids->encounter)
+            runtime.line(flip_y(shown_position(movers[i], blend)),
+                         flip_y(shown_position(movers[aids->encounter->neighbor], blend)), width,
+                         encounter_color);
+    }
+}
+
+/// What AIDS draws over the movers: both movers of each encounter where they are predicted
+/// to touch, and the seconds until then beside the aided one.
+void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
+    if (!layers.shows(Layer::encounter))
+        return;
+    const auto &movers = simulation.movers();
+    const double steps_per_second = simulation.motion_settings().steps_per_second;
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        const auto *aids = simulation.aids(i);
+        if (!aids || !aids->encounter)
+            continue;
+        const auto &encounter = *aids->encounter;
+        const auto half = movers[i].body.half_extents;
+        draw_debug_box(runtime, flip_y(encounter.mover), half, 0, encounter_color);
+        draw_debug_box(runtime, flip_y(encounter.other), movers[encounter.neighbor].body.half_extents, 0,
+                       encounter_color);
+        // Beside the aided mover's outline, above and to the right of it.
+        const auto corner = half * runtime.camera.pixels_per_unit;
+        kinetra::draw_debug_label(runtime, flip_y(encounter.mover),
+                                  kinetra::inspector_number(encounter.steps / steps_per_second, 2) + " S",
+                                  encounter_color, {corner.x + 3, -corner.y - 9});
+    }
+}
+
 void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                 std::optional<std::size_t> selected, float blend) {
+                 std::optional<std::size_t> selected, float blend, const MoverTrails &trails) {
     // The detection ranges, every route and every arrow go under the movers, so none hides a
     // mover; the start of a mover's own route and arrows is drawn over that mover alone, right
     // after it, so the movers drawn later cover it again where they overlap.
@@ -174,6 +240,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     if (routes)
         for (const auto &mover : simulation.movers())
             draw_route(runtime, shown_position(mover, blend), mover.route);
+    draw_aids_under(runtime, simulation, layers, trails, blend);
     for (std::size_t i = 0; i < simulation.movers().size(); ++i)
         draw_mover_arrows(runtime, simulation, i, shown_position(simulation.movers()[i], blend), layers,
                           std::nullopt);
@@ -194,12 +261,13 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         if (selected == i) {
             runtime.circle(flip_y(position), runtime.camera.world_length(6), selection_color);
             // Where an arrow of the selected mover ends at its limit, while one shows.
-            if (layers.shows(Layer::velocity) || layers.shows(Layer::forces))
+            if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) || layers.shows(Layer::wanted))
                 draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
         }
         if (layers.shows(Layer::contact_shapes))
             draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
     }
+    draw_aids_over(runtime, simulation, layers);
 }
 
 void draw_zone(Runtime &runtime, const Aabb &area, Color color) {
@@ -290,6 +358,14 @@ std::optional<Color> layer_color(Layer layer) {
         return result_force_color;
     case Layer::walls:
         return border_color;
+    case Layer::encounter:
+        return encounter_color;
+    case Layer::wanted:
+        return wanted_color;
+    case Layer::trail:
+        return trail_color;
+    case Layer::sensing:
+        return sensing_color;
     default:
         // A tint, or several colors: the heatmap, the layers with parts and the traffic zones.
         return std::nullopt;
@@ -297,11 +373,11 @@ std::optional<Color> layer_color(Layer layer) {
 }
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                std::optional<std::size_t> selected_mover) {
+                std::optional<std::size_t> selected_mover, const MoverTrails &trails) {
     const float blend = float(simulation.interpolation());
     draw_floor(runtime, simulation, layers);
     draw_producers(runtime, simulation);
-    draw_movers(runtime, simulation, layers, selected_mover, blend);
+    draw_movers(runtime, simulation, layers, selected_mover, blend, trails);
     if (layers.shows(Layer::traffic_zones))
         draw_traffic_zones(runtime, simulation);
     if (layers.shows(Layer::walls))

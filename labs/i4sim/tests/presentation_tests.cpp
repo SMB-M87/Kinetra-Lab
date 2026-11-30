@@ -1178,3 +1178,74 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
                            ring(i4sim::ViewLayers::none(), std::nullopt)) == 0,
                   "The ring shows without VELOCITY or FORCES");
 }
+
+namespace {
+/// The pixels of the last frame within a small distance of `color`.
+int pixels_of(const Runtime &runtime, kinetra::Color color) {
+    const auto &frame = runtime.frame();
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            const auto near = [](std::uint8_t channel, float value) {
+                return std::abs(float(channel) - value * 255) <= 20;
+            };
+            count += near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+        }
+    return count;
+}
+} // namespace
+
+TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and sensing") {
+    Runtime runtime("i4sim aids", 640, 480);
+    runtime.read_back(true);
+    const auto environment = i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    i4sim::Simulation simulation(environment, 42);
+    auto motion = simulation.motion_settings();
+    motion.safety_stop = false;
+    simulation.configure_motion(motion);
+    simulation.run();
+    simulation.record_aids(i4sim::AidedMovers::all);
+    // Run until a mover's steering answers a neighbor; keep that mover's trail meanwhile.
+    std::optional<std::size_t> aided;
+    kinetra::Trail trail;
+    for (int tick = 0; tick < 20000 && !aided; ++tick) {
+        simulation.tick();
+        for (std::size_t i = 0; i < simulation.movers().size() && !aided; ++i)
+            if (const auto *aids = simulation.aids(i); aids && aids->encounter && tick > 600)
+                aided = i;
+    }
+    REQUIRE_MESSAGE(aided, "no mover met another");
+    const auto &mover = simulation.movers()[*aided];
+    trail.add(0, mover.body.position - Vec2{400, 0});
+    trail.add(1, mover.body.position - Vec2{200, 100});
+    trail.add(2, mover.body.position);
+    runtime.camera.pixels_per_unit = 0.25f;
+    runtime.camera.position = i4sim::flip_y(mover.body.position);
+    auto layers = i4sim::ViewLayers::none();
+    for (const auto layer : {i4sim::Layer::aids, i4sim::Layer::encounter, i4sim::Layer::wanted,
+                             i4sim::Layer::trail, i4sim::Layer::sensing})
+        layers.toggle(layer);
+    const auto colors =
+        std::array{*i4sim::layer_color(i4sim::Layer::encounter), *i4sim::layer_color(i4sim::Layer::wanted),
+                   *i4sim::layer_color(i4sim::Layer::trail), *i4sim::layer_color(i4sim::Layer::sensing)};
+    const auto counts = [&](const i4sim::ViewLayers &shown) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, shown, aided,
+                          [&](std::size_t i) { return i == *aided ? &trail : nullptr; });
+        runtime.end();
+        std::array<int, 4> result{};
+        for (std::size_t i = 0; i < colors.size(); ++i)
+            result[i] = pixels_of(runtime, colors[i]);
+        return result;
+    };
+    const auto with = counts(layers);
+    const auto without = counts(i4sim::ViewLayers::none());
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        CAPTURE(i);
+        CHECK(with[i] > without[i] + 30);
+    }
+    // A part that is off draws no more of its color than the view without aids.
+    layers.toggle(i4sim::Layer::encounter);
+    CHECK(counts(layers)[0] <= without[0]);
+}

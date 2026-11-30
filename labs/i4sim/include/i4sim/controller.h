@@ -14,6 +14,7 @@
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/modal_pause.h>
+#include <kinetra/view/trail.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -99,6 +100,20 @@ class FactoryController {
     std::optional<std::size_t> selected_mover() const { return selected_mover_; }
     /// Close the inspector and forget the mover targeted by the next Shift+click.
     void clear_selected_mover() { selected_mover_.reset(); }
+    /// The inspector's check LOCKED, for the session: while it is on and a mover is selected,
+    /// each frame centers the camera on where that mover is drawn. Panning by hand, F and
+    /// FRAME SCENE clear it.
+    bool camera_locked() const { return camera_locked_; }
+    /// Turns LOCKED over, as a click on the inspector's check does.
+    void toggle_camera_lock() { camera_locked_ = !camera_locked_; }
+    /// How long a trail of the AIDS layer is, in simulated seconds.
+    static constexpr double trail_seconds = 3;
+    /// Where mover `index` was drawn in the last trail_seconds of simulated time, while the
+    /// AIDS layer keeps its trail in debug mode: the selected mover's, or with ALL BODIES every
+    /// mover's. Null for another mover. Valid until the next handle_input().
+    const kinetra::Trail *trail(std::size_t index) const {
+        return index < trails_.size() && trails_[index] ? &*trails_[index] : nullptr;
+    }
     /// The producer that is inspected, by index into Simulation::producers().
     std::optional<std::size_t> selected_producer() const { return selected_producer_; }
 
@@ -205,6 +220,14 @@ class FactoryController {
     RestartTimer restart_timer_;
     ViewLayers layers_;
     std::optional<std::size_t> selected_mover_, selected_producer_;
+    bool camera_locked_{};
+    /// Per mover, its trail while the AIDS layer keeps one (trail()).
+    std::vector<std::optional<kinetra::Trail>> trails_;
+    /// Which movers the AIDS layer shows in `debug_mode`.
+    AidedMovers aided_movers(bool debug_mode) const;
+    /// Adds this frame's drawn positions to the trails of the movers whose aids show in
+    /// `debug_mode`, and forgets the others.
+    void update_trails(bool debug_mode);
     std::string message_;
     /// Seconds until the message expires; zero for a message that stays.
     double message_remaining_{};

@@ -1545,6 +1545,69 @@ TEST_CASE("the event log records each contact once with its tick and participant
     CHECK(border.movers[1] < wall.borders().size());
 }
 
+TEST_CASE("motion aids only observe and name what each profile's steering answers") {
+    // The test environment's workload, aided and not, under every profile: every run stays
+    // the same tick for tick. Each aided mover wants a velocity within the top speed, took the
+    // movers it names, and its encounter's neighbor is one of them, within the horizon; tangent
+    // steering names none. SAFETY STOP is off, so movers may meet.
+    const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
+                               SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
+        CAPTURE(int(profile));
+        Simulation plain(environment, 42), aided(environment, 42);
+        for (auto *simulation : {&plain, &aided}) {
+            auto motion = simulation->motion_settings();
+            motion.profile = profile;
+            motion.safety_stop = false;
+            simulation->configure_motion(motion);
+            simulation->run();
+        }
+        aided.record_aids(i4sim::AidedMovers::all);
+        const auto &motion = aided.motion_settings();
+        const double horizon = motion.horizon * motion.steps_per_second;
+        bool same = true;
+        int steered = 0, encounters = 0;
+        for (int tick = 0; tick < 4000; ++tick) {
+            plain.tick();
+            aided.tick();
+            CHECK(plain.aids(0) == nullptr);
+            for (std::size_t i = 0; i < plain.movers().size(); ++i) {
+                const auto &a = plain.movers()[i], &b = aided.movers()[i];
+                same = same && a.body.position == b.body.position && a.body.velocity == b.body.velocity;
+                const auto *aids = aided.aids(i);
+                if (!aids)
+                    continue;
+                ++steered;
+                CHECK(length(aids->wanted) <= float(speed_per_step(motion)) * 1.001f);
+                CHECK(aids->range > 0);
+                CHECK(aids->border_range > 0);
+                CHECK(std::ranges::find(aids->movers, i) == aids->movers.end());
+                if (!aids->encounter)
+                    continue;
+                ++encounters;
+                CHECK(std::ranges::find(aids->movers, aids->encounter->neighbor) != aids->movers.end());
+                CHECK(aids->encounter->steps >= 0);
+                CHECK(aids->encounter->steps <= horizon + 1);
+            }
+        }
+        CHECK(same);
+        CHECK(steered > 0);
+        if (profile == SteeringProfile::experimental_rvo)
+            CHECK(encounters == 0);
+        else
+            CHECK_MESSAGE(encounters > 0, "no mover met another, so the case proves little");
+        // Only the selected mover, and none once turned off.
+        aided.record_aids(i4sim::AidedMovers::selected, 1);
+        aided.tick();
+        for (std::size_t i = 0; i < aided.movers().size(); ++i)
+            if (i != 1)
+                CHECK(aided.aids(i) == nullptr);
+        aided.record_aids(i4sim::AidedMovers::none);
+        aided.tick();
+        CHECK(aided.aids(1) == nullptr);
+    }
+}
+
 TEST_CASE("steering diagnostics only observe, under every steering profile") {
     // The test environment's workload, and a moving mover that starts inside a parked one, so
     // that every profile's collision force acts. SAFETY STOP is off, so movers may touch.

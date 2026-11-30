@@ -150,7 +150,7 @@ TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
 }
 
 TEST_CASE("demo and i4sim start with their default debug layers on") {
-    // Tall enough for i4sim's LAYERS section with every part listed (25 menu rows).
+    // Tall enough for i4sim's LAYERS section with every part listed but those of AIDS (26 menu rows).
     Runtime runtime("Default debug views", 640, 800);
     runtime.read_back(true);
     runtime.poll(false);
@@ -187,14 +187,15 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
             CHECK_MESSAGE((statistics[0] > 200 && statistics[1] > 200 && statistics[2] < 100),
                           "Demo statistics did not start enabled");
         } else {
-            // LAYERS heading on row 1, then the eight layers (depth 1) with their parts (depth 2):
-            // VELOCITY on row 8 has none, FORCES on row 9 has five. Every one starts on but
-            // HEATMAP on row 3 and CONTACT SHAPES on row 19.
-            for (std::size_t row = 2; row <= 19; ++row) {
+            // LAYERS heading on row 1, then the nine layers (depth 1) with their parts (depth 2):
+            // VELOCITY on row 8 has none, FORCES on row 9 has five, AIDS on row 15 shows its
+            // parts only while it is on. Every one starts on but HEATMAP on row 3, AIDS and
+            // CONTACT SHAPES on row 20.
+            for (std::size_t row = 2; row <= 20; ++row) {
                 const bool part =
-                    (row >= 5 && row <= 7) || (row >= 10 && row <= 14) || row == 16 || row == 17;
+                    (row >= 5 && row <= 7) || (row >= 10 && row <= 14) || row == 17 || row == 18;
                 CAPTURE(row);
-                CHECK_MESSAGE(checked(runtime, row, part ? 2 : 1) == (row != 3 && row != 19),
+                CHECK_MESSAGE(checked(runtime, row, part ? 2 : 1) == (row != 3 && row != 15 && row != 20),
                               "a debug layer or part did not start as i4sim's defaults say");
             }
         }
