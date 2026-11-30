@@ -142,4 +142,4 @@ Follow-up: *Reproducible Dotio captures* keeps the tour's chapter and its script
 
 - The graphics tests keep the budget. None of them depends on a tick count measured in a frame so far; a future test that does would set the switch too.
 - `demo-clip.gif` stays with its known edge noise until a change to Demo's normal view refreshes it ([motion aids, open points](2026-11-30-debug-arrows-and-motion-aids.md#open-points)).
-- Whether the tour's Dotio chapter is the same on every run is not checked ([roadmap](../roadmap.md#later), *Reproducible Dotio captures*).
+- Whether the tour's Dotio chapter is the same on every run is not checked ([roadmap](../roadmap.md#later), *Reproducible Dotio captures*). Since measured: it is ([Reproducible Dotio captures](2026-11-30-reproducible-dotio-captures.md#verification)).

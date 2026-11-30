@@ -20,10 +20,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
-- **Reproducible Dotio captures** · capture, media · added 2026-11-21
-  Check that the tour's Dotio chapter is the same on every run, give the reactive player its actual reason, resolve an enemy's neighbors in pool order instead of a hash table's, and let the smoke test compare two runs of a Dotio clip.
-  Where: [design](design/2026-11-30-reproducible-dotio-captures.md), branch `ccr-320cd55b-aeunmg`.
-
 ## Next
 
 ## Later
