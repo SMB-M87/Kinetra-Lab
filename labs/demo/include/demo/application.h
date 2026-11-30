@@ -5,6 +5,7 @@
 #include "demo/world/tuning.h"
 #include "demo/zoom.h"
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/trail.h>
 
 namespace demo {
 
@@ -40,6 +41,18 @@ class Application {
         kinetra::Vec2 position;
         float angle{};
     };
+    /// How long a trail of the AIDS layer is, in simulated seconds.
+    static constexpr double trail_seconds = 3;
+    /// Whether the camera lock is on: the inspector's check LOCKED, which lasts for the
+    /// session. FrameCommands::toggle_lock turns it over.
+    bool camera_locked() const { return camera_locked_; }
+    /// The body the camera is centered on in this frame: the selected agent while the lock is
+    /// on and the ghost camera off; empty otherwise, when the camera follows the player.
+    std::optional<std::size_t> camera_target() const { return camera_target_; }
+    /// Where body `id` was drawn in the last `trail_seconds` of simulated time, while the
+    /// AIDS layer keeps trails for it: the selected agent, or every steered body. Null for
+    /// another body. Valid until the next advance().
+    const kinetra::Trail *trail(std::size_t id) const;
     /// Ticks the last advance() ran, for the session's tick budget and UPS counter.
     std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Pose of world body `id` for drawing: between its states before and after the last
@@ -58,6 +71,23 @@ class Application {
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
     std::vector<Pose> before_tick_, after_tick_;
+    /// Ticks run since the start, for the trails' simulated time.
+    std::uint64_t ticks_total_{};
+    bool camera_locked_{};
+    std::optional<std::size_t> camera_target_;
+    /// A trail of the AIDS layer: the home of its agent, or none for the player, which
+    /// identifies the body across renumbering, and the body id it had in the last frame.
+    struct KeptTrail {
+        std::optional<kinetra::Vec2> home;
+        std::size_t body{};
+        kinetra::Trail trail{trail_seconds};
+    };
+    std::vector<KeptTrail> trails_;
+    /// Adds this frame's drawn positions to the trails of the bodies that `commands` aids,
+    /// and forgets the others.
+    void update_trails(const FrameCommands &commands);
+    /// Places the camera on the player, or on camera_target_ while there is one.
+    void place_camera(kinetra::Camera2D &camera) const;
 
     void apply_actions(const FrameCommands &commands);
     /// Runs one fixed tick. `snapshot` records every body's pose before and after it, for

@@ -1,6 +1,7 @@
 #pragma once
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/production.h"
+#include "i4sim/simulation/motion_aids.h"
 
 #include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/math.h>
@@ -41,6 +42,16 @@ class MotionStep {
     /// (Simulation::diagnose_forces()).
     void diagnose_forces(bool enabled) { diagnose_forces_ = enabled; }
     bool diagnosing_forces() const { return diagnose_forces_; }
+    /// Which movers' aids steering records (Simulation::record_aids()), and what it recorded.
+    void record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
+        aided_ = movers;
+        aided_mover_ = selected;
+        if (movers == AidedMovers::none)
+            aids_.clear();
+    }
+    const MoverAids *aids(std::size_t mover) const {
+        return mover < aids_.size() && aids_[mover] ? &*aids_[mover] : nullptr;
+    }
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log);
@@ -55,12 +66,19 @@ class MotionStep {
         std::vector<kinetra::AvoidanceAgent> agents;
         std::vector<kinetra::Segment> edges;
         std::vector<std::size_t> border_ids;
+        /// Half the side of the square in which movers were taken, and the distance within
+        /// which borders were.
+        float reach{}, border_limit{};
     };
     /// Touching pairs of the last tick, ascending; a border is `movers + border index`.
     std::vector<std::pair<std::size_t, std::size_t>> contacts_;
     std::uint64_t contact_ticks_{}, collisions_{};
     std::size_t avoidance_limited_{};
     bool diagnose_forces_{};
+    AidedMovers aided_{AidedMovers::none};
+    std::optional<std::size_t> aided_mover_;
+    /// Per mover, while aided_ is not none: the aids of the last tick.
+    std::vector<std::optional<MoverAids>> aids_;
     std::uint64_t safety_stops_{}, safety_stop_ticks_{};
     /// Per mover, the last tick in which the safety stop shortened its move, plus one; zero
     /// before the first.

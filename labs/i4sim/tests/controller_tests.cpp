@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -298,16 +299,18 @@ TEST_CASE("g toggles the workload") {
     CHECK(controller.simulation().workload());
 }
 
-TEST_CASE("a session starts with every layer and part but the heatmap and contact shapes") {
+TEST_CASE("a session starts with every layer and part but the heatmap, contact shapes and aids") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     const auto &layers = controller.layers();
     for (std::size_t i = 0; i < i4sim::layer_count; ++i) {
         const auto layer = static_cast<Layer>(i);
         CAPTURE(i);
-        const bool off = layer == Layer::heatmap || layer == Layer::contact_shapes;
+        // AIDS starts off with its parts on, but ALL BODIES, so the parts show only once it is on.
+        const bool off = layer == Layer::heatmap || layer == Layer::contact_shapes || layer == Layer::aids ||
+                         layer == Layer::all_movers;
         CHECK(layers.selected(layer) == !off);
-        CHECK(layers.shows(layer) == !off);
+        CHECK(layers.shows(layer) == (!off && i4sim::parent_layer(layer) != Layer::aids));
     }
 }
 
@@ -774,10 +777,11 @@ TEST_CASE("the layers section lists every layer as a check box, each with its pa
     open_section(controller, "LAYERS");
     CHECK(labels(controller) ==
           std::vector<std::string>{
-              "SIMULATION",      "LAYERS",          "GRID",     "HEATMAP", "PATHS", "ROUTES",
-              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY", "FORCES",  "SEEK",  "COLLISION",
-              "BORDER",          "PREDICTIVE",      "RESULT",   "BORDERS", "WALLS", "TRAFFIC ZONES",
-              "DETECTION",       "CONTACT SHAPES",  "MOTION",   "TRAFFIC", "ZOOM",  "FRAME SCENE"});
+              "SIMULATION",      "LAYERS",          "GRID",           "HEATMAP", "PATHS",   "ROUTES",
+              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY",       "FORCES",  "SEEK",    "COLLISION",
+              "BORDER",          "PREDICTIVE",      "RESULT",         "AIDS",    "BORDERS", "WALLS",
+              "TRAFFIC ZONES",   "DETECTION",       "CONTACT SHAPES", "MOTION",  "TRAFFIC", "ZOOM",
+              "FRAME SCENE"});
     // VELOCITY is a layer of its own, as in Demo and Dotio; RESULT is a part of FORCES.
     const auto velocity = entry(controller, "VELOCITY");
     CHECK((velocity.kind == kinetra::DebugEntryKind::check && velocity.depth == 1));
@@ -1168,4 +1172,109 @@ TEST_CASE("close_later closes the blueprint at the next frame") {
     REQUIRE(controller.load(open_floor));
     CHECK_MESSAGE(controller.begin_frame(0), "a load drops the close requested for the old blueprint");
     CHECK(controller.simulation().blueprint().name == "Predictive passing");
+}
+
+TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover's with ALL BODIES") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    const auto &simulation = controller.simulation();
+    // Run until a mover is on its way, and select it.
+    frame(controller, camera, key(Key::p));
+    std::optional<std::size_t> moving;
+    for (int i = 0; i < 2000 && !moving; ++i) {
+        frame(controller, camera, {}, 1.0 / 60);
+        for (std::size_t mover = 0; mover < simulation.movers().size() && !moving; ++mover)
+            if (simulation.movers()[mover].moving() && simulation.movers()[mover].route.size() > 2)
+                moving = mover;
+    }
+    REQUIRE(moving);
+    frame(controller, camera, click(camera, mover_position(controller, *moving)));
+    REQUIRE(controller.selected_mover() == moving);
+    open_section(controller, "LAYERS");
+    choose(controller, "AIDS");
+    const auto rows = labels(controller);
+    const auto aids = std::ranges::find(rows, "AIDS");
+    REQUIRE(aids != rows.end());
+    CHECK(std::vector<std::string>(aids + 1, aids + 6) ==
+          std::vector<std::string>{"ENCOUNTER", "WANTED", "TRAIL", "SENSING", "ALL BODIES"});
+    CHECK(entry(controller, "ENCOUNTER").depth == 2);
+    CHECK(entry(controller, "ENCOUNTER").active());
+    CHECK_FALSE(entry(controller, "ALL BODIES").active());
+    // Only the selected mover is aided, and only it keeps a trail.
+    bool selected_aided = false;
+    for (int i = 0; i < 300; ++i) {
+        frame(controller, camera, {}, 1.0 / 60);
+        for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover)
+            if (mover != *moving) {
+                CAPTURE(mover);
+                CHECK(simulation.aids(mover) == nullptr);
+                CHECK(controller.trail(mover) == nullptr);
+            }
+        selected_aided = selected_aided || simulation.aids(*moving) != nullptr;
+    }
+    CHECK(selected_aided);
+    REQUIRE(controller.trail(*moving));
+    CHECK(controller.trail(*moving)->times().back() - controller.trail(*moving)->times().front() <=
+          FactoryController::trail_seconds);
+    choose(controller, "ALL BODIES");
+    std::size_t aided = 0;
+    for (int i = 0; i < 300; ++i) {
+        frame(controller, camera, {}, 1.0 / 60);
+        std::size_t now = 0;
+        for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover)
+            now += simulation.aids(mover) != nullptr;
+        aided = std::max(aided, now);
+    }
+    CHECK(aided > 1);
+    for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover)
+        CHECK(controller.trail(mover) != nullptr);
+    // Outside debug mode nothing is drawn, so nothing is recorded or kept.
+    frame(controller, camera, {}, 1.0 / 60, {.debug_mode = false});
+    for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover) {
+        CHECK(simulation.aids(mover) == nullptr);
+        CHECK(controller.trail(mover) == nullptr);
+    }
+}
+
+TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRAME SCENE clears it") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    frame(controller, camera, click(camera, mover_position(controller, 1)));
+    REQUIRE(controller.selected_mover() == 1);
+    frame(controller, camera, key(Key::p));
+    controller.toggle_camera_lock();
+    CHECK(controller.camera_locked());
+    const auto drawn = [&] {
+        const auto &mover = controller.simulation().movers()[1];
+        return flip_y(lerp(mover.previous_position, mover.body.position,
+                           float(controller.simulation().interpolation())));
+    };
+    for (int i = 0; i < 120; ++i) {
+        frame(controller, camera, {}, 1.0 / 60);
+        CHECK(camera.position == drawn());
+    }
+    // Panning by hand takes the camera back.
+    Input pan;
+    pan.held[std::size_t(Key::right)] = true;
+    const auto before = camera.position;
+    frame(controller, camera, pan, 1.0 / 60);
+    CHECK_FALSE(controller.camera_locked());
+    CHECK(camera.position.x > before.x);
+    // So do F and FRAME SCENE.
+    controller.toggle_camera_lock();
+    frame(controller, camera, key(Key::f), 1.0 / 60);
+    CHECK_FALSE(controller.camera_locked());
+    controller.toggle_camera_lock();
+    choose(controller, "FRAME SCENE");
+    CHECK_FALSE(controller.camera_locked());
+    // Without a selection the lock waits: the camera stays where it is.
+    controller.toggle_camera_lock();
+    controller.clear_selected_mover();
+    controller.update_camera(camera);
+    const auto standing = camera.position;
+    frame(controller, camera, {}, 1.0 / 60);
+    CHECK(camera.position == standing);
+    CHECK(controller.camera_locked());
 }

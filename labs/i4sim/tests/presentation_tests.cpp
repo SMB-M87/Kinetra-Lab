@@ -1,7 +1,7 @@
 // Session tests for blueprint-screen messages and their error panel, the HUD's line layout, the mover
-// inspector, and the rendered controls and traffic overlays, and world-view tests for routes,
-// detection ranges and seek arrows drawn under the movers they cross, and for a route that
-// starts over its mover. CTest labels the suite `graphics`.
+// inspector, and the rendered controls and traffic overlays, and world-view tests for routes and
+// detection ranges drawn under the movers they cross, seek arrows over them, and for a route
+// that starts over its mover. CTest labels the suite `graphics`.
 //
 // Set I4SIM_CAPTURE=<file.ppm> to save the frame after the Motion checks.
 #include "i4sim/blueprint/blueprint.h"
@@ -685,7 +685,9 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         if (crossing_pixels[i] > 230 && crossing_pixels[i + 1] > 50 && crossing_pixels[i + 1] < 100 &&
             crossing_pixels[i + 2] > 150 && crossing_pixels[i + 2] < 210)
             ++retreat_pixels;
-    CHECK_MESSAGE((retreat_pixels > 20 && glGetError() == GL_NO_ERROR),
+    // The arrow is a velocity's, a shaft a twenty-fifth of a mover extent wide: about a pixel
+    // at this zoom, along a few dozen pixels, part of them under movers.
+    CHECK_MESSAGE((retreat_pixels > 8 && glGetError() == GL_NO_ERROR),
                   "Actual corridor retreat rendering failed");
     const auto passing_file = without_scenario("predictive-passing", repaired_catalog / "manual");
     session = i4sim::create_session(42, repaired_catalog, passing_file);
@@ -920,8 +922,8 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
     }
 }
 
-TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
-    Runtime runtime("i4sim arrows under movers", 640, 480);
+TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
+    Runtime runtime("i4sim arrows over movers", 640, 480);
     runtime.read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
@@ -933,7 +935,7 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
     layers.toggle(i4sim::Layer::seek_force);
     const auto &movers = simulation.movers();
     // The smaller half extent of a mover spans 20 screen pixels; a seek force at the limit is
-    // three half extents long, so it reaches a mover next to its own.
+    // as long as the largest mover extent, so it reaches a mover next to its own.
     runtime.camera.pixels_per_unit =
         20 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     const auto shown = [&](const i4sim::Mover &mover) {
@@ -991,7 +993,8 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
         for (int dy = -2; dy <= 2; ++dy)
             for (int dx = -2; dx <= 2; ++dx)
                 covered = covered || seek_color(runtime.frame().pixel(320 + dx, 240 + dy));
-        CHECK_MESSAGE(!covered, "A seek arrow covers a mover it crosses");
+        // A force is short: one that ended under a neighbor would not say how it ends.
+        CHECK_MESSAGE(covered, "A mover covers a seek arrow that crosses it");
     }
 }
 
@@ -1057,8 +1060,8 @@ TEST_CASE(
     const auto &motion = simulation.motion_settings();
     const float reference = i4sim::arrow_reference(simulation);
     const float half = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
-    // An arrow at its limit is three half extents long.
-    CHECK(reference == doctest::Approx(1.5f * simulation.blueprint().mover_max_extent));
+    // An arrow at its limit is two half extents long, the largest mover extent.
+    CHECK(reference == doctest::Approx(simulation.blueprint().mover_max_extent));
     // A mover that gains speed along a row, so its arrows point sideways, clear of its name
     // label above it, with no other mover within two arrows of it.
     std::optional<std::size_t> found;
@@ -1177,4 +1180,75 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
     CHECK_MESSAGE(brighter(ring(i4sim::ViewLayers::none(), selected),
                            ring(i4sim::ViewLayers::none(), std::nullopt)) == 0,
                   "The ring shows without VELOCITY or FORCES");
+}
+
+namespace {
+/// The pixels of the last frame within a small distance of `color`.
+int pixels_of(const Runtime &runtime, kinetra::Color color) {
+    const auto &frame = runtime.frame();
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            const auto near = [](std::uint8_t channel, float value) {
+                return std::abs(float(channel) - value * 255) <= 20;
+            };
+            count += near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+        }
+    return count;
+}
+} // namespace
+
+TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and sensing") {
+    Runtime runtime("i4sim aids", 640, 480);
+    runtime.read_back(true);
+    const auto environment = i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    i4sim::Simulation simulation(environment, 42);
+    auto motion = simulation.motion_settings();
+    motion.safety_stop = false;
+    simulation.configure_motion(motion);
+    simulation.run();
+    simulation.record_aids(i4sim::AidedMovers::all);
+    // Run until a mover's steering answers a neighbor; keep that mover's trail meanwhile.
+    std::optional<std::size_t> aided;
+    kinetra::Trail trail;
+    for (int tick = 0; tick < 20000 && !aided; ++tick) {
+        simulation.tick();
+        for (std::size_t i = 0; i < simulation.movers().size() && !aided; ++i)
+            if (const auto *aids = simulation.aids(i); aids && aids->encounter && tick > 600)
+                aided = i;
+    }
+    REQUIRE_MESSAGE(aided, "no mover met another");
+    const auto &mover = simulation.movers()[*aided];
+    trail.add(0, mover.body.position - Vec2{400, 0});
+    trail.add(1, mover.body.position - Vec2{200, 100});
+    trail.add(2, mover.body.position);
+    runtime.camera.pixels_per_unit = 0.25f;
+    runtime.camera.position = i4sim::flip_y(mover.body.position);
+    auto layers = i4sim::ViewLayers::none();
+    for (const auto layer : {i4sim::Layer::aids, i4sim::Layer::encounter, i4sim::Layer::wanted,
+                             i4sim::Layer::trail, i4sim::Layer::sensing})
+        layers.toggle(layer);
+    const auto colors =
+        std::array{*i4sim::layer_color(i4sim::Layer::encounter), *i4sim::layer_color(i4sim::Layer::wanted),
+                   *i4sim::layer_color(i4sim::Layer::trail), *i4sim::layer_color(i4sim::Layer::sensing)};
+    const auto counts = [&](const i4sim::ViewLayers &shown) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, shown, aided,
+                          [&](std::size_t i) { return i == *aided ? &trail : nullptr; });
+        runtime.end();
+        std::array<int, 4> result{};
+        for (std::size_t i = 0; i < colors.size(); ++i)
+            result[i] = pixels_of(runtime, colors[i]);
+        return result;
+    };
+    const auto with = counts(layers);
+    const auto without = counts(i4sim::ViewLayers::none());
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        CAPTURE(i);
+        CHECK(with[i] > without[i] + 30);
+    }
+    // A part that is off draws no more of its color than the view without aids.
+    layers.toggle(i4sim::Layer::encounter);
+    CHECK(counts(layers)[0] <= without[0]);
 }

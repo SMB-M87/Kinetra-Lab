@@ -165,6 +165,12 @@ void Simulation::diagnose_forces(bool enabled) {
 bool Simulation::diagnosing_forces() const {
     return core_->diagnosing_forces();
 }
+void Simulation::record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
+    core_->record_aids(movers, selected);
+}
+const MoverAids *Simulation::aids(std::size_t index) const {
+    return core_->aids(index);
+}
 std::span<const SimulationEvent> Simulation::events() const {
     return core_->events();
 }

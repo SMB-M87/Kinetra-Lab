@@ -99,6 +99,12 @@ constexpr std::pair<std::string_view, Layer> layer_rows[]{{"GRID", Layer::grid},
                                                           {"BORDER", Layer::border_force},
                                                           {"PREDICTIVE", Layer::predictive_force},
                                                           {"RESULT", Layer::result_force},
+                                                          {"AIDS", Layer::aids},
+                                                          {"ENCOUNTER", Layer::encounter},
+                                                          {"WANTED", Layer::wanted},
+                                                          {"TRAIL", Layer::trail},
+                                                          {"SENSING", Layer::sensing},
+                                                          {"ALL BODIES", Layer::all_movers},
                                                           {"BORDERS", Layer::borders},
                                                           {"WALLS", Layer::walls},
                                                           {"TRAFFIC ZONES", Layer::traffic_zones},
@@ -320,8 +326,10 @@ void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
     }
     if (input.hit(Key::g))
         simulation_->set_workload(!simulation_->workload());
-    if (input.hit(Key::f))
+    if (input.hit(Key::f)) {
         fit(camera);
+        camera_locked_ = false;
+    }
     const std::pair<Key, Layer> layer_keys[]{{Key::one, Layer::grid},     {Key::two, Layer::heatmap},
                                              {Key::three, Layer::paths},  {Key::four, Layer::forces},
                                              {Key::five, Layer::borders}, {Key::six, Layer::detection}};
@@ -392,14 +400,55 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
     kinetra::zoom(camera, (wheel_zooms ? input.wheel : 0) + zoom_.take_steps(), zoom_limits);
     zoom_.observe(camera);
-    camera.position +=
-        kinetra_lab::direction(input) * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
+    const Vec2 pan = kinetra_lab::direction(input);
+    // Panning by hand takes the camera back from LOCKED.
+    if (pan != Vec2{})
+        camera_locked_ = false;
+    camera.position += pan * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
     if (!panels.pointer_captured)
         handle_pointer(input, camera);
     // The forces are drawn in debug mode and listed by the inspector of a selected mover.
     simulation_->diagnose_forces(panels.debug_mode || selected_mover_.has_value());
+    simulation_->record_aids(aided_movers(panels.debug_mode), selected_mover_);
     simulation_->advance(elapsed, tick_limit_);
     restart_when_due();
+    update_trails(panels.debug_mode);
+    if (camera_locked_ && selected_mover_ && *selected_mover_ < simulation_->movers().size()) {
+        const auto &mover = simulation_->movers()[*selected_mover_];
+        camera.position =
+            flip_y(lerp(mover.previous_position, mover.body.position, float(simulation_->interpolation())));
+    }
+}
+
+AidedMovers FactoryController::aided_movers(bool debug_mode) const {
+    if (!debug_mode || !layers_.selected(Layer::aids))
+        return AidedMovers::none;
+    return layers_.selected(Layer::all_movers) ? AidedMovers::all : AidedMovers::selected;
+}
+
+void FactoryController::update_trails(bool debug_mode) {
+    const auto aided = aided_movers(debug_mode);
+    const auto &movers = simulation_->movers();
+    if (aided == AidedMovers::none || !layers_.selected(Layer::trail)) {
+        trails_.clear();
+        return;
+    }
+    trails_.resize(movers.size());
+    // Drawn between the last two ticks: one tick back and the share of the next, or the last
+    // tick itself while the scene stands (interpolation() is one then).
+    const double time = (double(simulation_->ticks()) - 1 + simulation_->interpolation()) /
+                        simulation_->motion_settings().steps_per_second;
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        if (aided == AidedMovers::selected && selected_mover_ != i) {
+            trails_[i].reset();
+            continue;
+        }
+        auto &trail = trails_[i];
+        if (!trail)
+            trail.emplace(trail_seconds);
+        trail->add(time, lerp(movers[i].previous_position, movers[i].body.position,
+                              float(simulation_->interpolation())));
+    }
 }
 
 kinetra::DebugEntry FactoryController::motion_check(std::string label, bool MotionSettings::*setting) {
@@ -546,7 +595,10 @@ std::vector<kinetra::DebugEntry> FactoryController::menu(const LayerColors &colo
                               {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
                               {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }}});
     entries.push_back(kinetra_lab::zoom_entry(zoom_));
-    entries.push_back({.label = "FRAME SCENE", .action = [this] { fit_pending_ = true; }});
+    entries.push_back({.label = "FRAME SCENE", .action = [this] {
+                           fit_pending_ = true;
+                           camera_locked_ = false;
+                       }});
     return entries;
 }
 } // namespace i4sim

@@ -69,9 +69,13 @@ class FactorySession final : public kinetra_lab::Session {
         if (before && !captured) {
             const auto area =
                 kinetra::inspector_area(menu_, camera.viewport, frame_times_, kinetra_lab::statistics_space);
-            inspection = inspector_.update(input, inspect_mover(controller_.simulation(), *before), area);
+            auto snapshot = inspect_mover(controller_.simulation(), *before);
+            snapshot.lock = controller_.camera_locked();
+            inspection = inspector_.update(input, snapshot, area);
             if (inspection.close)
                 controller_.clear_selected_mover();
+            else if (inspection.toggle_lock)
+                controller_.toggle_camera_lock();
         }
         // Lit only where a click would reach it: not under the debug menu or the inspector.
         start_lit_ = !captured && !inspection.captured &&
@@ -102,7 +106,8 @@ class FactorySession final : public kinetra_lab::Session {
         runtime.begin(world_background);
         // Outside debug mode the layers keep their selection but are not drawn.
         draw_world(runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
-                   controller_.selected_mover());
+                   controller_.selected_mover(),
+                   [this](std::size_t mover) { return controller_.trail(mover); });
         draw_hud(runtime, simulation,
                  {statistics_, controller_.selected_producer(), controller_.description(),
                   controller_.message(), ups_.rate()});
@@ -112,9 +117,10 @@ class FactorySession final : public kinetra_lab::Session {
         if (menu_.visible)
             menu_.draw(runtime, controller_.menu(layer_color));
         const auto selected = controller_.selected_mover();
-        const auto snapshot = selected && !settings_.visible()
-                                  ? std::optional{inspect_mover(simulation, *selected)}
-                                  : std::nullopt;
+        auto snapshot = selected && !settings_.visible() ? std::optional{inspect_mover(simulation, *selected)}
+                                                         : std::nullopt;
+        if (snapshot)
+            snapshot->lock = controller_.camera_locked();
         kinetra::draw_inspector(runtime, menu_, &inspector_, snapshot ? &*snapshot : nullptr,
                                 frame_times_ ? &runtime.frame_times() : nullptr,
                                 kinetra_lab::statistics_space);

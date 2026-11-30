@@ -19,10 +19,10 @@ constexpr kinetra::Vec2 flip_y(kinetra::Vec2 point) {
     return {point.x, -point.y};
 }
 
-/// A debug layer of the world view. Every layer but HEATMAP and CONTACT SHAPES starts
-/// selected (ViewLayers()); layers are drawn only in debug mode. PATHS, FORCES and BORDERS
-/// consist of parts, which are layers of their own: a part is drawn only while it and its
-/// layer are selected (parent_layer).
+/// A debug layer of the world view. Every layer but HEATMAP, CONTACT SHAPES and AIDS starts
+/// selected (ViewLayers()); layers are drawn only in debug mode. PATHS, FORCES, AIDS and
+/// BORDERS consist of parts, which are layers of their own: a part is drawn only while it and
+/// its layer are selected (parent_layer).
 enum class Layer : std::uint8_t {
     /// Cell outlines of the route grid.
     grid,
@@ -61,9 +61,25 @@ enum class Layer : std::uint8_t {
     walls,
     /// Part of BORDERS: the junction and corridor zones with their exit reservations.
     traffic_zones,
+    /// The motion aids of the selected mover, or of every mover with `all_movers`: what its
+    /// steering took into account in the last tick (Simulation::aids()).
+    aids,
+    /// Part of AIDS: the line to the neighbor behind a predicted encounter, both movers where
+    /// they are predicted to touch, and the time until then.
+    encounter,
+    /// Part of AIDS: the arrow of the velocity the mover wants, as long as its share of the
+    /// top speed.
+    wanted,
+    /// Part of AIDS: where the mover was drawn in the last seconds.
+    trail,
+    /// Part of AIDS: the square in which steering takes movers, the distance within which it
+    /// takes borders, and a mark on every mover and border it took.
+    sensing,
+    /// Part of AIDS: the aids of every mover instead of the selected one's.
+    all_movers,
 };
 /// Number of Layer values.
-inline constexpr std::size_t layer_count = 18;
+inline constexpr std::size_t layer_count = 24;
 
 /// The layer that `layer` is a part of, or `layer` itself for a top-level layer.
 constexpr Layer parent_layer(Layer layer) {
@@ -81,6 +97,12 @@ constexpr Layer parent_layer(Layer layer) {
     case Layer::walls:
     case Layer::traffic_zones:
         return Layer::borders;
+    case Layer::encounter:
+    case Layer::wanted:
+    case Layer::trail:
+    case Layer::sensing:
+    case Layer::all_movers:
+        return Layer::aids;
     default:
         return layer;
     }
@@ -90,11 +112,14 @@ constexpr Layer parent_layer(Layer layer) {
 class ViewLayers {
   public:
     /// What a session starts with: every layer and part selected except HEATMAP and CONTACT
-    /// SHAPES, whose tint and outlines cover the routes and forces a first look is about.
+    /// SHAPES, whose tint and outlines cover the routes and forces a first look is about, and
+    /// AIDS, which explains one mover, with its part ALL MOVERS.
     ViewLayers() {
         selected_.set();
         selected_.reset(index(Layer::heatmap));
         selected_.reset(index(Layer::contact_shapes));
+        selected_.reset(index(Layer::aids));
+        selected_.reset(index(Layer::all_movers));
     }
     /// No layer selected: what the world view draws outside debug mode.
     static ViewLayers none() {

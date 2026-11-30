@@ -33,6 +33,9 @@ void Application::apply_actions(const FrameCommands &commands) {
         presentation_.paths = !presentation_.paths;
     presentation_.forces = commands.forces;
     scene_.record_forces(commands.forces);
+    scene_.record_aids(commands.aids);
+    if (commands.toggle_lock)
+        camera_locked_ = !camera_locked_;
     scene_.set_gravity(gravity_ ? falling_gravity : kinetra::Vec2{});
 }
 
@@ -40,7 +43,7 @@ void Application::update_camera(double elapsed, const FrameCommands &commands, k
     kinetra::zoom(camera, commands.zoom_steps, commands.debug ? debug_zoom_limits : zoom_limits);
     if (!scene_.following())
         camera.position += commands.camera_pan * (float(std::min(elapsed, 0.1)) * 20);
-    scene_.follow(camera);
+    place_camera(camera);
     // Keep floating-point coordinates inside the terrain and spatial-grid limits.
     camera.position.x = std::clamp(camera.position.x, -100000.f, 100000.f);
     camera.position.y = std::clamp(camera.position.y, -100000.f, 100000.f);
@@ -65,13 +68,63 @@ void Application::apply_pointer(const PointerCommand &command, const kinetra::Ca
             break;
         last_action_ = scene_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route;
         break;
+    case PointerAction::walk_player:
+        last_action_ = scene_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route;
+        break;
     }
+}
+
+void Application::place_camera(kinetra::Camera2D &camera) const {
+    scene_.follow(camera);
+    if (camera_target_)
+        camera.position = scene_.world().body(*camera_target_).position;
+}
+
+const kinetra::Trail *Application::trail(std::size_t id) const {
+    for (const auto &kept : trails_)
+        if (kept.body == id)
+            return &kept.trail;
+    return nullptr;
+}
+
+void Application::update_trails(const FrameCommands &commands) {
+    if (!commands.trails || commands.aids == AidedBodies::none) {
+        trails_.clear();
+        return;
+    }
+    // The bodies aided in this frame, by the key that survives renumbering.
+    std::vector<KeptTrail> aided;
+    const auto selected = scene_.selected_body();
+    for (const auto &agent : scene_.agents())
+        if (commands.aids == AidedBodies::all ? agent.active() : selected && agent.body_id() == *selected)
+            aided.push_back({agent.home(), agent.body_id()});
+    if (commands.aids == AidedBodies::all)
+        aided.push_back({std::nullopt, scene_.player()});
+    // Simulated seconds of the drawn poses: between the last two ticks by the share of the
+    // next, or the last tick itself while paused, when presented_pose() is exact.
+    const double time =
+        (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
+    for (auto &kept : aided) {
+        const auto same = std::find_if(trails_.begin(), trails_.end(), [&](const KeptTrail &old) {
+            return old.home.has_value() == kept.home.has_value() &&
+                   (!kept.home || length(*old.home - *kept.home) < 0.001f);
+        });
+        if (same != trails_.end())
+            kept.trail = std::move(same->trail);
+        // A frame whose share of the next tick is smaller than the last one's, after a
+        // backlog was dropped, keeps the trail's time from going back.
+        const auto times = kept.trail.times();
+        kept.trail.add(times.empty() ? time : std::max(time, times.back()),
+                       presented_pose(kept.body).position);
+    }
+    trails_ = std::move(aided);
 }
 
 void Application::tick(const FrameCommands &commands, bool snapshot) {
     if (snapshot)
         before_tick_ = poses(scene_.world());
     scene_.update(float(tick_seconds), commands.debug && commands.ghost ? PlayerControl{} : commands.player);
+    ++ticks_total_;
     if (snapshot)
         after_tick_ = poses(scene_.world());
 }
@@ -82,7 +135,10 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     scene_.set_reciprocal_avoidance(commands.reciprocal_avoidance);
     scene_.set_passing(commands.passing);
     apply_actions(commands);
-    scene_.set_following(!(commands.debug && commands.ghost));
+    // The ghost camera wins over the lock; without a selected agent the lock waits.
+    const bool ghost = commands.debug && commands.ghost;
+    camera_target_ = camera_locked_ && !ghost ? scene_.selected_body() : std::nullopt;
+    scene_.set_following(!ghost && !camera_target_);
     update_camera(elapsed, commands, camera);
     scene_.stream(camera);
     if (commands.pointer &&
@@ -91,7 +147,10 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
         if (commands.debug && commands.ghost && pointer.action != PointerAction::clear_selection)
             pointer.action = PointerAction::teleport;
         apply_pointer(pointer, camera);
-        scene_.follow(camera);
+        // A click may select another agent, end the selection or teleport the player.
+        camera_target_ = camera_locked_ && !ghost ? scene_.selected_body() : std::nullopt;
+        scene_.set_following(!ghost && !camera_target_);
+        place_camera(camera);
         scene_.stream(camera);
     }
     // Only the simulation runs at the UPS; the camera above keeps real time. No time passes
@@ -109,7 +168,11 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     // Only the last tick is drawn between, so only it needs snapshots.
     for (std::uint64_t i = 0; i < steps; ++i)
         tick(commands, i == steps - 1);
-    scene_.follow(camera);
+    // A tick can renumber the bodies or let the selected agent go.
+    camera_target_ = camera_locked_ && !ghost ? scene_.selected_body() : std::nullopt;
+    scene_.set_following(!ghost && !camera_target_);
+    place_camera(camera);
+    update_trails(commands);
 }
 
 Application::Pose Application::presented_pose(std::size_t id) const {

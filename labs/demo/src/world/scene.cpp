@@ -236,8 +236,9 @@ bool Scene::evict_distant(Aabb retained) {
 }
 
 void Scene::keep_only(std::span<const Body> movers) {
-    // The recorded forces belong to the old body ids.
+    // The recorded forces and aids belong to the old body ids.
     forces_.clear();
+    aids_.clear();
     world_.clear();
     for (const auto &body : movers)
         world_.add(body);
@@ -440,11 +441,28 @@ void Scene::record_forces(bool record) {
         forces_.clear();
 }
 
+void Scene::record_aids(AidedBodies bodies) {
+    aided_ = bodies;
+    if (bodies == AidedBodies::none)
+        aids_.clear();
+}
+
+std::optional<std::size_t> Scene::selected_body() const {
+    if (selected_agent_)
+        for (const auto &agent : agents_)
+            if (length(agent.home() - *selected_agent_) < 0.001f)
+                return agent.body_id();
+    return std::nullopt;
+}
+
 void Scene::update(float dt, const PlayerControl &control) {
     validate(tuning_);
     avoidance_limited_ = 0;
     if (records_forces_)
         forces_.assign(moving_body_count_, std::nullopt);
+    if (aided_ != AidedBodies::none)
+        aids_.assign(moving_body_count_, std::nullopt);
+    aided_body_ = aided_ == AidedBodies::selected ? selected_body() : std::nullopt;
     passing_events_.clear();
     if (showcase_)
         advance_showcase(dt);
@@ -524,12 +542,14 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
                 obstacles.push_back(tick.snapshot[other]);
             }
         }
+    // Terrain stands still, so only the body's own travel within the time that its avoidance
+    // model looks ahead decides which terrain can matter.
+    const float terrain_range = terrain_avoidance == AvoidTerrain::yes
+                                    ? bounding_radius(body) + steering.clearance +
+                                          std::max(steering.max_speed, length(body.velocity)) *
+                                              (reciprocal ? avoidance.horizon : steering.lookahead)
+                                    : 0.f;
     if (terrain_avoidance == AvoidTerrain::yes) {
-        // Terrain stands still, so only the body's own travel within the time that
-        // its avoidance model looks ahead decides which terrain can matter.
-        const float travel = std::max(steering.max_speed, length(body.velocity)) *
-                             (reciprocal ? avoidance.horizon : steering.lookahead);
-        const float terrain_range = bounding_radius(body) + steering.clearance + travel;
         const Vec2 terrain_reach{terrain_range, terrain_range};
         for (auto index :
              terrain_index_.query({body.position - terrain_reach, body.position + terrain_reach})) {
@@ -548,17 +568,49 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
                                   terrain_circles[part].radius, false});
         }
     }
+    const bool aided = aided_ == AidedBodies::all || (aided_body_ && *aided_body_ == id);
+    MotionAids *aids = nullptr;
+    if (aided) {
+        aids = &aids_[id].emplace();
+        aids->position = body.position;
+        aids->range = range;
+        aids->terrain_range = terrain_range;
+        for (const auto &agent : agents)
+            aids->sensed.push_back({agent.position, agent.radius});
+        for (const auto &obstacle : obstacles)
+            aids->sensed.push_back({obstacle.position, bounding_radius(obstacle)});
+    }
     if (reciprocal) {
-        const auto preferred = body.velocity + steer(body, target, {}, steering) * steering.response_time;
+        // steer_forces() returns steer()'s acceleration bit for bit, and with it the velocity
+        // the body wants, for the aids and the recorded forces.
+        const auto seek = aided || records_forces_ ? steer_forces(body, target, {}, steering) : SteerForces{};
+        const auto preferred =
+            body.velocity +
+            (aided || records_forces_ ? seek.acceleration : steer(body, target, {}, steering)) *
+                steering.response_time;
         const AvoidanceAgent self{id, body.position, body.velocity, bounding_radius(body)};
         const auto result = avoid_collisions(self, preferred, agents, dt, avoidance);
+        if (aids) {
+            aids->wanted = seek.desired;
+            if (const auto contact = first_contact(self, agents, avoidance)) {
+                const auto &neighbor = agents[contact->neighbor];
+                Body outline;
+                outline.position = contact->other;
+                outline.radius = neighbor.radius;
+                aids->encounter = EncounterAid{contact->time, contact->agent, neighbor.position, outline};
+            }
+        }
         if (!result.feasible)
             ++avoidance_limited_;
         if (records_forces_) {
             // Seek is what the agent would do alone, avoidance what its neighbors changed.
             const auto alone = avoid_collisions(self, preferred, {}, dt, avoidance).acceleration;
-            forces_[id] = SteerForces{
-                .seek = alone, .avoidance = result.acceleration - alone, .acceleration = result.acceleration};
+            forces_[id] = SteerForces{.seek = alone,
+                                      .separation = {},
+                                      .avoidance = result.acceleration - alone,
+                                      .acceleration = result.acceleration,
+                                      .desired = seek.desired,
+                                      .encounter = std::nullopt};
         }
         return result.acceleration;
     }
@@ -567,11 +619,22 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
         settings.separation_radius = tuning_.motion.separation_radius;
         settings.separation_weight = tuning_.motion.separation_weight;
     }
-    if (!records_forces_)
+    if (!records_forces_ && !aids)
         return steer(body, target, obstacles, settings);
-    // The same acceleration as steer(), with its parts for the FORCES layer.
-    forces_[id] = steer_forces(body, target, obstacles, settings);
-    return forces_[id]->acceleration;
+    // The same acceleration as steer(), with its parts for the FORCES layer and the aids.
+    const auto forces = steer_forces(body, target, obstacles, settings);
+    if (records_forces_)
+        forces_[id] = forces;
+    if (aids) {
+        aids->wanted = forces.desired;
+        if (forces.encounter) {
+            Body outline = obstacles[forces.encounter->neighbor];
+            outline.position = forces.encounter->other;
+            aids->encounter = EncounterAid{forces.encounter->time, forces.encounter->agent,
+                                           obstacles[forces.encounter->neighbor].position, outline};
+        }
+    }
+    return forces.acceleration;
 }
 
 std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &tick) {

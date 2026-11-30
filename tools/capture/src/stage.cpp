@@ -5,7 +5,9 @@
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
 #include "i4sim/presentation/session.h"
+#include <algorithm>
 
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/launcher.h>
@@ -199,6 +201,17 @@ void Stage::click_debug_row(std::size_t row) {
     const float scale = kinetra::DebugMenu::scale(viewport());
     click(debug_menu_origin +
           Vec2{debug_click_x, kinetra::DebugMenu::row_top(row) + kinetra::DebugMenu::row_height / 2} * scale);
+}
+
+void Stage::click_debug_label(std::string_view label) {
+    auto *lab = dynamic_cast<kinetra_lab::Session *>(&session());
+    if (!lab)
+        throw std::logic_error("Scene " + scene_ + " clicked a row by label in a session without labels");
+    const auto rows = lab->debug_rows();
+    const auto found = std::ranges::find(rows, label, &kinetra::DebugRowLabel::label);
+    if (found == rows.end())
+        throw std::runtime_error("Scene " + scene_ + " found no debug-menu row " + std::string(label));
+    click_debug_row(std::size_t(found - rows.begin()));
 }
 
 void Stage::shot() {

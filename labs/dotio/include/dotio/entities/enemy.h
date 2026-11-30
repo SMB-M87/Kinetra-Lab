@@ -6,6 +6,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace dotio {
 class World;
@@ -17,6 +19,15 @@ class World;
 /// Every update the World calls update() (movement of the current state, separation from
 /// neighbors); every third update the Application calls tick() (sight, contact, decisions).
 class Enemy final : public PhysicsObject {
+  public:
+    /// A neighbor the latest aided update pushed the enemy out of: where it stood after the
+    /// push, and its radius, in legacy pixels of the resident window.
+    struct Contact {
+        kinetra::Vec2 position{};
+        float radius{};
+    };
+
+  private:
     /// Seconds until the next shot or reload step; counts down by the 20 Hz decision period.
     float cooldown_{};
     /// Seconds between shots before DifficultySettings::fire_interval_multiplier scales it.
@@ -41,6 +52,10 @@ class Enemy final : public PhysicsObject {
     /// the approach to a passing target instead of the state.
     kinetra::Vec2 separation_{};
     bool steered_passing_{};
+    /// What the latest aided update recorded for the AIDS layer (aided).
+    kinetra::Vec2 wanted_{};
+    std::vector<dotio::math::GridEntry> sensed_cells_;
+    std::vector<Contact> contacts_;
 
     void player_bumped_into_enemy();
     void spatial_partitioning(const float delta);
@@ -73,6 +88,10 @@ class Enemy final : public PhysicsObject {
     bool line_of_sight{false};
     /// Invulnerable debug mode: a kamikaze contact does no damage.
     bool debug{false};
+    /// Whether update() records the aids of the AIDS layer: wanted(), sensed_cells() and
+    /// contacts(). The Application sets it before each update for the enemies it draws them
+    /// for. Recording changes no motion.
+    bool aided{false};
     /// Outside the activity window: the enemy stands still and keeps no route.
     bool frozen{};
     /// Direction this enemy wanders in under WanderMode::steering, in radians in legacy
@@ -101,6 +120,18 @@ class Enemy final : public PhysicsObject {
     /// the enemy would overlap after its move, in legacy pixels per update. It is a contact
     /// push, not a prediction: zero until the bodies touch.
     kinetra::Vec2 separation() const { return separation_; }
+    /// The velocity the latest aided update aimed for, in legacy pixels per update: under a
+    /// passing target the speed its approach wanted toward it; otherwise the direction the
+    /// state pushed in at the speed that push settles at under friction
+    /// (settling_speed(steering_limit())). Zero when it did not move or was not aided.
+    kinetra::Vec2 wanted() const { return wanted_; }
+    /// The partition cells the latest aided update searched for neighbors to push out of, as
+    /// rows and columns of the World's grid: the cell of the enemy's next position and those
+    /// its body reaches into. Empty when it was not aided.
+    std::span<const dotio::math::GridEntry> sensed_cells() const { return sensed_cells_; }
+    /// The neighbors the latest aided update touched and pushed out of. Empty when it touched
+    /// none or was not aided.
+    std::span<const Contact> contacts() const { return contacts_; }
     /// The force of the current state in the World's EnemyTuning, before
     /// DifficultySettings::movement_multiplier scales it, in legacy pixels per update.
     float state_force();

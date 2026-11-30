@@ -109,6 +109,9 @@ class Stage {
     void click_setting(SettingsRow row);
     /// Clicks the label of debug-menu row `row` (0 is the first row below the heading).
     void click_debug_row(std::size_t row);
+    /// Clicks the first debug-menu row whose label is `label`, as the session lists its rows
+    /// now. Throws std::runtime_error when no row has that label.
+    void click_debug_label(std::string_view label);
 
     /// Draws the session and writes `<output>/<scene>.png`.
     void shot();

@@ -78,6 +78,10 @@ class SimulationCore {
     bool recording_events() const { return log_.recording(); }
     void diagnose_forces(bool enabled) { motion_step_.diagnose_forces(enabled); }
     bool diagnosing_forces() const { return motion_step_.diagnosing_forces(); }
+    void record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
+        motion_step_.record_aids(movers, selected);
+    }
+    const MoverAids *aids(std::size_t index) const { return motion_step_.aids(index); }
     /// Passing, contact, stall and make-way events recorded while recording was on, oldest first. The
     /// log grows without bound while recording is on. The span is valid until the next
     /// call that can record (a tick, a goal, a motion change); copy what must outlive it.
