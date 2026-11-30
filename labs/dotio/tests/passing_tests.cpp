@@ -342,3 +342,64 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
     CHECK(enemy.separation() == Vec2{});
     CHECK_FALSE(enemy.steered_passing());
 }
+
+TEST_CASE("an aided enemy records what it wanted, the cells it searched and the neighbors it touched") {
+    // The head-on pair, with and without PASSING, run twice: once aided and once not. Recording
+    // changes no motion, so both runs keep every enemy bit for bit in the same place.
+    for (const bool passing : {false, true}) {
+        CAPTURE(passing);
+        Arena plain({{23, 14, 23, 46}, {23, 46, 23, 14}}, passing),
+            aided({{23, 14, 23, 46}, {23, 46, 23, 14}}, passing);
+        for (Arena *arena : {&plain, &aided}) {
+            arena->carve(20, 10, 26, 50);
+            arena->wake();
+        }
+        for (std::size_t i = 0; i < 2; ++i)
+            aided.world->get_enemies()[i].aided = true;
+        std::vector<std::array<Vec2, 2>> positions;
+        plain.run(2400, [&](dotio::World &world, const Run &) {
+            positions.push_back({world.get_enemies()[0].position, world.get_enemies()[1].position});
+            for (std::size_t i = 0; i < 2; ++i) {
+                const auto &enemy = world.get_enemies()[i];
+                CHECK(enemy.wanted() == Vec2{});
+                CHECK(enemy.sensed_cells().empty());
+                CHECK(enemy.contacts().empty());
+            }
+        });
+        int update = 0, touched = 0, wanting = 0;
+        aided.run(2400, [&](dotio::World &world, const Run &) {
+            for (std::size_t i = 0; i < 2; ++i) {
+                auto &enemy = world.get_enemies()[i];
+                REQUIRE(enemy.position == positions[std::size_t(update)][i]);
+                // The cells searched hold the one the enemy moved into, or lie next to it.
+                REQUIRE_FALSE(enemy.sensed_cells().empty());
+                for (const auto &cell : enemy.sensed_cells()) {
+                    const Vec2 center{(float(cell.column) + 0.5f) * dotio::Grid::cell_size,
+                                      (float(cell.row) + 0.5f) * dotio::Grid::cell_size};
+                    CHECK(std::abs(center.x - enemy.position.x) < 1.6f * dotio::Grid::cell_size);
+                    CHECK(std::abs(center.y - enemy.position.y) < 1.6f * dotio::Grid::cell_size);
+                }
+                // A push comes from a neighbor it touched.
+                if (enemy.separation() != Vec2{}) {
+                    CHECK_FALSE(enemy.contacts().empty());
+                    ++touched;
+                }
+                if (enemy.steering() == Vec2{})
+                    continue;
+                ++wanting;
+                if (enemy.steered_passing())
+                    // The approach wants at most the speed its push settles at, toward the target.
+                    CHECK(kinetra::length(enemy.wanted()) <=
+                          enemy.settling_speed(enemy.steering_limit()) * 1.001f);
+                else
+                    // A state pushes toward where it wants to go, at the speed its push settles at.
+                    CHECK(kinetra::length(enemy.wanted()) ==
+                          doctest::Approx(enemy.settling_speed(enemy.steering_limit())));
+            }
+            ++update;
+        });
+        CHECK(wanting > 0);
+        if (!passing)
+            CHECK(touched > 0);
+    }
+}

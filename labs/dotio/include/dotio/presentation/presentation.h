@@ -36,6 +36,10 @@ class PresentedPositions {
   private:
     std::vector<std::pair<dotio::StaticObject *, kinetra::Vec2>> simulated_;
 };
+/// How far the camera is moved for drawing, in world units: by how far the body it follows,
+/// the player or the enemy it is locked on, is drawn from where it is simulated, so that body
+/// does not jitter on screen; zero for the ghost camera, which moves per frame.
+kinetra::Vec2 drawn_camera_shift(Application &application);
 /// Draws the world, the HUD, `menu` with the application's debug rows while it is visible,
 /// and, last, the settings overlay. Moving objects are drawn between their last two ticks
 /// (PresentedPositions).

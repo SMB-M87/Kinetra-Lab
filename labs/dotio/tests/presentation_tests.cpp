@@ -1,9 +1,9 @@
 // Tests for the Dotio presentation: the wall palette without a window, then input
 // mapping, culling, statistics, AI labels and the Ghost marker, read back from a real
 // OpenGL context. Those context checks share one Runtime, because only one may exist at a
-// time, so they form one case. The last cases check that enemy paths and forces pass under the
-// player, the player's vector under the enemies, that an enemy's vector and force start over the
-// enemy, and the width of a path. CTest labels the suite `graphics`.
+// time, so they form one case. The last cases check that enemy paths pass under the player and
+// its forces over it, the player's vector over the enemies, that an enemy's vector and force
+// start over the enemy, and the width of a path. CTest labels the suite `graphics`.
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
@@ -406,8 +406,8 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
                   "An enemy's path covers the player");
 }
 
-TEST_CASE("an enemy's force passes under the player it crosses") {
-    Runtime runtime("Dotio forces under bodies", 640, 480);
+TEST_CASE("an enemy's force goes over the player it crosses") {
+    Runtime runtime("Dotio forces over bodies", 640, 480);
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
@@ -479,12 +479,13 @@ TEST_CASE("an enemy's force passes under the player it crosses") {
     auto camera = runtime.camera;
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
-    CHECK_MESSAGE(player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                  "An enemy's force covers the player");
+    // A force is short: one that ended under a neighbor would not say how it ends.
+    CHECK_MESSAGE(!player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                  "The player covers an enemy's force that crosses it");
 }
 
-TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
-    Runtime runtime("Dotio vectors under bodies", 640, 480);
+TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
+    Runtime runtime("Dotio vectors over bodies", 640, 480);
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
@@ -534,9 +535,13 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
             const auto [own_start, own_end] =
                 shaft(enemy.position, enemy.velocity, enemy.settling_speed(enemy.steering_limit()));
+            // Above the HUD's bars, which cover the bottom of the window.
+            auto drawn = runtime.camera;
+            drawn.position += shift;
             if (length(point - center) < 0.6f * radius &&
                 distance_to_segment(point, own_start, own_end) > 0.3f * radius &&
-                length(point - start) > 1.5f * player.radius / 25) {
+                length(point - start) > 1.5f * player.radius / 25 &&
+                drawn.world_to_screen(point).y < 0.6f * runtime.camera.viewport.y) {
                 crossing = point;
                 break;
             }
@@ -553,7 +558,7 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
         for (int dx = -2; dx <= 2; ++dx)
             covered = covered || vector_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
                                                                     int(std::lround(at.y)) + dy));
-    CHECK_MESSAGE(!covered, "The player's vector covers an enemy it crosses");
+    CHECK_MESSAGE(covered, "An enemy covers the player's vector that crosses it");
 }
 
 TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
@@ -887,4 +892,70 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     const auto without_layers = ring();
     application.clear_selected_enemy();
     CHECK_MESSAGE(brighter(without_layers, ring()) == 0, "The ring shows without VELOCITY or FORCES");
+}
+
+namespace {
+/// The pixels of the last frame within a small distance of `color`.
+int pixels_of(const Runtime &runtime, kinetra::Color color) {
+    const auto &frame = runtime.frame();
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            const auto near = [](std::uint8_t channel, float value) {
+                return std::abs(float(channel) - value * 255) <= 20;
+            };
+            count += near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+        }
+    return count;
+}
+} // namespace
+
+TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the cells it searched") {
+    Runtime runtime("Dotio aids", 800, 800);
+    runtime.read_back(true);
+    dotio::Application application(42);
+    application.debug = application.invulnerable = true;
+    runtime.camera.pixels_per_unit = 40;
+    auto &world = application.world();
+    dotio::Enemy *found = nullptr;
+    for (int frame = 0; frame < 3000 && !found; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        for (auto &enemy : world.get_enemies())
+            if (enemy.is_active && !enemy.frozen) {
+                found = &enemy;
+                break;
+            }
+    }
+    REQUIRE_MESSAGE(found, "No enemy is awake");
+    application.select_enemy(dotio::to_world(found->position));
+    REQUIRE(application.selected_enemy() == found);
+    // LOCKED keeps the enemy in the middle of the view while it moves.
+    application.camera_locked = true;
+    application.aids = true;
+    for (int frame = 0; frame < 240; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        REQUIRE(application.selected_enemy() == found);
+    }
+    REQUIRE(found->wanted() != Vec2{});
+    const auto colors =
+        std::array{dotio::layer_color::wanted, dotio::layer_color::trail, dotio::layer_color::sensing};
+    const auto counts = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        std::array<int, 3> result{};
+        for (std::size_t i = 0; i < colors.size(); ++i)
+            result[i] = pixels_of(runtime, colors[i]);
+        return result;
+    };
+    const auto with = counts();
+    application.aids = false;
+    const auto without = counts();
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        CAPTURE(i);
+        CHECK(with[i] > without[i] + 40);
+    }
+    // A part that is off draws nothing more than the view without aids.
+    application.aids = true;
+    application.aid_parts.sensing = false;
+    CHECK(counts()[2] <= without[2]);
 }

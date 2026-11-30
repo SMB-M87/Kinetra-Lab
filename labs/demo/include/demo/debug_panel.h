@@ -21,6 +21,10 @@ inline constexpr kinetra::Color vectors{0.8f, 0.95f, 0.4f}, paths{0.3f, 0.7f, 1}
 /// red; separation violet; the result of them white, as in every lab.
 inline constexpr kinetra::Color seek_force{0, 1, 0}, avoidance_force{1, 0.15f, 0.15f},
     separation_force{0.85f, 0.35f, 1}, result_force{1, 1, 1};
+/// The parts of AIDS: the predicted encounter pink, the wanted velocity teal, the trail
+/// light gray and the sensing range pale amber, apart from every other layer's color.
+inline constexpr kinetra::Color encounter{1, 0.25f, 0.6f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
+    sensing{1, 0.85f, 0.5f};
 } // namespace layer_color
 
 /// Which debug layers the Demo draws. A session starts with VELOCITY and PATHS on, so a
@@ -33,6 +37,11 @@ struct DebugLayers {
     /// obstacles, separation (legacy steering), and the result, the acceleration that is
     /// applied after all of them and the limit.
     bool forces{}, seek_force{true}, avoidance_force{true}, separation_force{true}, result_force{true};
+    /// The motion aids of the selected agent, or with `all_bodies` of every steered body, in
+    /// the parts that are on: the neighbor behind a predicted encounter, the velocity the body
+    /// wants as long as its share of MAX SPEED, its trail and its sensing range with the
+    /// neighbors it took.
+    bool aids{}, encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
     /// The planned routes of the player and of agents that follow one.
     bool paths{true};
     /// Outlines of the collision shapes.
@@ -49,6 +58,12 @@ struct DebugLayers {
                 .avoidance_force = false,
                 .separation_force = false,
                 .result_force = false,
+                .aids = false,
+                .encounter = false,
+                .wanted = false,
+                .trail = false,
+                .sensing = false,
+                .all_bodies = false,
                 .paths = false,
                 .collisions = false,
                 .active_agents = false,

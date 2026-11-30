@@ -4,6 +4,7 @@
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/inspector.h>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,9 @@ enum class Bodies { fixed, moving };
 
 /// The ring around the selected agent that shows where an arrow at its limit ends.
 constexpr Color limit_ring_color{1, 1, 1, 0.35f};
+
+/// Width of a trail and of the line to an encounter's neighbor, in screen pixels.
+constexpr float aid_line_pixels = 2;
 
 /// The player's route; agents' routes have the PATHS layer color.
 constexpr Color player_route_color{0.6f, 1, 0.3f};
@@ -62,6 +66,19 @@ void draw_collision_shape(Runtime &runtime, const Body &body) {
                          runtime.camera.world_length(1), layer_color::collisions);
     } else
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, layer_color::collisions);
+}
+
+/// The outline of `body`: a circle, a polygon or a box, at a two-pixel width.
+void draw_outline(Runtime &runtime, const Body &body, Color color) {
+    if (body.shape == Shape::circle)
+        draw_debug_circle(runtime, body.position, body.radius, color);
+    else if (body.shape == Shape::polygon)
+        for (std::size_t i = 0; i < body.vertices.size(); ++i)
+            runtime.line(body.position + rotated(body.vertices[i], body.angle),
+                         body.position + rotated(body.vertices[(i + 1) % body.vertices.size()], body.angle),
+                         runtime.camera.world_length(2), color);
+    else
+        draw_debug_box(runtime, body.position, body.half_extents, body.angle, color);
 }
 
 void draw_body(Runtime &runtime, const Body &body, bool is_player) {
@@ -121,13 +138,15 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
         return shown;
     };
     const auto position = [&](std::size_t id) { return application.presented_pose(id).position; };
-    // The camera follows the drawn player, not the simulated one, or the player would
-    // jitter on screen. Only for this frame's drawing: the session keeps its camera.
+    // The camera follows the drawn player, or the drawn agent it is locked on, not the
+    // simulated one, or that body would jitter on screen. Only for this frame's drawing: the
+    // session keeps its camera.
     const bool streamed = scene.scenario() == Scenario::terrain;
-    const kinetra::ScopedCameraShift follow_drawn_player(
-        runtime.camera, streamed && scene.following()
-                            ? position(scene.player()) - scene.world().body(scene.player()).position
-                            : Vec2{});
+    const auto followed = application.camera_target()     ? application.camera_target()
+                          : streamed && scene.following() ? std::optional(scene.player())
+                                                          : std::nullopt;
+    const kinetra::ScopedCameraShift follow_drawn_body(
+        runtime.camera, followed ? position(*followed) - scene.world().body(*followed).position : Vec2{});
     runtime.begin();
     // Distant Ghost terrain is sampled for presentation only; it owns no physics or agents.
     if (streamed && !scene.following()) {
@@ -187,6 +206,10 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             add(forces->separation, layer_color::separation_force, kinetra::force_arrow);
         return arrows;
     };
+    // The bodies whose motion aids show: what the scene recorded in the last tick, or for a
+    // trail what the application kept.
+    const auto aided = [&](std::size_t id) { return layers.aids ? scene.aids(id) : nullptr; };
+    const auto wanted_arrow_of = [&](const MotionAids &aids) { return velocity_arrow_of(aids.wanted); };
     const auto draw_bodies = [&](Bodies which) {
         const bool moving = which == Bodies::moving;
         for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
@@ -197,16 +220,8 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             draw_body(runtime, body, id == scene.player());
             if (layers.collisions)
                 draw_collision_shape(runtime, body);
-            // The start of the body's own velocity vector and route, over this body only: the
-            // bodies drawn after it cover them again where they overlap.
-            if (moving && options.vectors)
-                kinetra::draw_debug_arrow_within(runtime, body.position, velocity_arrow_of(body.velocity),
-                                                 arrow_reference, inner_radius(body), layer_color::vectors,
-                                                 kinetra::velocity_arrow);
-            if (moving)
-                for (const auto &force : forces_of(id))
-                    kinetra::draw_debug_arrow_within(runtime, body.position, force.vector, arrow_reference,
-                                                     inner_radius(body), force.color, *force.style);
+            // The start of the body's own route, over this body only: the bodies drawn after it
+            // cover it again where they overlap.
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
@@ -216,31 +231,66 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
                     route_color(id));
         }
     };
-    // Terrain first, then the velocity vectors, the steering forces and every route, then
-    // whatever moves, so none of them hides a player or an agent while they still cross the
-    // terrain they pass.
+    // Terrain first, then every route, then whatever moves, so no route hides a player or an
+    // agent: a route is long, and a piece of it under a body is no loss. The velocity vectors
+    // and the steering forces follow over the bodies: they are short, and one that ends under a
+    // neighbor would not say how it ends.
     draw_bodies(Bodies::fixed);
-    if (options.vectors)
-        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
-            const auto &simulated = scene.world().body(id);
-            if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
-                continue;
-            kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
-                                      arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
-        }
-    if (options.forces)
-        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
-            const auto &simulated = scene.world().body(id);
-            if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
-                continue;
-            for (const auto &force : forces_of(id))
-                kinetra::draw_debug_arrow(runtime, position(id), force.vector, arrow_reference, force.color,
-                                          *force.style);
-        }
     for (std::size_t body = 0; body < routes.size(); ++body)
         if (!routes[body].empty())
             draw_route(runtime, position(body), routes[body], route_color(body));
+    // The aids under the bodies: what steering sensed, where the body was and the line to the
+    // neighbor it answers.
+    const float aid_width = runtime.camera.world_length(aid_line_pixels);
+    for (std::size_t id = 0; layers.aids && id < scene.world().bodies().size(); ++id) {
+        if (layers.trail)
+            if (const auto *trail = application.trail(id))
+                kinetra::draw_debug_trail(runtime, *trail, layer_color::trail, aid_line_pixels,
+                                          std::identity{});
+        const auto *aids = aided(id);
+        if (!aids)
+            continue;
+        if (layers.sensing) {
+            for (const float range : {aids->range, aids->terrain_range})
+                if (range > 0)
+                    draw_debug_box(runtime, aids->position, {range, range}, 0, layer_color::sensing);
+            for (const auto &sensed : aids->sensed)
+                draw_debug_circle(runtime, sensed.center, sensed.radius, layer_color::sensing);
+        }
+        if (layers.encounter && aids->encounter)
+            runtime.line(position(id), aids->encounter->neighbor, aid_width, layer_color::encounter);
+    }
     draw_bodies(Bodies::moving);
+    // Over the bodies: each moving body's velocity, the parts of its steering and the velocity
+    // its steering wants.
+    for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
+        const auto &simulated = scene.world().body(id);
+        if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
+            continue;
+        if (options.vectors)
+            kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
+                                      arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
+        for (const auto &force : forces_of(id))
+            kinetra::draw_debug_arrow(runtime, position(id), force.vector, arrow_reference, force.color,
+                                      *force.style);
+        if (const auto *aids = layers.wanted ? aided(id) : nullptr)
+            kinetra::draw_debug_arrow(runtime, position(id), wanted_arrow_of(*aids), arrow_reference,
+                                      layer_color::wanted, kinetra::velocity_arrow);
+    }
+    // Over the bodies: where the body and its neighbor are predicted to touch, and when.
+    for (std::size_t id = 0; layers.aids && layers.encounter && id < scene.world().bodies().size(); ++id)
+        if (const auto *aids = aided(id); aids && aids->encounter) {
+            const auto &encounter = *aids->encounter;
+            Body agent = scene.world().body(id);
+            agent.position = encounter.agent;
+            draw_outline(runtime, agent, layer_color::encounter);
+            draw_outline(runtime, encounter.other, layer_color::encounter);
+            // Beside the agent's outline, above and to the right of it, clear of the neighbor's.
+            const float radius = runtime.camera.pixels_per_unit * bounding_radius(agent);
+            kinetra::draw_debug_label(runtime, encounter.agent,
+                                      kinetra::inspector_number(encounter.time, 2) + " S",
+                                      layer_color::encounter, {radius + 3, -radius - 9});
+        }
     if (layers.home_range) {
         // Every awake agent is tied to its home; the range itself would clutter the view for
         // a whole crowd, so only the selected agent shows it.
@@ -260,7 +310,7 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             if (length(agent.home() - *scene.selected_agent()) < 0.001f) {
                 draw_debug_circle(runtime, position(agent.body_id()), 0.8f, {1, 1, 0});
                 // Where an arrow of the selected agent ends at its limit, while one shows.
-                if (options.vectors || options.forces)
+                if (options.vectors || options.forces || (layers.aids && layers.wanted))
                     draw_debug_circle(runtime, position(agent.body_id()), arrow_reference, limit_ring_color);
             }
     if (layers.active_agents)

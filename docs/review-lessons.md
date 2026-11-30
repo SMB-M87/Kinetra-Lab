@@ -45,6 +45,8 @@ As on [Kinetra's page](../external/Kinetra/docs/review-lessons.md#format): one l
   Lab `main` moved the stack's pointer across Kinetra #69's steering change after steps 1 to 3 had measured. Step 3's "gives the base's numbers exactly" then described a pointer the pull request did not record, and measured again, step 1's gate went from a product gain to a product loss under Improved, which the user's decision rested on. This follows the #147 lesson on results recorded later.
 
 ## Applications
+- **When a drawing case checks that a color is absent at a point, first require that point in view and clear of every overlay, such as the HUD** · added 2026-11-30 · source: [#213](https://github.com/SMB-M87/Kinetra-Lab/pull/213)
+  Dotio's case that the player's velocity arrow passes under the enemies passed because the point it sampled lay under the HEALTH bar, which hid the arrow and the enemy alike; it would have passed with the arrow drawn on top.
 
 - **When a new panel takes the pointer over an existing screen, list the controls it covers at the window sizes the applications open with (the default 1280 × 800, and 1280 × 720) in the design document's decision** · added 2026-11-27 · source: [#152](https://github.com/SMB-M87/Kinetra-Lab/pull/152)
   At 1280 × 720 a one-line error panel covered the blueprint menu's LAUNCHER and EXIT, which the decision did not mention, so a four-second message blocked them.

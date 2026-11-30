@@ -191,6 +191,48 @@ void demo_preview(Stage &stage) {
     stage.shot();
 }
 
+/// Wheel notches the aids screenshots zoom in, so one body and its neighbors fill the view.
+constexpr float aids_zoom_in = 6;
+/// Longest the aids screenshots run for an encounter, in steps: a minute.
+constexpr int aids_step_limit = 3600;
+
+/// Demo's AIDS for the agent nearest the middle of the view: its encounter, the velocity it
+/// wants, its trail and what it senses, with the inspector on the right and LAYERS open.
+void demo_aids(Stage &stage) {
+    demo_start(stage, true);
+    turn_wheel(stage, aids_zoom_in);
+    stage.toggle_debug_menu();
+    stage.click_debug_label("SIMULATION");
+    stage.click_debug_label("LAYERS");
+    stage.click_debug_label("AIDS");
+    const auto &camera = stage.runtime().camera;
+    const auto &scene = stage.demo().scene();
+    std::optional<std::size_t> nearest;
+    for (const auto &agent : scene.agents())
+        if (agent.active() &&
+            (!nearest || distance(scene.world().body(agent.body_id()).position, camera.position) <
+                             distance(scene.world().body(*nearest).position, camera.position)))
+            nearest = agent.body_id();
+    if (!nearest)
+        throw std::runtime_error("Scene demo-aids found no awake agent");
+    stage.click(camera.world_to_screen(scene.world().body(*nearest).position));
+    if (!scene.selected_body())
+        throw std::runtime_error("Scene demo-aids selected no agent");
+    // Three seconds for a whole trail, then the first moment the agent answers a neighbor.
+    stage.wait(3);
+    for (int step = 0;; ++step) {
+        const auto selected = scene.selected_body();
+        const auto *aids = selected ? scene.aids(*selected) : nullptr;
+        if (aids && aids->encounter)
+            break;
+        if (!selected || step == aids_step_limit)
+            throw std::runtime_error("Scene demo-aids saw no encounter of the selected agent");
+        stage.step();
+    }
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
 /// Where the Maze clip clicks, in world units: a cell across the labyrinth from the player,
 /// so the route winds through it.
 constexpr Vec2 demo_maze_goal{16, 8};
@@ -331,6 +373,36 @@ void dotio_debug(Stage &stage) {
     dotio_shot(stage);
 }
 
+/// Dotio's AIDS for the awake enemy nearest the player, with LOCKED on, so the camera follows
+/// it: the velocity it wants, its trail, the partition cells it searches and the enemies it
+/// touches, with the inspector on the right and LAYERS open.
+void dotio_aids(Stage &stage) {
+    stage.start_dotio();
+    stage.toggle_debug_menu();
+    stage.click_debug_label("SIMULATION");
+    stage.click_debug_label("LAYERS");
+    stage.click_debug_label("AIDS");
+    stage.point_at(at(stage, .7f, .45f));
+    stage.play(dotio_warm_up_frames, [&](int frame) { return dotio_play(stage, frame); });
+    auto &application = stage.dotio();
+    const auto player = application.world().get_player().position;
+    const dotio::Enemy *nearest = nullptr;
+    for (const auto &enemy : application.world().get_enemies())
+        if (enemy.is_active && !enemy.frozen &&
+            (!nearest || distance(enemy.position, player) < distance(nearest->position, player)))
+            nearest = &enemy;
+    if (!nearest)
+        throw std::runtime_error("Scene dotio-aids found no awake enemy");
+    application.select_enemy(dotio::to_world(nearest->position));
+    application.camera_locked = true;
+    // Three seconds for a whole trail; the player stands still, so the fight stays readable.
+    stage.wait(3);
+    if (!application.selected_enemy())
+        throw std::runtime_error("Scene dotio-aids lost its enemy");
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
 void dotio_settings(Stage &stage) {
     stage.start(Variant::dotio);
     stage.wait(warm_up_seconds);
@@ -429,6 +501,21 @@ void i4sim_debug(Stage &stage) {
     stage.shot();
 }
 
+/// i4sim's AIDS for every mover (ALL BODIES) in the middle of the stretch the clips record,
+/// without the other layers and without SENSING, whose squares would cover the floor for a
+/// whole fleet: the neighbors the movers answer, the velocities they want and their trails,
+/// with the LAYERS section open.
+void i4sim_aids(Stage &stage) {
+    i4sim_start(stage, I4simView::debug_with_layers, i4sim_shot_steps);
+    for (const auto label :
+         {"GRID", "PATHS", "VELOCITY", "FORCES", "BORDERS", "DETECTION", "AIDS", "SENSING", "ALL BODIES"})
+        stage.click_debug_label(label);
+    // Three seconds for whole trails.
+    stage.wait(3);
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
 /// Wheel notches the i4sim preview zooms in from the session's fit, which keeps room for HUD
 /// lines that the preview does not show. The floor then fills most of the window and leaves
 /// the SETTINGS button in the top-left corner beside it.
@@ -518,6 +605,7 @@ const std::vector<Scene> &scenes() {
         shot("launcher-difficulty", launcher_difficulty),
         shot("demo", demo),
         shot("demo-debug", demo_debug),
+        shot("demo-aids", demo_aids),
         preview("demo-preview", demo_preview),
         clip("demo-clip", demo_clip),
         clip("demo-debug-clip", demo_debug_clip),
@@ -547,10 +635,12 @@ const std::vector<Scene> &scenes() {
         preview("dotio-preview", dotio_preview, shot_width, shot_height),
         shot("dotio-debug", dotio_debug),
         shot("dotio-settings", dotio_settings),
+        shot("dotio-aids", dotio_aids),
         clip("dotio-clip", dotio_clip),
         clip("dotio-debug-clip", dotio_debug_clip),
         shot("i4sim", i4sim),
         shot("i4sim-debug", i4sim_debug),
+        shot("i4sim-aids", i4sim_aids),
         preview("i4sim-preview", i4sim_preview),
         clip("i4sim-clip", i4sim_clip),
         clip("i4sim-debug-clip", i4sim_debug_clip),

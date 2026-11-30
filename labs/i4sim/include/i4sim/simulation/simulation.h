@@ -5,6 +5,7 @@
 // for the structure behind this facade.
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/events.h"
+#include "i4sim/simulation/motion_aids.h"
 #include <cstdint>
 #include <filesystem>
 #include <kinetra/simulation/steering.h>
@@ -423,6 +424,15 @@ class Simulation {
     void diagnose_forces(bool enabled);
     /// Whether the steering diagnostics are on.
     bool diagnosing_forces() const;
+    /// Records the motion aids of `movers` from the next tick on, for a view that draws them:
+    /// the mover `selected`, or every mover, or none, which computes none and is what a new
+    /// simulation starts with. Like recording, they only observe: a run is the same tick for
+    /// tick either way. A `selected` outside the fleet aids no mover.
+    void record_aids(AidedMovers movers, std::optional<std::size_t> selected = std::nullopt);
+    /// What mover `index`'s steering took into account in the last tick, while it is aided.
+    /// Null for a mover that did not steer in that tick (held, standing, a manual target it
+    /// reached) or is not aided, and while nothing is recorded. Valid until the next tick.
+    const MoverAids *aids(std::size_t index) const;
     /// Passing, contact, stall and make-way events recorded while recording was on, oldest first. The
     /// log grows without bound while recording is on. The span is valid until the next
     /// call that can record (a tick, a goal, a motion change); copy what must outlive it.

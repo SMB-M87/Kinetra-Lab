@@ -1,6 +1,6 @@
 // Graphics tests for the Demo inspector, routes, velocity arrows and steering forces: arrows as
 // long as their share of the limit at every zoom, the ring at the limit around the selected
-// agent, and routes and arrows drawn under the bodies they cross.
+// agent, routes drawn under the bodies they cross and arrows over them.
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
@@ -198,8 +198,8 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
 }
 
-TEST_CASE("steering forces pass under the agents they cross") {
-    Runtime runtime("Demo forces under bodies", 1280, 800);
+TEST_CASE("steering forces go over the agents they cross") {
+    Runtime runtime("Demo forces over bodies", 1280, 800);
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
@@ -260,13 +260,14 @@ TEST_CASE("steering forces pass under the agents they cross") {
         CAPTURE(point.x);
         CAPTURE(point.y);
         const auto at = runtime.camera.world_to_screen(point);
-        CHECK_MESSAGE(!seek_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                      "A force covers an agent it crosses");
+        // A force is short: one that ended under a neighbor would not say how it ends.
+        CHECK_MESSAGE(seek_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                      "An agent covers a force that crosses it");
     }
 }
 
-TEST_CASE("velocity vectors pass under the agents they cross") {
-    Runtime runtime("Demo vectors under bodies", 1280, 800);
+TEST_CASE("velocity vectors go over the agents they cross") {
+    Runtime runtime("Demo vectors over bodies", 1280, 800);
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
@@ -322,8 +323,8 @@ TEST_CASE("velocity vectors pass under the agents they cross") {
         CAPTURE(point.x);
         CAPTURE(point.y);
         const auto at = runtime.camera.world_to_screen(point);
-        CHECK_MESSAGE(!vector_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                      "A vector covers an agent it crosses");
+        CHECK_MESSAGE(vector_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                      "An agent covers a vector that crosses it");
     }
 }
 
@@ -457,4 +458,75 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     application.advance(0, clear, runtime.camera);
     REQUIRE_FALSE(scene.selected_agent());
     CHECK_MESSAGE(brighter(without_layers, ring()) == 0, "The ring shows without VELOCITY or FORCES");
+}
+
+namespace {
+/// The pixels of the last frame within a small distance of `color`.
+int pixels_of(const Runtime &runtime, Color color) {
+    const auto &frame = runtime.frame();
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            const auto near = [](std::uint8_t channel, float value) {
+                return std::abs(float(channel) - value * 255) <= 20;
+            };
+            count += near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+        }
+    return count;
+}
+} // namespace
+
+TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, trail and sensing range") {
+    Runtime runtime("Demo aids", 640, 480);
+    runtime.read_back(true);
+    runtime.camera.pixels_per_unit = 40;
+    demo::Application application(48, 123);
+    application.advance(0, {}, runtime.camera);
+    const auto &scene = application.scene();
+    const auto agents = scene.agents();
+    const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
+    REQUIRE(awake != agents.end());
+    application.advance(0, {}, runtime.camera);
+    demo::FrameCommands select;
+    select.pointer =
+        demo::PointerCommand{demo::PointerAction::walk,
+                             runtime.camera.world_to_screen(scene.world().body(awake->body_id()).position)};
+    select.toggle_lock = true;
+    application.advance(0, select, runtime.camera);
+    REQUIRE(scene.selected_body());
+    // Run until the selected agent's steering answers a neighbor, keeping its trail; the lock
+    // keeps it in view.
+    demo::FrameCommands aid;
+    aid.aids = demo::AidedBodies::selected;
+    aid.trails = true;
+    const demo::MotionAids *aids = nullptr;
+    for (int frame = 0; frame < 2400 && !(aids && aids->encounter && frame > 240); ++frame) {
+        application.advance(1.0 / 120, aid, runtime.camera);
+        REQUIRE(scene.selected_body());
+        aids = scene.aids(*scene.selected_body());
+    }
+    REQUIRE(aids);
+    REQUIRE_MESSAGE(aids->encounter, "the selected agent met no neighbor");
+    REQUIRE(application.trail(*scene.selected_body()));
+    auto layers = demo::DebugLayers::none();
+    layers.aids = layers.encounter = layers.wanted = layers.trail = layers.sensing = true;
+    demo::render(runtime, application, layers);
+    for (const auto &[name, color] :
+         {std::pair{"ENCOUNTER", demo::layer_color::encounter},
+          std::pair{"WANTED", demo::layer_color::wanted}, std::pair{"TRAIL", demo::layer_color::trail},
+          std::pair{"SENSING", demo::layer_color::sensing}}) {
+        CAPTURE(name);
+        CHECK(pixels_of(runtime, color) > 40);
+    }
+    // A part that is off draws nothing, and without AIDS no part draws.
+    layers.encounter = false;
+    demo::render(runtime, application, layers);
+    CHECK(pixels_of(runtime, demo::layer_color::encounter) == 0);
+    CHECK(pixels_of(runtime, demo::layer_color::wanted) > 40);
+    layers.aids = false;
+    demo::render(runtime, application, layers);
+    for (const auto color : {demo::layer_color::encounter, demo::layer_color::wanted,
+                             demo::layer_color::trail, demo::layer_color::sensing})
+        CHECK(pixels_of(runtime, color) == 0);
 }

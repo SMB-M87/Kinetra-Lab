@@ -923,9 +923,9 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     dotio::Application application(42);
     menu_row(application, "LAYERS").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "PATHS", "COLLISION SHAPES",
-                                   "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES", "SPAWNING", "ZOOM",
-                                   "GHOST CAMERA", "RESET PARAMETERS"});
+          std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "PATHS",
+                                   "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES",
+                                   "SPAWNING", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
     // FORCES is drawn in the colors of its parts, so its own row has none; the parts are listed
     // while it is on, each on and with its color.
     const auto forces = menu_row(application, "FORCES");
@@ -954,7 +954,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
         menu_row(application, "RESULT").action();
         // Off again, FORCES hides its parts and keeps what they were.
         menu_row(application, "FORCES").action();
-        CHECK(menu_labels(application)[4] == "PATHS");
+        CHECK(menu_labels(application)[4] == "AIDS");
         CHECK(application.force_parts.result);
     }
     menu_row(application, "PATHS").action();
@@ -963,7 +963,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
         (!application.paths[1] && !application.paths[2] && !application.paths[3] && !application.paths[4]),
         "switching PATHS on switched its parts on");
     const auto labels = menu_labels(application);
-    CHECK(std::vector<std::string>(labels.begin() + 5, labels.begin() + 9) ==
+    CHECK(std::vector<std::string>(labels.begin() + 6, labels.begin() + 10) ==
           std::vector<std::string>{"WANDER", "PURSUE", "KAMIKAZE", "RECOVERY"});
     const auto pursue = menu_row(application, "PURSUE");
     CHECK((pursue.kind == kinetra::DebugEntryKind::check && pursue.depth == 2));
@@ -1852,4 +1852,106 @@ TEST_CASE("the world's draw hook runs right after each active enemy, before the 
     }
     expected.emplace_back('c', world->get_player().position);
     CHECK(recorder.calls == expected);
+}
+
+namespace {
+/// A Medium application after `updates` updates at real time, so enemies have spawned; debug
+/// on, as the AIDS layer and the ghost camera need.
+std::unique_ptr<dotio::Application> started(kinetra::Camera2D &camera, int updates = 240) {
+    auto application = std::make_unique<dotio::Application>(42);
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    application->debug = true;
+    for (int update = 0; update < updates; ++update)
+        application->advance(dotio::Application::tick_seconds, {}, camera);
+    return application;
+}
+/// Selects the first live enemy that is not frozen and returns its slot.
+std::size_t select_first(dotio::Application &application) {
+    auto &enemies = application.world().get_enemies();
+    for (std::size_t slot = 0; slot < enemies.get_size(); ++slot)
+        if (enemies[slot].is_active && !enemies[slot].frozen) {
+            application.select_enemy(dotio::to_world(enemies[slot].position));
+            REQUIRE(application.selected_enemy() == &enemies[slot]);
+            return slot;
+        }
+    FAIL("No awake enemy to select");
+    return 0;
+}
+} // namespace
+
+TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or every one") {
+    kinetra::Camera2D camera;
+    auto application = started(camera);
+    menu_row(*application, "LAYERS").action();
+    menu_row(*application, "AIDS").action();
+    REQUIRE(application->aids);
+    const auto labels = menu_labels(*application);
+    CHECK(std::vector<std::string>(labels.begin() + 5, labels.begin() + 10) ==
+          std::vector<std::string>{"ENCOUNTER", "WANTED", "TRAIL", "SENSING", "ALL BODIES"});
+    for (const auto &[label, color] :
+         {std::pair{"ENCOUNTER", dotio::layer_color::encounter},
+          std::pair{"WANTED", dotio::layer_color::wanted}, std::pair{"TRAIL", dotio::layer_color::trail},
+          std::pair{"SENSING", dotio::layer_color::sensing}}) {
+        CAPTURE(label);
+        const auto row = menu_row(*application, label);
+        CHECK((row.depth == 2 && row.active() && row.swatch && row.swatch->r == color.r &&
+               row.swatch->g == color.g && row.swatch->b == color.b));
+    }
+    CHECK_FALSE(menu_row(*application, "ALL BODIES").active());
+    const auto aided = [&] {
+        int count = 0;
+        for (const auto &enemy : application->world().get_enemies())
+            count += enemy.aided;
+        return count;
+    };
+    // Nothing is selected: no enemy is aided.
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK(aided() == 0);
+    const auto slot = select_first(*application);
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK(aided() == 1);
+    CHECK(application->world().get_enemies()[slot].aided);
+    CHECK_FALSE(application->world().get_enemies()[slot].sensed_cells().empty());
+    menu_row(*application, "ALL BODIES").action();
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK(aided() > 1);
+    // Outside Debug Mode nothing is drawn, so nothing is recorded.
+    application->debug = false;
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK(aided() == 0);
+}
+
+TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless the ghost camera is on") {
+    kinetra::Camera2D camera;
+    auto application = started(camera);
+    application->aids = true;
+    const auto slot = select_first(*application);
+    auto &enemy = application->world().get_enemies()[slot];
+    application->camera_locked = true;
+    // Three simulated seconds and more: the trail keeps the last three.
+    for (int update = 0; update < 240; ++update) {
+        application->advance(dotio::Application::tick_seconds, {}, camera);
+        REQUIRE(application->selected_enemy() == &enemy);
+        REQUIRE(application->camera_target() == &enemy);
+        CHECK(camera.position == dotio::to_world(enemy.position));
+    }
+    const auto *trail = application->trail(slot);
+    REQUIRE(trail);
+    CHECK(trail->times().back() - trail->times().front() <= dotio::Application::trail_seconds);
+    CHECK(trail->times().back() - trail->times().front() >= dotio::Application::trail_seconds - 0.05);
+    // Drawn between the last two updates, within one update's move of where it is.
+    CHECK(kinetra::distance(trail->points().back(), enemy.position + application->world().world_offset()) <=
+          kinetra::length(enemy.velocity) * 2 + 0.01f);
+    CHECK(application->inspect_enemy()->lock == std::optional<bool>(true));
+    // The ghost camera wins, and the camera returns to the player when the selection ends.
+    application->ghost = true;
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK(application->camera_target() == nullptr);
+    CHECK(camera.position == dotio::to_world(application->world().get_ghost().position));
+    application->ghost = false;
+    application->clear_selected_enemy();
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK(camera.position == dotio::to_world(application->world().get_player().position));
+    CHECK(application->trail(slot) == nullptr);
 }

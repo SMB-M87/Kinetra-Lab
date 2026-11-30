@@ -196,6 +196,7 @@ TEST_CASE("the scenes are the expected list, each once") {
                                          "launcher-difficulty",
                                          "demo",
                                          "demo-debug",
+                                         "demo-aids",
                                          "demo-preview",
                                          "demo-clip",
                                          "demo-debug-clip",
@@ -213,10 +214,12 @@ TEST_CASE("the scenes are the expected list, each once") {
                                          "dotio-preview",
                                          "dotio-debug",
                                          "dotio-settings",
+                                         "dotio-aids",
                                          "dotio-clip",
                                          "dotio-debug-clip",
                                          "i4sim",
                                          "i4sim-debug",
+                                         "i4sim-aids",
                                          "i4sim-preview",
                                          "i4sim-clip",
                                          "i4sim-debug-clip",
@@ -380,7 +383,7 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
     for (std::size_t part = 0; part < application.paths.size(); ++part)
         CHECK_MESSAGE(application.paths[part], "PATHS part " << part << " is off");
     CHECK_FALSE(application.ghost);
-    // Every check row of the LAYERS section the clicks leave open is on.
+    // Every check row of the LAYERS section the clicks leave open is on, but AIDS.
     bool in_layers = false;
     int layers = 0;
     for (const auto &row : application.debug_entries()) {
@@ -388,12 +391,13 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
             in_layers = row.label == "LAYERS";
         else if (in_layers) {
             ++layers;
-            CHECK_MESSAGE((row.kind == kinetra::DebugEntryKind::check && row.active()),
-                          row.label << " is off");
+            CHECK_MESSAGE(
+                (row.kind == kinetra::DebugEntryKind::check && row.active() == (row.label != "AIDS")),
+                row.label << " is not as clicked");
         }
     }
-    // VELOCITY, FORCES with its four parts, PATHS with its four, and the four layers below.
-    CHECK_MESSAGE(layers == 15, "the clicks cover every row of LAYERS");
+    // VELOCITY, FORCES with its four parts, AIDS, PATHS with its four, and the four layers below.
+    CHECK_MESSAGE(layers == 16, "the clicks cover every row of LAYERS");
 }
 
 TEST_CASE("the Demo debug click opens the motion section of a new session's menu") {

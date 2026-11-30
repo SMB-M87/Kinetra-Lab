@@ -28,7 +28,8 @@ class DemoSession final : public Session {
     kinetra::SettingsOverlay settings_{
         kinetra_lab::settings_rows(statistics_, debug_, frame_times_,
                                    {"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
-                                    "Q / E  ROTATE PLAYER", "SHIFT + LEFT / RIGHT  ROTATE"},
+                                    "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
+                                    "SHIFT + LEFT / RIGHT  ROTATE"},
                                    {"GHOST CLICK  TELEPORT"}),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations}};
@@ -37,6 +38,13 @@ class DemoSession final : public Session {
     kinetra::TickBudget budget_;
     std::vector<kinetra::DebugEntry> menu_rows() {
         return kinetra::entries_while_visible(menu_, [this] { return panel_.entries(); });
+    }
+    /// The selected agent's inspector, with the check LOCKED.
+    std::optional<kinetra::InspectorSnapshot> inspection() const {
+        auto snapshot = inspect_agent(application_.scene());
+        if (snapshot)
+            snapshot->lock = application_.camera_locked();
+        return snapshot;
     }
 
   public:
@@ -55,7 +63,7 @@ class DemoSession final : public Session {
         const auto before = application_.scene().selected_agent();
         kinetra::InspectorInput examination;
         if (before && !modal && !captured)
-            if (const auto snapshot = inspect_agent(application_.scene()))
+            if (const auto snapshot = inspection())
                 examination = inspector_.update(input, *snapshot,
                                                 kinetra::inspector_area(menu_, camera.viewport, frame_times_,
                                                                         kinetra_lab::statistics_space));
@@ -68,6 +76,7 @@ class DemoSession final : public Session {
         panel_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
+        commands.toggle_lock = examination.toggle_lock;
         commands.tick_limit = budget_.ticks(kinetra_lab::tick_share * panel_.frame_rate().interval());
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
@@ -81,7 +90,7 @@ class DemoSession final : public Session {
     void render(kinetra::Runtime &runtime) override {
         panel_.frame_rate().apply(runtime);
         const auto entries = menu_rows();
-        const auto snapshot = settings_.visible() ? std::nullopt : inspect_agent(application_.scene());
+        const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         demo::render(runtime, application_, panel_.layers(debug_),
                      {.menu = &menu_,
                       .entries = entries,
