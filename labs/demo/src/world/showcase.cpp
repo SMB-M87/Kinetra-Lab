@@ -8,27 +8,16 @@ namespace demo {
 namespace {
 using kinetra::Vec2;
 
-bool finite_vector(Vec2 v) {
-    return std::isfinite(v.x) && std::isfinite(v.y);
-}
-
 void check_pause(float pause) {
     if (!std::isfinite(pause) || pause < 0)
         throw std::invalid_argument("Showcase pause must be finite and not negative");
-}
-
-float loop_length(const Lure &lure) {
-    float length = 0;
-    for (std::size_t i = 0; i < lure.loop.size(); ++i)
-        length += kinetra::length(lure.loop[(i + 1) % lure.loop.size()] - lure.loop[i]);
-    return length;
 }
 } // namespace
 
 Showcase Showcase::shuttle(std::vector<std::vector<Vec2>> stops, Turn turn, float pause) {
     check_pause(pause);
     for (const auto &agent : stops)
-        if (agent.size() < 2 || !std::ranges::all_of(agent, finite_vector))
+        if (agent.size() < 2 || !std::ranges::all_of(agent, kinetra::finite))
             throw std::invalid_argument("Every shuttling agent needs two or more finite stops");
     Showcase showcase;
     showcase.kind_ = Kind::shuttle;
@@ -43,7 +32,7 @@ Showcase Showcase::shuttle(std::vector<std::vector<Vec2>> stops, Turn turn, floa
 
 Showcase Showcase::roam(std::size_t agents, kinetra::Aabb area, float pause, std::uint32_t seed) {
     check_pause(pause);
-    if (!finite_vector(area.min) || !finite_vector(area.max) || !(area.min.x < area.max.x) ||
+    if (!kinetra::finite(area.min) || !kinetra::finite(area.max) || !(area.min.x < area.max.x) ||
         !(area.min.y < area.max.y))
         throw std::invalid_argument("A roaming showcase needs a finite area that is not empty");
     Showcase showcase;
@@ -57,18 +46,18 @@ Showcase Showcase::roam(std::size_t agents, kinetra::Aabb area, float pause, std
 
 Showcase Showcase::follow(std::vector<Lure> lures, std::vector<Slot> slots, bool rotate) {
     for (const auto &lure : lures)
-        if (lure.loop.size() < 2 || !std::ranges::all_of(lure.loop, finite_vector) ||
+        if (lure.loop.size() < 2 || !std::ranges::all_of(lure.loop, kinetra::finite) ||
             !std::isfinite(lure.speed) || lure.speed < 0 || !std::isfinite(lure.start) ||
-            !(loop_length(lure) > 0))
+            !(kinetra::loop_length(lure.loop) > 0))
             throw std::invalid_argument("Every lure needs a finite loop of some length and a finite speed");
     for (const auto &slot : slots)
-        if (slot.lure >= lures.size() || !finite_vector(slot.offset))
+        if (slot.lure >= lures.size() || !kinetra::finite(slot.offset))
             throw std::invalid_argument("Every slot needs one of the lures and a finite offset");
     Showcase showcase;
     showcase.kind_ = Kind::follow;
     showcase.agents_.assign(slots.size(), State{});
     for (const auto &lure : lures)
-        showcase.travelled_.push_back(std::fmod(lure.start, loop_length(lure)));
+        showcase.travelled_.push_back(std::fmod(lure.start, kinetra::loop_length(lure.loop)));
     showcase.lures_ = std::move(lures);
     showcase.slots_ = std::move(slots);
     showcase.rotate_ = rotate;
@@ -87,7 +76,7 @@ std::optional<Vec2> Showcase::stop(std::size_t index) const {
 }
 
 std::pair<Vec2, Vec2> Showcase::along(const Lure &lure, float distance) {
-    const float total = loop_length(lure);
+    const float total = kinetra::loop_length(lure.loop);
     float rest = std::fmod(distance, total);
     if (rest < 0)
         rest += total;
@@ -186,7 +175,8 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents)
         break;
     case Kind::follow:
         for (std::size_t i = 0; i < lures_.size(); ++i)
-            travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, loop_length(lures_[i]));
+            travelled_[i] =
+                std::fmod(travelled_[i] + lures_[i].speed * dt, kinetra::loop_length(lures_[i].loop));
         until_command_ -= dt;
         if (until_command_ <= 0) {
             for (std::size_t i = 0; i < agents.size(); ++i)

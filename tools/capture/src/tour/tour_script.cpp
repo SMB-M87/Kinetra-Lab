@@ -403,7 +403,7 @@ void i4sim_chapter(Tour &tour) {
     Vec2 mover{};
     for (const auto &definition : blueprint.movers) {
         const Vec2 point =
-            tour.camera().world_to_screen(i4sim::flip_y(definition.position + inside_footprint));
+            tour.camera().world_to_screen(kinetra::flip_y(definition.position + inside_footprint));
         if (point.x + point.y > mover.x + mover.y)
             mover = point;
     }

@@ -297,10 +297,7 @@ Layout fleet() {
     const Lure first{oval, 2.5f, 0};
     // Started half a lap on, the second fleet meets the first at the top and the bottom.
     Lure second{std::move(reversed), 2.5f, 0};
-    float lap = 0;
-    for (std::size_t i = 0; i < second.loop.size(); ++i)
-        lap += kinetra::length(second.loop[(i + 1) % second.loop.size()] - second.loop[i]);
-    second.start = lap / 2;
+    second.start = kinetra::loop_length(second.loop) / 2;
     for (const auto angle : {0.785398f, 3.926991f})
         layout.walls.push_back(pillar({15 * kinetra::cos(angle), 7.5f * kinetra::sin(angle)}, 1));
     const std::array<Vec2, 6> arrow{Vec2{0, 0},        Vec2{-1.8f, 1.6f}, Vec2{-1.8f, -1.6f},

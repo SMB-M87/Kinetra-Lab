@@ -70,9 +70,9 @@ void append_avoidance_circles(const Body &obstacle, std::vector<Circle> &circles
 /// Turn rate in radians per second that turns `body` toward its direction of travel within
 /// about 0.2 seconds, at most 5 radians per second either way.
 float heading_turn_rate(const Body &body) {
-    return std::clamp(
-        std::remainder(kinetra::atan2(body.velocity.y, body.velocity.x) - body.angle, 6.283185307f) / 0.2f,
-        -5.f, 5.f);
+    return std::clamp(kinetra::wrapped_angle(kinetra::atan2(body.velocity.y, body.velocity.x) - body.angle) /
+                          0.2f,
+                      -5.f, 5.f);
 }
 } // namespace
 
@@ -286,7 +286,7 @@ void Scene::load_terrain(Aabb retained, Aabb active_view) {
     // Plan only around simulated actors, rather than allocating navigation
     // for the much larger debug residency area. Margin covers wander goals.
     const Vec2 route_margin{24, 24};
-    navigation_.rebuild({active_view.min - route_margin, active_view.max + route_margin}, loaded_terrain_);
+    navigation_.rebuild(active_view.expanded(route_margin), loaded_terrain_);
     for (auto &agent : agents_)
         agent.invalidate_route();
     player_replan_ = 0;

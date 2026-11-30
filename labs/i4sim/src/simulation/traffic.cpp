@@ -26,14 +26,13 @@ bool inside(const Mover &mover, const Body &corridor) {
 constexpr float pocket_depth_mm = 0.01f;
 /// Whether the box `body` reaches into `pocket` by more than `pocket_depth_mm` on both axes.
 bool in_pocket(Aabb body, Aabb pocket) {
-    const Vec2 depth{pocket_depth_mm, pocket_depth_mm};
-    return body.overlaps({pocket.min + depth, pocket.max - depth});
+    return body.overlaps(pocket.expanded({-pocket_depth_mm, -pocket_depth_mm}));
 }
 /// A box body covering `area`.
 Body box_over(Aabb area) {
     Body box;
-    box.position = (area.min + area.max) / 2;
-    box.half_extents = (area.max - area.min) / 2;
+    box.position = area.center();
+    box.half_extents = area.half_extents();
     return box;
 }
 } // namespace
@@ -123,7 +122,7 @@ void Traffic::release_recovery(std::size_t j, Fleet &fleet, std::uint64_t tick, 
     for (auto id : {recovery.yielding, recovery.passing}) {
         fleet.progress[id].no_progress = fleet.progress[id].replan = 0;
         fleet.progress[id].best_remaining =
-            route_remaining(fleet.movers[id].body.position, fleet.movers[id].route);
+            polyline_length(fleet.movers[id].body.position, fleet.movers[id].route);
     }
     zone.recovery.reset();
     zone.retry_at = tick + retry_steps_;
@@ -179,7 +178,7 @@ void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet 
             if (route.empty())
                 continue;
             const bool clear = refuge_clear(j, id, route, fleet, index);
-            const float cost = route_remaining(m.body.position, route);
+            const float cost = polyline_length(m.body.position, route);
             // The shorter retreat yields; on a tie the higher mover index does.
             if (clear &&
                 (cost < best - cost_tolerance_mm || (std::abs(cost - best) <= cost_tolerance_mm &&
@@ -384,7 +383,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
     const Vec2 padding{stopping, stopping};
     bool available = true;
     // No other mover may stand in the pocket or coast into it while braking.
-    for (auto other : index.query({exit.min - padding, exit.max + padding})) {
+    for (auto other : index.query(exit.expanded(padding))) {
         if (other == mover)
             continue;
         const auto &moving = fleet.movers[other];

@@ -854,7 +854,7 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
     for (const auto point : crossings) {
         CAPTURE(point.x);
         CAPTURE(point.y);
-        runtime.camera.position = i4sim::flip_y(point);
+        runtime.camera.position = kinetra::flip_y(point);
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
@@ -909,7 +909,7 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
     for (const auto point : crossings) {
         CAPTURE(point.x);
         CAPTURE(point.y);
-        runtime.camera.position = i4sim::flip_y(point);
+        runtime.camera.position = kinetra::flip_y(point);
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
@@ -985,7 +985,7 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
     for (const auto point : crossings) {
         CAPTURE(point.x);
         CAPTURE(point.y);
-        runtime.camera.position = i4sim::flip_y(point);
+        runtime.camera.position = kinetra::flip_y(point);
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
@@ -1037,7 +1037,7 @@ TEST_CASE("a mover's route starts over the mover itself") {
         }
     }
     REQUIRE_MESSAGE(start, "No mover with a route stood clear of the others");
-    runtime.camera.position = i4sim::flip_y(*start);
+    runtime.camera.position = kinetra::flip_y(*start);
     runtime.begin(i4sim::world_background);
     i4sim::draw_world(runtime, simulation, layers, std::nullopt);
     runtime.end();
@@ -1094,7 +1094,7 @@ TEST_CASE(
           doctest::Approx(reference * length(mover.body.velocity) / i4sim::speed_per_step(motion)));
     // The pixel at `offset` from the mover's center (factory space), which the camera centers on.
     const auto pixel_at = [&](Vec2 offset, const i4sim::ViewLayers &layers) {
-        runtime.camera.position = i4sim::flip_y(center + offset);
+        runtime.camera.position = kinetra::flip_y(center + offset);
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
@@ -1145,7 +1145,7 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
     const std::size_t selected = 0;
     const auto center = lerp(movers[selected].previous_position, movers[selected].body.position,
                              float(simulation.interpolation()));
-    runtime.camera.position = i4sim::flip_y(center);
+    runtime.camera.position = kinetra::flip_y(center);
     // Brightness of the frame at 16 points on a circle of the reference length around the mover.
     const auto ring = [&](const i4sim::ViewLayers &layers, std::optional<std::size_t> selection) {
         runtime.begin(i4sim::world_background);
@@ -1224,7 +1224,7 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     trail.add(1, mover.body.position - Vec2{200, 100});
     trail.add(2, mover.body.position);
     runtime.camera.pixels_per_unit = 0.25f;
-    runtime.camera.position = i4sim::flip_y(mover.body.position);
+    runtime.camera.position = kinetra::flip_y(mover.body.position);
     auto layers = i4sim::ViewLayers::none();
     for (const auto layer : {i4sim::Layer::aids, i4sim::Layer::encounter, i4sim::Layer::wanted,
                              i4sim::Layer::trail, i4sim::Layer::sensing})

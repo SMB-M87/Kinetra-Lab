@@ -59,7 +59,7 @@ std::string goal_rejection_message(GoalRejection rejection);
 /// violation. One frame of a loaded blueprint is, in this order: begin_frame(), suspend(), the actions of
 /// clicked menu() entries, handle_input(), and update_camera() before drawing.
 ///
-/// Positions are factory millimeters with Y down; the camera's world has Y up (flip_y).
+/// Positions are factory millimeters with Y down; the camera's world has Y up (kinetra::flip_y).
 /// Not thread-safe. Not copyable or movable, because menu entries refer to the controller.
 /// The entries follow the contract of kinetra::DebugEntry: call their functions only while
 /// the controller is alive, and ask for new entries after any of them ran.

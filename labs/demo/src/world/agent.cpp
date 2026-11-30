@@ -86,8 +86,7 @@ kinetra::Vec2 Agent::steer_wander(float dt, const kinetra::Body &body, const Tun
     route_.clear();
     // Idle timers: a switch to route wander plans its first leg at once.
     replan_in_ = wander_remaining_ = 0;
-    wander_angle_ =
-        std::remainder(wander_angle_ + kinetra::uniform_signed_unit(random_) * wander.jitter * dt, full_turn);
+    wander_angle_ = wrapped_angle(wander_angle_ + kinetra::uniform_signed_unit(random_) * wander.jitter * dt);
     if (length(body.velocity) > tuning.motion.max_speed * stall_speed_fraction) {
         heading_ = kinetra::atan2(body.velocity.y, body.velocity.x);
         stalled_ = std::max(stalled_ - dt, 0.f);
@@ -96,10 +95,10 @@ kinetra::Vec2 Agent::steer_wander(float dt, const kinetra::Body &body, const Tun
         // that avoidance stopped or slowed to a crawl in front of terrain or other
         // agents would keep aiming into them. It turns on the spot instead, to the
         // side its wander angle points at, until the way ahead is free.
-        heading_ = std::remainder(heading_ + std::copysign(stall_turn_rate * dt, wander_angle_), full_turn);
+        heading_ = wrapped_angle(heading_ + std::copysign(stall_turn_rate * dt, wander_angle_));
         stalled_ = std::min(stalled_ + dt, stall_release);
     }
-    Vec2 direction = rotated({1, 0}, heading_);
+    Vec2 direction = unit_vector(heading_);
     const Vec2 to_home = home_ - body.position;
     const float away = length(to_home);
     const float leash_start = wander.range * leash_start_fraction;

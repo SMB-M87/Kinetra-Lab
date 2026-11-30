@@ -123,8 +123,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
     mark_aided();
-    const TickInput input{.heading = ghost ? kinetra::Vec2{}
-                                           : kinetra::Vec2{commands.direction.x, -commands.direction.y},
+    const TickInput input{.heading = ghost ? kinetra::Vec2{} : kinetra::flip_y(commands.direction),
                           .shoot = commands.shoot && !ghost,
                           .invulnerable = debug && invulnerable};
     for (int step = 0; step < steps; ++step) {
