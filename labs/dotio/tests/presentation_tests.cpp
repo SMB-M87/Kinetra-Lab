@@ -27,8 +27,9 @@
 namespace {
 /// The settings toolbar a Dotio session draws over the world, over `application`'s flags.
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
-    return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, {}, {}),
+    return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.layers.statistics,
+                                                               application.debug,
+                                                               application.layers.frame_times, {}, {}),
                                     &application.debug);
 }
 } // namespace
@@ -182,10 +183,10 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
                 enter(enemy, AiState::kamikaze);
             else
                 enter(enemy, AiState::wander);
-            application.ai = false;
+            application.layers.ai = false;
             dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
             const auto without_label = runtime.frame().rgba;
-            application.ai = true;
+            application.layers.ai = true;
             dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
             const auto with_label = runtime.frame().rgba;
             const int width = int(runtime.camera.viewport.x), height = int(runtime.camera.viewport.y);
@@ -213,7 +214,7 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
         }
     }
     enemy.is_active = false;
-    application.debug = application.ai = false;
+    application.debug = application.layers.ai = false;
     runtime.camera.pixels_per_unit = 25;
 }
 int statistics_bands(const Runtime &runtime) {
@@ -329,7 +330,7 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
 
     ai_label_placement(reopened, application);
 
-    application.statistics = true;
+    application.layers.statistics = true;
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE((!application.debug && statistics_pixels(reopened) > 0),
                   "Enabled statistics are hidden outside debug mode");
@@ -339,12 +340,13 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     CHECK_MESSAGE(statistics_bands(reopened) == 2,
                   "Agent counts are not on a separate row above timing statistics");
     application.debug = false;
-    application.statistics = false;
+    application.layers.statistics = false;
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(statistics_pixels(reopened) == 0, "Statistics toggle did not hide the overlay");
-    application.debug = application.vectors = application.collisions = application.ai = true;
-    application.forces = application.statistics = true;
-    application.paths.fill(true);
+    application.debug = application.layers.vectors = application.layers.collisions = application.layers.ai =
+        true;
+    application.layers.forces = application.layers.statistics = true;
+    application.layers.paths.fill(true);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Dotio debug rendering failed");
     application.debug = application.ghost = true;
@@ -360,7 +362,7 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
-    application.paths.fill(true);
+    application.layers.paths.fill(true);
     application.simulation().enemy_tuning().wander = dotio::WanderMode::path;
     // Zoomed in, so the player is large; the application keeps the zoom within its limits.
     runtime.camera.pixels_per_unit = 100;
@@ -415,7 +417,7 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
-    application.forces = true;
+    application.layers.forces = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
@@ -493,7 +495,7 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
-    application.vectors = true;
+    application.layers.vectors = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
@@ -570,7 +572,7 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
-    application.vectors = true;
+    application.layers.vectors = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
@@ -622,7 +624,7 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
-    application.forces = true;
+    application.layers.forces = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto force_color = [](std::array<std::uint8_t, 4> pixel) {
@@ -676,7 +678,7 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         runtime.read_back(true);
         dotio::Application application(42);
         application.debug = true;
-        application.paths.fill(true);
+        application.layers.paths.fill(true);
         application.simulation().enemy_tuning().wander = dotio::WanderMode::path;
         auto &world = application.simulation();
         // The middle of a straight, axis-aligned path segment on screen, away from every body
@@ -809,31 +811,34 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
         CAPTURE(zoom);
         runtime.camera.pixels_per_unit = zoom;
         // Each arrow covers its vector and ends there: it is neither stretched nor cut short.
-        application.vectors = true;
-        application.forces = false;
+        application.layers.vectors = true;
+        application.layers.forces = false;
         CHECK_MESSAGE(velocity_color(pixel_at(velocity * 0.7f)),
                       "The velocity arrow does not reach its share of the top speed");
         CHECK_MESSAGE(!velocity_color(pixel_at(velocity * 1.15f)),
                       "The velocity arrow is longer than its share of the top speed");
-        application.vectors = false;
-        application.forces = true;
-        application.force_parts = {.state = true, .passing = false, .separation = false, .result = false};
+        application.layers.vectors = false;
+        application.layers.forces = true;
+        application.layers.force_parts = {
+            .state = true, .passing = false, .separation = false, .result = false};
         CHECK_MESSAGE(state_color(pixel_at(state * 0.5f)), "STATE does not reach its share of the limit");
         CHECK_MESSAGE(!state_color(pixel_at(state * 1.15f)), "STATE is longer than its share of the limit");
-        application.force_parts = {.state = false, .passing = false, .separation = false, .result = true};
+        application.layers.force_parts = {
+            .state = false, .passing = false, .separation = false, .result = true};
         CHECK_MESSAGE(white(pixel_at(result * 0.4f)), "RESULT does not reach its share of the limit");
         CHECK_MESSAGE(!white(pixel_at(result * 1.15f)), "RESULT is longer than its share of the limit");
         // With every part on, RESULT is drawn first and the widest, so STATE shows inside it.
-        application.force_parts = {};
+        application.layers.force_parts = {};
         CHECK_MESSAGE(state_color(pixel_at(state * 0.5f)), "RESULT hides the part that decides it");
         // The approach to a passing target replaces the state's part; this enemy has none.
-        application.force_parts = {.state = false, .passing = true, .separation = true, .result = false};
+        application.layers.force_parts = {
+            .state = false, .passing = true, .separation = true, .result = false};
         const auto no_force = pixel_at(state * 0.5f);
         CHECK_MESSAGE((!state_color(no_force) && !white(no_force)), "A part shows while it is off");
     }
     // Twice the limit halves the share, and so the arrow.
     runtime.camera.pixels_per_unit = 100;
-    application.force_parts = {.state = true, .passing = false, .separation = false, .result = false};
+    application.layers.force_parts = {.state = true, .passing = false, .separation = false, .result = false};
     world.settings().movement_multiplier *= 2;
     CHECK_MESSAGE(!state_color(pixel_at(state * 0.7f)), "STATE ignores the steering limit");
     CHECK_MESSAGE(state_color(pixel_at(state * 0.25f)), "STATE is not half as long at twice the limit");
@@ -844,7 +849,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = application.invulnerable = true;
-    application.vectors = true;
+    application.layers.vectors = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     dotio::Enemy *found = nullptr;
@@ -892,7 +897,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     // Walls and bodies may lie on a few of the points; most of the ring is clear.
     CHECK_MESSAGE(brighter(ring(), unselected) >= 10, "No ring at the limit around the selected enemy");
     // Without VELOCITY and FORCES there is no arrow to read against it.
-    application.vectors = false;
+    application.layers.vectors = false;
     const auto without_layers = ring();
     application.clear_selected_enemy();
     CHECK_MESSAGE(brighter(without_layers, ring()) == 0, "The ring shows without VELOCITY or FORCES");
@@ -936,7 +941,7 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
     REQUIRE(application.selected_enemy() == found);
     // LOCKED keeps the enemy in the middle of the view while it moves.
     application.camera_locked = true;
-    application.aids = true;
+    application.layers.aids = true;
     for (int frame = 0; frame < 240; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
         REQUIRE(application.selected_enemy() == found);
@@ -952,14 +957,14 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
         return result;
     };
     const auto with = counts();
-    application.aids = false;
+    application.layers.aids = false;
     const auto without = counts();
     for (std::size_t i = 0; i < colors.size(); ++i) {
         CAPTURE(i);
         CHECK(with[i] > without[i] + 40);
     }
     // A part that is off draws nothing more than the view without aids.
-    application.aids = true;
-    application.aid_parts.sensing = false;
+    application.layers.aids = true;
+    application.layers.aid_parts.sensing = false;
     CHECK(counts()[2] <= without[2]);
 }

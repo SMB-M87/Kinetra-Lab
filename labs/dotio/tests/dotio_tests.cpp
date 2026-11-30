@@ -968,7 +968,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     const auto forces = menu_row(application, "FORCES");
     CHECK_FALSE(forces.swatch);
     forces.action();
-    CHECK(application.forces);
+    CHECK(application.layers.forces);
     {
         const auto labels = menu_labels(application);
         CHECK(std::vector<std::string>(labels.begin() + 4, labels.begin() + 8) ==
@@ -985,20 +985,20 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
         }
         // A part's row switches that part alone.
         menu_row(application, "RESULT").action();
-        CHECK_FALSE(application.force_parts.result);
-        CHECK((application.forces && application.force_parts.state && application.force_parts.passing &&
-               application.force_parts.separation));
+        CHECK_FALSE(application.layers.force_parts.result);
+        CHECK((application.layers.forces && application.layers.force_parts.state &&
+               application.layers.force_parts.passing && application.layers.force_parts.separation));
         menu_row(application, "RESULT").action();
         // Off again, FORCES hides its parts and keeps what they were.
         menu_row(application, "FORCES").action();
         CHECK(menu_labels(application)[4] == "AIDS");
-        CHECK(application.force_parts.result);
+        CHECK(application.layers.force_parts.result);
     }
     menu_row(application, "PATHS").action();
-    REQUIRE(application.paths[0]);
-    CHECK_MESSAGE(
-        (!application.paths[1] && !application.paths[2] && !application.paths[3] && !application.paths[4]),
-        "switching PATHS on switched its parts on");
+    REQUIRE(application.layers.paths[0]);
+    CHECK_MESSAGE((!application.layers.paths[1] && !application.layers.paths[2] &&
+                   !application.layers.paths[3] && !application.layers.paths[4]),
+                  "switching PATHS on switched its parts on");
     const auto labels = menu_labels(application);
     CHECK(std::vector<std::string>(labels.begin() + 6, labels.begin() + 10) ==
           std::vector<std::string>{"WANDER", "PURSUE", "KAMIKAZE", "RECOVERY"});
@@ -1008,9 +1008,9 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     CHECK((pursue.swatch->r == dotio::state_color::pursue.r &&
            pursue.swatch->g == dotio::state_color::pursue.g));
     pursue.action();
-    CHECK(application.paths[2]);
+    CHECK(application.layers.paths[2]);
     menu_row(application, "HIDING HITS").action();
-    CHECK(application.paths[5]);
+    CHECK(application.layers.paths[5]);
     open_map(application.simulation().grid());
 }
 
@@ -1928,7 +1928,7 @@ TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or ev
     auto application = started(camera);
     menu_row(*application, "LAYERS").action();
     menu_row(*application, "AIDS").action();
-    REQUIRE(application->aids);
+    REQUIRE(application->layers.aids);
     const auto labels = menu_labels(*application);
     CHECK(std::vector<std::string>(labels.begin() + 5, labels.begin() + 10) ==
           std::vector<std::string>{"ENCOUNTER", "WANTED", "TRAIL", "SENSING", "ALL BODIES"});
@@ -1968,7 +1968,7 @@ TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or ev
 TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless the ghost camera is on") {
     kinetra::Camera2D camera;
     auto application = started(camera);
-    application->aids = true;
+    application->layers.aids = true;
     const auto slot = select_first(*application);
     auto &enemy = application->simulation().get_enemies()[slot];
     application->camera_locked = true;

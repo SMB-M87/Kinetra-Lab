@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dotio/debug/layers.h"
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/simulation.h"
 #include "dotio/zoom.h"
@@ -32,22 +33,6 @@ inline kinetra::Vec2 to_world(kinetra::Vec2 point) {
 inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
     return {point.x * 25, -point.y * 25};
 }
-
-/// The colors of the debug layers that are drawn in one color, for their menu rows.
-namespace layer_color {
-inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1}, active_agents{1, 1, 0},
-    hiding_hits{0, 1, 0};
-/// The parts of FORCES: what the AI state applied pink, which is no state's color; the
-/// approach to a passing target cyan; the push out of neighbors violet; the result of them
-/// white, as in every lab.
-inline constexpr kinetra::Color state_force{1, 0.4f, 0.9f}, passing_force{0.2f, 0.9f, 1},
-    separation_force{0.6f, 0.35f, 1}, result_force{1, 1, 1};
-/// The parts of AIDS, as in Demo where the colors allow: the passing partner orange, since
-/// pink is STATE's; the wanted velocity teal, the trail light gray and the searched cells
-/// pale amber.
-inline constexpr kinetra::Color encounter{1, 0.55f, 0.1f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
-    sensing{1, 0.85f, 0.5f};
-} // namespace layer_color
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.
 /// They stay within what dotio::validate() accepts for the values they change.
@@ -124,28 +109,15 @@ class Application {
 
   public:
     bool paused{}, debug{}, ghost{};
-    /// `vectors` is the row VELOCITY: the velocity arrow of every body.
-    bool vectors{}, collisions{}, ai{}, forces{}, invulnerable{};
-    /// The parts of FORCES that are drawn while it is on, each as its share of the enemy's
-    /// steering limit: what the AI state applied in the last update; the approach to a passing
-    /// target, which replaces the state's part; the push out of the neighbors the enemy
-    /// touches; and the result, their sum.
-    struct ForceParts {
-        bool state{true}, passing{true}, separation{true}, result{true};
-    } force_parts;
-    /// The AIDS layer: for the selected enemy, or with `all_bodies` for every one, the
-    /// partner of its planned pass, the velocity it wants as its share of the speed it can
-    /// reach, its trail and the neighbor cells it searched for enemies to push out of.
-    bool aids{};
-    struct AidParts {
-        bool encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
-    } aid_parts;
+    /// INVULNERABLE: in Debug Mode, nothing costs the player health or mana.
+    bool invulnerable{};
+    /// The debug layers and their parts.
+    Layers layers;
     /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
     /// on the selected enemy, unless the ghost camera is on (camera_target()).
     bool camera_locked{};
     /// How long a trail of the AIDS layer is, in simulated seconds.
     static constexpr double trail_seconds = 3;
-    bool statistics{}, active_agents{}, frame_times{};
     /// Ticks per elapsed second, set by the debug menu's UPS row; real_time_ups is real time.
     std::uint64_t ups{real_time_ups};
     /// The most ticks the next advance() may run; a longer backlog is dropped. The session
@@ -169,9 +141,6 @@ class Application {
     /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS. The rows follow the
     /// contract of kinetra::DebugEntry: they refer to this application, which must outlive them.
     std::vector<kinetra::DebugEntry> debug_entries();
-    /// The PATHS layer and its parts: [0] the layer, [1] WANDER, [2] PURSUE, [3] KAMIKAZE,
-    /// [4] RECOVERY, and [5] the separate HIDING HITS layer.
-    std::array<bool, 6> paths{};
     /// The player and every enemy, arrow and bolt slot, in a fixed order: the objects that
     /// move each tick and that drawing interpolates. Pointers stay valid as long as the world.
     std::vector<dotio::StaticObject *> moving_objects();

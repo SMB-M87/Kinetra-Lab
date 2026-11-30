@@ -10,14 +10,14 @@
 namespace dotio {
 void Application::mark_aided() {
     const auto *selected = selected_enemy();
-    const bool shown = debug && aids;
+    const bool shown = debug && layers.aids;
     for (auto &enemy : simulation_->get_enemies())
-        enemy.aided = shown && (aid_parts.all_bodies || &enemy == selected);
+        enemy.aided = shown && (layers.aid_parts.all_bodies || &enemy == selected);
 }
 
 void Application::update_trails() {
     std::vector<KeptTrail> kept;
-    if (debug && aids && aid_parts.trail) {
+    if (debug && layers.aids && layers.aid_parts.trail) {
         // Drawn between the last two ticks: one tick back and the share of the next, or the
         // last tick itself while paused (interpolation() is one then).
         const double time = (double(ticks_total_) - 1 + interpolation()) * tick_seconds;
@@ -61,40 +61,41 @@ void Application::add_simulation_entries(std::vector<kinetra::DebugEntry> &entri
 }
 
 void Application::add_layer_entries(std::vector<kinetra::DebugEntry> &entries) {
-    entries.push_back(kinetra::debug_layer("VELOCITY", vectors, layer_color::vectors));
+    entries.push_back(kinetra::debug_layer("VELOCITY", layers.vectors, layer_color::vectors));
     // As in i4sim and Demo, a layer lists its parts only while it is on; FORCES is drawn
     // in the colors of its parts, so it shows no swatch of its own.
-    entries.push_back(kinetra::debug_check("FORCES", forces));
-    if (forces) {
+    entries.push_back(kinetra::debug_check("FORCES", layers.forces));
+    if (layers.forces) {
         using kinetra::debug_layer;
-        entries.push_back(debug_layer("STATE", force_parts.state, layer_color::state_force, 2));
-        entries.push_back(debug_layer("PASSING", force_parts.passing, layer_color::passing_force, 2));
+        entries.push_back(debug_layer("STATE", layers.force_parts.state, layer_color::state_force, 2));
+        entries.push_back(debug_layer("PASSING", layers.force_parts.passing, layer_color::passing_force, 2));
         entries.push_back(
-            debug_layer("SEPARATION", force_parts.separation, layer_color::separation_force, 2));
-        entries.push_back(debug_layer("RESULT", force_parts.result, layer_color::result_force, 2));
+            debug_layer("SEPARATION", layers.force_parts.separation, layer_color::separation_force, 2));
+        entries.push_back(debug_layer("RESULT", layers.force_parts.result, layer_color::result_force, 2));
     }
     // The aids explain one enemy's motion; ALL BODIES is a part like the others.
-    entries.push_back(kinetra::debug_check("AIDS", aids));
-    if (aids) {
+    entries.push_back(kinetra::debug_check("AIDS", layers.aids));
+    if (layers.aids) {
         using kinetra::debug_layer;
-        entries.push_back(debug_layer("ENCOUNTER", aid_parts.encounter, layer_color::encounter, 2));
-        entries.push_back(debug_layer("WANTED", aid_parts.wanted, layer_color::wanted, 2));
-        entries.push_back(debug_layer("TRAIL", aid_parts.trail, layer_color::trail, 2));
-        entries.push_back(debug_layer("SENSING", aid_parts.sensing, layer_color::sensing, 2));
-        entries.push_back(kinetra::debug_check("ALL BODIES", aid_parts.all_bodies, 2));
+        entries.push_back(debug_layer("ENCOUNTER", layers.aid_parts.encounter, layer_color::encounter, 2));
+        entries.push_back(debug_layer("WANTED", layers.aid_parts.wanted, layer_color::wanted, 2));
+        entries.push_back(debug_layer("TRAIL", layers.aid_parts.trail, layer_color::trail, 2));
+        entries.push_back(debug_layer("SENSING", layers.aid_parts.sensing, layer_color::sensing, 2));
+        entries.push_back(kinetra::debug_check("ALL BODIES", layers.aid_parts.all_bodies, 2));
     }
-    entries.push_back(kinetra::debug_check("PATHS", paths[0]));
+    entries.push_back(kinetra::debug_check("PATHS", layers.paths[0]));
     // Each part of PATHS is drawn in the color of its AI state.
-    if (paths[0]) {
-        entries.push_back(kinetra::debug_layer("WANDER", paths[1], state_color::wander, 2));
-        entries.push_back(kinetra::debug_layer("PURSUE", paths[2], state_color::pursue, 2));
-        entries.push_back(kinetra::debug_layer("KAMIKAZE", paths[3], state_color::kamikaze, 2));
-        entries.push_back(kinetra::debug_layer("RECOVERY", paths[4], state_color::recover, 2));
+    if (layers.paths[0]) {
+        entries.push_back(kinetra::debug_layer("WANDER", layers.paths[1], state_color::wander, 2));
+        entries.push_back(kinetra::debug_layer("PURSUE", layers.paths[2], state_color::pursue, 2));
+        entries.push_back(kinetra::debug_layer("KAMIKAZE", layers.paths[3], state_color::kamikaze, 2));
+        entries.push_back(kinetra::debug_layer("RECOVERY", layers.paths[4], state_color::recover, 2));
     }
-    entries.push_back(kinetra::debug_layer("COLLISION SHAPES", collisions, layer_color::collisions));
-    entries.push_back(kinetra::debug_layer("ACTIVE AGENTS", active_agents, layer_color::active_agents));
-    entries.push_back(kinetra::debug_check("AI STATES", ai));
-    entries.push_back(kinetra::debug_layer("HIDING HITS", paths[5], layer_color::hiding_hits));
+    entries.push_back(kinetra::debug_layer("COLLISION SHAPES", layers.collisions, layer_color::collisions));
+    entries.push_back(
+        kinetra::debug_layer("ACTIVE AGENTS", layers.active_agents, layer_color::active_agents));
+    entries.push_back(kinetra::debug_check("AI STATES", layers.ai));
+    entries.push_back(kinetra::debug_layer("HIDING HITS", layers.paths[5], layer_color::hiding_hits));
 }
 
 void Application::add_enemy_entries(std::vector<kinetra::DebugEntry> &entries) {
