@@ -43,9 +43,7 @@ struct Random {
         return z ^ (z >> 31);
     }
     // A float in [-range, range), all 24 bits of the fraction random.
-    float symmetric(float range) {
-        return (static_cast<float>(next() >> 40) * 0x1p-23f - 1.f) * range;
-    }
+    float symmetric(float range) { return (static_cast<float>(next() >> 40) * 0x1p-23f - 1.f) * range; }
 };
 
 // Every float whose magnitude lies in [2^low, 2^high), both signs.
@@ -53,7 +51,8 @@ template <typename Function> void every_float(int low, int high, Function &&func
     for (int exponent = low; exponent < high; ++exponent)
         for (std::uint32_t fraction = 0; fraction < (1u << 23); ++fraction)
             for (std::uint32_t sign = 0; sign < 2; ++sign)
-                function(from_bits((sign << 31) | (static_cast<std::uint32_t>(exponent + 127) << 23) | fraction));
+                function(
+                    from_bits((sign << 31) | (static_cast<std::uint32_t>(exponent + 127) << 23) | fraction));
 }
 
 template <typename Native, typename Through>
@@ -70,8 +69,8 @@ void one(const char *name, int low, int high, Native native, Through through) {
         if (bits(n) != bits(t) && different++ == 0)
             first = x;
     });
-    std::printf("%-12s n=%" PRIu64 " native=%016" PRIx64 " through_double=%016" PRIx64 " differ=%" PRIu64, name,
-                count, a.value, b.value, different);
+    std::printf("%-12s n=%" PRIu64 " native=%016" PRIx64 " through_double=%016" PRIx64 " differ=%" PRIu64,
+                name, count, a.value, b.value, different);
     if (different)
         std::printf(" first x=%a native=%a through_double=%a", static_cast<double>(first),
                     static_cast<double>(native(first)), static_cast<double>(through(first)));
@@ -96,8 +95,8 @@ void two(const char *name, float range_x, float range_y, Native native, Through 
             first_y = y;
         }
     }
-    std::printf("%-12s n=%" PRIu64 " native=%016" PRIx64 " through_double=%016" PRIx64 " differ=%" PRIu64, name,
-                count, a.value, b.value, different);
+    std::printf("%-12s n=%" PRIu64 " native=%016" PRIx64 " through_double=%016" PRIx64 " differ=%" PRIu64,
+                name, count, a.value, b.value, different);
     if (different)
         std::printf(" first x=%a y=%a native=%a through_double=%a", static_cast<double>(first_x),
                     static_cast<double>(first_y), static_cast<double>(native(first_x, first_y)),
@@ -135,30 +134,41 @@ int main() {
     one("cosf", -12, 4, [](float x) { return cosf(x); }, [&](float x) { return f(cos(d(x))); });
     one("expf", -12, 3, [](float x) { return expf(x); }, [&](float x) { return f(exp(d(x))); });
     one("asinf", -12, 0, [](float x) { return asinf(x); }, [&](float x) { return f(asin(d(x))); });
-    one("sqrtf", -12, 12, [](float x) { return sqrtf(std::fabs(x)); },
+    one(
+        "sqrtf", -12, 12, [](float x) { return sqrtf(std::fabs(x)); },
         [&](float x) { return f(sqrt(d(std::fabs(x)))); });
     one("roundf", -3, 12, [](float x) { return roundf(x); }, [&](float x) { return f(round(d(x))); });
-    one("llround", -3, 12, [](float x) { return static_cast<float>(llround(x)); },
+    one(
+        "llround", -3, 12, [](float x) { return static_cast<float>(llround(x)); },
         [&](float x) { return static_cast<float>(llround(d(x))); });
-    one("remainderf", -6, 6, [](float x) { return remainderf(x, 6.283185307f); },
+    one(
+        "remainderf", -6, 6, [](float x) { return remainderf(x, 6.283185307f); },
         [&](float x) { return f(remainder(d(x), d(6.283185307f))); });
-    two("atan2f", 16, 16, [](float y, float x) { return atan2f(y, x); },
+    two(
+        "atan2f", 16, 16, [](float y, float x) { return atan2f(y, x); },
         [&](float y, float x) { return f(atan2(d(y), d(x))); });
-    two("powf", 16, 8, [](float x, float y) { return powf(std::fabs(x), y); },
+    two(
+        "powf", 16, 8, [](float x, float y) { return powf(std::fabs(x), y); },
         [&](float x, float y) { return f(pow(d(std::fabs(x)), d(y))); });
-    two("fmodf", 4096, 64, [](float x, float y) { return fmodf(x, y); },
+    two(
+        "fmodf", 4096, 64, [](float x, float y) { return fmodf(x, y); },
         [&](float x, float y) { return f(fmod(d(x), d(y))); });
     // Double functions as they are: "native" is the C library's double, "through_double" for
     // hypot is the portable version, and for the others the long double function rounded once.
-    two("hypot", 4096, 4096, [&](float x, float y) { return hypot(d(x) / 0.005, d(y) / 0.005); },
+    two(
+        "hypot", 4096, 4096, [&](float x, float y) { return hypot(d(x) / 0.005, d(y) / 0.005); },
         [&](float x, float y) { return portable_hypot(d(x) / 0.005, d(y) / 0.005); });
-    two("atan2", 16, 16, [&](float y, float x) { return atan2(d(y), d(x)); },
+    two(
+        "atan2", 16, 16, [&](float y, float x) { return atan2(d(y), d(x)); },
         [&](float y, float x) { return static_cast<double>(atan2l(y, x)); });
-    one("sin", -12, 4, [&](float x) { return f(sin(d(x))); },
+    one(
+        "sin", -12, 4, [&](float x) { return f(sin(d(x))); },
         [&](float x) { return f(static_cast<double>(sinl(x))); });
-    one("cos", -12, 4, [&](float x) { return f(cos(d(x))); },
+    one(
+        "cos", -12, 4, [&](float x) { return f(cos(d(x))); },
         [&](float x) { return f(static_cast<double>(cosl(x))); });
-    one("exp", -12, 3, [&](float x) { return f(exp(d(x))); },
+    one(
+        "exp", -12, 3, [&](float x) { return f(exp(d(x))); },
         [&](float x) { return f(static_cast<double>(expl(x))); });
     {
         // The raw doubles of sin, cos, exp and atan2, to see whether the libraries' doubles agree.
@@ -169,8 +179,8 @@ int main() {
             c.add(bits(cos(input)));
             e.add(bits(exp(input)));
         });
-        std::printf("raw doubles  sin=%016" PRIx64 " cos=%016" PRIx64 " exp=%016" PRIx64 "\n", s.value, c.value,
-                    e.value);
+        std::printf("raw doubles  sin=%016" PRIx64 " cos=%016" PRIx64 " exp=%016" PRIx64 "\n", s.value,
+                    c.value, e.value);
     }
 #ifdef __GLIBC__
     {
@@ -184,6 +194,6 @@ int main() {
         std::printf("sincosf against sinf and cosf: differ=%" PRIu64 "\n", different);
     }
 #endif
-    std::printf("sizeof(long)=%zu sizeof(long double)=%zu FLT_EVAL_METHOD=%d\n", sizeof(long), sizeof(long double),
-                static_cast<int>(FLT_EVAL_METHOD));
+    std::printf("sizeof(long)=%zu sizeof(long double)=%zu FLT_EVAL_METHOD=%d\n", sizeof(long),
+                sizeof(long double), static_cast<int>(FLT_EVAL_METHOD));
 }
