@@ -26,6 +26,22 @@
 #include <vector>
 
 namespace dotio {
+/// The seeded random streams of a simulation, one per purpose, so that drawing more from one
+/// does not shift the others. Simulation::initialize() seeds each from the simulation's seed
+/// and the stream's tag.
+struct RandomStreams {
+    /// Spawning: positions, pressure and admission.
+    std::mt19937 population{0};
+    /// Wander headings and their drift.
+    std::mt19937 wander{0};
+    /// Enemy fear and path-wander targets.
+    std::mt19937 behavior{0};
+    /// Spawn points of the player and the ghost, and the dormant pool's first positions.
+    std::mt19937 placement{0};
+    /// Seeds every stream from `seed` and the stream's own tag.
+    void seed(std::uint32_t seed);
+};
+
 /// Own the streamed-world game population, projectiles and grid.
 /// Addresses stay stable because enemies and their state objects reference this world.
 class Simulation {
@@ -37,18 +53,10 @@ class Simulation {
     float spawn_credit_{};
     double survival_seconds_{};
     std::uint64_t resets_{};
-    Difficulty difficulty_{Difficulty::medium};
-    /// The balance in use: the preset of difficulty_ until settings() changes it.
-    DifficultySettings settings_;
-    EnemyTuning enemy_tuning_{};
+    /// The balance in use: the preset of its difficulty until settings() changes it.
+    Balance balance_;
     std::uint32_t seed_{};
-    std::mt19937 population_random_{0};
-    /// Wander headings and their drift; its own stream, so spawning does not shift it.
-    std::mt19937 wander_random_{0};
-    /// Enemy fear and path-wander targets; its own stream, so spawning does not shift it.
-    std::mt19937 behavior_random_{0};
-    /// Spawn points of the player and the ghost, and the dormant pool's first positions.
-    std::mt19937 placement_random_{0};
+    RandomStreams random_;
     int offset_row_{}, offset_column_{};
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
@@ -57,8 +65,7 @@ class Simulation {
 
   public:
     /// Throws std::invalid_argument for a difficulty without a preset.
-    explicit Simulation(Difficulty difficulty = Difficulty::medium)
-        : difficulty_(difficulty), settings_(settings_for(difficulty)) {}
+    explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
     Simulation(const Simulation &) = delete;
     Simulation &operator=(const Simulation &) = delete;
     /// The enemies registered in each cell, for neighbor separation; each enemy keeps its
@@ -77,28 +84,28 @@ class Simulation {
     void initialize(std::uint32_t seed, Difficulty difficulty = Difficulty::medium);
     /// The balance this world runs with. It starts as the preset of the difficulty and
     /// follows every change made through settings().
-    const DifficultySettings &difficulty_settings() const { return settings_; }
+    const DifficultySettings &difficulty_settings() const { return balance_.settings; }
     /// The balance of this world, for changing it while the world runs.
     ///
     /// The world reads the values where it uses them: movement, firing, pursuit and spawning
     /// follow at once, `enemy_hits` when an enemy next spawns. Values are not checked here;
     /// keep them within what validate(const DifficultySettings &) accepts. reset() keeps
     /// them, reset_tuning() and initialize() restore the preset.
-    DifficultySettings &settings() { return settings_; }
+    DifficultySettings &settings() { return balance_.settings; }
     /// The wander mode and state forces of this world's enemies, read on every update.
     /// Values are not checked here; keep them within what validate(const EnemyTuning &)
     /// accepts. reset() keeps them, reset_tuning() and initialize() restore the defaults.
-    EnemyTuning &enemy_tuning() { return enemy_tuning_; }
-    const EnemyTuning &enemy_tuning() const { return enemy_tuning_; }
+    EnemyTuning &enemy_tuning() { return balance_.tuning; }
+    const EnemyTuning &enemy_tuning() const { return balance_.tuning; }
     /// Restores settings() to the preset of the difficulty and enemy_tuning() to its defaults.
     void reset_tuning();
     /// Generator behind steering wander: the headings enemies start with and their drift.
     /// Seeded from the world's seed in initialize(), so the same seed and the same calls
     /// give the same wander. Only the wander code draws from it.
-    std::mt19937 &wander_random() { return wander_random_; }
+    std::mt19937 &wander_random() { return random_.wander; }
     /// Generator behind enemy fear (on spawn, reset and reload) and the targets and jitter of
     /// path-mode wander. Seeded from the world's seed in initialize().
-    std::mt19937 &behavior_random() { return behavior_random_; }
+    std::mt19937 &behavior_random() { return random_.behavior; }
 
     /// Starts a new life after the player's death: respawns the player and retires every
     /// enemy and projectile. Difficulty, settings() and enemy_tuning() stay as they are.

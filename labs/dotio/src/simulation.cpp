@@ -21,42 +21,44 @@ float Simulation::get_tick_rate() const {
 }
 
 namespace {
-/// Second word of the seed sequence of Simulation::wander_random(), so that stream differs from
-/// the population stream that the same world seed starts.
+/// Second word of the seed sequence of RandomStreams::wander, so that stream differs from the
+/// population stream that the same seed starts.
 constexpr std::uint32_t wander_stream = 0x57414E44; // "WAND"
-/// Second word of the seed sequences of Simulation::behavior_random() and of the placement stream.
+/// Second words of the seed sequences of RandomStreams::behavior and RandomStreams::placement.
 constexpr std::uint32_t behavior_stream = 0x42485652;  // "BHVR"
 constexpr std::uint32_t placement_stream = 0x504C4345; // "PLCE"
 
 } // namespace
 
+void RandomStreams::seed(std::uint32_t seed) {
+    population.seed(seed);
+    std::seed_seq wander_seed{seed, wander_stream};
+    wander.seed(wander_seed);
+    std::seed_seq behavior_seed{seed, behavior_stream};
+    behavior.seed(behavior_seed);
+    std::seed_seq placement_seed{seed, placement_stream};
+    placement.seed(placement_seed);
+}
+
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
-    settings_ = settings_for(difficulty); // Throws before anything else in the world changes.
-    enemy_tuning_ = {};
+    balance_ = Balance(difficulty); // Throws before anything else in the world changes.
     passing_.stop(get_enemies(), grid_);
-    difficulty_ = difficulty;
     seed_ = seed;
     spawn_credit_ = 0;
     survival_seconds_ = 0;
-    population_random_.seed(seed);
-    std::seed_seq wander_seed{seed, wander_stream};
-    wander_random_.seed(wander_seed);
-    std::seed_seq behavior_seed{seed, behavior_stream};
-    behavior_random_.seed(behavior_seed);
-    std::seed_seq placement_seed{seed, placement_stream};
-    placement_random_.seed(placement_seed);
+    random_.seed(seed);
     offset_row_ = offset_column_ = 0;
     resident_cells_ = {-1, -1, -1, -1};
     grid_.generate(seed);
     crates_.populate(grid_, offset_row_, offset_column_);
 
     set_player(dotio::Player(this, {Grid::cell_size * 80.5f, Grid::cell_size * 80.5f}, 0.0f));
-    set_ghost(dotio::Player(this, grid_.generate_position(placement_random_), 0.0f));
+    set_ghost(dotio::Player(this, grid_.generate_position(random_.placement), 0.0f));
 
     for (std::size_t i = 0; i < get_enemies().get_capacity(); i++) {
         const float fear =
-            kinetra::uniform_between(behavior_random_, Enemy::spawn_fear_min, Enemy::spawn_fear_max);
-        add_enemy(grid_.generate_position(placement_random_), get_player().position, fear);
+            kinetra::uniform_between(random_.behavior, Enemy::spawn_fear_min, Enemy::spawn_fear_max);
+        add_enemy(grid_.generate_position(random_.placement), get_player().position, fear);
         enemies_[i].initialize();
         // Slots start dormant; player-centered streaming alone chooses spawn density.
         enemies_[i].is_active = false;
@@ -170,7 +172,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
             continue;
         }
         if (!enemy.is_active && spawn_due && attempts++ < 8) {
-            const auto unit = [&]() { return kinetra::uniform_unit(population_random_); };
+            const auto unit = [&]() { return kinetra::uniform_unit(random_.population); };
             const kinetra::Vec2 position{center.x + (unit() * 2 - 1) * placement_half.x,
                                          center.y + (unit() * 2 - 1) * placement_half.y};
             const auto cell = kinetra::grid_cell(position, Grid::cell_size, Grid::origin);
@@ -219,8 +221,7 @@ void Simulation::update_objects(float delta) {
 }
 
 void Simulation::reset_tuning() {
-    settings_ = settings_for(difficulty_);
-    enemy_tuning_ = {};
+    balance_.reset();
 }
 
 void Simulation::reset() {
@@ -233,7 +234,7 @@ void Simulation::reset() {
     get_player().velocity = {};
     get_player().cooldown = 0;
 
-    get_player().position = grid_.generate_position(placement_random_);
+    get_player().position = grid_.generate_position(random_.placement);
     get_player().health = get_player().max_health;
     get_player().mana = get_player().max_mana;
     get_player().kills = 1;
@@ -287,7 +288,7 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
     passing_.clear_events();
     projectiles_.record_enemies(get_enemies());
     if (passing_.on())
-        passing_.step(get_enemies(), player_, grid_, enemy_tuning_, settings_);
+        passing_.step(get_enemies(), player_, grid_, balance_.tuning, balance_.settings);
     for (auto &enemy : get_enemies()) {
         if (!enemy.is_active || enemy.frozen)
             continue;
