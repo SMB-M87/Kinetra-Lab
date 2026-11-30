@@ -10,12 +10,13 @@
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/testing/showcase.h"
-#include "kinetra_lab/inspector.h"
 #include "kinetra_lab/route.h"
 
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/error_view.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
@@ -340,14 +341,14 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     for (std::size_t i = 0; i < FrameTimes::capacity; ++i)
         times.record(0.01);
     const auto viewport = runtime.camera.viewport;
-    const auto area = kinetra_lab::inspector_area(menu, viewport, true);
+    const auto area = kinetra::inspector_area(menu, viewport, true, kinetra_lab::statistics_space);
     const auto box = view.bounds(snapshot, area);
-    const float scale = kinetra_lab::inspector_graph_scale(menu, viewport);
+    const float scale = kinetra::inspector_graph_scale(menu, viewport);
     REQUIRE(scale < 1);
     REQUIRE(box.min.x >= area.min.x);
     runtime.begin({0, 0, 0});
     menu.draw(runtime, entries);
-    kinetra_lab::draw_inspector(runtime, menu, &view, &snapshot, &times);
+    kinetra::draw_inspector(runtime, menu, &view, &snapshot, &times, kinetra_lab::statistics_space);
     runtime.end();
     const float green_y = box.max.y + 12 + (FrameTimeGraph::height - 4) * scale;
     const auto pixel = runtime.frame().pixel(295, static_cast<int>(std::ceil(green_y)));
@@ -821,7 +822,7 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
             const auto &crossed = movers[index];
             const auto center = shown(crossed);
             const auto half = crossed.body.half_extents;
-            const auto own = kinetra_lab::route_start(center, crossed.route, std::min(half.x, half.y));
+            const auto own = kinetra::polyline_within(center, crossed.route, std::min(half.x, half.y));
             for (std::size_t later = index + 1; later < movers.size(); ++later) {
                 const auto &mover = movers[later];
                 Vec2 from = shown(mover);

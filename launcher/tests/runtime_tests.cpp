@@ -439,7 +439,7 @@ TEST_CASE("SCENARIOS in demo and DIFFICULTY in dotio ask for the launcher's conf
         auto session = start(variant, runtime.camera);
         session->advance(0, {}, runtime.camera);
         const auto rows = dynamic_cast<kinetra_lab::Session &>(*session).debug_rows();
-        CHECK_MESSAGE(std::ranges::find(rows, label, &kinetra_lab::DebugRow::label) == rows.end(),
+        CHECK_MESSAGE(std::ranges::find(rows, label, &kinetra::DebugRowLabel::label) == rows.end(),
                       "the button is still a row of the debug menu");
         // The button is the settings panel's, so it works with the debug mode off; Demo
         // starts with it on.

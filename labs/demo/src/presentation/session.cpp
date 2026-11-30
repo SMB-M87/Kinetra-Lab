@@ -6,10 +6,11 @@
 #include "demo/world/inspector.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
-#include "kinetra_lab/inspector.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
 namespace demo {
@@ -31,11 +32,11 @@ class DemoSession final : public Session {
                                    {"GHOST CLICK  TELEPORT"}),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations}};
-    kinetra_lab::ModalPause pause_;
+    kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
     std::vector<kinetra::DebugEntry> menu_rows() {
-        return kinetra_lab::rows_while_shown(menu_, [this] { return panel_.entries(); });
+        return kinetra::entries_while_visible(menu_, [this] { return panel_.entries(); });
     }
 
   public:
@@ -55,11 +56,12 @@ class DemoSession final : public Session {
         kinetra::InspectorInput examination;
         if (before && !modal && !captured)
             if (const auto snapshot = inspect_agent(application_.scene()))
-                examination = inspector_.update(
-                    input, *snapshot, kinetra_lab::inspector_area(menu_, camera.viewport, frame_times_));
+                examination = inspector_.update(input, *snapshot,
+                                                kinetra::inspector_area(menu_, camera.viewport, frame_times_,
+                                                                        kinetra_lab::statistics_space));
         // While a number is typed into the menu, the keys are the menu's.
         auto commands = demo::read_commands(modal                   ? kinetra::Input{}
-                                            : menu_.keys_captured() ? kinetra_lab::without_keys(input)
+                                            : menu_.keys_captured() ? kinetra::without_keys(input)
                                                                     : input);
         commands.toggle_pause =
             pause_.update(settings_.visible(), application_.paused()) != application_.paused();
@@ -67,7 +69,7 @@ class DemoSession final : public Session {
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
         commands.tick_limit = budget_.ticks(kinetra_lab::tick_share * panel_.frame_rate().interval());
-        ups_.count(int(kinetra_lab::timed_ticks(budget_, [&] {
+        ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         })));
@@ -100,8 +102,8 @@ class DemoSession final : public Session {
         return scenario == Scenario::terrain ? "Demo" : "Demo - " + std::string(scenario_label(scenario));
     }
     std::string status() override { return demo::status_text(application_); }
-    std::vector<kinetra_lab::DebugRow> debug_rows() override {
-        return kinetra_lab::debug_rows_of(panel_.entries());
+    std::vector<kinetra::DebugRowLabel> debug_rows() override {
+        return kinetra::debug_row_labels(panel_.entries());
     }
     const Application &application() const override { return application_; }
 };

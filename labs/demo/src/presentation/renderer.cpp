@@ -1,9 +1,9 @@
 #include "demo/presentation/renderer.h"
-#include "kinetra_lab/camera.h"
-#include "kinetra_lab/inspector.h"
 #include "kinetra_lab/route.h"
-#include "kinetra_lab/under_bodies.h"
+#include "kinetra_lab/session.h"
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/view/camera.h>
 
 #include <algorithm>
 #include <cmath>
@@ -127,7 +127,7 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
     // The camera follows the drawn player, not the simulated one, or the player would
     // jitter on screen. Only for this frame's drawing: the session keeps its camera.
     const bool streamed = scene.scenario() == Scenario::terrain;
-    const kinetra_lab::ScopedCameraShift follow_drawn_player(
+    const kinetra::ScopedCameraShift follow_drawn_player(
         runtime.camera, streamed && scene.following()
                             ? position(scene.player()) - scene.world().body(scene.player()).position
                             : Vec2{});
@@ -185,16 +185,17 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             // The start of the body's own velocity vector and route, over this body only: the
             // bodies drawn after it cover them again where they overlap.
             if (moving && options.vectors)
-                kinetra_lab::draw_vector_start(runtime, body.position, body.velocity * velocity_vector_scale,
-                                               inner_radius(body), layer_color::vectors);
+                kinetra::draw_debug_arrow_within(runtime, body.position,
+                                                 body.velocity * velocity_vector_scale, inner_radius(body),
+                                                 layer_color::vectors);
             if (moving)
                 for (const auto &[force, color] : forces_of(id))
-                    kinetra_lab::draw_vector_start(runtime, body.position, force, inner_radius(body), color,
-                                                   kinetra::force_arrow);
+                    kinetra::draw_debug_arrow_within(runtime, body.position, force, inner_radius(body), color,
+                                                     kinetra::force_arrow);
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
-                    kinetra_lab::route_start(body.position, routes[id],
+                    kinetra::polyline_within(body.position, routes[id],
                                              inner_radius(body) - kinetra_lab::route_line_pixels / 2 /
                                                                       runtime.camera.pixels_per_unit),
                     route_color(id));
@@ -272,8 +273,8 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
     if (overlays.menu)
         overlays.menu->draw(runtime, overlays.entries);
     if (overlays.menu)
-        kinetra_lab::draw_inspector(runtime, *overlays.menu, overlays.inspector, overlays.inspection,
-                                    overlays.frame_times);
+        kinetra::draw_inspector(runtime, *overlays.menu, overlays.inspector, overlays.inspection,
+                                overlays.frame_times, kinetra_lab::statistics_space);
     else if (overlays.frame_times)
         draw_frame_times(runtime, *overlays.frame_times);
     if (overlays.settings)

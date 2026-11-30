@@ -13,6 +13,7 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/modal_pause.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -118,7 +119,7 @@ class FactoryController {
     /// blueprint, or when a load() comes first, nothing closes.
     void close_later() { close_requested_ = true; }
     /// Pauses the simulation while a modal panel is `open` and restores the run state it
-    /// had when the panel closes (kinetra_lab::ModalPause). Call once per frame.
+    /// had when the panel closes (kinetra::ModalPause). Call once per frame.
     void suspend(bool open);
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION
     /// and TRAFFIC, each followed by its rows while it is open, then, below a rule, ZOOM
@@ -210,10 +211,10 @@ class FactoryController {
     /// Which section and which list of the debug menu are open.
     kinetra::DebugFolds folds_{"SIMULATION"};
     /// The menu's ZOOM row and the steps its buttons asked for.
-    kinetra_lab::ZoomControl zoom_;
+    kinetra::ZoomControl zoom_;
     bool fit_pending_{};
     /// Set by close_later(); the next begin_frame() closes the blueprint.
     bool close_requested_{};
-    kinetra_lab::ModalPause modal_pause_;
+    kinetra::ModalPause modal_pause_;
 };
 } // namespace i4sim

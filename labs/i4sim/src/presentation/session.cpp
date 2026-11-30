@@ -8,10 +8,10 @@
 
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
-#include "kinetra_lab/inspector.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
@@ -60,14 +60,15 @@ class FactorySession final : public kinetra_lab::Session {
             settings_.clear_request();
         }
         const auto entries =
-            kinetra_lab::rows_while_shown(menu_, [this] { return controller_.menu(layer_color); });
+            kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         if (modal)
             return;
         const auto before = controller_.selected_mover();
         InspectorInput inspection;
         if (before && !captured) {
-            const auto area = kinetra_lab::inspector_area(menu_, camera.viewport, frame_times_);
+            const auto area =
+                kinetra::inspector_area(menu_, camera.viewport, frame_times_, kinetra_lab::statistics_space);
             inspection = inspector_.update(input, inspect_mover(controller_.simulation(), *before), area);
             if (inspection.close)
                 controller_.clear_selected_mover();
@@ -76,10 +77,10 @@ class FactorySession final : public kinetra_lab::Session {
         start_lit_ = !captured && !inspection.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
         // While a number is typed into the menu, the keys are the menu's.
-        const auto &keys = menu_.keys_captured() ? kinetra_lab::without_keys(input) : input;
+        const auto &keys = menu_.keys_captured() ? kinetra::without_keys(input) : input;
         controller_.limit_ticks(budget_.ticks(kinetra_lab::tick_share * controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
-        ups_.count(int(kinetra_lab::timed_ticks(budget_, [&] {
+        ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             controller_.handle_input(elapsed, keys, camera, {captured || inspection.captured, debug_});
             // A restart (R, or a repeating scene) starts the count again.
             const auto last_tick = controller_.simulation().ticks();
@@ -114,8 +115,9 @@ class FactorySession final : public kinetra_lab::Session {
         const auto snapshot = selected && !settings_.visible()
                                   ? std::optional{inspect_mover(simulation, *selected)}
                                   : std::nullopt;
-        kinetra_lab::draw_inspector(runtime, menu_, &inspector_, snapshot ? &*snapshot : nullptr,
-                                    frame_times_ ? &runtime.frame_times() : nullptr);
+        kinetra::draw_inspector(runtime, menu_, &inspector_, snapshot ? &*snapshot : nullptr,
+                                frame_times_ ? &runtime.frame_times() : nullptr,
+                                kinetra_lab::statistics_space);
         settings_.draw(runtime);
         runtime.end();
     }
@@ -132,10 +134,10 @@ class FactorySession final : public kinetra_lab::Session {
 
     std::string title() override { return "i4sim"; }
 
-    std::vector<kinetra_lab::DebugRow> debug_rows() override {
+    std::vector<kinetra::DebugRowLabel> debug_rows() override {
         // The menu belongs to a loaded blueprint; the blueprint screen has none.
-        return controller_.loaded() ? kinetra_lab::debug_rows_of(controller_.menu())
-                                    : std::vector<kinetra_lab::DebugRow>{};
+        return controller_.loaded() ? kinetra::debug_row_labels(controller_.menu())
+                                    : std::vector<kinetra::DebugRowLabel>{};
     }
 
     std::string status() override {

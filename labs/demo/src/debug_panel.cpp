@@ -34,25 +34,24 @@ void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
 }
 
 void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
-    entries.push_back(kinetra_lab::layer_row("VECTORS", layers_.vectors, layer_color::vectors));
+    entries.push_back(kinetra::debug_layer("VECTORS", layers_.vectors, layer_color::vectors));
     // As in i4sim and Dotio, a layer lists its parts only while it is on; FORCES is drawn in
     // the colors of its parts, so it shows no swatch of its own.
     entries.push_back(kinetra::debug_check("FORCES", layers_.forces));
     if (layers_.forces) {
-        entries.push_back(kinetra_lab::layer_row("SEEK", layers_.seek_force, layer_color::seek_force, 2));
+        entries.push_back(kinetra::debug_layer("SEEK", layers_.seek_force, layer_color::seek_force, 2));
         entries.push_back(
-            kinetra_lab::layer_row("AVOIDANCE", layers_.avoidance_force, layer_color::avoidance_force, 2));
+            kinetra::debug_layer("AVOIDANCE", layers_.avoidance_force, layer_color::avoidance_force, 2));
         // Only legacy steering separates; reciprocal avoidance would draw nothing for it.
         if (!reciprocal_)
-            entries.push_back(kinetra_lab::layer_row("SEPARATION", layers_.separation_force,
-                                                     layer_color::separation_force, 2));
+            entries.push_back(kinetra::debug_layer("SEPARATION", layers_.separation_force,
+                                                   layer_color::separation_force, 2));
     }
-    entries.push_back(kinetra_lab::layer_row("PATHS", layers_.paths, layer_color::paths));
+    entries.push_back(kinetra::debug_layer("PATHS", layers_.paths, layer_color::paths));
+    entries.push_back(kinetra::debug_layer("COLLISION SHAPES", layers_.collisions, layer_color::collisions));
     entries.push_back(
-        kinetra_lab::layer_row("COLLISION SHAPES", layers_.collisions, layer_color::collisions));
-    entries.push_back(
-        kinetra_lab::layer_row("ACTIVE AGENTS", layers_.active_agents, layer_color::active_agents));
-    entries.push_back(kinetra_lab::layer_row("HOME RANGE", layers_.home_range, layer_color::home_range));
+        kinetra::debug_layer("ACTIVE AGENTS", layers_.active_agents, layer_color::active_agents));
+    entries.push_back(kinetra::debug_layer("HOME RANGE", layers_.home_range, layer_color::home_range));
 }
 
 void DebugPanel::add_motion_entries(std::vector<DebugEntry> &entries) {
@@ -106,12 +105,11 @@ void DebugPanel::reset_parameters() {
 
 std::vector<DebugEntry> DebugPanel::entries() {
     std::vector<DebugEntry> entries;
-    kinetra_lab::add_sections(entries, folds_,
-                              {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                               {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
-                               {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
-                               {"AGENTS", [this](auto &rows) { add_agent_entries(rows); }}});
-    entries.push_back(zoom_.entry());
+    folds_.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
+                              {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
+                              {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
+                              {"AGENTS", [this](auto &rows) { add_agent_entries(rows); }}});
+    entries.push_back(kinetra_lab::zoom_entry(zoom_));
     auto ghost = kinetra::debug_check("GHOST CAMERA", ghost_, 0);
     entries.push_back(std::move(ghost));
     entries.push_back({.label = "RESET PARAMETERS", .action = [this] { reset_parameters(); }});

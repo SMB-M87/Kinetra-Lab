@@ -188,7 +188,7 @@ sequenceDiagram
 
 *Takeaway:* everything that changes the scene happens before its ticks, in a fixed order, so a click resolves against this frame's camera and the ticks see the frame's settings.
 
-The overlays come first: an open settings panel takes the whole frame and pauses the scene (`kinetra_lab::ModalPause`), and the debug menu takes the pointer while it is over the menu. `DebugPanel::apply` then completes the commands with what the menu decides: layers, the ghost camera, gravity, avoidance model, UPS, a single tick, zoom steps; the session adds the tick limit. `Application::advance` consumes clock time even while paused, so resuming never replays paused time; only the simulation runs at the UPS, the camera keeps real time.
+The overlays come first: an open settings panel takes the whole frame and pauses the scene (`kinetra::ModalPause`), and the debug menu takes the pointer while it is over the menu. `DebugPanel::apply` then completes the commands with what the menu decides: layers, the ghost camera, gravity, avoidance model, UPS, a single tick, zoom steps; the session adds the tick limit. `Application::advance` consumes clock time even while paused, so resuming never replays paused time; only the simulation runs at the UPS, the camera keeps real time.
 
 Drawing runs between ticks: `Application` keeps every body's pose before and after the last tick, and `presented_pose(id)` blends them by how much of the next tick has accumulated. A body that changed outside the last tick (a teleport, renumbering) or a paused scene shows its exact state. The renderer moves the camera onto the drawn player for that frame only, so the player does not jitter ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 

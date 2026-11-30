@@ -795,7 +795,7 @@ TEST_CASE("a clip recorder keeps every n-th frame from its start, numbered from 
 }
 
 TEST_CASE("a row is found by its label and a missing label names the rows that are there") {
-    const std::vector<kinetra_lab::DebugRow> rows{{"SIMULATION", 0}, {"RUNNING", 1}, {"ZOOM", 0}};
+    const std::vector<kinetra::DebugRowLabel> rows{{"SIMULATION", 0}, {"RUNNING", 1}, {"ZOOM", 0}};
     CHECK(capture::row_with_label(rows, "SIMULATION") == 0);
     CHECK(capture::row_with_label(rows, "ZOOM") == 2);
     try {

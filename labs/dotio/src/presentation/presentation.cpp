@@ -1,13 +1,13 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/ai/wander.h"
 #include "dotio/entities/physics_adapter.h"
-#include "kinetra_lab/camera.h"
 #include "kinetra_lab/input.h"
-#include "kinetra_lab/inspector.h"
 #include "kinetra_lab/route.h"
-#include "kinetra_lab/under_bodies.h"
+#include "kinetra_lab/session.h"
 #include <kinetra/runtime/help_view.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/view/camera.h>
 
 namespace dotio {
 using namespace kinetra;
@@ -112,7 +112,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const auto simulated_player = to_world(world.get_player().position);
     const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
     const PresentedPositions presented(application);
-    const kinetra_lab::ScopedCameraShift follow_drawn_player(
+    const kinetra::ScopedCameraShift follow_drawn_player(
         runtime.camera,
         application.ghost ? Vec2{} : to_world(world.get_player().position) - simulated_player);
     runtime.begin({0, 0, 0});
@@ -187,29 +187,29 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         const auto center = to_world(prop.body.position);
         renderer.draw_circle(prop.body.position, prop.body.radius, {0.65f, 0.45f, 0.2f, 1});
         if (vectors)
-            kinetra_lab::draw_vector_start(runtime, center, to_world(prop.body.velocity),
-                                           prop.body.radius / 25, prop_vector_color);
+            kinetra::draw_debug_arrow_within(runtime, center, to_world(prop.body.velocity),
+                                             prop.body.radius / 25, prop_vector_color);
         if (application.debug && application.collisions)
             draw_debug_circle(runtime, center, prop.body.radius / 25, {1, 0.8f, 0.2f});
     }
     world.draw(renderer, [&](dotio::Enemy &enemy) {
         if (vectors)
-            kinetra_lab::draw_vector_start(runtime, to_world(enemy.position), enemy_vector(enemy),
-                                           enemy.radius / 25, layer_color::vectors);
+            kinetra::draw_debug_arrow_within(runtime, to_world(enemy.position), enemy_vector(enemy),
+                                             enemy.radius / 25, layer_color::vectors);
         if (forces && enemy.is_active)
-            kinetra_lab::draw_vector_start(runtime, to_world(enemy.position), enemy_force(enemy),
-                                           enemy.radius / 25, layer_color::forces, kinetra::force_arrow);
+            kinetra::draw_debug_arrow_within(runtime, to_world(enemy.position), enemy_force(enemy),
+                                             enemy.radius / 25, layer_color::forces, kinetra::force_arrow);
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
-            const auto start = kinetra_lab::route_start(enemy.position, enemy.path.remaining(),
+            const auto start = kinetra::polyline_within(enemy.position, enemy.path.remaining(),
                                                         enemy.radius - from_world({path_width / 2, 0}).x);
             draw_path(start.front(), std::span(start).subspan(1), color_of_state(enemy));
         }
     });
     // World::draw draws the player last.
     if (vectors)
-        kinetra_lab::draw_vector_start(runtime, to_world(world.get_player().position), player_vector,
-                                       world.get_player().radius / 25, layer_color::vectors);
+        kinetra::draw_debug_arrow_within(runtime, to_world(world.get_player().position), player_vector,
+                                         world.get_player().radius / 25, layer_color::vectors);
     if (const auto *enemy = application.selected_enemy())
         draw_debug_circle(runtime, to_world(enemy->position), enemy->radius / 25 + 0.1f, {1, 1, 0});
     if (application.debug) {
@@ -304,8 +304,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     }
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
-    kinetra_lab::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
-                                application.frame_times ? &runtime.frame_times() : nullptr);
+    kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
+                            application.frame_times ? &runtime.frame_times() : nullptr,
+                            kinetra_lab::statistics_space);
     settings.draw(runtime);
     runtime.end();
 }

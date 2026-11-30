@@ -40,7 +40,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     };
     const auto row = [&](std::string_view label) {
         const auto rows = session->debug_rows();
-        const auto found = std::ranges::find(rows, label, &kinetra_lab::DebugRow::label);
+        const auto found = std::ranges::find(rows, label, &kinetra::DebugRowLabel::label);
         REQUIRE(found != rows.end());
         click(Vec2{8, 32} + Vec2{20, DebugMenu::row_top(std::size_t(found - rows.begin())) + 8} *
                                 DebugMenu::scale(camera.viewport));
