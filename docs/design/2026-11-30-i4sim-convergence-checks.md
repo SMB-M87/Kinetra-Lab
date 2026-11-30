@@ -1,6 +1,6 @@
 # i4sim convergence checks: the pressure scenarios at four steps, and why waiting grows
 
-Status: accepted · Branch: `ccr-31f00786-lgt6xs` · Related: [step independence](2026-11-30-i4sim-step-independence.md), [convergence sweep](2026-11-29-i4sim-convergence.md), roadmap *Thorough i4sim tests*
+Status: implemented · Branch: `ccr-31f00786-lgt6xs` · Related: [step independence](2026-11-30-i4sim-step-independence.md), [convergence sweep](2026-11-29-i4sim-convergence.md), roadmap *Thorough i4sim tests*
 
 The third and last step of the convergence stack of the roadmap item *Thorough i4sim tests: parallel sweeps, a physical time step and convergence*. The first two steps made i4sim the same factory at every step and measured it with two sweeps, which are reports: nothing failed when a step did not converge. This step adds the checks that fail, on the short pressure scenarios, run by run, and finds out why the mover-seconds waiting grow at finer steps under Original and Reciprocal while the products stay level. Under Original it is the measure; under Reciprocal it is the movers, at the default step.
 
@@ -131,11 +131,68 @@ Level: Targeted (test code of one module); the pull request's CI makes it Full.
 
 ## Verification
 
-To be recorded.
+On Lab `216db36` (`main`) with Kinetra `a80d6ed`, the cloud machine's four threads.
+
+| Scenario | Command | Result |
+| --- | --- | --- |
+| The pressure suite | `cmake --build --preset release --target kinetra_i4sim_pressure_tests`, `./build-release/kinetra_i4sim_pressure_tests` | 20 of 20 cases, 490 assertions; the ten recorded lines are not edited |
+| i4sim, every suite, with warnings | `cmake --preset dev`, the build and `ctest --preset dev -R '^kinetra_i4sim' -j4` that `tools/verify/verify_impact.py` prints | Built without a warning, with `KINETRA_LAB_WARNINGS` on and i4sim's warnings as errors; 257 of 257 in 130 s, the soak cases included. Each new case takes under a second in Debug. After the two lane-stop cases were renamed, the pressure suite again: 20 of 20 |
+| Mutations of `step_motion()` | Each line below in place of the conversion, one at a time, then the pressure suite; run again on the final test code | The table below. In every mutation the ten recorded lines pass |
+| The tolerances decide | `lane_stop_tolerance` with 0.05 s for mover 0; `approach_tolerance_mm` at 0.5 | Both lane-stop cases fail with "Mover 0 arrives at different times"; the Reciprocal lane-stop case fails with "The closest approach differs" |
+| Formatting and docs | `clang-format --dry-run --Werror labs/i4sim/tests/pressure_tests.cpp`; `python3 external/Kinetra/tools/check_docs.py`; `check_copies.py --base origin/main` with the terms `nothing fails`, `third step`, `convergence stack`, `ten passing cases`, `kinetra_i4sim_pressure`, `waiting grow`, `still move with the step`; `git grep --recurse-submodules -n -i` for the renamed helpers and the old counts | Clean; every copy left names the new state |
+| Full | The pull request's CI | Pending when this was written; the pull request records it |
+
+Arrival time per mover in seconds, and the closest approach in millimeters, as `KINETRA_PRINT_GOLDEN=1` prints them:
+
+| Scenario | Profile | 200 | 400 | 800 | 1600 |
+| --- | --- | --- | --- | --- | --- |
+| Three oncoming | Reciprocal | 8.485 6.315 7.295, 137.91 | 8.482 6.305 7.293, 137.92 | 8.481 6.304 7.291, 137.93 | 8.481 6.303 7.291, 137.90 |
+| Three oncoming | Improved | 8.485 6.310 7.300, 129.00 | 8.480 6.305 7.290, 128.97 | 8.481 6.304 7.291, 128.95 | 8.479 6.303 7.291, 128.94 |
+| Lane intrusion | Reciprocal | 5.635 5.635 4.515, 135.73 | 5.630 5.630 4.505, 135.67 | 5.631 5.631 4.501, 135.65 | 5.631 5.632 4.499, 135.63 |
+| Lane intrusion | Improved | 5.630 5.630 4.515, 129.00 | 5.628 5.628 4.505, 128.97 | 5.629 5.629 4.500, 128.95 | 5.628 5.629 4.499, 128.94 |
+| Lane stop | Reciprocal | 6.480 4.890 2.360, 119.66 | 6.395 4.875 2.355, 120.45 | 6.325 4.867 2.351, 120.38 | 6.620 4.864 2.349, 120.53 |
+| Lane stop | Improved | 6.345 4.895 2.360, 114.89 | 6.295 4.875 2.353, 114.94 | 6.255 4.866 2.349, 115.03 | 6.407 4.861 2.347, 115.02 |
+| Simultaneous | Reciprocal | 4.815 for all four, 137.91 | 4.805, 137.92 | 4.804, 137.93 | 4.803, 137.90 |
+| Simultaneous | Improved | 4.810 for all four, 129.00 | 4.805, 128.97 | 4.804, 128.95 | 4.803, 128.94 |
+| Narrow aisle | Reciprocal | 5.445 6.390, 161.46 | 5.440 6.383, 161.48 | 5.440 6.381, 161.46 | 5.439 6.381, 161.44 |
+| Narrow aisle | Improved | 5.450 6.395, 150.00 | 5.440 6.383, 149.99 | 5.439 6.380, 149.98 | 5.438 6.379, 149.97 |
+
+The mutations, each a value converted for 200 steps per second whatever the step:
+
+| Mutation | Convergence cases that fail, of ten |
+| --- | --- |
+| The speed, converted only up to 400 steps per second | 10 |
+| The horizon as 32 steps | 6 |
+| The response time as one step | 5, the Reciprocal ones |
+| Reciprocal's bias as 0.05 per step | 5, the Reciprocal ones |
+| A plan's timeout in ticks | 4: lane intrusion and lane stop |
+| The force converted as a speed | 2: lane stop |
+| The obstruction and replanning times in ticks | 2: lane stop |
+| The wait before a waiting participant drives on, in ticks | 2: lane intrusion |
+| The travel speed as 0.2 per step | 1: lane stop under Improved |
+| A plan's progress distance per step; the stall time, the wait before a new plan and the lane check's sample time in ticks; the reaction time as one step | 0 |
+
+The measurements of *Design* ran `kinetra_i4sim_sweep`, Release, on sweep files of the modes and floors named there, with seeds 1 to 10 for 250 s: 30 runs per step and profile. The displacement measure, the count of every cut, the avoidance's limited time and the pairs inside the clearance were added to the sweep's run in the working tree, and the bias one reaction time on to Kinetra's `avoid_collisions`; none of that is committed. The profile sweep's own three seeds on five floors gave 62, 73, 117 and 315 mover-seconds waiting for Original and 660, 1,216, 1,183 and 1,353 for Reciprocal again.
 
 ## Pull request
 
-To be written.
+Title: `test(i4sim): the pressure scenarios agree from 200 to 1600 steps per second`
+
+Description:
+
+> **Summary.** The third and last step of i4sim's convergence stack (roadmap *Thorough i4sim tests*). Until now nothing failed when a step did not converge: the sweeps are reports, and every recorded line runs at the default step. Each pressure scenario now also runs at 200, 400, 800 and 1600 steps per second, under Reciprocal and Improved, in a case that requires the same passing plans, arrival times within 0.05 s and a closest approach within 2 mm. And the open question of the second step is answered: the mover-seconds waiting grow at finer steps under Original because of the measure, and under Reciprocal because the movers wait half as long at the default step.
+>
+> **Changes.** `labs/i4sim/tests/pressure_tests.cpp`: the scenarios take the step and hold seconds, `run()` returns arrival times and the closest approach, and ten new cases compare the four steps. No simulation source changes, and the ten recorded lines are unedited. Docs: i4sim's test guide and README, the roadmap, the design.
+>
+> **Design.** `docs/design/2026-11-30-i4sim-convergence-checks.md`. What the checks prove was settled with the user on 2026-11-29; the tolerances, the closest approach and the 0.5 s for one mover are the author's.
+>
+> **Verification.** See the design's *Verification*: the pressure suite 20 of 20; i4sim's 257 CTest entries in `dev` without a warning; nine of fourteen mutations that make a rule count in steps fail a convergence case while every recorded line passes; tightened tolerances fail.
+>
+> **Review notes.** Mover 0 of the stopping scenario has 0.5 s: its route is planned again 0.005 to 0.012 mm from the stopped mover's clearance, and the straight line to its goal is free at 800 steps per second and not at 1600. Five rules are out of the scenarios' reach (the stall time, a plan's retry and progress distance, the lane check's sample time, the reaction time). The measurements on waiting came from prototypes that are not in the diff.
+>
+> **Dependencies and merge order.** None; Lab only, on the pointer `main` records.
+>
+> **Follow-up.** Two roadmap items under *Later*: *A waiting measure that holds at every step*, and *Reciprocal's waiting at the default step*. *Thorough i4sim tests* leaves the roadmap.
 
 ## Open points
 
