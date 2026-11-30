@@ -1,6 +1,6 @@
 # Debug arrows that read as a share of the limit, and aids that explain motion
 
-Status: implemented (step 1), accepted (step 2) · Branch: step 1 `ccr-0a81cc2f-b4z5zb`, Kinetra `feat/proportional-debug-arrows`; step 2 `ccr-e840a28e-m0nysd` in both · Related: [steering force arrows](2026-11-28-steering-force-arrows.md), [roadmap: Aids that explain why an agent deviates](../roadmap.md#next), [Kinetra roadmap: Show the neighbor behind a predicted encounter](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later)
+Status: implemented · Branch: step 1 `ccr-0a81cc2f-b4z5zb`, Kinetra `feat/proportional-debug-arrows`; step 2 `ccr-e840a28e-m0nysd` in both · Related: [steering force arrows](2026-11-28-steering-force-arrows.md), [roadmap: Aids that explain why an agent deviates](../roadmap.md#next), [Kinetra roadmap: Show the neighbor behind a predicted encounter](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later)
 
 The velocity and force arrows of the debug layers do not say what the user wants to read from them: an arrow has a shortest length, so its length says little; a force at its cap looks like every other force; nothing shows which direction wins; and the arrows grow against the bodies when the camera zooms out. This change gives every arrow one meaning in Demo, Dotio and i4sim, makes its length the share of the agent's own limit, lets it scale with the world, and adds the arrow of the result. A second step adds the aids that explain why an agent deviates: the predicted encounter, the velocity it wants, its trail and its sensing range, and a camera that locks on the selected agent.
 
@@ -114,6 +114,18 @@ Step 2, settled with the user on 2026-11-30 in two rounds of forms; the user's c
 | Where the solver's neighbor and wanted velocity come from | `SteerForces` and `SteeringForces` gain `desired` and `encounter`; `encounter` names the index in the span of neighbors the caller passed | The solvers compute both already: `desired` is seek's target and the nearest hit or first overlap is found by the loop that exists; the caller maps the index to its own bodies |
 | Where a trail and a world label live | Kinetra: `kinetra::Trail` (`view/trail.h`) and `draw_debug_trail`, `draw_debug_label` (`runtime/debug_view.h`) | Mechanisms without a game rule that every lab needs ([ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md)) |
 | How the inspector offers LOCKED | `InspectorSnapshot::lock`, empty for no check, and `InspectorInput::toggle_lock`; the application keeps the state | The inspector is read-only and owns no selection; an application that sets no lock sees no change |
+| What `steer()` pays for the encounter | Nothing: `steer()` leaves `desired` and `encounter` out, only `steer_forces()` fills them; `priority_steer()`, which always returns its forces, fills them | Measured with callgrind on i4sim's `3840x2400`, 40,000 ticks, seed 42: filling them in `steer()` too cost 0.81% more instructions in a headless run, leaving them out 0.05%; under Original, `priority_steer()`'s encounter costs 0.32% ([Verification](#verification)) |
+| Demo's locked camera and its terrain | A locked camera stops following the player (`Scene::set_following(false)`), so the scene samples the terrain beyond the player's as it does for Ghost; the player's streaming and the agents' lifecycle stay centered on the player | An agent far from the player stays inside the player's retained area, or it is evicted, which ends the selection and returns the camera |
+| The menus' height with AIDS open, at the windows the applications open with | Demo: 22 rows, about 600 pixels, clear at 1280 × 720 and 1280 × 800. Dotio with FORCES, AIDS and PATHS open: 28 rows, about 740 pixels; at 1280 × 720 RESET PARAMETERS lies partly below the window's edge, and at both sizes the menu covers the left part of the HEALTH, MANA and BULLET SPEED bars, which hold no control. i4sim with every layer and AIDS open: 30 rows, about 790 pixels; at 1280 × 720 ZOOM and FRAME SCENE fall below the edge, at 1280 × 800 it fits | The [review lesson](../review-lessons.md#applications) on a panel that grows over an existing screen; AIDS opens only on request, the cut rows return when a section or layer closes, and a menu that scrolls is a larger change |
+| The existing debug captures | AIDS stays off in them; they change only by the menu's new row. Three new screenshots show the aids: Demo's and Dotio's for the selected body, i4sim's for every mover with SENSING off | AIDS draws nothing without a selection, and the existing captures show the default layers; a fleet's SENSING squares cover the whole floor |
+
+The user's corrections of 2026-11-30, after reading the arrows of step 1 and step 2's captures; they change step 1's arrows and are part of step 2's pull requests.
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Arrows over or under the bodies | VELOCITY, the parts of FORCES and AIDS' WANTED are drawn over every body, after the bodies; routes, i4sim's target arrows and the detection ranges stay under them, with the start of a route or target arrow over its own body. This reverses, for these arrows, the order of [steering force arrows](2026-11-28-steering-force-arrows.md) | The user's words: a force is short and it must be clear how it ends, while a route is longer and a missing piece of it is fine |
+| i4sim's reference length | The blueprint's largest mover extent, two half extents (was one and a half extents): a full arrow reaches half a mover beyond its own; the strokes, fractions of the reference, become thinner in the same proportion | The user found i4sim's arrows very thick and long; on a crowded floor an arrow at its limit reached past the neighbors |
+| The velocity arrow's head | A short filled head, `velocity_arrow` with a head side of 0.16 of the reference at 0.4 rad (was two head lines at 0.6 rad), in every lab | The user asked for a real arrow instead of a shaft with two lines; the head stays shorter than a force's (0.26), and the shaft thinner, so a velocity still reads apart from a force |
 
 ## Design
 
@@ -143,10 +155,14 @@ Step 2, settled with the user on 2026-11-30 in two rounds of forms; the user's c
 
 **Demo's Shift with a click.** `read_commands` maps a click with Shift to a new pointer command that walks the player; CLICK SETS GOAL and `select_or_target` leave it alone.
 
+**As built.** Demo records `MotionAids` per body id in `Scene` (`record_aids`, `aids`), and `Application` keeps the trails by agent home, the player's by none, and the lock (`camera_locked`, `camera_target`); a locked camera stops following the player, so `Scene::stream` samples the terrain beyond the player's as Ghost does. Dotio's `Application` marks the aided enemies before each frame's updates (`Enemy::aided`), which record `wanted`, `sensed_cells` and `contacts`; the passing partner comes from `World::passing_plans()` at drawing time. i4sim's `MotionStep` records `MoverAids` through `Simulation::record_aids` and computes priority steering's diagnostics for an aided mover too; `FactoryController` keeps the trails by mover index and the lock, and `draw_world` takes the trails as a lookup. The capture tool clicks a row by its label for the three new screenshots (`Stage::click_debug_label`).
+
 ## Affected areas
 
 - Kinetra: `include/kinetra/view/debug_arrow.h`, `include/kinetra/runtime/debug_view.h`, `tests/presentation_tests.cpp`, `tests/runtime_tests.cpp`, `docs/engine/launcher-overlays.md`, `src/runtime/README.md`, `docs/media` (`ui-debug-layers`), roadmap.
 - Lab: Demo `debug_panel.*`, `presentation/renderer.cpp`, tests, README; Dotio `entities/enemy.*`, `application.h`, `presentation/presentation.cpp`, tests, README; i4sim `simulation/view.h`, `controller.cpp`, `presentation/world_view.cpp`, tests, README; `tools/capture` (row labels); `docs/architecture.md`, `docs/media`, roadmap.
+- Step 2, Kinetra: `include/kinetra/simulation/encounter.h` (new), `steering.h`, `avoidance.h`, `src/simulation/steering.cpp`, `priority_steering.cpp`, `avoidance.cpp`; `include/kinetra/view/trail.h` (new), `inspector.h`, `runtime/inspector_view.h`, `debug_view.h`, `src/runtime/inspector_view.cpp`; tests (`simulation`, `weighted_navigation`, `avoidance`, `presentation`, `runtime`); `docs/engine/navigation.md`, `launcher-overlays.md`, the simulation, runtime and tests READMEs, `docs/media` (`ui-inspector`, `ui-debug-layers`, `ui-debug-menu`), roadmap.
+- Step 2, Lab: Demo `world/motion_aids.h` (new), `world/scene.*`, `application.*`, `input/commands.h`, `input/mapping.cpp`, `debug_panel.*`, `presentation/renderer.cpp`, `presentation/session.cpp`; Dotio `entities/enemy.*`, `application.h`, `inspector.cpp`, `presentation/*`; i4sim `simulation/motion_aids.h` (new), `simulation/simulation.*`, `detail/simulation_core.h`, `detail/motion_step.h`, `motion_step.cpp`, `simulation/view.h`, `controller.*`, `presentation/world_view.*`, `presentation/session.cpp`; tests of the three, `launcher/tests/runtime_tests.cpp`; `tools/capture` (`click_debug_label`, the aids scenes, the Dotio debug clicks); `docs/architecture.md`, the module READMEs, `docs/media`, roadmap.
 
 ## Test plan
 
@@ -165,7 +181,7 @@ Step 2, settled with the user on 2026-11-30 in two rounds of forms; the user's c
 | 6 | The ring shows around a selected body with VELOCITY or FORCES on, and not without them | `kinetra_demo_graphics:a ring around the selected agent…`, `kinetra_dotio_graphics:a ring around the selected enemy…`, `kinetra_i4sim_graphics:a ring around the selected mover…` | Full (graphics) |
 | 4 | Renamed and added rows: the capture clicks, the launcher's start-up layers and its Dotio menu clicks | `kinetra_capture:the Dotio debug clicks find their rows…`, `kinetra_graphics:demo and i4sim start with their default debug layers on`, `…the debug shortcut opens the menu in dotio and demo…`, `kinetra_smoke` | Targeted, Full |
 | 4 | The tour, which finds its rows by label | `kinetra_capture --tour-check`, a whole run | Local run |
-| — | Arrows still pass under the bodies they cross and start over their own | The under-bodies cases of each lab; Dotio's force case now places an enemy two and a half radii from the player, because an arrow at its limit is three radii long | Full (graphics) |
+| — | Arrows still pass under the bodies they cross and start over their own (step 1; after step 2 the arrows go over the bodies, [Decisions](#decisions)) | The under-bodies cases of each lab; Dotio's force case now places an enemy two and a half radii from the player, because an arrow at its limit is three radii long | Full (graphics) |
 
 Step 2:
 
@@ -182,6 +198,7 @@ Step 2:
 | 13 | Demo: Shift with a click walks the player while an agent is selected, and selects nothing | `kinetra_demo` mapping and application cases | Targeted |
 | 14 | The cost to a headless run | callgrind on i4sim's `3840x2400`, 40,000 ticks, seed 42, before and after | Local run |
 | — | The added row in each menu: the capture scripts' clicks, the launcher's tests, the tour | `kinetra_capture`, `kinetra_graphics`, `--tour-check` | Targeted, Full |
+| Corrections | Velocity, force and wanted arrows go over the bodies they cross, routes and detection ranges still under them; a velocity arrow has a filled head shorter than a force's; i4sim's arrows at their limit are one mover extent long | `kinetra_demo_graphics:steering forces go over…`, `…velocity vectors go over…`, `kinetra_dotio_graphics:an enemy's force goes over the player…`, `…the player's velocity vector goes over…`, `kinetra_i4sim_graphics:a mover's seek arrow goes over…`, the route and detection cases that stay under; Kinetra's arrow-style cases in `kinetra_presentation` and `kinetra_engine_graphics`; `kinetra_i4sim_graphics:a mover's velocity and RESULT are arrows…` | Targeted, Full (graphics) |
 
 ## Review
 
@@ -211,6 +228,35 @@ Mutations, each built and run against the cases named, then restored (526 of 526
 | i4sim: VELOCITY is a part of FORCES again | Two `kinetra_i4sim_controller` cases and both new `kinetra_i4sim_graphics` cases |
 | i4sim: the velocity with the old fixed scale | `kinetra_i4sim_graphics:a mover's velocity and RESULT are arrows…` |
 
+The author's review of step 2, in the implementing session.
+
+| Finding | Resolution |
+| --- | --- |
+| `steer()` returns the acceleration alone, yet filled the encounter and the wanted velocity for every call: 0.81% more instructions in a headless i4sim run | `steer()` leaves them out; 0.05% remains, under Original 0.32% for `priority_steer()`'s encounter ([Decisions](#decisions)) |
+| Demo's trail took the drawn poses as one tick ahead while the scene ran and as the last tick while paused, so its time went back at a pause, which a clamp hid by holding the trail still | The time is one tick back and the share of the next while running, the last tick while paused; the trail case pauses and checks that the trail neither restarts nor grows |
+| The encounter's seconds were drawn over the neighbor, where the neighbor's body and outline made them unreadable (seen in `demo-aids`) | The label sits above and right of the agent's predicted outline, in every lab |
+| `i4sim-aids` with every layer on, and SENSING's squares for a whole fleet, covered the floor | The screenshot switches the other layers and SENSING off; Demo's and Dotio's show SENSING for one body |
+| The first i4sim controller case selected mover 1, which stood for the whole run on `test-environment`, so the case could not see an aided mover | The case runs until a mover drives a route and selects that one |
+| Dotio's debug clicks and the launcher's Dotio case clicked rows by number, which the AIDS row moved | The clicks follow; the capture case checks every LAYERS row but AIDS, which the debug captures leave off |
+| `demo-debug` came out different on two runs of the same build on this machine, without this change touching what it shows | Kept as committed ([Open points](#open-points)) |
+| Dotio's case that the player's velocity arrow passes under the enemies it crosses passed for a reason it did not name: the point it sampled lay under the HUD's HEALTH bar, which covers arrows and enemies alike, so the arrow was absent there either way | Turned into the case that the arrow goes over the enemies, which now requires the point above the HUD; the case fails with the HUD point allowed |
+| i4sim's case of the corridor retreat counted the target arrow's pixels against a threshold of 20; with the shorter reference the arrow is about one pixel wide and gives 14 | The threshold is 8, with the reason beside it; the mutation that draws no retreat arrow fails it |
+
+Mutations of step 2, each built and run against the suites named, then restored:
+
+| Mutation | Cases that fail |
+| --- | --- |
+| Kinetra: `steer_forces` names obstacle 0 | `kinetra_behavior:steer_forces names the obstacle of its nearest hit…` |
+| Kinetra: `priority_steer` keeps the last neighbor on a tie | `kinetra_weighted_navigation:priority steering predicts the same first overlap as testing every pair of steps` |
+| Kinetra: `first_contact` keeps the last neighbor on a tie | `kinetra_avoidance:first_contact meets an overlapping pair at once…` |
+| Kinetra: the inspector reports LOCKED without a lock | `kinetra_engine_graphics:the inspector offers a check LOCKED only with a lock…` |
+| Kinetra: a trail keeps every point | `kinetra_presentation:a trail keeps the points of its last seconds…` |
+| Demo: every body is aided under AidedBodies::selected | `kinetra_demo:motion aids are recorded for the selected agent alone…` |
+| Demo: LOCKED wins over the ghost camera | `kinetra_demo:LOCKED keeps the camera on the selected agent until the ghost camera or the selection ends it` |
+| Dotio: a state's wanted velocity is not recorded | `kinetra_dotio:an aided enemy records what it wanted…`, `kinetra_dotio_graphics:the aids of the selected enemy draw…` |
+| i4sim: panning keeps LOCKED | `kinetra_i4sim_controller:LOCKED keeps the camera on the selected mover until panning, F or FRAME SCENE clears it` |
+| i4sim: Reciprocal's encounter names the agent's place in the span instead of the mover | `kinetra_i4sim:motion aids only observe and name what each profile's steering answers` |
+
 ## Verification
 
 Step 1, with the engine at Kinetra `feat/proportional-debug-arrows` (`9c145fc`; its code is `b566cbf`'s), built with the `ci` preset (Release, graphics cases on software OpenGL, engine warnings as errors) and ccache on Ubuntu 24.04. Lab `main` (`c00861e`) passed 518 of 518 without the soak cases before the change.
@@ -227,6 +273,22 @@ Step 1, with the engine at Kinetra `feat/proportional-debug-arrows` (`9c145fc`; 
 | `check_copies.py --term VECTORS --term ACCELERATION --term draw_debug_vector --term draw_debug_force --term vector_arrow --term '0.3 s of motion' --term '80 world units' --term '0.15 units' --term 'at least 40' --term 'velocity vector' --term STEERING`, and `git grep --recurse-submodules -n -i` for `VECTORS`, `ACCELERATION`, `velocity line` and `acceleration line` | The remaining hits are dated design documents, vectors of the mathematics, the MOTION row ACCELERATION and the inspector's rows, which this change leaves |
 
 Goals against checks: goals 1 to 5 hold in each lab by the graphics and headless cases of the [test plan](#test-plan), each lab with its own case for each goal; goal 3's "at every camera zoom" is checked at two zooms per lab, without the one-pixel floor, and the floor in Kinetra's cases alone; goal 6 by one ring case per lab. Not run here: the `windows` job and the Arch container of CI, which the pull requests' checks run.
+
+Step 2, with the engine at Kinetra `ccr-e840a28e-m0nysd` (`348abc6`; its code is `030c756`'s, with the velocity arrow's filled head), from Kinetra `main` `bb5d9c9` and Lab `main` `e0b2ed2`, which passed 526 of 526 without the soak cases before the change; built with the `ci` preset and ccache on Ubuntu 24.04.
+
+| Command | Result |
+| --- | --- |
+| Kinetra: `cmake --build --preset ci && ctest --preset ci` | 487 of 487 passed, the 27 graphics cases among them; no warning |
+| Lab: `cmake --build --preset ci && ctest --preset ci` | 556 of 556 passed: 58 graphics, 15 soak; no warning. Every recorded fingerprint, golden line and characterization of Demo, Dotio and i4sim unchanged |
+| Lab: `cmake --preset headless && cmake --build --preset headless && ctest --preset headless -LE soak` | 419 of 419 passed, no warning: the logic builds and passes without the runtime (before the corrections, which changed only drawing, which this preset does not build) |
+| The mutations of [Review](#review), one at a time | Each fails the cases named there |
+| callgrind, Lab's `headless` preset with `-g`: `kinetra_i4sim --blueprint 3840x2400.json --ticks 40000 --seed 42`, and `kinetra_i4sim_motion_benchmark --profile original` on the same floor, seed and ticks | 1,515.40 million instructions before, 1,527.74 million with the encounter in `steer()`, 1,516.14 million without it (+0.05%); under Original 1,455.29 and 1,459.92 million (+0.32%). The same 41 and 48 products, and every benchmark column but the times equal |
+| `kinetra_capture --tour-check 1000000`, the whole tour | Passed after the corrections: 19,128 frames, 318 s of tour, every row it clicks found by its label |
+| `tools/capture/capture_media.sh build-ci`, every scene, after the corrections, and `ui-settings` again after Demo's help gained Shift with a click | New after a look at each: `demo-aids`, `dotio-aids`, `i4sim-aids`. Changed and committed after a look at samples of each: every capture that shows an arrow, since velocity arrows have a filled head and go over the bodies and i4sim's are shorter: `demo-debug`, `demo-preview` with `launcher` and the launcher's Demo still, `demo-debug-clip`, Demo's ten scenario clips, `dotio-debug`, `dotio-debug-clip`, `i4sim-debug`, `i4sim-debug-clip`, the six `i4sim-showcase-*-clip`s, and on Kinetra's branch all five shared-UI clips. Byte for byte as committed: `demo`, `dotio`, `dotio-clip`, `dotio-preview`, `dotio-settings`, `i4sim`, `i4sim-clip`, `i4sim-preview`, `launcher-demo-scenarios`, `launcher-difficulty`. `demo-clip`, which shows no arrow, came out with its known edge noise and stays as committed |
+| `python3 external/Kinetra/tools/check_docs.py` in both repositories | Links resolve in 136 and 116 Markdown files |
+| `check_copies.py --term 'close button' --term steer_forces --term SteeringForces` in Kinetra and `--term VELOCITY --term FORCES --term 'LAYERS' --term 'GHOST CAMERA'` in Lab, and `git grep --recurse-submodules -n -i` for `AIDS`, `LOCKED`, `"PATHS"`, `GHOST CAMERA` and the menu's row numbers in the tests and capture scripts | Every hit read; the copies that name the layers, the inspector or the menu's rows follow |
+
+Goals against checks: goals 7 to 13 hold in each lab by its own logic, controller or application cases and its own graphics case ([Test plan](#test-plan)); goal 12's "at every zoom" rests on the camera being placed at the body's position, which no zoom changes, and is checked at the zoom each case runs at; goal 14 by Kinetra's solver cases, the unchanged recorded runs and callgrind on one floor and two profiles. Not run here: the `windows` job and the Arch container of CI, which the pull requests' checks run, and a playtest on a desktop.
 
 ## Pull request
 
@@ -250,6 +312,26 @@ Goals against checks: goals 1 to 5 hold in each lab by the graphics and headless
 - **Dependencies and merge order.** Records Kinetra `feat/proportional-debug-arrows`; the Kinetra pull request merges first, with a merge commit, then this one, then the pointer-only pull request that Kinetra's `lab-pointer` workflow opens.
 - **Follow-up.** Step 2: the four aids, the camera lock and Demo's Shift with a click ([roadmap](../roadmap.md#next)).
 
+**Kinetra, step 2** — `feat(simulation): name the neighbor behind a predicted contact, and LOCKED in the inspector`
+
+- **Summary.** Step 2 of Kinetra-Lab's motion aids. A predictive or avoidance force did not say which neighbor it answers. `steer_forces` and `priority_steer` now name it, with the time and both positions of the predicted contact, and the velocity their seek aims for; `first_contact()` names the neighbor that touches first under reciprocal avoidance, which picks none. With them a `Trail` of a body's last seconds, two drawing helpers, and a check LOCKED in the inspector's title bar. At the user's request a velocity arrow gets a short filled head instead of two head lines.
+- **Changes.** `view/debug_arrow.h`: `velocity_arrow` with a filled head. `simulation/encounter.h` (new): `Encounter`. `SteerForces` and `SteeringForces` gain `desired` and `encounter`; `steer()` leaves both out. `avoidance.h`: `first_contact()`. `view/trail.h` (new): `Trail`. `runtime/debug_view.h`: `draw_debug_trail`, `draw_debug_label`. `InspectorSnapshot::lock` and `InspectorInput::toggle_lock`. Tests, the navigation and overlays pages, the simulation, runtime and tests READMEs, and the shared-UI clips `ui-inspector`, `ui-debug-layers` and `ui-debug-menu`.
+- **Design.** In Kinetra-Lab: `docs/design/2026-11-30-debug-arrows-and-motion-aids.md` on its branch `ccr-e840a28e-m0nysd`, step 2.
+- **Verification.** `ctest --preset ci`: 487 of 487, the graphics cases among them; five mutations each fail the case meant for them. callgrind on Lab's i4sim: +0.05% instructions under the default profile, +0.32% under Original, every result equal. Lab against this branch: 556 of 556.
+- **Review notes.** Adding members to `SteerForces` and `SteeringForces` makes a caller's partial designated initializer warn (`-Wmissing-field-initializers`): Kinetra-Lab's two such places follow in its pull request; the external-consumer test names neither. `steer()` and `steer_forces()` still return the same acceleration bit for bit.
+- **Dependencies and merge order.** Merges first, with a merge commit; Kinetra-Lab's pull request records this branch.
+- **Follow-up.** None in Kinetra; Lab's follow-up is in its roadmap.
+
+**Kinetra-Lab, step 2** — `feat(labs): motion aids, LOCKED and Shift with a click`
+
+- **Summary.** Step 2 of the user's wishes of 2026-11-30. A new layer AIDS in Demo, Dotio and i4sim explains why the selected body, or every body, deviates: the neighbor behind a predicted encounter with both bodies where they are predicted to touch and the seconds until then, the velocity it wants, its trail of three seconds, and what its steering sensed. A check LOCKED in the inspector keeps the camera on the selected body; in Demo, Shift with a click walks the player while an agent is selected. Recording the aids changes no motion. At the user's request after step 1, velocity and force arrows now go over the bodies, routes stay under them, and i4sim's arrows are a third shorter and thinner.
+- **Changes.** Demo: `Scene::record_aids` and `aids`, trails and the lock in `Application`, `PointerAction::walk_player`. Dotio: `Enemy::aided` with `wanted`, `sensed_cells` and `contacts`, trails and the lock in `Application`. i4sim: `Simulation::record_aids` and `aids` per profile, trails and the lock in `FactoryController`, the AIDS layers. The arrows of the motion drawn over the bodies in all three labs, i4sim's reference length of one mover extent. The menus' AIDS rows, the launcher's and the capture tool's row numbers, three new screenshots and every capture that shows an arrow, the module guides and the architecture page.
+- **Design.** This document, step 2; the decisions were settled with the user in two rounds of forms.
+- **Verification.** As in [Verification](#verification).
+- **Review notes.** As in [Review](#review). With AIDS open, Dotio's menu reaches past a 720-pixel window by its last row and i4sim's by ZOOM and FRAME SCENE ([Decisions](#decisions)).
+- **Dependencies and merge order.** Records Kinetra `ccr-e840a28e-m0nysd`; the Kinetra pull request merges first, with a merge commit, then this one, then the pointer-only pull request that Kinetra's `lab-pointer` workflow opens.
+- **Follow-up.** *A reproducible Demo debug capture* ([roadmap](../roadmap.md#later)); the other open points stay on this page.
+
 ## Open points
 
 - Step 2's design: what each solver can name as the neighbor of an encounter and at what cost to a headless run, how a trail is kept without touching the simulation, and how the camera lock meets GHOST CAMERA and the terrain that Demo and Dotio keep around the player.
@@ -257,3 +339,8 @@ Goals against checks: goals 1 to 5 hold in each lab by the graphics and headless
 - The arrow of a part that is drawn over its own body ends at the body's edge when its head starts inside the body and its tip lies outside: the part of the head inside the body stays under it. It was so before; with arrows that are often shorter than three radii it shows more often.
 - Seen while measuring Demo's forces under reciprocal avoidance (24 agents, seed 42, five seconds): most agents move at MAX SPEED with SEEK at the full ACCELERATION across their course, and for three of the 24 AVOIDANCE cancels it to within two percent, so RESULT is close to zero while both parts are at the limit. Whether that is the solver holding a velocity that a neighbor's constraint binds, or a fault, is not examined; RESULT now shows it.
 - `demo-clip.gif` on `main` differs from what this machine renders by one to three levels in about 90 edge pixels a frame, without this change touching what it shows; a change to Demo's normal view refreshes it.
+- Step 2: `demo-debug` comes out different on two runs of the same build on one machine: probably because the Demo session's tick budget is measured in wall-clock time (`kinetra::TickBudget`), so the ticks a captured frame runs can differ; not examined further. The capture stays as committed; a capture that fixes the budget would make it reproducible ([roadmap](../roadmap.md#later)).
+- Step 2: with AIDS open, Dotio's and i4sim's menus no longer fit a window 720 pixels high ([Decisions](#decisions)); a menu that scrolls, or one section of layers fewer, would bring the cut rows back.
+- Step 2: Demo's and i4sim's SENSING draws the square of each neighbor query, which is what the code takes, and i4sim's square is wider than the DETECTION circle, which shows the prediction's reach; whether a circle would read better is open.
+- Step 2: under Original the encounter pairs the mover at its step with the neighbor at another one, as priority steering compares paths, so the two outlines need not be at one moment; the label gives the mover's time.
+- Step 2: with LOCKED on an agent far from Demo's player, that agent may fall asleep outside the player's active area, and with ALL BODIES on i4sim's crowded floors the encounter labels can sit under the movers' name labels.

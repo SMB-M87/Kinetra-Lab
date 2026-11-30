@@ -20,14 +20,13 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
-- **Aids that explain why an agent deviates** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
-  Step 2 of the [design](design/2026-11-30-debug-arrows-and-motion-aids.md#steps): for the selected body, or for every body, the neighbor behind a predicted encounter, the velocity the body wants, its trail and its sensing range; a check LOCKED in the inspector that keeps the camera on the selected body; and in Demo, Shift with a click sends the player while an agent is selected. Kinetra's part is its item *Show the neighbor behind a predicted encounter*.
-  Where: branch `ccr-e840a28e-m0nysd`, Kinetra `ccr-e840a28e-m0nysd`.
-
 ## Next
 
 ## Later
 
+- **A reproducible Demo debug capture** · capture, media, Demo · added 2026-11-30
+  `demo-debug` came out different on two runs of the same build on one machine while the motion aids were added, without that change touching what it shows; probably the Demo session's tick budget, which is measured in wall-clock time, lets a captured frame run another number of ticks. A capture that fixes the budget would make every Demo capture reproducible, as Dotio's are.
+  Where: [motion aids, open points](design/2026-11-30-debug-arrows-and-motion-aids.md#open-points).
 - **Reproducible Dotio captures** · capture, media · added 2026-11-21
   Dotio draws from its seed since phase 6, and the capture tool starts it with `capture_seed`, yet the capture README and `capture_tour.sh` still say its part differs per run, and its scripts react to the world instead of following a timeline. Check whether two captures are now identical, and update the docs and scripts. The tour is no longer rendered here: on 2026-11-23 the user decided that one more tour video is made, for YouTube (*Tour video for YouTube*).
   Where: [capture tool open points](../tools/capture/README.md#open-points).
@@ -35,7 +34,7 @@ Within each section the first item comes first. The order was proposed on 2026-1
   Route following passes waypoints by distance and does not skip those already in sight, so pursuers cut fewer corners than they could.
   Depends on: Kinetra's *Raster route target*. Where: [Dotio open points](../labs/dotio/README.md#open-points).
 - **Menu rows by label in tests and scripts** · i4sim, capture, tests · added 2026-11-21
-  The i4sim graphics suite and the clip and screenshot scripts click debug-menu rows by number, while the tour finds them by label (`kinetra_lab::Session::debug_rows()`). Labels remove numbers that are kept up to date by hand. Related: with LAYERS open the i4sim debug menu is 24 rows high, so in a window lower than about 650 pixels FRAME SCENE falls below the edge.
+  The i4sim graphics suite and the clip and screenshot scripts click debug-menu rows by number, while the tour finds them by label (`kinetra_lab::Session::debug_rows()`). Labels remove numbers that are kept up to date by hand; the aids screenshots already click by label (`Stage::click_debug_label`). Related: with LAYERS open the i4sim debug menu is 25 rows high, so in a window lower than about 680 pixels FRAME SCENE falls below the edge, and with AIDS open too, 30 rows, ZOOM and FRAME SCENE fall below a 720-pixel window.
   Where: [i4sim open points](../labs/i4sim/README.md#open-points), [capture tool open points](../tools/capture/README.md#open-points).
 - **One i4sim session frame helper** · i4sim, capture · added 2026-11-21
   The two i4sim measurements repeat the session's frame order by hand; a helper in the i4sim logic would serve both.
