@@ -98,7 +98,7 @@ The [capture tool](tools/capture/README.md) renders every clip and screenshot, t
 | Debian, Ubuntu | `sudo apt update && sudo apt install build-essential cmake ninja-build ccache libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 nlohmann-json3-dev` | The CI environment uses Ubuntu 24.04 LTS with GCC 13, glibc 2.39 and CMake 3.28 |
 | Fedora | `sudo dnf install gcc-c++ cmake ninja-build ccache SDL2-devel mesa-libGL-devel mesa-libEGL-devel mesa-dri-drivers json-devel` | Package names may vary by Fedora release |
 
-Every test, the golden fingerprints included, passes with the same recorded values on each tested Linux and in CI's Windows job ([Windows tests](docs/windows.md#tests)).
+Every test, the golden fingerprints included, passes with the same recorded values on each tested Linux and in both of CI's Windows entries, GCC with libstdc++ and Clang with libc++ ([Windows tests](docs/windows.md#tests)).
 
 Repository layout (every module follows the [directory layout](external/Kinetra/docs/conventions.md#directory-layout)):
 
