@@ -71,7 +71,7 @@ The `4320x2400` floor, 29 movers and 18 producers, under the Reciprocal profile:
 
 | Normal view | Debug view |
 | --- | --- |
-| ![i4sim: 29 movers drive between the stations of the 4320x2400 floor under the Reciprocal profile](docs/media/i4sim-clip.gif) | ![i4sim with the debug layers: routes, forces, borders and detection ranges](docs/media/i4sim-debug-clip.gif) |
+| ![i4sim: 29 movers drive between the stations of the 4320x2400 floor under the Reciprocal profile](docs/media/i4sim-clip.gif) | ![i4sim with the debug layers: routes, velocity arrows, forces, borders and detection ranges](docs/media/i4sim-debug-clip.gif) |
 
 The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one full cycle in Debug Mode at 200 ticks per second:
 
