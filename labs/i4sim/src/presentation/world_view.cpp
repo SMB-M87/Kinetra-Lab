@@ -31,13 +31,12 @@ constexpr Color corridor_color{0.2f, 0.5f, 1};
 constexpr Color exit_reservation_color{0.6f, 1, 0};
 constexpr Color border_color{1, 0.4f, 0.1f};
 constexpr Color detection_color{0.25f, 0.4f, 0.6f};
-/// Steering components, velocity and acceleration of the FORCES layer.
+/// The steering components of the FORCES layer and their result, white as in every lab, and
+/// the VELOCITY layer.
 constexpr Color seek_force_color{0, 1, 0}, collision_force_color{1, 0, 0}, border_force_color{1, .5f, 0},
-    predictive_force_color{1, 0, 1}, velocity_color{0, 1, 1}, acceleration_color{1, 1, 0};
-/// Arrow length per unit, so per-tick values are visible at factory scale: steering
-/// components and acceleration are in millimeters per step squared, velocity in millimeters
-/// per step.
-constexpr float steering_arrow_scale = 50, velocity_line_scale = 40, acceleration_line_scale = 100;
+    predictive_force_color{1, 0, 1}, result_force_color{1, 1, 1}, velocity_color{0, 1, 1};
+/// The ring around the selected mover that shows where an arrow at its limit ends.
+constexpr Color limit_ring_color{1, 1, 1, 0.35f};
 
 /// Color of a producer by model: the robots have their brand colors, the manual station
 /// is blue-gray.
@@ -102,53 +101,49 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
     }
 }
 
-/// The arrows and lines of one mover's debug layers, from `position` (factory space): the
-/// target arrows of PATHS and the parts of FORCES, in the force style. With `start` set, only the part of
-/// each that lies within `start` of the mover's center, which draw_movers() draws again over the mover.
+/// The arrows of one mover's debug layers, from `position` (factory space): the target arrows
+/// of PATHS, which end at their target; the velocity as its share of SPEED; and the parts of
+/// FORCES as their shares of FORCE, the result widest and first, so its parts are drawn inside
+/// it. With `start` set, only the part of each that lies within `start` of the mover's center,
+/// which draw_movers() draws again over the mover.
 void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size_t index, Vec2 position,
                        const ViewLayers &layers, std::optional<float> start) {
     const auto &mover = simulation.movers()[index];
+    const auto &motion = simulation.motion_settings();
     const auto center = flip_y(position);
-    // Targets are drawn as vectors, the steering forces in the force style, so a force never
-    // looks like a target or a velocity.
-    const auto arrow = [&](Vec2 vector, Color color,
-                           const kinetra::ArrowStyle &style = kinetra::vector_arrow) {
+    const float reference = arrow_reference(simulation);
+    const auto arrow = [&](Vec2 vector, Color color, const kinetra::ArrowStyle &style) {
         if (start)
-            kinetra::draw_debug_arrow_within(runtime, center, vector, *start, color, style);
-        else if (const auto shape =
-                     kinetra::debug_arrow(center, vector, runtime.camera.pixels_per_unit, style))
-            kinetra::draw_debug_arrow(runtime, *shape, color);
-    };
-    const auto line = [&](Vec2 end, float pixels, Color color) {
-        if (start)
-            kinetra::draw_debug_line_within(runtime, {center, end}, runtime.camera.world_length(pixels),
-                                            *start, color);
+            kinetra::draw_debug_arrow_within(runtime, center, vector, reference, *start, color, style);
         else
-            runtime.line(center, end, runtime.camera.world_length(pixels), color);
+            kinetra::draw_debug_arrow(runtime, center, vector, reference, color, style);
     };
+    // A target arrow shows a place, not a share of a limit: it is as long as the way there.
     if (const auto target = simulation.corridor_retreat_target(index);
         target && layers.shows(Layer::retreat_targets))
-        arrow(flip_y(*target - position), retreat_target_color);
+        arrow(flip_y(*target - position), retreat_target_color, kinetra::velocity_arrow);
     if (const auto target = simulation.passing_target(index); target && layers.shows(Layer::passing_targets))
-        arrow(flip_y(*target - position), passing_target_color);
+        arrow(flip_y(*target - position), passing_target_color, kinetra::velocity_arrow);
+    if (layers.shows(Layer::velocity))
+        arrow(flip_y(kinetra::arrow_vector(mover.body.velocity, speed_per_step(motion), reference)),
+              velocity_color, kinetra::velocity_arrow);
     const auto &forces = mover.forces;
     struct SteeringArrow {
         Layer layer;
         Vec2 force;
         Color color;
+        const kinetra::ArrowStyle &style;
     };
     const SteeringArrow steering_arrows[]{
-        {Layer::border_force, forces.border, border_force_color},
-        {Layer::collision_force, forces.collision, collision_force_color},
-        {Layer::predictive_force, forces.predictive, predictive_force_color},
-        {Layer::seek_force, forces.seek, seek_force_color}};
+        {Layer::result_force, forces.acceleration, result_force_color, kinetra::result_arrow},
+        {Layer::border_force, forces.border, border_force_color, kinetra::force_arrow},
+        {Layer::collision_force, forces.collision, collision_force_color, kinetra::force_arrow},
+        {Layer::predictive_force, forces.predictive, predictive_force_color, kinetra::force_arrow},
+        {Layer::seek_force, forces.seek, seek_force_color, kinetra::force_arrow}};
     for (const auto &steering : steering_arrows)
         if (layers.shows(steering.layer))
-            arrow(flip_y(steering.force * steering_arrow_scale), steering.color, kinetra::force_arrow);
-    if (layers.shows(Layer::velocity))
-        line(flip_y(position + mover.body.velocity * velocity_line_scale), 3, velocity_color);
-    if (layers.shows(Layer::acceleration))
-        line(flip_y(position + forces.acceleration * acceleration_line_scale), 2, acceleration_color);
+            arrow(flip_y(kinetra::arrow_vector(steering.force, force_per_step(motion), reference)),
+                  steering.color, steering.style);
 }
 
 /// Where a mover is drawn: between its last two ticks, so motion stays even when a frame
@@ -196,8 +191,12 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
             draw_route(runtime, start.front(), std::span(start).subspan(1));
         }
         draw_mover_arrows(runtime, simulation, i, position, layers, inner);
-        if (selected == i)
+        if (selected == i) {
             runtime.circle(flip_y(position), runtime.camera.world_length(6), selection_color);
+            // Where an arrow of the selected mover ends at its limit, while one shows.
+            if (layers.shows(Layer::velocity) || layers.shows(Layer::forces))
+                draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
+        }
         if (layers.shows(Layer::contact_shapes))
             draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
     }
@@ -287,8 +286,8 @@ std::optional<Color> layer_color(Layer layer) {
         return predictive_force_color;
     case Layer::velocity:
         return velocity_color;
-    case Layer::acceleration:
-        return acceleration_color;
+    case Layer::result_force:
+        return result_force_color;
     case Layer::walls:
         return border_color;
     default:

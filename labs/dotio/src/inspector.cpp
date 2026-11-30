@@ -45,21 +45,12 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     using kinetra::inspector_vector;
     const auto &tuning = world_->enemy_tuning();
     // Enemy's state predicates predate const access. The pool still owns the live object.
-    const char *activity = "WANDER";
-    float force = tuning.wander_force;
-    if (state.is_kamikazing()) {
-        activity = "KAMIKAZE";
-        force = tuning.kamikaze_force;
-    } else if (state.is_recovering()) {
-        activity = "RECOVER";
-        force = tuning.recover_force;
-    } else if (state.is_pursueing()) {
-        activity = "PURSUE";
-        force = tuning.pursue_force;
-    } else if (state.is_attacking()) {
-        activity = "ATTACK";
-        force = tuning.attack_force;
-    }
+    const char *activity = state.is_kamikazing()   ? "KAMIKAZE"
+                           : state.is_recovering() ? "RECOVER"
+                           : state.is_pursueing()  ? "PURSUE"
+                           : state.is_attacking()  ? "ATTACK"
+                                                   : "WANDER";
+    const float force = state.state_force();
     const auto offset = world_->world_offset();
     const auto location = [&](kinetra::Vec2 point) {
         point += offset;

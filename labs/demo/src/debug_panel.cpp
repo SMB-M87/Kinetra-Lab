@@ -34,7 +34,7 @@ void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
 }
 
 void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
-    entries.push_back(kinetra::debug_layer("VECTORS", layers_.vectors, layer_color::vectors));
+    entries.push_back(kinetra::debug_layer("VELOCITY", layers_.vectors, layer_color::vectors));
     // As in i4sim and Dotio, a layer lists its parts only while it is on; FORCES is drawn in
     // the colors of its parts, so it shows no swatch of its own.
     entries.push_back(kinetra::debug_check("FORCES", layers_.forces));
@@ -46,6 +46,7 @@ void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
         if (!reciprocal_)
             entries.push_back(kinetra::debug_layer("SEPARATION", layers_.separation_force,
                                                    layer_color::separation_force, 2));
+        entries.push_back(kinetra::debug_layer("RESULT", layers_.result_force, layer_color::result_force, 2));
     }
     entries.push_back(kinetra::debug_layer("PATHS", layers_.paths, layer_color::paths));
     entries.push_back(kinetra::debug_layer("COLLISION SHAPES", layers_.collisions, layer_color::collisions));

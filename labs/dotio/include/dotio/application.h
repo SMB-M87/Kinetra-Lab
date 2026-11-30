@@ -42,7 +42,12 @@ inline constexpr kinetra::Color wander{0, 0.5f, 1}, pursue{1, 0.65f, 0}, attack{
 /// The colors of the debug layers that are drawn in one color, for their menu rows.
 namespace layer_color {
 inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1}, active_agents{1, 1, 0},
-    hiding_hits{0, 1, 0}, forces{1, 0.4f, 0.9f};
+    hiding_hits{0, 1, 0};
+/// The parts of FORCES: what the AI state applied pink, which is no state's color; the
+/// approach to a passing target cyan; the push out of neighbors violet; the result of them
+/// white, as in every lab.
+inline constexpr kinetra::Color state_force{1, 0.4f, 0.9f}, passing_force{0.2f, 0.9f, 1},
+    separation_force{0.6f, 0.35f, 1}, result_force{1, 1, 1};
 } // namespace layer_color
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.
@@ -110,11 +115,20 @@ class Application {
     }
 
     void add_layer_entries(std::vector<kinetra::DebugEntry> &entries) {
-        entries.push_back(kinetra::debug_layer("VECTORS", vectors, layer_color::vectors));
-        entries.push_back(kinetra::debug_layer("FORCES", forces, layer_color::forces));
+        entries.push_back(kinetra::debug_layer("VELOCITY", vectors, layer_color::vectors));
+        // As in i4sim and Demo, a layer lists its parts only while it is on; FORCES is drawn
+        // in the colors of its parts, so it shows no swatch of its own.
+        entries.push_back(kinetra::debug_check("FORCES", forces));
+        if (forces) {
+            using kinetra::debug_layer;
+            entries.push_back(debug_layer("STATE", force_parts.state, layer_color::state_force, 2));
+            entries.push_back(debug_layer("PASSING", force_parts.passing, layer_color::passing_force, 2));
+            entries.push_back(
+                debug_layer("SEPARATION", force_parts.separation, layer_color::separation_force, 2));
+            entries.push_back(debug_layer("RESULT", force_parts.result, layer_color::result_force, 2));
+        }
         entries.push_back(kinetra::debug_check("PATHS", paths[0]));
-        // As in i4sim, a layer lists its parts only while it is on. Each part is drawn in
-        // the color of its AI state.
+        // Each part of PATHS is drawn in the color of its AI state.
         if (paths[0]) {
             entries.push_back(kinetra::debug_layer("WANDER", paths[1], state_color::wander, 2));
             entries.push_back(kinetra::debug_layer("PURSUE", paths[2], state_color::pursue, 2));
@@ -178,7 +192,15 @@ class Application {
 
   public:
     bool paused{}, debug{}, ghost{};
+    /// `vectors` is the row VELOCITY: the velocity arrow of every body.
     bool vectors{}, collisions{}, ai{}, forces{}, invulnerable{};
+    /// The parts of FORCES that are drawn while it is on, each as its share of the enemy's
+    /// steering limit: what the AI state applied in the last update; the approach to a passing
+    /// target, which replaces the state's part; the push out of the neighbors the enemy
+    /// touches; and the result, their sum.
+    struct ForceParts {
+        bool state{true}, passing{true}, separation{true}, result{true};
+    } force_parts;
     bool statistics{}, active_agents{}, frame_times{};
     /// Ticks per elapsed second, set by the debug menu's UPS row; real_time_ups is real time.
     std::uint64_t ups{real_time_ups};

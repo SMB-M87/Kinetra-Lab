@@ -370,7 +370,7 @@ TEST_CASE("the i4sim preview floor loads and sets movers off within the minute t
 TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but not the ghost camera") {
     dotio::Application application(capture::capture_seed);
     for (const auto &click : capture::dotio_debug_clicks) {
-        // The rows are built anew for every click, as the session does: PATHS adds rows.
+        // The rows are built anew for every click, as the session does: FORCES and PATHS add rows.
         const auto menu = application.debug_entries();
         REQUIRE_NOTHROW(capture::apply_menu_click(menu, click, "Dotio"));
     }
@@ -392,7 +392,8 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
                           row.label << " is off");
         }
     }
-    CHECK_MESSAGE(layers == 11, "the clicks cover every row of LAYERS");
+    // VELOCITY, FORCES with its four parts, PATHS with its four, and the four layers below.
+    CHECK_MESSAGE(layers == 15, "the clicks cover every row of LAYERS");
 }
 
 TEST_CASE("the Demo debug click opens the motion section of a new session's menu") {

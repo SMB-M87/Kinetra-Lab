@@ -10,6 +10,11 @@
 
 namespace demo {
 
+/// World length of a debug arrow at its limit: a velocity at MAX SPEED and a force at
+/// ACCELERATION are this long, a few times an agent's size, so a full arrow reaches clear of
+/// the body it starts in and half of it is half as long (kinetra::arrow_vector).
+inline constexpr float arrow_reference = 1.5f;
+
 /// What a Demo frame draws in screen space, over the scene. Everything is borrowed for the
 /// call; a null pointer or a false flag leaves that piece out.
 struct FrameOverlays {

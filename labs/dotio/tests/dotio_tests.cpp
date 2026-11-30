@@ -923,16 +923,40 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     dotio::Application application(42);
     menu_row(application, "LAYERS").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "FORCES", "PATHS", "COLLISION SHAPES",
+          std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "PATHS", "COLLISION SHAPES",
                                    "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES", "SPAWNING", "ZOOM",
                                    "GHOST CAMERA", "RESET PARAMETERS"});
-    // FORCES is one force, drawn in one color.
+    // FORCES is drawn in the colors of its parts, so its own row has none; the parts are listed
+    // while it is on, each on and with its color.
     const auto forces = menu_row(application, "FORCES");
-    REQUIRE(forces.swatch);
-    CHECK((forces.swatch->r == dotio::layer_color::forces.r &&
-           forces.swatch->b == dotio::layer_color::forces.b));
+    CHECK_FALSE(forces.swatch);
     forces.action();
     CHECK(application.forces);
+    {
+        const auto labels = menu_labels(application);
+        CHECK(std::vector<std::string>(labels.begin() + 4, labels.begin() + 8) ==
+              std::vector<std::string>{"STATE", "PASSING", "SEPARATION", "RESULT"});
+        for (const auto &[label, color] : {std::pair{"STATE", dotio::layer_color::state_force},
+                                           std::pair{"PASSING", dotio::layer_color::passing_force},
+                                           std::pair{"SEPARATION", dotio::layer_color::separation_force},
+                                           std::pair{"RESULT", dotio::layer_color::result_force}}) {
+            CAPTURE(label);
+            const auto row = menu_row(application, label);
+            CHECK((row.kind == kinetra::DebugEntryKind::check && row.depth == 2 && row.active()));
+            REQUIRE(row.swatch);
+            CHECK((row.swatch->r == color.r && row.swatch->g == color.g && row.swatch->b == color.b));
+        }
+        // A part's row switches that part alone.
+        menu_row(application, "RESULT").action();
+        CHECK_FALSE(application.force_parts.result);
+        CHECK((application.forces && application.force_parts.state && application.force_parts.passing &&
+               application.force_parts.separation));
+        menu_row(application, "RESULT").action();
+        // Off again, FORCES hides its parts and keeps what they were.
+        menu_row(application, "FORCES").action();
+        CHECK(menu_labels(application)[4] == "PATHS");
+        CHECK(application.force_parts.result);
+    }
     menu_row(application, "PATHS").action();
     REQUIRE(application.paths[0]);
     CHECK_MESSAGE(

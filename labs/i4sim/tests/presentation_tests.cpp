@@ -932,10 +932,10 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
     layers.toggle(i4sim::Layer::forces);
     layers.toggle(i4sim::Layer::seek_force);
     const auto &movers = simulation.movers();
-    // The smaller half extent of a mover spans 10 screen pixels, so a force arrow of at least 40
-    // pixels reaches past its own mover.
+    // The smaller half extent of a mover spans 20 screen pixels; a seek force at the limit is
+    // three half extents long, so it reaches a mover next to its own.
     runtime.camera.pixels_per_unit =
-        10 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
+        20 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     const auto shown = [&](const i4sim::Mover &mover) {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     };
@@ -943,11 +943,15 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
         // The seek color, {0, 1, 0}.
         return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
     };
-    // The shaft of a mover's seek arrow as the force style draws it (factory space): 50 times
-    // the force, at least 40 screen pixels long.
+    // The shaft of a mover's seek arrow as the force style draws it (factory space): the
+    // force's share of FORCE.
+    const float reference = i4sim::arrow_reference(simulation);
     const auto shaft = [&](const i4sim::Mover &mover) {
-        const auto arrow = kinetra::debug_arrow(shown(mover), mover.forces.seek * 50.f,
-                                                runtime.camera.pixels_per_unit, kinetra::force_arrow);
+        const auto arrow = kinetra::debug_arrow(
+            shown(mover),
+            kinetra::arrow_vector(mover.forces.seek, i4sim::force_per_step(simulation.motion_settings()),
+                                  reference),
+            reference, runtime.camera.pixels_per_unit, kinetra::force_arrow);
         return arrow ? std::pair{arrow->start, arrow->tip} : std::pair{shown(mover), shown(mover)};
     };
     // Points (factory space) where the seek arrow of a mover crosses the middle of a mover
@@ -1039,4 +1043,138 @@ TEST_CASE("a mover's route starts over the mover itself") {
         for (int dx = -2; dx <= 2; ++dx)
             shown_start = shown_start || route_color(runtime.frame().pixel(320 + dx, 240 + dy));
     CHECK_MESSAGE(shown_start, "A mover's route does not start over the mover");
+}
+
+TEST_CASE(
+    "a mover's velocity and RESULT are arrows as long as their share of SPEED and FORCE at every zoom") {
+    Runtime runtime("i4sim arrow lengths", 640, 480);
+    runtime.read_back(true);
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    simulation.diagnose_forces(true);
+    simulation.run();
+    const auto &movers = simulation.movers();
+    const auto &motion = simulation.motion_settings();
+    const float reference = i4sim::arrow_reference(simulation);
+    const float half = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
+    // An arrow at its limit is three half extents long.
+    CHECK(reference == doctest::Approx(1.5f * simulation.blueprint().mover_max_extent));
+    // A mover that gains speed along a row, so its arrows point sideways, clear of its name
+    // label above it, with no other mover within two arrows of it.
+    std::optional<std::size_t> found;
+    for (int tick = 0; tick < 20000 && !found; ++tick) {
+        simulation.tick();
+        for (std::size_t i = 0; i < movers.size() && !found; ++i) {
+            const auto velocity = movers[i].body.velocity, result = movers[i].forces.acceleration;
+            const float speed = length(velocity), force = length(result);
+            if (speed < 0.3f * i4sim::speed_per_step(motion) ||
+                speed > 0.8f * i4sim::speed_per_step(motion) ||
+                force < 0.3f * i4sim::force_per_step(motion) || std::abs(velocity.x) < 0.95f * speed ||
+                std::abs(result.x) < 0.95f * force)
+                continue;
+            bool clear = true;
+            for (std::size_t other = 0; other < movers.size(); ++other)
+                clear = clear && (other == i || length(movers[other].body.position -
+                                                       movers[i].body.position) > 2 * reference);
+            if (clear)
+                found = i;
+        }
+    }
+    REQUIRE_MESSAGE(found, "No mover gained speed along a row clear of the others");
+    const auto &mover = movers[*found];
+    const auto center = lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
+    const auto velocity =
+        kinetra::arrow_vector(mover.body.velocity, i4sim::speed_per_step(motion), reference);
+    const auto result =
+        kinetra::arrow_vector(mover.forces.acceleration, i4sim::force_per_step(motion), reference);
+    CHECK(length(velocity) ==
+          doctest::Approx(reference * length(mover.body.velocity) / i4sim::speed_per_step(motion)));
+    // The pixel at `offset` from the mover's center (factory space), which the camera centers on.
+    const auto pixel_at = [&](Vec2 offset, const i4sim::ViewLayers &layers) {
+        runtime.camera.position = i4sim::flip_y(center + offset);
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, layers, std::nullopt);
+        runtime.end();
+        return runtime.frame().pixel(320, 240);
+    };
+    const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
+        // VELOCITY, {0, 1, 1}.
+        return pixel[0] < 40 && pixel[1] > 215 && pixel[2] > 215;
+    };
+    const auto white = [](std::array<std::uint8_t, 4> pixel) {
+        return pixel[0] > 230 && pixel[1] > 230 && pixel[2] > 230;
+    };
+    auto velocity_only = i4sim::ViewLayers::none();
+    velocity_only.toggle(i4sim::Layer::velocity);
+    auto result_only = i4sim::ViewLayers::none();
+    result_only.toggle(i4sim::Layer::forces);
+    result_only.toggle(i4sim::Layer::result_force);
+    for (const float pixels : {20.f, 60.f}) {
+        CAPTURE(pixels);
+        // The smaller half extent of a mover spans `pixels` screen pixels.
+        runtime.camera.pixels_per_unit = pixels / half;
+        // The velocity is an arrow of its own layer: it shows without FORCES, covers its vector
+        // and ends there.
+        CHECK_MESSAGE(velocity_color(pixel_at(velocity * 0.7f, velocity_only)),
+                      "The velocity arrow does not reach its share of SPEED");
+        CHECK_MESSAGE(!velocity_color(pixel_at(velocity * 1.15f, velocity_only)),
+                      "The velocity arrow is longer than its share of SPEED");
+        CHECK_MESSAGE(!velocity_color(pixel_at(velocity * 0.7f, result_only)),
+                      "The velocity shows while its layer is off");
+        // RESULT is the acceleration that was applied, as its share of FORCE.
+        CHECK_MESSAGE(white(pixel_at(result * 0.4f, result_only)),
+                      "RESULT does not reach its share of FORCE");
+        CHECK_MESSAGE(!white(pixel_at(result * 1.15f, result_only)),
+                      "RESULT is longer than its share of FORCE");
+        CHECK_MESSAGE(!white(pixel_at(result * 0.4f, velocity_only)), "RESULT shows while FORCES is off");
+    }
+}
+
+TEST_CASE("a ring around the selected mover shows where an arrow at its limit ends") {
+    Runtime runtime("i4sim limit ring", 640, 480);
+    runtime.read_back(true);
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    const auto &movers = simulation.movers();
+    const float reference = i4sim::arrow_reference(simulation);
+    // The ring's radius spans 150 screen pixels.
+    runtime.camera.pixels_per_unit = 150 / reference;
+    const std::size_t selected = 0;
+    const auto center = lerp(movers[selected].previous_position, movers[selected].body.position,
+                             float(simulation.interpolation()));
+    runtime.camera.position = i4sim::flip_y(center);
+    // Brightness of the frame at 16 points on a circle of the reference length around the mover.
+    const auto ring = [&](const i4sim::ViewLayers &layers, std::optional<std::size_t> selection) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, layers, selection);
+        runtime.end();
+        std::array<int, 16> brightness{};
+        for (std::size_t i = 0; i < brightness.size(); ++i) {
+            const float angle = 6.2831853f * float(i) / float(brightness.size());
+            const auto pixel = runtime.frame().pixel(int(std::lround(320 + 150 * std::cos(angle))),
+                                                     int(std::lround(240 + 150 * std::sin(angle))));
+            brightness[i] = pixel[0] + pixel[1] + pixel[2];
+        }
+        return brightness;
+    };
+    // How many of the points are clearly brighter in `with` than in `without`.
+    const auto brighter = [](const std::array<int, 16> &with, const std::array<int, 16> &without) {
+        int count = 0;
+        for (std::size_t i = 0; i < with.size(); ++i)
+            count += with[i] > without[i] + 40;
+        return count;
+    };
+    auto velocity = i4sim::ViewLayers::none();
+    velocity.toggle(i4sim::Layer::velocity);
+    auto forces = i4sim::ViewLayers::none();
+    forces.toggle(i4sim::Layer::forces);
+    // Producers, movers and labels may lie on a few of the points; most of the ring is clear.
+    CHECK_MESSAGE(brighter(ring(velocity, selected), ring(velocity, std::nullopt)) >= 10,
+                  "No ring at the limit around the selected mover with VELOCITY on");
+    CHECK_MESSAGE(brighter(ring(forces, selected), ring(forces, std::nullopt)) >= 10,
+                  "No ring at the limit around the selected mover with FORCES on");
+    // Without VELOCITY and FORCES there is no arrow to read against it.
+    CHECK_MESSAGE(brighter(ring(i4sim::ViewLayers::none(), selected),
+                           ring(i4sim::ViewLayers::none(), std::nullopt)) == 0,
+                  "The ring shows without VELOCITY or FORCES");
 }

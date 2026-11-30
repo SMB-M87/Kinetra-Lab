@@ -34,6 +34,14 @@ kinetra::SettingsOverlay settings_for(dotio::Application &application) {
 
 using namespace kinetra;
 
+namespace {
+/// The arrow the presentation draws for `value` as its share of `limit`, both in legacy
+/// pixels per update: one arrow_reference long at the limit, in world units and world axes.
+Vec2 share_arrow(Vec2 value, float limit) {
+    return dotio::to_world(value) * (25 * dotio::arrow_reference / limit);
+}
+} // namespace
+
 TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays usable") {
     Runtime runtime("Dotio inspector", 1280, 800);
     auto session = dotio::create_session(42, dotio::default_difficulty);
@@ -409,14 +417,25 @@ TEST_CASE("an enemy's force passes under the player it crosses") {
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         return std::abs(pixel[0] - 102) < 30 && pixel[1] < 30 && pixel[2] > 225;
     };
-    // The shaft of an enemy's force arrow (world space): 80 world units per legacy pixel per
-    // update, in the force style.
+    // The shaft of the arrow for what an enemy's state applied (world space): its share of the
+    // enemy's steering limit, in the force style.
     const auto shaft = [&](dotio::Enemy &enemy) {
         const auto start = dotio::to_world(enemy.position);
-        const auto arrow = debug_arrow(start, dotio::to_world(enemy.steering()) * 80.f,
-                                       runtime.camera.pixels_per_unit, force_arrow);
+        const auto arrow = debug_arrow(start, share_arrow(enemy.steering(), enemy.steering_limit()),
+                                       dotio::arrow_reference, runtime.camera.pixels_per_unit, force_arrow);
         return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
     };
+    // An arrow at the limit is three enemy radii long, and enemies keep their distance, so one
+    // is placed two and a half radii from the player, wandering straight at it: its force then
+    // ends in the middle of the player.
+    world.enemy_tuning().wander = dotio::WanderMode::steering;
+    auto &placed = world.get_enemies()[0];
+    placed.is_active = true;
+    placed.frozen = false;
+    placed.velocity = {};
+    placed.position = world.get_player().position + Vec2{2.5f * placed.radius, 0};
+    // Legacy coordinates: the heading points along (cos, sin), so pi is toward the player.
+    placed.wander_heading = 3.14159265f;
     // The player walks to the middle of the nearest enemy's force until that force crosses the
     // middle of the player, past the enemy itself; as drawn this frame.
     std::optional<Vec2> crossing;
@@ -476,13 +495,10 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
         // The vectors, {0.8, 1, 0.3}.
         return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
     };
-    // The shaft of a vector as draw_debug_vector draws it: 0.3 s of motion, at least 1.5 world
-    // units long; world space.
-    const auto shaft = [&](Vec2 position, Vec2 velocity) {
+    // The shaft of a velocity arrow (world space): the velocity's share of `top_speed`.
+    const auto shaft = [&](Vec2 position, Vec2 velocity, float top_speed) {
         const auto start = dotio::to_world(position);
-        const auto shown = dotio::to_world(velocity) * 0.3f;
-        const float size = std::max({length(shown), 1.5f, 24.f / runtime.camera.pixels_per_unit});
-        return std::pair{start, length(shown) > 0 ? start + normalized(shown) * size : start};
+        return std::pair{start, start + share_arrow(velocity, top_speed)};
     };
     // The player walks to the nearest enemy until its vector crosses the middle of an enemy,
     // clear of that enemy's own vector and of the player, over which each starts; as drawn this
@@ -504,7 +520,8 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
         const auto simulated = dotio::to_world(player.position);
         const dotio::PresentedPositions presented(application);
         shift = dotio::to_world(player.position) - simulated;
-        const auto [start, end] = shaft(player.position, player.velocity);
+        const auto [start, end] =
+            shaft(player.position, player.velocity, player.settling_speed(player.speed));
         if (start == end)
             continue;
         for (auto &enemy : world.get_enemies()) {
@@ -515,7 +532,8 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
             const auto segment = end - start;
             const auto point =
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
-            const auto [own_start, own_end] = shaft(enemy.position, enemy.velocity);
+            const auto [own_start, own_end] =
+                shaft(enemy.position, enemy.velocity, enemy.settling_speed(enemy.steering_limit()));
             if (length(point - center) < 0.6f * radius &&
                 distance_to_segment(point, own_start, own_end) > 0.3f * radius &&
                 length(point - start) > 1.5f * player.radius / 25) {
@@ -599,7 +617,7 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.world();
     const auto force_color = [](std::array<std::uint8_t, 4> pixel) {
-        // FORCES, {1, 0.4, 0.9}.
+        // STATE, {1, 0.4, 0.9}.
         return pixel[0] > 230 && std::abs(pixel[1] - 102) < 25 && std::abs(pixel[2] - 230) < 25;
     };
     // A point (world space) halfway out along a steering enemy's force, inside that enemy and
@@ -710,4 +728,163 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         CHECK(pixels >= 2);
         CHECK(pixels <= 3);
     }
+}
+
+TEST_CASE("an enemy's velocity and forces are as long as their share of the limit at every zoom") {
+    Runtime runtime("Dotio arrow lengths", 800, 800);
+    runtime.read_back(true);
+    dotio::Application application(42);
+    application.debug = application.invulnerable = true;
+    runtime.camera.pixels_per_unit = 100;
+    auto &world = application.world();
+    // An enemy that steers at more than half its limit, pushed by no neighbor and clear of
+    // every other body by more than the longest arrow.
+    dotio::Enemy *found = nullptr;
+    for (int frame = 0; frame < 3000 && !found; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        for (auto &enemy : world.get_enemies()) {
+            if (!enemy.is_active || enemy.frozen || enemy.steered_passing() ||
+                length(enemy.steering()) < 0.5f * enemy.steering_limit() || enemy.separation() != Vec2{} ||
+                length(enemy.velocity) < 0.3f * enemy.settling_speed(enemy.steering_limit()))
+                continue;
+            const float clearance = 25 * 2 * dotio::arrow_reference;
+            bool clear = length(world.get_player().position - enemy.position) > clearance;
+            for (auto &other : world.get_enemies())
+                clear = clear && (&other == &enemy || !other.is_active ||
+                                  length(other.position - enemy.position) > clearance);
+            for (const auto &prop : world.get_objects())
+                clear = clear && length(prop.body.position - enemy.position) > clearance;
+            if (clear) {
+                found = &enemy;
+                break;
+            }
+        }
+    }
+    REQUIRE_MESSAGE(found, "No steering enemy stood clear of the other bodies");
+    auto &enemy = *found;
+    // The enemy as drawn this frame, and the camera on it: the renderer moves the camera by the
+    // difference between the drawn and the simulated player.
+    Vec2 center;
+    {
+        const auto simulated = dotio::to_world(world.get_player().position);
+        const dotio::PresentedPositions presented(application);
+        center = dotio::to_world(enemy.position);
+        runtime.camera.position = center - (dotio::to_world(world.get_player().position) - simulated);
+    }
+    // The pixel at `offset` from the enemy's center (world units).
+    const auto pixel_at = [&](Vec2 offset) {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        const auto &frame = runtime.frame();
+        const auto at = Vec2{float(frame.width) / 2, float(frame.height) / 2} +
+                        Vec2{offset.x, -offset.y} * runtime.camera.pixels_per_unit;
+        return frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)));
+    };
+    const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
+        // VELOCITY, {0.8, 1, 0.3}.
+        return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
+    };
+    const auto state_color = [](std::array<std::uint8_t, 4> pixel) {
+        // STATE, {1, 0.4, 0.9}.
+        return pixel[0] > 230 && std::abs(pixel[1] - 102) < 25 && std::abs(pixel[2] - 230) < 25;
+    };
+    const auto white = [](std::array<std::uint8_t, 4> pixel) {
+        return pixel[0] > 215 && pixel[1] > 215 && pixel[2] > 215;
+    };
+    const float limit = enemy.steering_limit();
+    const auto velocity = share_arrow(enemy.velocity, enemy.settling_speed(limit));
+    const auto state = share_arrow(enemy.steering(), limit);
+    // No neighbor pushed it, so the result is what its state applied.
+    const auto result = share_arrow(enemy.steering() + enemy.separation(), limit);
+    CHECK(length(state) == doctest::Approx(dotio::arrow_reference * length(enemy.steering()) / limit));
+    for (const float zoom : {100.f, 40.f}) {
+        CAPTURE(zoom);
+        runtime.camera.pixels_per_unit = zoom;
+        // Each arrow covers its vector and ends there: it is neither stretched nor cut short.
+        application.vectors = true;
+        application.forces = false;
+        CHECK_MESSAGE(velocity_color(pixel_at(velocity * 0.7f)),
+                      "The velocity arrow does not reach its share of the top speed");
+        CHECK_MESSAGE(!velocity_color(pixel_at(velocity * 1.15f)),
+                      "The velocity arrow is longer than its share of the top speed");
+        application.vectors = false;
+        application.forces = true;
+        application.force_parts = {.state = true, .passing = false, .separation = false, .result = false};
+        CHECK_MESSAGE(state_color(pixel_at(state * 0.5f)), "STATE does not reach its share of the limit");
+        CHECK_MESSAGE(!state_color(pixel_at(state * 1.15f)), "STATE is longer than its share of the limit");
+        application.force_parts = {.state = false, .passing = false, .separation = false, .result = true};
+        CHECK_MESSAGE(white(pixel_at(result * 0.4f)), "RESULT does not reach its share of the limit");
+        CHECK_MESSAGE(!white(pixel_at(result * 1.15f)), "RESULT is longer than its share of the limit");
+        // With every part on, RESULT is drawn first and the widest, so STATE shows inside it.
+        application.force_parts = {};
+        CHECK_MESSAGE(state_color(pixel_at(state * 0.5f)), "RESULT hides the part that decides it");
+        // The approach to a passing target replaces the state's part; this enemy has none.
+        application.force_parts = {.state = false, .passing = true, .separation = true, .result = false};
+        const auto no_force = pixel_at(state * 0.5f);
+        CHECK_MESSAGE((!state_color(no_force) && !white(no_force)), "A part shows while it is off");
+    }
+    // Twice the limit halves the share, and so the arrow.
+    runtime.camera.pixels_per_unit = 100;
+    application.force_parts = {.state = true, .passing = false, .separation = false, .result = false};
+    world.settings().movement_multiplier *= 2;
+    CHECK_MESSAGE(!state_color(pixel_at(state * 0.7f)), "STATE ignores the steering limit");
+    CHECK_MESSAGE(state_color(pixel_at(state * 0.25f)), "STATE is not half as long at twice the limit");
+}
+
+TEST_CASE("a ring around the selected enemy shows where an arrow at its limit ends") {
+    Runtime runtime("Dotio limit ring", 800, 800);
+    runtime.read_back(true);
+    dotio::Application application(42);
+    application.debug = application.invulnerable = true;
+    application.vectors = true;
+    runtime.camera.pixels_per_unit = 100;
+    auto &world = application.world();
+    dotio::Enemy *found = nullptr;
+    for (int frame = 0; frame < 3000 && !found; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        for (auto &enemy : world.get_enemies())
+            if (enemy.is_active && !enemy.frozen) {
+                found = &enemy;
+                break;
+            }
+    }
+    REQUIRE_MESSAGE(found, "No enemy is awake");
+    Vec2 center;
+    {
+        const auto simulated = dotio::to_world(world.get_player().position);
+        const dotio::PresentedPositions presented(application);
+        center = dotio::to_world(found->position);
+        runtime.camera.position = center - (dotio::to_world(world.get_player().position) - simulated);
+    }
+    // Brightness of the frame at 16 points on a circle of the reference length around the enemy.
+    const auto ring = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        const auto &frame = runtime.frame();
+        std::array<int, 16> brightness{};
+        for (std::size_t i = 0; i < brightness.size(); ++i) {
+            const float angle = 6.2831853f * float(i) / float(brightness.size());
+            const auto at = Vec2{float(frame.width) / 2, float(frame.height) / 2} +
+                            Vec2{std::cos(angle), std::sin(angle)} *
+                                (dotio::arrow_reference * runtime.camera.pixels_per_unit);
+            const auto pixel = frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)));
+            brightness[i] = pixel[0] + pixel[1] + pixel[2];
+        }
+        return brightness;
+    };
+    // How many of the points are clearly brighter in `with` than in `without`.
+    const auto brighter = [](const std::array<int, 16> &with, const std::array<int, 16> &without) {
+        int count = 0;
+        for (std::size_t i = 0; i < with.size(); ++i)
+            count += with[i] > without[i] + 60;
+        return count;
+    };
+    const auto unselected = ring();
+    application.select_enemy(dotio::to_world(found->position));
+    REQUIRE(application.selected_enemy() == found);
+    // Walls and bodies may lie on a few of the points; most of the ring is clear.
+    CHECK_MESSAGE(brighter(ring(), unselected) >= 10, "No ring at the limit around the selected enemy");
+    // Without VELOCITY and FORCES there is no arrow to read against it.
+    application.vectors = false;
+    const auto without_layers = ring();
+    application.clear_selected_enemy();
+    CHECK_MESSAGE(brighter(without_layers, ring()) == 0, "The ring shows without VELOCITY or FORCES");
 }

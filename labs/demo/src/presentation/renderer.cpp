@@ -19,11 +19,8 @@ namespace {
 /// The bodies render() draws in one pass: the fixed terrain, or whatever moves.
 enum class Bodies { fixed, moving };
 
-/// Seconds of motion a velocity vector shows.
-constexpr float velocity_vector_scale = 0.3f;
-/// World units of a force arrow per unit/s² of steering: 12 units/s², the default
-/// acceleration limit, is 1.8 units.
-constexpr float force_arrow_scale = 0.15f;
+/// The ring around the selected agent that shows where an arrow at its limit ends.
+constexpr Color limit_ring_color{1, 1, 1, 0.35f};
 
 /// The player's route; agents' routes have the PATHS layer color.
 constexpr Color player_route_color{0.6f, 1, 0.3f};
@@ -157,19 +154,37 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
     const auto route_color = [&](std::size_t body) {
         return body == scene.player() ? player_route_color : layer_color::paths;
     };
-    // The parts of FORCES that are on, each with its color, for body `id`; none for a body
-    // that was not steered in the last tick.
+    const auto &motion = application.tuning().motion;
+    // A body's velocity as its share of MAX SPEED.
+    const auto velocity_arrow_of = [&](Vec2 velocity) {
+        return kinetra::arrow_vector(velocity, motion.max_speed, arrow_reference);
+    };
+    // One arrow of FORCES: a force as its share of ACCELERATION, its color and its style.
+    struct ForceArrow {
+        Vec2 vector;
+        Color color;
+        const kinetra::ArrowStyle *style;
+    };
+    // The parts of FORCES that are on, for body `id`; none for a body that was not steered in
+    // the last tick. RESULT comes first and is the widest, so the parts are drawn inside it
+    // and a part that decides the result alone shows in its own color with a white edge.
     const auto forces_of = [&](std::size_t id) {
-        std::vector<std::pair<Vec2, Color>> arrows;
+        std::vector<ForceArrow> arrows;
         const auto *forces = options.forces ? scene.forces(id) : nullptr;
         if (!forces)
             return arrows;
+        const auto add = [&](Vec2 force, Color color, const kinetra::ArrowStyle &style) {
+            arrows.push_back(
+                {kinetra::arrow_vector(force, motion.max_acceleration, arrow_reference), color, &style});
+        };
+        if (layers.result_force)
+            add(forces->acceleration, layer_color::result_force, kinetra::result_arrow);
         if (layers.seek_force)
-            arrows.emplace_back(forces->seek * force_arrow_scale, layer_color::seek_force);
+            add(forces->seek, layer_color::seek_force, kinetra::force_arrow);
         if (layers.avoidance_force)
-            arrows.emplace_back(forces->avoidance * force_arrow_scale, layer_color::avoidance_force);
+            add(forces->avoidance, layer_color::avoidance_force, kinetra::force_arrow);
         if (layers.separation_force && !scene.reciprocal_avoidance())
-            arrows.emplace_back(forces->separation * force_arrow_scale, layer_color::separation_force);
+            add(forces->separation, layer_color::separation_force, kinetra::force_arrow);
         return arrows;
     };
     const auto draw_bodies = [&](Bodies which) {
@@ -185,13 +200,13 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             // The start of the body's own velocity vector and route, over this body only: the
             // bodies drawn after it cover them again where they overlap.
             if (moving && options.vectors)
-                kinetra::draw_debug_arrow_within(runtime, body.position,
-                                                 body.velocity * velocity_vector_scale, inner_radius(body),
-                                                 layer_color::vectors);
+                kinetra::draw_debug_arrow_within(runtime, body.position, velocity_arrow_of(body.velocity),
+                                                 arrow_reference, inner_radius(body), layer_color::vectors,
+                                                 kinetra::velocity_arrow);
             if (moving)
-                for (const auto &[force, color] : forces_of(id))
-                    kinetra::draw_debug_arrow_within(runtime, body.position, force, inner_radius(body), color,
-                                                     kinetra::force_arrow);
+                for (const auto &force : forces_of(id))
+                    kinetra::draw_debug_arrow_within(runtime, body.position, force.vector, arrow_reference,
+                                                     inner_radius(body), force.color, *force.style);
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
@@ -210,16 +225,17 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             const auto &simulated = scene.world().body(id);
             if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
                 continue;
-            draw_debug_vector(runtime, position(id), simulated.velocity * velocity_vector_scale,
-                              layer_color::vectors);
+            kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
+                                      arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
         }
     if (options.forces)
         for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
             const auto &simulated = scene.world().body(id);
             if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
                 continue;
-            for (const auto &[force, color] : forces_of(id))
-                draw_debug_force(runtime, position(id), force, color);
+            for (const auto &force : forces_of(id))
+                kinetra::draw_debug_arrow(runtime, position(id), force.vector, arrow_reference, force.color,
+                                          *force.style);
         }
     for (std::size_t body = 0; body < routes.size(); ++body)
         if (!routes[body].empty())
@@ -241,8 +257,12 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
     }
     if (scene.selected_agent())
         for (const auto &agent : scene.agents())
-            if (length(agent.home() - *scene.selected_agent()) < 0.001f)
+            if (length(agent.home() - *scene.selected_agent()) < 0.001f) {
                 draw_debug_circle(runtime, position(agent.body_id()), 0.8f, {1, 1, 0});
+                // Where an arrow of the selected agent ends at its limit, while one shows.
+                if (options.vectors || options.forces)
+                    draw_debug_circle(runtime, position(agent.body_id()), arrow_reference, limit_ring_color);
+            }
     if (layers.active_agents)
         for (const auto &agent : scene.agents())
             if (agent.active())
