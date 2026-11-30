@@ -7,6 +7,7 @@
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
+#include "dotio/testing/worlds.h"
 
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/engine.h>
@@ -33,6 +34,9 @@ kinetra::SettingsOverlay settings_for(dotio::Application &application) {
 } // namespace
 
 using namespace kinetra;
+using dotio::testing::AiState;
+using dotio::testing::enter;
+using dotio::testing::state_of;
 
 namespace {
 /// The arrow the presentation draws for `value` as its share of `limit`, both in legacy
@@ -175,9 +179,9 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
         for (const bool kamikaze : {false, true}) {
             CAPTURE(kamikaze);
             if (kamikaze)
-                enemy.set_state(enemy.get_kamikaze_state());
+                enter(enemy, AiState::kamikaze);
             else
-                enemy.set_state(enemy.get_wander_state());
+                enter(enemy, AiState::wander);
             application.ai = false;
             dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
             const auto without_label = runtime.frame().rgba;
@@ -702,10 +706,10 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
                     if (straight && clear && length(b - a) > 0 && at.x > 20 && at.y > 20 && at.x < 620 &&
                         at.y < 460 && !(at.x < 400 && at.y > 330)) {
                         sample = std::pair{middle, perpendicular(normalized(b - a))};
-                        color = enemy.is_kamikazing()   ? dotio::state_color::kamikaze
-                                : enemy.is_recovering() ? dotio::state_color::recover
-                                : enemy.is_pursueing()  ? dotio::state_color::pursue
-                                                        : dotio::state_color::wander;
+                        color = state_of(enemy) == AiState::kamikaze  ? dotio::state_color::kamikaze
+                                : state_of(enemy) == AiState::recover ? dotio::state_color::recover
+                                : state_of(enemy) == AiState::pursue  ? dotio::state_color::pursue
+                                                                      : dotio::state_color::wander;
                     }
                 }
                 if (sample)

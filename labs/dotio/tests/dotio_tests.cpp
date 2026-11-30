@@ -7,6 +7,7 @@
 #include "dotio/ai/wander.h"
 #include "dotio/application.h"
 #include "dotio/renderer.h"
+#include "dotio/testing/worlds.h"
 #include "kinetra_lab/inspector_trace.h"
 
 // The header-only panel, to click the rows the way the session does; it needs no window.
@@ -29,29 +30,9 @@
 #include <utility>
 #include <vector>
 
+using namespace dotio::testing;
+
 namespace {
-/// Turns `grid` into an empty arena with a one-cell wall along its border.
-void open_map(dotio::Grid &grid) {
-    for (int row = 0; row < dotio::Grid::rows; ++row)
-        for (int column = 0; column < dotio::Grid::columns; ++column)
-            grid.set_cell(row, column,
-                          row == 0 || column == 0 || row == dotio::Grid::rows - 1 ||
-                              column == dotio::Grid::columns - 1);
-}
-
-/// A small easy world on the current grid: player and Ghost at (550, 550) without
-/// cooldown, and one wandering enemy at (850, 550) aimed at the player.
-std::unique_ptr<dotio::World> fixture() {
-    auto world = std::make_unique<dotio::World>(dotio::Difficulty::easy);
-    open_map(world->grid());
-    world->set_player(dotio::Player(world.get(), {550, 550}, 0));
-    world->set_ghost(dotio::Player(world.get(), {550, 550}, 0));
-    world->get_player().cooldown = 0;
-    world->add_enemy({850, 550}, {550, 550}, 8);
-    world->get_enemies()[0].initialize();
-    return world;
-}
-
 /// Streams a seeded world with enemies around its player for `duration` seconds in steps
 /// of `dt`, checks spawn placement, spacing and admission, and returns the positions of
 /// the active enemies. `active` is the normal player view in world units.
@@ -119,10 +100,10 @@ Encounter encounter(dotio::Difficulty difficulty) {
     enemy.fear = 9;
     enemy.is_active = true;
     enemy.frozen = false;
-    enemy.set_state(enemy.get_attack_state());
+    enter(enemy, AiState::attack);
     enemy.reset_cooldown();
     const float cooldown = enemy.get_cooldown();
-    enemy.get_state().execute(1);
+    move_by_state(enemy);
     const float acceleration = kinetra::length(enemy.velocity);
     for (int tick = 0; tick < 60; ++tick)
         enemy.tick();
@@ -139,11 +120,6 @@ Encounter encounter(dotio::Difficulty difficulty) {
     return Encounter{shots, speed, acceleration, cooldown, !enemy.pursue_countdown_passed()};
 }
 
-/// Fills the global grid with walls; carve(world->grid(), ) then opens the floor a case needs.
-void walled_map(dotio::Grid &grid) {
-    grid.fill(1);
-}
-
 /// Every cell of `grid`, row by row.
 std::vector<int> cells_of(const dotio::Grid &grid) {
     std::vector<int> cells;
@@ -153,52 +129,12 @@ std::vector<int> cells_of(const dotio::Grid &grid) {
     return cells;
 }
 
-/// Opens the cells from (row, column) through (last_row, last_column), both included.
-void carve(dotio::Grid &grid, int row, int column, int last_row, int last_column) {
-    for (int y = row; y <= last_row; ++y)
-        for (int x = column; x <= last_column; ++x)
-            grid.set_cell(y, x, 0);
-}
-
-/// Center of a cell in legacy coordinates.
-kinetra::Vec2 cell_center(int row, int column) {
-    return {(float(column) + 0.5f) * dotio::Grid::cell_size, (float(row) + 0.5f) * dotio::Grid::cell_size};
-}
-
-/// A seeded Medium world on a grid of walls: the player stands in a sealed cell, so it sees
-/// no enemy and every enemy keeps wandering. The pool is dormant; a case carves its floor
-/// and wakes the enemies it needs with wanderer().
-std::unique_ptr<dotio::World> walled_world(std::uint32_t seed = 42) {
-    auto world = std::make_unique<dotio::World>();
-    world->initialize(seed);
-    walled_map(world->grid());
-    carve(world->grid(), 150, 150, 150, 150);
-    world->get_player().position = cell_center(150, 150);
-    return world;
-}
-
 /// Wakes pool slot `index` as a wandering enemy at rest at `position`, facing `heading`
 /// radians in legacy coordinates.
 dotio::Enemy &wanderer(dotio::World &world, kinetra::Vec2 position, float heading, int index = 0) {
-    auto &enemy = world.get_enemies()[static_cast<std::size_t>(index)];
-    enemy.position = position;
-    enemy.velocity = {};
-    enemy.is_active = true;
-    enemy.frozen = false;
+    auto &enemy = wake(world, static_cast<std::size_t>(index), position);
     enemy.wander_heading = heading;
     return enemy;
-}
-
-/// Runs `updates` 60 Hz updates the way the application does: before every third one the
-/// active enemies get their 20 Hz decision tick. `first` continues an earlier run.
-void run(dotio::World &world, int updates, int first = 0) {
-    for (int update = first; update < first + updates; ++update) {
-        if (update % 3 == 2)
-            for (auto &enemy : world.get_enemies())
-                if (enemy.is_active && !enemy.frozen)
-                    enemy.tick();
-        world.update_enemies(1, false);
-    }
 }
 
 /// Speed a wandering enemy settles at, in legacy pixels per update: every update it gains
@@ -210,12 +146,12 @@ float wander_speed(const dotio::World &world) {
 /// Speed an enemy at rest gains from one update of `state`, in legacy pixels per update.
 /// The enemy gets a waypoint far along its row and sight of the player, so every state
 /// that needs a path or a target has one.
-float acceleration(dotio::Enemy &enemy, dotio::State &state) {
+float acceleration(dotio::Enemy &enemy, AiState state) {
     enemy.velocity = {};
     enemy.path = dotio::Route({cell_center(5, 60)});
     enemy.line_of_sight = true;
-    enemy.set_state(state);
-    state.execute(1);
+    enter(enemy, state);
+    move_by_state(enemy);
     return kinetra::length(enemy.velocity);
 }
 
@@ -228,7 +164,7 @@ float travelled(float movement_multiplier, bool pursuing) {
     const auto start = enemy.position;
     enemy.wander_heading = 0;
     if (pursuing) {
-        enemy.set_state(enemy.get_pursue_state());
+        enter(enemy, AiState::pursue);
         enemy.path = dotio::Route({cell_center(5, 60)});
     }
     for (int update = 0; update < 60; ++update)
@@ -311,43 +247,44 @@ TEST_CASE("fuzzy rules move an enemy between wander attack kamikaze recovery and
                   "Fuzzy kamikaze trigger ignored distance/fear");
     auto world = fixture();
     auto &enemy = world->get_enemies()[0];
-    CHECK_MESSAGE(enemy.is_wandering(), "Enemy must spawn wandering");
+    CHECK_MESSAGE(state_of(enemy) == AiState::wander, "Enemy must spawn wandering");
     enemy.tick();
-    CHECK_MESSAGE(enemy.is_attacking(), "Visible player must trigger attack");
+    CHECK_MESSAGE(state_of(enemy) == AiState::attack, "Visible player must trigger attack");
     enemy.fear = 3;
     for (int i = 0; i < 3; ++i)
         enemy.ammo_fired();
     for (int health : {3, 2, 0}) {
         enemy.hits_remaining = health;
-        enemy.get_attack_state().update();
-        CHECK_MESSAGE(enemy.is_attacking(), "Fuzzy rule triggered kamikaze without exactly one health");
+        decide_by_state(enemy);
+        CHECK_MESSAGE(state_of(enemy) == AiState::attack,
+                      "Fuzzy rule triggered kamikaze without exactly one health");
     }
     enemy.hits_remaining = 1;
     enemy.tick();
-    CHECK_MESSAGE(enemy.is_kamikazing(), "Fuzzy rule must trigger kamikaze at one health");
+    CHECK_MESSAGE(state_of(enemy) == AiState::kamikaze, "Fuzzy rule must trigger kamikaze at one health");
     enemy.reset();
     enemy.fear = 9;
-    enemy.set_state(enemy.get_attack_state());
+    enter(enemy, AiState::attack);
     for (int i = 0; i < 10; ++i)
         enemy.ammo_fired();
     enemy.tick();
-    CHECK_MESSAGE(enemy.is_recovering(), "Empty ammo must trigger recovery");
-    enemy.set_state(enemy.get_attack_state());
+    CHECK_MESSAGE(state_of(enemy) == AiState::recover, "Empty ammo must trigger recovery");
+    enter(enemy, AiState::attack);
     enemy.reset();
     enemy.fear = 9;
-    enemy.set_state(enemy.get_attack_state());
+    enter(enemy, AiState::attack);
     world->grid().set_cell(5, 7, 1);
     enemy.tick();
-    CHECK_MESSAGE(enemy.is_pursueing(), "Losing sight must trigger pursue");
+    CHECK_MESSAGE(state_of(enemy) == AiState::pursue, "Losing sight must trigger pursue");
     for (int i = 0; i < 11; ++i)
         enemy.pursue_countdown();
     enemy.tick();
-    CHECK_MESSAGE(enemy.is_wandering(), "Expired pursuit must resume wander");
+    CHECK_MESSAGE(state_of(enemy) == AiState::wander, "Expired pursuit must resume wander");
     world->grid().set_cell(5, 7, 0);
     enemy.reset();
-    enemy.set_state(enemy.get_recover_state());
+    enter(enemy, AiState::recover);
     enemy.tick();
-    CHECK_MESSAGE(enemy.is_pursueing(), "Reloaded recovery must return to pursuit");
+    CHECK_MESSAGE(state_of(enemy) == AiState::pursue, "Reloaded recovery must return to pursuit");
 }
 
 TEST_CASE("a failed escape triggers kamikaze only at exactly one health") {
@@ -363,10 +300,11 @@ TEST_CASE("a failed escape triggers kamikaze only at exactly one health") {
     for (int health : {3, 2, 0, 1}) {
         enemy.hits_remaining = health;
         enemy.path.clear();
-        enemy.set_state(enemy.get_recover_state());
-        enemy.get_recover_state().update();
-        CHECK_MESSAGE((health == 1 ? enemy.is_kamikazing() : enemy.is_recovering()),
-                      "Failed escape must only trigger kamikaze at exactly one health");
+        enter(enemy, AiState::recover);
+        decide_by_state(enemy);
+        CHECK_MESSAGE(
+            (health == 1 ? state_of(enemy) == AiState::kamikaze : state_of(enemy) == AiState::recover),
+            "Failed escape must only trigger kamikaze at exactly one health");
     }
 }
 
@@ -396,7 +334,8 @@ TEST_CASE("combat rewards hits behind no wall and reset restores resources and A
     CHECK_MESSAGE(player.health == 50, "Debug mode must prevent projectile damage");
     world->add_bolt({550, 550}, {0, 5});
     world->reset();
-    CHECK_MESSAGE((player.health == 100 && player.mana == 100 && player.kills == 1 && enemy.is_wandering()),
+    CHECK_MESSAGE((player.health == 100 && player.mana == 100 && player.kills == 1 &&
+                   state_of(enemy) == AiState::wander),
                   "Reset did not restore game resources and AI state");
     for (auto &bolt : world->get_bolts())
         CHECK_MESSAGE(!bolt.is_active, "Reset retained live bolts");
@@ -413,7 +352,7 @@ TEST_CASE("combat rewards hits behind no wall and reset restores resources and A
     enemy.frozen = false;
     enemy.position = player.position + kinetra::Vec2{10, 0};
     enemy.target = player.position;
-    enemy.set_state(enemy.get_kamikaze_state());
+    enter(enemy, AiState::kamikaze);
     enemy.debug = true;
     enemy.tick();
     CHECK_MESSAGE(player.health == 100, "Debug mode must protect against kamikaze contact");
@@ -463,8 +402,46 @@ namespace {
 /// Plays `seconds` of a Medium game from `seed` with a scripted player that walks in a
 /// turning circle and shoots ahead, and returns a hash of the player's and every enemy's
 /// position, state and resources, sampled every tick.
-std::uint64_t scripted_run(std::uint32_t seed, int seconds) {
-    auto application = std::make_unique<dotio::Application>(seed);
+/// The number the fingerprint mixes for an enemy's state, as recorded: 0 wander, 1 attack,
+/// 2 pursue, 4 recover, 8 kamikaze.
+int fingerprint_code(AiState state) {
+    switch (state) {
+    case AiState::wander:
+        return 0;
+    case AiState::attack:
+        return 1;
+    case AiState::pursue:
+        return 2;
+    case AiState::recover:
+        return 4;
+    case AiState::kamikaze:
+        return 8;
+    }
+    throw std::invalid_argument("Unknown Dotio AI state");
+}
+
+/// How often a characterized run saw each part its hash mixes beyond the fingerprint's,
+/// summed over its ticks, so a case can require that each part occurred.
+struct Coverage {
+    std::size_t waypoints{}, passing_targets{}, passing_events{}, arrows{}, bolts{}, props{};
+};
+
+/// A seeded game at `difficulty` of `seconds` at 60 updates a second with a fixed command sequence: the
+/// player walks a slow circle and shoots in half-second bursts. Returns a hash of the
+/// player, the reset count and every active enemy's position, fear and state after every
+/// update.
+///
+/// With `coverage`, the run is characterized: PASSING is on and enemies wander along paths,
+/// and the hash also mixes every active enemy's remaining route and passing target, the
+/// passing events of the update, the active arrows and bolts and the crates. `coverage`
+/// counts what it mixed.
+std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage = nullptr,
+                           dotio::Difficulty difficulty = dotio::Difficulty::medium) {
+    auto application = std::make_unique<dotio::Application>(seed, difficulty);
+    if (coverage) {
+        application->world().set_passing(true);
+        application->world().enemy_tuning().wander = dotio::WanderMode::path;
+    }
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = dotio::initial_zoom;
@@ -492,8 +469,48 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds) {
             mix(enemy.position.x);
             mix(enemy.position.y);
             mix(enemy.fear);
-            mix(enemy.is_attacking() + 2 * enemy.is_pursueing() + 4 * enemy.is_recovering() +
-                8 * enemy.is_kamikazing());
+            mix(fingerprint_code(state_of(enemy)));
+            if (!coverage)
+                continue;
+            mix(double(enemy.path.size()));
+            for (const auto waypoint : enemy.path.remaining()) {
+                mix(waypoint.x);
+                mix(waypoint.y);
+                ++coverage->waypoints;
+            }
+            mix(enemy.passing_target.has_value());
+            if (enemy.passing_target) {
+                mix(enemy.passing_target->x);
+                mix(enemy.passing_target->y);
+                ++coverage->passing_targets;
+            }
+        }
+        if (!coverage)
+            continue;
+        for (const auto &event : world.passing_events()) {
+            mix(double(event.kind));
+            mix(double(event.plan));
+            mix(double(event.movers[0]));
+            mix(double(event.movers[1]));
+            mix(event.outcome ? double(*event.outcome) : -1.0);
+            ++coverage->passing_events;
+        }
+        for (const auto &arrow : world.get_arrows())
+            if (arrow.is_active) {
+                mix(arrow.position.x);
+                mix(arrow.position.y);
+                ++coverage->arrows;
+            }
+        for (const auto &bolt : world.get_bolts())
+            if (bolt.is_active) {
+                mix(bolt.position.x);
+                mix(bolt.position.y);
+                ++coverage->bolts;
+            }
+        for (const auto &prop : world.get_objects()) {
+            mix(prop.body.position.x);
+            mix(prop.body.position.y);
+            ++coverage->props;
         }
     }
     return hash;
@@ -565,23 +582,19 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
         }
         REQUIRE_MESSAGE(length > 50, "The maze has no hidden cell more than 50 cells from the player");
         CAPTURE(length);
-        auto &enemy = world->get_enemies()[0];
-        enemy.position = start;
-        enemy.velocity = {};
-        enemy.is_active = true;
-        enemy.frozen = false;
-        enemy.set_state(enemy.get_pursue_state());
+        auto &enemy = wake(*world, 0, start);
+        enter(enemy, AiState::pursue);
         enemy.reset_pursue();
         int updates = 0, plans = 0;
         std::size_t remaining = 0;
-        for (; updates < 120 * 60 && enemy.is_pursueing(); ++updates) {
+        for (; updates < 120 * 60 && state_of(enemy) == AiState::pursue; ++updates) {
             run(*world, 1, updates);
             // A new route is longer than what was left of the old one.
             plans += enemy.path.size() > remaining;
             remaining = enemy.path.size();
         }
         CAPTURE(updates);
-        CHECK_MESSAGE(enemy.is_attacking(), "The pursuer did not get the player in sight");
+        CHECK_MESSAGE(state_of(enemy) == AiState::attack, "The pursuer did not get the player in sight");
         CHECK_MESSAGE(plans <= 2, "A pursuit of a standing player replanned its route");
     }
 }
@@ -607,7 +620,8 @@ TEST_CASE("no enemy stands still in a moving state around a standing player for 
                 auto &anchor = anchors[index++];
                 // Attacking enemies hold their distance, and a recovering one reloads at its
                 // shelter: both stand still on purpose.
-                const bool holds = enemy.is_attacking() || (enemy.is_recovering() && enemy.path.empty());
+                const bool holds = state_of(enemy) == AiState::attack ||
+                                   (state_of(enemy) == AiState::recover && enemy.path.empty());
                 if (!enemy.is_active || enemy.frozen || holds ||
                     kinetra::length(enemy.position - anchor.position) > 25) {
                     anchor = {enemy.position, tick};
@@ -638,22 +652,24 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
         enemy.ammo_fired();
     enemy.hits_remaining = 2;
     enemy.path.clear();
-    enemy.set_state(enemy.get_recover_state());
+    enter(enemy, AiState::recover);
     REQUIRE_MESSAGE(dotio::plan_shelter(grid, enemy.position, enemy.target, enemy.fear).empty(),
                     "The fixture must have no shelter on the enemy's side");
-    enemy.get_recover_state().update();
-    CHECK_MESSAGE((enemy.is_recovering() && enemy.path.empty()), "No shelter: the enemy keeps recovering");
+    decide_by_state(enemy);
+    CHECK_MESSAGE((state_of(enemy) == AiState::recover && enemy.path.empty()),
+                  "No shelter: the enemy keeps recovering");
 
     // Unchanged cells: the remembered failure still counts at one hit left.
     enemy.hits_remaining = 1;
-    enemy.get_recover_state().update();
-    CHECK_MESSAGE(enemy.is_kamikazing(), "A remembered failed search must still turn kamikaze at one hit");
+    decide_by_state(enemy);
+    CHECK_MESSAGE(state_of(enemy) == AiState::kamikaze,
+                  "A remembered failed search must still turn kamikaze at one hit");
     enemy.hits_remaining = 2;
-    enemy.set_state(enemy.get_recover_state());
+    enter(enemy, AiState::recover);
 
     // The player changes cell to below the enemy: the side above is open, behind the wall.
     enemy.target = cell_center(14, 10);
-    enemy.get_recover_state().update();
+    decide_by_state(enemy);
     REQUIRE_MESSAGE(!enemy.path.empty(), "A new player cell must search again and find the shelter");
     kinetra::Vec2 hit{};
     CHECK_MESSAGE(enemy.path.destination().y < 4 * dotio::Grid::cell_size,
@@ -663,11 +679,11 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     // Back above the enemy the search fails again and keeps the old route; a new wall below
     // must then be searched for although both cells are the ones of the failure.
     enemy.target = cell_center(10, 10);
-    enemy.get_recover_state().update();
+    decide_by_state(enemy);
     REQUIRE(enemy.path.destination().y < 4 * dotio::Grid::cell_size);
     for (int column = 7; column <= 13; ++column)
         grid.set_cell(18, column, 1);
-    enemy.get_recover_state().update();
+    decide_by_state(enemy);
     REQUIRE_FALSE(enemy.path.empty());
     CHECK_MESSAGE(enemy.path.destination().y > 18 * dotio::Grid::cell_size,
                   "Changed walls must search again and find the new shelter");
@@ -680,6 +696,28 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
 // practice (the rare double-rounding exception is described there).
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30) == 0x9d126f5dc5068339ull);
+}
+
+// The characterization pins what the fingerprint leaves out, so the class split
+// (docs/design/2026-11-30-dotio-classes.md) can show that passing, routes, projectiles and
+// crates are unchanged too. Recorded at Lab ab1394d; like the fingerprint, it holds on every
+// platform CI tests. Plans are rare in an open game: these two Hard seeds form the most of
+// seeds 1 to 12 in 30 seconds, eight passing events each.
+TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {
+    Coverage coverage;
+    const auto first = scripted_run(5, 30, &coverage, dotio::Difficulty::hard);
+    const auto second = scripted_run(11, 30, &coverage, dotio::Difficulty::hard);
+    CAPTURE(coverage.waypoints);
+    CAPTURE(coverage.passing_targets);
+    CAPTURE(coverage.passing_events);
+    CAPTURE(coverage.arrows);
+    CAPTURE(coverage.bolts);
+    CAPTURE(coverage.props);
+    CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
+                   coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
+                  "The run must exercise every part its hash mixes");
+    CHECK(first == 0xdde2ad04e2b5ee1dull);
+    CHECK(second == 0xc1b42e53aed9f5b8ull);
 }
 
 TEST_CASE("two worlds keep their own grids") {
@@ -1531,7 +1569,7 @@ TEST_CASE("the largest accepted speed does not carry an enemy through a wall") {
     world->get_player().position = cell_center(10, 29);
     auto &enemy = wanderer(*world, cell_center(10, 11), 0);
     enemy.fear = 0; // Without fear an attacker charges the player instead of keeping its distance.
-    enemy.set_state(enemy.get_attack_state());
+    enter(enemy, AiState::attack);
     const float wall = 21 * dotio::Grid::cell_size;
     float fastest = 0, deepest = 0;
     // Different starts make the last and longest step meet the wall at different depths.
@@ -1556,21 +1594,19 @@ TEST_CASE("every state accelerates an enemy with its force from the enemy tuning
     auto &tuning = world->enemy_tuning();
     const float multiplier = world->difficulty_settings().movement_multiplier;
     struct StateForce {
-        const char *name;
-        dotio::State &state;
+        AiState state;
         float dotio::EnemyTuning::*force;
         float original;
     };
-    const std::array<StateForce, 5> states{
-        {{"wander", enemy.get_wander_state(), &dotio::EnemyTuning::wander_force, 0.75f},
-         {"attack", enemy.get_attack_state(), &dotio::EnemyTuning::attack_force, 0.85f},
-         {"pursue", enemy.get_pursue_state(), &dotio::EnemyTuning::pursue_force, 0.85f},
-         {"recover", enemy.get_recover_state(), &dotio::EnemyTuning::recover_force, 1.1f},
-         {"kamikaze", enemy.get_kamikaze_state(), &dotio::EnemyTuning::kamikaze_force, 1.3f}}};
+    const std::array<StateForce, 5> states{{{AiState::wander, &dotio::EnemyTuning::wander_force, 0.75f},
+                                            {AiState::attack, &dotio::EnemyTuning::attack_force, 0.85f},
+                                            {AiState::pursue, &dotio::EnemyTuning::pursue_force, 0.85f},
+                                            {AiState::recover, &dotio::EnemyTuning::recover_force, 1.1f},
+                                            {AiState::kamikaze, &dotio::EnemyTuning::kamikaze_force, 1.3f}}};
     const auto near = [](float actual, float expected) { return std::abs(actual - expected) < 0.0001f; };
     for (const auto mode : {dotio::WanderMode::steering, dotio::WanderMode::path}) {
         for (const auto &tuned : states) {
-            CAPTURE(tuned.name);
+            CAPTURE(name(tuned.state));
             tuning = {};
             tuning.wander = mode;
             CHECK_MESSAGE(near(acceleration(enemy, tuned.state), tuned.original * multiplier),
@@ -1596,7 +1632,8 @@ TEST_CASE("a steering wanderer moves down a corridor without a path and stays of
         path_free = path_free && enemy.path.empty();
         off_middle = std::max(off_middle, std::abs(enemy.position.y - middle));
     }
-    CHECK_MESSAGE(enemy.is_wandering(), "The enemy left its wander state without seeing the player");
+    CHECK_MESSAGE(state_of(enemy) == AiState::wander,
+                  "The enemy left its wander state without seeing the player");
     CHECK_MESSAGE(path_free, "Steering wander planned a path");
     CHECK_MESSAGE(enemy.position.x > cell_center(10, 18).x, "The wanderer did not advance down the corridor");
     CHECK_MESSAGE(off_middle + enemy.radius < dotio::Grid::cell_size / 2,
@@ -1718,7 +1755,7 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
     // In the middle of the room no feeler touches a wall and the heading is left alone.
     CHECK_MESSAGE((blocked_feelers(enemy) == std::array{false, false, false}),
                   "A feeler is blocked in the open");
-    enemy.get_state().execute(1);
+    move_by_state(enemy);
     CHECK_MESSAGE(enemy.wander_heading == 0.5f,
                   "Steering changed the heading although no feeler was blocked");
     // Along the east wall, close enough for the side feeler toward it only.
@@ -1728,7 +1765,7 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
     enemy.wander_side = -1;
     CHECK_MESSAGE((blocked_feelers(enemy) == std::array{false, false, true}),
                   "Only the side feeler toward the wall should be blocked");
-    enemy.get_state().execute(1);
+    move_by_state(enemy);
     CHECK_MESSAGE(std::abs(enemy.wander_heading - (std::numbers::pi_v<float> / 2 +
                                                    dotio::wander_side_turn_rad_per_update)) < 0.0001f,
                   "A blocked side feeler did not nudge the heading away from its side");
@@ -1738,7 +1775,7 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
     enemy.velocity = {};
     enemy.wander_heading = 0;
     CHECK_MESSAGE(blocked_feelers(enemy)[dotio::wander_forward_feeler], "The forward feeler misses the wall");
-    enemy.get_state().execute(1);
+    move_by_state(enemy);
     CHECK_MESSAGE(!blocked_feelers(enemy)[dotio::wander_forward_feeler],
                   "Steering left the heading on a blocked forward feeler");
     // The smallest turn points at the wall on both sides; the second is free on the preferred side.
@@ -1751,7 +1788,7 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
     enemy.position = cell_center(10, 30);
     enemy.wander_heading = 0;
     enemy.wander_side = -1;
-    enemy.get_state().execute(1);
+    move_by_state(enemy);
     CHECK_MESSAGE(std::abs(enemy.wander_heading - dotio::wander_fan_rad[1]) < 0.0001f,
                   "The heading did not turn to the free side");
     CHECK_MESSAGE(enemy.wander_side == 1, "The side that was free did not become the preferred one");
@@ -1801,7 +1838,8 @@ TEST_CASE("path mode still plans wander paths and steering drops them again") {
     const float heading = enemy.wander_heading;
     run(*world, 30, updates);
     CHECK_MESSAGE(enemy.wander_heading == heading, "Path mode changed the steering heading");
-    CHECK_MESSAGE(enemy.is_wandering(), "The enemy left its wander state without seeing the player");
+    CHECK_MESSAGE(state_of(enemy) == AiState::wander,
+                  "The enemy left its wander state without seeing the player");
     world->enemy_tuning().wander = dotio::WanderMode::steering;
     enemy.path = dotio::Route({cell_center(15, 15)});
     world->update_enemies(1, false);
@@ -1821,7 +1859,7 @@ TEST_CASE("the inspector selection expires when a live enemy is replaced in its 
     const auto wandering = application.inspect_enemy();
     REQUIRE(wandering);
     CHECK(wandering->groups.front().rows.front().value == "WANDER");
-    first.set_state(first.get_attack_state());
+    enter(first, AiState::attack);
     const auto attacking = application.inspect_enemy();
     REQUIRE(attacking);
     CHECK(attacking->title == wandering->title);
