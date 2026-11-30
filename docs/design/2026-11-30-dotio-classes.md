@@ -121,7 +121,7 @@ Level: every step changes logic and tests, and steps 3 and 4 the presentation, s
 
 - **Do the recorded results really keep their bits?** The fingerprint and both characterized games pass unchanged; the arithmetic of each replaced copy is written out under *Design*, step 1.
 - **What changes for a caller.** `Grid::cell` and `Grid::set_cell` throw `std::out_of_range` outside the grid, where they read or wrote outside the array before; every caller passes a cell inside it, which the suites confirm. `grid_cell` throws for a nonfinite position, where `int(floorf(NaN))` was undefined behavior.
-- **Cost.** A cell read is now a bounds check and a vector index instead of an array index; the timing of the behavior benchmark before and after is under *Verification*.
+- **Cost.** A cell read is now a bounds check and a vector index instead of an array index. Out of line, the check and `grid_cell` cost Dotio 11% of its headless ticks per second; Kinetra's `perf(simulation)` commit makes both inline, and the cost is gone (*Verification*).
 
 ## Verification
 
@@ -140,7 +140,7 @@ On `refactor/dotio-safety-net`, measured on `ab1394d` (*Reproducible Dotio captu
 
 ### Step 1: the mechanisms
 
-On `refactor/dotio-mechanisms` in Kinetra (from `main` at `4a3e605`) and in Lab (rebased onto `main` at `60426ac`, #216's merge, after the measurements on its parent `7cff0fa` with the same tree). The Lab pointer moves from `997d888` to `4a528fc`; Kinetra's range adds only the merge `4a3e605`, whose tree equals `997d888`'s, and this branch.
+On `refactor/dotio-mechanisms` in Kinetra (from `main` at `4a3e605`) and in Lab (rebased onto `main` at `60426ac`, #216's merge, after the measurements on its parent `7cff0fa` with the same tree). The Lab pointer moves from `997d888` to `854aaaa`; Kinetra's range adds only the merge `4a3e605`, whose tree equals `997d888`'s, and this branch. The rows below are measured at `854aaaa`, after the inlining that the cost row describes.
 
 | Check | Command | Result |
 | --- | --- | --- |
@@ -151,13 +151,14 @@ On `refactor/dotio-mechanisms` in Kinetra (from `main` at `4a3e605`) and in Lab 
 | Lab presentation | `ctest --preset graphics -L graphics -R 'kinetra_dotio_graphics\|kinetra_smoke:dotio' -j4` | No warning; 15 of 15 passed |
 | Capture tool, which reads Kinetra's README | `ctest --preset dev -R '^kinetra_capture' -j8` | 37 of 37 passed, after building `kinetra_i4sim_blueprints`, whose copy one case reads |
 | Docs | `check_docs.py` and `check_copies.py --term "intercept point" --term "raster and planner"` in both repositories, `git diff --check` | Links resolve; no stale copy |
+| Cost | `kinetra_dotio_behavior_benchmark --seeds 4 --seconds 120` in `release`, `main` (`60426ac`) and the branch alternating, headless ticks per second | With the bounds check and `grid_cell` out of line (Kinetra `4a528fc`), three runs each: median 11,483 against 12,960 on `main`, 11% fewer. With both inline (`854aaaa`), five runs each: median 12,132 against 11,970, runs between 11,511 and 12,605 on both sides: no cost beyond the noise |
 
 ## Pull request
 
 | Step | Lab | Kinetra |
 | --- | --- | --- |
 | 0. Safety net | [#216](https://github.com/SMB-M87/Kinetra-Lab/pull/216), merged: `test(dotio): shared world helpers and a recorded characterization with passing` | |
-| 1. Mechanisms | `refactor/dotio-mechanisms`: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | `refactor/dotio-mechanisms`: `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
+| 1. Mechanisms | `refactor/dotio-mechanisms`: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | [Kinetra#107](https://github.com/SMB-M87/Kinetra/pull/107): `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
 
 Step 0's description:
 
