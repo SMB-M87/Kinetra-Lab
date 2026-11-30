@@ -24,11 +24,8 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Later
 
-- **A reproducible Demo debug capture** · capture, media, Demo · added 2026-11-30
-  `demo-debug` came out different on two runs of the same build on one machine while the motion aids were added, without that change touching what it shows; probably the Demo session's tick budget, which is measured in wall-clock time, lets a captured frame run another number of ticks. A capture that fixes the budget would make every Demo capture reproducible, as Dotio's are.
-  Where: [motion aids, open points](design/2026-11-30-debug-arrows-and-motion-aids.md#open-points).
 - **Reproducible Dotio captures** · capture, media · added 2026-11-21
-  Dotio draws from its seed since phase 6, and the capture tool starts it with `capture_seed`, yet the capture README and `capture_tour.sh` still say its part differs per run, and its scripts react to the world instead of following a timeline. Check whether two captures are now identical, and update the docs and scripts. The tour is no longer rendered here: on 2026-11-23 the user decided that one more tour video is made, for YouTube (*Tour video for YouTube*).
+  Dotio draws from its seed since phase 6, and the capture tool starts it with `capture_seed`; on 2026-11-30 two runs of every Dotio capture at once on a busy machine came out the same ([reproducible captures](design/2026-11-30-reproducible-captures.md#verification)), and the capture README and `capture_tour.sh` say so. Left: whether the tour's Dotio chapter is the same on every run, and whether Dotio's scripts, which react to the world, should follow a timeline now. The tour is no longer rendered here: on 2026-11-23 the user decided that one more tour video is made, for YouTube (*Tour video for YouTube*).
   Where: [capture tool open points](../tools/capture/README.md#open-points).
 - **Smoother pursuit in Dotio** · dotio, with Kinetra · added 2026-11-21
   Route following passes waypoints by distance and does not skip those already in sight, so pursuers cut fewer corners than they could.

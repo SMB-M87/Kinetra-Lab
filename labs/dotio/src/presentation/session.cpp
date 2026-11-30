@@ -75,8 +75,7 @@ class DotioSession final : public Session {
             commands.shoot = false;
             commands.teleport = false;
         }
-        application_.tick_limit =
-            budget_.ticks(kinetra_lab::tick_share * application_.frame_rate_setting.interval());
+        application_.tick_limit = frame_tick_limit(budget_, application_.frame_rate_setting.interval());
         kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();

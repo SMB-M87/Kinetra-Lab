@@ -3,8 +3,9 @@
 // cycle measurement (showcase.h), the busiest stretch of the captured i4sim floor (busy_stretch.h),
 // the scripted Dotio player (dotio_player.h), and the tour's frame drawing (canvas.h), pointer
 // motion (pointer_path.h), row lookup and start check (tour.h), and the recorder of the shared-UI
-// clips (clip_recorder.h). No Runtime is created; the start check gets Demo sessions, which need
-// none, and a stand-in for another application.
+// clips (clip_recorder.h); also the switch that lets a captured session run every due tick
+// (stage.h). No Runtime is created; the start check and the tick case get Demo, Dotio and i4sim
+// sessions, which need none, and the start check a stand-in for another application.
 #include "capture/dotio_player.h"
 #include "capture/png.h"
 #include "capture/scenes/busy_stretch.h"
@@ -16,9 +17,14 @@
 #include "capture/tour/pointer_path.h"
 #include "capture/tour/tour.h"
 
+#include "demo/application.h"
 #include "demo/debug_panel.h"
+#include "demo/input/commands.h"
 #include "demo/presentation/session.h"
+#include "dotio/application.h"
+#include "dotio/presentation/session.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <zlib.h>
@@ -852,4 +858,66 @@ TEST_CASE("the tour's start check names what runs instead of Demo Terrain") {
     CHECK(start_failure(gravity.get()) == failed + "Demo runs GRAVITY instead");
     const auto terrain = demo::create_session(0, capture::capture_seed, demo::Scenario::terrain);
     CHECK(start_failure(terrain.get()).empty());
+}
+
+namespace {
+/// Seconds of the long frame in the tick case: at Demo's real-time UPS of 120 and Dotio's of
+/// 60 it owes more ticks than a new kinetra::TickBudget's first guess of 64, so the guess, and
+/// not the clock, decides how many run unless the session runs every due tick.
+constexpr double long_frame = 2;
+/// Ticks a new kinetra::TickBudget allows before it measured any (its default first guess).
+constexpr std::uint64_t first_budget = 64;
+
+/// Ticks Demo's `session` runs in one long_frame.
+std::uint64_t demo_frame_ticks(demo::Session &session) {
+    kinetra::Camera2D camera;
+    session.advance(long_frame, {}, camera);
+    return session.application().ticks_run();
+}
+
+/// Ticks Dotio's `session` runs in one long_frame.
+std::uint64_t dotio_frame_ticks(dotio::Session &session) {
+    kinetra::Camera2D camera;
+    session.advance(long_frame, {}, camera);
+    return session.application().ticks_run();
+}
+} // namespace
+
+TEST_CASE("a captured session runs every tick that falls due, not what its tick budget guesses") {
+    // The budget is the ticks that fit in a share of the frame at the cost earlier ticks took
+    // in wall-clock time, which differs per run; the capture tool turns it off, so a picture
+    // does not depend on how busy the machine is.
+    const auto due = static_cast<std::uint64_t>(long_frame * double(demo::real_time_ups));
+    REQUIRE(due > first_budget);
+
+    const auto budgeted = demo::create_session(4, capture::capture_seed, demo::Scenario::terrain);
+    CHECK_FALSE(budgeted->runs_every_due_tick());
+    CHECK(demo_frame_ticks(*budgeted) == first_budget);
+    const auto captured = demo::create_session(4, capture::capture_seed, demo::Scenario::terrain);
+    capture::run_every_due_tick(captured.get());
+    CHECK(captured->runs_every_due_tick());
+    CHECK(demo_frame_ticks(*captured) == due);
+    CHECK(demo_frame_ticks(*captured) == due);
+
+    // Dotio's world is a singleton: one session at a time.
+    std::uint64_t dotio_budgeted = 0;
+    {
+        const auto session = dotio::create_session(capture::capture_seed, dotio::default_difficulty);
+        dotio_budgeted = dotio_frame_ticks(*session);
+    }
+    CHECK(dotio_budgeted == first_budget);
+    const auto dotio = dotio::create_session(capture::capture_seed, dotio::default_difficulty);
+    capture::run_every_due_tick(dotio.get());
+    CHECK(dotio_frame_ticks(*dotio) ==
+          static_cast<std::uint64_t>(long_frame * double(dotio::Application::real_time_ups)));
+
+    // i4sim's session shows no tick count; the flag is what the capture tool sets.
+    const auto directory = i4sim::default_blueprint_directory();
+    const auto factory = i4sim::create_session(capture::capture_seed, directory,
+                                               directory / std::string(capture::i4sim_preview_blueprint));
+    capture::run_every_due_tick(factory.get());
+    CHECK(factory->runs_every_due_tick());
+
+    // The tour asks with no session while the launcher's menu shows.
+    CHECK_NOTHROW(capture::run_every_due_tick(nullptr));
 }

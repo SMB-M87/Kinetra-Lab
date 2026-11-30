@@ -232,7 +232,7 @@ sequenceDiagram
 
 *Takeaway:* movement runs every update and decisions every third, both in a fixed order on one thread, so a run depends only on its seed and its commands.
 
-`Application::advance` turns elapsed time into updates of 1/60 s with a run clock (`kinetra::RunClock`) at the UPS row's rate, at most `tick_limit` per frame, which the session sets from a `kinetra::TickBudget` (8 without one); SINGLE TICK runs exactly one in a paused world. Drawing happens between ticks: `Application` keeps the positions of the player, enemies, arrows and bolts before and after the last update, and `PresentedPositions` swaps blended positions in for one frame's drawing. An update that respawned the player is not blended ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
+`Application::advance` turns elapsed time into updates of 1/60 s with a run clock (`kinetra::RunClock`) at the UPS row's rate, at most `tick_limit` per frame, which the session sets from a `kinetra::TickBudget` (8 without one), or without a limit in the capture tool (`kinetra_lab::Session::run_every_due_tick`); SINGLE TICK runs exactly one in a paused world. Drawing happens between ticks: `Application` keeps the positions of the player, enemies, arrows and bolts before and after the last update, and `PresentedPositions` swaps blended positions in for one frame's drawing. An update that respawned the player is not blended ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 
 ### World and residency
 
