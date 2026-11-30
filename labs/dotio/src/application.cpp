@@ -1,0 +1,159 @@
+#include "dotio/application.h"
+#include "dotio/debug/menu.h"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+namespace dotio {
+void Application::mark_aided() {
+    const auto *selected = selected_enemy();
+    const bool shown = debug && layers.aids;
+    for (auto &enemy : simulation_->get_enemies())
+        enemy.aided = shown && (layers.aid_parts.all_bodies || &enemy == selected);
+}
+
+std::vector<kinetra::DebugEntry> Application::debug_entries() {
+    return debug_menu(*this);
+}
+
+void Application::request_single_tick() {
+    // A tick is only single in a world that stands still.
+    paused = true;
+    step_requested_ = true;
+}
+
+std::vector<dotio::StaticObject *> Application::moving_objects() {
+    return dotio::moving_objects(*simulation_);
+}
+
+std::vector<std::optional<kinetra::Vec2>> Application::moving_positions() {
+    return dotio::moving_positions(*simulation_);
+}
+
+Application::AgentCounts Application::agent_counts() const {
+    AgentCounts counts;
+    for (const auto &enemy : simulation_->get_enemies())
+        if (enemy.is_active) {
+            ++counts.loaded;
+            counts.active += !enemy.frozen;
+        }
+    return counts;
+}
+
+bool Application::teleport_clear(kinetra::Vec2 point, float radius) {
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || std::abs(point.x) > 10000000 ||
+        std::abs(point.y) > 10000000)
+        return false;
+    auto candidate = physics_body(simulation_->get_player());
+    candidate.position = point;
+    candidate.radius = radius;
+    const auto area = kinetra::bounds(candidate);
+    const float cell = dotio::Grid::cell_size;
+    const int first_row = int(std::floor(area.min.y / cell));
+    const int last_row = int(std::floor(area.max.y / cell));
+    const int first_col = int(std::floor(area.min.x / cell));
+    const int last_col = int(std::floor(area.max.x / cell));
+    for (int row = first_row; row <= last_row; ++row)
+        for (int col = first_col; col <= last_col; ++col) {
+            if (!simulation_->teleport_cell(row, col))
+                continue;
+            kinetra::Body wall;
+            wall.shape = kinetra::Shape::box;
+            wall.position = {(float(col) + 0.5f) * cell, (float(row) + 0.5f) * cell};
+            wall.half_extents = {cell / 2, cell / 2};
+            if (kinetra::collide(candidate, wall))
+                return false;
+        }
+    for (const auto &enemy : simulation_->get_enemies())
+        if (enemy.is_active && kinetra::collide(candidate, physics_body(enemy)))
+            return false;
+    for (const auto &object : simulation_->get_objects())
+        if (kinetra::collide(candidate, object.body))
+            return false;
+    return true;
+}
+
+void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
+    if (ups == 0)
+        throw std::invalid_argument("UPS must be at least one");
+    if (debug && ghost && commands.teleport) {
+        auto &player = simulation_->get_player();
+        const auto candidate = from_world(commands.teleport_target);
+        if (teleport_clear(candidate, player.radius)) {
+            player.position = candidate;
+            player.velocity = {};
+        }
+    }
+    if (!debug)
+        ghost = false;
+    // The ZOOM row's steps are taken even outside debug mode, so none is left over for
+    // the frame that switches it on.
+    kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(), debug ? debug_zoom_limits : zoom_limits);
+    zoom.observe(camera);
+    if (ghost) {
+        const auto pan = kinetra::normalized(commands.camera_pan + commands.direction);
+        simulation_->get_ghost().position +=
+            from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
+    }
+    const auto initial_shift = simulation_->stream_around_player();
+    const auto center = simulation_->get_player().position;
+    // A single tick runs in a paused world: exactly one, whatever time has passed.
+    const bool single_tick = paused && std::exchange(step_requested_, false);
+    const auto mode = !paused       ? kinetra::RunMode::running
+                      : single_tick ? kinetra::RunMode::single_tick
+                                    : kinetra::RunMode::paused;
+    // A new rate starts from the last tick, and no time passes while paused.
+    run_.follow_rate(double(ups));
+    const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, mode));
+    // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
+    // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
+    simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
+                                {camera.viewport.x * 4.5f, camera.viewport.y * 4.5f},
+                                {camera.viewport.x * 6.25f, camera.viewport.y * 6.25f},
+                                float(steps * tick_seconds));
+    auto aim = from_world(commands.aim) - initial_shift;
+    frame_rate.count();
+    // Snapshots from before a pause would draw the first running frames behind the state
+    // shown while paused; start from the current state instead.
+    if (run_.resumed())
+        before_tick_ = after_tick_ = moving_positions();
+    std::uint64_t resets_before_tick = 0;
+    mark_aided();
+    const TickInput input{.heading = ghost ? kinetra::Vec2{}
+                                           : kinetra::Vec2{commands.direction.x, -commands.direction.y},
+                          .shoot = commands.shoot && !ghost,
+                          .invulnerable = debug && invulnerable};
+    for (int step = 0; step < steps; ++step) {
+        ++ticks_total_;
+        if (step == steps - 1) {
+            before_tick_ = moving_positions();
+            resets_before_tick = simulation_->reset_count();
+        }
+        update_rate.count();
+        if (tick_.run(*simulation_, input, aim))
+            decision_rate.count();
+        if (step == steps - 1) {
+            after_tick_ = moving_positions();
+            // A death respawned the player and cleared the projectiles: nothing to blend.
+            if (simulation_->reset_count() != resets_before_tick)
+                before_tick_ = after_tick_;
+        }
+    }
+    frame_rate.advance(elapsed);
+    update_rate.advance(elapsed);
+    decision_rate.advance(elapsed);
+    const auto *followed = camera_target();
+    camera.position = to_world(ghost      ? simulation_->get_ghost().position
+                               : followed ? followed->position
+                                          : simulation_->get_player().position);
+    // Drawn between the last two ticks: one tick back and the share of the next, or the last
+    // tick itself while paused (interpolation() is one then).
+    trails_.update(debug && layers.aids && layers.aid_parts.trail, *simulation_,
+                   (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
+                   interpolation());
+}
+} // namespace dotio

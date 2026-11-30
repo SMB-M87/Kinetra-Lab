@@ -1,6 +1,10 @@
 #pragma once
 
+#include "dotio/debug/layers.h"
+#include "dotio/debug/trails.h"
 #include "dotio/entities/physics_adapter.h"
+#include "dotio/frame/snapshots.h"
+#include "dotio/frame/tick.h"
 #include "dotio/simulation.h"
 #include "dotio/zoom.h"
 #include "kinetra_lab/debug.h"
@@ -32,22 +36,6 @@ inline kinetra::Vec2 to_world(kinetra::Vec2 point) {
 inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
     return {point.x * 25, -point.y * 25};
 }
-
-/// The colors of the debug layers that are drawn in one color, for their menu rows.
-namespace layer_color {
-inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1}, active_agents{1, 1, 0},
-    hiding_hits{0, 1, 0};
-/// The parts of FORCES: what the AI state applied pink, which is no state's color; the
-/// approach to a passing target cyan; the push out of neighbors violet; the result of them
-/// white, as in every lab.
-inline constexpr kinetra::Color state_force{1, 0.4f, 0.9f}, passing_force{0.2f, 0.9f, 1},
-    separation_force{0.6f, 0.35f, 1}, result_force{1, 1, 1};
-/// The parts of AIDS, as in Demo where the colors allow: the passing partner orange, since
-/// pink is STATE's; the wanted velocity teal, the trail light gray and the searched cells
-/// pale amber.
-inline constexpr kinetra::Color encounter{1, 0.55f, 0.1f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
-    sensing{1, 0.85f, 0.5f};
-} // namespace layer_color
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.
 /// They stay within what dotio::validate() accepts for the values they change.
@@ -87,7 +75,8 @@ class Application {
     std::unique_ptr<dotio::Simulation> simulation_ = std::make_unique<dotio::Simulation>();
     /// The ticks of each frame: the UPS, the pause and a single tick.
     kinetra::RunClock run_{double(real_time_ups)};
-    int tick_{};
+    /// One game tick, which counts the ticks to the enemies' next decision.
+    GameTick tick_;
     /// moving_positions() before and after the last tick; presentation only.
     std::vector<std::optional<kinetra::Vec2>> before_tick_, after_tick_;
     /// Set by the SINGLE TICK row; the next advance() runs one tick of the paused world.
@@ -100,178 +89,24 @@ class Application {
     std::optional<EnemySelection> selected_enemy_;
     /// Ticks run since the start, for the trails' simulated time.
     std::uint64_t ticks_total_{};
-    /// A trail of the AIDS layer, by the enemy's slot and lifetime, in legacy pixels with the
-    /// world offset, so streaming does not move it.
-    struct KeptTrail {
-        EnemySelection enemy;
-        kinetra::Trail trail{trail_seconds};
-    };
-    std::vector<KeptTrail> trails_;
+    /// The trails of the AIDS layer.
+    AidTrails trails_{trail_seconds};
 
     /// Marks the enemies whose aids the next updates record: the selected one, or with ALL
     /// BODIES every one, while AIDS shows.
-    void mark_aided() {
-        const auto *selected = selected_enemy();
-        const bool shown = debug && aids;
-        for (auto &enemy : simulation_->get_enemies())
-            enemy.aided = shown && (aid_parts.all_bodies || &enemy == selected);
-    }
-    /// Adds the drawn position of every aided enemy to its trail and forgets the others.
-    void update_trails() {
-        std::vector<KeptTrail> kept;
-        if (debug && aids && aid_parts.trail) {
-            // Drawn between the last two ticks: one tick back and the share of the next, or the
-            // last tick itself while paused (interpolation() is one then).
-            const double time = (double(ticks_total_) - 1 + interpolation()) * tick_seconds;
-            const auto offset = simulation_->world_offset();
-            auto &enemies = simulation_->get_enemies();
-            for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
-                const auto &enemy = enemies[slot];
-                if (!enemy.is_active || !enemy.aided)
-                    continue;
-                KeptTrail trail{{slot, enemy.generation()}};
-                for (auto &old : trails_)
-                    if (old.enemy.slot == slot && old.enemy.generation == enemy.generation())
-                        trail.trail = std::move(old.trail);
-                // The enemy's object follows the player in moving_objects().
-                const std::size_t object = slot + 1;
-                auto drawn = enemy.position + offset;
-                if (object < before_tick_.size() && object < after_tick_.size() && before_tick_[object] &&
-                    after_tick_[object] && *after_tick_[object] == drawn)
-                    drawn = *before_tick_[object] +
-                            (*after_tick_[object] - *before_tick_[object]) * float(interpolation());
-                const auto times = trail.trail.times();
-                trail.trail.add(times.empty() ? time : std::max(time, times.back()), drawn);
-                kept.push_back(std::move(trail));
-            }
-        }
-        trails_ = std::move(kept);
-    }
-
-    void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
-        kinetra_lab::add_run_rows(entries, {.running = [this] { return !paused; },
-                                            .toggle = [this] { paused = !paused; },
-                                            .single_tick =
-                                                [this] {
-                                                    // A tick is only single in a world that stands still.
-                                                    paused = true;
-                                                    step_requested_ = true;
-                                                }});
-        entries.push_back(kinetra_lab::ups_entry(ups));
-        entries.push_back(frame_rate_setting.entry());
-        entries.push_back(kinetra::debug_check("INVULNERABLE", invulnerable));
-    }
-
-    void add_layer_entries(std::vector<kinetra::DebugEntry> &entries) {
-        entries.push_back(kinetra::debug_layer("VELOCITY", vectors, layer_color::vectors));
-        // As in i4sim and Demo, a layer lists its parts only while it is on; FORCES is drawn
-        // in the colors of its parts, so it shows no swatch of its own.
-        entries.push_back(kinetra::debug_check("FORCES", forces));
-        if (forces) {
-            using kinetra::debug_layer;
-            entries.push_back(debug_layer("STATE", force_parts.state, layer_color::state_force, 2));
-            entries.push_back(debug_layer("PASSING", force_parts.passing, layer_color::passing_force, 2));
-            entries.push_back(
-                debug_layer("SEPARATION", force_parts.separation, layer_color::separation_force, 2));
-            entries.push_back(debug_layer("RESULT", force_parts.result, layer_color::result_force, 2));
-        }
-        // The aids explain one enemy's motion; ALL BODIES is a part like the others.
-        entries.push_back(kinetra::debug_check("AIDS", aids));
-        if (aids) {
-            using kinetra::debug_layer;
-            entries.push_back(debug_layer("ENCOUNTER", aid_parts.encounter, layer_color::encounter, 2));
-            entries.push_back(debug_layer("WANTED", aid_parts.wanted, layer_color::wanted, 2));
-            entries.push_back(debug_layer("TRAIL", aid_parts.trail, layer_color::trail, 2));
-            entries.push_back(debug_layer("SENSING", aid_parts.sensing, layer_color::sensing, 2));
-            entries.push_back(kinetra::debug_check("ALL BODIES", aid_parts.all_bodies, 2));
-        }
-        entries.push_back(kinetra::debug_check("PATHS", paths[0]));
-        // Each part of PATHS is drawn in the color of its AI state.
-        if (paths[0]) {
-            entries.push_back(kinetra::debug_layer("WANDER", paths[1], state_color::wander, 2));
-            entries.push_back(kinetra::debug_layer("PURSUE", paths[2], state_color::pursue, 2));
-            entries.push_back(kinetra::debug_layer("KAMIKAZE", paths[3], state_color::kamikaze, 2));
-            entries.push_back(kinetra::debug_layer("RECOVERY", paths[4], state_color::recover, 2));
-        }
-        entries.push_back(kinetra::debug_layer("COLLISION SHAPES", collisions, layer_color::collisions));
-        entries.push_back(kinetra::debug_layer("ACTIVE AGENTS", active_agents, layer_color::active_agents));
-        entries.push_back(kinetra::debug_check("AI STATES", ai));
-        entries.push_back(kinetra::debug_layer("HIDING HITS", paths[5], layer_color::hiding_hits));
-    }
-
-    void add_enemy_entries(std::vector<kinetra::DebugEntry> &entries) {
-        using kinetra::debug_number;
-        auto &settings = simulation_->settings();
-        auto &tuning = simulation_->enemy_tuning();
-        const auto wander_name = [](dotio::WanderMode mode) {
-            return mode == dotio::WanderMode::path ? "PATH" : "STEERING";
-        };
-        folds.choices<dotio::WanderMode>(
-            entries, {.label = "WANDER",
-                      .values = {dotio::WanderMode::steering, dotio::WanderMode::path},
-                      .name = wander_name,
-                      .current = [&tuning] { return tuning.wander; },
-                      .choose = [&tuning](dotio::WanderMode mode) { tuning.wander = mode; }});
-        entries.push_back(debug_number("MOVE SPEED", settings.movement_multiplier, tuning_step::movement));
-        entries.push_back(
-            debug_number("FIRE INTERVAL", settings.fire_interval_multiplier, tuning_step::fire_interval));
-        entries.push_back(
-            debug_number("ARROW SPEED", settings.projectile_speed, tuning_step::projectile_speed));
-        entries.push_back(debug_number("PREDICTION", settings.prediction, tuning_step::prediction));
-        entries.push_back(kinetra::debug_count("PURSUIT CYCLES", settings.pursuit_cycles,
-                                               tuning_step::fewest_pursuit_cycles,
-                                               tuning_step::most_pursuit_cycles));
-        entries.push_back(kinetra::debug_count("HITS", settings.enemy_hits, tuning_step::fewest_hits,
-                                               tuning_step::most_hits));
-        entries.push_back(debug_number("WANDER FORCE", tuning.wander_force, tuning_step::state_force));
-        entries.push_back(debug_number("ATTACK FORCE", tuning.attack_force, tuning_step::state_force));
-        entries.push_back(debug_number("PURSUE FORCE", tuning.pursue_force, tuning_step::state_force));
-        entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
-        entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
-        entries.push_back({.label = "PASSING",
-                           .action = [this] { simulation_->set_passing(!simulation_->passing()); },
-                           .kind = kinetra::DebugEntryKind::check,
-                           .active = [this] { return simulation_->passing(); },
-                           .depth = 1});
-    }
-
-    void add_spawning_entries(std::vector<kinetra::DebugEntry> &entries) {
-        auto &settings = simulation_->settings();
-        entries.push_back(kinetra::debug_count("ACTIVE LIMIT", settings.active_spawn_limit,
-                                               tuning_step::smallest_spawn_limit,
-                                               tuning_step::largest_spawn_limit));
-        entries.push_back(
-            kinetra::debug_number("SPAWN RATE", settings.spawn_rate_multiplier, tuning_step::spawn_rate));
-        entries.push_back(
-            kinetra::debug_number("CROWD LOAD", settings.crowd_load_multiplier, tuning_step::crowd_load));
-        entries.push_back(
-            kinetra::debug_number("SPACING", settings.spawn_spacing, tuning_step::spawn_spacing));
-    }
+    void mark_aided();
 
   public:
     bool paused{}, debug{}, ghost{};
-    /// `vectors` is the row VELOCITY: the velocity arrow of every body.
-    bool vectors{}, collisions{}, ai{}, forces{}, invulnerable{};
-    /// The parts of FORCES that are drawn while it is on, each as its share of the enemy's
-    /// steering limit: what the AI state applied in the last update; the approach to a passing
-    /// target, which replaces the state's part; the push out of the neighbors the enemy
-    /// touches; and the result, their sum.
-    struct ForceParts {
-        bool state{true}, passing{true}, separation{true}, result{true};
-    } force_parts;
-    /// The AIDS layer: for the selected enemy, or with `all_bodies` for every one, the
-    /// partner of its planned pass, the velocity it wants as its share of the speed it can
-    /// reach, its trail and the neighbor cells it searched for enemies to push out of.
-    bool aids{};
-    struct AidParts {
-        bool encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
-    } aid_parts;
+    /// INVULNERABLE: in Debug Mode, nothing costs the player health or mana.
+    bool invulnerable{};
+    /// The debug layers and their parts.
+    Layers layers;
     /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
     /// on the selected enemy, unless the ghost camera is on (camera_target()).
     bool camera_locked{};
     /// How long a trail of the AIDS layer is, in simulated seconds.
     static constexpr double trail_seconds = 3;
-    bool statistics{}, active_agents{}, frame_times{};
     /// Ticks per elapsed second, set by the debug menu's UPS row; real_time_ups is real time.
     std::uint64_t ups{real_time_ups};
     /// The most ticks the next advance() may run; a longer backlog is dropped. The session
@@ -294,45 +129,15 @@ class Application {
     /// The tuning rows change the world's balance (dotio::Simulation::settings) and its enemy
     /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS. The rows follow the
     /// contract of kinetra::DebugEntry: they refer to this application, which must outlive them.
-    std::vector<kinetra::DebugEntry> debug_entries() {
-        std::vector<kinetra::DebugEntry> entries;
-        folds.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                                 {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
-                                 {"ENEMIES", [this](auto &rows) { add_enemy_entries(rows); }},
-                                 {"SPAWNING", [this](auto &rows) { add_spawning_entries(rows); }}});
-        entries.push_back(kinetra_lab::zoom_entry(zoom));
-        entries.push_back(kinetra::debug_check("GHOST CAMERA", ghost, 0));
-        entries.push_back({.label = "RESET PARAMETERS", .action = [this] {
-                               simulation_->reset_tuning();
-                               simulation_->set_passing(false);
-                               ups = real_time_ups;
-                           }});
-        return entries;
-    }
-    /// The PATHS layer and its parts: [0] the layer, [1] WANDER, [2] PURSUE, [3] KAMIKAZE,
-    /// [4] RECOVERY, and [5] the separate HIDING HITS layer.
-    std::array<bool, 6> paths{};
+    std::vector<kinetra::DebugEntry> debug_entries();
+    /// What the SINGLE TICK row does: pauses, and the next advance() runs one tick.
+    void request_single_tick();
     /// The player and every enemy, arrow and bolt slot, in a fixed order: the objects that
     /// move each tick and that drawing interpolates. Pointers stay valid as long as the world.
-    std::vector<dotio::StaticObject *> moving_objects() {
-        std::vector<dotio::StaticObject *> result{&simulation_->get_player()};
-        for (auto &enemy : simulation_->get_enemies())
-            result.push_back(&enemy);
-        for (auto &arrow : simulation_->get_arrows())
-            result.push_back(&arrow);
-        for (auto &bolt : simulation_->get_bolts())
-            result.push_back(&bolt);
-        return result;
-    }
+    std::vector<dotio::StaticObject *> moving_objects();
     /// Positions of moving_objects() including the world offset, so a streaming shift between
     /// two snapshots cancels out; empty for an inactive slot.
-    std::vector<std::optional<kinetra::Vec2>> moving_positions() {
-        const auto offset = simulation_->world_offset();
-        std::vector<std::optional<kinetra::Vec2>> result;
-        for (const auto *object : moving_objects())
-            result.push_back(object->is_active ? std::optional{object->position + offset} : std::nullopt);
-        return result;
-    }
+    std::vector<std::optional<kinetra::Vec2>> moving_positions();
     /// moving_positions() before and after the last tick, for drawing between them.
     const std::vector<std::optional<kinetra::Vec2>> &before_tick() const { return before_tick_; }
     const std::vector<std::optional<kinetra::Vec2>> &after_tick() const { return after_tick_; }
@@ -348,15 +153,7 @@ class Application {
         int loaded{}, active{};
     };
     /// Count resident live enemies, including frozen residents; unused pool slots are excluded.
-    AgentCounts agent_counts() const {
-        AgentCounts counts;
-        for (const auto &enemy : simulation_->get_enemies())
-            if (enemy.is_active) {
-                ++counts.loaded;
-                counts.active += !enemy.frozen;
-            }
-        return counts;
-    }
+    AgentCounts agent_counts() const;
     dotio::Simulation &simulation() { return *simulation_; }
     /// Select the nearest live enemy under a camera-world point, preserving the current selection on a miss.
     void select_enemy(kinetra::Vec2 point);
@@ -370,12 +167,7 @@ class Application {
     /// Where the enemy in pool slot `slot` was drawn in the last trail_seconds of simulated
     /// time, in legacy pixels with the world offset, while the AIDS layer keeps its trail; null
     /// for another slot. Valid until the next advance().
-    const kinetra::Trail *trail(std::size_t slot) const {
-        for (const auto &kept : trails_)
-            if (kept.enemy.slot == slot)
-                return &kept.trail;
-        return nullptr;
-    }
+    const kinetra::Trail *trail(std::size_t slot) const { return trails_.find(slot); }
     /// Read the current selection's details without advancing the simulation.
     std::optional<kinetra::InspectorSnapshot> inspect_enemy() const;
     /// Snapshot of a particular slot and lifetime, or empty when it is absent.
@@ -394,134 +186,9 @@ class Application {
     std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Reject destinations overlapping terrain, physical props or active enemies. `point` and
     /// `radius` are in legacy pixels of the resident window, not world units.
-    bool teleport_clear(kinetra::Vec2 point, float radius) {
-        if (!std::isfinite(point.x) || !std::isfinite(point.y) || std::abs(point.x) > 10000000 ||
-            std::abs(point.y) > 10000000)
-            return false;
-        auto candidate = physics_body(simulation_->get_player());
-        candidate.position = point;
-        candidate.radius = radius;
-        const auto area = kinetra::bounds(candidate);
-        const float cell = dotio::Grid::cell_size;
-        const int first_row = int(std::floor(area.min.y / cell));
-        const int last_row = int(std::floor(area.max.y / cell));
-        const int first_col = int(std::floor(area.min.x / cell));
-        const int last_col = int(std::floor(area.max.x / cell));
-        for (int row = first_row; row <= last_row; ++row)
-            for (int col = first_col; col <= last_col; ++col) {
-                if (!simulation_->teleport_cell(row, col))
-                    continue;
-                kinetra::Body wall;
-                wall.shape = kinetra::Shape::box;
-                wall.position = {(float(col) + 0.5f) * cell, (float(row) + 0.5f) * cell};
-                wall.half_extents = {cell / 2, cell / 2};
-                if (kinetra::collide(candidate, wall))
-                    return false;
-            }
-        for (const auto &enemy : simulation_->get_enemies())
-            if (enemy.is_active && kinetra::collide(candidate, physics_body(enemy)))
-                return false;
-        for (const auto &object : simulation_->get_objects())
-            if (kinetra::collide(candidate, object.body))
-                return false;
-        return true;
-    }
+    bool teleport_clear(kinetra::Vec2 point, float radius);
 
     /// Throws std::invalid_argument, before anything changes, for a UPS of zero.
-    void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
-        if (ups == 0)
-            throw std::invalid_argument("UPS must be at least one");
-        if (debug && ghost && commands.teleport) {
-            auto &player = simulation_->get_player();
-            const auto candidate = from_world(commands.teleport_target);
-            if (teleport_clear(candidate, player.radius)) {
-                player.position = candidate;
-                player.velocity = {};
-            }
-        }
-        if (!debug)
-            ghost = false;
-        // The ZOOM row's steps are taken even outside debug mode, so none is left over for
-        // the frame that switches it on.
-        kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
-                      debug ? debug_zoom_limits : zoom_limits);
-        zoom.observe(camera);
-        if (ghost) {
-            const auto pan = kinetra::normalized(commands.camera_pan + commands.direction);
-            simulation_->get_ghost().position +=
-                from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
-        }
-        const auto initial_shift = simulation_->stream_around_player();
-        const auto center = simulation_->get_player().position;
-        // A single tick runs in a paused world: exactly one, whatever time has passed.
-        const bool single_tick = paused && std::exchange(step_requested_, false);
-        const auto mode = !paused       ? kinetra::RunMode::running
-                          : single_tick ? kinetra::RunMode::single_tick
-                                        : kinetra::RunMode::paused;
-        // A new rate starts from the last tick, and no time passes while paused.
-        run_.follow_rate(double(ups));
-        const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, mode));
-        // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
-        // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
-        simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
-                                    {camera.viewport.x * 4.5f, camera.viewport.y * 4.5f},
-                                    {camera.viewport.x * 6.25f, camera.viewport.y * 6.25f},
-                                    float(steps * tick_seconds));
-        auto aim = from_world(commands.aim) - initial_shift;
-        frame_rate.count();
-        // Snapshots from before a pause would draw the first running frames behind the state
-        // shown while paused; start from the current state instead.
-        if (run_.resumed())
-            before_tick_ = after_tick_ = moving_positions();
-        std::uint64_t resets_before_tick = 0;
-        mark_aided();
-        for (int step = 0; step < steps; ++step) {
-            ++ticks_total_;
-            auto &player = simulation_->get_player();
-            player.heading =
-                ghost ? kinetra::Vec2{} : kinetra::Vec2{commands.direction.x, -commands.direction.y};
-            if (step == steps - 1) {
-                before_tick_ = moving_positions();
-                resets_before_tick = simulation_->reset_count();
-            }
-            player.speed = 1;
-            player.update(1);
-            update_rate.count();
-            aim -= simulation_->stream_around_player();
-            simulation_->grid().handle_grid_collision(player);
-            if (commands.shoot && !ghost)
-                player.shoot(aim, debug && invulnerable);
-            if (++tick_ == 3) {
-                tick_ = 0;
-                decision_rate.count();
-                for (auto &enemy : simulation_->get_enemies())
-                    if (enemy.is_active && !enemy.frozen) {
-                        enemy.invulnerable = debug && invulnerable;
-                        enemy.tick();
-                    }
-            }
-            simulation_->update_enemies(1, debug && invulnerable);
-            simulation_->update_objects(1);
-            simulation_->update_bolts(1);
-            simulation_->update_arrows(1, debug && invulnerable);
-            // Clamp rewards from contact kills as well as projectile kills.
-            player.health = std::clamp(player.health, 0.f, player.max_health);
-            player.mana = std::clamp(player.mana, 0.f, player.max_mana);
-            if (step == steps - 1) {
-                after_tick_ = moving_positions();
-                // A death respawned the player and cleared the projectiles: nothing to blend.
-                if (simulation_->reset_count() != resets_before_tick)
-                    before_tick_ = after_tick_;
-            }
-        }
-        frame_rate.advance(elapsed);
-        update_rate.advance(elapsed);
-        decision_rate.advance(elapsed);
-        const auto *followed = camera_target();
-        camera.position = to_world(ghost      ? simulation_->get_ghost().position
-                                   : followed ? followed->position
-                                              : simulation_->get_player().position);
-        update_trails();
-    }
+    void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
 };
 } // namespace dotio

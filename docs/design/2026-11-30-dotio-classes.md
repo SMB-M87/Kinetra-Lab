@@ -1,6 +1,6 @@
 # Split Dotio's classes
 
-Status: accepted · Branch: `refactor/dotio-safety-net` (this document and step 0), the later steps below · Related: [code structure](2026-11-29-code-structure.md), [roadmap](../roadmap.md#later), [ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md)
+Status: implemented · Branches: `refactor/dotio-safety-net` (this document and step 0) and the later steps below · Related: [code structure](2026-11-29-code-structure.md), [roadmap](../roadmap.md#later), [ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md)
 
 The second phase of the code structure work: `dotio::Application`, `dotio::World` and `dotio::Enemy` each hold one responsibility or are thin classes that order others, without changing a recorded result. The foundation merged on 2026-11-29 and 2026-11-30; on 2026-11-30 the user chose this phase before *Smoother pursuit in Dotio*, whose route change waits for the split by the decision of 2026-11-29.
 
@@ -122,6 +122,19 @@ Eight commits, each with every recorded result unchanged; the first is the renam
 
 What stays in `Simulation`: the resident window and its streaming, the enemy pool with spawning, freezing and retiring, the player and the ghost, and the order of an update. Streaming and spawning share one pass whose order of random draws the fingerprint pins, as the survey found; `stream_enemies` stays one function of 110 lines.
 
+### Step 4: the application
+
+Four commits, each with every recorded result unchanged:
+
+| Commit | What moves | Where |
+| --- | --- | --- |
+| The source file | Every function body of `Application`, the 93-line `advance` among them, from the 527-line header | `src/application.cpp`; the header keeps the declarations and their contracts |
+| The layer set | Fifteen flags and two part structs: VELOCITY, COLLISION SHAPES, AI STATES, FORCES and its parts, AIDS and its parts, PATHS with HIDING HITS, STATISTICS, ACTIVE AGENTS, FRAME TIMES, and the layer colors | `Layers` in `debug/layers.h`; `Application::layers`. INVULNERABLE stays on `Application`: a SIMULATION row, no layer |
+| The menu's rows | `add_simulation_entries`, `add_layer_entries`, `add_enemy_entries`, `add_spawning_entries` and the body of `debug_entries` | `debug_menu(Application &)` in `debug/menu.cpp`; `debug_entries()` returns it, and `request_single_tick()` is the SINGLE TICK row's action |
+| The tick, the snapshots and the trails | The body of the tick loop and its decision counter; `moving_objects` and `moving_positions`; the trails of the AIDS layer and their update | `GameTick` (`frame/tick.h`), `moving_objects`/`moving_positions` of a simulation (`frame/snapshots.h`), `AidTrails` (`debug/trails.h`); `advance` orders them per frame |
+
+`Application` keeps what orders a frame: the run clock, the commands, the camera and zoom, Debug Mode, the selected enemy and the rates of the statistics line. Its header has 194 lines, its source 159.
+
 ## Affected areas
 
 `labs/dotio/` (logic, presentation, tests, README), `tools/capture/` where it names Dotio's types, `docs/roadmap.md`; Kinetra only if a mechanism moves.
@@ -164,6 +177,12 @@ Level: every step changes logic and tests, and steps 3 and 4 the presentation, s
 - **The pictures are the same.** `draw_bodies()` draws what `Simulation::draw` and the entities' `draw` drew, in the same order; the five Dotio screenshots rendered after the drawing commit are byte-identical to those in `docs/media` (*Verification*).
 - **Shadowing, again.** `Balance(Difficulty difficulty)` shadowed its member under `-Wshadow`; the parameter is `preset`.
 - **One case fewer.** `the world's draw hook runs right after each active enemy, before the next` tested `Simulation::draw`, which is gone; 51 cases in `dotio_tests.cpp`.
+
+### Step 4
+
+- **The order of a tick is the same.** `GameTick::run` holds the loop body in its order; `advance` takes the snapshot before a frame's last tick before calling it, which is where it took it before the player moved, and only positions enter the snapshot. The rate counters count where they counted, around the call.
+- **The rows are the same.** The rows' lambdas capture the application instead of `this` and reach the members through it; the cases of the debug menu, the layers section and the enemies and spawning sections pass unchanged.
+- **The pictures are the same.** The five Dotio screenshots rendered at the end of the step, `dotio-aids.png` with its trail included, are byte-identical to `docs/media`.
 
 ## Verification
 
@@ -218,6 +237,27 @@ On `refactor/dotio-simulation`, rebased onto `main` at `3d150e0` (#219's merge),
 | Presentation | `ctest --preset graphics -L graphics -R '(kinetra_dotio_graphics\|kinetra_smoke:dotio)\|(kinetra_capture_smoke)' -j4` | No warning; 16 of 16 passed |
 | Docs and copies | `check_docs.py`, `check_copies.py --base origin/main --term World --term partition --term renderer.h`, `git grep --recurse-submodules` for the old names | Links resolve; the remaining hits are dated design documents, Kinetra's ADR 0007 and Demo's own `renderer.h` |
 
+### Step 4: the application
+
+On `refactor/dotio-application`, built on `refactor/dotio-simulation` and rebased onto `main` at `10dd514`, #220's merge, whose tree is the same; Kinetra at `578cff6`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Recorded results after each commit | `kinetra_dotio_tests -tc='*fingerprint*,*characterization*,one seed and one command*'` | 3 of 3 passed after each of the four commits |
+| Screenshots | `kinetra_capture <dir> dotio dotio-preview dotio-debug dotio-settings dotio-aids`, then `cmp` against `docs/media` | All five byte-identical |
+| Lab logic, capture tool, verification tool | `ctest --preset dev -R '(^kinetra_dotio)\|(^kinetra_capture)\|(^kinetra_verify_impact$)' -j8` | No warning; 108 of 108 passed |
+| Presentation | `ctest --preset graphics -L graphics -R '(kinetra_dotio_graphics\|kinetra_smoke:dotio)\|(kinetra_capture_smoke)' -j4` | No warning; 16 of 16 passed |
+| Docs | `check_docs.py`, `git diff --check` | Links resolve |
+
+### The goals
+
+| Goal | Check | Outcome |
+| --- | --- | --- |
+| `Application`, `World` and `Enemy` each hold one responsibility, or order others | The steps' tables under *Design* | `Enemy` holds its body, AI state, bow and route; `Simulation` holds the window, the population and the order of an update, with crates, passing, projectiles, balance and streams in their own types; `Application` orders a frame. `Simulation::stream_enemies` stays one pass (*Open points*) |
+| An enemy's state is a value | Step 2 | `EnemyState`, with `traits()` |
+| No recorded result changes | The fingerprint and the characterization after every commit of every step; the Dotio screenshots after steps 3 and 4 | Unchanged throughout |
+| Dotio's rule-free mechanisms named for this phase move to Kinetra | Step 1, Kinetra#107 | `OccupancyRaster`, `grid_cell` with `grid_cell_center`, `lead_angle` |
+
 ## Pull request
 
 | Step | Lab | Kinetra |
@@ -225,7 +265,8 @@ On `refactor/dotio-simulation`, rebased onto `main` at `3d150e0` (#219's merge),
 | 0. Safety net | [#216](https://github.com/SMB-M87/Kinetra-Lab/pull/216), merged: `test(dotio): shared world helpers and a recorded characterization with passing` | |
 | 1. Mechanisms | [#217](https://github.com/SMB-M87/Kinetra-Lab/pull/217), merged: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | [Kinetra#107](https://github.com/SMB-M87/Kinetra/pull/107), merged: `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
 | 2. Enemy | [#219](https://github.com/SMB-M87/Kinetra-Lab/pull/219), merged: `refactor(dotio): an enemy's state as a value, its bow, and names that say what they mean` | |
-| 3. Simulation | `refactor/dotio-simulation`: `refactor(dotio): World is Simulation, and its crates, passing, projectiles, balance, streams and drawing apart` | |
+| 3. Simulation | [#220](https://github.com/SMB-M87/Kinetra-Lab/pull/220), merged: `refactor(dotio): World is Simulation, and its crates, passing, projectiles, balance, streams and drawing apart` | |
+| 4. Application | `refactor/dotio-application`: `refactor(dotio): Application orders a frame; its layers, menu rows, tick and trails apart` | |
 
 Step 0's description:
 
