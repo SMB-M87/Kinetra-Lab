@@ -375,7 +375,7 @@ Both test programs are doctest suites: each `TEST_CASE` is one behavior, named a
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments` (4) | A `--frames` that is text or zero stops `kinetra_dotio` with `Invalid frame count`, and a `--seed` that is text or negative with `Invalid seed`, before a window opens |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_smoke:dotio` (1) | `kinetra_dotio --difficulty medium --seed 42 --frames 120` starts, draws and exits with 0. Needs an OpenGL context (label `graphics`) |
 
-Every world owns its grid (`dotio::World::grid()`); cases that build on the plain bordered arena call `open_map()` on it, and `fixture()` starts on one. No case depends on another case or on the order in which they run. The golden fingerprint (`a seeded game reproduces its recorded fingerprint`) runs on Linux and Windows with the same recorded value, because the logic takes its angles from `kinetra::atan2` and `kinetra::asin` ([Windows tests](../../docs/windows.md#tests)).
+Every world owns its grid (`dotio::World::grid()`); cases that build on the plain bordered arena call `open_map()` on it, and `fixture()` starts on one. No case depends on another case or on the order in which they run. The golden fingerprint (`a seeded game reproduces its recorded fingerprint`) runs on Linux and Windows with the same recorded value, because the logic takes `sin`, `cos`, `atan2` and `asin` from Kinetra's `math.h` ([Windows tests](../../docs/windows.md#tests)).
 
 From the repository root, for the tests that need no window:
 
