@@ -94,27 +94,21 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
         scene_.follow(camera);
         scene_.stream(camera);
     }
-    // Consume clock time even when paused, so resuming cannot replay paused time. Only
-    // the simulation runs at the UPS; the camera above keeps real time. A new rate starts
-    // from the last tick.
-    if (clock_.rate() != double(commands.ups))
-        clock_.rate(double(commands.ups));
-    const auto steps = clock_.advance(elapsed, commands.tick_limit);
+    // Only the simulation runs at the UPS; the camera above keeps real time. No time passes
+    // while paused, so resuming cannot replay paused time, and a new rate starts from the
+    // last tick.
+    run_.follow_rate(double(commands.ups));
+    const auto mode = !paused_               ? kinetra::RunMode::running
+                      : commands.single_step ? kinetra::RunMode::single_tick
+                                             : kinetra::RunMode::paused;
+    const auto steps = run_.advance(elapsed, commands.tick_limit, mode);
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused; start from the current state instead.
-    if (!paused_ && was_paused_)
+    if (run_.resumed())
         before_tick_ = after_tick_ = poses(scene_.world());
-    was_paused_ = paused_;
-    ticks_run_ = 0;
-    if (!paused_) {
-        // Only the last tick is drawn between, so only it needs snapshots.
-        for (std::uint64_t i = 0; i < steps; ++i)
-            tick(commands, i == steps - 1);
-        ticks_run_ = steps;
-    } else if (commands.single_step) {
-        tick(commands, true);
-        ticks_run_ = 1;
-    }
+    // Only the last tick is drawn between, so only it needs snapshots.
+    for (std::uint64_t i = 0; i < steps; ++i)
+        tick(commands, i == steps - 1);
     scene_.follow(camera);
 }
 
@@ -127,7 +121,7 @@ Application::Pose Application::presented_pose(std::size_t id) const {
     const auto &after = after_tick_[id];
     if (after.position != body.position || after.angle != body.angle)
         return exact;
-    const auto blend = float(clock_.interpolation());
+    const auto blend = float(run_.interpolation());
     const auto &before = before_tick_[id];
     return {kinetra::lerp(before.position, body.position, blend),
             kinetra::lerp_angle(before.angle, body.angle, blend)};
