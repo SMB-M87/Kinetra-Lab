@@ -28,7 +28,8 @@ class DemoSession final : public Session {
     kinetra::SettingsOverlay settings_{
         kinetra_lab::settings_rows(statistics_, debug_, frame_times_,
                                    {"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
-                                    "Q / E  ROTATE PLAYER", "SHIFT + LEFT / RIGHT  ROTATE"},
+                                    "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
+                                    "SHIFT + LEFT / RIGHT  ROTATE"},
                                    {"GHOST CLICK  TELEPORT"}),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations}};
