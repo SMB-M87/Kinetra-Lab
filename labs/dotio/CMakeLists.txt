@@ -21,12 +21,16 @@ target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.
 target_link_libraries(kinetra_dotio_logic PUBLIC Kinetra::Simulation kinetra_lab)
 if(BUILD_TESTING)
+    # Helpers of Dotio's own suites (dotio/testing/): hand-built worlds and the AI states.
+    add_library(kinetra_dotio_testing INTERFACE)
+    target_include_directories(kinetra_dotio_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
+    target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp
-        LIBRARIES kinetra_dotio_logic kinetra_lab_testing nlohmann_json::nlohmann_json)
+        LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     # Seeded statistics of enemy behavior. CTest uses one seed for each duration.
     add_executable(kinetra_dotio_behavior_benchmark tests/behavior_benchmark.cpp)
-    target_link_libraries(kinetra_dotio_behavior_benchmark PRIVATE kinetra_dotio_logic kinetra_lab_testing)
+    target_link_libraries(kinetra_dotio_behavior_benchmark PRIVATE kinetra_dotio_testing)
     add_test(NAME kinetra_dotio_behavior_smoke
         COMMAND kinetra_dotio_behavior_benchmark --seeds 1 --seconds 10)
     add_test(NAME kinetra_dotio_behavior_soak COMMAND kinetra_dotio_behavior_benchmark --seeds 1)
@@ -38,7 +42,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_dotio_presentation
+        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing
         LABELS graphics)
 endif()
 if(KINETRA_BUILD_RUNTIME)

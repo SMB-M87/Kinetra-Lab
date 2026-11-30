@@ -11,6 +11,7 @@
 //   kinetra_dotio_behavior_benchmark [--seeds N] [--first-seed S] [--ticks N | --seconds T]
 //                                    [--wander steering|path] [--per-seed]
 #include "dotio/application.h"
+#include "dotio/testing/worlds.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/testing/test_support.h"
 
@@ -152,18 +153,10 @@ class Player {
 
 // --- Observation. ---------------------------------------------------------------------
 
-enum class State { wander, attack, pursue, recover, kamikaze };
-constexpr int state_count = 5;
-constexpr std::array<const char *, state_count> state_names{"wander", "attack", "pursue", "recover",
-                                                            "kamikaze"};
-
-State state_of(dotio::Enemy &enemy) {
-    return enemy.is_attacking()    ? State::attack
-           : enemy.is_pursueing()  ? State::pursue
-           : enemy.is_recovering() ? State::recover
-           : enemy.is_kamikazing() ? State::kamikaze
-                                   : State::wander;
-}
+using State = dotio::testing::AiState;
+using dotio::testing::state_of;
+/// The states in the order of State's values.
+constexpr std::size_t state_count = 5;
 
 /// Ticks a moving enemy may stay within stuck_radius of one point before it counts as stuck.
 constexpr int stuck_ticks = 2 * ticks_per_second;
@@ -415,7 +408,7 @@ Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
     // every decision, because the player is within 2.5 cells.
     for (int i = 0; i < 10; ++i)
         enemy.ammo_fired();
-    enemy.set_state(enemy.get_recover_state());
+    dotio::testing::enter(enemy, State::recover);
     Timing timing{updates};
     for (int update = 0; update < updates; ++update) {
         if (walking)
@@ -430,7 +423,7 @@ Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
         timing.seconds += took.count();
         timing.slowest = std::max(timing.slowest, took.count());
     }
-    timing.recovering = enemy.is_recovering();
+    timing.recovering = state_of(enemy) == State::recover;
     return timing;
 }
 
@@ -519,9 +512,9 @@ void report(const std::array<Totals, 3> &totals) {
         "%.1f");
     row("Player deaths / 10 min", totals, [](const Totals &t) { return ratio(t.deaths, t.ticks / 36000); });
     row("Arrows / enemy-min", totals, [](const Totals &t) { return ratio(t.arrows, t.enemy_ticks / 3600); });
-    for (std::size_t state = 0; state < state_names.size(); ++state)
+    for (std::size_t state = 0; state < state_count; ++state)
         row(
-            std::string("Time in ") + state_names[state] + " (%)", totals,
+            std::string("Time in ") + dotio::testing::name(State(state)) + " (%)", totals,
             [state](const Totals &t) { return 100 * ratio(t.state_ticks[state], t.enemy_ticks); }, "%.1f");
     row("Sightings from wander / enemy-min", totals,
         [](const Totals &t) { return ratio(t.sightings, t.enemy_ticks / 3600); });

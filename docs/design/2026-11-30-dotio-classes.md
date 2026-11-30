@@ -91,11 +91,31 @@ One pull request per step, stacked, each keeping every recorded result:
 
 ## Test plan
 
-To be written after the decisions.
+| Goal | Scenarios | Checks |
+| --- | --- | --- |
+| No recorded result changes | Every seeded run of the logic, with and without PASSING, routes, projectiles and crates | The fingerprint (`a seeded game reproduces its recorded fingerprint`, 1,800 ticks at seed 42) and, from step 0, the characterization (`a seeded game with passing and path wander reproduces its recorded characterization`): two Hard games of 1,800 ticks, seeds 5 and 11, PASSING on and path wander, whose hash also mixes every active enemy's remaining route and passing target, the passing events, the arrows, bolts and crates. The case requires each of those parts to occur. Both after every step, unchanged |
+| The suites follow the split without each case changing | Every case that reads or sets an enemy's state, wakes an enemy or runs the decision tick | Step 0 moves them onto `dotio/testing/worlds.h`; a later step that changes what they reach changes the helpers. The 52 + 11 logic cases, the behavior smoke and soak runs, and the 14 graphics cases pass after every step |
+| Behavior that no recorded line pins | The state transitions, passing outcomes, combat, streaming, the debug menu and drawing | The existing suites: `dotio_tests.cpp`, `passing_tests.cpp`, `presentation_tests.cpp`, the inspector traces and the smoke run |
+| Mechanisms in Kinetra (step 1) | A position to a raster cell and back on and off the grid, the raster and planner in step after every write, the intercept point at a slow arrow (clamped sine) | Engine tests in Kinetra's own suites; Dotio's fingerprint and characterization unchanged |
+
+Level: every step changes logic and tests, and steps 3 and 4 the presentation, so each ends at Full: the targeted `dev` and `graphics` builds and tests of the Dotio rows of [Lab's table](../../tools/verify/impact.md) locally, then the pull request's CI.
 
 ## Review
 
 ## Verification
+
+### Step 0: the safety net
+
+On `refactor/dotio-safety-net`, based on `ab1394d` (*Reproducible Dotio captures*), Kinetra at `997d888`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Baseline before the step | `ctest --preset dev -R '^kinetra_dotio' -j8`, without `kinetra_dotio` built | 64 of 64 logic tests passed, the soak run included; the six runtime tests did not run for lack of the executable |
+| The characterization fails before it is recorded | The case with the value `0x0` | Failed with `0xdde2ad04e2b5ee1d` and `0xc1b42e53aed9f5b8`; coverage over both games: 99,927 waypoints, 662 passing targets, 16 passing events, 1,720 arrows, 3,593 bolts, 33,709 crates. A first try at Medium, seed 42, saw no passing target or event; of seeds 1 to 12 at Medium and Hard in 30 seconds, Hard 5 and Hard 11 formed the most plans, eight events each |
+| The characterization sees what the fingerprint does not | `passing_gap` from 6 to 7 in `labs/dotio/src/world.cpp`, then both cases | The fingerprint passed, the characterization failed on both games; the change was reverted |
+| Logic | `cmake --build --preset dev --target kinetra_dotio_tests kinetra_dotio_behavior_benchmark kinetra_dotio`, `ctest --preset dev -R '^kinetra_dotio' -j8` | No warning; 71 of 71 passed: 63 cases, the behavior smoke and soak runs, two inspector traces and four argument checks |
+| Presentation | `cmake --build --preset graphics --target kinetra_dotio_presentation_tests kinetra_dotio`, `ctest --preset graphics -L graphics -R 'kinetra_dotio_graphics\|kinetra_smoke:dotio'` | No warning; 14 of 14 graphics cases (31 assertions in the culling case alone, so they drew) and the smoke run passed |
+| Docs and copies | `python3 external/Kinetra/tools/check_docs.py`, `python3 external/Kinetra/tools/check_copies.py --base ab1394d --term fingerprint --term open_map --term walled_world`, `git diff --check` | Links resolve; the names the copies check lists still exist, now in the helper header |
 
 ## Pull request
 

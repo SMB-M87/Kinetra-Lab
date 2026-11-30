@@ -6,6 +6,7 @@
 // plan forms, ends as obstructed, or cannot form), then requires the outcome: every enemy
 // reaches its goal, and where a plan holds, no two enemies touch. The cases assert outcomes, not a
 // recorded fingerprint, so they hold on every toolchain.
+#include "dotio/testing/worlds.h"
 #include "dotio/world.h"
 #include "kinetra_lab/testing/test_support.h"
 
@@ -17,15 +18,12 @@
 #include <memory>
 #include <vector>
 
+using namespace dotio::testing;
+
 namespace {
 using kinetra::PassingEventKind;
 using kinetra::PassingOutcome;
 using kinetra::Vec2;
-
-/// Center of a cell in legacy pixels.
-Vec2 cell_center(int row, int column) {
-    return {(float(column) + 0.5f) * dotio::Grid::cell_size, (float(row) + 0.5f) * dotio::Grid::cell_size};
-}
 
 /// A route enemy's distance from its goal, in legacy pixels, within which it has arrived:
 /// a path wanderer passes a waypoint within two thirds of a cell and sways around it, so it
@@ -52,33 +50,23 @@ struct Run : kinetra_lab::testing::PassingTally {
 /// sealed in a cell far away, so the enemies see no one and keep wandering along their
 /// routes. Enemy `i` takes pool slot `i`.
 struct Arena {
-    std::unique_ptr<dotio::World> world = std::make_unique<dotio::World>();
+    std::unique_ptr<dotio::World> world = walled_world();
     std::vector<Trip> trips;
 
     Arena(std::vector<Trip> enemy_trips, bool passing) : trips(std::move(enemy_trips)) {
-        world->initialize(42);
-        world->grid().fill(1);
-        world->grid().set_cell(150, 150, 0);
-        world->get_player().position = cell_center(150, 150);
         world->enemy_tuning().wander = dotio::WanderMode::path;
         world->set_passing(passing);
     }
 
     /// Opens the cells from (row, column) through (last_row, last_column).
     void carve(int row, int column, int last_row, int last_column) {
-        for (int y = row; y <= last_row; ++y)
-            for (int x = column; x <= last_column; ++x)
-                world->grid().set_cell(y, x, 0);
+        dotio::testing::carve(world->grid(), row, column, last_row, last_column);
     }
 
     /// Wakes the enemies at their starts, at rest, each with a route to its goal.
     void wake() {
         for (std::size_t i = 0; i < trips.size(); ++i) {
-            auto &enemy = world->get_enemies()[i];
-            enemy.position = cell_center(trips[i].row, trips[i].column);
-            enemy.velocity = {};
-            enemy.is_active = true;
-            enemy.frozen = false;
+            auto &enemy = dotio::testing::wake(*world, i, cell_center(trips[i].row, trips[i].column));
             enemy.path = dotio::plan_route(world->grid(), enemy.position,
                                            cell_center(trips[i].goal_row, trips[i].goal_column));
             REQUIRE_FALSE(enemy.path.empty());
@@ -92,9 +80,7 @@ struct Arena {
         result.arrived.assign(trips.size(), false);
         for (int update = 0; update < updates; ++update) {
             if (update % 3 == 2)
-                for (auto &enemy : world->get_enemies())
-                    if (enemy.is_active && !enemy.frozen)
-                        enemy.tick();
+                decision_tick(*world);
             world->update_enemies(1, false);
             for (const auto &event : world->passing_events())
                 result.count(event);
@@ -224,13 +210,13 @@ TEST_CASE("a recovering enemy and a pursuer head-on pass in agreed lanes and bot
     auto &recovering = arena.world->get_enemies()[0];
     for (int arrow = 0; arrow < 9; ++arrow)
         recovering.ammo_fired();
-    recovering.set_state(recovering.get_recover_state());
+    enter(recovering, AiState::recover);
     auto &pursuer = arena.world->get_enemies()[1];
-    pursuer.set_state(pursuer.get_pursue_state());
+    enter(pursuer, AiState::pursue);
     bool states_held = true;
     const auto run = arena.run(2400, [&](dotio::World &world, const Run &) {
-        states_held =
-            states_held && world.get_enemies()[0].is_recovering() && world.get_enemies()[1].is_pursueing();
+        states_held = states_held && state_of(world.get_enemies()[0]) == AiState::recover &&
+                      state_of(world.get_enemies()[1]) == AiState::pursue;
     });
     report(run);
     CHECK(states_held);
