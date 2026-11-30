@@ -1,7 +1,10 @@
 #pragma once
 
 #include "dotio/debug/layers.h"
+#include "dotio/debug/trails.h"
 #include "dotio/entities/physics_adapter.h"
+#include "dotio/frame/snapshots.h"
+#include "dotio/frame/tick.h"
 #include "dotio/simulation.h"
 #include "dotio/zoom.h"
 #include "kinetra_lab/debug.h"
@@ -72,7 +75,8 @@ class Application {
     std::unique_ptr<dotio::Simulation> simulation_ = std::make_unique<dotio::Simulation>();
     /// The ticks of each frame: the UPS, the pause and a single tick.
     kinetra::RunClock run_{double(real_time_ups)};
-    int tick_{};
+    /// One game tick, which counts the ticks to the enemies' next decision.
+    GameTick tick_;
     /// moving_positions() before and after the last tick; presentation only.
     std::vector<std::optional<kinetra::Vec2>> before_tick_, after_tick_;
     /// Set by the SINGLE TICK row; the next advance() runs one tick of the paused world.
@@ -85,19 +89,12 @@ class Application {
     std::optional<EnemySelection> selected_enemy_;
     /// Ticks run since the start, for the trails' simulated time.
     std::uint64_t ticks_total_{};
-    /// A trail of the AIDS layer, by the enemy's slot and lifetime, in legacy pixels with the
-    /// world offset, so streaming does not move it.
-    struct KeptTrail {
-        EnemySelection enemy;
-        kinetra::Trail trail{trail_seconds};
-    };
-    std::vector<KeptTrail> trails_;
+    /// The trails of the AIDS layer.
+    AidTrails trails_{trail_seconds};
 
     /// Marks the enemies whose aids the next updates record: the selected one, or with ALL
     /// BODIES every one, while AIDS shows.
     void mark_aided();
-    /// Adds the drawn position of every aided enemy to its trail and forgets the others.
-    void update_trails();
 
   public:
     bool paused{}, debug{}, ghost{};
@@ -170,12 +167,7 @@ class Application {
     /// Where the enemy in pool slot `slot` was drawn in the last trail_seconds of simulated
     /// time, in legacy pixels with the world offset, while the AIDS layer keeps its trail; null
     /// for another slot. Valid until the next advance().
-    const kinetra::Trail *trail(std::size_t slot) const {
-        for (const auto &kept : trails_)
-            if (kept.enemy.slot == slot)
-                return &kept.trail;
-        return nullptr;
-    }
+    const kinetra::Trail *trail(std::size_t slot) const { return trails_.find(slot); }
     /// Read the current selection's details without advancing the simulation.
     std::optional<kinetra::InspectorSnapshot> inspect_enemy() const;
     /// Snapshot of a particular slot and lifetime, or empty when it is absent.

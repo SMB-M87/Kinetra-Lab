@@ -16,37 +16,6 @@ void Application::mark_aided() {
         enemy.aided = shown && (layers.aid_parts.all_bodies || &enemy == selected);
 }
 
-void Application::update_trails() {
-    std::vector<KeptTrail> kept;
-    if (debug && layers.aids && layers.aid_parts.trail) {
-        // Drawn between the last two ticks: one tick back and the share of the next, or the
-        // last tick itself while paused (interpolation() is one then).
-        const double time = (double(ticks_total_) - 1 + interpolation()) * tick_seconds;
-        const auto offset = simulation_->world_offset();
-        auto &enemies = simulation_->get_enemies();
-        for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
-            const auto &enemy = enemies[slot];
-            if (!enemy.is_active || !enemy.aided)
-                continue;
-            KeptTrail trail{{slot, enemy.generation()}};
-            for (auto &old : trails_)
-                if (old.enemy.slot == slot && old.enemy.generation == enemy.generation())
-                    trail.trail = std::move(old.trail);
-            // The enemy's object follows the player in moving_objects().
-            const std::size_t object = slot + 1;
-            auto drawn = enemy.position + offset;
-            if (object < before_tick_.size() && object < after_tick_.size() && before_tick_[object] &&
-                after_tick_[object] && *after_tick_[object] == drawn)
-                drawn = *before_tick_[object] +
-                        (*after_tick_[object] - *before_tick_[object]) * float(interpolation());
-            const auto times = trail.trail.times();
-            trail.trail.add(times.empty() ? time : std::max(time, times.back()), drawn);
-            kept.push_back(std::move(trail));
-        }
-    }
-    trails_ = std::move(kept);
-}
-
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     return debug_menu(*this);
 }
@@ -58,22 +27,11 @@ void Application::request_single_tick() {
 }
 
 std::vector<dotio::StaticObject *> Application::moving_objects() {
-    std::vector<dotio::StaticObject *> result{&simulation_->get_player()};
-    for (auto &enemy : simulation_->get_enemies())
-        result.push_back(&enemy);
-    for (auto &arrow : simulation_->get_arrows())
-        result.push_back(&arrow);
-    for (auto &bolt : simulation_->get_bolts())
-        result.push_back(&bolt);
-    return result;
+    return dotio::moving_objects(*simulation_);
 }
 
 std::vector<std::optional<kinetra::Vec2>> Application::moving_positions() {
-    const auto offset = simulation_->world_offset();
-    std::vector<std::optional<kinetra::Vec2>> result;
-    for (const auto *object : moving_objects())
-        result.push_back(object->is_active ? std::optional{object->position + offset} : std::nullopt);
-    return result;
+    return dotio::moving_positions(*simulation_);
 }
 
 Application::AgentCounts Application::agent_counts() const {
@@ -165,37 +123,19 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
     mark_aided();
+    const TickInput input{.heading = ghost ? kinetra::Vec2{}
+                                           : kinetra::Vec2{commands.direction.x, -commands.direction.y},
+                          .shoot = commands.shoot && !ghost,
+                          .invulnerable = debug && invulnerable};
     for (int step = 0; step < steps; ++step) {
         ++ticks_total_;
-        auto &player = simulation_->get_player();
-        player.heading = ghost ? kinetra::Vec2{} : kinetra::Vec2{commands.direction.x, -commands.direction.y};
         if (step == steps - 1) {
             before_tick_ = moving_positions();
             resets_before_tick = simulation_->reset_count();
         }
-        player.speed = 1;
-        player.update(1);
         update_rate.count();
-        aim -= simulation_->stream_around_player();
-        simulation_->grid().handle_grid_collision(player);
-        if (commands.shoot && !ghost)
-            player.shoot(aim, debug && invulnerable);
-        if (++tick_ == 3) {
-            tick_ = 0;
+        if (tick_.run(*simulation_, input, aim))
             decision_rate.count();
-            for (auto &enemy : simulation_->get_enemies())
-                if (enemy.is_active && !enemy.frozen) {
-                    enemy.invulnerable = debug && invulnerable;
-                    enemy.tick();
-                }
-        }
-        simulation_->update_enemies(1, debug && invulnerable);
-        simulation_->update_objects(1);
-        simulation_->update_bolts(1);
-        simulation_->update_arrows(1, debug && invulnerable);
-        // Clamp rewards from contact kills as well as projectile kills.
-        player.health = std::clamp(player.health, 0.f, player.max_health);
-        player.mana = std::clamp(player.mana, 0.f, player.max_mana);
         if (step == steps - 1) {
             after_tick_ = moving_positions();
             // A death respawned the player and cleared the projectiles: nothing to blend.
@@ -210,6 +150,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     camera.position = to_world(ghost      ? simulation_->get_ghost().position
                                : followed ? followed->position
                                           : simulation_->get_player().position);
-    update_trails();
+    // Drawn between the last two ticks: one tick back and the share of the next, or the last
+    // tick itself while paused (interpolation() is one then).
+    trails_.update(debug && layers.aids && layers.aid_parts.trail, *simulation_,
+                   (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
+                   interpolation());
 }
 } // namespace dotio
