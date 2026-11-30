@@ -20,11 +20,12 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
-## Next
-
 - **Lean process and documentation reset** · docs, agents, CI, capture, with Kinetra · added 2026-11-30
   The rules, history and duplicated text cost every task context and every change a docs round: 172 design documents (355,000 words), `AGENTS.md` files of 2,700 and 3,600 words with the history of their rules, two roadmaps and rules copied across both repositories. Agent pages hold current rules only (about 1,500 words per `AGENTS.md`, Lab's only what differs); one roadmap, in Lab, with engine items marked; finished design documents, the review lessons' history and the measurement logs of `performance.md` move to each repository's GitHub wiki, by a workflow that after a merge copies every design with status `implemented` to the wiki and opens an auto-merge pull request that removes it, as `lab-pointer` does; the design template keeps problem, decisions and test plan; module READMEs describe the current state; roadmap items take at most three lines. CI keeps ccache between runs; the tour only has to compile: its start check, `--tour-check` in `smoke.cmake` and the capture lane's tour work go.
-  Next step: the user creates the first wiki page of both repositories in GitHub's web interface; then, each a pull request of its own, the tour's tests out and ccache cached, the agent pages and the templates, the wiki workflow with the one-time move, and one roadmap. Where: Kinetra's [item](../external/Kinetra/docs/roadmap.md#next), [Documentation as a site](#ideas).
+  In review on branch `ccr-b135d2aa-thqle5`: the tour's tests out and ccache cached ([design](design/2026-11-30-tour-tests-and-ccache.md)). Next step: the agent pages and the templates; then, each a pull request of its own, the wiki workflow with the one-time move, and one roadmap. The wikis of both repositories exist. Where: Kinetra's [item](../external/Kinetra/docs/roadmap.md#now), [Documentation as a site](#ideas).
+
+## Next
+
 - **Refactor program: the base step** · Demo, Dotio, i4sim, capture, CI, with Kinetra · added 2026-11-30
   What every lane of the program uses, after the [math sweep](../external/Kinetra/docs/design/2026-11-30-math-sweep.md): `kinetra::Pipeline<Systems...>` for the order of a tick with a time per system, a switch per system and `Every<N, System>`, `kinetra::StateMachine<States...>` for closed sets of states with a `Memory` per state, `kinetra::EventLog` and `ContactTracker`, `kinetra::LayerSet`, and a CI check that fails a pull request on new mathematics in Lab, with an allowlist that empties during the program. Dotio, split on 2026-11-30, then moves its `GameTick` onto `Pipeline` with `Every<3, Decide>`, its `EnemyState` onto `StateMachine` with Recover's memory, its passing events onto `EventLog` and its `Layers` onto `LayerSet`, every recorded result unchanged.
   Next step: `Pipeline` with its timing hook, its switches and `Every<N, System>`, a Kinetra pull request. Where: [design, lanes](design/2026-11-30-refactor-program.md#lanes), [the pipeline](design/2026-11-30-refactor-program.md#the-pipeline).
