@@ -1309,8 +1309,8 @@ TEST_CASE("an enemy is pushed out of the neighbors of a cell in pool order, what
         world->add_enemy(enemy.position + kinetra::Vec2{enemy.radius, 0}, enemy.target, 8);
         world->add_enemy(enemy.position + kinetra::Vec2{0.5f * enemy.radius, enemy.radius}, enemy.target, 8);
         dotio::math::GridEntry cell;
-        REQUIRE(dotio::math::GridEntry::from_world(enemy.position, dotio::Grid::origin, dotio::Grid::cell_size,
-                                                   dotio::Grid::grid_size, cell));
+        REQUIRE(dotio::math::GridEntry::from_world(enemy.position, dotio::Grid::origin,
+                                                   dotio::Grid::cell_size, dotio::Grid::grid_size, cell));
         for (int row = cell.row - 1; row <= cell.row + 1; ++row)
             for (int column = cell.column - 1; column <= cell.column + 1; ++column)
                 for (const auto index : registration)
