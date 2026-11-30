@@ -99,7 +99,7 @@ For a fixed-seed run without opening a window, use `kinetra_demo --scenario door
 | Term | Meaning |
 | --- | --- |
 | World unit | The Demo's length unit. The player is 1.3 by 0.8 units, an agent about 0.64; a terrain chunk is 32 units square |
-| Tick | One fixed simulation step of 1/120 simulated second, from `kinetra::RunClock`; a running frame runs as many as its elapsed time is worth at the UPS row's rate, a paused one none, and a single step exactly one, at most `FrameCommands::tick_limit`, which the session sets from a `kinetra::TickBudget` (16 without one) |
+| Tick | One fixed simulation step of 1/120 simulated second, from `kinetra::RunClock`; a running frame runs as many as its elapsed time is worth at the UPS row's rate, a paused one none, and a single step exactly one, at most `FrameCommands::tick_limit`, which the session sets from a `kinetra::TickBudget` (16 without one), or without a limit in the capture tool (`kinetra_lab::Session::run_every_due_tick`) |
 | Mover | A moving body: an agent, the player or one of six passive props. Movers occupy the world's first body ids, before the terrain |
 | Terrain chunk | A 32-unit square of fixed circles and rotated boxes, generated from the seed and its coordinate alone, so it is the same on every visit |
 | Resident area | Around the player, 1.25 times the view at the widest debug zoom (5 px/unit): the terrain physics uses, and the agents the scene keeps |
