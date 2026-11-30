@@ -85,7 +85,7 @@ std::optional<kinetra::Vec2> dotio_aim(dotio::Application &application, const ki
 
 bool dotio_recovery_in_view(dotio::Application &application, const kinetra::Camera2D &camera, float margin) {
     for (auto &enemy : application.world().get_enemies())
-        if (on_screen(enemy, camera, margin) && enemy.is_recovering())
+        if (on_screen(enemy, camera, margin) && enemy.state() == dotio::EnemyState::recover)
             return true;
     return false;
 }

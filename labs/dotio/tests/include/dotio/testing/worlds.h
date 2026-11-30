@@ -17,15 +17,11 @@
 namespace dotio::testing {
 
 /// The AI states of an enemy as the suites name them.
-enum class AiState { wander, attack, pursue, recover, kamikaze };
+using AiState = EnemyState;
 
 /// The state `enemy` is in.
-inline AiState state_of(Enemy &enemy) {
-    return enemy.is_attacking()    ? AiState::attack
-           : enemy.is_pursueing()  ? AiState::pursue
-           : enemy.is_recovering() ? AiState::recover
-           : enemy.is_kamikazing() ? AiState::kamikaze
-                                   : AiState::wander;
+inline AiState state_of(const Enemy &enemy) {
+    return enemy.state();
 }
 
 /// The name of `state`, in lower case.
@@ -47,36 +43,19 @@ inline const char *name(AiState state) {
 
 /// Puts `enemy` in `state`, without running it.
 inline void enter(Enemy &enemy, AiState state) {
-    switch (state) {
-    case AiState::wander:
-        enemy.set_state(enemy.get_wander_state());
-        return;
-    case AiState::attack:
-        enemy.set_state(enemy.get_attack_state());
-        return;
-    case AiState::pursue:
-        enemy.set_state(enemy.get_pursue_state());
-        return;
-    case AiState::recover:
-        enemy.set_state(enemy.get_recover_state());
-        return;
-    case AiState::kamikaze:
-        enemy.set_state(enemy.get_kamikaze_state());
-        return;
-    }
-    throw std::invalid_argument("Unknown Dotio AI state");
+    enemy.set_state(state);
 }
 
 /// One update of the movement of `enemy`'s current state, alone: no passing approach and no
 /// separation, as Enemy::update() would add.
 inline void move_by_state(Enemy &enemy, float delta = 1) {
-    enemy.get_state().execute(delta);
+    execute(enemy.state(), enemy, delta);
 }
 
 /// One decision of `enemy`'s current state, alone: no cooldown, contact or sight, as
 /// Enemy::tick() would add.
 inline void decide_by_state(Enemy &enemy) {
-    enemy.get_state().update();
+    decide(enemy.state(), enemy);
 }
 
 /// Turns `grid` into an empty arena with a one-cell wall along its border.

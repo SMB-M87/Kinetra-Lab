@@ -33,13 +33,6 @@ inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
     return {point.x * 25, -point.y * 25};
 }
 
-/// The color an enemy and its debug drawings have in each AI state; the PATHS parts of the
-/// debug menu show them as swatches.
-namespace state_color {
-inline constexpr kinetra::Color wander{0, 0.5f, 1}, pursue{1, 0.65f, 0}, attack{1, 0, 0}, recover{0, 1, 0},
-    kamikaze{1, 0.3f, 0.3f};
-} // namespace state_color
-
 /// The colors of the debug layers that are drawn in one color, for their menu rows.
 namespace layer_color {
 inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1}, active_agents{1, 1, 0},
@@ -268,7 +261,7 @@ class Application {
     } force_parts;
     /// The AIDS layer: for the selected enemy, or with `all_bodies` for every one, the
     /// partner of its planned pass, the velocity it wants as its share of the speed it can
-    /// reach, its trail and the partition cells it searched for neighbors to push out of.
+    /// reach, its trail and the neighbor cells it searched for enemies to push out of.
     bool aids{};
     struct AidParts {
         bool encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
@@ -503,7 +496,7 @@ class Application {
                 decision_rate.count();
                 for (auto &enemy : world_->get_enemies())
                     if (enemy.is_active && !enemy.frozen) {
-                        enemy.debug = debug && invulnerable;
+                        enemy.invulnerable = debug && invulnerable;
                         enemy.tick();
                     }
             }

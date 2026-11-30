@@ -106,7 +106,7 @@ Arrows scale with the world: their length and their strokes are world lengths (K
 | Application | ENCOUNTER | SENSING | Recorded by |
 | --- | --- | --- | --- |
 | Demo | Legacy steering: `steer_forces`' nearest hit; reciprocal avoidance: `first_contact` | The squares of the neighbor and terrain queries, with a ring on each body taken | `Scene::aids()`, the trails in `Application` |
-| Dotio | The partner of a planned pass, without a time: Dotio predicts no contact | The partition cells of the push out of neighbors, with a ring on each enemy touched | `Enemy::aided` and its records, the trails in `Application` |
+| Dotio | The partner of a planned pass, without a time: Dotio predicts no contact | The neighbor cells of the push out of neighbors, with a ring on each enemy touched | `Enemy::aided` and its records, the trails in `Application` |
 | i4sim | Per profile: priority steering's soonest overlap, `steer_forces`' nearest hit or `first_contact`; none under Experimental RVO | The square of the mover query and the circle of the border search, with every mover and border taken | `Simulation::aids()`, the trails in `FactoryController` |
 
 The check LOCKED in each application's inspector (`kinetra::InspectorSnapshot::lock`) keeps the camera centered on the selected body, for the session: the drawn position, after the application's own camera placement. Demo's and Dotio's ghost camera wins over it; i4sim's panning, F and FRAME SCENE clear it.

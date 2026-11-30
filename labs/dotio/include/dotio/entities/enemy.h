@@ -2,6 +2,7 @@
 
 #include "dotio/ai/state.h"
 #include "dotio/entities/physics_object.h"
+#include "dotio/entities/weapon.h"
 #include "dotio/navigation/route.h"
 
 #include <cstdint>
@@ -12,9 +13,7 @@
 namespace dotio {
 class World;
 
-/// An enemy: a body in a pool slot of the World, driven by the AI state it points at. It
-/// embeds one object of every state; the states point back at it, so an enemy must not be
-/// copied once initialize() bound them (the pool copies enemies only before that).
+/// An enemy: a body in a pool slot of the World, driven by its AI state (EnemyState).
 ///
 /// Every update the World calls update() (movement of the current state, separation from
 /// neighbors); every third update the Application calls tick() (sight, contact, decisions).
@@ -28,24 +27,15 @@ class Enemy final : public PhysicsObject {
     };
 
   private:
-    /// Seconds until the next shot or reload step; counts down by the 20 Hz decision period.
-    float cooldown_{};
+    /// The bow; its cooldown counts down by the 20 Hz decision period.
+    Weapon weapon_;
     /// Seconds between shots before DifficultySettings::fire_interval_multiplier scales it.
     float max_cooldown_{1.0f};
-    /// Arrows fired since the last reload, counted from 1; ammo_capacity means empty.
-    int ammo_{1};
     /// Cooldowns spent pursuing without sight; compared with the pursuit cycles.
-    int countdown_{0};
-    static constexpr int ammo_capacity = 10;
+    int pursuit_cycles_used_{0};
     /// The world this enemy belongs to; borrowed, it owns the enemy.
     World *world_{};
-    /// The current state: one of the embedded states below.
-    State *state_{};
-    AttackState attack_;
-    WanderState wander_;
-    PursueState pursue_;
-    RecoverState recover_;
-    KamikazeState kamikaze_;
+    EnemyState state_{EnemyState::wander};
     std::uint64_t generation_{};
     kinetra::Vec2 steering_{};
     /// The push of the latest update's separation step, and whether `steering_` came from
@@ -58,7 +48,7 @@ class Enemy final : public PhysicsObject {
     std::vector<Contact> contacts_;
 
     void player_bumped_into_enemy();
-    void spatial_partitioning(const float delta);
+    void separate_from_neighbors(const float delta);
     /// Accelerates toward passing_target with the force of the current state, slowing down
     /// near it so the enemy stops there.
     void steer_passing(float delta);
@@ -76,6 +66,9 @@ class Enemy final : public PhysicsObject {
     kinetra::Vec2 target_velocity{};
     /// The route the current state follows; empty while it needs none or found none.
     dotio::Route path;
+    /// The last shelter search of the recover state that found nothing, if any; a search
+    /// with the same inputs is not repeated (ShelterSearch).
+    std::optional<ShelterSearch> failed_shelter;
     /// Where the enemy heads in a passing plan, in legacy pixels; set by the World before
     /// every update, empty outside a plan. While set, it replaces the state's movement.
     std::optional<kinetra::Vec2> passing_target;
@@ -86,8 +79,9 @@ class Enemy final : public PhysicsObject {
     int hits_remaining{1};
     /// Whether the player was in sight at the last decision tick (no wall between them).
     bool line_of_sight{false};
-    /// Invulnerable debug mode: a kamikaze contact does no damage.
-    bool debug{false};
+    /// Invulnerable debug mode: a kamikaze contact does no damage, and the body shows the
+    /// color of its state.
+    bool invulnerable{false};
     /// Whether update() records the aids of the AIDS layer: wanted(), sensed_cells() and
     /// contacts(). The Application sets it before each update for the enemies it draws them
     /// for. Recording changes no motion.
@@ -125,7 +119,7 @@ class Enemy final : public PhysicsObject {
     /// state pushed in at the speed that push settles at under friction
     /// (settling_speed(steering_limit())). Zero when it did not move or was not aided.
     kinetra::Vec2 wanted() const { return wanted_; }
-    /// The partition cells the latest aided update searched for neighbors to push out of, as
+    /// The neighbor cells the latest aided update searched for neighbors to push out of, as
     /// rows and columns of the World's grid: the cell of the enemy's next position and those
     /// its body reaches into. Empty when it was not aided.
     std::span<const dotio::math::GridEntry> sensed_cells() const { return sensed_cells_; }
@@ -141,7 +135,7 @@ class Enemy final : public PhysicsObject {
     float steering_limit();
 
     /// Movement of one update: the current state's execute(), or the approach to
-    /// passing_target while that is set, then separation from the neighbors in its partition
+    /// passing_target while that is set, then separation from the enemies in its neighbor
     /// cells. Does nothing while frozen.
     void update(float delta) override;
 
@@ -153,50 +147,32 @@ class Enemy final : public PhysicsObject {
     /// Draws the body in its state's color in Debug Mode, red otherwise.
     void draw(dotio::Renderer &renderer) override;
 
-    /// Binds the embedded states to this enemy, starts in wander and draws a wander heading.
-    /// Call once the enemy sits in its pool slot.
+    /// Sets the hits of the world's difficulty and draws a wander heading. Call once the enemy
+    /// sits in its pool slot.
     void initialize();
 
     World &get_world();
 
-    State &get_state();
-    /// Makes `state`, one of this enemy's embedded states, the current one.
-    void set_state(State &state);
-
-    State &get_wander_state();
-    State &get_attack_state();
-    State &get_pursue_state();
-    State &get_recover_state();
-    State &get_kamikaze_state();
-
-    bool is_attacking();
-    bool is_wandering();
-    bool is_pursueing();
-    bool is_recovering();
-    bool is_kamikazing();
+    /// The current AI state.
+    EnemyState state() const { return state_; }
+    /// Makes `state` the current one, from the next update on.
+    void set_state(EnemyState state) { state_ = state; }
     /// Whether no wall lies on the segment to the player.
     bool is_in_line_of_sight();
-    /// Ten arrows fired since the last reload.
-    bool is_out_of_ammo() const;
-    /// At most one arrow left to reload.
-    bool has_reloaded_ammo() const;
+    /// The bow: arrows fired since the last reload and the cooldown.
+    Weapon &weapon() { return weapon_; }
+    const Weapon &weapon() const { return weapon_; }
     /// Whether the pursuit has used all its cycles (DifficultySettings::pursuit_cycles).
-    bool pursue_countdown_passed() const;
-
-    int get_ammo() const;
-    float get_cooldown() const;
-    /// Arrows fired since the last reload as a fraction of the capacity.
-    float ammo_used_ratio() const;
+    bool pursuit_exhausted() const;
     /// The larger axis distance to the player, in legacy pixels.
     float distance() const;
 
-    void ammo_fired();
-    /// Reloads two arrows.
-    void ammo_recovered();
-    void pursue_countdown();
+    /// Counts one cooldown spent pursuing without sight.
+    void count_pursuit_cycle();
     /// Starts a cooldown of max_cooldown_ times the difficulty's fire interval multiplier.
     void reset_cooldown();
-    void reset_pursue();
+    /// Starts a pursuit with none of its cycles used.
+    void reset_pursuit();
     /// Prepares a spawn: full hits, a new fear and wander heading, wander state, full
     /// ammunition, no route; activates the enemy.
     void reset();

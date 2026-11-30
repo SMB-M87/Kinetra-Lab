@@ -93,6 +93,18 @@ One pull request per step, stacked, each keeping every recorded result:
 
 The arithmetic is Dotio's: `floor((p - origin) / cell_size)` in float, `origin + (index + 0.5) * cell_size`, and the clamped `asin(sin(angle) * target_speed / projectile_speed)`. With Dotio's origin at zero, `p - 0` and `0 + v` are exact, and `float(column) * 100 + 50` equals `(float(column) + 0.5) * 100` for every column of the window, so the recorded values hold. The capture tool's own lead (`lead_offset` in `tools/capture/src/dotio_player.cpp`) solves for a time instead of an angle; it is the capture phase's.
 
+### Step 2: the enemy
+
+Three commits, each with every recorded result unchanged:
+
+| Commit | Before | After |
+| --- | --- | --- |
+| The state as a value | Each `Enemy` embedded `AttackState`, `WanderState`, `PursueState`, `RecoverState` and `KamikazeState`, which pointed back at it, and knew its state by comparing addresses (`is_attacking()` and four siblings); label, color and force were chains of those queries in `enemy.cpp`, `inspector.cpp`, `presentation.cpp` and `world.cpp`; `RecoverState` held the memory of a failed shelter search | `EnemyState` (`dotio/ai/state.h`) held by `Enemy`, `state()` and `set_state(EnemyState)`; `execute()` and `decide()` dispatch to one function per state in `state.cpp`; `traits(state)` gives the label, the color and the force of `EnemyTuning` from one table; the memory is `Enemy::failed_shelter`. An enemy may be copied. The suites' `AiState` is an alias of `EnemyState`, so no case changed |
+| The bow | `cooldown_`, `ammo_` (arrows fired, counting up from 1), `ammo_capacity` and eleven functions on `Enemy`; `countdown_`, which counted pursuit cycles up | `Weapon` (`dotio/entities/weapon.h`): `arrows_fired()`, `cooldown()`, `empty()`, `reloaded()`, `used_ratio()`, `fire()`, `reload_two()`, `refill()`, `start_cooldown()`, `count_down()`; `Enemy::weapon()`; `pursuit_cycles_used_` with `count_pursuit_cycle()`, `pursuit_exhausted()` and `reset_pursuit()` |
+| The names | "Partition" for the cells an enemy is registered in, the map from a cell to its enemies, a bit mask and `spatial_partitioning`; `Enemy::debug`, which meant invulnerable | `registered_cells`, `World::neighbor_index`, `neighbor_mask`, `neighbor_cells` and `separate_from_neighbors`; `Enemy::invulnerable`, and `invulnerable` for the flags of `World::update_enemies`, `World::update_arrows` and `Player::shoot` |
+
+Perception (the target, its velocity and the line of sight) stays on `Enemy`: three fields the World sets and the states read, with no behavior of their own to move.
+
 ## Affected areas
 
 `labs/dotio/` (logic, presentation, tests, README), `tools/capture/` where it names Dotio's types, `docs/roadmap.md`; Kinetra only if a mechanism moves.
@@ -122,6 +134,12 @@ Level: every step changes logic and tests, and steps 3 and 4 the presentation, s
 - **Do the recorded results really keep their bits?** The fingerprint and both characterized games pass unchanged; the arithmetic of each replaced copy is written out under *Design*, step 1.
 - **What changes for a caller.** `Grid::cell` and `Grid::set_cell` throw `std::out_of_range` outside the grid, where they read or wrote outside the array before; every caller passes a cell inside it, which the suites confirm. `grid_cell` throws for a nonfinite position, where `int(floorf(NaN))` was undefined behavior.
 - **Cost.** A cell read is now a bounds check and a vector index instead of an array index. Out of line, the check and `grid_cell` cost Dotio 11% of its headless ticks per second; Kinetra's `perf(simulation)` commit makes both inline, and the cost is gone (*Verification*).
+
+### Step 2
+
+- **Is every transition the same?** Each state's function is its old member function with `enemy_->` read as `enemy.`; the transitions call `set_state(EnemyState::…)` where they called `set_state(get_…_state())`. `initialize()` no longer binds states and keeps the state an enemy has, as it kept a bound one; `reset()` sets wander, as before. The fingerprint, the characterization and the 52 + 11 cases pass unchanged after each commit.
+- **The color of an enemy's body.** `Enemy::draw` shows the state's color only while `invulnerable` (and always for a kamikaze), since `Application` sets the flag to Debug Mode *and* INVULNERABLE; the rename makes that visible. It is kept as it is; drawing moves to the presentation in step 3, which decides it (*Open points*).
+- **Shadowing.** Renaming the loop variable of the neighbor cells to `cell` shadowed the spawn's `cell` in `stream_enemies`; the build's `-Wshadow` stopped it, and the loop's variable is `registered`.
 
 ## Verification
 
@@ -153,12 +171,24 @@ On `refactor/dotio-mechanisms` in Kinetra (from `main` at `4a3e605`) and in Lab 
 | Docs | `check_docs.py` and `check_copies.py --term "intercept point" --term "raster and planner"` in both repositories, `git diff --check` | Links resolve; no stale copy |
 | Cost | `kinetra_dotio_behavior_benchmark --seeds 4 --seconds 120` in `release`, `main` (`60426ac`) and the branch alternating, headless ticks per second | With the bounds check and `grid_cell` out of line (Kinetra `4a528fc`), three runs each: median 11,483 against 12,960 on `main`, 11% fewer. With both inline (`854aaaa`), five runs each: median 12,132 against 11,970, runs between 11,511 and 12,605 on both sides: no cost beyond the noise |
 
+### Step 2: the enemy
+
+On `refactor/dotio-enemy`, rebased onto `main` at `ab03298` (#217's merge, the same tree as its head on which it was built); Kinetra unchanged at `854aaaa`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Recorded results after each commit | `kinetra_dotio_tests -tc='*fingerprint*,*characterization*,one seed and one command*'` | 3 of 3 passed after the state, the bow and the names |
+| Lab logic and capture tool | `ctest --preset dev -R '^kinetra_(dotio\|capture)' -j8` | No warning; 108 of 108 passed |
+| Presentation | `ctest --preset graphics -L graphics -R 'kinetra_dotio_graphics\|kinetra_smoke:dotio\|kinetra_capture_smoke' -j4` | No warning; 16 of 16 passed |
+| Stale names | `git grep -n -i "partition\|is_pursueing\|AttackState\|get_recover_state\|Enemy::debug"` over Lab and `check_docs.py` | No hit outside dated design documents; links resolve |
+
 ## Pull request
 
 | Step | Lab | Kinetra |
 | --- | --- | --- |
 | 0. Safety net | [#216](https://github.com/SMB-M87/Kinetra-Lab/pull/216), merged: `test(dotio): shared world helpers and a recorded characterization with passing` | |
-| 1. Mechanisms | `refactor/dotio-mechanisms`: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | [Kinetra#107](https://github.com/SMB-M87/Kinetra/pull/107): `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
+| 1. Mechanisms | [#217](https://github.com/SMB-M87/Kinetra-Lab/pull/217), merged: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | [Kinetra#107](https://github.com/SMB-M87/Kinetra/pull/107), merged: `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
+| 2. Enemy | `refactor/dotio-enemy`: `refactor(dotio): an enemy's state as a value, its bow, and names that say what they mean` | |
 
 Step 0's description:
 
@@ -171,3 +201,5 @@ Step 0's description:
 > **Dependencies and merge order.** On `main` after #215. Steps 1 to 4 follow as their own pull requests.
 
 ## Open points
+
+- An enemy's body shows its state's color only while it is invulnerable (Debug Mode with INVULNERABLE), and red otherwise but for a kamikaze (`Enemy::draw`); the PATHS swatches and the AI labels show the state colors in Debug Mode alone. Step 3 moves the drawing and decides whether the body follows Debug Mode instead.

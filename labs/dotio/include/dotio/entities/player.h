@@ -48,7 +48,8 @@ class Player final : public PhysicsObject {
     void draw(dotio::Renderer &renderer) override;
 
     /// Fires a bolt from the player toward `mouse` (legacy pixels) when the cooldown is over
-    /// and at least 10 mana is left. With `debug` (invulnerable debug mode) it costs no mana.
-    void shoot(const kinetra::Vec2 mouse, const bool debug);
+    /// and at least 10 mana is left. When `invulnerable` (the invulnerable debug mode) it costs
+    /// no mana.
+    void shoot(const kinetra::Vec2 mouse, const bool invulnerable);
 };
 } // namespace dotio
