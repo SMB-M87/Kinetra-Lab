@@ -96,13 +96,9 @@ kinetra::Vec2 Simulation::stream_around_player() {
             enemy.path.clear();
         }
     }
-    for (auto &arrow : get_arrows())
-        arrow.position -= shift;
-    for (auto &bolt : get_bolts())
-        bolt.position -= shift;
+    projectiles_.shift(shift);
     crates_.shift(shift);
     crates_.populate(grid_, offset_row_, offset_column_);
-    enemies_moved_ = false;
     return shift;
 }
 
@@ -232,12 +228,8 @@ void Simulation::reset() {
     passing_.end(get_enemies(), grid_, false);
     spawn_credit_ = 0;
     survival_seconds_ = 0;
-    enemies_moved_ = false;
     neighbor_index.clear();
-    for (auto &arrow : get_arrows())
-        arrow.is_active = false;
-    for (auto &bolt : get_bolts())
-        bolt.is_active = false;
+    projectiles_.clear();
     get_player().velocity = {};
     get_player().cooldown = 0;
 
@@ -280,11 +272,11 @@ void Simulation::add_enemy(const kinetra::Vec2 position, kinetra::Vec2 target, c
 }
 
 void Simulation::add_arrow(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
-    arrows_ += Arrow(position, velocity);
+    projectiles_.add_arrow(position, velocity);
 }
 
 void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
-    bolts_ += Bolt(position, velocity);
+    projectiles_.add_bolt(position, velocity);
 }
 
 void Simulation::set_passing(bool passing) {
@@ -292,13 +284,8 @@ void Simulation::set_passing(bool passing) {
 }
 
 void Simulation::update_enemies(const float delta, const bool invulnerable) {
-    enemies_moved_ = true;
     passing_.clear_events();
-    std::size_t index = 0;
-    // Snapshot the entire population first: neighbor separation may move another
-    // enemy before its own update, and that displacement also belongs to the sweep.
-    for (const auto &enemy : get_enemies())
-        previous_enemy_positions_[index++] = enemy.position;
+    projectiles_.record_enemies(get_enemies());
     if (passing_.on())
         passing_.step(get_enemies(), player_, grid_, enemy_tuning_, settings_);
     for (auto &enemy : get_enemies()) {
@@ -314,96 +301,6 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
 
 // Sweep the actual movement segment, resolving only the earliest wall/body hit.
 // This prevents vertical shots tunneling and bolts damaging enemies behind walls.
-void Simulation::update_arrows(const float delta, const bool invulnerable) {
-    for (auto &arrow : get_arrows()) {
-        if (!arrow.is_active)
-            continue;
-        const kinetra::Segment segment{arrow.position, arrow.position + arrow.velocity * delta};
-        kinetra::Vec2 wall{}, hit{};
-        const bool blocked = grid_.is_intersecting_any_cell(segment, wall);
-        const bool hits_player =
-            Grid::segment_circle_intersection(segment, get_player().position, get_player().radius, hit) & 1;
-        const auto object = crates_.first_hit(segment, 0);
-        const float object_distance = object ? object->second * kinetra::length(segment.end - segment.start)
-                                             : std::numeric_limits<float>::infinity();
-        if (object && (!blocked || object_distance < kinetra::length(wall - segment.start)) &&
-            (!hits_player || object_distance < kinetra::length(hit - segment.start))) {
-            const auto point = segment.start + (segment.end - segment.start) * object->second;
-            crates_.push(object->first, arrow.velocity * 0.2f, point);
-            arrow.is_active = false;
-        } else if (hits_player && (!blocked || kinetra::length(hit - segment.start) <
-                                                   kinetra::length(wall - segment.start))) {
-            arrow.is_active = false;
-            if (!invulnerable)
-                get_player().health -= 10;
-            if (get_player().health <= 0) {
-                reset();
-                return;
-            }
-        } else if (blocked) {
-            arrow.is_active = false;
-        } else {
-            arrow.update(delta);
-        }
-    }
-}
-
-void Simulation::update_bolts(const float delta) {
-    for (auto &bolt : get_bolts()) {
-        if (!bolt.is_active)
-            continue;
-        const kinetra::Segment segment{bolt.position, bolt.position + bolt.velocity * delta};
-        kinetra::Vec2 wall{};
-        const bool blocked = grid_.is_intersecting_any_cell(segment, wall);
-        float nearest =
-            blocked ? kinetra::length(wall - segment.start) : std::numeric_limits<float>::infinity();
-        Enemy *victim = nullptr;
-        std::size_t index = 0;
-        for (auto &enemy : get_enemies()) {
-            const auto previous = enemies_moved_ ? previous_enemy_positions_[index] : enemy.position;
-            ++index;
-            // Sweep relative motion, including the visible projectile radius. Convert
-            // the relative hit parameter back to world distance for wall ordering.
-            const kinetra::Segment relative{segment.start, segment.end - (enemy.position - previous)};
-            if (!enemy.is_active)
-                continue;
-            const auto fraction =
-                kinetra::segment_circle(relative.start, relative.end, previous, enemy.radius + Bolt::radius);
-            if (!fraction)
-                continue;
-            const float distance = *fraction * kinetra::length(segment.end - segment.start);
-            if (distance < nearest) {
-                nearest = distance;
-                victim = &enemy;
-            }
-        }
-        const auto object = crates_.first_hit(segment, Bolt::radius);
-        if (object && object->second * kinetra::length(segment.end - segment.start) < nearest) {
-            const auto point = segment.start + (segment.end - segment.start) * object->second;
-            crates_.push(object->first, bolt.velocity * 0.5f, point);
-            bolt.is_active = false;
-        } else if (victim) {
-            bolt.is_active = false;
-            if (--victim->hits_remaining > 0)
-                continue;
-            auto &player = get_player();
-            const float health = victim->state() == EnemyState::recover    ? 40.f
-                                 : victim->state() == EnemyState::kamikaze ? 20.f
-                                                                           : 10.f;
-            player.health = std::min(player.max_health, player.health + health);
-            if (victim->state() == EnemyState::recover || victim->state() == EnemyState::kamikaze)
-                player.mana = std::min(player.max_mana, player.mana + health);
-            player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
-            victim->is_active = false;
-        } else if (blocked) {
-            bolt.is_active = false;
-        } else {
-            bolt.update(delta);
-        }
-    }
-    enemies_moved_ = false;
-}
-
 void Simulation::draw(dotio::Renderer &renderer, const std::function<void(Enemy &)> &after_enemy) {
     for (auto &enemy : get_enemies()) {
         if (!enemy.is_active)
@@ -432,12 +329,21 @@ Tracker<Enemy> &Simulation::get_enemies() {
     return enemies_.get_tracker();
 }
 
+void Simulation::update_arrows(const float delta, const bool invulnerable) {
+    if (projectiles_.update_arrows(delta, invulnerable, player_, grid_, crates_))
+        reset();
+}
+
+void Simulation::update_bolts(const float delta) {
+    projectiles_.update_bolts(delta, get_enemies(), player_, grid_, crates_);
+}
+
 Tracker<Arrow> &Simulation::get_arrows() {
-    return arrows_.get_tracker();
+    return projectiles_.arrows();
 }
 
 Tracker<Bolt> &Simulation::get_bolts() {
-    return bolts_.get_tracker();
+    return projectiles_.bolts();
 }
 
 } // namespace dotio

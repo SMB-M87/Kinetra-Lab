@@ -8,6 +8,7 @@
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/player.h"
+#include "dotio/entities/projectiles.h"
 #include "dotio/navigation/grid.h"
 
 #include <kinetra/simulation/passing_coordinator.h>
@@ -32,11 +33,7 @@ class Simulation {
     dotio::Player player_;
     dotio::Player ghost_;
     TrackerData<Enemy, 666> enemies_;
-    TrackerData<Arrow, 666> arrows_;
-    TrackerData<Bolt, 20> bolts_;
     dotio::Grid grid_;
-    std::array<kinetra::Vec2, 666> previous_enemy_positions_{};
-    bool enemies_moved_{};
     float spawn_credit_{};
     double survival_seconds_{};
     std::uint64_t resets_{};
@@ -55,6 +52,7 @@ class Simulation {
     int offset_row_{}, offset_column_{};
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
+    Projectiles projectiles_;
     EnemyPassing passing_;
 
   public:

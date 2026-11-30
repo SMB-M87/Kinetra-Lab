@@ -10,6 +10,7 @@ add_library(kinetra_dotio_logic
     src/entities/enemy.cpp
     src/entities/moving_object.cpp
     src/entities/physics_object.cpp
+    src/entities/projectiles.cpp
     src/entities/player.cpp
     src/entities/static_object.cpp
     src/inspector.cpp
