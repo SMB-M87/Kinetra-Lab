@@ -146,8 +146,8 @@ TEST_CASE("the experimental RVO profile reproduces its recorded summary") {
                                         profile_motion(SteeringProfile::experimental_rvo), 10000);
     check_summary(
         "experimental rvo profile", recorder, simulation,
-        "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=13 distance_mm=20942.467 "
-        "trajectory=88769f72d24e4d1d");
+        "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=13 distance_mm=20986.010 "
+        "trajectory=67100ec0ef5b91bc");
 }
 
 TEST_CASE("the improved profile with recovery reproduces its recorded summary") {

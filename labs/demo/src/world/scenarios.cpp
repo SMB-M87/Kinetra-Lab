@@ -286,7 +286,7 @@ void home_at_slots(Layout &layout, std::size_t agents) {
 /// per lap and pass two pillars on the way.
 Layout fleet() {
     Layout layout;
-    const auto oval = sampled([](float t) { return Vec2{15 * std::cos(t), 7.5f * std::sin(t)}; }, 48);
+    const auto oval = sampled([](float t) { return Vec2{15 * kinetra::cos(t), 7.5f * kinetra::sin(t)}; }, 48);
     auto reversed = std::vector(oval.rbegin(), oval.rend());
     const Lure first{oval, 2.5f, 0};
     // Started half a lap on, the second fleet meets the first at the top and the bottom.
@@ -296,7 +296,7 @@ Layout fleet() {
         lap += kinetra::length(second.loop[(i + 1) % second.loop.size()] - second.loop[i]);
     second.start = lap / 2;
     for (const auto angle : {0.785398f, 3.926991f})
-        layout.walls.push_back(pillar({15 * std::cos(angle), 7.5f * std::sin(angle)}, 1));
+        layout.walls.push_back(pillar({15 * kinetra::cos(angle), 7.5f * kinetra::sin(angle)}, 1));
     const std::array<Vec2, 6> arrow{Vec2{0, 0},        Vec2{-1.8f, 1.6f}, Vec2{-1.8f, -1.6f},
                                     Vec2{-3.6f, 3.2f}, Vec2{-3.6f, 0},    Vec2{-3.6f, -3.2f}};
     std::vector<Slot> slots;
@@ -315,7 +315,7 @@ Layout swarm() {
     layout.walls.push_back(pillar({0, 0}, 1.5f));
     // Starting a quarter turn in puts the lure at the right end of the eight, clear of the pillar.
     const auto eight =
-        sampled([](float t) { return Vec2{15 * std::sin(t), 8 * std::sin(2 * t)}; }, 64, 1.5707963f);
+        sampled([](float t) { return Vec2{15 * kinetra::sin(t), 8 * kinetra::sin(2 * t)}; }, 64, 1.5707963f);
     std::vector<Slot> slots;
     constexpr int agents = 30;
     for (int i = 0; i < agents; ++i)
