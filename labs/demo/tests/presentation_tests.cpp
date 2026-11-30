@@ -1,5 +1,6 @@
-// Graphics tests for the Demo inspector, routes and steering forces, and for routes drawn
-// under the bodies they cross.
+// Graphics tests for the Demo inspector, routes, velocity arrows and steering forces: arrows as
+// long as their share of the limit at every zoom, the ring at the limit around the selected
+// agent, and routes and arrows drawn under the bodies they cross.
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
@@ -97,11 +98,13 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
     REQUIRE_MESSAGE(steering != nullptr, "The walking player recorded no steering");
     auto layers = demo::DebugLayers::none();
     layers.forces = layers.seek_force = true;
-    for (float zoom : {5.f, 73.f}) {
+    const float limit = application.tuning().motion.max_acceleration;
+    for (float zoom : {20.f, 73.f}) {
         CAPTURE(zoom);
         runtime.camera.pixels_per_unit = zoom;
         const auto arrow = debug_arrow(application.presented_pose(scene.player()).position,
-                                       steering->seek * 0.15f, zoom, force_arrow);
+                                       arrow_vector(steering->seek, limit, demo::arrow_reference),
+                                       demo::arrow_reference, zoom, force_arrow);
         REQUIRE(arrow);
         // The middle of the shaft at the window's center.
         runtime.camera.position = lerp(arrow->start, arrow->shaft_end, 0.5f);
@@ -210,12 +213,15 @@ TEST_CASE("steering forces pass under the agents they cross") {
         // SEEK, {0, 1, 0}.
         return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
     };
-    // The shaft of a body's seek arrow in the force style: 0.15 world units per unit/s².
+    // The shaft of a body's seek arrow in the force style: its share of ACCELERATION.
     const auto shaft = [&](std::size_t id) {
         const auto start = application.presented_pose(id).position;
         const auto *steering = scene.forces(id);
         const auto arrow =
-            steering ? debug_arrow(start, steering->seek * 0.15f, runtime.camera.pixels_per_unit, force_arrow)
+            steering ? debug_arrow(start,
+                                   arrow_vector(steering->seek, application.tuning().motion.max_acceleration,
+                                                demo::arrow_reference),
+                                   demo::arrow_reference, runtime.camera.pixels_per_unit, force_arrow)
                      : std::nullopt;
         return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
     };
@@ -277,13 +283,12 @@ TEST_CASE("velocity vectors pass under the agents they cross") {
         return std::abs(pixel[0] - 204) < 20 && std::abs(pixel[1] - 242) < 15 &&
                std::abs(pixel[2] - 102) < 20;
     };
-    // The shaft of a body's vector as draw_debug_vector draws it: 0.3 s of motion, at least
-    // 1.5 world units long.
+    // The shaft of a body's velocity arrow: its share of MAX SPEED.
     const auto shaft = [&](std::size_t id) {
-        const auto velocity = world.body(id).velocity * 0.3f;
         const auto start = application.presented_pose(id).position;
-        const float size = std::max({length(velocity), 1.5f, 24.f / runtime.camera.pixels_per_unit});
-        return std::pair{start, length(velocity) > 0 ? start + normalized(velocity) * size : start};
+        return std::pair{start,
+                         start + arrow_vector(world.body(id).velocity, application.tuning().motion.max_speed,
+                                              demo::arrow_reference)};
     };
     // Points (world space) where the vector of one moving body crosses the middle of an agent,
     // clear of that agent's own vector, which starts over it.
@@ -320,4 +325,136 @@ TEST_CASE("velocity vectors pass under the agents they cross") {
         CHECK_MESSAGE(!vector_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
                       "A vector covers an agent it crosses");
     }
+}
+
+TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit at every zoom") {
+    Runtime runtime("Demo arrow lengths", 320, 240);
+    runtime.read_back(true);
+    runtime.camera.pixels_per_unit = 40;
+    // No agents: the player's arrows are the only ones.
+    demo::Application application(0, 42);
+    application.advance(0, {}, runtime.camera);
+    demo::FrameCommands walk;
+    walk.toggle_vectors = true;
+    walk.forces = true;
+    walk.pointer = demo::PointerCommand{demo::PointerAction::walk, runtime.camera.world_to_screen({0, -17})};
+    application.advance(0, walk, runtime.camera);
+    REQUIRE(application.last_action() == demo::ActionResult::walking);
+    demo::FrameCommands forces;
+    forces.forces = true;
+    // The first ticks of the walk: the player gains speed, so it has a velocity below MAX SPEED
+    // and an acceleration.
+    for (int frame = 0; frame < 6; ++frame)
+        application.advance(1.0 / 60, forces, runtime.camera);
+    const auto &scene = application.scene();
+    const auto velocity = scene.world().body(scene.player()).velocity;
+    const auto *steering = scene.forces(scene.player());
+    REQUIRE(steering != nullptr);
+    auto &motion = application.tuning().motion;
+    REQUIRE((length(velocity) > 0.2f * motion.max_speed && length(velocity) < motion.max_speed));
+    REQUIRE(length(steering->acceleration) > 0.2f * motion.max_acceleration);
+    const auto start = application.presented_pose(scene.player()).position;
+    // The pixel at `point` (world space), which the camera centers on.
+    const auto pixel_at = [&](Vec2 point, const demo::DebugLayers &layers) {
+        runtime.camera.position = point;
+        demo::render(runtime, application, layers);
+        return runtime.frame().pixel(runtime.frame().width / 2, runtime.frame().height / 2);
+    };
+    const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
+        // VELOCITY, {0.8, 0.95, 0.4}.
+        return std::abs(pixel[0] - 204) < 25 && std::abs(pixel[1] - 242) < 20 &&
+               std::abs(pixel[2] - 102) < 25;
+    };
+    const auto white = [](std::array<std::uint8_t, 4> pixel) {
+        return pixel[0] > 215 && pixel[1] > 215 && pixel[2] > 215;
+    };
+    auto result_only = demo::DebugLayers::none();
+    result_only.forces = result_only.result_force = true;
+    const auto shown_velocity = arrow_vector(velocity, motion.max_speed, demo::arrow_reference);
+    const auto shown_result =
+        arrow_vector(steering->acceleration, motion.max_acceleration, demo::arrow_reference);
+    CHECK(length(shown_velocity) ==
+          doctest::Approx(demo::arrow_reference * length(velocity) / motion.max_speed));
+    for (const float zoom : {40.f, 120.f}) {
+        CAPTURE(zoom);
+        runtime.camera.pixels_per_unit = zoom;
+        // The arrow covers its vector and ends there: it is neither stretched nor cut short.
+        CHECK_MESSAGE(velocity_color(pixel_at(start + shown_velocity * 0.7f, demo::DebugLayers::none())),
+                      "The velocity arrow does not reach its share of MAX SPEED");
+        CHECK_MESSAGE(!velocity_color(pixel_at(start + shown_velocity * 1.15f, demo::DebugLayers::none())),
+                      "The velocity arrow is longer than its share of MAX SPEED");
+        // RESULT is the acceleration that was applied, as its share of ACCELERATION. The pixel
+        // beside the start of its head lies on its wide shaft.
+        CHECK_MESSAGE(white(pixel_at(start + shown_result * 0.4f, result_only)),
+                      "RESULT does not reach its share of ACCELERATION");
+        CHECK_MESSAGE(!white(pixel_at(start + shown_result * 1.15f, result_only)),
+                      "RESULT is longer than its share of ACCELERATION");
+        CHECK_MESSAGE(!white(pixel_at(start + shown_result * 0.4f, demo::DebugLayers::none())),
+                      "RESULT shows while its part is off");
+    }
+    // Twice the limit halves the share, and so the arrow.
+    motion.max_speed *= 2;
+    runtime.camera.pixels_per_unit = 40;
+    CHECK_MESSAGE(!velocity_color(pixel_at(start + shown_velocity * 0.7f, demo::DebugLayers::none())),
+                  "The velocity arrow ignores MAX SPEED");
+    CHECK_MESSAGE(velocity_color(pixel_at(start + shown_velocity * 0.35f, demo::DebugLayers::none())),
+                  "The velocity arrow is not half as long at twice the MAX SPEED");
+}
+
+TEST_CASE("a ring around the selected agent shows where an arrow at its limit ends") {
+    Runtime runtime("Demo limit ring", 320, 240);
+    runtime.read_back(true);
+    runtime.camera.pixels_per_unit = 40;
+    demo::Application application(48, 123);
+    application.advance(0, {}, runtime.camera);
+    const auto &scene = application.scene();
+    const auto agents = scene.agents();
+    const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
+    REQUIRE(awake != agents.end());
+    const auto center = scene.world().body(awake->body_id()).position;
+    runtime.camera.position = center;
+    // Brightness of the frame at 16 points on a circle of the reference length around the agent.
+    const auto ring = [&] {
+        runtime.camera.position = center;
+        demo::render(runtime, application);
+        std::array<int, 16> brightness{};
+        for (std::size_t i = 0; i < brightness.size(); ++i) {
+            const float angle = 6.2831853f * float(i) / float(brightness.size());
+            const auto at = runtime.camera.world_to_screen(center + Vec2{std::cos(angle), std::sin(angle)} *
+                                                                        demo::arrow_reference);
+            const auto pixel = runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
+            brightness[i] = pixel[0] + pixel[1] + pixel[2];
+        }
+        return brightness;
+    };
+    // How many of the points are clearly brighter in `with` than in `without`.
+    const auto brighter = [](const std::array<int, 16> &with, const std::array<int, 16> &without) {
+        int count = 0;
+        for (std::size_t i = 0; i < with.size(); ++i)
+            count += with[i] > without[i] + 60;
+        return count;
+    };
+    demo::FrameCommands velocity;
+    velocity.toggle_vectors = true;
+    application.advance(0, velocity, runtime.camera);
+    REQUIRE(application.presentation().vectors);
+    const auto unselected = ring();
+    // advance() puts the camera on the player before it resolves a click, so the click is
+    // placed with that camera.
+    application.advance(0, {}, runtime.camera);
+    demo::FrameCommands select;
+    select.pointer = demo::PointerCommand{demo::PointerAction::walk, runtime.camera.world_to_screen(center)};
+    application.advance(0, select, runtime.camera);
+    REQUIRE(scene.selected_agent());
+    // Arrows and bodies may lie on a few of the points; most of the ring is clear.
+    CHECK_MESSAGE(brighter(ring(), unselected) >= 12, "No ring at the limit around the selected agent");
+    // Without VELOCITY and FORCES there is no arrow to read against it.
+    application.advance(0, velocity, runtime.camera);
+    REQUIRE_FALSE(application.presentation().vectors);
+    const auto without_layers = ring();
+    demo::FrameCommands clear;
+    clear.pointer = demo::PointerCommand{demo::PointerAction::clear_selection, {}};
+    application.advance(0, clear, runtime.camera);
+    REQUIRE_FALSE(scene.selected_agent());
+    CHECK_MESSAGE(brighter(without_layers, ring()) == 0, "The ring shows without VELOCITY or FORCES");
 }

@@ -234,7 +234,7 @@ Weighted routes validate the mover's rectangular footprint on every swept link,
 including exact start and destination coordinates. Contiguous wall segments are
 merged so raster seams do not create artificial corners. Wall constraints bound
 approach speed and penetration recovery without replacing steering along a wall;
-all profiles retain their goal braking. Debug border vectors show the applied
+all profiles retain their goal braking. The BORDER arrow of FORCES shows the applied
 acceleration correction. Final arrival requires position error below 0.1 mm,
 speed below 10 mm/s and a clear snap to the reserved destination.
 

@@ -30,7 +30,7 @@ flowchart TD
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
     Logic --> Sweep["kinetra_i4sim_sweep (9)<br/>sweep files, threads, comparison"]
-    Presentation["kinetra_i4sim_presentation<br/>session and drawing"] --> Graphics["kinetra_i4sim_graphics (12)<br/>session input and rendering"]
+    Presentation["kinetra_i4sim_presentation<br/>session and drawing"] --> Graphics["kinetra_i4sim_graphics (14)<br/>session input and rendering"]
     Logic --> Presentation
 ```
 
@@ -43,7 +43,7 @@ flowchart TD
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (9, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY, standing for more than 1.2 seconds or under it for more than 10 seconds after its trip. One case runs the `test-environment` seed that locked under MAKE WAY at 400 steps per second, for 500 seconds, and requires that production goes on. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (20: five scenarios under Reciprocal and Improved, each as a recorded line and at four steps) | Requires predictive passing to stay safe under pressure and pins each run, since roadmap phase 7; and requires each scenario to agree between 200, 400, 800 and 1600 steps per second |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (55) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
-| `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
+| `presentation_tests.cpp` | `kinetra_i4sim_graphics` (14, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, a route that starts over its own mover, a mover's velocity and RESULT as arrows as long as their share of SPEED and FORCE at two zooms, and the ring at the limit around the selected mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
 | `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (9), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the bundled sweep files, the summary with its seconds at each step and per floor, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
 

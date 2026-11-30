@@ -114,7 +114,7 @@ void demo_chapter(Tour &tour) {
     // with its parts, then three off, so HOME RANGE shows on PATHS and ACTIVE AGENTS, as before.
     click_rows(tour, {"FORCES", "COLLISION SHAPES", "ACTIVE AGENTS"});
     tour.wait(0.8);
-    click_rows(tour, {"FORCES", "VECTORS", "COLLISION SHAPES"});
+    click_rows(tour, {"FORCES", "VELOCITY", "COLLISION SHAPES"});
     tour.wait(0.8);
     tour.caption("HOME RANGE: AGENTS STAY AROUND THE PLACE THEY STARTED");
     tour.click_row("HOME RANGE");
@@ -289,7 +289,7 @@ void dotio_chapter(Tour &tour) {
     tour.caption("LAYERS: PATHS HAS A PART FOR EVERY AI STATE, IN ITS COLOR");
     tour.click_row("LAYERS");
     tour.pause();
-    click_rows(tour, {"VECTORS", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
+    click_rows(tour, {"VELOCITY", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
                       "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"});
     tour.caption("ZOOMED OUT: WANDER, ATTACK, PURSUE, RECOVER AND KAMIKAZE");
     tour.step_row("ZOOM", false, 9);
@@ -434,10 +434,10 @@ void i4sim_chapter(Tour &tour) {
     tour.caption("LAYERS: ROUTES, FORCES, BORDERS AND DETECTION, PART BY PART");
     tour.click_row("LAYERS");
     tour.pause();
-    // HEATMAP starts off, so hiding DETECTION and FORCES leaves routes and borders.
-    click_rows(tour, {"DETECTION", "FORCES"});
+    // HEATMAP starts off, so hiding DETECTION, VELOCITY and FORCES leaves routes and borders.
+    click_rows(tour, {"DETECTION", "VELOCITY", "FORCES"});
     tour.wait(2.2);
-    click_rows(tour, {"FORCES", "DETECTION"});
+    click_rows(tour, {"FORCES", "VELOCITY", "DETECTION"});
     tour.wait(1.0);
     tour.caption("TRAFFIC: JUNCTIONS AND CORRIDORS ADMIT ONE DIRECTION AT A TIME");
     tour.click_row("TRAFFIC");

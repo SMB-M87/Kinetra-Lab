@@ -30,7 +30,7 @@ enum class Layer : std::uint8_t {
     heatmap,
     /// Each mover's remaining route, and its retreat and passing targets.
     paths,
-    /// Steering components, velocity and acceleration of each mover.
+    /// What changes each mover's velocity: its steering components and their result.
     forces,
     /// Walls, and the junction and corridor zones with their exit reservations.
     borders,
@@ -52,10 +52,11 @@ enum class Layer : std::uint8_t {
     border_force,
     /// Part of FORCES: the steering component of predictive avoidance.
     predictive_force,
-    /// Part of FORCES: the line along each mover's velocity.
+    /// The arrow of each mover's velocity, as long as its share of the top speed.
     velocity,
-    /// Part of FORCES: the line along each mover's acceleration.
-    acceleration,
+    /// Part of FORCES: the arrow of the acceleration that is applied after all components,
+    /// the limit and the borders.
+    result_force,
     /// Part of BORDERS: the wall segments.
     walls,
     /// Part of BORDERS: the junction and corridor zones with their exit reservations.
@@ -75,8 +76,7 @@ constexpr Layer parent_layer(Layer layer) {
     case Layer::collision_force:
     case Layer::border_force:
     case Layer::predictive_force:
-    case Layer::velocity:
-    case Layer::acceleration:
+    case Layer::result_force:
         return Layer::forces;
     case Layer::walls:
     case Layer::traffic_zones:

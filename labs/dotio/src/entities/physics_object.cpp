@@ -38,6 +38,9 @@ float PhysicsObject::get_diameter() const {
 float PhysicsObject::get_friction() const {
     return friction_;
 }
+float PhysicsObject::settling_speed(const float gain) const {
+    return friction_ > 0 ? gain * (1 - friction_) / friction_ : 0.f;
+}
 float PhysicsObject::get_mass() const {
     return mass_;
 }

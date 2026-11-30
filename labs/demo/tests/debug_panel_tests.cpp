@@ -79,7 +79,7 @@ TEST_CASE("the menu starts with the simulation section open and ends with zoom g
 TEST_CASE("a section heading opens its rows and closes the open section") {
     Fixture f;
     f.row("LAYERS").action();
-    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "FORCES", "PATHS",
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "PATHS",
                                                  "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE", "MOTION",
                                                  "AGENTS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
     f.row("LAYERS").action();
@@ -90,11 +90,11 @@ TEST_CASE("a section heading opens its rows and closes the open section") {
 TEST_CASE("the layer rows carry their colors and start as the session shows them") {
     Fixture f;
     f.open("LAYERS");
-    // A scenario opens with VECTORS and PATHS only.
-    for (const char *label : {"VECTORS", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"}) {
+    // A scenario opens with VELOCITY and PATHS only.
+    for (const char *label : {"VELOCITY", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"}) {
         CAPTURE(label);
         const auto row = f.row(label);
-        const bool on = std::string(label) == "VECTORS" || std::string(label) == "PATHS";
+        const bool on = std::string(label) == "VELOCITY" || std::string(label) == "PATHS";
         CHECK((row.kind == DebugEntryKind::check && row.depth == 1 && row.active() == on));
         CHECK(row.swatch);
     }
@@ -108,7 +108,7 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
     REQUIRE(paths.swatch);
     CHECK(paths.swatch->b == demo::layer_color::paths.b);
     f.row("HOME RANGE").action();
-    f.row("VECTORS").action();
+    f.row("VELOCITY").action();
     const auto layers = f.panel.layers(true);
     CHECK(layers.home_range);
     CHECK_FALSE(layers.vectors);
@@ -124,12 +124,14 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     CHECK_FALSE(f.application.scene().records_forces());
     f.row("FORCES").action();
     // Reciprocal avoidance, the default, has no separation to show.
-    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VECTORS", "FORCES", "SEEK",
-                                                 "AVOIDANCE", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS",
-                                                 "HOME RANGE", "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA",
-                                                 "RESET PARAMETERS"});
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK",
+                                                 "AVOIDANCE", "RESULT", "PATHS", "COLLISION SHAPES",
+                                                 "ACTIVE AGENTS", "HOME RANGE", "MOTION", "AGENTS", "ZOOM",
+                                                 "GHOST CAMERA", "RESET PARAMETERS"});
+    // RESULT, the acceleration that is applied, is a part like the others and starts on.
     for (const auto &[label, color] : {std::pair{"SEEK", demo::layer_color::seek_force},
-                                       std::pair{"AVOIDANCE", demo::layer_color::avoidance_force}}) {
+                                       std::pair{"AVOIDANCE", demo::layer_color::avoidance_force},
+                                       std::pair{"RESULT", demo::layer_color::result_force}}) {
         CAPTURE(label);
         const auto row = f.row(label);
         CHECK((row.depth == 2 && row.active() && row.swatch && row.swatch->r == color.r &&
@@ -152,9 +154,14 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.row("LEGACY").action();
     f.open("LAYERS");
     CHECK(f.row("SEPARATION").depth == 2);
+    // A part's row switches that part alone.
+    CHECK(f.panel.layers(true).result_force);
+    f.row("RESULT").action();
+    CHECK_FALSE(f.panel.layers(true).result_force);
+    CHECK((f.panel.layers(true).forces && f.panel.layers(true).seek_force));
     f.row("FORCES").action();
     CHECK_FALSE(f.panel.layers(true).forces);
-    for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION"})
+    for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION", "RESULT"})
         for (const auto &row : f.panel.entries())
             CHECK_MESSAGE(row.label != part, "a part is listed while FORCES is off");
 }

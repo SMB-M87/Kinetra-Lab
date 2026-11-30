@@ -46,6 +46,12 @@ class PhysicsObject : public MovingObject {
 
     [[nodiscard]] float get_friction() const;
 
+    /// The speed at which a gain of `gain` per update settles under this body's friction, in
+    /// the unit of `gain`: every update adds the gain and then takes `friction_` of the speed,
+    /// so it stops growing at `gain * (1 - friction_) / friction_`. Zero for a body without
+    /// friction, whose speed has no such limit.
+    [[nodiscard]] float settling_speed(float gain) const;
+
     [[nodiscard]] float get_mass() const;
 };
 } // namespace dotio

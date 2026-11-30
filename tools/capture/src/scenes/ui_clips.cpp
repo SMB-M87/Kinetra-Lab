@@ -41,9 +41,9 @@ constexpr float rest_x = .8f, rest_y = .78f;
 /// Distance from the inspector's top-right corner to the middle of its X button, in logical
 /// pixels: the button's margin and half its side (Kinetra's inspector_view.cpp).
 constexpr float inspector_close_inset = 12;
-/// The layers the layers clip toggles and toggles back, in the menu's order: VECTORS and PATHS
+/// The layers the layers clip toggles and toggles back, in the menu's order: VELOCITY and PATHS
 /// start on, the others off. HOME RANGE, which starts off too, comes after them.
-constexpr std::string_view demo_layers[]{"VECTORS", "FORCES", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"};
+constexpr std::string_view demo_layers[]{"VELOCITY", "FORCES", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"};
 
 /// A point at a fraction of the window.
 Vec2 at(const Tour &tour, float x, float y) {

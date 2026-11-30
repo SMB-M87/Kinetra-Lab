@@ -774,10 +774,16 @@ TEST_CASE("the layers section lists every layer as a check box, each with its pa
     open_section(controller, "LAYERS");
     CHECK(labels(controller) ==
           std::vector<std::string>{
-              "SIMULATION",      "LAYERS",          "GRID",         "HEATMAP", "PATHS",     "ROUTES",
-              "RETREAT TARGETS", "PASSING TARGETS", "FORCES",       "SEEK",    "COLLISION", "BORDER",
-              "PREDICTIVE",      "VELOCITY",        "ACCELERATION", "BORDERS", "WALLS",     "TRAFFIC ZONES",
-              "DETECTION",       "CONTACT SHAPES",  "MOTION",       "TRAFFIC", "ZOOM",      "FRAME SCENE"});
+              "SIMULATION",      "LAYERS",          "GRID",     "HEATMAP", "PATHS", "ROUTES",
+              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY", "FORCES",  "SEEK",  "COLLISION",
+              "BORDER",          "PREDICTIVE",      "RESULT",   "BORDERS", "WALLS", "TRAFFIC ZONES",
+              "DETECTION",       "CONTACT SHAPES",  "MOTION",   "TRAFFIC", "ZOOM",  "FRAME SCENE"});
+    // VELOCITY is a layer of its own, as in Demo and Dotio; RESULT is a part of FORCES.
+    const auto velocity = entry(controller, "VELOCITY");
+    CHECK((velocity.kind == kinetra::DebugEntryKind::check && velocity.depth == 1));
+    CHECK(entry(controller, "RESULT").depth == 2);
+    CHECK(i4sim::parent_layer(Layer::velocity) == Layer::velocity);
+    CHECK(i4sim::parent_layer(Layer::result_force) == Layer::forces);
     const auto paths = entry(controller, "PATHS");
     CHECK((paths.kind == kinetra::DebugEntryKind::check && paths.depth == 1));
     const auto routes = entry(controller, "ROUTES");
@@ -838,9 +844,12 @@ TEST_CASE("a layer lists its parts only while it is on") {
     frame(controller, camera, key(Key::four)); // FORCES off
     choose(controller, "BORDERS");
     const auto rows = labels(controller);
-    for (const char *part : {"SEEK", "ACCELERATION", "WALLS", "TRAFFIC ZONES"})
+    for (const char *part : {"SEEK", "RESULT", "WALLS", "TRAFFIC ZONES"})
         CHECK_MESSAGE(std::find(rows.begin(), rows.end(), part) == rows.end(), part << " is listed");
     CHECK_MESSAGE(std::find(rows.begin(), rows.end(), "ROUTES") != rows.end(), "PATHS is still on");
+    // The velocity is no part of FORCES: it shows on with FORCES off.
+    CHECK(controller.layers().shows(Layer::velocity));
+    CHECK_FALSE(controller.layers().shows(Layer::result_force));
     choose(controller, "FORCES");
     CHECK(entry(controller, "SEEK").active());
 }

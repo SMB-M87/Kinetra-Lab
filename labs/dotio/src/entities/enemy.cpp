@@ -22,17 +22,32 @@ Enemy::Enemy(World *world, kinetra::Vec2 start, kinetra::Vec2 first_target, cons
 }
 
 void Enemy::update(const float delta) {
-    steering_ = {};
+    steering_ = separation_ = {};
+    steered_passing_ = false;
     if (frozen || target == position)
         return;
 
     const auto initial_velocity = velocity;
+    steered_passing_ = passing_target.has_value();
     if (passing_target)
         steer_passing(delta);
     else
         state_->execute(delta);
     steering_ = velocity - initial_velocity;
     spatial_partitioning(delta);
+}
+
+float Enemy::state_force() {
+    const auto &tuning = world_->enemy_tuning();
+    return is_kamikazing()   ? tuning.kamikaze_force
+           : is_recovering() ? tuning.recover_force
+           : is_pursueing()  ? tuning.pursue_force
+           : is_attacking()  ? tuning.attack_force
+                             : tuning.wander_force;
+}
+
+float Enemy::steering_limit() {
+    return state_force() * world_->difficulty_settings().movement_multiplier;
 }
 
 void Enemy::steer_passing(const float delta) {
@@ -124,6 +139,8 @@ void Enemy::spatial_partitioning(const float delta) {
 
     bool keep[4]{false, false, false, false};
 
+    // Where the enemy would be without its neighbors, to record what they push it by.
+    const kinetra::Vec2 unpushed = next;
     for (int i = 0; i < 4; i++) {
         dotio::math::GridEntry *np = &partitions[i];
 
@@ -147,6 +164,7 @@ void Enemy::spatial_partitioning(const float delta) {
             }
     }
 
+    separation_ = next - unpushed;
     velocity = next - position;
 
     motion = dotio::physics_body(*this);
@@ -312,7 +330,8 @@ void Enemy::reset_pursue() {
 }
 void Enemy::reset() {
     ++generation_;
-    steering_ = {};
+    steering_ = separation_ = {};
+    steered_passing_ = false;
     hits_remaining = world_->difficulty_settings().enemy_hits;
     fear = kinetra::uniform_between(world_->behavior_random(), spawn_fear_min, spawn_fear_max);
     state_ = &wander_;

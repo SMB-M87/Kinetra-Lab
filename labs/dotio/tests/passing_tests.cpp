@@ -12,6 +12,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <vector>
@@ -264,4 +265,80 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     CHECK(arena.world->passing_plans().empty());
     CHECK_FALSE(slot.passing_target);
     CHECK_FALSE(arena.world->get_enemies()[1].passing_target);
+}
+
+TEST_CASE("an enemy records what changed its velocity: its state or the passing approach") {
+    // Head-on with PASSING: the pair never touches, so nothing but steering and friction
+    // changes a velocity, and the records must account for all of it.
+    Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
+    arena.carve(20, 10, 26, 50);
+    arena.wake();
+    std::array<Vec2, 2> before{};
+    int state_updates = 0, passing_updates = 0;
+    float fastest = 0;
+    const auto run = arena.run(2400, [&](dotio::World &world, const Run &) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            auto &enemy = world.get_enemies()[i];
+            // No neighbor pushed it, and its steering stays within the limit of its state.
+            CHECK(enemy.separation() == Vec2{});
+            CHECK(kinetra::length(enemy.steering()) <= enemy.steering_limit() * 1.001f);
+            // The update adds the steering and then friction takes its share of the speed.
+            const Vec2 expected = (before[i] + enemy.steering()) * (1 - enemy.get_friction());
+            CHECK(kinetra::length(enemy.velocity - expected) < 1e-3f);
+            before[i] = enemy.velocity;
+            // The passing approach replaces the state's movement while a target is set.
+            CHECK(enemy.steered_passing() == enemy.passing_target.has_value());
+            (enemy.steered_passing() ? passing_updates : state_updates) +=
+                kinetra::length(enemy.steering()) > 0;
+            fastest = std::max(fastest, kinetra::length(enemy.velocity));
+        }
+    });
+    REQUIRE(run.contact_updates == 0);
+    CHECK(state_updates > 0);
+    CHECK(passing_updates > 0);
+    // The limit of a velocity arrow: the speed the steering limit settles at under friction,
+    // which a wandering enemy reaches on a straight stretch and never passes.
+    auto &enemy = arena.world->get_enemies()[0];
+    const float top_speed = enemy.settling_speed(enemy.steering_limit());
+    CHECK(enemy.steering_limit() == doctest::Approx(arena.world->enemy_tuning().wander_force *
+                                                    arena.world->difficulty_settings().movement_multiplier));
+    CHECK(top_speed == doctest::Approx(4 * enemy.steering_limit()));
+    CHECK(fastest <= top_speed * 1.001f);
+    CHECK(fastest > 0.9f * top_speed);
+    // MOVE SPEED scales the limit with the force it scales.
+    arena.world->settings().movement_multiplier = 2.5f;
+    CHECK(enemy.steering_limit() == doctest::Approx(2.5f * arena.world->enemy_tuning().wander_force));
+}
+
+TEST_CASE("an enemy records the push out of the neighbors it runs into") {
+    // The same pair without PASSING runs into each other.
+    Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, false);
+    arena.carve(20, 10, 26, 50);
+    arena.wake();
+    int pushed_updates = 0;
+    std::size_t contacts_before = 0;
+    const auto run = arena.run(2400, [&](dotio::World &world, const Run &result) {
+        const bool touching = result.contact_updates > contacts_before;
+        contacts_before = result.contact_updates;
+        for (std::size_t i = 0; i < 2; ++i) {
+            auto &enemy = world.get_enemies()[i];
+            const auto &other = world.get_enemies()[1 - i];
+            CHECK_FALSE(enemy.steered_passing());
+            if (enemy.separation() == Vec2{})
+                continue;
+            ++pushed_updates;
+            // A push is a contact: the pair ends the update touching, and it points away
+            // from the neighbor.
+            CHECK(touching);
+            CHECK(kinetra::dot(enemy.separation(), enemy.position - other.position) > 0);
+        }
+    });
+    REQUIRE(run.contact_updates > 0);
+    CHECK(pushed_updates > 0);
+    // A new lifetime starts without the records of the old one.
+    auto &enemy = arena.world->get_enemies()[0];
+    enemy.reset();
+    CHECK(enemy.steering() == Vec2{});
+    CHECK(enemy.separation() == Vec2{});
+    CHECK_FALSE(enemy.steered_passing());
 }

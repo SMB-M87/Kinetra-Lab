@@ -18,19 +18,21 @@ namespace layer_color {
 inline constexpr kinetra::Color vectors{0.8f, 0.95f, 0.4f}, paths{0.3f, 0.7f, 1}, collisions{1, 0.4f, 0.4f},
     active_agents{1, 1, 0}, home_range{0.75f, 0.5f, 1};
 /// The parts of FORCES, as i4sim draws its seek and collision forces: seek green, avoidance
-/// red; separation violet.
+/// red; separation violet; the result of them white, as in every lab.
 inline constexpr kinetra::Color seek_force{0, 1, 0}, avoidance_force{1, 0.15f, 0.15f},
-    separation_force{0.85f, 0.35f, 1};
+    separation_force{0.85f, 0.35f, 1}, result_force{1, 1, 1};
 } // namespace layer_color
 
-/// Which debug layers the Demo draws. A session starts with VECTORS and PATHS on, so a
+/// Which debug layers the Demo draws. A session starts with VELOCITY and PATHS on, so a
 /// scenario opens on motion and routes without the clutter of the other layers.
 struct DebugLayers {
-    /// Velocity arrows of the movers.
+    /// The row VELOCITY: the velocity arrow of every mover, as long as its share of MAX SPEED.
     bool vectors{true};
-    /// The steering forces of every steered body, in the parts that are on: seek toward
-    /// the target, avoidance of neighbors and obstacles, and separation (legacy steering).
-    bool forces{}, seek_force{true}, avoidance_force{true}, separation_force{true};
+    /// The steering forces of every steered body, in the parts that are on, each as long as
+    /// its share of ACCELERATION: seek toward the target, avoidance of neighbors and
+    /// obstacles, separation (legacy steering), and the result, the acceleration that is
+    /// applied after all of them and the limit.
+    bool forces{}, seek_force{true}, avoidance_force{true}, separation_force{true}, result_force{true};
     /// The planned routes of the player and of agents that follow one.
     bool paths{true};
     /// Outlines of the collision shapes.
@@ -46,6 +48,7 @@ struct DebugLayers {
                 .seek_force = false,
                 .avoidance_force = false,
                 .separation_force = false,
+                .result_force = false,
                 .paths = false,
                 .collisions = false,
                 .active_agents = false,

@@ -173,8 +173,8 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         session->advance(0, away, runtime.camera);
         session->render(runtime);
         if (variant == Variant::demo) {
-            // LAYERS heading on row 1, then VECTORS, FORCES (its parts show only while it is on),
-            // PATHS, COLLISION SHAPES, ACTIVE AGENTS and HOME RANGE, of which only VECTORS and
+            // LAYERS heading on row 1, then VELOCITY, FORCES (its parts show only while it is on),
+            // PATHS, COLLISION SHAPES, ACTIVE AGENTS and HOME RANGE, of which only VELOCITY and
             // PATHS start on.
             for (std::size_t row = 2; row <= 7; ++row) {
                 CAPTURE(row);
@@ -187,10 +187,12 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
             CHECK_MESSAGE((statistics[0] > 200 && statistics[1] > 200 && statistics[2] < 100),
                           "Demo statistics did not start enabled");
         } else {
-            // LAYERS heading on row 1, then the seven layers (depth 1) with their parts (depth 2).
-            // Every one starts on but HEATMAP on row 3 and CONTACT SHAPES on row 19.
+            // LAYERS heading on row 1, then the eight layers (depth 1) with their parts (depth 2):
+            // VELOCITY on row 8 has none, FORCES on row 9 has five. Every one starts on but
+            // HEATMAP on row 3 and CONTACT SHAPES on row 19.
             for (std::size_t row = 2; row <= 19; ++row) {
-                const bool part = (row >= 5 && row <= 7) || (row >= 9 && row <= 14) || row == 16 || row == 17;
+                const bool part =
+                    (row >= 5 && row <= 7) || (row >= 10 && row <= 14) || row == 16 || row == 17;
                 CAPTURE(row);
                 CHECK_MESSAGE(checked(runtime, row, part ? 2 : 1) == (row != 3 && row != 19),
                               "a debug layer or part did not start as i4sim's defaults say");
@@ -374,25 +376,29 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         CHECK_MESSAGE(paused(*session), "RUNNING did not pause Dotio");
         session->advance(0, menu_click(runtime, 1), runtime.camera);
         CHECK_MESSAGE(!paused(*session), "RUNNING did not resume Dotio");
-        // LAYERS on row 6 opens the layers; click each, PATHS included, which adds its parts.
-        // The panel consumes the held button, so none of these clicks shoots.
+        // LAYERS on row 6 opens the layers; click each. FORCES on row 3 adds its four parts
+        // on rows 4 to 7, which start on and are left so; PATHS, then on row 8, adds its four
+        // parts on rows 9 to 12, which start off. The panel consumes the held button, so none
+        // of these clicks shoots.
         session->advance(0, menu_click(runtime, 6), runtime.camera);
-        for (std::size_t row = 2; row <= 12; ++row)
-            session->advance(0, menu_click(runtime, row), runtime.camera);
+        for (std::size_t row = 2; row <= 16; ++row)
+            if (row < 4 || row > 7)
+                session->advance(0, menu_click(runtime, row), runtime.camera);
         session->render(runtime);
-        for (std::size_t row = 2; row <= 12; ++row) {
+        for (std::size_t row = 2; row <= 16; ++row) {
             CAPTURE(row);
-            CHECK_MESSAGE(checked(runtime, row, row >= 5 && row <= 8 ? 2 : 1), "a Dotio layer row is not on");
+            const bool part = (row >= 4 && row <= 7) || (row >= 9 && row <= 12);
+            CHECK_MESSAGE(checked(runtime, row, part ? 2 : 1), "a Dotio layer row is not on");
         }
-        // Below the sections: ENEMIES, SPAWNING, then ZOOM on row 15 with its [-] button.
+        // Below the sections: ENEMIES, SPAWNING, then ZOOM on row 19 with its [-] button.
         const float zoom = runtime.camera.pixels_per_unit;
         Input zoom_out;
         zoom_out.clicked = true;
-        zoom_out.mouse = menu_point(runtime, 15, DebugMenu::decrease_left + DebugMenu::stepper_width / 2);
+        zoom_out.mouse = menu_point(runtime, 19, DebugMenu::decrease_left + DebugMenu::stepper_width / 2);
         session->advance(0, zoom_out, runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit < zoom, "the ZOOM row did not zoom out");
-        // GHOST CAMERA on row 16.
-        session->advance(0, menu_click(runtime, 16), runtime.camera);
+        // GHOST CAMERA on row 20.
+        session->advance(0, menu_click(runtime, 20), runtime.camera);
         CHECK_MESSAGE(status(*session).find("GHOST") != std::string::npos, "GHOST CAMERA did not detach");
         session->render(runtime);
         CHECK(glGetError() == GL_NO_ERROR);

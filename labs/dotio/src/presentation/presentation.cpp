@@ -68,13 +68,44 @@ Color color_of_state(dotio::Enemy &enemy) {
            : enemy.is_attacking()  ? state_color::attack
                                    : state_color::wander;
 }
-/// Seconds of motion the velocity vector of an enemy or the player shows.
-constexpr float velocity_vector_scale = 0.3f;
-/// World units of a force arrow per legacy pixel per update of steering: a wandering
-/// enemy's push of 0.75 is 2.4 units.
-constexpr float force_arrow_scale = 80;
+/// The arrow for `value` as its share of `limit`, both in legacy pixels per update: one
+/// arrow_reference long at the limit, in world units and world axes.
+Vec2 share_arrow(Vec2 value, float limit) {
+    // to_world() takes legacy pixels, so the reference goes in as pixels too.
+    return to_world(kinetra::arrow_vector(value, limit, from_world({arrow_reference, 0}).x));
+}
+/// The ring around the selected enemy that shows where an arrow at its limit ends.
+constexpr Color limit_ring_color{1, 1, 1, 0.35f};
 /// The velocity vectors of the crates.
 constexpr Color prop_vector_color{1, 0.8f, 0.2f};
+/// One arrow of FORCES: a force as its share of the enemy's steering limit, its color and
+/// its style.
+struct ForceArrow {
+    Vec2 vector;
+    Color color;
+    const kinetra::ArrowStyle *style;
+};
+/// The parts of FORCES that are on for `enemy`, in world units. RESULT comes first and is the
+/// widest, so the parts are drawn inside it and a part that decides the result alone shows in
+/// its own color with a white edge.
+std::vector<ForceArrow> force_arrows(dotio::Enemy &enemy, const Application::ForceParts &parts) {
+    std::vector<ForceArrow> arrows;
+    const float limit = enemy.steering_limit();
+    const auto add = [&](Vec2 force, Color color, const kinetra::ArrowStyle &style) {
+        arrows.push_back({share_arrow(force, limit), color, &style});
+    };
+    if (parts.result)
+        add(enemy.steering() + enemy.separation(), layer_color::result_force, kinetra::result_arrow);
+    // The approach to a passing target replaces the state's movement, so only one of the two
+    // is ever nonzero.
+    if (parts.state && !enemy.steered_passing())
+        add(enemy.steering(), layer_color::state_force, kinetra::force_arrow);
+    if (parts.passing && enemy.steered_passing())
+        add(enemy.steering(), layer_color::passing_force, kinetra::force_arrow);
+    if (parts.separation)
+        add(enemy.separation(), layer_color::separation_force, kinetra::force_arrow);
+    return arrows;
+}
 void panel(Runtime &runtime, Vec2 center, Vec2 half, Color color) {
     runtime.box(runtime.camera.screen_to_world(center), half / runtime.camera.pixels_per_unit, 0, color);
 }
@@ -140,32 +171,41 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     // The velocity vectors and the steering forces go under the bodies, as the routes below do,
     // so no arrow hides the player, a crate or an enemy. The start of a body's own arrow is drawn
     // again over that body alone, right after it.
+    // Every velocity is drawn as its share of the body's top speed: for an enemy the speed
+    // its state's force settles at, for the player that of its own gain per update, and for a
+    // crate, which has no limit of its own, the player's, who pushes it.
     const bool vectors = application.debug && application.vectors;
-    const auto enemy_vector = [](const dotio::Enemy &enemy) {
-        return to_world(enemy.velocity) * velocity_vector_scale;
+    const auto enemy_vector = [&](dotio::Enemy &enemy) {
+        return share_arrow(enemy.velocity, enemy.settling_speed(enemy.steering_limit()));
     };
-    const auto player_vector = to_world(world.get_player().velocity) * velocity_vector_scale;
+    const auto &player = world.get_player();
+    const float player_top_speed = player.settling_speed(player.speed);
+    const auto player_vector = share_arrow(player.velocity, player_top_speed);
+    const auto prop_vector = [&](const auto &prop) {
+        return share_arrow(prop.body.velocity, player_top_speed);
+    };
+    const auto draw_velocity = [&](Vec2 position, Vec2 vector, Color color) {
+        kinetra::draw_debug_arrow(runtime, to_world(position), vector, arrow_reference, color,
+                                  kinetra::velocity_arrow);
+    };
     if (vectors) {
         for (const auto &prop : world.get_objects())
-            draw_debug_vector(runtime, to_world(prop.body.position), to_world(prop.body.velocity),
-                              prop_vector_color);
+            draw_velocity(prop.body.position, prop_vector(prop), prop_vector_color);
         for (auto &enemy : world.get_enemies())
             if (enemy.is_active)
-                draw_debug_vector(runtime, to_world(enemy.position), enemy_vector(enemy),
-                                  layer_color::vectors);
-        draw_debug_vector(runtime, to_world(world.get_player().position), player_vector,
-                          layer_color::vectors);
+                draw_velocity(enemy.position, enemy_vector(enemy), layer_color::vectors);
+        draw_velocity(player.position, player_vector, layer_color::vectors);
     }
-    // The steering of each active enemy: the velocity change its state applied in the last
-    // update, which kinetra::steer() has no part in, so it is one force.
+    // What changed each active enemy's velocity in the last update, which kinetra::steer() has
+    // no part in: its state or the approach to a passing target, the push out of its
+    // neighbors, and their sum.
     const bool forces = application.debug && application.forces;
-    const auto enemy_force = [](const dotio::Enemy &enemy) {
-        return to_world(enemy.steering()) * force_arrow_scale;
-    };
     if (forces)
         for (auto &enemy : world.get_enemies())
             if (enemy.is_active)
-                draw_debug_force(runtime, to_world(enemy.position), enemy_force(enemy), layer_color::forces);
+                for (const auto &force : force_arrows(enemy, application.force_parts))
+                    kinetra::draw_debug_arrow(runtime, to_world(enemy.position), force.vector,
+                                              arrow_reference, force.color, *force.style);
     // Every enemy's route goes under the bodies, so it never hides the player, a crate or
     // another enemy; the start of an enemy's own route is drawn over that enemy alone, right
     // after it, so the enemies drawn later cover it again where they overlap.
@@ -187,18 +227,22 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         const auto center = to_world(prop.body.position);
         renderer.draw_circle(prop.body.position, prop.body.radius, {0.65f, 0.45f, 0.2f, 1});
         if (vectors)
-            kinetra::draw_debug_arrow_within(runtime, center, to_world(prop.body.velocity),
-                                             prop.body.radius / 25, prop_vector_color);
+            kinetra::draw_debug_arrow_within(runtime, center, prop_vector(prop), arrow_reference,
+                                             prop.body.radius / 25, prop_vector_color,
+                                             kinetra::velocity_arrow);
         if (application.debug && application.collisions)
             draw_debug_circle(runtime, center, prop.body.radius / 25, {1, 0.8f, 0.2f});
     }
     world.draw(renderer, [&](dotio::Enemy &enemy) {
         if (vectors)
             kinetra::draw_debug_arrow_within(runtime, to_world(enemy.position), enemy_vector(enemy),
-                                             enemy.radius / 25, layer_color::vectors);
+                                             arrow_reference, enemy.radius / 25, layer_color::vectors,
+                                             kinetra::velocity_arrow);
         if (forces && enemy.is_active)
-            kinetra::draw_debug_arrow_within(runtime, to_world(enemy.position), enemy_force(enemy),
-                                             enemy.radius / 25, layer_color::forces, kinetra::force_arrow);
+            for (const auto &force : force_arrows(enemy, application.force_parts))
+                kinetra::draw_debug_arrow_within(runtime, to_world(enemy.position), force.vector,
+                                                 arrow_reference, enemy.radius / 25, force.color,
+                                                 *force.style);
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
             const auto start = kinetra::polyline_within(enemy.position, enemy.path.remaining(),
@@ -208,10 +252,14 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     });
     // World::draw draws the player last.
     if (vectors)
-        kinetra::draw_debug_arrow_within(runtime, to_world(world.get_player().position), player_vector,
-                                         world.get_player().radius / 25, layer_color::vectors);
-    if (const auto *enemy = application.selected_enemy())
+        kinetra::draw_debug_arrow_within(runtime, to_world(player.position), player_vector, arrow_reference,
+                                         player.radius / 25, layer_color::vectors, kinetra::velocity_arrow);
+    if (const auto *enemy = application.selected_enemy()) {
         draw_debug_circle(runtime, to_world(enemy->position), enemy->radius / 25 + 0.1f, {1, 1, 0});
+        // Where an arrow of the selected enemy ends at its limit, while one shows.
+        if (vectors || forces)
+            draw_debug_circle(runtime, to_world(enemy->position), arrow_reference, limit_ring_color);
+    }
     if (application.debug) {
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active)
@@ -262,7 +310,6 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             }
         }
     const float scale = std::min({2.f, runtime.camera.viewport.x / 270, runtime.camera.viewport.y / 240});
-    auto &player = world.get_player();
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     const std::array colors{Color{0.8f, 0, 0}, Color{0, 0.3f, 1}, Color{0.3f, 0.9f, 0}};

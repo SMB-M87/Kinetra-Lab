@@ -11,6 +11,12 @@ class InspectorView;
 }
 
 namespace dotio {
+/// World length of a debug arrow at its limit, three times the radius of an enemy or the
+/// player (20 legacy pixels, 0.8 world units): a velocity at the body's top speed and a
+/// force at the enemy's steering limit are this long, and half of either is half as long
+/// (kinetra::arrow_vector).
+inline constexpr float arrow_reference = 2.4f;
+
 /// Smooth, bounded wall gradient in absolute cell coordinates; stable across rebasing.
 kinetra::Color wall_color(int absolute_row, int absolute_column);
 Commands read_commands(const kinetra::Input &input, const kinetra::Camera2D &camera);

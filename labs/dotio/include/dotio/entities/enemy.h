@@ -37,6 +37,10 @@ class Enemy final : public PhysicsObject {
     KamikazeState kamikaze_;
     std::uint64_t generation_{};
     kinetra::Vec2 steering_{};
+    /// The push of the latest update's separation step, and whether `steering_` came from
+    /// the approach to a passing target instead of the state.
+    kinetra::Vec2 separation_{};
+    bool steered_passing_{};
 
     void player_bumped_into_enemy();
     void spatial_partitioning(const float delta);
@@ -87,8 +91,23 @@ class Enemy final : public PhysicsObject {
     ~Enemy() override = default;
     /// Lifetime counter for this pool slot. reset() begins a new lifetime.
     std::uint64_t generation() const { return generation_; }
-    /// Velocity change applied by the AI state during the latest update, in legacy pixels/update.
+    /// Velocity change applied by the AI state during the latest update, in legacy pixels/update;
+    /// while a passing target is set, by the approach to it, which replaces the state's movement
+    /// (steered_passing()).
     kinetra::Vec2 steering() const { return steering_; }
+    /// Whether steering() of the latest update was the approach to a passing target.
+    bool steered_passing() const { return steered_passing_; }
+    /// Velocity change of the latest update's separation step: the push out of the neighbors
+    /// the enemy would overlap after its move, in legacy pixels per update. It is a contact
+    /// push, not a prediction: zero until the bodies touch.
+    kinetra::Vec2 separation() const { return separation_; }
+    /// The force of the current state in the World's EnemyTuning, before
+    /// DifficultySettings::movement_multiplier scales it, in legacy pixels per update.
+    float state_force();
+    /// The largest velocity change the current state applies in an update, in legacy pixels
+    /// per update: state_force() times the movement multiplier. A debug view draws steering()
+    /// and separation() as shares of it.
+    float steering_limit();
 
     /// Movement of one update: the current state's execute(), or the approach to
     /// passing_target while that is set, then separation from the neighbors in its partition

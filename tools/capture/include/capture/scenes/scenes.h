@@ -49,21 +49,22 @@ void apply_menu_click(std::span<const kinetra::DebugEntry> menu, const MenuClick
 
 /// The clicks that give the Dotio debug scenes their view, starting from the menu of a new
 /// session (SIMULATION open): INVULNERABLE, then the LAYERS section and every layer in it.
-/// PATHS opens its four parts right below it, so the rows after it are clicked in their new
-/// places. GHOST CAMERA stays off.
+/// FORCES and PATHS each open their four parts right below them, so the rows after them are
+/// clicked in their new places; the parts of FORCES start on and are left so. GHOST CAMERA
+/// stays off.
 inline constexpr std::array<MenuClick, 13> dotio_debug_clicks{{{5, "INVULNERABLE"},
                                                                {6, "LAYERS"},
-                                                               {2, "VECTORS"},
+                                                               {2, "VELOCITY"},
                                                                {3, "FORCES"},
-                                                               {4, "PATHS"},
-                                                               {5, "WANDER"},
-                                                               {6, "PURSUE"},
-                                                               {7, "KAMIKAZE"},
-                                                               {8, "RECOVERY"},
-                                                               {9, "COLLISION SHAPES"},
-                                                               {10, "ACTIVE AGENTS"},
-                                                               {11, "AI STATES"},
-                                                               {12, "HIDING HITS"}}};
+                                                               {8, "PATHS"},
+                                                               {9, "WANDER"},
+                                                               {10, "PURSUE"},
+                                                               {11, "KAMIKAZE"},
+                                                               {12, "RECOVERY"},
+                                                               {13, "COLLISION SHAPES"},
+                                                               {14, "ACTIVE AGENTS"},
+                                                               {15, "AI STATES"},
+                                                               {16, "HIDING HITS"}}};
 /// The MOTION heading in the debug menu of a new Demo session (SIMULATION open); the Demo
 /// debug screenshot shows that section's tuning rows.
 inline constexpr MenuClick demo_motion_click{7, "MOTION"};
