@@ -70,7 +70,7 @@ Then search each key word that the change moves, renames or makes stale on its o
 | --- | --- |
 | Docs | `python3 external/Kinetra/tools/check_docs.py`. CI runs only this check for most docs-only pull requests (below) |
 | Targeted | `cmake --build --preset dev --target <targets>` and `ctest --preset dev -R '<regex>'`, from [Lab's table](tools/verify/impact.md) (configure once with `cmake --preset dev`) |
-| Full | Locally the targeted builds and tests of every changed area, from [Lab's table](tools/verify/impact.md); then the pull request's CI (format, docs, `headless` and `ci` on Ubuntu 24.04 LTS with the graphics and smoke tests on software OpenGL, plus native Windows). Verified only when CI passes. Run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure ([Kinetra testing](external/Kinetra/docs/testing.md#full)) |
+| Full | Locally the targeted builds and tests of every changed area, from [Lab's table](tools/verify/impact.md); then the pull request's CI (format, docs, `headless` and `ci` on Ubuntu 24.04 LTS with the graphics and smoke tests on software OpenGL, and the same tests on Windows with GCC and with Clang). Verified only when CI passes. Run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure ([Kinetra testing](external/Kinetra/docs/testing.md#full)) |
 
 The targets and CTest regex of every changed area are in [Lab's table](tools/verify/impact.md), with its paths as globs, and `python3 tools/verify/verify_impact.py` reads the changed paths and shows the level, the targets, the regex and the commands, or runs them with `--run` ([tool](tools/verify/README.md)). It names every path that no row covers, which is then Full. In short:
 
@@ -78,7 +78,7 @@ The targets and CTest regex of every changed area are in [Lab's table](tools/ver
 - Any `presentation/` folder, the launcher loop and every `main.cpp` are Full. Locally, build the area's `*_presentation_tests` (or `kinetra_runtime_tests`) and its executable in the `graphics` preset; running them there with `ctest --preset graphics -L graphics -R '<regex>'` is optional quick feedback, CI runs them.
 - The `external/Kinetra` pointer is Full, plus Kinetra's own checks; a pointer move whose Kinetra range is only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/` is the Docs level, and CI runs only the docs check for it, unless the range changes Kinetra's `README.md` or `docs/media/`, which `kinetra_capture_tests` reads.
 - `tools/release/` and `.github/workflows/release.yml` are Docs, plus the local cross build and `package_windows.sh` from the [release tool](tools/release/README.md#build-the-zip-locally); the workflow itself runs only after a merge on `main` or a tag.
-- The Windows build (`cmake/toolchains/`, `cmake/WindowsDependencies.cmake`, Windows presets, `#ifdef _WIN32` code) is Full; CI's `windows` job builds natively. Only a change to the WSL cross build itself (`cmake/toolchains/`, the `windows` preset) also needs `cmake --workflow --preset windows` from WSL, which CI does not run ([Windows](docs/windows.md)). The tool cannot see `#ifdef _WIN32` code or the Windows presets by path.
+- The Windows build (`cmake/toolchains/`, `cmake/WindowsDependencies.cmake`, Windows presets, `#ifdef _WIN32` code) is Full; CI's `windows` job builds and tests natively, with GCC and with Clang. Only a change to the WSL cross build itself (`cmake/toolchains/`, the `windows` preset) also needs `cmake --workflow --preset windows` from WSL, which CI does not run ([Windows](docs/windows.md)). The tool cannot see `#ifdef _WIN32` code or the Windows presets by path.
 
 Add a row to the table in the commit that adds a suite, an executable or an area.
 
@@ -88,7 +88,7 @@ The Demo, Dotio, i4sim and settings doctest suites register each case as `<suite
 
 The level is decided by the whole change; one Full-level file lifts everything. In the `dev` preset (Debug), the large-factory cases of `kinetra_i4sim` and the Demo crowd soak cases take minutes. For a quick targeted run, use the `release` preset.
 
-**Warnings.** `KINETRA_LAB_WARNINGS` (on in `dev` and `ci`) reports the shared warning set for `labs/` and `launcher/`. Engine warnings and warnings in designated warning-free Lab modules are errors in the Ubuntu `linux` and native `windows` jobs.
+**Warnings.** `KINETRA_LAB_WARNINGS` (on in `dev` and `ci`) reports the shared warning set for `labs/` and `launcher/`. Engine warnings and warnings in designated warning-free Lab modules are errors in the Ubuntu `linux` job and in both `windows` entries (GCC and Clang).
 - Lab code had 119 warnings when this was introduced. New or changed Lab code must not add any.
 - When a module becomes warning-free, add `kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/<module> RECURSE ${warning_free_mode})` next to the others in the root `CMakeLists.txt`, so CI keeps it that way; a literal `AS_ERRORS` would ignore `KINETRA_LAB_WARNING_FREE_AS_ERRORS`.
 

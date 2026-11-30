@@ -445,7 +445,7 @@ struct OpenDotioWorld {
     dotio::Player &player() { return world().get_player(); }
     /// Puts the enemy of pool slot `slot` at `offset` from the player, alive and simulated.
     dotio::Enemy &place(int slot, kinetra::Vec2 offset, kinetra::Vec2 velocity = {}) {
-        auto &enemy = world().get_enemies()[slot];
+        auto &enemy = world().get_enemies()[static_cast<std::size_t>(slot)];
         enemy.reset();
         enemy.frozen = false;
         enemy.position = player().position + offset;

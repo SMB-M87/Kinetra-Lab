@@ -98,7 +98,7 @@ The [capture tool](tools/capture/README.md) renders every clip and screenshot, t
 | Debian, Ubuntu | `sudo apt update && sudo apt install build-essential cmake ninja-build ccache libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 nlohmann-json3-dev` | The CI environment uses Ubuntu 24.04 LTS with GCC 13, glibc 2.39 and CMake 3.28 |
 | Fedora | `sudo dnf install gcc-c++ cmake ninja-build ccache SDL2-devel mesa-libGL-devel mesa-libEGL-devel mesa-dri-drivers json-devel` | Package names may vary by Fedora release |
 
-Every test, the golden fingerprints included, passes with the same recorded values on each tested Linux and in CI's Windows job ([Windows tests](docs/windows.md#tests)).
+Every test, the golden fingerprints included, passes with the same recorded values on each tested Linux and in both of CI's Windows entries, GCC with libstdc++ and Clang with libc++ ([Windows tests](docs/windows.md#tests)).
 
 Repository layout (every module follows the [directory layout](external/Kinetra/docs/conventions.md#directory-layout)):
 
@@ -152,7 +152,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_i4sim
 ```
 
-Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, the `linux` CI job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and warning-free Lab module warnings as errors. The required `checks` status follows the Linux build or the lighter documentation check when `changes` can prove that build inputs are unaffected. A separate job builds and tests on native Windows. [CI](.github/workflows/ci.yml) · [Verification in Lab](AGENTS.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
+Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, the `linux` CI job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and warning-free Lab module warnings as errors. A `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang, the graphics and smoke tests on Mesa's software OpenGL. The required `checks` status follows the Linux and Windows builds, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](AGENTS.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
 
 `./build.sh` builds and tests both Kinetra and Lab. When the MinGW-w64 cross compiler, Ninja and ccache are installed, it also builds the Windows executables in `build-windows/` without running their tests ([Windows](docs/windows.md#quick-start-from-wsl)); otherwise it says it skipped them. It can be invoked from any working directory and refreshes generated CMake configuration when the checkout has moved. Build outputs are local artifacts; do not copy them between machines.
 

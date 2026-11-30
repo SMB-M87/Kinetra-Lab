@@ -3,7 +3,8 @@
 # CI workflows and clang_format_version in Kinetra's tools/cloud_setup.sh together.
 # Package installation uses the Azure mirror with a bounded fallback to the image's sources.
 # Keep the workflow name "CI" and required status job "checks" stable.
-# The separate Windows job uses MSYS2's MinGW-w64 GCC.
+# The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
+# (CLANG64), and "checks" requires both.
 name: CI
 
 on:
@@ -25,16 +26,16 @@ jobs:
   # Markdown, docs/ or .agents/, apart from README.md, docs/media/ and the blueprints, which
   # a test reads or the build copies, and a moved Kinetra pointer brings only Markdown,
   # docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart from Kinetra's
-  # README.md and docs/media/, which a test reads. Then the build and test
-  # jobs below are skipped, only the docs check runs here, and "checks" passes on this job's
-  # result. A pull request that only moves the pointer to a commit off Kinetra main is not a
-  # pointer-only one, which merges without review: it builds in full, with a warning. The
-  # decision is needs_build.sh from the base branch's tip, so a pull request cannot decide
-  # its own CI with a changed script and an older branch decides with the newest filter; a
-  # pull request that changes the script must also make its own copy decide to build. Any
-  # doubt, such as a failed Kinetra fetch, means a full run. A failure of this job, its docs
-  # check, a broken decision or a broken script, fails "checks" too, and the full run still
-  # runs to show the build.
+  # README.md and docs/media/, which a test reads. Then the build and test jobs below
+  # ("linux" and "windows") are skipped, only the docs check runs here, and "checks" passes
+  # on this job's result. A pull request that only moves the pointer to a commit off Kinetra
+  # main is not a pointer-only one, which merges without review: it builds in full, with a
+  # warning. The decision is needs_build.sh from the base branch's tip, so a pull request
+  # cannot decide its own CI with a changed script and an older branch decides with the
+  # newest filter; a pull request that changes the script must also make its own copy decide
+  # to build. Any doubt, such as a failed Kinetra fetch, means a full run. A failure of this
+  # job, its docs check, a broken decision or a broken script, fails "checks" too, and the
+  # full run still runs to show the build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -196,40 +197,66 @@ jobs:
       - name: Full build and test (applications, engine warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset ci
 
-  # The required status. It passes when both "changes" and "linux" passed, or when "changes" decided that the pull request cannot change the build
-  # and ran the docs check itself. Any other outcome, a failed "changes" job (a broken
-  # decision, a broken needs_build.sh or a failed docs check) or a failed or cancelled
-  # "linux" run included, fails it.
+  # The required status. It passes when "changes", "linux" and every "windows" entry passed,
+  # or when "changes" decided that the pull request cannot change the build and ran the docs
+  # check itself. Any other outcome, a failed "changes" job (a broken decision, a broken
+  # needs_build.sh or a failed docs check) or a failed or cancelled "linux" or "windows" run
+  # included, fails it. GitHub reports a matrix job as failed when any of its entries failed.
   checks:
-    needs: [changes, linux]
+    needs: [changes, linux, windows]
     # always(), not !cancelled(): a skipped required job counts as passed, so on a
     # cancelled run this job must still run and fail.
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Linux passed or the documentation check passed
+      - name: Linux and Windows passed or the documentation check passed
         env:
           CHANGES: ${{ needs.changes.result }}
           SKIP: ${{ needs.changes.outputs.skip_build }}
           LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
         run: |
-          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX"
-          if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ]; then
+          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows: $WINDOWS"
+          if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ]; then
             exit 0
           fi
           if [ "$CHANGES" != success ]; then
             echo "::error title=changes failed::The changes job failed; its log says why."
             exit 1
           fi
-          test "$LINUX" = success
+          test "$LINUX" = success && test "$WINDOWS" = success
 
+  # Builds and tests on Windows, once per MSYS2 toolchain: UCRT64 (GCC, libstdc++) and
+  # CLANG64 (Clang, libc++). The windows-native workflow has the ci settings (engine warnings
+  # as errors, Lab warnings reported) and runs every test, the graphics cases and the smoke
+  # runs on Mesa's software OpenGL.
   windows:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
     # A run takes about seven minutes.
     timeout-minutes: 45
+    strategy:
+      # One toolchain's failure must not cancel the other's run, which may show another fault.
+      fail-fast: false
+      matrix:
+        include:
+          - msystem: UCRT64
+            prefix: mingw-w64-ucrt-x86_64
+            compiler: gcc
+            cc: gcc
+            cxx: g++
+          - msystem: CLANG64
+            prefix: mingw-w64-clang-x86_64
+            compiler: clang
+            cc: clang
+            cxx: clang++
+    env:
+      # CMake takes the compilers from CC and CXX on the first configure of a build directory.
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
     defaults:
       run:
         shell: msys2 {0}
@@ -241,25 +268,44 @@ jobs:
       - uses: actions/checkout@v7
 
       # About a minute. It updates MSYS2 and installs from MSYS2's mirrors, which can stall
-      # like any download.
+      # like any download. Package names carry the environment's prefix, so each entry
+      # installs its own toolchain's builds; zlib is named so kinetra_capture is never
+      # skipped, and Mesa supplies the software OpenGL.
       - uses: msys2/setup-msys2@v2
         timeout-minutes: 15
         with:
-          msystem: UCRT64
+          msystem: ${{ matrix.msystem }}
           update: true
           install: >-
             git
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-SDL2
-            mingw-w64-ucrt-x86_64-nlohmann-json
+            ${{ matrix.prefix }}-${{ matrix.compiler }}
+            ${{ matrix.prefix }}-cmake
+            ${{ matrix.prefix }}-ninja
+            ${{ matrix.prefix }}-SDL2
+            ${{ matrix.prefix }}-nlohmann-json
+            ${{ matrix.prefix }}-zlib
+            ${{ matrix.prefix }}-mesa
 
       - name: Fetch the Kinetra submodule
         run: |
           git config --global --add safe.directory '*'
           git submodule update --init --recursive
-          gcc --version | head -1; cmake --version | head -1
+          git submodule status
 
-      - name: Build and test on Windows (MinGW-w64, graphics tests compiled, engine warnings as errors)
+      - name: Tool versions and Mesa's OpenGL files
+        run: |
+          command -v "$CC" "$CXX" cmake ctest ninja
+          "$CXX" --version | sed -n 1p; cmake --version | sed -n 1p; ninja --version
+          pacman -Q ${{ matrix.prefix }}-SDL2 ${{ matrix.prefix }}-mesa
+          pacman -Ql ${{ matrix.prefix }}-mesa | grep -i -E '\.dll$'
+
+      # Windows loads opengl32.dll from the executable's directory before System32, whose
+      # own has no OpenGL 3.3. Every test executable and application is written to the
+      # build directory.
+      - name: Mesa's software OpenGL beside the executables
+        run: |
+          mkdir -p build-windows-native
+          cp "$MINGW_PREFIX/bin/opengl32.dll" build-windows-native/
+
+      - name: Build and test on Windows (engine warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset windows-native

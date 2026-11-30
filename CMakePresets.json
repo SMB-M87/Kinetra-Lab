@@ -120,7 +120,7 @@
     },
     {
       "name": "windows-native",
-      "displayName": "Windows, native MinGW-w64 (MSYS2): the ci preset's settings",
+      "displayName": "Windows, native MSYS2 (UCRT64 or CLANG64): the ci preset's settings",
       "inherits": "ci"
     }
   ],
@@ -227,10 +227,8 @@
       "name": "windows-native",
       "configurePreset": "windows-native",
       "inherits": "base",
-      "filter": {
-        "exclude": {
-          "label": "graphics"
-        }
+      "environment": {
+        "GALLIUM_DRIVER": "llvmpipe"
       }
     }
   ],

@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -195,7 +196,8 @@ TEST_CASE("scene streaming keeps the player and gravity and loads physics only n
     scene.set_gravity({0, -9.81f});
     scene.target_agents({100, 120});
     scene.update(1.f / 120, {});
-    const std::vector<Body> before(scene.world().bodies().begin(), scene.world().bodies().begin() + movers);
+    const std::vector<Body> before(scene.world().bodies().begin(),
+                                   scene.world().bodies().begin() + static_cast<std::ptrdiff_t>(movers));
     const auto original = scene.terrain().chunks();
     const Body player_before_stream = scene.world().body(scene.player());
     camera.position = {500, -500};

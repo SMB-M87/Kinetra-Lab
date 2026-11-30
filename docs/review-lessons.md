@@ -48,6 +48,9 @@ As on [Kinetra's page](../external/Kinetra/docs/review-lessons.md#format): one l
 - **When a drawing case checks that a color is absent at a point, first require that point in view and clear of every overlay, such as the HUD** · added 2026-11-30 · source: [#213](https://github.com/SMB-M87/Kinetra-Lab/pull/213)
   Dotio's case that the player's velocity arrow passes under the enemies passed because the point it sampled lay under the HEALTH bar, which hid the arrow and the enemy alike; it would have passed with the arrow drawn on top.
 
+- **In seeded logic, draw only through Kinetra's random.h or raw generator bits, never through `std::shuffle`, `std::sample` or a standard distribution** · added 2026-11-30 · source: [#212](https://github.com/SMB-M87/Kinetra-Lab/pull/212)
+  The standard fixes `std::mt19937`'s sequence but not how those use it, so Dotio's maze, shuffled with `std::shuffle`, came out differently with libc++ and failed its fingerprint in the CLANG64 job.
+
 - **When a new panel takes the pointer over an existing screen, list the controls it covers at the window sizes the applications open with (the default 1280 × 800, and 1280 × 720) in the design document's decision** · added 2026-11-27 · source: [#152](https://github.com/SMB-M87/Kinetra-Lab/pull/152)
   At 1280 × 720 a one-line error panel covered the blueprint menu's LAUNCHER and EXIT, which the decision did not mention, so a four-second message blocked them.
 - **When a commit adds or removes test cases, update the case count and the description in the module README's test table in the same commit** · added 2026-11-27 · source: [#151](https://github.com/SMB-M87/Kinetra-Lab/pull/151)
