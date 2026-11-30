@@ -261,5 +261,10 @@ jobs:
           git submodule update --init --recursive
           gcc --version | head -1; cmake --version | head -1
 
+      # Temporary: the measurement of docs/design/2026-11-30-golden-tests-on-windows.md.
+      - name: Probe the C runtime's math functions
+        timeout-minutes: 30
+        run: bash tools/windows_math_probe/run.sh
+
       - name: Build and test on Windows (MinGW-w64, graphics tests compiled, engine warnings as errors)
         run: cmake --workflow --preset windows-native
