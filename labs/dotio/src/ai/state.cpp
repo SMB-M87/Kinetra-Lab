@@ -111,7 +111,8 @@ void decide_wander(Enemy &enemy) {
 void execute_attack(Enemy &enemy, const float delta) {
     bool boundary =
         sqrt(pow(enemy.position.x - enemy.target.x, 2) + pow(enemy.position.y - enemy.target.y, 2)) <
-        (dotio::Grid::cell_size * (enemy.fear * (enemy.ammo_used_ratio())) + dotio::Grid::cell_size * 0.5f);
+        (dotio::Grid::cell_size * (enemy.fear * (enemy.weapon().used_ratio())) +
+         dotio::Grid::cell_size * 0.5f);
 
     kinetra::Vec2 force = {
         kinetra::normalized(boundary ? enemy.position - enemy.target : enemy.target - enemy.position) *
@@ -124,23 +125,24 @@ void execute_attack(Enemy &enemy, const float delta) {
 void decide_attack(Enemy &enemy) {
     // Kamikaze is a last-health behavior; fuzzy combat rules still choose when to commit.
     if (enemy.hits_remaining == 1 &&
-        dotio::Fuzzy::evaluate(enemy.distance(), enemy.fear, static_cast<float>(enemy.get_ammo()))) {
+        dotio::Fuzzy::evaluate(enemy.distance(), enemy.fear,
+                               static_cast<float>(enemy.weapon().arrows_fired()))) {
         enemy.set_state(EnemyState::kamikaze);
         return;
     }
-    if (enemy.is_out_of_ammo()) {
+    if (enemy.weapon().empty()) {
         enemy.set_state(EnemyState::recover);
         return;
     }
     if (!enemy.line_of_sight) {
-        enemy.reset_pursue();
+        enemy.reset_pursuit();
         enemy.set_state(EnemyState::pursue);
         return;
     }
 
-    if (enemy.get_cooldown() <= 0.0f) {
+    if (enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.ammo_fired();
+        enemy.weapon().fire();
         const auto &settings = enemy.get_world().difficulty_settings();
         enemy.get_world().add_arrow(enemy.position,
                                     aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
@@ -158,17 +160,17 @@ void decide_pursue(Enemy &enemy) {
         enemy.set_state(EnemyState::attack);
         return;
     }
-    if (enemy.pursue_countdown_passed()) {
+    if (enemy.pursuit_exhausted()) {
         enemy.path.clear();
         enemy.set_state(EnemyState::wander);
         return;
     }
 
-    if (enemy.get_cooldown() <= 0.0f) {
+    if (enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.pursue_countdown();
-        if (enemy.get_ammo() > 6)
-            enemy.ammo_recovered();
+        enemy.count_pursuit_cycle();
+        if (enemy.weapon().arrows_fired() > 6)
+            enemy.weapon().reload_two();
     }
     follow_target(enemy);
 }
@@ -182,18 +184,18 @@ void execute_recover(Enemy &enemy, const float delta) {
 }
 
 void decide_recover(Enemy &enemy) {
-    if (enemy.has_reloaded_ammo()) {
+    if (enemy.weapon().reloaded()) {
         enemy.fear = kinetra::uniform_between(enemy.get_world().behavior_random(), Enemy::spawn_fear_min,
                                               Enemy::reloaded_fear_max);
         enemy.path.clear();
-        enemy.reset_pursue();
+        enemy.reset_pursuit();
         enemy.set_state(EnemyState::pursue);
         return;
     }
 
-    if (!enemy.line_of_sight && enemy.get_cooldown() <= 0.0f) {
+    if (!enemy.line_of_sight && enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.ammo_recovered();
+        enemy.weapon().reload_two();
     }
 
     // Seen without a shelter to go to, or caught near the player: look for a (new) shelter.
@@ -237,14 +239,15 @@ void execute_kamikaze(Enemy &enemy, const float delta) {
 }
 
 void decide_kamikaze(Enemy &enemy) {
-    if (enemy.line_of_sight && !enemy.is_out_of_ammo() && enemy.get_cooldown() <= 0.0f) {
+    if (enemy.line_of_sight && !enemy.weapon().empty() && enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.ammo_fired();
+        enemy.weapon().fire();
         const auto &settings = enemy.get_world().difficulty_settings();
         enemy.get_world().add_arrow(enemy.position,
                                     aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
-    } else if (!enemy.line_of_sight && enemy.get_ammo() > 5 && enemy.get_cooldown() <= 0.0f) {
-        enemy.ammo_recovered();
+    } else if (!enemy.line_of_sight && enemy.weapon().arrows_fired() > 5 &&
+               enemy.weapon().cooldown() <= 0.0f) {
+        enemy.weapon().reload_two();
     }
     if (!enemy.line_of_sight)
         follow_target(enemy);

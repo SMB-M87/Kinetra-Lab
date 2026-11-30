@@ -407,7 +407,7 @@ Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
     // Out of arrows, in sight and with hits to spare: it stays in recovery and searches at
     // every decision, because the player is within 2.5 cells.
     for (int i = 0; i < 10; ++i)
-        enemy.ammo_fired();
+        enemy.weapon().fire();
     dotio::testing::enter(enemy, State::recover);
     Timing timing{updates};
     for (int update = 0; update < updates; ++update) {

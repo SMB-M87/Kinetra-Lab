@@ -209,7 +209,7 @@ TEST_CASE("a recovering enemy and a pursuer head-on pass in agreed lanes and bot
     arena.world->settings().fire_interval_multiplier = 1000;
     auto &recovering = arena.world->get_enemies()[0];
     for (int arrow = 0; arrow < 9; ++arrow)
-        recovering.ammo_fired();
+        recovering.weapon().fire();
     enter(recovering, AiState::recover);
     auto &pursuer = arena.world->get_enemies()[1];
     enter(pursuer, AiState::pursue);

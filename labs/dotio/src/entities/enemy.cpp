@@ -72,10 +72,7 @@ void Enemy::tick() {
     if (frozen || target == position)
         return;
 
-    if (cooldown_ > 0.0f)
-        cooldown_ -= world_->get_tick_rate();
-    if (cooldown_ < 0.0f)
-        cooldown_ = 0.0f;
+    weapon_.count_down(world_->get_tick_rate());
 
     player_bumped_into_enemy();
     if (!is_active || frozen)
@@ -245,43 +242,21 @@ bool Enemy::is_in_line_of_sight() {
         return true;
     }
 }
-bool Enemy::is_out_of_ammo() const {
-    return ammo_ >= ammo_capacity;
-}
-bool Enemy::has_reloaded_ammo() const {
-    return ammo_ <= 1;
-}
-bool Enemy::pursue_countdown_passed() const {
-    return countdown_ >= world_->difficulty_settings().pursuit_cycles;
-}
-
-int Enemy::get_ammo() const {
-    return ammo_;
-}
-float Enemy::get_cooldown() const {
-    return cooldown_;
-}
-float Enemy::ammo_used_ratio() const {
-    return static_cast<float>(ammo_) / static_cast<float>(ammo_capacity);
+bool Enemy::pursuit_exhausted() const {
+    return pursuit_cycles_used_ >= world_->difficulty_settings().pursuit_cycles;
 }
 float Enemy::distance() const {
     return std::max(std::abs(position.x - target.x), std::abs(position.y - target.y));
 }
 
-void Enemy::ammo_fired() {
-    ammo_ += 1;
-}
-void Enemy::ammo_recovered() {
-    ammo_ -= 2;
-}
-void Enemy::pursue_countdown() {
-    countdown_ += 1;
+void Enemy::count_pursuit_cycle() {
+    pursuit_cycles_used_ += 1;
 }
 void Enemy::reset_cooldown() {
-    cooldown_ = max_cooldown_ * world_->difficulty_settings().fire_interval_multiplier;
+    weapon_.start_cooldown(max_cooldown_ * world_->difficulty_settings().fire_interval_multiplier);
 }
-void Enemy::reset_pursue() {
-    countdown_ = 0;
+void Enemy::reset_pursuit() {
+    pursuit_cycles_used_ = 0;
 }
 void Enemy::reset() {
     ++generation_;
@@ -293,8 +268,8 @@ void Enemy::reset() {
     randomize_wander(*this);
     is_active = true;
     reset_cooldown();
-    ammo_ = 1;
-    countdown_ = 0;
+    weapon_.refill();
+    pursuit_cycles_used_ = 0;
     path.clear();
 }
 } // namespace dotio

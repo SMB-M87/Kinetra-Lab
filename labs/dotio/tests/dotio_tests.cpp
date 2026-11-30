@@ -102,7 +102,7 @@ Encounter encounter(dotio::Difficulty difficulty) {
     enemy.frozen = false;
     enter(enemy, AiState::attack);
     enemy.reset_cooldown();
-    const float cooldown = enemy.get_cooldown();
+    const float cooldown = enemy.weapon().cooldown();
     move_by_state(enemy);
     const float acceleration = kinetra::length(enemy.velocity);
     for (int tick = 0; tick < 60; ++tick)
@@ -114,10 +114,10 @@ Encounter encounter(dotio::Difficulty difficulty) {
             ++shots;
             speed = kinetra::length(arrow.velocity);
         }
-    enemy.reset_pursue();
+    enemy.reset_pursuit();
     for (int cycle = 0; cycle < 10; ++cycle)
-        enemy.pursue_countdown();
-    return Encounter{shots, speed, acceleration, cooldown, !enemy.pursue_countdown_passed()};
+        enemy.count_pursuit_cycle();
+    return Encounter{shots, speed, acceleration, cooldown, !enemy.pursuit_exhausted()};
 }
 
 /// Every cell of `grid`, row by row.
@@ -252,7 +252,7 @@ TEST_CASE("fuzzy rules move an enemy between wander attack kamikaze recovery and
     CHECK_MESSAGE(state_of(enemy) == AiState::attack, "Visible player must trigger attack");
     enemy.fear = 3;
     for (int i = 0; i < 3; ++i)
-        enemy.ammo_fired();
+        enemy.weapon().fire();
     for (int health : {3, 2, 0}) {
         enemy.hits_remaining = health;
         decide_by_state(enemy);
@@ -266,7 +266,7 @@ TEST_CASE("fuzzy rules move an enemy between wander attack kamikaze recovery and
     enemy.fear = 9;
     enter(enemy, AiState::attack);
     for (int i = 0; i < 10; ++i)
-        enemy.ammo_fired();
+        enemy.weapon().fire();
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::recover, "Empty ammo must trigger recovery");
     enter(enemy, AiState::attack);
@@ -277,7 +277,7 @@ TEST_CASE("fuzzy rules move an enemy between wander attack kamikaze recovery and
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::pursue, "Losing sight must trigger pursue");
     for (int i = 0; i < 11; ++i)
-        enemy.pursue_countdown();
+        enemy.count_pursuit_cycle();
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::wander, "Expired pursuit must resume wander");
     world->grid().set_cell(5, 7, 0);
@@ -294,7 +294,7 @@ TEST_CASE("a failed escape triggers kamikaze only at exactly one health") {
     enemy.line_of_sight = true;
     enemy.fear = 9;
     for (int i = 0; i < 10; ++i)
-        enemy.ammo_fired();
+        enemy.weapon().fire();
     CHECK_MESSAGE(dotio::plan_shelter(world->grid(), cell_center(5, 8), enemy.target, enemy.fear).empty(),
                   "Recovery health fixture must have no shelter");
     for (int health : {3, 2, 0, 1}) {
@@ -584,7 +584,7 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
         CAPTURE(length);
         auto &enemy = wake(*world, 0, start);
         enter(enemy, AiState::pursue);
-        enemy.reset_pursue();
+        enemy.reset_pursuit();
         int updates = 0, plans = 0;
         std::size_t remaining = 0;
         for (; updates < 120 * 60 && state_of(enemy) == AiState::pursue; ++updates) {
@@ -649,7 +649,7 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     enemy.line_of_sight = true;
     enemy.fear = 2;
     for (int i = 0; i < 10; ++i)
-        enemy.ammo_fired();
+        enemy.weapon().fire();
     enemy.hits_remaining = 2;
     enemy.path.clear();
     enter(enemy, AiState::recover);
@@ -1371,10 +1371,10 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     const auto before = enemy.position;
     world->stream_enemies({550, 550}, {50, 50}, {100, 100}, {1000, 1000});
     CHECK_MESSAGE((enemy.is_active && enemy.frozen), "Enemy beyond normal view did not freeze");
-    const auto cooldown = enemy.get_cooldown();
+    const auto cooldown = enemy.weapon().cooldown();
     enemy.tick();
     world->update_enemies(1, false);
-    CHECK_MESSAGE((enemy.position == before && enemy.get_cooldown() == cooldown),
+    CHECK_MESSAGE((enemy.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
     enemy.last_partition[0] = {5, 8};
     world->enemy_partition_map[{5, 8}].insert(&enemy);

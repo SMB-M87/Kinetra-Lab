@@ -2,6 +2,7 @@
 
 #include "dotio/ai/state.h"
 #include "dotio/entities/physics_object.h"
+#include "dotio/entities/weapon.h"
 #include "dotio/navigation/route.h"
 
 #include <cstdint>
@@ -26,15 +27,12 @@ class Enemy final : public PhysicsObject {
     };
 
   private:
-    /// Seconds until the next shot or reload step; counts down by the 20 Hz decision period.
-    float cooldown_{};
+    /// The bow; its cooldown counts down by the 20 Hz decision period.
+    Weapon weapon_;
     /// Seconds between shots before DifficultySettings::fire_interval_multiplier scales it.
     float max_cooldown_{1.0f};
-    /// Arrows fired since the last reload, counted from 1; ammo_capacity means empty.
-    int ammo_{1};
     /// Cooldowns spent pursuing without sight; compared with the pursuit cycles.
-    int countdown_{0};
-    static constexpr int ammo_capacity = 10;
+    int pursuit_cycles_used_{0};
     /// The world this enemy belongs to; borrowed, it owns the enemy.
     World *world_{};
     EnemyState state_{EnemyState::wander};
@@ -160,27 +158,20 @@ class Enemy final : public PhysicsObject {
     void set_state(EnemyState state) { state_ = state; }
     /// Whether no wall lies on the segment to the player.
     bool is_in_line_of_sight();
-    /// Ten arrows fired since the last reload.
-    bool is_out_of_ammo() const;
-    /// At most one arrow left to reload.
-    bool has_reloaded_ammo() const;
+    /// The bow: arrows fired since the last reload and the cooldown.
+    Weapon &weapon() { return weapon_; }
+    const Weapon &weapon() const { return weapon_; }
     /// Whether the pursuit has used all its cycles (DifficultySettings::pursuit_cycles).
-    bool pursue_countdown_passed() const;
-
-    int get_ammo() const;
-    float get_cooldown() const;
-    /// Arrows fired since the last reload as a fraction of the capacity.
-    float ammo_used_ratio() const;
+    bool pursuit_exhausted() const;
     /// The larger axis distance to the player, in legacy pixels.
     float distance() const;
 
-    void ammo_fired();
-    /// Reloads two arrows.
-    void ammo_recovered();
-    void pursue_countdown();
+    /// Counts one cooldown spent pursuing without sight.
+    void count_pursuit_cycle();
     /// Starts a cooldown of max_cooldown_ times the difficulty's fire interval multiplier.
     void reset_cooldown();
-    void reset_pursue();
+    /// Starts a pursuit with none of its cycles used.
+    void reset_pursuit();
     /// Prepares a spawn: full hits, a new fear and wander heading, wander state, full
     /// ammunition, no route; activates the enemy.
     void reset();
