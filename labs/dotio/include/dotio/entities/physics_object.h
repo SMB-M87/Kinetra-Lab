@@ -20,16 +20,14 @@ class PhysicsObject : public MovingObject {
   public:
     /// Radius of the body, in legacy pixels.
     float radius;
-    /// Cells of World::enemy_partition_map this body is registered in, {-1, -1} for none.
+    /// Cells of Simulation::neighbor_index this body is registered in, {-1, -1} for none.
     /// Only enemies use them, to find the neighbors they push apart from.
-    dotio::math::GridEntry last_partition[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+    dotio::math::GridEntry registered_cells[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
 
     PhysicsObject();
 
     explicit PhysicsObject(float mass, float radius, float friction, float rotational_friction,
                            kinetra::Vec2 position, float direction, bool active);
-
-    virtual ~PhysicsObject();
 
     /// Adds `force` to the velocity: despite the name it is a change of speed, in legacy
     /// pixels per update. The second argument is ignored; the original game passed half the
@@ -37,9 +35,7 @@ class PhysicsObject : public MovingObject {
     void apply_force(const kinetra::Vec2 &force, float mass);
 
     /// Moves over `delta` updates and then loses `friction_` of its speed per update.
-    void update(float delta) override;
-
-    void tick() override;
+    void update(float delta);
 
     /// Twice the radius, in legacy pixels.
     float get_diameter() const;

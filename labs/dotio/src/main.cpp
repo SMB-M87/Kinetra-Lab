@@ -19,7 +19,7 @@ void trace_enemy(std::uint32_t seed, std::size_t difficulty, std::uint64_t ticks
     const auto slot = inspector_argument<std::size_t>(id.substr(0, dash));
     const auto generation = inspector_argument<std::uint64_t>(id.substr(dash + 1));
     dotio::Application application(seed, static_cast<dotio::Difficulty>(difficulty));
-    if (slot >= application.world().get_enemies().get_size())
+    if (slot >= application.simulation().get_enemies().get_size())
         throw std::invalid_argument("Unknown enemy slot");
     kinetra::Camera2D camera;
     camera.pixels_per_unit = dotio::initial_zoom;
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
         runtime.camera.pixels_per_unit = dotio::initial_zoom;
         // The same seed replays the same world and enemies; print it so a run can be repeated.
         const auto chosen = seed ? *seed : std::random_device{}();
-        std::cout << "World seed: " << chosen << '\n';
+        std::cout << "Simulation seed: " << chosen << '\n';
         auto session = dotio::create_session(chosen, difficulty);
         kinetra::run_session(runtime, *session, frames);
     } catch (const std::exception &error) {

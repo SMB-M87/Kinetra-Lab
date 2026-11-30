@@ -11,7 +11,7 @@ class InspectorView;
 }
 
 namespace dotio {
-/// World length of a debug arrow at its limit, three times the radius of an enemy or the
+/// Simulation length of a debug arrow at its limit, three times the radius of an enemy or the
 /// player (20 legacy pixels, 0.8 world units): a velocity at the body's top speed and a
 /// force at the enemy's steering limit are this long, and half of either is half as long
 /// (kinetra::arrow_vector).

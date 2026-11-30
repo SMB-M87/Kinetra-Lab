@@ -39,12 +39,12 @@ constexpr int rows = dotio::Grid::rows, columns = dotio::Grid::columns;
 constexpr float cell = 100; // Legacy pixels per grid cell.
 
 bool wall(dotio::Application &application, int row, int column) {
-    return application.world().grid().cell(row, column) != 0;
+    return application.simulation().grid().cell(row, column) != 0;
 }
 
 bool sight_blocked(dotio::Application &application, kinetra::Vec2 from, kinetra::Vec2 to) {
     kinetra::Vec2 hit{};
-    return application.world().grid().is_intersecting_any_cell({from, to}, hit);
+    return application.simulation().grid().is_intersecting_any_cell({from, to}, hit);
 }
 
 bool route_empty(const dotio::Enemy &enemy) {
@@ -69,7 +69,7 @@ class Player {
     explicit Player(std::uint32_t seed) : random_(seed ^ 0x504C4159u) {}
 
     dotio::Commands commands(dotio::Application &application) {
-        auto &world = application.world();
+        auto &world = application.simulation();
         const auto position = world.get_player().position;
         const auto offset = world.world_offset();
         if (offset != offset_ || world.reset_count() != resets_) {
@@ -130,7 +130,7 @@ class Player {
     const dotio::Enemy *nearest_visible_enemy(dotio::Application &application, kinetra::Vec2 position) {
         const dotio::Enemy *nearest = nullptr;
         float nearest_distance = shooting_range;
-        for (const auto &enemy : application.world().get_enemies()) {
+        for (const auto &enemy : application.simulation().get_enemies()) {
             if (!enemy.is_active || enemy.frozen)
                 continue;
             const float distance = kinetra::length(enemy.position - position);
@@ -251,7 +251,7 @@ Totals play(std::uint32_t seed, dotio::Difficulty difficulty, int ticks, dotio::
     auto application = std::make_unique<dotio::Application>(seed, difficulty);
     application->ups = kinetra_lab::fastest_ups;
     const double elapsed_per_tick = 1.0 / static_cast<double>(application->ups);
-    auto &world = application->world();
+    auto &world = application->simulation();
     world.enemy_tuning().wander = wander_mode;
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
@@ -394,7 +394,7 @@ struct Timing {
 /// shelter search finds nothing. The player stands, or walks three cells to and fro, which
 /// changes its cell about once a second. Decisions every third update, as in the game.
 Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
-    dotio::World world(difficulty);
+    dotio::Simulation world(difficulty);
     auto &grid = world.grid();
     for (int row = 0; row < rows; ++row)
         for (int column = 0; column < columns; ++column)
@@ -407,7 +407,7 @@ Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
     // Out of arrows, in sight and with hits to spare: it stays in recovery and searches at
     // every decision, because the player is within 2.5 cells.
     for (int i = 0; i < 10; ++i)
-        enemy.ammo_fired();
+        enemy.weapon().fire();
     dotio::testing::enter(enemy, State::recover);
     Timing timing{updates};
     for (int update = 0; update < updates; ++update) {

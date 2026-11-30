@@ -10,7 +10,7 @@ Dotio is the survival game of Kinetra-Lab: the player walks a seeded, endless ma
 - [Structure](#structure)
 - [How it works](#how-it-works)
   - [A frame and its ticks](#a-frame-and-its-ticks)
-  - [World and residency](#world-and-residency)
+  - [Simulation and residency](#simulation-and-residency)
   - [Population and progression](#population-and-progression)
   - [AI states](#ai-states)
   - [How the AI states use navigation](#how-the-ai-states-use-navigation)
@@ -28,7 +28,7 @@ Dotio is the survival game of Kinetra-Lab: the player walks a seeded, endless ma
 
 ## Purpose and scope
 
-Dotio owns its game rules: the maze, the population, the AI states, combat, difficulty and its debug menu. Reusable mechanisms come from Kinetra: route planning (`kinetra::WeightedGrid`), physics, collision, sweeps and head-on passing (`kinetra::PassingCoordinator`), all in `Kinetra::Simulation`, and the window, overlays and session hosting (`Kinetra::Runtime`). Dotio does not plan with `kinetra::Navigation` or steer with Kinetra's steering models; those work on body geometry, while Dotio's world is a raster of square cells.
+Dotio owns its game rules: the maze, the population, the AI states, combat, difficulty and its debug menu. Reusable mechanisms come from Kinetra: route planning (`kinetra::WeightedGrid`) on a raster kept in step with it (`kinetra::OccupancyRaster`), the cell of a position and back (`kinetra::grid_cell`, `kinetra::grid_cell_center`), the lead angle of an aimed arrow (`kinetra::lead_angle`), physics, collision, sweeps and head-on passing (`kinetra::PassingCoordinator`), all in `Kinetra::Simulation`, and the window, overlays and session hosting (`Kinetra::Runtime`). Dotio does not plan with `kinetra::Navigation` or steer with Kinetra's steering models; those work on body geometry, while Dotio's world is a raster of square cells.
 
 The logic (`kinetra_dotio_logic`) is headless and builds without the runtime. The presentation (`kinetra_dotio_presentation`) maps input to commands and draws; it contains no game rules.
 
@@ -40,7 +40,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime. Th
 | Update | One fixed step of 1/60 s. Speeds are legacy pixels per update, forces are speed gained per update |
 | Decision tick | Every third update (20 Hz): enemies look, decide and plan |
 | Grid, cell | The 155×155-cell occupancy raster of the resident window (`dotio::Grid`); a cell is a wall or floor. `GridEntry` is one (row, column) |
-| Resident window | The part of the endless maze loaded around the player. Streaming shifts it by 16-cell steps; `World::world_offset()` gives its corner in the unbounded world |
+| Resident window | The part of the endless maze loaded around the player. Streaming shifts it by 16-cell steps; `Simulation::world_offset()` gives its corner in the unbounded world |
 | District | A 32×32-cell part of the maze, generated from the seed and its absolute position |
 | Route | The waypoints an enemy follows (`dotio::Route`), planned on the grid's `kinetra::WeightedGrid` |
 | Fear | An enemy's caution, about 2 to 10: the distance it keeps when attacking (in cells, scaled by ammunition used) and how far it runs to a shelter |
@@ -90,9 +90,9 @@ The menu is a tree with one section open at a time; SIMULATION is open at the st
 
 The ENEMIES and SPAWNING rows change the running world: its copy of the [difficulty preset](#difficulty) and its `EnemyTuning`. Movement, firing, pursuit and spawning follow at once; HITS applies to enemies that spawn afterwards. The rows stop at limits the world can run with (`tuning_step` in [application.h](include/dotio/application.h), within `dotio::validate`). A new session, and RESET PARAMETERS, start from the preset again; the player's death keeps the tuned values.
 
-VELOCITY draws each body's velocity as its share of its top speed, an arrow of 2.4 units (three body radii) at that speed and half as long at half of it: for an enemy the speed at which its steering limit settles under friction (`PhysicsObject::settling_speed`, four times the limit), for the player that of its own gain per update, and for a crate, which has no limit of its own, the player's. FORCES draws what changed each active enemy's velocity in the last update as force arrows, with a wider shaft than a velocity and a filled head (Kinetra's [arrow styles](../../external/Kinetra/docs/engine/launcher-overlays.md#presentation-helpers)), each as its share of the enemy's steering limit (`Enemy::steering_limit`: the force of its state times MOVE SPEED): STATE what its AI state applied (the inspector's STEERING); PASSING the approach to a passing target, which replaces the state's part while a plan holds; SEPARATION the push out of the neighbors it runs into, a contact push and not a prediction, which is zero until two enemies touch and can be several times the limit; and RESULT, white and widest, their sum. Friction is no part of it: it takes a fifth of the speed every update. Arrows scale with the world, so they look the same at every zoom ([debug arrows](../../docs/architecture.md#session-ownership-and-frame-flow)); while VELOCITY or FORCES is on, a ring of 2.4 units around the selected enemy shows where an arrow at its limit ends. The arrows go over the player, the props and the enemies, so an arrow that ends on a neighbor still shows how it ends; paths stay under them. PATHS > WANDER draws nothing while enemies wander by steering, because they plan no path. PATHS draws every path under the player, the props and the enemies, and the start of each path over its own enemy, through the hook of `World::draw` that runs after each enemy.
+VELOCITY draws each body's velocity as its share of its top speed, an arrow of 2.4 units (three body radii) at that speed and half as long at half of it: for an enemy the speed at which its steering limit settles under friction (`PhysicsObject::settling_speed`, four times the limit), for the player that of its own gain per update, and for a crate, which has no limit of its own, the player's. FORCES draws what changed each active enemy's velocity in the last update as force arrows, with a wider shaft than a velocity and a filled head (Kinetra's [arrow styles](../../external/Kinetra/docs/engine/launcher-overlays.md#presentation-helpers)), each as its share of the enemy's steering limit (`Enemy::steering_limit`: the force of its state times MOVE SPEED): STATE what its AI state applied (the inspector's STEERING); PASSING the approach to a passing target, which replaces the state's part while a plan holds; SEPARATION the push out of the neighbors it runs into, a contact push and not a prediction, which is zero until two enemies touch and can be several times the limit; and RESULT, white and widest, their sum. Friction is no part of it: it takes a fifth of the speed every update. Arrows scale with the world, so they look the same at every zoom ([debug arrows](../../docs/architecture.md#session-ownership-and-frame-flow)); while VELOCITY or FORCES is on, a ring of 2.4 units around the selected enemy shows where an arrow at its limit ends. The arrows go over the player, the props and the enemies, so an arrow that ends on a neighbor still shows how it ends; paths stay under them. PATHS > WANDER draws nothing while enemies wander by steering, because they plan no path. PATHS draws every path under the player, the props and the enemies, and the start of each path over its own enemy, since the presentation draws it right after its enemy and before the next one (`draw_bodies` in [presentation.cpp](src/presentation/presentation.cpp)).
 
-AIDS explains the motion of the selected enemy, or with ALL BODIES of every one, from what its last update recorded while it was aided (`Enemy::aided`): ENCOUNTER, orange, a line to the enemy or player that shares a planned pass with it and that partner's outline, without a time, since Dotio predicts no contact; WANTED, teal, the velocity its update aimed for (`Enemy::wanted`): under a passing target the approach's wanted speed toward it, otherwise the direction its state pushed in at the speed that push settles at, as its share of that speed; TRAIL, gray, where it was drawn in the last three simulated seconds, in coordinates with the world offset, so streaming does not move it; SENSING, pale amber, the partition cells its push out of neighbors searched (`Enemy::sensed_cells`) and a ring on each enemy it touched (`Enemy::contacts`). Recording changes no motion ([screenshot](../../docs/media/dotio-aids.png)).
+AIDS explains the motion of the selected enemy, or with ALL BODIES of every one, from what its last update recorded while it was aided (`Enemy::aided`): ENCOUNTER, orange, a line to the enemy or player that shares a planned pass with it and that partner's outline, without a time, since Dotio predicts no contact; WANTED, teal, the velocity its update aimed for (`Enemy::wanted`): under a passing target the approach's wanted speed toward it, otherwise the direction its state pushed in at the speed that push settles at, as its share of that speed; TRAIL, gray, where it was drawn in the last three simulated seconds, in coordinates with the world offset, so streaming does not move it; SENSING, pale amber, the neighbor cells its push out of neighbors searched (`Enemy::sensed_cells`) and a ring on each enemy it touched (`Enemy::contacts`). Recording changes no motion ([screenshot](../../docs/media/dotio-aids.png)).
 
 Statistics remains visible whenever enabled, even without Debug Mode. It shows FPS/UPS/TPS; Debug Mode adds AGENTS (resident live enemies) and ACTIVE (simulated subset) on a row above. Narrow windows scale/reposition statistics above the health/mana/bullet-speed HUD. Debug pointer capture suppresses all gameplay pointer actions.
 
@@ -101,18 +101,21 @@ Statistics remains visible whenever enabled, even without Debug Mode. It shows F
 ```mermaid
 flowchart LR
     Session["Session: input, commands, debug panel"] --> App["Application: fixed clock, commands, debug rows"]
-    App --> World["World: residency, population, combat"]
-    World --> Grid["Grid: raster + kinetra::WeightedGrid"]
-    World --> Enemy["Enemy: AI states and route"]
+    App --> Simulation["Simulation: residency, population, order of an update"]
+    Simulation --> Grid["Grid: kinetra::OccupancyRaster"]
+    Simulation --> Enemy["Enemy: AI state, bow and route"]
+    Simulation --> Projectiles["Projectiles: arrows, bolts, hits"]
+    Simulation --> Crates["Crates"]
+    Simulation --> Passing["EnemyPassing: kinetra::PassingCoordinator"]
     Enemy --> Grid
-    World --> Physics["physics_adapter: Kinetra bodies, contacts, sweeps"]
+    Simulation --> Physics["physics_adapter: Kinetra bodies, contacts, sweeps"]
     Presentation["Presentation: camera, drawing"] --> App
     Presentation --> Runtime["Kinetra Runtime"]
 ```
 
-*Takeaway:* the session and presentation are the only parts that know the runtime; the world, its enemies and the grid are headless, and the grid is the single owner of walls for collision, sight and planning.
+*Takeaway:* the session and presentation are the only parts that know the runtime and the only parts that draw; the simulation, its enemies, projectiles, crates and the grid are headless, and the grid is the single owner of walls for collision, sight and planning.
 
-`Application` owns the `World` through a `unique_ptr`, so its address stays stable: enemies and their AI states keep pointers to it. The session is a `dotio::Session` ([session.h](include/dotio/presentation/session.h)): a Lab session that also returns its `Application`, so a tool that plays the game reads the world between frames and answers with ordinary input (the [capture tool](../../tools/capture/README.md)'s scripted player). The launcher uses only the base type.
+`Application` owns the `Simulation` through a `unique_ptr`, so its address stays stable: enemies and their AI states keep pointers to it. The session is a `dotio::Session` ([session.h](include/dotio/presentation/session.h)): a Lab session that also returns its `Application`, so a tool that plays the game reads the world between frames and answers with ordinary input (the [capture tool](../../tools/capture/README.md)'s scripted player). The launcher uses only the base type.
 
 ### Layout
 
@@ -121,14 +124,16 @@ Headers live under `include/dotio/` and are included as `"dotio/<folder>/<file>.
 ```text
 labs/dotio/
   include/dotio/
-    application.h world.h difficulty.h renderer.h zoom.h
-    entities/      arrow.h bolt.h enemy.h player.h moving_object.h
-                   physics_object.h static_object.h physics_adapter.h
-    ai/            state.h wander.h fuzzy.h tracker.h
+    application.h simulation.h difficulty.h zoom.h
+    entities/      arrow.h bolt.h crates.h enemy.h player.h projectiles.h weapon.h
+                   moving_object.h physics_object.h static_object.h physics_adapter.h
+    ai/            state.h wander.h fuzzy.h passing.h tracker.h
     navigation/    grid.h route.h cell.h
+    frame/         tick.h snapshots.h
+    debug/         layers.h menu.h trails.h
     presentation/  session.h presentation.h
-  src/  world.cpp difficulty.cpp main.cpp
-        entities/ ai/ navigation/ presentation/
+  src/  application.cpp simulation.cpp difficulty.cpp inspector.cpp main.cpp
+        entities/ ai/ navigation/ frame/ debug/ presentation/
   tests/  dotio_tests.cpp passing_tests.cpp presentation_tests.cpp include/dotio/testing/worlds.h
 ```
 
@@ -137,17 +142,18 @@ labs/dotio/
 | top level | The application, the world, difficulty presets and the legacy drawing interface |
 | `entities/` | Moving and static world objects and their physics |
 | `ai/` | The enemy state machine, steering wander, fuzzy decisions and the population tracker |
-| `navigation/` | The occupancy grid with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math`. Vectors, segments, colors and seeded random values are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`, `kinetra/simulation/random.h`) |
+| `navigation/` | The occupancy grid on Kinetra's `OccupancyRaster`, with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math`. Vectors, segments, colors and seeded random values are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`, `kinetra/simulation/random.h`) |
+| `frame/` | One game tick and the snapshots drawing blends between ticks |
+| `debug/` | The debug layers, the debug menu's rows and the AIDS trails |
 | `presentation/` | Session and drawing; needs `Kinetra::Runtime` |
 
 ### Top level
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
-| [application.h](include/dotio/application.h) | header only | Application state, stable World ownership, the fixed clock, commands, debug-menu rows and tuning steps (headless: no runtime header) |
-| [world.h](include/dotio/world.h) | [world.cpp](src/world.cpp) | World ownership, streaming, pools, population, progression and projectile ordering |
+| [application.h](include/dotio/application.h) | [application.cpp](src/application.cpp), [inspector.cpp](src/inspector.cpp) | The application around the simulation: its stable ownership, the run clock and a frame's ticks, commands, the camera, Debug Mode and its layer set, the selected enemy, and the tuning steps of the debug rows (headless: no runtime header) |
+| [simulation.h](include/dotio/simulation.h) | [simulation.cpp](src/simulation.cpp) | The headless game: the resident window and streaming, the enemy pool and population, the order of an update, and the parts it holds: `Balance`, `RandomStreams`, `Crates`, `Projectiles` and `EnemyPassing` |
 | [difficulty.h](include/dotio/difficulty.h) | [difficulty.cpp](src/difficulty.cpp) | Difficulty presets, the enemy tuning a world can change while it runs, and their validation |
-| [renderer.h](include/dotio/renderer.h) | header only | Legacy drawing interface; the presentation adapter implements it and owns the Y-axis conversion |
 | [zoom.h](include/dotio/zoom.h) | header only | Zoom limits and initial zoom in pixels per world unit, apart from the world headers so the launcher can start Dotio without compiling the world; the application reads it too, so it stays outside `presentation/` |
 
 ### entities/
@@ -159,8 +165,11 @@ labs/dotio/
 | [static_object.h](include/dotio/entities/static_object.h) | [static_object.cpp](src/entities/static_object.cpp) | Base of every placed object: position, direction, active flag |
 | [player.h](include/dotio/entities/player.h) | [player.cpp](src/entities/player.cpp) | Player movement, shooting, abilities and resources |
 | [enemy.h](include/dotio/entities/enemy.h) | [enemy.cpp](src/entities/enemy.cpp) | Enemy state, updates and AI integration |
+| [weapon.h](include/dotio/entities/weapon.h) | header only | An enemy's bow: arrows fired since the last reload and the cooldown |
 | [arrow.h](include/dotio/entities/arrow.h) | [arrow.cpp](src/entities/arrow.cpp) | Enemy projectiles |
 | [bolt.h](include/dotio/entities/bolt.h) | [bolt.cpp](src/entities/bolt.cpp) | Player projectiles |
+| [projectiles.h](include/dotio/entities/projectiles.h) | [projectiles.cpp](src/entities/projectiles.cpp) | The arrow and bolt pools and what each projectile hits: walls, crates, the player, enemies, and the rewards of a kill |
+| [crates.h](include/dotio/entities/crates.h) | [crates.cpp](src/entities/crates.cpp) | The crates: one per loaded room, their contacts, shifting with the window, the first one a projectile meets |
 | [physics_adapter.h](include/dotio/entities/physics_adapter.h) | header only | Conversion between legacy bodies and Kinetra bodies and simulation |
 
 ### ai/
@@ -170,34 +179,54 @@ labs/dotio/
 | [state.h](include/dotio/ai/state.h) | [state.cpp](src/ai/state.cpp) | The five AI states (wander, attack, pursue, recover, kamikaze) and their transitions |
 | [wander.h](include/dotio/ai/wander.h) | [wander.cpp](src/ai/wander.cpp) | Steering wander: heading drift, wall feelers and their constants |
 | [fuzzy.h](include/dotio/ai/fuzzy.h) | [fuzzy.cpp](src/ai/fuzzy.cpp) | Fuzzy combat and density decisions |
+| [passing.h](include/dotio/ai/passing.h) | [passing.cpp](src/ai/passing.cpp) | PASSING: `EnemyPassing` steps Kinetra's `PassingCoordinator` with the enemies that follow a route, and its tuning |
 | [tracker.h](include/dotio/ai/tracker.h) | header only | Fixed-pool population storage with circular slot reuse |
 
-An enemy embeds one instance of each state and points at the current one; it borrows its World.
+An enemy holds its state as a value (`EnemyState`) and borrows its Simulation; the state's movement and decision are functions that take the enemy.
 
 ```mermaid
 classDiagram
     PhysicsObject <|-- Enemy
-    Enemy *-- AttackState : embedded
-    Enemy *-- WanderState : embedded
-    Enemy *-- PursueState : embedded
-    Enemy *-- RecoverState : embedded
-    Enemy *-- KamikazeState : embedded
-    Enemy --> State : current state
-    Enemy --> World : borrowed world
-    State <|-- AttackState
-    State <|-- WanderState
-    State <|-- PursueState
-    State <|-- RecoverState
-    State <|-- KamikazeState
+    Enemy --> EnemyState : current state
+    Enemy --> Simulation : borrowed world
+    class EnemyState {
+        <<enumeration>>
+        wander
+        attack
+        pursue
+        recover
+        kamikaze
+    }
+    class StateFunctions {
+        execute(state, enemy, delta)
+        decide(state, enemy)
+        traits(state) label color force
+    }
+    StateFunctions ..> Enemy : moves and decides
 ```
 
 ### navigation/
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
-| [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and the route planner kept in step with it, seeded terrain, collision and sight queries |
+| [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and route planner (a `kinetra::OccupancyRaster`), the cell of a position and back, seeded terrain, collision and sight queries |
 | [route.h](include/dotio/navigation/route.h) | [route.cpp](src/navigation/route.cpp) | `Route` (the waypoints an enemy follows), `plan_route` and the fear-biased shelter search `plan_shelter`, both on the grid's `kinetra::WeightedGrid` |
-| [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from and to legacy positions, and the neighbor partitions enemies separate by |
+| [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from legacy positions through Kinetra's `grid_cell`, and the neighbor cells enemies separate by |
+
+### frame/
+
+| Header | Source | Responsibility |
+| --- | --- | --- |
+| [tick.h](include/dotio/frame/tick.h) | [tick.cpp](src/frame/tick.cpp) | `GameTick`: one 60 Hz tick in its fixed order, with the enemies' decisions every third |
+| [snapshots.h](include/dotio/frame/snapshots.h) | [snapshots.cpp](src/frame/snapshots.cpp) | The objects that move each tick and their positions with the window's offset, which drawing blends between two ticks |
+
+### debug/
+
+| Header | Source | Responsibility |
+| --- | --- | --- |
+| [layers.h](include/dotio/debug/layers.h) | header only | `Layers`: which debug layers and parts are on, and their colors |
+| [menu.h](include/dotio/debug/menu.h) | [menu.cpp](src/debug/menu.cpp) | The rows of the debug menu (`Application::debug_entries()`) |
+| [trails.h](include/dotio/debug/trails.h) | [trails.cpp](src/debug/trails.cpp) | `AidTrails`: the trails of the AIDS layer, by slot and lifetime |
 
 ### presentation/
 
@@ -215,16 +244,16 @@ classDiagram
 sequenceDiagram
     participant S as Session
     participant A as Application
-    participant W as World
+    participant W as Simulation
     participant E as Enemies
     S->>A: advance(elapsed, commands, camera)
     A->>W: stream_around_player, stream_enemies (residency, spawning)
     loop each 60 Hz update the clock owes
-        A->>W: player update, wall collision, shoot
+        A->>W: GameTick::run: player update, wall collision, shoot
         alt every third update
-            A->>E: tick(): contact, sight, state update() (decide, fire, plan)
+            A->>E: tick(): contact, sight, decide() (choose, fire, plan)
         end
-        A->>W: update_enemies (state execute(), separation, walls)
+        A->>W: update_enemies (execute(), separation, walls)
         A->>W: update_objects, update_bolts, update_arrows
     end
     A->>A: camera follows player or ghost
@@ -234,24 +263,24 @@ sequenceDiagram
 
 `Application::advance` turns elapsed time into updates of 1/60 s with a run clock (`kinetra::RunClock`) at the UPS row's rate, at most `tick_limit` per frame, which the session sets from a `kinetra::TickBudget` (8 without one), or without a limit in the capture tool (`kinetra_lab::Session::run_every_due_tick`); SINGLE TICK runs exactly one in a paused world. Drawing happens between ticks: `Application` keeps the positions of the player, enemies, arrows and bolts before and after the last update, and `PresentedPositions` swaps blended positions in for one frame's drawing. An update that respawned the player is not blended ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 
-### World and residency
+### Simulation and residency
 
 Seeded 32-cell districts form irregular narrow passages, jittered junctions, bends, intersections, loops, multiple inter-district exits and occasional rooms ([grid.cpp](src/navigation/grid.cpp), `Grid::terrain_cell`). The original hand-authored maze is a structural reference, not a repeated tile. Absolute coordinates preserve terrain and visible wall gradients across rebases and revisits.
 
-The 155×155-cell window shifts by multiples of 16 cells when the player leaves its middle (cells 48 to 106). Actors, camera, projectiles and props rebase together; routes and partitions are dropped. Moving or resizing residency rewrites only the entering and leaving strips through `Grid::set_cell`, and the route planner follows every written cell. Rendering samples Ghost terrain without spawning distant physics and culls full actor/projectile/prop bounds before tessellation.
+The 155×155-cell window shifts by multiples of 16 cells when the player leaves its middle (cells 48 to 106). Actors, camera, projectiles and props rebase together; routes and neighbor cells are dropped. Moving or resizing residency rewrites only the entering and leaving strips through `Grid::set_cell`, and the route planner follows every written cell. Rendering samples Ghost terrain without spawning distant physics and culls full actor/projectile/prop bounds before tessellation.
 
 | Player-centered region | Relative half-extents | Purpose |
 | --- | --- | --- |
 | Spawn exclusion | 1.1× maximum normal view | Entire spawned body stays outside |
 | Local admission | 1.75× maximum normal view | Count nearby enemies against admission bound |
 | Activity | 0.9× maximum debug view | Enemies simulate inside; freeze and drop routes outside |
-| Retention | 1.25× maximum debug view | Retire enemies and release routes/partition references outside |
+| Retention | 1.25× maximum debug view | Retire enemies and release their routes and neighbor cells outside |
 
 Maximum views use viewport size and fixed 25/2.5 px/unit zoom limits. Current zoom and Ghost position do not affect these regions. Brown circular crates are dynamic bodies, without AI: actors push them; drag slows them; walls/crates stop them; projectiles transfer impulses and are blocked by them. Loaded props preserve displacement/momentum; eviction forgets them and seeded room props regenerate on revisit. There is no world save.
 
 ### Population and progression
 
-The pool contains 666 reusable enemy slots. Retirement releases routes and partitions; reuse restores full durability. Death clears live enemies and resets survival time while preserving difficulty.
+The pool contains 666 reusable enemy slots. Retirement releases routes and neighbor cells; reuse restores full durability. Death clears live enemies and resets survival time while preserving difficulty.
 
 Spawn placement expands linearly from 1.75× maximum normal view to the activity rectangle over 300 active simulated seconds. Pause freezes progression and spawn credit; death resets both. The local admission area and fuzzy pressure do not expand.
 
@@ -259,7 +288,7 @@ Fuzzy pressure depends only on nearby enemies, never health/mana. Contribution i
 
 ### AI states
 
-An enemy embeds one object per state and points at the current one (State pattern, [state.h](include/dotio/ai/state.h)). `execute()` runs every update and accelerates the enemy; `update()` runs at every decision tick and chooses the next state.
+An enemy holds its state as a value, `EnemyState` ([state.h](include/dotio/ai/state.h)). `execute(state, enemy, delta)` runs every update and accelerates the enemy; `decide(state, enemy)` runs at every decision tick and chooses the next state with `Enemy::set_state`. `traits(state)` gives the label the debug views show, the color of the state and the force of `EnemyTuning` it moves with, from one table.
 
 ```mermaid
 stateDiagram-v2
@@ -288,7 +317,7 @@ The fuzzy kamikaze rule ([fuzzy.h](include/dotio/ai/fuzzy.h)) fires only for a c
 
 ### How the AI states use navigation
 
-All planning goes through the world's grid ([route.h](include/dotio/navigation/route.h)). The grid owns a `kinetra::WeightedGrid` with one planning cell per raster cell, in legacy pixels; `Grid::set_cell` writes both, so a route never disagrees with the walls an enemy collides with. Routes are planned for a point (zero half extents) with eight neighbors and no corner cutting; a route is the centers of the cells between start and goal, then the goal itself, without the start.
+All planning goes through the world's grid ([route.h](include/dotio/navigation/route.h)). The grid keeps its walls in a `kinetra::OccupancyRaster`, which owns a `kinetra::WeightedGrid` with one planning cell per raster cell, in legacy pixels; `Grid::set_cell` writes both, so a route never disagrees with the walls an enemy collides with. `Grid::cell_of` and `Grid::center_of` turn a position into its cell and back through Kinetra's `grid_cell` and `grid_cell_center`. Routes are planned for a point (zero half extents) with eight neighbors and no corner cutting; a route is the centers of the cells between start and goal, then the goal itself, without the start.
 
 | State | When it plans | What it plans | How it follows |
 | --- | --- | --- | --- |
@@ -303,11 +332,11 @@ Following: the enemy steers toward the next waypoint and passes it within 0.666 
 
 **Shelter search.** `plan_shelter` uses `kinetra::WeightedGrid::search`, which settles cells from the enemy's cell in order of route cost (Dijkstra) and returns the route to the first cell a predicate accepts. Dotio supplies the rules of the original game: a cell may be entered only on the enemy's side of the player (inclusive along one axis, strict along the other, per the original quadrant test) and more than one cell from the player; a cell counts as hidden when the line from its center to the player meets a wall; the search takes the first hidden cell whose count, the start's cell included, exceeds the enemy's fear. A more fearful enemy therefore runs further. The original search ordered cells by route cost plus their distance back to the start; this one by route cost alone ([design](../../docs/design/2026-11-21-dotio-restructuring.md#step-4-routes-on-the-weighted-grid)).
 
-A search that finds nothing settles every cell it may enter and casts a ray from each, about 8 ms when the enemy is cornered beside the player in an open area. `RecoverState` therefore remembers the inputs of its last failed search: the enemy's cell, the player's cell, the fear, `Grid::revision()` (which counts the writes to the walls) and the enemy's spawn generation. While they are the same, the decision counts the search as failed again without running it, so a cornered enemy at one hit left still turns kamikaze. Sight is tested from the player's exact position, so a step within the player's cell can hide a cell that was in sight; such a shelter waits for the next cell change ([design](../../docs/design/2026-11-28-dotio-shelter-search.md)).
+A search that finds nothing settles every cell it may enter and casts a ray from each, about 8 ms when the enemy is cornered beside the player in an open area. The enemy therefore remembers the inputs of its last failed search (`Enemy::failed_shelter`): the enemy's cell, the player's cell, the fear, `Grid::revision()` (which counts the writes to the walls) and the enemy's spawn generation. While they are the same, the decision counts the search as failed again without running it, so a cornered enemy at one hit left still turns kamikaze. Sight is tested from the player's exact position, so a step within the player's cell can hide a cell that was in sight; such a shelter waits for the next cell change ([design](../../docs/design/2026-11-28-dotio-shelter-search.md)).
 
 ### Passing
 
-With PASSING on, `World::update_enemies` first hands every pool slot and the player to Kinetra's [`PassingCoordinator`](../../external/Kinetra/include/kinetra/simulation/passing_coordinator.h) ([contract](../../external/Kinetra/docs/engine/navigation.md#predictive-passing)), in legacy pixels and updates. A slot without an active enemy is absent, so plans keep their indices while the pool fills and empties. A kill can empty a slot after one passing step and a spawn refill it before the next, so the world also keeps each slot's `Enemy::generation()` and cancels the slot's plan when a new lifetime starts in it. An enemy that follows a route (pursue, recover, path wander) and is not frozen is free, with the heading to its next waypoint and its route's end as destination; a frozen enemy is standing; attacking and kamikaze enemies are busy, and so is the player, which never joins a plan and is standing while slower than the stop speed. Two enemies whose headings will bring them into contact agree on side lanes, which `WeightedGrid::clear` checks with the enemy's footprint. While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement: `steer_passing` accelerates toward the target with the state's force and slows down within reach of it, so the enemy stops there. When a plan ends, its enemies plan their routes again from where they stand, to the same destination. Streaming shifts, `reset` and `initialize` end every plan; a new world starts with PASSING off, the player's death keeps it. The tuning is in `world.cpp`: a 6-pixel gap, exits 12 pixels past the midpoint, 24 pixels of formation room, a one-second horizon, arrival within 15 pixels below a quarter of the top speed (four times the largest route force times MOVE SPEED), a 4-second timeout and a 1-second retry. Pursuers that converge on the player find no lanes, because an exit must leave room before the destination; passing matters for recovering enemies against pursuers, and for path wanderers. With PASSING off, which is the default, an update computes exactly what it did before.
+With PASSING on, `Simulation::update_enemies` first hands every pool slot and the player to Kinetra's [`PassingCoordinator`](../../external/Kinetra/include/kinetra/simulation/passing_coordinator.h) ([contract](../../external/Kinetra/docs/engine/navigation.md#predictive-passing)), in legacy pixels and updates. A slot without an active enemy is absent, so plans keep their indices while the pool fills and empties. A kill can empty a slot after one passing step and a spawn refill it before the next, so the world also keeps each slot's `Enemy::generation()` and cancels the slot's plan when a new lifetime starts in it. An enemy that follows a route (pursue, recover, path wander) and is not frozen is free, with the heading to its next waypoint and its route's end as destination; a frozen enemy is standing; attacking and kamikaze enemies are busy, and so is the player, which never joins a plan and is standing while slower than the stop speed. Two enemies whose headings will bring them into contact agree on side lanes, which `WeightedGrid::clear` checks with the enemy's footprint. While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement: `steer_passing` accelerates toward the target with the state's force and slows down within reach of it, so the enemy stops there. When a plan ends, its enemies plan their routes again from where they stand, to the same destination. Streaming shifts, `reset` and `initialize` end every plan; a new world starts with PASSING off, the player's death keeps it. The tuning is in `passing.cpp`: a 6-pixel gap, exits 12 pixels past the midpoint, 24 pixels of formation room, a one-second horizon, arrival within 15 pixels below a quarter of the top speed (four times the largest route force times MOVE SPEED), a 4-second timeout and a 1-second retry. Pursuers that converge on the player find no lanes, because an exit must leave room before the destination; passing matters for recovering enemies against pursuers, and for path wanderers. With PASSING off, which is the default, an update computes exactly what it did before.
 
 ### Steering wander
 
@@ -321,7 +350,7 @@ Player bolts sweep relative to each enemy's start/end movement and include their
 
 ### Randomness and seeds
 
-Every random value comes from a stream the world seeds in `World::initialize` from its seed and a fixed tag, drawn as raw generator bits (Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h)), so standard libraries cannot change a run:
+Every random value comes from a stream the world seeds in `Simulation::initialize` from its seed and a fixed tag, drawn as raw generator bits (Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h)), so standard libraries cannot change a run:
 
 | Stream | Draws |
 | --- | --- |
@@ -351,18 +380,18 @@ Separate streams keep one feature from shifting another's sequence. The executab
 
 ## Invariants and contracts
 
-- **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: a cell of `World::enemy_partition_map` lists its enemies in pool order, the order in which separation pushes an enemy out of them, so two processes give the same run too.
+- **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: a cell of `Simulation::neighbor_index()` lists its enemies in pool order, the order in which separation pushes an enemy out of them, so two processes give the same run too.
 - **The grid owns the walls.** Raster and route planner change only together (`Grid::set_cell`, `Grid::fill`, `Grid::generate`); collision, sight, sweeps and routes read the same cells.
-- **Stable addresses.** The world lives behind a `unique_ptr` in `Application` and is not copyable; pool slots never move. Enemies, states and the partition map keep raw pointers into them. An enemy is not copied after `initialize()` bound its states.
+- **Stable addresses.** The world lives behind a `unique_ptr` in `Application` and is not copyable; pool slots never move. Enemies and the neighbor index keep raw pointers into them.
 - **Units.** Logic positions are legacy pixels of the resident window; anything kept across streaming adds `world_offset()`. `Commands` and the camera are in world units. Both are `kinetra::Vec2`, so a vector crosses between them only through `to_world` and `from_world`. Times are updates (movement) or seconds (cooldowns, spawning).
-- **Tuning within limits.** `World::settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside what `dotio::validate` accepts (`tuning_step` in [application.h](include/dotio/application.h)).
+- **Tuning within limits.** `Simulation::settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside what `dotio::validate` accepts (`tuning_step` in [application.h](include/dotio/application.h)).
 - **Headless logic.** Nothing in `kinetra_dotio_logic` includes a runtime-only header; the debug panel lives in the session.
 
 ## Changing this module
 
 - **Change how an enemy plans or follows a route.** Edit [route.cpp](src/navigation/route.cpp) or the helpers at the top of [state.cpp](src/ai/state.cpp). Run the route invariants (`routes between free cells…`, `a pursuer far away…`, `no enemy stands still…`), then the golden fingerprint and the characterization with passing: they will change; record the new values and say why in the commit. Compare with the [behavior benchmark](#behavior-benchmark).
-- **Add a random decision.** Draw from the stream of its purpose (or add a stream with its own tag in `World::initialize`) through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h) (`uniform_unit`, `uniform_signed_unit`, `uniform_between`, `uniform_index`); never from a standard distribution. The golden fingerprint changes when an existing stream draws more.
-- **Add an AI state.** Derive from `State`, embed it in `Enemy` next to the others with a getter and an `is_…` query, bind it in `Enemy::initialize()`, add its color to `state_color` and the drawing, and give it a transition test in `dotio_tests.cpp`.
+- **Add a random decision.** Draw from the stream of its purpose (or add a stream with its own tag in `Simulation::initialize`) through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h) (`uniform_unit`, `uniform_signed_unit`, `uniform_between`, `uniform_index`); never from a standard distribution. The golden fingerprint changes when an existing stream draws more.
+- **Add an AI state.** Add a value to `EnemyState` and `enemy_states`, its row to `traits()` (label, a color in `state_color`, its force in `EnemyTuning`), its movement and decision to `execute()` and `decide()` in [state.cpp](src/ai/state.cpp), its name to the suites' `name()` and `fingerprint_code()`, and give it a transition test in `dotio_tests.cpp`.
 - **Tune a difficulty.** Change the preset in [difficulty.h](include/dotio/difficulty.h), keep it inside `validate`, and update the [difficulty table](#difficulty) and the tests that compare presets.
 - **Pitfall:** a constructor parameter with a member's name silently assigns the parameter to itself (`velocity = velocity`); name parameters differently (`start`, `start_velocity`).
 
@@ -373,12 +402,12 @@ Both test programs are doctest suites: each `TEST_CASE` is one behavior, named a
 | Source | CTest suite (cases) | Coverage |
 | --- | --- | --- |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_dotio` (11) | PASSING runs at the menu's slowest and fastest MOVE SPEED and route forces; a slot refilled between two updates ends its plan; a recovering enemy against a pursuer completes its plan without touching. Passing under pressure with PASSING on, path wanderers on a grid of walls: a head-on pair in an open room completes its plan without touching, while without passing the same pair touches; one against a column; a frozen enemy on a lane exit (the plan ends as obstructed); a corridor one cell wide, where no plan fits. Each case checks that its situation occurs and that every enemy arrives. They assert outcomes, not recorded lines. Two cases check what an enemy records for the FORCES layer: with PASSING its steering and friction account for every change of its velocity, the passing approach replaces the state's part, and its speed settles at `settling_speed(steering_limit())`; without it the push out of a neighbor is recorded only while the pair touches, away from the neighbor; an aided enemy records what it wanted, the cells it searched and the neighbors it touched, without changing its motion |
-| [dotio_tests.cpp](tests/dotio_tests.cpp) | `kinetra_dotio` (52) | Routes clear of walls, pursuers that reach the player along one route, no enemy standing still, shelters out of sight, a failed shelter search repeated only after a cell or a wall changes, determinism per seed and a recorded fingerprint, a recorded characterization of two Hard games with PASSING on and path wander that also pins routes, passing targets and events, arrows, bolts and crates, neighbors pushed out of in pool order whatever order they registered in, independent worlds, geometry, streaming and the planner in step with it, combat, fuzzy AI, difficulty, lifecycle, debug camera and commands; tunable balance and its limits; steering wander (corridor, wall, dead end, corner, feelers, repeatability per seed); the debug menu's rows, UPS, tick limit, single tick, zoom, and the hook after each enemy in `World::draw`. Needs no window; AIDS and its parts, which aid the selected enemy or every one and nothing outside Debug Mode; the trail of an aided enemy and LOCKED, which the ghost camera overrides and the end of the selection releases |
+| [dotio_tests.cpp](tests/dotio_tests.cpp) | `kinetra_dotio` (51) | Routes clear of walls, pursuers that reach the player along one route, no enemy standing still, shelters out of sight, a failed shelter search repeated only after a cell or a wall changes, determinism per seed and a recorded fingerprint, a recorded characterization of two Hard games with PASSING on and path wander that also pins routes, passing targets and events, arrows, bolts and crates, neighbors pushed out of in pool order whatever order they registered in, independent worlds, geometry, streaming and the planner in step with it, combat, fuzzy AI, difficulty, lifecycle, debug camera and commands; tunable balance and its limits; steering wander (corridor, wall, dead end, corner, feelers, repeatability per seed); the debug menu's rows, UPS, tick limit, single tick and zoom. Needs no window; AIDS and its parts, which aid the selected enemy or every one and nothing outside Debug Mode; the trail of an aided enemy and LOCKED, which the ghost camera overrides and the end of the selection releases |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (14) | Drawing between ticks without moving the simulation or camera; wall colors without a window; then rendering resources, statistics, zoom-independent AI label placement and Ghost marker presentation in one case, because those checks share one `Runtime`; enemy paths pass under the player, and an enemy's force goes over the player and the player's velocity arrow over the enemies, above the HUD; an enemy's velocity arrow and force start over the enemy; an enemy's velocity, STATE and RESULT are as long as their share of the limit at two zooms and half as long at twice the limit; the ring at the limit around the selected enemy; a path is about 2.5 pixels wide at two zooms. Needs an OpenGL context (label `graphics`); the aids of the selected enemy (wanted velocity, trail, searched cells), and none with a part off |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments` (4) | A `--frames` that is text or zero stops `kinetra_dotio` with `Invalid frame count`, and a `--seed` that is text or negative with `Invalid seed`, before a window opens |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_smoke:dotio` (1) | `kinetra_dotio --difficulty medium --seed 42 --frames 120` starts, draws and exits with 0. Needs an OpenGL context (label `graphics`) |
 
-Every world owns its grid (`dotio::World::grid()`); cases that build on the plain bordered arena call `open_map()` on it, and `fixture()` starts on one. The suites share their hand-built worlds through [dotio/testing/worlds.h](tests/include/dotio/testing/worlds.h) (target `kinetra_dotio_testing`): `fixture()`, `walled_world()`, `open_map()`, `carve()`, `cell_center()`, `wake()`, the decision tick and `run()`, and the only place where a case reads or sets an enemy's AI state (`state_of`, `enter`, `move_by_state`, `decide_by_state`), so the split of Dotio's classes changes the helpers, not the cases ([design](../../docs/design/2026-11-30-dotio-classes.md)). No case depends on another case or on the order in which they run. The golden fingerprint (`a seeded game reproduces its recorded fingerprint`) runs on Linux and Windows with the same recorded value, because the logic takes `sin`, `cos`, `atan2` and `asin` from Kinetra's `math.h` ([Windows tests](../../docs/windows.md#tests)).
+Every world owns its grid (`dotio::Simulation::grid()`); cases that build on the plain bordered arena call `open_map()` on it, and `fixture()` starts on one. The suites share their hand-built worlds through [dotio/testing/worlds.h](tests/include/dotio/testing/worlds.h) (target `kinetra_dotio_testing`): `fixture()`, `walled_world()`, `open_map()`, `carve()`, `cell_center()`, `wake()`, the decision tick and `run()`, and the only place where a case reads or sets an enemy's AI state (`state_of`, `enter`, `move_by_state`, `decide_by_state`), so the split of Dotio's classes changes the helpers, not the cases ([design](../../docs/design/2026-11-30-dotio-classes.md)). No case depends on another case or on the order in which they run. The golden fingerprint (`a seeded game reproduces its recorded fingerprint`) runs on Linux and Windows with the same recorded value, because the logic takes `sin`, `cos`, `atan2` and `asin` from Kinetra's `math.h` ([Windows tests](../../docs/windows.md#tests)).
 
 From the repository root, for the tests that need no window:
 
@@ -413,7 +442,7 @@ Not covered: gameplay balance and desktop feel (a playtest), recovery under real
 - `Tracker::add_instance` overwrites the next slot whether it is in use or not.
 - Passing plans are not drawn: no debug layer shows the lanes or the waits. In a column, the trailing enemy drives into the first plan's lane, which the guard ends as obstructed; the enemies then pass by contact alone.
 - With FORCES and PATHS both on, the debug menu is 23 rows high: in a window 720 pixels high its last row, RESET PARAMETERS, lies over the top of the HEALTH bar until one of the two is switched off or another section is opened. With AIDS on too it is 28 rows, about 740 pixels from the top of the window: at 1280 × 720 RESET PARAMETERS lies partly below the window's edge, and at both 1280 × 720 and 1280 × 800 the menu covers the left part of the HEALTH, MANA and BULLET SPEED bars.
-- AIDS has no SENSING range in the usual sense: an enemy senses only by contact, so SENSING shows the partition cells of its push out of neighbors, and ENCOUNTER only the partner of a planned pass, which PASSING must form.
+- AIDS has no SENSING range in the usual sense: an enemy senses only by contact, so SENSING shows the neighbor cells of its push out of neighbors, and ENCOUNTER only the partner of a planned pass, which PASSING must form.
 - SEPARATION is drawn at its true length, and a contact push can be several times the steering limit, so its arrow can reach far past the ring at the limit for the update in which two enemies meet.
 - `GridEntry` keeps three aliases (`GridSize`, `GridPosition`, `GridCoordinates`) for one type; no change is planned.
 - `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`): perception, debug mode and residency, not one lifecycle, so they are not an enum.

@@ -138,7 +138,7 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(plan_for(["launcher/src/main.cpp"]).level, "Full")
 
     def test_several_areas_are_full(self):
-        plan = plan_for(["labs/dotio/src/world.cpp", "labs/shared/src/input.cpp"])
+        plan = plan_for(["labs/dotio/src/simulation.cpp", "labs/shared/src/input.cpp"])
         self.assertTrue(plan.several_areas)
         self.assertEqual(plan.level, "Full")
 
@@ -218,13 +218,13 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(test.argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
 
     def test_dev_rows_take_the_preset_given(self):
-        plan = plan_for(["labs/dotio/src/world.cpp"])
+        plan = plan_for(["labs/dotio/src/simulation.cpp"])
         commands = vi.commands_for(plan, "origin/main", [], "release", False)
         dotio = plan.lab_rows()[0].regex
         self.assertIn(["ctest", "--preset", "release", "-R", dotio], [c.argv for c in commands])
 
     def test_several_regexes_are_joined(self):
-        plan = plan_for(["labs/dotio/src/world.cpp", "launcher/src/applications.cpp"])
+        plan = plan_for(["labs/dotio/src/simulation.cpp", "launcher/src/applications.cpp"])
         dotio, menu = (row.regex for row in plan.lab_rows())
         self.assertEqual(menu, "^kinetra_menu:")
         self.assertEqual(vi.joined_regex(plan.lab_rows()), f"({dotio})|({menu})")

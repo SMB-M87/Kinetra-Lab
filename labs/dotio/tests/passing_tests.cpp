@@ -6,8 +6,8 @@
 // plan forms, ends as obstructed, or cannot form), then requires the outcome: every enemy
 // reaches its goal, and where a plan holds, no two enemies touch. The cases assert outcomes, not a
 // recorded fingerprint, so they hold on every toolchain.
+#include "dotio/simulation.h"
 #include "dotio/testing/worlds.h"
-#include "dotio/world.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
@@ -50,7 +50,7 @@ struct Run : kinetra_lab::testing::PassingTally {
 /// sealed in a cell far away, so the enemies see no one and keep wandering along their
 /// routes. Enemy `i` takes pool slot `i`.
 struct Arena {
-    std::unique_ptr<dotio::World> world = walled_world();
+    std::unique_ptr<dotio::Simulation> world = walled_world();
     std::vector<Trip> trips;
 
     Arena(std::vector<Trip> enemy_trips, bool passing) : trips(std::move(enemy_trips)) {
@@ -103,7 +103,7 @@ struct Arena {
         return result;
     }
     Run run(int updates) {
-        return run(updates, [](dotio::World &, const Run &) {});
+        return run(updates, [](dotio::Simulation &, const Run &) {});
     }
 };
 
@@ -153,7 +153,7 @@ TEST_CASE("a frozen enemy on a lane ends the plan as obstructed and both enemies
     arena.carve(20, 10, 26, 50);
     arena.wake();
     bool placed = false;
-    const auto run = arena.run(2400, [&](dotio::World &world, const Run &) {
+    const auto run = arena.run(2400, [&](dotio::Simulation &world, const Run &) {
         const auto plans = world.passing_plans();
         if (placed || plans.empty())
             return;
@@ -209,12 +209,12 @@ TEST_CASE("a recovering enemy and a pursuer head-on pass in agreed lanes and bot
     arena.world->settings().fire_interval_multiplier = 1000;
     auto &recovering = arena.world->get_enemies()[0];
     for (int arrow = 0; arrow < 9; ++arrow)
-        recovering.ammo_fired();
+        recovering.weapon().fire();
     enter(recovering, AiState::recover);
     auto &pursuer = arena.world->get_enemies()[1];
     enter(pursuer, AiState::pursue);
     bool states_held = true;
-    const auto run = arena.run(2400, [&](dotio::World &world, const Run &) {
+    const auto run = arena.run(2400, [&](dotio::Simulation &world, const Run &) {
         states_held = states_held && state_of(world.get_enemies()[0]) == AiState::recover &&
                       state_of(world.get_enemies()[1]) == AiState::pursue;
     });
@@ -262,7 +262,7 @@ TEST_CASE("an enemy records what changed its velocity: its state or the passing 
     std::array<Vec2, 2> before{};
     int state_updates = 0, passing_updates = 0;
     float fastest = 0;
-    const auto run = arena.run(2400, [&](dotio::World &world, const Run &) {
+    const auto run = arena.run(2400, [&](dotio::Simulation &world, const Run &) {
         for (std::size_t i = 0; i < 2; ++i) {
             auto &enemy = world.get_enemies()[i];
             // No neighbor pushed it, and its steering stays within the limit of its state.
@@ -303,7 +303,7 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
     arena.wake();
     int pushed_updates = 0;
     std::size_t contacts_before = 0;
-    const auto run = arena.run(2400, [&](dotio::World &world, const Run &result) {
+    const auto run = arena.run(2400, [&](dotio::Simulation &world, const Run &result) {
         const bool touching = result.contact_updates > contacts_before;
         contacts_before = result.contact_updates;
         for (std::size_t i = 0; i < 2; ++i) {
@@ -343,7 +343,7 @@ TEST_CASE("an aided enemy records what it wanted, the cells it searched and the 
         for (std::size_t i = 0; i < 2; ++i)
             aided.world->get_enemies()[i].aided = true;
         std::vector<std::array<Vec2, 2>> positions;
-        plain.run(2400, [&](dotio::World &world, const Run &) {
+        plain.run(2400, [&](dotio::Simulation &world, const Run &) {
             positions.push_back({world.get_enemies()[0].position, world.get_enemies()[1].position});
             for (std::size_t i = 0; i < 2; ++i) {
                 const auto &enemy = world.get_enemies()[i];
@@ -353,7 +353,7 @@ TEST_CASE("an aided enemy records what it wanted, the cells it searched and the 
             }
         });
         int update = 0, touched = 0, wanting = 0;
-        aided.run(2400, [&](dotio::World &world, const Run &) {
+        aided.run(2400, [&](dotio::Simulation &world, const Run &) {
             for (std::size_t i = 0; i < 2; ++i) {
                 auto &enemy = world.get_enemies()[i];
                 REQUIRE(enemy.position == positions[std::size_t(update)][i]);

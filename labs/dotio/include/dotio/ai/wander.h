@@ -44,12 +44,12 @@ inline constexpr std::size_t wander_forward_feeler = 0, wander_positive_feeler =
 std::array<kinetra::Segment, 3> wander_feelers(const Enemy &enemy);
 
 /// Gives `enemy` a random wander heading and preferred turning side from its world's
-/// World::wander_random(). Enemy::initialize() and Enemy::reset() call it; the enemy must
+/// Simulation::wander_random(). Enemy::initialize() and Enemy::reset() call it; the enemy must
 /// belong to a world.
 void randomize_wander(Enemy &enemy);
 
 /// Decision tick of steering wander: turns the heading of `enemy` by a random amount within
-/// wander_drift_limit_rad, drawn from its world's World::wander_random().
+/// wander_drift_limit_rad, drawn from its world's Simulation::wander_random().
 void drift_wander_heading(Enemy &enemy);
 
 /// Update of steering wander for `enemy` over `delta` updates (1 at the 60 Hz step).

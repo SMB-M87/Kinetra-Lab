@@ -328,7 +328,7 @@ void dotio_start(Stage &stage, bool debug) {
 bool dotio_fight_in_view(Stage &stage) {
     if (!dotio_target(stage.dotio(), stage.runtime().camera))
         return false;
-    for (auto &bolt : stage.dotio().world().get_bolts())
+    for (auto &bolt : stage.dotio().simulation().get_bolts())
         if (bolt.is_active)
             return true;
     return false;
@@ -374,7 +374,7 @@ void dotio_debug(Stage &stage) {
 }
 
 /// Dotio's AIDS for the awake enemy nearest the player, with LOCKED on, so the camera follows
-/// it: the velocity it wants, its trail, the partition cells it searches and the enemies it
+/// it: the velocity it wants, its trail, the neighbor cells it searches and the enemies it
 /// touches, with the inspector on the right and LAYERS open.
 void dotio_aids(Stage &stage) {
     stage.start_dotio();
@@ -385,9 +385,9 @@ void dotio_aids(Stage &stage) {
     stage.point_at(at(stage, .7f, .45f));
     stage.play(dotio_warm_up_frames, [&](int frame) { return dotio_play(stage, frame); });
     auto &application = stage.dotio();
-    const auto player = application.world().get_player().position;
+    const auto player = application.simulation().get_player().position;
     const dotio::Enemy *nearest = nullptr;
-    for (const auto &enemy : application.world().get_enemies())
+    for (const auto &enemy : application.simulation().get_enemies())
         if (enemy.is_active && !enemy.frozen &&
             (!nearest || distance(enemy.position, player) < distance(nearest->position, player)))
             nearest = &enemy;

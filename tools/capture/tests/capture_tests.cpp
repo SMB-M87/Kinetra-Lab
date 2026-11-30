@@ -384,10 +384,10 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
         REQUIRE_NOTHROW(capture::apply_menu_click(menu, click, "Dotio"));
     }
     CHECK(application.invulnerable);
-    CHECK((application.vectors && application.forces && application.collisions && application.active_agents &&
-           application.ai));
-    for (std::size_t part = 0; part < application.paths.size(); ++part)
-        CHECK_MESSAGE(application.paths[part], "PATHS part " << part << " is off");
+    CHECK((application.layers.vectors && application.layers.forces && application.layers.collisions &&
+           application.layers.active_agents && application.layers.ai));
+    for (std::size_t part = 0; part < application.layers.paths.size(); ++part)
+        CHECK_MESSAGE(application.layers.paths[part], "PATHS part " << part << " is off");
     CHECK_FALSE(application.ghost);
     // Every check row of the LAYERS section the clicks leave open is on, but AIDS.
     bool in_layers = false;
@@ -447,7 +447,7 @@ struct OpenDotioWorld {
         camera.pixels_per_unit = 25;
         camera.position = dotio::to_world(player().position);
     }
-    dotio::World &world() { return application.world(); }
+    dotio::Simulation &world() { return application.simulation(); }
     dotio::Player &player() { return world().get_player(); }
     /// Puts the enemy of pool slot `slot` at `offset` from the player, alive and simulated.
     dotio::Enemy &place(int slot, kinetra::Vec2 offset, kinetra::Vec2 velocity = {}) {
@@ -527,7 +527,7 @@ TEST_CASE("the scripted Dotio player does not shoot through a crate") {
     // Twice as wide a view as the game's own, so the room's crate and the cell behind it fit.
     world.camera.pixels_per_unit = 12.5f;
     const auto player = world.player().position;
-    const dotio::World &read_only = world.world();
+    const dotio::Simulation &read_only = world.world();
     REQUIRE_FALSE(read_only.get_objects().empty());
     kinetra::Vec2 crate{};
     float nearest = 400;
@@ -588,7 +588,7 @@ TEST_CASE("dotio_recovery_in_view finds a recovering enemy on screen, inside the
     OpenDotioWorld world;
     auto &enemy = world.place(0, {300, 0});
     CHECK_FALSE(capture::dotio_recovery_in_view(world.application, world.camera, 0));
-    enemy.set_state(enemy.get_recover_state());
+    enemy.set_state(dotio::EnemyState::recover);
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 0));
     // 180 pixels from the right edge of the 960-pixel window.
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 170));

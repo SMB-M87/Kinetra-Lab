@@ -1,7 +1,7 @@
 #include "dotio/ai/wander.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/navigation/grid.h"
-#include "dotio/world.h"
+#include "dotio/simulation.h"
 
 #include <kinetra/simulation/random.h>
 
@@ -45,7 +45,8 @@ bool blocked(const Grid &grid, const kinetra::Segment &feeler) {
 /// instead of turning back into the wall it just left.
 void turn_to_free_direction(Enemy &enemy) {
     const auto free_at = [&](float heading) {
-        return !blocked(enemy.get_world().grid(), feelers_at(enemy.position, heading)[wander_forward_feeler]);
+        return !blocked(enemy.simulation().grid(),
+                        feelers_at(enemy.position, heading)[wander_forward_feeler]);
     };
     for (const float turn : wander_fan_rad)
         for (const float side : {enemy.wander_side, -enemy.wander_side})
@@ -66,7 +67,7 @@ std::array<kinetra::Segment, 3> wander_feelers(const Enemy &enemy) {
 }
 
 void randomize_wander(Enemy &enemy) {
-    auto &random = enemy.get_world().wander_random();
+    auto &random = enemy.simulation().wander_random();
     enemy.wander_heading = kinetra::uniform_signed_unit(random) * pi;
     enemy.wander_side = kinetra::uniform_signed_unit(random) < 0 ? -1.f : 1.f;
 }
@@ -74,14 +75,14 @@ void randomize_wander(Enemy &enemy) {
 void drift_wander_heading(Enemy &enemy) {
     enemy.wander_heading =
         wrapped(enemy.wander_heading +
-                kinetra::uniform_signed_unit(enemy.get_world().wander_random()) * wander_drift_limit_rad);
+                kinetra::uniform_signed_unit(enemy.simulation().wander_random()) * wander_drift_limit_rad);
 }
 
 void steer_wander(Enemy &enemy, const float delta) {
     // A path planned while WanderMode::path was selected must not be drawn or followed later.
     enemy.path.clear();
     const auto feelers = wander_feelers(enemy);
-    const auto &grid = enemy.get_world().grid();
+    const auto &grid = enemy.simulation().grid();
     if (blocked(grid, feelers[wander_forward_feeler])) {
         turn_to_free_direction(enemy);
     } else {
@@ -95,7 +96,7 @@ void steer_wander(Enemy &enemy, const float delta) {
         }
     }
     enemy.wander_heading = wrapped(enemy.wander_heading);
-    auto &world = enemy.get_world();
+    auto &world = enemy.simulation();
     const kinetra::Vec2 force = direction(enemy.wander_heading) * world.enemy_tuning().wander_force;
     enemy.apply_force(force * (delta * world.difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());

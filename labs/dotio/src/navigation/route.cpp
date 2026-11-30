@@ -10,14 +10,6 @@
 
 namespace dotio {
 namespace {
-/// Cell of `point`, or {-1, -1} outside the grid.
-dotio::math::GridEntry cell_of(kinetra::Vec2 point) {
-    dotio::math::GridEntry cell;
-    if (!dotio::math::GridEntry::from_world(point, Grid::origin, Grid::cell_size, Grid::grid_size, cell))
-        return {-1, -1};
-    return cell;
-}
-
 /// Which sides of the player's cell the enemy started on, per axis, with the player's own
 /// row or column counting as both sides. The original search kept to these sides.
 struct Sides {
@@ -70,8 +62,8 @@ Route plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to) {
 }
 
 Route plan_shelter(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 player, float fear) {
-    const auto start = cell_of(from);
-    const auto hunter = cell_of(player);
+    const auto start = Grid::cell_of(from);
+    const auto hunter = Grid::cell_of(player);
     if (start.row < 0 || hunter.row < 0)
         return {};
     const int rows = start.row - hunter.row, columns = start.column - hunter.column;

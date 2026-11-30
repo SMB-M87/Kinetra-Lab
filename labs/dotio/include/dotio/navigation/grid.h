@@ -2,6 +2,7 @@
 
 #include "dotio/entities/physics_object.h"
 #include <kinetra/simulation/collision_grid.h>
+#include <kinetra/simulation/occupancy_raster.h>
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <array>
@@ -12,14 +13,14 @@
 
 namespace dotio {
 /// Occupancy raster of a world's resident window: wall cells for collision, sight lines,
-/// projectile sweeps and routes. One instance per World; nonzero cells are walls.
+/// projectile sweeps and routes. One instance per Simulation; nonzero cells are walls.
 ///
 /// Cell (row, column) covers `origin + (column, row) * cell_size` to one cell further, in
 /// legacy pixels; +Y points down the screen.
 ///
-/// The grid also owns the route planner, a kinetra::WeightedGrid with one planning cell per
-/// raster cell in the same legacy coordinates. Every write goes through set_cell(), which
-/// blocks or frees the planning cell too, so routes and collision always see the same walls.
+/// The walls and the route planner are a kinetra::OccupancyRaster: a kinetra::WeightedGrid
+/// with one planning cell per raster cell in the same legacy coordinates, which every write
+/// through set_cell() blocks or frees too, so routes and collision always see the same walls.
 class Grid {
   public:
     static constexpr int rows = 155;
@@ -32,21 +33,34 @@ class Grid {
     /// A floor-only grid: every cell 0.
     Grid();
 
-    /// Value of cell (row, column): nonzero for a wall. Both must lie inside the grid.
-    int cell(int row, int column) const { return cells_[row][column]; }
+    /// The cell that contains `point`, in legacy pixels, or {-1, -1} outside the grid.
+    static dotio::math::GridEntry cell_of(kinetra::Vec2 point) {
+        const auto cell = kinetra::grid_cell(point, cell_size, origin);
+        if (cell.row < 0 || cell.column < 0 || cell.row >= rows || cell.column >= columns)
+            return {-1, -1};
+        return {cell.row, cell.column};
+    }
+    /// The center of `cell` in legacy pixels.
+    static kinetra::Vec2 center_of(dotio::math::GridEntry cell) {
+        return kinetra::grid_cell_center({cell.row, cell.column}, cell_size, origin);
+    }
+
+    /// Value of cell (row, column): nonzero for a wall. Throws std::out_of_range outside the
+    /// grid.
+    int cell(int row, int column) const { return raster_.cell(row, column); }
     /// Writes cell (row, column), nonzero for a wall, and blocks or frees its planning cell.
-    /// Both must lie inside the grid.
-    void set_cell(int row, int column, int value);
+    /// Throws std::out_of_range outside the grid.
+    void set_cell(int row, int column, int value) { raster_.set_cell(row, column, value); }
     /// Writes every cell, as set_cell() does.
-    void fill(int value);
+    void fill(int value) { raster_.fill(value); }
     /// Counts the writes through set_cell(): equal values mean the same walls, so a result
     /// computed from the walls can be kept until it changes.
-    std::uint64_t revision() const { return revision_; }
+    std::uint64_t revision() const { return raster_.revision(); }
     /// The route planner: cell id `row * columns + column`, positions in legacy pixels.
-    const kinetra::WeightedGrid &navigation() const { return navigation_; }
+    const kinetra::WeightedGrid &navigation() const { return raster_.navigation(); }
 
     /// A borrowed view of the raster for Kinetra's grid queries; valid while this grid lives.
-    kinetra::CollisionGrid collision_view() const;
+    kinetra::CollisionGrid collision_view() const { return raster_.view(); }
     /// Fills the raster with the seeded terrain whose cell (offset_row, offset_column) is cell
     /// (0, 0) of the window.
     void generate(std::uint32_t seed, int offset_row = 0, int offset_column = 0);
@@ -80,9 +94,7 @@ class Grid {
     kinetra::Vec2 generate_position(std::mt19937 &random) const;
 
   private:
-    int cells_[rows][columns]{};
-    kinetra::WeightedGrid navigation_;
-    std::uint64_t revision_{};
+    kinetra::OccupancyRaster raster_;
     /// Generated 32-cell districts by (seed, district row, district column).
     mutable std::map<std::tuple<std::uint32_t, int, int>, std::array<int, 32 * 32>> terrain_cache_;
 };

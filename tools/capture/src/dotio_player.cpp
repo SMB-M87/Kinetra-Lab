@@ -18,7 +18,7 @@ bool on_screen(const dotio::Enemy &enemy, const kinetra::Camera2D &camera, float
 
 /// Whether a bolt flies from `from` to `to` without meeting a wall cell or a crate, which
 /// stops a bolt that comes within the bolt's radius of it (World::UpdateBolts).
-bool clear_shot(const dotio::World &world, kinetra::Vec2 from, kinetra::Vec2 to) {
+bool clear_shot(const dotio::Simulation &world, kinetra::Vec2 from, kinetra::Vec2 to) {
     kinetra::Vec2 hit{};
     if (world.grid().is_intersecting_any_cell({from, to}, hit))
         return false;
@@ -34,7 +34,7 @@ float dotio_bolt_speed(const dotio::Player &player) {
 }
 
 dotio::Enemy *dotio_target(dotio::Application &application, const kinetra::Camera2D &camera) {
-    auto &world = application.world();
+    auto &world = application.simulation();
     const auto player = world.get_player().position;
     dotio::Enemy *nearest = nullptr;
     float nearest_distance = std::numeric_limits<float>::infinity();
@@ -74,7 +74,7 @@ std::optional<kinetra::Vec2> dotio_aim(dotio::Application &application, const ki
     const auto *enemy = dotio_target(application, camera);
     if (!enemy)
         return std::nullopt;
-    const auto &player = application.world().get_player();
+    const auto &player = application.simulation().get_player();
     const auto point = player.position + lead_offset(enemy->position - player.position, enemy->velocity,
                                                      dotio_bolt_speed(player));
     const auto screen = camera.world_to_screen(dotio::to_world(point));
@@ -84,8 +84,8 @@ std::optional<kinetra::Vec2> dotio_aim(dotio::Application &application, const ki
 }
 
 bool dotio_recovery_in_view(dotio::Application &application, const kinetra::Camera2D &camera, float margin) {
-    for (auto &enemy : application.world().get_enemies())
-        if (on_screen(enemy, camera, margin) && enemy.is_recovering())
+    for (auto &enemy : application.simulation().get_enemies())
+        if (on_screen(enemy, camera, margin) && enemy.state() == dotio::EnemyState::recover)
             return true;
     return false;
 }

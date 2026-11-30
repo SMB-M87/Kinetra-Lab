@@ -19,7 +19,4 @@ void MovingObject::update(const float delta) {
     position = body.position;
     direction = body.angle;
 }
-
-void MovingObject::tick() {
-}
 } // namespace dotio

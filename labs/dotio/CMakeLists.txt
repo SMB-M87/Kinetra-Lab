@@ -1,20 +1,28 @@
 add_library(kinetra_dotio_logic
     src/ai/fuzzy.cpp
+    src/ai/passing.cpp
     src/ai/state.cpp
+    src/application.cpp
+    src/debug/menu.cpp
+    src/debug/trails.cpp
+    src/frame/snapshots.cpp
+    src/frame/tick.cpp
     src/ai/wander.cpp
     src/difficulty.cpp
     src/entities/arrow.cpp
     src/entities/bolt.cpp
+    src/entities/crates.cpp
     src/entities/enemy.cpp
     src/entities/moving_object.cpp
     src/entities/physics_object.cpp
+    src/entities/projectiles.cpp
     src/entities/player.cpp
     src/entities/static_object.cpp
     src/inspector.cpp
     src/navigation/cell.cpp
     src/navigation/grid.cpp
     src/navigation/route.cpp
-    src/world.cpp
+    src/simulation.cpp
 )
 target_compile_features(kinetra_dotio_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

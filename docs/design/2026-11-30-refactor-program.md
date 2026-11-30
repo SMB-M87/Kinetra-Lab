@@ -21,13 +21,13 @@ The user wants every roadmap item about class splits and refactoring picked up a
 
 ## Problem
 
-Four read-only surveys on 2026-11-30, at Lab `60426ac` (after #216) and Kinetra `4a3e605`, measured the phases left after the foundation. Line numbers are of that state.
+Four read-only surveys on 2026-11-30, at Lab `60426ac` (after #216, before Dotio's steps 1 to 4) and Kinetra `4a3e605`, measured the phases left after the foundation. Line numbers are of that state.
 
 ### What the phases start from
 
 | Area | Size today | Where it does not cut cleanly |
 | --- | --- | --- |
-| Dotio | In progress in another session: step 0 merged (#216), step 1 (raster, cell conversion and intercept to Kinetra) being built | Its decisions stand ([design](2026-11-30-dotio-classes.md#decisions)) |
+| Dotio | Split while this document was written: steps 1 to 4 merged on 2026-11-30 (#217 to #221, Kinetra#107), with its tick in `GameTick` (`dotio/frame/tick.h`) and its layers in `Layers` (`dotio/debug/layers.h`) | Built before `Pipeline`, `EventLog` and `LayerSet` exist ([design](2026-11-30-dotio-classes.md)) |
 | `demo::Scene` (`labs/demo/include/demo/world/scene.h`, `scene.cpp` 786 lines, `scenarios.cpp` 393) | 29 data members, 45 public and 18 private functions | Movers sit at ids `[0, moving_body_count_)`; on every terrain change `stream()` compacts the movers, calls `world_.clear()`, re-adds every body and remaps 13 index users (`scene.cpp:172-293`), because `kinetra::World` cannot remove a body (`physics.h:170`) |
 | Demo's other classes | Gravity stored three times (`DebugPanel`, `Application`, `World`), layers twice (`DebugLayers`, `PresentationOptions`), synced per frame; `Showcase` holds three scripts behind `enum Kind` with two `switch`es; `Agent` holds five activity flags | |
 | Capture `Tour` (`tools/capture/include/capture/tour/tour.h:50-203`) | 28 data members, 35 public functions; chapters of 145, 117 and 80 lines (`tour_script.cpp`) | `Stage` repeats frame driving, synthetic input and the overlay locator; `Tour::step` draws a new session before its first `advance()` (`tour.cpp:143-159`), against `session.h:21` |
@@ -84,7 +84,7 @@ Settled with the user on 2026-11-30, in seven rounds.
 | The order of a tick | `kinetra::Pipeline<Systems...>`: a template in Kinetra that runs the systems of a tick in compile-time order, each a type with `run(Context&)` checked by a concept, the context a type of the lab; all three labs express their tick with it | **Differs from the recommendation** (explicit calls of named systems in `tick()`, no framework). Chosen for one form in every lab; the cost is heavier compiler messages and debugging |
 | What the pipeline does besides the order | A time per system through an optional hook, which costs nothing without it, and every system can be switched off at run time | **Differs from the recommendation** (the time per system only; the agent's second choice limited switching to systems wrapped in `Optional<>`). Guarded by the rules under [The pipeline](#the-pipeline) |
 | Events | `kinetra::EventLog<Event>`, a typed log or sink over the lab's event type, and a `kinetra::ContactTracker` of pairs that start and end; systems write events, counters, `--events` and the inspectors read them; the order and content of events stay as they are | As recommended. Chosen over each lab keeping its own events with only the contact tracker in Kinetra |
-| Dotio and the pipeline | Pipeline and `EventLog` are the first Kinetra step of the program, beside the math sweep; Dotio's steps 1 to 3 go on, its step 4 (`Application`, the tick in a class of its own) waits for them and uses them directly | As recommended. Chosen over rewriting Dotio's tick a second time afterwards |
+| Dotio and the pipeline | Pipeline and `EventLog` are the first Kinetra step of the program, beside the math sweep; Dotio's step 4 was to wait for them | As recommended, over rewriting Dotio's tick a second time afterwards. **Overtaken**: Dotio's step 4 merged (#221) before this document did, so Dotio moves `GameTick`, its passing events and `Layers` onto the base step's `Pipeline`, `EventLog` and `LayerSet` in a step of its own after the base, every recorded result unchanged |
 | What comes after this document | Docs only: this document and both roadmaps, pushed with a docs pull request in each repository; the user starts the lanes | The user's choice, over starting the math sweep in this session and over starting every lane as a cloud session now |
 
 ### Shared concepts
@@ -146,7 +146,7 @@ The base comes first; the four lab lanes and the engine's internal splits then r
 ```mermaid
 flowchart LR
   B["Base (Kinetra + Lab)<br/>math sweep · Pipeline · EventLog · ContactTracker · LayerSet · CI check"]
-  D["Dotio lane<br/>steps 1–3 now · step 4 on the base"]
+  D["Dotio lane<br/>split merged · onto the base"]
   M["Demo lane"]
   C["Capture lane"]
   I["i4sim lane"]
@@ -163,7 +163,7 @@ Every lane starts with its safety net, which needs nothing from the base; a lane
 | Lane | Steps, in order |
 | --- | --- |
 | Base | 1. Math sweep: angle wrap, heading to direction, polyline length, `Aabb` helpers, y-flip in `math.h` or a geometry header, `inner_radius` public; every lab uses them, same bits. 2. `Pipeline` with its timing hook and its switches, `EventLog`, `ContactTracker`. 3. `LayerSet`. 4. The CI check with its allowlist and the rule in both `AGENTS.md` |
-| Dotio | Steps 1 to 3 of [its design](2026-11-30-dotio-classes.md#design), then step 4 on `Pipeline`, `EventLog` and `LayerSet`; then its replacements: neighbor hash against `SpatialGrid`, entities against held `kinetra::Body`, `Route` against `RouteFollower` (which closes *Smoother pursuit in Dotio*), the maze shuffle from `uniform_index` |
+| Dotio | The split is merged ([its design](2026-11-30-dotio-classes.md#design)). Its replacements now, each with a new recording: neighbor hash against `SpatialGrid`, entities against held `kinetra::Body`, the maze shuffle from `uniform_index`, and `Route` against `RouteFollower` once Demo's lane adds it (which closes *Smoother pursuit in Dotio*). After the base: `GameTick` on `Pipeline`, passing events on `EventLog`, `Layers` on `LayerSet`, every result unchanged |
 | Demo | 0. Safety net. 1. `RouteFollower` in Kinetra, Demo's two followers on it. 2. `LayerSet` and one gravity. 3. `Scene` into its classes, renamed `demo::Simulation` in its own commit, with the steering as a pipeline. 4. `Showcase`, `Agent`, `DebugPanel`, `Application`. Then its replacement: handles with swap-remove in `kinetra::World`, and the sleeping state, the rotated obstacles in avoidance and `steer` with `avoid_collisions` from the engine additions, each its own pull request |
 | Capture | 0. The chapter checks. 1. `launcher_frame()` in Kinetra and the tour on it, the media rendered again. 2. `SyntheticInput` and the row points in Kinetra, every test in both repositories on them. 3. `Tour` and `Stage` into their classes, the chapters into scripts |
 | i4sim | 0. Two goldens and the recorded `--events` sweep. 1. `model.h` and the component views, `SimulationCore` gone. 2. `MotionStep` into its systems on `Pipeline`, contacts through `ContactTracker` and `EventLog`. 3. The rule-free mechanisms to Kinetra with parameters (`overlapping_pairs`, `BorderCandidates`, `clear_move`, the box swept along a polyline, `box_over`, the route refinement, `fitting_goal`, `LabelStack`, menu rows through a setter), and `Navigation`'s index cell from its resolution. 4. `FactoryController` and the names. Then its replacement: waypoints through `RouteFollower` |
@@ -231,5 +231,5 @@ Summary: the remaining class splits and engine moves as one program in parallel 
 
 ## Open points
 
-- Dotio step 1 is being built in another session; its branch was not pushed when this document was written.
+- Dotio's split merged (#217 to #221) while this document was in review, before the base step it was to wait for; *Decisions* and *Lanes* record what follows for Dotio.
 - `Pipeline` with switches on every system is not yet built; if its compiler messages or its debugging prove too heavy in the base step, that is a choice to bring back to the user, not one to change in passing.

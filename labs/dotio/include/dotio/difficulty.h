@@ -115,7 +115,7 @@ struct EnemyTuning {
 
 /// Throws std::invalid_argument, naming the value, unless a world can run with `settings`.
 ///
-/// Every number must be finite. The limits follow from how World and Enemy read each value:
+/// Every number must be finite. The limits follow from how Simulation and Enemy read each value:
 /// - `active_spawn_limit` >= 0: spawning stops while that many enemies are near the player.
 /// - `spawn_rate_multiplier`, `crowd_load_multiplier` >= 0: they scale the spawn rate and
 ///   the load Fuzzy::spawn_rate accepts, which rejects a negative load.
@@ -135,4 +135,21 @@ void validate(const DifficultySettings &settings);
 /// `wander` must be a WanderMode enumerator and every force finite and in
 /// [0, max_state_force]. A force of zero makes the state stand still.
 void validate(const EnemyTuning &tuning);
+/// The balance a simulation runs with: its difficulty, the settings that the difficulty's
+/// preset starts and the debug menu may change, and the enemy tuning.
+struct Balance {
+    Difficulty difficulty{Difficulty::medium};
+    DifficultySettings settings;
+    EnemyTuning tuning{};
+
+    /// The preset of difficulty `preset` and the default tuning. Throws std::invalid_argument for a
+    /// difficulty without a preset.
+    explicit Balance(Difficulty preset = Difficulty::medium)
+        : difficulty(preset), settings(settings_for(preset)) {}
+    /// Restores the preset of the difficulty and the default tuning.
+    void reset() {
+        settings = settings_for(difficulty);
+        tuning = {};
+    }
+};
 } // namespace dotio
