@@ -101,6 +101,16 @@ Runtime outlives every session; sessions own application state. Applications cho
 
 Arrows scale with the world: their length and their strokes are world lengths (Kinetra's [arrow styles](../external/Kinetra/docs/engine/launcher-overlays.md#presentation-helpers)), so the picture is the same at every zoom and far zoomed out an arrow is as small as its body; only a shaft thinner than one pixel is widened to one. While VELOCITY or FORCES is on, a ring of the reference length around the selected agent, enemy or mover shows where an arrow at its limit ends. i4sim's target arrows are not shares of a limit: they end at their target.
 
+**Motion aids.** AIDS explains why a body deviates, for the selected one or, with ALL BODIES, for every one, with the same parts in every application: ENCOUNTER, the neighbor its steering answers, both bodies where they are predicted to touch and the seconds until then; WANTED, the velocity its steering aims for without neighbors, against VELOCITY's limit and in its style; TRAIL, where it was drawn in the last three simulated seconds (`kinetra::Trail`); and SENSING, what its steering took into account. The logic records them only for the bodies a view draws them for, and recording changes no motion; the presentation keeps the trails, in coordinates that streaming does not move.
+
+| Application | ENCOUNTER | SENSING | Recorded by |
+| --- | --- | --- | --- |
+| Demo | Legacy steering: `steer_forces`' nearest hit; reciprocal avoidance: `first_contact` | The squares of the neighbor and terrain queries, with a ring on each body taken | `Scene::aids()`, the trails in `Application` |
+| Dotio | The partner of a planned pass, without a time: Dotio predicts no contact | The partition cells of the push out of neighbors, with a ring on each enemy touched | `Enemy::aided` and its records, the trails in `Application` |
+| i4sim | Per profile: priority steering's soonest overlap, `steer_forces`' nearest hit or `first_contact`; none under Experimental RVO | The square of the mover query and the circle of the border search, with every mover and border taken | `Simulation::aids()`, the trails in `FactoryController` |
+
+The check LOCKED in each application's inspector (`kinetra::InspectorSnapshot::lock`) keeps the camera centered on the selected body, for the session: the drawn position, after the application's own camera placement. Demo's and Dotio's ghost camera wins over it; i4sim's panning, F and FRAME SCENE clear it.
+
 [Launcher and overlays](launcher-overlays.md) details factory failure and transition isolation. The [Demo README](../labs/demo/README.md#how-it-works) and the [Dotio guide](../labs/dotio/README.md#structure) describe their different simulation ownership and coordinate policies.
 
 ## Verification boundaries
