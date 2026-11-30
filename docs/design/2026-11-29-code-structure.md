@@ -313,9 +313,11 @@ Kinetra's `refactor/shared-view-helpers` at `3aedc36` and Lab's branch of the sa
 
 Not run here: the graphics suites, which draw with the moved helpers and hold the sessions that call them, the `headless` preset and the `windows` job. The drawing helpers have no window-free case; CI's graphics run is their check.
 
+CI on 2026-11-30: [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98) passed `linux` and `checks`; [#200](https://github.com/SMB-M87/Kinetra-Lab/pull/200) passed `linux`, with the graphics suites that draw with the moved helpers, `windows` and `checks` on its head `46c73fe`. Both merged.
+
 ### Step 4: camera lengths
 
-Kinetra's and Lab's `refactor/camera-lengths`, on the cloud machine, 2026-11-30.
+Kinetra's code at `fd88c35`, which its branch head `b1f9266` changes only by the merge of `main` and a roadmap line, and Lab's `refactor/camera-lengths`, on the cloud machine, 2026-11-30.
 
 | Check | Command | Result |
 | --- | --- | --- |
@@ -337,8 +339,8 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | 0. Pointer | | [#196](https://github.com/SMB-M87/Kinetra-Lab/pull/196), opened and merged by the `lab-pointer` workflow: Kinetra `main` at `714a65c` |
 | 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), merged: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), merged: `refactor(labs): seeded values and whole ticks from Kinetra` |
 | 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), merged: `feat(simulation): RunClock, a tick clock the user can pause and step` | [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198), merged: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
-| 3. Menu, input and camera | [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98), `refactor/shared-view-helpers`: `feat(view): the helpers of Lab's shared code that hold no Lab policy` | [#200](https://github.com/SMB-M87/Kinetra-Lab/pull/200), `refactor/shared-view-helpers`: `refactor(labs): the shared helpers without Lab policy from Kinetra` |
-| 4. Camera lengths | `refactor/camera-lengths`: `feat(view): a world length from pixels and a pan step` | `refactor/camera-lengths`: `refactor(labs): line widths and the pan step from Kinetra's camera` |
+| 3. Menu, input and camera | [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98), merged: `feat(view): the helpers of Lab's shared code that hold no Lab policy` | [#200](https://github.com/SMB-M87/Kinetra-Lab/pull/200), merged: `refactor(labs): the shared helpers without Lab policy from Kinetra` |
+| 4. Camera lengths | [Kinetra#99](https://github.com/SMB-M87/Kinetra/pull/99), `refactor/camera-lengths`: `feat(view): a world length from pixels and a pan step` | `refactor/camera-lengths`: `refactor(labs): line widths and the pan step from Kinetra's camera` |
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
