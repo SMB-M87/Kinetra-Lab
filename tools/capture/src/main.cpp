@@ -20,11 +20,11 @@ namespace {
 struct FrameLimitReached {};
 
 /// Plays the tour and writes its frames as raw RGB, eight bits per channel, rows top-down,
-/// to the file `target`, to standard output for "-", or nowhere for an empty name. Stops
-/// after `limit` frames when that is positive. Returns the number of frames played.
+/// to the file `target`, or to standard output for "-". Stops after `limit` frames when that
+/// is positive. Returns the number of frames played.
 long write_tour(const std::string &target, long limit) {
-    std::FILE *out = target.empty() ? nullptr : target == "-" ? stdout : std::fopen(target.c_str(), "wb");
-    if (!target.empty() && !out)
+    std::FILE *out = target == "-" ? stdout : std::fopen(target.c_str(), "wb");
+    if (!out)
         throw std::runtime_error("Cannot write " + target);
     long frames = 0;
     try {
@@ -35,22 +35,19 @@ long write_tour(const std::string &target, long limit) {
         runtime.fix_frame_times(1.0 / capture::tour_frames_per_second);
         runtime.poll(false);
         capture::Tour tour(runtime, [&](const capture::Canvas &frame) {
-            if (out && std::fwrite(frame.rgb.data(), 1, frame.rgb.size(), out) != frame.rgb.size())
+            if (std::fwrite(frame.rgb.data(), 1, frame.rgb.size(), out) != frame.rgb.size())
                 throw std::runtime_error("Could not write a tour frame; is the encoder still running?");
             if (++frames == limit)
                 throw FrameLimitReached{};
         });
-        capture::play_tour(tour, [&] {
-            if (!out)
-                std::cerr << "kinetra_capture: tour verified Demo Terrain\n";
-        });
+        capture::play_tour(tour);
     } catch (const FrameLimitReached &) {
     } catch (...) {
-        if (out && out != stdout)
+        if (out != stdout)
             std::fclose(out);
         throw;
     }
-    if (out && out != stdout)
+    if (out != stdout)
         std::fclose(out);
     return frames;
 }
@@ -60,7 +57,6 @@ int main(int argc, char **argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") {
         std::cerr << "Usage: kinetra_capture <output-directory> [scene...]\n"
                      "       kinetra_capture --tour <file | -> [frame-limit]\n"
-                     "       kinetra_capture --tour-check <frames>\n"
                      "       kinetra_capture --tour-format\nScenes:";
         for (const auto &scene : capture::scenes())
             std::cerr << ' ' << scene.name;
@@ -81,20 +77,21 @@ int main(int argc, char **argv) {
     setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
 #endif
     try {
-        if (mode == "--tour" || mode == "--tour-check") {
-            // --tour-check plays the first frames without writing them, for the smoke test.
-            const bool check = mode == "--tour-check";
-            if (argc < 3 || argc > (check ? 3 : 4))
-                throw std::invalid_argument("--tour needs a file or -, --tour-check a number of frames");
-            const long limit = check ? std::stol(argv[2]) : argc == 4 ? std::stol(argv[3]) : 0;
-            if (limit < 0 || (check && limit == 0))
+        if (mode == "--tour") {
+            if (argc < 3 || argc > 4)
+                throw std::invalid_argument("--tour needs a file or -");
+            const long limit = argc == 4 ? std::stol(argv[3]) : 0;
+            if (limit < 0)
                 throw std::invalid_argument("The frame limit must be positive");
-            const long frames = write_tour(check ? std::string() : std::string(argv[2]), limit);
+            const long frames = write_tour(argv[2], limit);
             // Standard output may carry the frames, so the report goes to standard error.
             std::cerr << "kinetra_capture: tour of " << frames << " frames, "
                       << frames / capture::tour_frames_per_second << " s\n";
             return EXIT_SUCCESS;
         }
+        // An option this tool does not know, such as the removed --tour-check, is no directory.
+        if (mode.starts_with("--"))
+            throw std::invalid_argument("Unknown option " + mode + "; see --help");
         const std::filesystem::path output = argv[1];
         const std::vector<std::string> names(argv + 2, argv + argc);
         const auto selected = capture::select_scenes(names);

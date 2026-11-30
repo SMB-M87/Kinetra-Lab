@@ -209,14 +209,7 @@ const demo::Application &demo_application(Tour &tour);
 /// when no agent is awake. Same requirements as demo_application().
 kinetra::Vec2 nearest_demo_agent(Tour &tour, kinetra::Vec2 near);
 
-/// Throws std::runtime_error unless `running`, the session the launcher runs or nullptr while
-/// one of its menu pages shows, is Demo on its Terrain scenario. The message starts with
-/// "The tour did not start Demo Terrain" and says what runs instead: a menu page, such as
-/// Demo's scenario page, another application by its title(), or another Demo scenario by
-/// its label.
-void require_demo_terrain(kinetra_lab::Session *running);
-
-/// Plays the whole tour. After the launcher chapter, throws std::runtime_error when Demo
-/// Terrain did not start (require_demo_terrain), and calls `terrain_started` when it did.
-void play_tour(Tour &tour, const std::function<void()> &terrain_started);
+/// Plays the whole tour, through the launcher, Demo, Dotio and i4sim. A click that no longer
+/// finds what the script expects ends it with an exception from Tour or the session casts.
+void play_tour(Tour &tour);
 } // namespace capture
