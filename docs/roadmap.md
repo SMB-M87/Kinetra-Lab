@@ -20,11 +20,11 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
-## Next
-
 - **Unlock i4sim MAKE WAY and parked standstills** · i4sim · added 2026-11-29
-  After the head-on standstills (*Unlock i4sim head-on standstills*, [design](design/2026-11-29-i4sim-head-on-standstills.md)), 2 of 40 `test-environment` runs of 300,000 ticks under Reciprocal with every policy still stop producing (`sweeps/head-on.json` with seeds 11 to 40): seed 20, a mover making way waits for its way to clear while the mover it yields for waits for its place, a stall of reason `unknown`, since a mover under MAKE WAY opposes nobody; seed 21, two movers each behind a parked mover that MAKE WAY cannot move (`make_way_unavailable`). Seed 4 also stood still for 80,000 ticks with a stall of reason `unknown`. RIGHT OF WAY sees a mover's first stall only after its first route recovery, which resets the count at the same 0.6 seconds (120 ticks at the default step); letting it see the first stall locked `1680x960+` in four of ten seeds, through stalls of reason `unknown`.
-  Next step: find the standstills again, then replay them with `--events` and decide what ends a make-way trip whose beneficiary blocks its way. On 2026-11-30 a replay of seeds 1 to 40 under the head-on sweep's configuration found no run that goes its last 50,000 of 300,000 ticks without a product, on `main` (`e62943b`) and with positions that keep small moves alike, so seeds 20 and 21 no longer show them ([review](design/2026-11-30-i4sim-step-independence.md#review)). Where: [open points](design/2026-11-29-i4sim-head-on-standstills.md#open-points).
+  A mover that made way stays under MAKE WAY for good when it locks with a neighbor on its way after its trip ended, with the product whose turn it is; the standstills show at 400, 800 and 1600 steps per second and no longer at the default step.
+  Where: branch `ccr-86986365-vh4nhb`, [design](design/2026-11-30-i4sim-make-way-standstills.md).
+
+## Next
 
 ## Later
 
