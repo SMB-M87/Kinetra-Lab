@@ -61,7 +61,7 @@ Settled with the user on 2026-11-30, in two rounds.
 | Decision | Choice | Why |
 | --- | --- | --- |
 | This phase before *Smoother pursuit in Dotio* | The split first; the route change waits for it | The user's choice, over taking the pursuit item now against the decision of 2026-11-29 and over skipping to the next item |
-| Base | The branch of *Reproducible Dotio captures* (`ccr-320cd55b-aeunmg`, another session), which touches `world.h`, `dotio_tests.cpp` and Dotio's README; until it is pushed, this document starts from `main` | The user's instruction of 2026-11-30 |
+| Base | The branch of *Reproducible Dotio captures* (`ccr-320cd55b-aeunmg`, another session), which touches `world.h`, `dotio_tests.cpp` and Dotio's README; it merged as #215 while step 0 was built, so the stack starts from `main` at `02fd55d` | The user's instruction of 2026-11-30 |
 | Order of the classes | After the safety net: `Enemy`, then `World`, then `Application` | As recommended. Bottom-up, so each step changes the interface the layer above uses before that layer is itself rewritten. Chosen over outside-in, which touches the split `Application` again in every later step, and over `World` alone |
 | An enemy's state | An `EnemyState` enum held by `Enemy`; each state's movement and decision are functions that take the enemy; label, color and force from one table; the memory of a failed shelter search a field of `Enemy` | As recommended. No back pointers, so an `Enemy` can be copied. Chosen over keeping the state objects with a `kind()`, which keeps the back pointers and the copy ban, and over a `std::variant` |
 | Name of Dotio's headless world | `dotio::Simulation`, in `dotio/simulation.h` | **Differs from the recommendation** (`dotio::Game`). The user chose i4sim's word, so one name can serve the role in all three labs; Demo's `Scene` is decided in its own phase. Chosen over `Game` and over keeping `World` |
@@ -102,11 +102,18 @@ Level: every step changes logic and tests, and steps 3 and 4 the presentation, s
 
 ## Review
 
+### Step 0
+
+- **Does the fingerprint still mix the same numbers?** The state used to enter it as `is_attacking() + 2 * is_pursueing() + 4 * is_recovering() + 8 * is_kamikazing()`; `fingerprint_code()` writes out the same values per state, and the recorded value passes unchanged. A first mechanical replacement of that line would have compared `state_of(enemy) == AiState::attack + 2 * …`, which operator precedence turns into another sum; it was written by hand.
+- **Could the characterization pass with passing broken?** It requires each part it mixes to occur, and a one-unit change of a passing margin fails it while the fingerprint passes (*Verification*). Seed 42 at Medium formed no plan in 30 seconds, so a characterization on the fingerprint's own run would have pinned no passing at all.
+- **Are the helpers the same as the copies they replace?** `walled_world()` was the arena of `passing_tests.cpp` written out (seed 42, all wall, the player sealed in cell (150, 150)); `wake()` writes exactly the four fields the replaced sequences wrote. Cases that wake an enemy with other fields (frozen, or without resetting its velocity) still write them, since `wake()` would change what they set up.
+- **Left for step 2:** the capture tool reads `Enemy::is_recovering()` once (`tools/capture/src/dotio_player.cpp:88`); it is tool code, not a suite, and changes with the state.
+
 ## Verification
 
 ### Step 0: the safety net
 
-On `refactor/dotio-safety-net`, based on `ab1394d` (*Reproducible Dotio captures*), Kinetra at `997d888`.
+On `refactor/dotio-safety-net`, measured on `ab1394d` (*Reproducible Dotio captures*) and rebased onto `main` at `02fd55d`, its merge (#215), whose tree is the same; Kinetra at `997d888`.
 
 | Check | Command | Result |
 | --- | --- | --- |
@@ -118,5 +125,19 @@ On `refactor/dotio-safety-net`, based on `ab1394d` (*Reproducible Dotio captures
 | Docs and copies | `python3 external/Kinetra/tools/check_docs.py`, `python3 external/Kinetra/tools/check_copies.py --base ab1394d --term fingerprint --term open_map --term walled_world`, `git diff --check` | Links resolve; the names the copies check lists still exist, now in the helper header |
 
 ## Pull request
+
+| Step | Lab | Kinetra |
+| --- | --- | --- |
+| 0. Safety net | `refactor/dotio-safety-net`: `test(dotio): shared world helpers and a recorded characterization with passing` | |
+
+Step 0's description:
+
+> **Summary.** The first step of *Split Dotio's classes* (`docs/design/2026-11-30-dotio-classes.md`): a safety net before any class moves. Dotio's suites read and set an enemy's AI state, wake enemies and run the decision tick through one helper header, and a second recorded hash pins what the fingerprint leaves out. No logic changes.
+>
+> **Changes.** `labs/dotio/tests/include/dotio/testing/worlds.h` (target `kinetra_dotio_testing`): `fixture()`, `walled_world()`, `open_map()`, `carve()`, `cell_center()`, `wake()`, `decision_tick()`, `run()`, and `AiState` with `state_of`, `enter`, `move_by_state`, `decide_by_state`; `dotio_tests.cpp`, `passing_tests.cpp`, `presentation_tests.cpp` and the behavior benchmark use them instead of their copies. New case `a seeded game with passing and path wander reproduces its recorded characterization`: Hard, seeds 5 and 11, 30 seconds each, PASSING on, path wander; the hash also mixes routes, passing targets and events, arrows, bolts and crates, and the case requires each to occur. The design document, the roadmap item in *Now*, and Dotio's README.
+>
+> **Verification.** See the design document's *Verification*, step 0: 71 of 71 Dotio tests in `dev`, 14 of 14 graphics cases and the smoke run in `graphics`, no warning; the characterization failed before it was recorded, and a one-unit change of a passing margin fails it while the fingerprint passes.
+>
+> **Dependencies and merge order.** On `main` after #215. Steps 1 to 4 follow as their own pull requests.
 
 ## Open points
