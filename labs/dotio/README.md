@@ -129,9 +129,11 @@ labs/dotio/
                    moving_object.h physics_object.h static_object.h physics_adapter.h
     ai/            state.h wander.h fuzzy.h passing.h tracker.h
     navigation/    grid.h route.h cell.h
+    frame/         tick.h snapshots.h
+    debug/         layers.h menu.h trails.h
     presentation/  session.h presentation.h
-  src/  simulation.cpp difficulty.cpp main.cpp
-        entities/ ai/ navigation/ presentation/
+  src/  application.cpp simulation.cpp difficulty.cpp inspector.cpp main.cpp
+        entities/ ai/ navigation/ frame/ debug/ presentation/
   tests/  dotio_tests.cpp passing_tests.cpp presentation_tests.cpp include/dotio/testing/worlds.h
 ```
 
@@ -141,13 +143,15 @@ labs/dotio/
 | `entities/` | Moving and static world objects and their physics |
 | `ai/` | The enemy state machine, steering wander, fuzzy decisions and the population tracker |
 | `navigation/` | The occupancy grid on Kinetra's `OccupancyRaster`, with its route planner (Kinetra's `WeightedGrid`), enemy routes, and grid cells, in namespace `dotio::math`. Vectors, segments, colors and seeded random values are Kinetra's (`kinetra::Vec2`, `kinetra::Segment`, `kinetra::Color`, `kinetra/simulation/random.h`) |
+| `frame/` | One game tick and the snapshots drawing blends between ticks |
+| `debug/` | The debug layers, the debug menu's rows and the AIDS trails |
 | `presentation/` | Session and drawing; needs `Kinetra::Runtime` |
 
 ### Top level
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
-| [application.h](include/dotio/application.h) | header only | Application state, stable Simulation ownership, the fixed clock, commands, debug-menu rows and tuning steps (headless: no runtime header) |
+| [application.h](include/dotio/application.h) | [application.cpp](src/application.cpp), [inspector.cpp](src/inspector.cpp) | The application around the simulation: its stable ownership, the run clock and a frame's ticks, commands, the camera, Debug Mode and its layer set, the selected enemy, and the tuning steps of the debug rows (headless: no runtime header) |
 | [simulation.h](include/dotio/simulation.h) | [simulation.cpp](src/simulation.cpp) | The headless game: the resident window and streaming, the enemy pool and population, the order of an update, and the parts it holds: `Balance`, `RandomStreams`, `Crates`, `Projectiles` and `EnemyPassing` |
 | [difficulty.h](include/dotio/difficulty.h) | [difficulty.cpp](src/difficulty.cpp) | Difficulty presets, the enemy tuning a world can change while it runs, and their validation |
 | [zoom.h](include/dotio/zoom.h) | header only | Zoom limits and initial zoom in pixels per world unit, apart from the world headers so the launcher can start Dotio without compiling the world; the application reads it too, so it stays outside `presentation/` |
@@ -209,6 +213,21 @@ classDiagram
 | [route.h](include/dotio/navigation/route.h) | [route.cpp](src/navigation/route.cpp) | `Route` (the waypoints an enemy follows), `plan_route` and the fear-biased shelter search `plan_shelter`, both on the grid's `kinetra::WeightedGrid` |
 | [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from legacy positions through Kinetra's `grid_cell`, and the neighbor cells enemies separate by |
 
+### frame/
+
+| Header | Source | Responsibility |
+| --- | --- | --- |
+| [tick.h](include/dotio/frame/tick.h) | [tick.cpp](src/frame/tick.cpp) | `GameTick`: one 60 Hz tick in its fixed order, with the enemies' decisions every third |
+| [snapshots.h](include/dotio/frame/snapshots.h) | [snapshots.cpp](src/frame/snapshots.cpp) | The objects that move each tick and their positions with the window's offset, which drawing blends between two ticks |
+
+### debug/
+
+| Header | Source | Responsibility |
+| --- | --- | --- |
+| [layers.h](include/dotio/debug/layers.h) | header only | `Layers`: which debug layers and parts are on, and their colors |
+| [menu.h](include/dotio/debug/menu.h) | [menu.cpp](src/debug/menu.cpp) | The rows of the debug menu (`Application::debug_entries()`) |
+| [trails.h](include/dotio/debug/trails.h) | [trails.cpp](src/debug/trails.cpp) | `AidTrails`: the trails of the AIDS layer, by slot and lifetime |
+
 ### presentation/
 
 | Header | Source | Responsibility |
@@ -230,11 +249,11 @@ sequenceDiagram
     S->>A: advance(elapsed, commands, camera)
     A->>W: stream_around_player, stream_enemies (residency, spawning)
     loop each 60 Hz update the clock owes
-        A->>W: player update, wall collision, shoot
+        A->>W: GameTick::run: player update, wall collision, shoot
         alt every third update
-            A->>E: tick(): contact, sight, state update() (decide, fire, plan)
+            A->>E: tick(): contact, sight, decide() (choose, fire, plan)
         end
-        A->>W: update_enemies (state execute(), separation, walls)
+        A->>W: update_enemies (execute(), separation, walls)
         A->>W: update_objects, update_bolts, update_arrows
     end
     A->>A: camera follows player or ghost
