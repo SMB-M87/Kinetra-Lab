@@ -41,20 +41,15 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     auto &enemies = world_->get_enemies();
     if (slot >= enemies.get_size())
         return std::nullopt;
-    auto &state = enemies[slot];
-    if (!state.is_active || state.generation() != generation)
+    auto &live = enemies[slot];
+    if (!live.is_active || live.generation() != generation)
         return std::nullopt;
-    const auto *enemy = &state;
+    const auto *enemy = &live;
     using kinetra::inspector_number;
     using kinetra::inspector_vector;
     const auto &tuning = world_->enemy_tuning();
-    // Enemy's state predicates predate const access. The pool still owns the live object.
-    const char *activity = state.is_kamikazing()   ? "KAMIKAZE"
-                           : state.is_recovering() ? "RECOVER"
-                           : state.is_pursueing()  ? "PURSUE"
-                           : state.is_attacking()  ? "ATTACK"
-                                                   : "WANDER";
-    const float force = state.state_force();
+    const char *activity = traits(live.state()).label;
+    const float force = live.state_force();
     const auto offset = world_->world_offset();
     const auto location = [&](kinetra::Vec2 point) {
         point += offset;
@@ -66,9 +61,10 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
         "ROUTE",
         {{"GOAL", enemy->path.empty() ? "NONE" : location(enemy->path.destination())},
          {"WAYPOINTS LEFT", std::to_string(enemy->path.size())}}};
-    if (state.is_attacking() || state.is_pursueing() || state.is_kamikazing())
+    if (live.state() == EnemyState::attack || live.state() == EnemyState::pursue ||
+        live.state() == EnemyState::kamikaze)
         route.rows.push_back({"PLAYER TARGET", location(enemy->target)});
-    if (state.is_wandering() && tuning.wander == WanderMode::steering)
+    if (live.state() == EnemyState::wander && tuning.wander == WanderMode::steering)
         route.rows.push_back({"HEADING", inspector_number(enemy->wander_heading) + " RAD"});
     std::size_t i = 0;
     for (const auto point : enemy->path.remaining())

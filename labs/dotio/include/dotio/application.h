@@ -33,13 +33,6 @@ inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
     return {point.x * 25, -point.y * 25};
 }
 
-/// The color an enemy and its debug drawings have in each AI state; the PATHS parts of the
-/// debug menu show them as swatches.
-namespace state_color {
-inline constexpr kinetra::Color wander{0, 0.5f, 1}, pursue{1, 0.65f, 0}, attack{1, 0, 0}, recover{0, 1, 0},
-    kamikaze{1, 0.3f, 0.3f};
-} // namespace state_color
-
 /// The colors of the debug layers that are drawn in one color, for their menu rows.
 namespace layer_color {
 inline constexpr kinetra::Color vectors{0.8f, 1, 0.3f}, collisions{0.6f, 0.8f, 1}, active_agents{1, 1, 0},

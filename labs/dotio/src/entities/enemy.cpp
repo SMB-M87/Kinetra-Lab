@@ -34,7 +34,7 @@ void Enemy::update(const float delta) {
     if (passing_target)
         steer_passing(delta);
     else
-        state_->execute(delta);
+        execute(state_, *this, delta);
     steering_ = velocity - initial_velocity;
     // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
     if (aided && !steered_passing_)
@@ -43,12 +43,7 @@ void Enemy::update(const float delta) {
 }
 
 float Enemy::state_force() {
-    const auto &tuning = world_->enemy_tuning();
-    return is_kamikazing()   ? tuning.kamikaze_force
-           : is_recovering() ? tuning.recover_force
-           : is_pursueing()  ? tuning.pursue_force
-           : is_attacking()  ? tuning.attack_force
-                             : tuning.wander_force;
+    return world_->enemy_tuning().*traits(state_).force;
 }
 
 float Enemy::steering_limit() {
@@ -57,9 +52,9 @@ float Enemy::steering_limit() {
 
 void Enemy::steer_passing(const float delta) {
     const auto &tuning = world_->enemy_tuning();
-    const float force = (is_recovering()  ? tuning.recover_force
-                         : is_pursueing() ? tuning.pursue_force
-                                          : tuning.wander_force) *
+    const float force = (state_ == EnemyState::recover  ? tuning.recover_force
+                         : state_ == EnemyState::pursue ? tuning.pursue_force
+                                                        : tuning.wander_force) *
                         world_->difficulty_settings().movement_multiplier * delta;
     const kinetra::Vec2 offset = *passing_target - position;
     // Friction takes a fifth of the speed every update, so a constant push settles at four
@@ -86,28 +81,20 @@ void Enemy::tick() {
     if (!is_active || frozen)
         return;
     line_of_sight = is_in_line_of_sight();
-    state_->update();
+    decide(state_, *this);
 }
 
 void Enemy::draw(dotio::Renderer &renderer) {
-    kinetra::Color red = {1.0f, 0.0f, 0.0f, 1.0f};
-    kinetra::Color orange = {1.0f, 0.65f, 0.0f, 1.0f};
-    kinetra::Color kamikaze = {1.0f, 0.3f, 0.3f, 1.0f};
-    kinetra::Color green = {0.0f, 1.0f, 0.0f, 1.0f};
-    kinetra::Color blue = {0.0f, 0.5f, 1.0f, 1.0f};
+    // Outside Debug Mode every enemy is red but a kamikaze, which keeps its own color.
     renderer.draw_circle(position, radius,
-                         is_kamikazing()   ? kamikaze
-                         : !debug          ? red
-                         : is_recovering() ? green
-                         : is_attacking()  ? red
-                         : is_pursueing()  ? orange
-                                           : blue);
+                         state_ == EnemyState::kamikaze || debug ? traits(state_).color
+                                                                 : state_color::attack);
 }
 
 void Enemy::player_bumped_into_enemy() {
     if (sqrt(pow(position.x - world_->get_player().position.x, 2) +
              pow(position.y - world_->get_player().position.y, 2)) < (radius * 2)) {
-        if (is_kamikazing()) {
+        if (state_ == EnemyState::kamikaze) {
             if (!debug)
                 world_->get_player().health -= 30.0f;
             if (debug && world_->get_player().health <= 0.0f)
@@ -116,8 +103,9 @@ void Enemy::player_bumped_into_enemy() {
                 world_->reset();
         } else {
             if (world_->get_player().mana < world_->get_player().max_mana)
-                world_->get_player().mana += is_recovering() ? 40.0f : 20.0f;
-            if (is_recovering() && world_->get_player().health < world_->get_player().max_health)
+                world_->get_player().mana += state_ == EnemyState::recover ? 40.0f : 20.0f;
+            if (state_ == EnemyState::recover &&
+                world_->get_player().health < world_->get_player().max_health)
                 world_->get_player().health += 40.0f;
         }
         is_active = false;
@@ -243,58 +231,12 @@ void Enemy::spatial_partitioning(const float delta) {
 void Enemy::initialize() {
     hits_remaining = world_->difficulty_settings().enemy_hits;
     randomize_wander(*this);
-    if (state_ == nullptr) {
-        state_ = &wander_;
-        attack_.set_enemy(*this);
-        wander_.set_enemy(*this);
-        pursue_.set_enemy(*this);
-        recover_.set_enemy(*this);
-        kamikaze_.set_enemy(*this);
-    }
 }
 
 World &Enemy::get_world() {
     return *world_;
 }
 
-State &Enemy::get_state() {
-    return *state_;
-}
-void Enemy::set_state(State &state) {
-    state_ = &state;
-}
-
-State &Enemy::get_attack_state() {
-    return attack_;
-}
-State &Enemy::get_wander_state() {
-    return wander_;
-}
-State &Enemy::get_pursue_state() {
-    return pursue_;
-}
-State &Enemy::get_recover_state() {
-    return recover_;
-}
-State &Enemy::get_kamikaze_state() {
-    return kamikaze_;
-}
-
-bool Enemy::is_attacking() {
-    return &get_state() == &get_attack_state();
-}
-bool Enemy::is_wandering() {
-    return &get_state() == &get_wander_state();
-}
-bool Enemy::is_pursueing() {
-    return &get_state() == &get_pursue_state();
-}
-bool Enemy::is_recovering() {
-    return &get_state() == &get_recover_state();
-}
-bool Enemy::is_kamikazing() {
-    return &get_state() == &get_kamikaze_state();
-}
 bool Enemy::is_in_line_of_sight() {
     if (kinetra::Vec2 _;
         world_->grid().is_intersecting_any_cell({position, world_->get_player().position}, _))
@@ -347,7 +289,7 @@ void Enemy::reset() {
     steered_passing_ = false;
     hits_remaining = world_->difficulty_settings().enemy_hits;
     fear = kinetra::uniform_between(world_->behavior_random(), spawn_fear_min, spawn_fear_max);
-    state_ = &wander_;
+    state_ = EnemyState::wander;
     randomize_wander(*this);
     is_active = true;
     reset_cooldown();

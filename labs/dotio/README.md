@@ -172,23 +172,27 @@ labs/dotio/
 | [fuzzy.h](include/dotio/ai/fuzzy.h) | [fuzzy.cpp](src/ai/fuzzy.cpp) | Fuzzy combat and density decisions |
 | [tracker.h](include/dotio/ai/tracker.h) | header only | Fixed-pool population storage with circular slot reuse |
 
-An enemy embeds one instance of each state and points at the current one; it borrows its World.
+An enemy holds its state as a value (`EnemyState`) and borrows its World; the state's movement and decision are functions that take the enemy.
 
 ```mermaid
 classDiagram
     PhysicsObject <|-- Enemy
-    Enemy *-- AttackState : embedded
-    Enemy *-- WanderState : embedded
-    Enemy *-- PursueState : embedded
-    Enemy *-- RecoverState : embedded
-    Enemy *-- KamikazeState : embedded
-    Enemy --> State : current state
+    Enemy --> EnemyState : current state
     Enemy --> World : borrowed world
-    State <|-- AttackState
-    State <|-- WanderState
-    State <|-- PursueState
-    State <|-- RecoverState
-    State <|-- KamikazeState
+    class EnemyState {
+        <<enumeration>>
+        wander
+        attack
+        pursue
+        recover
+        kamikaze
+    }
+    class StateFunctions {
+        execute(state, enemy, delta)
+        decide(state, enemy)
+        traits(state) label color force
+    }
+    StateFunctions ..> Enemy : moves and decides
 ```
 
 ### navigation/
@@ -259,7 +263,7 @@ Fuzzy pressure depends only on nearby enemies, never health/mana. Contribution i
 
 ### AI states
 
-An enemy embeds one object per state and points at the current one (State pattern, [state.h](include/dotio/ai/state.h)). `execute()` runs every update and accelerates the enemy; `update()` runs at every decision tick and chooses the next state.
+An enemy holds its state as a value, `EnemyState` ([state.h](include/dotio/ai/state.h)). `execute(state, enemy, delta)` runs every update and accelerates the enemy; `decide(state, enemy)` runs at every decision tick and chooses the next state with `Enemy::set_state`. `traits(state)` gives the label the debug views show, the color of the state and the force of `EnemyTuning` it moves with, from one table.
 
 ```mermaid
 stateDiagram-v2
@@ -303,7 +307,7 @@ Following: the enemy steers toward the next waypoint and passes it within 0.666 
 
 **Shelter search.** `plan_shelter` uses `kinetra::WeightedGrid::search`, which settles cells from the enemy's cell in order of route cost (Dijkstra) and returns the route to the first cell a predicate accepts. Dotio supplies the rules of the original game: a cell may be entered only on the enemy's side of the player (inclusive along one axis, strict along the other, per the original quadrant test) and more than one cell from the player; a cell counts as hidden when the line from its center to the player meets a wall; the search takes the first hidden cell whose count, the start's cell included, exceeds the enemy's fear. A more fearful enemy therefore runs further. The original search ordered cells by route cost plus their distance back to the start; this one by route cost alone ([design](../../docs/design/2026-11-21-dotio-restructuring.md#step-4-routes-on-the-weighted-grid)).
 
-A search that finds nothing settles every cell it may enter and casts a ray from each, about 8 ms when the enemy is cornered beside the player in an open area. `RecoverState` therefore remembers the inputs of its last failed search: the enemy's cell, the player's cell, the fear, `Grid::revision()` (which counts the writes to the walls) and the enemy's spawn generation. While they are the same, the decision counts the search as failed again without running it, so a cornered enemy at one hit left still turns kamikaze. Sight is tested from the player's exact position, so a step within the player's cell can hide a cell that was in sight; such a shelter waits for the next cell change ([design](../../docs/design/2026-11-28-dotio-shelter-search.md)).
+A search that finds nothing settles every cell it may enter and casts a ray from each, about 8 ms when the enemy is cornered beside the player in an open area. The enemy therefore remembers the inputs of its last failed search (`Enemy::failed_shelter`): the enemy's cell, the player's cell, the fear, `Grid::revision()` (which counts the writes to the walls) and the enemy's spawn generation. While they are the same, the decision counts the search as failed again without running it, so a cornered enemy at one hit left still turns kamikaze. Sight is tested from the player's exact position, so a step within the player's cell can hide a cell that was in sight; such a shelter waits for the next cell change ([design](../../docs/design/2026-11-28-dotio-shelter-search.md)).
 
 ### Passing
 
@@ -362,7 +366,7 @@ Separate streams keep one feature from shifting another's sequence. The executab
 
 - **Change how an enemy plans or follows a route.** Edit [route.cpp](src/navigation/route.cpp) or the helpers at the top of [state.cpp](src/ai/state.cpp). Run the route invariants (`routes between free cells…`, `a pursuer far away…`, `no enemy stands still…`), then the golden fingerprint and the characterization with passing: they will change; record the new values and say why in the commit. Compare with the [behavior benchmark](#behavior-benchmark).
 - **Add a random decision.** Draw from the stream of its purpose (or add a stream with its own tag in `World::initialize`) through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h) (`uniform_unit`, `uniform_signed_unit`, `uniform_between`, `uniform_index`); never from a standard distribution. The golden fingerprint changes when an existing stream draws more.
-- **Add an AI state.** Derive from `State`, embed it in `Enemy` next to the others with a getter and an `is_…` query, bind it in `Enemy::initialize()`, add its color to `state_color` and the drawing, and give it a transition test in `dotio_tests.cpp`.
+- **Add an AI state.** Add a value to `EnemyState` and `enemy_states`, its row to `traits()` (label, a color in `state_color`, its force in `EnemyTuning`), its movement and decision to `execute()` and `decide()` in [state.cpp](src/ai/state.cpp), its name to the suites' `name()` and `fingerprint_code()`, and give it a transition test in `dotio_tests.cpp`.
 - **Tune a difficulty.** Change the preset in [difficulty.h](include/dotio/difficulty.h), keep it inside `validate`, and update the [difficulty table](#difficulty) and the tests that compare presets.
 - **Pitfall:** a constructor parameter with a member's name silently assigns the parameter to itself (`velocity = velocity`); name parameters differently (`start`, `start_velocity`).
 

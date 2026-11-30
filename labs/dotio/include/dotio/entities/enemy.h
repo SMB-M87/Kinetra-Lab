@@ -12,9 +12,7 @@
 namespace dotio {
 class World;
 
-/// An enemy: a body in a pool slot of the World, driven by the AI state it points at. It
-/// embeds one object of every state; the states point back at it, so an enemy must not be
-/// copied once initialize() bound them (the pool copies enemies only before that).
+/// An enemy: a body in a pool slot of the World, driven by its AI state (EnemyState).
 ///
 /// Every update the World calls update() (movement of the current state, separation from
 /// neighbors); every third update the Application calls tick() (sight, contact, decisions).
@@ -39,13 +37,7 @@ class Enemy final : public PhysicsObject {
     static constexpr int ammo_capacity = 10;
     /// The world this enemy belongs to; borrowed, it owns the enemy.
     World *world_{};
-    /// The current state: one of the embedded states below.
-    State *state_{};
-    AttackState attack_;
-    WanderState wander_;
-    PursueState pursue_;
-    RecoverState recover_;
-    KamikazeState kamikaze_;
+    EnemyState state_{EnemyState::wander};
     std::uint64_t generation_{};
     kinetra::Vec2 steering_{};
     /// The push of the latest update's separation step, and whether `steering_` came from
@@ -76,6 +68,9 @@ class Enemy final : public PhysicsObject {
     kinetra::Vec2 target_velocity{};
     /// The route the current state follows; empty while it needs none or found none.
     dotio::Route path;
+    /// The last shelter search of the recover state that found nothing, if any; a search
+    /// with the same inputs is not repeated (ShelterSearch).
+    std::optional<ShelterSearch> failed_shelter;
     /// Where the enemy heads in a passing plan, in legacy pixels; set by the World before
     /// every update, empty outside a plan. While set, it replaces the state's movement.
     std::optional<kinetra::Vec2> passing_target;
@@ -153,27 +148,16 @@ class Enemy final : public PhysicsObject {
     /// Draws the body in its state's color in Debug Mode, red otherwise.
     void draw(dotio::Renderer &renderer) override;
 
-    /// Binds the embedded states to this enemy, starts in wander and draws a wander heading.
-    /// Call once the enemy sits in its pool slot.
+    /// Sets the hits of the world's difficulty and draws a wander heading. Call once the enemy
+    /// sits in its pool slot.
     void initialize();
 
     World &get_world();
 
-    State &get_state();
-    /// Makes `state`, one of this enemy's embedded states, the current one.
-    void set_state(State &state);
-
-    State &get_wander_state();
-    State &get_attack_state();
-    State &get_pursue_state();
-    State &get_recover_state();
-    State &get_kamikaze_state();
-
-    bool is_attacking();
-    bool is_wandering();
-    bool is_pursueing();
-    bool is_recovering();
-    bool is_kamikazing();
+    /// The current AI state.
+    EnemyState state() const { return state_; }
+    /// Makes `state` the current one, from the next update on.
+    void set_state(EnemyState state) { state_ = state; }
     /// Whether no wall lies on the segment to the player.
     bool is_in_line_of_sight();
     /// Ten arrows fired since the last reload.

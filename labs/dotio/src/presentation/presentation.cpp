@@ -62,11 +62,7 @@ class RuntimeRenderer final : public dotio::Renderer {
     }
 };
 Color color_of_state(dotio::Enemy &enemy) {
-    return enemy.is_kamikazing()   ? state_color::kamikaze
-           : enemy.is_recovering() ? state_color::recover
-           : enemy.is_pursueing()  ? state_color::pursue
-           : enemy.is_attacking()  ? state_color::attack
-                                   : state_color::wander;
+    return traits(enemy.state()).color;
 }
 /// The arrow for `value` as its share of `limit`, both in legacy pixels per update: one
 /// arrow_reference long at the limit, in world units and world axes.
@@ -203,8 +199,10 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const auto shows_path = [&](dotio::Enemy &enemy) {
         const auto &p = application.paths;
         return application.debug && enemy.is_active && p[0] && !enemy.frozen &&
-               ((p[1] && enemy.is_wandering()) || (p[2] && enemy.is_pursueing()) ||
-                (p[3] && enemy.is_kamikazing()) || (p[4] && enemy.is_recovering()));
+               ((p[1] && enemy.state() == EnemyState::wander) ||
+                (p[2] && enemy.state() == EnemyState::pursue) ||
+                (p[3] && enemy.state() == EnemyState::kamikaze) ||
+                (p[4] && enemy.state() == EnemyState::recover));
     };
     const float path_width = runtime.camera.world_length(kinetra_lab::route_line_pixels);
     // Lines from `start` through `route`, in legacy pixels.
@@ -319,11 +317,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             if (application.collisions)
                 draw_debug_circle(runtime, position, enemy.radius / 25, layer_color::collisions);
             if (application.ai) {
-                const std::string_view label = enemy.is_kamikazing()   ? "KAMIKAZE"
-                                               : enemy.is_recovering() ? "RECOVER"
-                                               : enemy.is_pursueing()  ? "PURSUE"
-                                               : enemy.is_attacking()  ? "ATTACK"
-                                                                       : "WANDER";
+                const std::string_view label = traits(enemy.state()).label;
                 const auto screen = runtime.camera.world_to_screen(position);
                 if (screen.x >= 0 && screen.y >= 0 && screen.x < runtime.camera.viewport.x &&
                     screen.y < runtime.camera.viewport.y) {
@@ -348,7 +342,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             if (!enemy.is_active)
                 continue;
             const auto &p = application.paths;
-            if (p[5] && enemy.is_recovering()) {
+            if (p[5] && enemy.state() == EnemyState::recover) {
                 kinetra::Vec2 hit{};
                 if (application.world().grid().is_intersecting_any_cell({enemy.position, enemy.target},
                                                                         hit)) {

@@ -49,8 +49,8 @@ constexpr std::uint64_t passing_resume = 20, passing_timeout = 240, passing_retr
 
 /// Whether `enemy` follows its route in its current state, so it can join a passing plan.
 bool follows_route(Enemy &enemy, WanderMode wander) {
-    return enemy.is_pursueing() || enemy.is_recovering() ||
-           (enemy.is_wandering() && wander == WanderMode::path);
+    return enemy.state() == EnemyState::pursue || enemy.state() == EnemyState::recover ||
+           (enemy.state() == EnemyState::wander && wander == WanderMode::path);
 }
 } // namespace
 
@@ -569,9 +569,11 @@ void World::update_bolts(const float delta) {
             if (--victim->hits_remaining > 0)
                 continue;
             auto &player = get_player();
-            const float health = victim->is_recovering() ? 40.f : victim->is_kamikazing() ? 20.f : 10.f;
+            const float health = victim->state() == EnemyState::recover    ? 40.f
+                                 : victim->state() == EnemyState::kamikaze ? 20.f
+                                                                           : 10.f;
             player.health = std::min(player.max_health, player.health + health);
-            if (victim->is_recovering() || victim->is_kamikazing())
+            if (victim->state() == EnemyState::recover || victim->state() == EnemyState::kamikaze)
                 player.mana = std::min(player.max_mana, player.mana + health);
             player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
             victim->is_active = false;
