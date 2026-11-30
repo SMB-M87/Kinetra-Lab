@@ -20,10 +20,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
-- **Windows in the required CI, with GCC and Clang** · build, with Kinetra · added 2026-11-30
-  `checks` requires the `windows` job, now a matrix of UCRT64 (GCC) and CLANG64 (Clang); the graphics suites and smoke runs run on Windows with Mesa's software OpenGL.
-  Where: [Kinetra design](https://github.com/SMB-M87/Kinetra/blob/ccr-e4bba5fe-5cvlfa/docs/design/2026-11-30-windows-ci.md), branch `ccr-e4bba5fe-5cvlfa` in both repositories.
-
 ## Next
 
 ## Later
