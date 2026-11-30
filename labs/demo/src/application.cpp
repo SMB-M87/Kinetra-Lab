@@ -100,8 +100,10 @@ void Application::update_trails(const FrameCommands &commands) {
             aided.push_back({agent.home(), agent.body_id()});
     if (commands.aids == AidedBodies::all)
         aided.push_back({std::nullopt, scene_.player()});
-    // Simulated seconds of the drawn poses: the ticks run and the share of the next.
-    const double time = (double(ticks_total_) + (paused_ ? 0 : run_.interpolation())) * tick_seconds;
+    // Simulated seconds of the drawn poses: between the last two ticks by the share of the
+    // next, or the last tick itself while paused, when presented_pose() is exact.
+    const double time =
+        (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
     for (auto &kept : aided) {
         const auto same = std::find_if(trails_.begin(), trails_.end(), [&](const KeptTrail &old) {
             return old.home.has_value() == kept.home.has_value() &&

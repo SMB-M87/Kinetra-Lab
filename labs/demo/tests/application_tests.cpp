@@ -813,6 +813,20 @@ TEST_CASE("the trail of an aided body holds where it was drawn in the last secon
     CHECK(trail->times().back() - trail->times().front() >= Application::trail_seconds - 0.05);
     CHECK(trail->points().back() == application.presented_pose(id).position);
     CHECK(application.trail(scene.player()) == nullptr);
+    // A pause neither restarts the trail nor grows it: its time stands still.
+    const auto size = trail->points().size();
+    commands.toggle_pause = true;
+    application.advance(frame_seconds, commands, camera);
+    commands.toggle_pause = false;
+    for (int frame = 0; frame < 10; ++frame)
+        application.advance(frame_seconds, commands, camera);
+    REQUIRE(application.paused());
+    CHECK(application.trail(id)->points().size() >= size - 1);
+    CHECK(application.trail(id)->points().size() <= size + 1);
+    CHECK(application.trail(id)->points().back() == scene.world().body(id).position);
+    commands.toggle_pause = true;
+    application.advance(frame_seconds, commands, camera);
+    commands.toggle_pause = false;
     // With every body aided the player keeps one too; without trails none is kept.
     commands.aids = AidedBodies::all;
     application.advance(frame_seconds, commands, camera);
