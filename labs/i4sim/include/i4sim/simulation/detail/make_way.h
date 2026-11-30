@@ -29,11 +29,14 @@ class MakeWay {
   private:
     kinetra::MakeWay lifecycle_;
     /// Per mover whose trip ended while it still yields, the tick since which it stands still on
-    /// its own: neither moving home nor held.
+    /// its own: neither driving nor held.
     std::vector<std::optional<std::uint64_t>> ended_;
-    /// Gives a yielding mover back to the factory when it has stood still on its own for
-    /// `StepMotion::stranded` steps after its trip ended: its way back stays blocked, often by the mover it
-    /// made way for, which in turn waits for it. Without a product it heads for its parking place.
+    /// Gives a yielding mover back to the factory when it is stranded after its trip ended: it
+    /// has stood still on its own for `StepMotion::stranded` steps, or driven as many without
+    /// route progress (`RouteProgress::no_progress`). Its way stays blocked, often by the mover it
+    /// made way for, which in turn waits for it, or by one bound for the place behind it, which
+    /// it meets nose to nose. Without a product it heads for its parking place; with one,
+    /// production resumes it. A mover the operator holds is not stranded.
     void release_stranded(Goals &goals);
 };
 } // namespace i4sim::detail

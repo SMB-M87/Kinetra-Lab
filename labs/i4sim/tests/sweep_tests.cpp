@@ -262,8 +262,8 @@ TEST_CASE("the summary adds up and bounds the runs of each mode") {
 TEST_CASE(
     "every bundled sweep file loads, and the convergence sweeps run the standard floors at four steps") {
     const auto directory = fixture_blueprint("test-environment").parent_path().parent_path() / "sweeps";
-    for (const char *name :
-         {"smoke.json", "standard.json", "head-on.json", "convergence.json", "convergence-profiles.json"}) {
+    for (const char *name : {"smoke.json", "standard.json", "head-on.json", "make-way.json",
+                             "convergence.json", "convergence-profiles.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load_sweep(directory / name));
     }

@@ -331,14 +331,23 @@ void MakeWay::release_stranded(Goals &goals) {
         }
         if (!ended_[i])
             continue;
-        // Only standing still on its own counts: a mover on its way home or held by the
-        // operator starts the count again.
-        if (m.moving() || m.held) {
+        // Standing still on its own counts from the tick the mover last drove or was held.
+        if (m.held) {
             ended_[i] = goals.tick;
             continue;
         }
-        if (goals.tick - *ended_[i] < goals.motion.stranded)
+        if (m.moving()) {
+            ended_[i] = goals.tick;
+            // A mover that drives is stranded when its route brings it no nearer. Nothing else
+            // ends that: no stall is observed for a yielding mover, so no right of way reaches
+            // it or the mover it faces, and a temporary route has no recovery. Nose to nose
+            // with a mover bound for the place behind it, it stayed under MAKE WAY for good,
+            // and with it the product it carries.
+            if (goals.fleet.progress[i].no_progress < goals.motion.stranded)
+                continue;
+        } else if (goals.tick - *ended_[i] < goals.motion.stranded) {
             continue;
+        }
         // The lifecycle sees a mover that no longer yields and forgets its trip.
         ended_[i].reset();
         m.goal = GoalKind::automatic;

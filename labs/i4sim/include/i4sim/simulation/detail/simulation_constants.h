@@ -66,8 +66,8 @@ inline constexpr double heatmap_period_seconds = 0.05;
 /// Seconds a pushed-back mover keeps the right of way: four stall windows, the best of the
 /// windows measured under the prototype's return rule (design: stall remedies in the engine).
 inline constexpr double right_of_way_seconds = 4 * stall_seconds;
-/// Seconds a yielding mover may stand still on its own after its make-way trip ended before
-/// it is given back to the factory.
+/// Seconds a yielding mover may stand still on its own, or drive without route progress,
+/// after its make-way trip ended before it is given back to the factory.
 inline constexpr double stranded_seconds = 2 * stall_seconds;
 /// Longest make-way trip, and the wait before a blocker may be asked again, in seconds.
 inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;

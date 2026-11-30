@@ -5,7 +5,8 @@
 // found contacts on 4320x2400 in nine of ten seeds and on test-environment in three, all
 // gone with SAFETY STOP. A run also checks that production goes on, that SAFETY STOP stays
 // an exception rather than the way movers stop, and that no mover stays stranded after
-// MAKE WAY.
+// MAKE WAY. One case runs at 400 steps per second, where a yielding mover locked on its way
+// home.
 //
 // Labelled soak: together they take about a minute in a Release build.
 #include "i4sim/simulation/simulation.h"
@@ -48,31 +49,43 @@ struct Outcome {
     std::uint64_t ticks{}, completed{}, collisions{}, contact_ticks{}, safety_stops{};
     /// Longest a mover stood still on its own under MAKE WAY after its trip ended, in ticks.
     std::uint64_t longest_stranded{};
+    /// Longest a mover stayed under MAKE WAY after its trip ended, driving or standing, in ticks.
+    std::uint64_t longest_yielding{};
 };
 
-Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion) {
+Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
+            std::uint64_t ticks = std::uint64_t(long_run_ticks)) {
     Simulation simulation(load_blueprint(blueprint_path(name)), seed);
     simulation.configure_motion(motion);
     simulation.record_events(true);
     simulation.run();
     const auto count = simulation.movers().size();
-    std::vector<std::optional<std::uint64_t>> ended(count);
+    // Per mover under MAKE WAY whose trip ended: the tick it ended, and the tick since which
+    // the mover stands still on its own.
+    std::vector<std::optional<std::uint64_t>> ended(count), standing(count);
     Outcome outcome;
     std::size_t seen = 0;
-    while (simulation.running() && simulation.ticks() < std::uint64_t(long_run_ticks)) {
+    while (simulation.running() && simulation.ticks() < ticks) {
         simulation.tick();
         const auto events = simulation.events();
         for (; seen < events.size(); ++seen)
             if (events[seen].kind == EventKind::make_way_ended)
-                ended[events[seen].movers[1]] = events[seen].tick;
+                ended[events[seen].movers[1]] = standing[events[seen].movers[1]] = events[seen].tick;
         for (std::size_t i = 0; i < count; ++i) {
             const auto &m = simulation.movers()[i];
-            if (m.goal != GoalKind::making_way)
+            if (m.goal != GoalKind::making_way) {
                 ended[i].reset();
-            else if (ended[i] && (m.moving() || m.held))
-                ended[i] = simulation.ticks();
-            else if (ended[i])
-                outcome.longest_stranded = std::max(outcome.longest_stranded, simulation.ticks() - *ended[i]);
+                standing[i].reset();
+                continue;
+            }
+            if (!ended[i])
+                continue;
+            outcome.longest_yielding = std::max(outcome.longest_yielding, simulation.ticks() - *ended[i]);
+            if (m.moving() || m.held)
+                standing[i] = simulation.ticks();
+            else
+                outcome.longest_stranded =
+                    std::max(outcome.longest_stranded, simulation.ticks() - *standing[i]);
         }
     }
     outcome.ticks = simulation.ticks();
@@ -83,19 +96,26 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion) 
     return outcome;
 }
 
-/// Checks one run: the whole run without a contact, products completing, SAFETY STOP used less
-/// than once per `ticks_per_stop` ticks, and no mover left standing under MAKE WAY much longer
-/// than the 240 ticks after which it is given back.
+/// The longest a mover may stay under MAKE WAY after its trip ended, in ticks at the default
+/// step: 10 seconds, several times the drive home from a refuge, which lies within two cells.
+constexpr std::uint64_t longest_yielding_ticks = 2000;
+
+/// Checks one run of `long_run_ticks` at the default step: the whole run without a contact,
+/// products completing, SAFETY STOP used less than once per `ticks_per_stop` ticks, no mover left
+/// standing under MAKE WAY much longer than the 240 ticks after which it is given back, and none
+/// left under it for more than `longest_yielding_ticks` after its trip ended.
 void check(const Outcome &outcome, std::uint64_t least_completed, std::uint64_t ticks_per_stop) {
     CAPTURE(outcome.completed);
     CAPTURE(outcome.safety_stops);
     CAPTURE(outcome.longest_stranded);
+    CAPTURE(outcome.longest_yielding);
     CHECK(outcome.ticks == std::uint64_t(long_run_ticks));
     CHECK(outcome.collisions == 0);
     CHECK(outcome.contact_ticks == 0);
     CHECK(outcome.completed >= least_completed);
     CHECK(outcome.safety_stops * ticks_per_stop <= outcome.ticks);
     CHECK(outcome.longest_stranded <= 241);
+    CHECK(outcome.longest_yielding <= longest_yielding_ticks);
 }
 } // namespace
 
@@ -115,6 +135,25 @@ TEST_CASE("test-environment's head-on standstill no longer stops production") {
     // of the pair the right of way and the other cleared its leg; on 2026-11-29 it completed
     // 35 by then.
     check(run("test-environment", 5, fullest_motion()), 28, 1000);
+}
+
+TEST_CASE("test-environment's MAKE WAY standstill no longer stops production") {
+    // Seed 92 at 400 steps per second: mover 9 made way at 335 s, its trip ended, and on its way
+    // home it locked nose to nose with a mover bound for the place behind it. It kept driving
+    // and so stayed under MAKE WAY for good, with the product whose turn it was: the factory
+    // stopped after 26 products, at 381 s. Since 2026-11-30 a yielding mover that gets no
+    // nearer goes back to the factory, and the run completes 36 products in its first 500 s.
+    auto motion = fullest_motion();
+    motion.steps_per_second = 400;
+    constexpr std::uint64_t ticks = 200'000;
+    const auto outcome = run("test-environment", 92, motion, ticks);
+    CAPTURE(outcome.longest_yielding);
+    CHECK(outcome.ticks == ticks);
+    CHECK(outcome.collisions == 0);
+    CHECK(outcome.contact_ticks == 0);
+    CHECK(outcome.completed >= 32);
+    // As check() requires at the default step, at twice the steps per second.
+    CHECK(outcome.longest_yielding <= 2 * longest_yielding_ticks);
 }
 
 TEST_CASE("1680x960+ never touches under the fullest motion configuration") {
