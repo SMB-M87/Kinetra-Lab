@@ -4429,6 +4429,18 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(step.stranded == 240);
     CHECK(step.make_way_timeout == 1200);
     CHECK(step.make_way_retry == 30);
+    // What counted in steps without a name before 2026-11-30: one step of reaction and of the
+    // workload, the steering's 0.2 mm per step, a push of 1 mm per step squared, a border
+    // strength of 10 mm per step, a cut of 0.01 mm, 0.05 of the speed as passing progress and
+    // 0.05 of it as Reciprocal's bias to the right.
+    CHECK(step.reaction == 1.0f);
+    CHECK(step.generation == 1);
+    CHECK(step.travel_speed == 0.2f);
+    CHECK(step.push_acceleration == 1.0f);
+    CHECK(step.border_strength == 10.0f);
+    CHECK(step.negligible_cut == 0.01f);
+    CHECK(step.passing_progress == step.speed * 0.05f);
+    CHECK(step.passing_bias == 0.05f);
     CHECK(steps_in(shuttle_pause_seconds, defaults) == 400);
     // h-crossing's force and horizon, the only others a bundled file sets.
     MotionSettings h_crossing;
@@ -4436,6 +4448,25 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     h_crossing.horizon = 0.08;
     CHECK(force_per_step(h_crossing) == 0.5f);
     CHECK(horizon_steps(h_crossing) == 16.0f);
+}
+
+TEST_CASE("the workload opens a product every 0.005 seconds at every step") {
+    for (const unsigned rate : {200u, 1600u}) {
+        CAPTURE(rate);
+        Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
+        REQUIRE(simulation.movers().size() > 8);
+        auto settings = simulation.motion_settings();
+        settings.steps_per_second = rate;
+        simulation.configure_motion(settings);
+        simulation.run();
+        // 0.04 seconds: eight periods have started, and the ninth starts with the next one.
+        for (unsigned tick = 0; tick < rate / 25; ++tick)
+            simulation.tick();
+        CHECK(simulation.products().size() == 8);
+        for (unsigned tick = 0; tick < rate / 200; ++tick)
+            simulation.tick();
+        CHECK(simulation.products().size() == 9);
+    }
 }
 
 TEST_CASE("a finer step keeps every setting and rule in seconds") {
@@ -4450,6 +4481,16 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     CHECK(step.processing == 2000);
     CHECK(step.right_of_way == 960);
     CHECK(step.passing_sample == 8);
+    CHECK(step.response_time == 2.0f);
+    CHECK(step.reaction == 2.0f);
+    CHECK(step.generation == 2);
+    CHECK(step.travel_speed == 0.1f);
+    CHECK(step.push_acceleration == 0.25f);
+    CHECK(step.border_strength == 5.0f);
+    CHECK(step.negligible_cut == 0.005f);
+    CHECK(step.passing_bias == 0.025f);
+    // A distance: the same millimeters at every step.
+    CHECK(step.passing_progress == step_motion(MotionSettings{}).passing_progress);
     // A whole number of steps stays whole: in float arithmetic 0.3 s at 50 per second would be
     // 15.000001 steps, and the prediction would count 16.
     MotionSettings fifty;

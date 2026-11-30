@@ -19,12 +19,25 @@ struct StepMotion {
     float speed{}, force{}, horizon{};
     /// Speed in millimeters per step below which a mover counts as standing still.
     float stop_speed{};
-    /// The recovery steering's response time and priority steering's border lookahead, in steps.
+    /// The steering's response time and priority steering's border lookahead, in steps.
     float response_time{}, border_lookahead{};
+    /// Steps a mover coasts before it brakes, and within which an overlapping pair comes apart.
+    float reaction{};
+    /// Speed in millimeters per step above which the steering looks along a mover's velocity,
+    /// and at which priority steering drives a mover out of a border.
+    float travel_speed{}, border_strength{};
+    /// One full push of priority steering, in millimeters per step squared.
+    float push_acceleration{};
+    /// A cut by SAFETY STOP of at most this many millimeters in a step is not counted.
+    float negligible_cut{};
+    /// Approach in millimeters that counts as progress of a passing plan.
+    float passing_progress{};
+    /// Share of the preferred speed that Reciprocal's avoidance adds to the right in one step.
+    float passing_bias{};
     /// The rules of `simulation_constants.h`, in steps, under the names of their durations.
     std::uint64_t obstruction{}, replan{}, stall{}, recovery_backoff{}, departure_wait{}, corridor_retry{},
         passing_retry{}, passing_timeout{}, passing_resume{}, passing_sample{}, processing{},
-        heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{};
+        heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{}, generation{};
 };
 /// `settings` converted to its step. Expects settings that `configure_motion` accepts.
 StepMotion step_motion(const MotionSettings &settings);

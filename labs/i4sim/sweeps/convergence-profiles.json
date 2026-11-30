@@ -1,0 +1,33 @@
+{
+  "description": "Convergence sweep of the other profiles and policies: Original, RVO, Reciprocal, Reciprocal with traffic, passing and no SAFETY STOP at 2, 1, 0.5 and 0.25 mm per step on five floors and three seeds",
+  "seconds": 250,
+  "budgetSeconds": 600,
+  "blueprints": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": [1, 2, 3],
+  "modes": {
+    "original-200": {"profile": "original"},
+    "original-400": {"profile": "original", "stepsPerSecond": 400},
+    "original-800": {"profile": "original", "stepsPerSecond": 800},
+    "original-1600": {"profile": "original", "stepsPerSecond": 1600},
+    "rvo-200": {"profile": "experimentalRvo"},
+    "rvo-400": {"profile": "experimentalRvo", "stepsPerSecond": 400},
+    "rvo-800": {"profile": "experimentalRvo", "stepsPerSecond": 800},
+    "rvo-1600": {"profile": "experimentalRvo", "stepsPerSecond": 1600},
+    "reciprocal-200": {"profile": "reciprocal"},
+    "reciprocal-400": {"profile": "reciprocal", "stepsPerSecond": 400},
+    "reciprocal-800": {"profile": "reciprocal", "stepsPerSecond": 800},
+    "reciprocal-1600": {"profile": "reciprocal", "stepsPerSecond": 1600},
+    "reciprocal-traffic-200": {"profile": "reciprocal", "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true},
+    "reciprocal-traffic-400": {"profile": "reciprocal", "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "stepsPerSecond": 400},
+    "reciprocal-traffic-800": {"profile": "reciprocal", "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "stepsPerSecond": 800},
+    "reciprocal-traffic-1600": {"profile": "reciprocal", "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "stepsPerSecond": 1600},
+    "improved-passing-200": {"predictivePassing": true},
+    "improved-passing-400": {"predictivePassing": true, "stepsPerSecond": 400},
+    "improved-passing-800": {"predictivePassing": true, "stepsPerSecond": 800},
+    "improved-passing-1600": {"predictivePassing": true, "stepsPerSecond": 1600},
+    "improved-no-stop-200": {"safetyStop": false},
+    "improved-no-stop-400": {"safetyStop": false, "stepsPerSecond": 400},
+    "improved-no-stop-800": {"safetyStop": false, "stepsPerSecond": 800},
+    "improved-no-stop-1600": {"safetyStop": false, "stepsPerSecond": 1600}
+  }
+}

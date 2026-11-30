@@ -279,7 +279,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
             zone.half_extents = half;
             // A new goal may cancel a route while the mover is still coasting
             // toward the zone. Retain the request until braking can clear it.
-            const float braking_time = length(m.body.velocity) / motion.force + 1;
+            const float braking_time = length(m.body.velocity) / motion.force + motion.reaction;
             if (swept_box_overlaps(m.body.position, m.body.position + m.body.velocity * braking_time,
                                    m.body.half_extents, zone)) {
                 if (nearest > 0) {
@@ -370,7 +370,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
                         const StepMotion &motion, const SpatialGrid &index,
                         std::span<const Aabb> bodies) const {
     const auto pocket = box_over(exit);
-    const float stopping = motion.speed * (motion.speed / motion.force + 1);
+    const float stopping = motion.speed * (motion.speed / motion.force + motion.reaction);
     const Vec2 padding{stopping, stopping};
     bool available = true;
     // No other mover may stand in the pocket or coast into it while braking.
@@ -379,7 +379,8 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
             continue;
         const auto &moving = fleet.movers[other];
         const auto velocity = moving.moving() && !moving.held ? moving.body.velocity : Vec2{};
-        const auto coast = moving.body.position + velocity * (length(velocity) / motion.force + 1);
+        const auto coast =
+            moving.body.position + velocity * (length(velocity) / motion.force + motion.reaction);
         if (bodies[other].overlaps(exit) ||
             swept_box_overlaps(moving.body.position, coast, moving.body.half_extents, pocket))
             available = false;
@@ -407,8 +408,8 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMo
                 requests.occupied[id] || m.held || !m.moving() || m.route.empty() ||
                 bodies[id].overlaps(exit.area))
                 continue;
-            const auto coast =
-                m.body.position + m.body.velocity * (length(m.body.velocity) / motion.force + 1);
+            const auto coast = m.body.position +
+                               m.body.velocity * (length(m.body.velocity) / motion.force + motion.reaction);
             const auto target = m.body.position + limited(m.route.front() - m.body.position, reach);
             if (!swept_box_overlaps(m.body.position, target, m.body.half_extents, pocket) &&
                 !swept_box_overlaps(m.body.position, coast, m.body.half_extents, pocket))

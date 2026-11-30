@@ -71,8 +71,38 @@ inline constexpr double right_of_way_seconds = 4 * stall_seconds;
 inline constexpr double stranded_seconds = 2 * stall_seconds;
 /// Longest make-way trip, and the wait before a blocker may be asked again, in seconds.
 inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;
-/// Time constant in seconds of the recovery steering's approach to its desired velocity.
+/// Time constant in seconds of the steering's approach to its desired velocity: of the
+/// recovery steering under every profile, and of the seek of Original and RVO, which closed
+/// the gap in one step of the factory before the physical time step.
 inline constexpr double response_seconds = 0.005;
+/// Seconds a mover is taken to coast before it brakes, in the stopping distances of junction
+/// and corridor traffic, and the seconds within which Reciprocal's avoidance takes an
+/// overlapping pair apart: one step of the factory before the physical time step.
+inline constexpr double reaction_seconds = 0.005;
+/// Share of its preferred speed that Reciprocal's avoidance adds toward a mover's right-hand
+/// side per `reaction_seconds` when a neighbor lies ahead (`AvoidanceSettings::passing_bias`).
+/// The avoidance adds it to the velocity the mover wants one step on, so per step it shrinks
+/// with the step, as that step's acceleration does: 4000 mm/s² at the default speed.
+inline constexpr double passing_bias_share = 0.05;
+/// Seconds between two products the workload opens: one a step before the physical time step.
+inline constexpr double generation_seconds = 0.005;
+/// Speed in millimeters per second above which the steering looks ahead along a mover's
+/// velocity; at or below it, along the velocity the mover wants (`Steering::travel_speed`).
+inline constexpr double travel_speed_mm_s = 40;
+/// Acceleration in millimeters per second squared of one full push of priority steering: its
+/// predictive force, and its push out of an overlap (`PrioritySteering::push_acceleration`).
+inline constexpr double push_acceleration_mm_s2 = 40000;
+/// Speed in millimeters per second at which priority steering drives a mover out of a border
+/// it penetrates by `border_distance_mm` or more.
+inline constexpr double border_strength_mm_s = 2000;
+/// Depth in millimeters at which the push out of a border reaches its full strength.
+inline constexpr float border_distance_mm = 2;
+/// A cut by SAFETY STOP of at most this many millimeters per second is the end of an
+/// approach that steering already slows, not a stop: it is applied but not counted.
+inline constexpr double negligible_cut_mm_s = 2;
+/// Seconds of travel at the top speed by which the summed distance of a passing plan's
+/// participants to their targets must shrink to count as progress: 0.1 mm at 400 mm/s.
+inline constexpr double passing_progress_seconds = 0.00025;
 /// How far ahead in seconds priority steering damps the approach speed toward a wall.
 inline constexpr double border_lookahead_seconds = 0.01;
 /// Share of the remaining route length that counts as progress, so the slowing final

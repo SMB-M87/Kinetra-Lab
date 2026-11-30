@@ -29,7 +29,8 @@ PassingCoordination coordination(const StepMotion &motion) {
             .stop_speed = motion.stop_speed,
             .resume_steps = motion.passing_resume,
             .timeout_steps = motion.passing_timeout,
-            .retry_steps = motion.passing_retry};
+            .retry_steps = motion.passing_retry,
+            .progress_distance = motion.passing_progress};
 }
 
 /// What a mover is to the coordinator. A parked, idle, unreachable or held mover stands; a
