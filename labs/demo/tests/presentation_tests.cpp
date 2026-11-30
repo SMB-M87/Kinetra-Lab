@@ -1,6 +1,6 @@
 // Graphics tests for the Demo inspector, routes, velocity arrows and steering forces: arrows as
 // long as their share of the limit at every zoom, the ring at the limit around the selected
-// agent, and routes and arrows drawn under the bodies they cross.
+// agent, routes drawn under the bodies they cross and arrows over them.
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
@@ -198,8 +198,8 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
 }
 
-TEST_CASE("steering forces pass under the agents they cross") {
-    Runtime runtime("Demo forces under bodies", 1280, 800);
+TEST_CASE("steering forces go over the agents they cross") {
+    Runtime runtime("Demo forces over bodies", 1280, 800);
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
@@ -260,13 +260,14 @@ TEST_CASE("steering forces pass under the agents they cross") {
         CAPTURE(point.x);
         CAPTURE(point.y);
         const auto at = runtime.camera.world_to_screen(point);
-        CHECK_MESSAGE(!seek_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                      "A force covers an agent it crosses");
+        // A force is short: one that ended under a neighbor would not say how it ends.
+        CHECK_MESSAGE(seek_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                      "An agent covers a force that crosses it");
     }
 }
 
-TEST_CASE("velocity vectors pass under the agents they cross") {
-    Runtime runtime("Demo vectors under bodies", 1280, 800);
+TEST_CASE("velocity vectors go over the agents they cross") {
+    Runtime runtime("Demo vectors over bodies", 1280, 800);
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
@@ -322,8 +323,8 @@ TEST_CASE("velocity vectors pass under the agents they cross") {
         CAPTURE(point.x);
         CAPTURE(point.y);
         const auto at = runtime.camera.world_to_screen(point);
-        CHECK_MESSAGE(!vector_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                      "A vector covers an agent it crosses");
+        CHECK_MESSAGE(vector_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                      "An agent covers a vector that crosses it");
     }
 }
 

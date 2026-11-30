@@ -1,9 +1,9 @@
 // Tests for the Dotio presentation: the wall palette without a window, then input
 // mapping, culling, statistics, AI labels and the Ghost marker, read back from a real
 // OpenGL context. Those context checks share one Runtime, because only one may exist at a
-// time, so they form one case. The last cases check that enemy paths and forces pass under the
-// player, the player's vector under the enemies, that an enemy's vector and force start over the
-// enemy, and the width of a path. CTest labels the suite `graphics`.
+// time, so they form one case. The last cases check that enemy paths pass under the player and
+// its forces over it, the player's vector over the enemies, that an enemy's vector and force
+// start over the enemy, and the width of a path. CTest labels the suite `graphics`.
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
@@ -406,8 +406,8 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
                   "An enemy's path covers the player");
 }
 
-TEST_CASE("an enemy's force passes under the player it crosses") {
-    Runtime runtime("Dotio forces under bodies", 640, 480);
+TEST_CASE("an enemy's force goes over the player it crosses") {
+    Runtime runtime("Dotio forces over bodies", 640, 480);
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
@@ -479,12 +479,13 @@ TEST_CASE("an enemy's force passes under the player it crosses") {
     auto camera = runtime.camera;
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
-    CHECK_MESSAGE(player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                  "An enemy's force covers the player");
+    // A force is short: one that ended under a neighbor would not say how it ends.
+    CHECK_MESSAGE(!player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+                  "The player covers an enemy's force that crosses it");
 }
 
-TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
-    Runtime runtime("Dotio vectors under bodies", 640, 480);
+TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
+    Runtime runtime("Dotio vectors over bodies", 640, 480);
     runtime.read_back(true);
     dotio::Application application(42);
     application.debug = true;
@@ -534,9 +535,13 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
             const auto [own_start, own_end] =
                 shaft(enemy.position, enemy.velocity, enemy.settling_speed(enemy.steering_limit()));
+            // Above the HUD's bars, which cover the bottom of the window.
+            auto drawn = runtime.camera;
+            drawn.position += shift;
             if (length(point - center) < 0.6f * radius &&
                 distance_to_segment(point, own_start, own_end) > 0.3f * radius &&
-                length(point - start) > 1.5f * player.radius / 25) {
+                length(point - start) > 1.5f * player.radius / 25 &&
+                drawn.world_to_screen(point).y < 0.6f * runtime.camera.viewport.y) {
                 crossing = point;
                 break;
             }
@@ -553,7 +558,7 @@ TEST_CASE("the player's velocity vector passes under the enemies it crosses") {
         for (int dx = -2; dx <= 2; ++dx)
             covered = covered || vector_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
                                                                     int(std::lround(at.y)) + dy));
-    CHECK_MESSAGE(!covered, "The player's vector covers an enemy it crosses");
+    CHECK_MESSAGE(covered, "An enemy covers the player's vector that crosses it");
 }
 
 TEST_CASE("an enemy's velocity vector starts over the enemy itself") {

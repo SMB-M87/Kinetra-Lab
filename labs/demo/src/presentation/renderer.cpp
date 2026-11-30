@@ -220,20 +220,8 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             draw_body(runtime, body, id == scene.player());
             if (layers.collisions)
                 draw_collision_shape(runtime, body);
-            // The start of the body's own velocity vector and route, over this body only: the
-            // bodies drawn after it cover them again where they overlap.
-            if (moving && options.vectors)
-                kinetra::draw_debug_arrow_within(runtime, body.position, velocity_arrow_of(body.velocity),
-                                                 arrow_reference, inner_radius(body), layer_color::vectors,
-                                                 kinetra::velocity_arrow);
-            if (moving)
-                for (const auto &force : forces_of(id))
-                    kinetra::draw_debug_arrow_within(runtime, body.position, force.vector, arrow_reference,
-                                                     inner_radius(body), force.color, *force.style);
-            if (const auto *aids = moving && layers.wanted ? aided(id) : nullptr)
-                kinetra::draw_debug_arrow_within(runtime, body.position, wanted_arrow_of(*aids),
-                                                 arrow_reference, inner_radius(body), layer_color::wanted,
-                                                 kinetra::velocity_arrow);
+            // The start of the body's own route, over this body only: the bodies drawn after it
+            // cover it again where they overlap.
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
@@ -243,32 +231,16 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
                     route_color(id));
         }
     };
-    // Terrain first, then the velocity vectors, the steering forces and every route, then
-    // whatever moves, so none of them hides a player or an agent while they still cross the
-    // terrain they pass.
+    // Terrain first, then every route, then whatever moves, so no route hides a player or an
+    // agent: a route is long, and a piece of it under a body is no loss. The velocity vectors
+    // and the steering forces follow over the bodies: they are short, and one that ends under a
+    // neighbor would not say how it ends.
     draw_bodies(Bodies::fixed);
-    if (options.vectors)
-        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
-            const auto &simulated = scene.world().body(id);
-            if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
-                continue;
-            kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
-                                      arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
-        }
-    if (options.forces)
-        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
-            const auto &simulated = scene.world().body(id);
-            if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
-                continue;
-            for (const auto &force : forces_of(id))
-                kinetra::draw_debug_arrow(runtime, position(id), force.vector, arrow_reference, force.color,
-                                          *force.style);
-        }
     for (std::size_t body = 0; body < routes.size(); ++body)
         if (!routes[body].empty())
             draw_route(runtime, position(body), routes[body], route_color(body));
-    // The aids under the bodies: what steering sensed, where the body was, the line to the
-    // neighbor it answers and the velocity it wants.
+    // The aids under the bodies: what steering sensed, where the body was and the line to the
+    // neighbor it answers.
     const float aid_width = runtime.camera.world_length(aid_line_pixels);
     for (std::size_t id = 0; layers.aids && id < scene.world().bodies().size(); ++id) {
         if (layers.trail)
@@ -287,11 +259,24 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
         }
         if (layers.encounter && aids->encounter)
             runtime.line(position(id), aids->encounter->neighbor, aid_width, layer_color::encounter);
-        if (layers.wanted)
+    }
+    draw_bodies(Bodies::moving);
+    // Over the bodies: each moving body's velocity, the parts of its steering and the velocity
+    // its steering wants.
+    for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
+        const auto &simulated = scene.world().body(id);
+        if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
+            continue;
+        if (options.vectors)
+            kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
+                                      arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
+        for (const auto &force : forces_of(id))
+            kinetra::draw_debug_arrow(runtime, position(id), force.vector, arrow_reference, force.color,
+                                      *force.style);
+        if (const auto *aids = layers.wanted ? aided(id) : nullptr)
             kinetra::draw_debug_arrow(runtime, position(id), wanted_arrow_of(*aids), arrow_reference,
                                       layer_color::wanted, kinetra::velocity_arrow);
     }
-    draw_bodies(Bodies::moving);
     // Over the bodies: where the body and its neighbor are predicted to touch, and when.
     for (std::size_t id = 0; layers.aids && layers.encounter && id < scene.world().bodies().size(); ++id)
         if (const auto *aids = aided(id); aids && aids->encounter) {

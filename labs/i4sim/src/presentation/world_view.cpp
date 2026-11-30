@@ -106,13 +106,18 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
     }
 }
 
-/// The arrows of one mover's debug layers, from `position` (factory space): the target arrows
-/// of PATHS, which end at their target; the velocity as its share of SPEED; and the parts of
-/// FORCES as their shares of FORCE, the result widest and first, so its parts are drawn inside
-/// it. With `start` set, only the part of each that lies within `start` of the mover's center,
-/// which draw_movers() draws again over the mover.
+/// Which arrows of a mover draw_mover_arrows() draws: the target arrows of PATHS, which go
+/// under the movers as routes do, or the arrows of its motion, which go over them.
+enum class MoverArrows { targets, motion };
+
+/// The arrows of one mover's debug layers, from `position` (factory space). The targets: the
+/// arrows of PATHS, which end at their target. The motion: the velocity as its share of SPEED,
+/// the parts of FORCES as their shares of FORCE, the result widest and first, so its parts are
+/// drawn inside it, and the velocity AIDS says it wants. With `start` set, only the part of
+/// each that lies within `start` of the mover's center, which draw_movers() draws again over
+/// the mover.
 void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size_t index, Vec2 position,
-                       const ViewLayers &layers, std::optional<float> start) {
+                       const ViewLayers &layers, std::optional<float> start, MoverArrows which) {
     const auto &mover = simulation.movers()[index];
     const auto &motion = simulation.motion_settings();
     const auto center = flip_y(position);
@@ -124,11 +129,15 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
             kinetra::draw_debug_arrow(runtime, center, vector, reference, color, style);
     };
     // A target arrow shows a place, not a share of a limit: it is as long as the way there.
-    if (const auto target = simulation.corridor_retreat_target(index);
-        target && layers.shows(Layer::retreat_targets))
-        arrow(flip_y(*target - position), retreat_target_color, kinetra::velocity_arrow);
-    if (const auto target = simulation.passing_target(index); target && layers.shows(Layer::passing_targets))
-        arrow(flip_y(*target - position), passing_target_color, kinetra::velocity_arrow);
+    if (which == MoverArrows::targets) {
+        if (const auto target = simulation.corridor_retreat_target(index);
+            target && layers.shows(Layer::retreat_targets))
+            arrow(flip_y(*target - position), retreat_target_color, kinetra::velocity_arrow);
+        if (const auto target = simulation.passing_target(index);
+            target && layers.shows(Layer::passing_targets))
+            arrow(flip_y(*target - position), passing_target_color, kinetra::velocity_arrow);
+        return;
+    }
     if (layers.shows(Layer::velocity))
         arrow(flip_y(kinetra::arrow_vector(mover.body.velocity, speed_per_step(motion), reference)),
               velocity_color, kinetra::velocity_arrow);
@@ -225,9 +234,9 @@ void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLa
 
 void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                  std::optional<std::size_t> selected, float blend, const MoverTrails &trails) {
-    // The detection ranges, every route and every arrow go under the movers, so none hides a
-    // mover; the start of a mover's own route and arrows is drawn over that mover alone, right
-    // after it, so the movers drawn later cover it again where they overlap.
+    // The detection ranges, every route and the target arrows go under the movers, so none hides
+    // a mover; the start of a mover's own route and target arrows is drawn over that mover
+    // alone, right after it, so the movers drawn later cover it again where they overlap.
     if (layers.shows(Layer::detection)) {
         const auto &motion = simulation.motion_settings();
         for (const auto &mover : simulation.movers())
@@ -243,7 +252,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     draw_aids_under(runtime, simulation, layers, trails, blend);
     for (std::size_t i = 0; i < simulation.movers().size(); ++i)
         draw_mover_arrows(runtime, simulation, i, shown_position(simulation.movers()[i], blend), layers,
-                          std::nullopt);
+                          std::nullopt, MoverArrows::targets);
     for (std::size_t i = 0; i < simulation.movers().size(); ++i) {
         const auto &mover = simulation.movers()[i];
         const Vec2 position = shown_position(mover, blend);
@@ -257,7 +266,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
                 inner - runtime.camera.world_length(kinetra_lab::route_line_pixels / 2));
             draw_route(runtime, start.front(), std::span(start).subspan(1));
         }
-        draw_mover_arrows(runtime, simulation, i, position, layers, inner);
+        draw_mover_arrows(runtime, simulation, i, position, layers, inner, MoverArrows::targets);
         if (selected == i) {
             runtime.circle(flip_y(position), runtime.camera.world_length(6), selection_color);
             // Where an arrow of the selected mover ends at its limit, while one shows.
@@ -267,6 +276,11 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         if (layers.shows(Layer::contact_shapes))
             draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
     }
+    // The arrows of the motion go over every mover: they are short, and one that ends under a
+    // neighbor would not say how it ends. Routes and target arrows stay under.
+    for (std::size_t i = 0; i < simulation.movers().size(); ++i)
+        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.movers()[i], blend), layers,
+                          std::nullopt, MoverArrows::motion);
     draw_aids_over(runtime, simulation, layers);
 }
 

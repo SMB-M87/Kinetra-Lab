@@ -1,7 +1,7 @@
 // Session tests for blueprint-screen messages and their error panel, the HUD's line layout, the mover
-// inspector, and the rendered controls and traffic overlays, and world-view tests for routes,
-// detection ranges and seek arrows drawn under the movers they cross, and for a route that
-// starts over its mover. CTest labels the suite `graphics`.
+// inspector, and the rendered controls and traffic overlays, and world-view tests for routes and
+// detection ranges drawn under the movers they cross, seek arrows over them, and for a route
+// that starts over its mover. CTest labels the suite `graphics`.
 //
 // Set I4SIM_CAPTURE=<file.ppm> to save the frame after the Motion checks.
 #include "i4sim/blueprint/blueprint.h"
@@ -685,7 +685,9 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         if (crossing_pixels[i] > 230 && crossing_pixels[i + 1] > 50 && crossing_pixels[i + 1] < 100 &&
             crossing_pixels[i + 2] > 150 && crossing_pixels[i + 2] < 210)
             ++retreat_pixels;
-    CHECK_MESSAGE((retreat_pixels > 20 && glGetError() == GL_NO_ERROR),
+    // The arrow is a velocity's, a shaft a twenty-fifth of a mover extent wide: about a pixel
+    // at this zoom, along a few dozen pixels, part of them under movers.
+    CHECK_MESSAGE((retreat_pixels > 8 && glGetError() == GL_NO_ERROR),
                   "Actual corridor retreat rendering failed");
     const auto passing_file = without_scenario("predictive-passing", repaired_catalog / "manual");
     session = i4sim::create_session(42, repaired_catalog, passing_file);
@@ -920,8 +922,8 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
     }
 }
 
-TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
-    Runtime runtime("i4sim arrows under movers", 640, 480);
+TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
+    Runtime runtime("i4sim arrows over movers", 640, 480);
     runtime.read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
@@ -933,7 +935,7 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
     layers.toggle(i4sim::Layer::seek_force);
     const auto &movers = simulation.movers();
     // The smaller half extent of a mover spans 20 screen pixels; a seek force at the limit is
-    // three half extents long, so it reaches a mover next to its own.
+    // as long as the largest mover extent, so it reaches a mover next to its own.
     runtime.camera.pixels_per_unit =
         20 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     const auto shown = [&](const i4sim::Mover &mover) {
@@ -991,7 +993,8 @@ TEST_CASE("a mover's seek arrow passes under the movers it crosses") {
         for (int dy = -2; dy <= 2; ++dy)
             for (int dx = -2; dx <= 2; ++dx)
                 covered = covered || seek_color(runtime.frame().pixel(320 + dx, 240 + dy));
-        CHECK_MESSAGE(!covered, "A seek arrow covers a mover it crosses");
+        // A force is short: one that ended under a neighbor would not say how it ends.
+        CHECK_MESSAGE(covered, "A mover covers a seek arrow that crosses it");
     }
 }
 
@@ -1057,8 +1060,8 @@ TEST_CASE(
     const auto &motion = simulation.motion_settings();
     const float reference = i4sim::arrow_reference(simulation);
     const float half = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
-    // An arrow at its limit is three half extents long.
-    CHECK(reference == doctest::Approx(1.5f * simulation.blueprint().mover_max_extent));
+    // An arrow at its limit is two half extents long, the largest mover extent.
+    CHECK(reference == doctest::Approx(simulation.blueprint().mover_max_extent));
     // A mover that gains speed along a row, so its arrows point sideways, clear of its name
     // label above it, with no other mover within two arrows of it.
     std::optional<std::size_t> found;

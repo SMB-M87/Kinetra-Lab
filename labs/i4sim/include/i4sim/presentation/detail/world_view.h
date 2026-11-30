@@ -14,10 +14,10 @@ namespace i4sim {
 /// Clear color of a frame that shows a factory.
 inline constexpr kinetra::Color world_background{0.045f, 0.055f, 0.07f};
 
-/// World length of a debug arrow at its limit, in mover extents: one and a half times the
-/// blueprint's largest mover extent, three times the half extent, so a full arrow reaches
-/// clear of the mover it starts in.
-inline constexpr float arrow_reference_extents = 1.5f;
+/// World length of a debug arrow at its limit, in mover extents: the blueprint's largest mover
+/// extent, twice the half extent, so a full arrow reaches half a mover beyond the mover it
+/// starts in and no further than its nearest neighbors on a crowded floor.
+inline constexpr float arrow_reference_extents = 1;
 /// World length of a debug arrow at its limit on the floor of `simulation`, in millimeters: a
 /// velocity at SPEED and a force at FORCE are this long, and half of either is half as long
 /// (kinetra::arrow_vector).
