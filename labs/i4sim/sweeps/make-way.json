@@ -1,0 +1,11 @@
+{
+  "description": "MAKE WAY standstills: Reciprocal with every policy at 400, 800 and 1600 steps per second on test-environment for 1,500 seconds, the seeds in which a yielding mover locked on its way after its trip",
+  "seconds": 1500,
+  "blueprints": ["test-environment"],
+  "seeds": [4, 33, 37, 54, 72, 75, 92, 95],
+  "modes": {
+    "fullest-400": {"profile": "reciprocal", "pathPlanning": true, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "stepsPerSecond": 400},
+    "fullest-800": {"profile": "reciprocal", "pathPlanning": true, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "stepsPerSecond": 800},
+    "fullest-1600": {"profile": "reciprocal", "pathPlanning": true, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "stepsPerSecond": 1600}
+  }
+}

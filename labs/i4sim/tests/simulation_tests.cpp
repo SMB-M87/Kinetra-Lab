@@ -3677,6 +3677,82 @@ TEST_CASE("a persistent traffic wait cannot veto an expired make way return") {
                       [](const auto &event) { return event.make_way_end == MakeWayEnd::timed_out; }));
 }
 
+TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back to the factory") {
+    // Recorded on test-environment under Reciprocal with every policy at 800 steps per second,
+    // seed 4: mover 9 drove home from a trip that had ended and met mover 8, bound for the
+    // parking place behind it, nose to nose. It kept driving, so it never stood still on its
+    // own, and it stayed under MAKE WAY for good, with the product whose turn it was: no
+    // product after 710 of 1,500 seconds. MotionStep counts the steps without route progress.
+    const auto scenario = start_parked_blocker(true, false);
+    const detail::FloorPlan floor(scenario.blueprint());
+    detail::Fleet fleet;
+    fleet.movers = scenario.movers();
+    fleet.movers[0].body.position = {580, 300};
+    fleet.progress.resize(fleet.movers.size());
+    fleet.max_half = fleet.movers[0].body.half_extents;
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::StallDetector stalls(fleet.movers.size());
+    detail::Shuttle shuttle;
+    detail::MakeWay make_way;
+    detail::EventLog log;
+    log.record(true);
+    auto step = detail::step_motion(scenario.motion_settings());
+    step.settings.make_way = true;
+    detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+    for (unsigned tick = 1; tick <= step.stall; ++tick) {
+        fleet.progress[0].no_progress = tick;
+        stalls.observe(fleet, step, tick, log);
+    }
+    goals.tick = step.stall;
+    make_way.update(goals, {}, shuttle, stalls);
+    auto &yielding = fleet.movers[1];
+    REQUIRE(yielding.goal == GoalKind::making_way);
+    yielding.body.position.y += 24;
+    const auto advance = [&](std::uint64_t no_progress) {
+        ++goals.tick;
+        fleet.progress[1].no_progress = static_cast<unsigned>(no_progress);
+        make_way.update(goals, {}, shuttle, stalls);
+    };
+
+    SUBCASE("not while its trip lasts") {
+        for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
+            advance(step.stranded + tick);
+        CHECK(yielding.goal == GoalKind::making_way);
+        CHECK(i4sim::test::count(log.events(), EventKind::make_way_ended) == 0);
+    }
+    SUBCASE("after it ended") {
+        goals.tick += step.make_way_timeout;
+        make_way.update(goals, {}, shuttle, stalls);
+        REQUIRE(i4sim::test::count(log.events(), EventKind::make_way_ended) == 1);
+        REQUIRE(yielding.goal == GoalKind::making_way);
+        REQUIRE(yielding.moving());
+        REQUIRE(yielding.destination == yielding.parking);
+
+        // On its way home with headway it keeps yielding, however long the drive.
+        for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
+            advance(step.stranded - 1);
+        CHECK(yielding.goal == GoalKind::making_way);
+
+        SUBCASE("unless the operator holds it") {
+            yielding.held = true;
+            for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
+                advance(step.stranded + tick);
+            CHECK(yielding.goal == GoalKind::making_way);
+        }
+        SUBCASE("at once when its route brings it no nearer") {
+            advance(step.stranded);
+            CHECK(yielding.goal == GoalKind::automatic);
+            CHECK(yielding.moving());
+            CHECK(yielding.destination == yielding.parking);
+            // The lifecycle forgot the trip: the mover can make way again.
+            advance(0);
+            CHECK(yielding.goal == GoalKind::automatic);
+            CHECK(i4sim::test::count(log.events(), EventKind::make_way_ended) == 1);
+        }
+    }
+}
+
 TEST_CASE("a make way refuge near a processing place checks the full footprint") {
     auto layout = fixture();
     layout.cell_size = {100, 100};

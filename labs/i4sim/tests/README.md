@@ -24,9 +24,9 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 
 ```mermaid
 flowchart TD
-    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (144)<br/>simulation_tests.cpp"]
+    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (145)<br/>simulation_tests.cpp"]
     Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (20)"]
-    Logic --> Contact["kinetra_i4sim_contact (8)<br/>long runs without a contact"]
+    Logic --> Contact["kinetra_i4sim_contact (9)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
     Logic --> Sweep["kinetra_i4sim_sweep (9)<br/>sweep files, threads, comparison"]
@@ -38,9 +38,9 @@ flowchart TD
 
 | Source | CTest suite (cases) | Purpose |
 | --- | --- | --- |
-| `simulation_tests.cpp` | `kinetra_i4sim` (144) | Required behavior of the loaders and the simulation |
+| `simulation_tests.cpp` | `kinetra_i4sim` (145) | Required behavior of the loaders and the simulation |
 | `golden_tests.cpp` | `kinetra_i4sim_golden` (10, one per scenario) | Pins whole seeded runs for refactoring |
-| `contact_tests.cpp` | `kinetra_i4sim_contact` (8, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
+| `contact_tests.cpp` | `kinetra_i4sim_contact` (9, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY, standing for more than 1.2 seconds or under it for more than 10 seconds after its trip. One case runs the `test-environment` seed that locked under MAKE WAY at 400 steps per second, for 500 seconds, and requires that production goes on. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (20: five scenarios under Reciprocal and Improved, each as a recorded line and at four steps) | Requires predictive passing to stay safe under pressure and pins each run, since roadmap phase 7; and requires each scenario to agree between 200, 400, 800 and 1600 steps per second |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (55) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
@@ -336,7 +336,7 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json), [convergence.json](../sweeps/convergence.json), [convergence-profiles.json](../sweeps/convergence-profiles.json)):
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json), [make-way.json](../sweeps/make-way.json), [convergence.json](../sweeps/convergence.json), [convergence-profiles.json](../sweeps/convergence-profiles.json)):
 
 | Property | Meaning |
 | --- | --- |
@@ -360,6 +360,8 @@ The runs go in the order mode, floor, seed, whatever thread finished first, so t
 The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 250 simulated seconds, 50,000 ticks at the default step: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
 
 The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 1,500 simulated seconds (300,000 ticks at the default step), long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).
+
+The make-way sweep runs the same configuration on `test-environment` at 400, 800 and 1600 steps per second for 1,500 simulated seconds, with the eight seeds in which a mover that had made way locked on its way after its trip and stayed under MAKE WAY: 24 runs in about 40 seconds. Until 2026-11-30 six of them stopped producing for good and two lost four and five minutes, 98.8, 83.2 and 81.1 products per run at the three steps; now 109.0, 107.6 and 106.9, the least 102. The lock does not show at the default step ([design](../../../docs/design/2026-11-30-i4sim-make-way-standstills.md)).
 
 The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 71 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-30 ([design](../../../docs/design/2026-11-30-i4sim-step-independence.md#verification)):
 
