@@ -20,13 +20,17 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
+- **Split Dotio's classes** · Dotio, with Kinetra · added 2026-11-29
+  The second phase of the code structure work: `Application`, `World` and `Enemy` each hold one responsibility, without a recorded result changing, in a stack of five steps; decided with the user on 2026-11-30.
+  Where: [design](design/2026-11-30-dotio-classes.md), branch `refactor/dotio-safety-net` and the steps after it.
+
 ## Next
 
 ## Later
 
 - **Smoother pursuit in Dotio** · dotio, with Kinetra · added 2026-11-21
   Route following passes waypoints by distance and does not skip those already in sight, so pursuers cut fewer corners than they could.
-  Depends on: Kinetra's *Raster route target*. Where: [Dotio open points](../labs/dotio/README.md#open-points).
+  Depends on: *Split Dotio's classes* in *Now*: it is the replacement of Dotio's `Route` by the engine's `route_target` in *Replace Lab mechanisms by the engine's, with new recordings*, which comes after the split ([decision](design/2026-11-29-code-structure.md#decisions)); Kinetra's *Raster route target* is merged. Where: [Dotio open points](../labs/dotio/README.md#open-points).
 - **Menu rows by label in tests and scripts** · i4sim, capture, tests · added 2026-11-21
   The i4sim graphics suite and the clip and screenshot scripts click debug-menu rows by number, while the tour finds them by label (`kinetra_lab::Session::debug_rows()`). Labels remove numbers that are kept up to date by hand; the aids screenshots already click by label (`Stage::click_debug_label`). Related: with LAYERS open the i4sim debug menu is 25 rows high, so in a window lower than about 680 pixels FRAME SCENE falls below the edge, and with AIDS open too, 30 rows, ZOOM and FRAME SCENE fall below a 720-pixel window.
   Where: [i4sim open points](../labs/i4sim/README.md#open-points), [capture tool open points](../tools/capture/README.md#open-points).
@@ -58,10 +62,6 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Kinetra's verification table for Lab's script** · tools, with Kinetra · added 2026-11-28
   `tools/verify/verify_impact.py` reads Kinetra's table at `external/Kinetra/tools/verify/impact.md` on a pointer move, but Kinetra's [targeted tests](../external/Kinetra/docs/testing.md#choosing-targeted-tests) are still prose, so a pointer move with engine changes shows Full without Kinetra's targets. Turn that table into Lab's format, with paths relative to Kinetra's root, and let the `verify` skill in Kinetra's `.agents` call the script.
   Next step: a Kinetra design document and a linked Kinetra roadmap item. Where: [verification tool open points](../tools/verify/README.md#open-points).
-- **Split Dotio's classes** · Dotio, with Kinetra · added 2026-11-29
-  The second phase of the code structure work ([design](design/2026-11-29-code-structure.md#classes-that-do-too-much)). `Application` holds 29 data members, 20 of them public, the menu's rows and a 93-line `advance` in its header, for nine responsibilities; `World` holds 29 data members and 41 public functions for ten; `Enemy` knows its state by comparing addresses, so label, color and force per state are chains of conditions in seven places. Props, passing, combat, balance, the random streams and drawing cut cleanly out of `World`; streaming and spawning do not, because the fingerprint pins the order of their random draws. With it: the dead members of `TrackerData` and the virtual functions of the entity bases, the names of the survey (`World` beside `kinetra::World`, "partition" with four meanings, `Enemy::debug` for invulnerable), and Dotio's rule-free code that moves to Kinetra.
-  From the foundation's survey, for this phase: a position to a raster cell and back (six places) and the intercept point, whose arithmetic differs from the engine's and lies under the fingerprint; and the view flags as one layer set.
-  Next step: a design document and a decision round; before the first split, a test helper header, since the tests set up worlds by writing fields directly, and a characterization of passing, which the fingerprint leaves out. Depends on: *The foundation* in *Now*.
 - **Split Demo's classes** · Demo, with Kinetra · added 2026-11-29
   The third phase. `Scene` holds 26 data members and 42 public functions for ten responsibilities. Nine cut cleanly; terrain streaming does not, because `kinetra::World` cannot remove a body, so `Scene` keeps movers first and rebuilds the world on every terrain change. Gravity is stored three times and the layers twice, kept alike through "toggles" per frame; `Showcase` holds three scripts behind a kind and `Agent` five activity flags.
   From the foundation's survey, for this phase: the fixed box and circle bodies of the scenario builders and the test helpers, and the layers as one set in place of two structs of flags.
