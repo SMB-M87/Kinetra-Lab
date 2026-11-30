@@ -20,6 +20,10 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
+- **Debug arrows that read as a share of the limit** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-30
+  The user's wish of 2026-11-30: VELOCITY, the parts of FORCES and a new RESULT mean the same in every lab, an arrow's length is the share of the body's top speed or largest acceleration, and arrows scale with the world instead of keeping a shortest length in pixels.
+  Where: [design](design/2026-11-30-debug-arrows-and-motion-aids.md), step 1, branch `ccr-0a81cc2f-b4z5zb` with Kinetra `feat/proportional-debug-arrows`.
+
 ## Next
 
 ## Later
@@ -61,9 +65,9 @@ Within each section the first item comes first. The order was proposed on 2026-1
 - **Kinetra's verification table for Lab's script** · tools, with Kinetra · added 2026-11-28
   `tools/verify/verify_impact.py` reads Kinetra's table at `external/Kinetra/tools/verify/impact.md` on a pointer move, but Kinetra's [targeted tests](../external/Kinetra/docs/testing.md#choosing-targeted-tests) are still prose, so a pointer move with engine changes shows Full without Kinetra's targets. Turn that table into Lab's format, with paths relative to Kinetra's root, and let the `verify` skill in Kinetra's `.agents` call the script.
   Next step: a Kinetra design document and a linked Kinetra roadmap item. Where: [verification tool open points](../tools/verify/README.md#open-points).
-- **Show the neighbor behind a predicted encounter** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
-  FORCES now draws steering's parts in every lab ([design](design/2026-11-28-steering-force-arrows.md)), but an avoidance or predictive arrow does not say which neighbor it answers. For a selected agent, a line to that neighbor would; the user's first wish asked for such a collision prediction indicator if the arrows could not show it.
-  Next step: Kinetra's [item of the same name](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later) first, which finds whether the solvers can name the neighbor cheaply.
+- **Aids that explain why an agent deviates** · Demo, Dotio, i4sim, with Kinetra · added 2026-11-28
+  FORCES draws steering's parts in every lab ([design](design/2026-11-28-steering-force-arrows.md)), but an avoidance or predictive arrow does not say which neighbor it answers. On 2026-11-30 the user chose four aids, for the selected body and with one row for all: the neighbor behind a predicted encounter, with both bodies at their closest approach and the time until it; the velocity the body wants beside the one it has; its trail of the last seconds; and its sensing range with the neighbors it considers.
+  Next step: step 2 of the [design](design/2026-11-30-debug-arrows-and-motion-aids.md#steps), on a branch based on step 1; Kinetra's [item on the neighbor](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later) first, which finds whether the solvers can name it cheaply. Depends on: *Debug arrows that read as a share of the limit* in *Now*.
 - **Split Dotio's classes** · Dotio, with Kinetra · added 2026-11-29
   The second phase of the code structure work ([design](design/2026-11-29-code-structure.md#classes-that-do-too-much)). `Application` holds 29 data members, 20 of them public, the menu's rows and a 93-line `advance` in its header, for nine responsibilities; `World` holds 29 data members and 41 public functions for ten; `Enemy` knows its state by comparing addresses, so label, color and force per state are chains of conditions in seven places. Props, passing, combat, balance, the random streams and drawing cut cleanly out of `World`; streaming and spawning do not, because the fingerprint pins the order of their random draws. With it: the dead members of `TrackerData` and the virtual functions of the entity bases, the names of the survey (`World` beside `kinetra::World`, "partition" with four meanings, `Enemy::debug` for invulnerable), and Dotio's rule-free code that moves to Kinetra.
   From the foundation's survey, for this phase: a position to a raster cell and back (six places) and the intercept point, whose arithmetic differs from the engine's and lies under the fingerprint; and the view flags as one layer set.
