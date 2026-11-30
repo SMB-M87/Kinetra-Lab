@@ -180,7 +180,7 @@ std::unique_ptr<dotio::World> walled_world(std::uint32_t seed = 42) {
 /// Wakes pool slot `index` as a wandering enemy at rest at `position`, facing `heading`
 /// radians in legacy coordinates.
 dotio::Enemy &wanderer(dotio::World &world, kinetra::Vec2 position, float heading, int index = 0) {
-    auto &enemy = world.get_enemies()[index];
+    auto &enemy = world.get_enemies()[static_cast<std::size_t>(index)];
     enemy.position = position;
     enemy.velocity = {};
     enemy.is_active = true;
@@ -441,7 +441,7 @@ TEST_CASE("the generated arena is reproducible per seed and its floor is connect
             const int y = row + dy, x = col + dx;
             if (y < 0 || x < 0 || y >= dotio::Grid::rows || x >= dotio::Grid::columns)
                 continue;
-            const int id = y * dotio::Grid::columns + x;
+            const auto id = static_cast<std::size_t>(y * dotio::Grid::columns + x);
             if (!visited[id] && !grid.cell(y, x)) {
                 visited[id] = true;
                 queue.emplace_back(y, x);
@@ -452,7 +452,7 @@ TEST_CASE("the generated arena is reproducible per seed and its floor is connect
     for (int row = 0; row < dotio::Grid::rows; ++row)
         for (int col = 0; col < dotio::Grid::columns; ++col)
             CHECK_MESSAGE((row >= 128 || col >= 128 || grid.cell(row, col) ||
-                           visited[row * dotio::Grid::columns + col]),
+                           visited[static_cast<std::size_t>(row * dotio::Grid::columns + col)]),
                           "Disconnected arena floor");
     grid.generate(43);
     changed = cells_of(grid) != first;
@@ -1214,7 +1214,7 @@ TEST_CASE("paused frames and a crowded player area spawn no new enemies") {
     for (const auto &enemy : world->get_enemies())
         CHECK_MESSAGE(!enemy.is_active, "Paused/render-only frames created enemies");
     for (int i = 0; i < 5; ++i) {
-        auto &enemy = world->get_enemies()[i];
+        auto &enemy = world->get_enemies()[static_cast<std::size_t>(i)];
         enemy.position = center + kinetra::Vec2{float(100 + i * 50), 0};
         enemy.is_active = true;
     }
@@ -1323,7 +1323,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     CHECK_MESSAGE(camera.pixels_per_unit == 25, "Normal Dotio zoom escaped limit");
     const auto player_center = application.world().get_player().position;
     auto &population = application.world().get_enemies();
-    for (int i = 0; i < 3; ++i) {
+    for (std::size_t i = 0; i < 3; ++i) {
         population[i].is_active = true;
         population[i].frozen = true;
         population[i].position =

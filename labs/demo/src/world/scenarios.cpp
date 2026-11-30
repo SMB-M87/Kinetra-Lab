@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -94,20 +95,25 @@ Vec2 maze_center(int column, int row) {
 Layout maze() {
     // east[c][r]: wall between (c, r) and (c + 1, r); north[c][r]: between (c, r) and (c, r + 1).
     std::array<std::array<bool, maze_rows>, maze_columns> east{}, north{}, visited{};
+    // The maze counts columns and rows in `int`: a neighbor step may leave the grid before its
+    // bounds check.
+    const auto at = [](auto &cells, int c, int r) -> bool & {
+        return cells[static_cast<std::size_t>(c)][static_cast<std::size_t>(r)];
+    };
     for (auto &column : east)
         column.fill(true);
     for (auto &column : north)
         column.fill(true);
     std::mt19937 random(20261127);
     std::vector<std::pair<int, int>> stack{{0, 0}};
-    visited[0][0] = true;
+    at(visited, 0, 0) = true;
     while (!stack.empty()) {
         const auto [c, r] = stack.back();
         std::array<std::pair<int, int>, 4> options;
         std::size_t count = 0;
         for (const auto &[dc, dr] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
             const int nc = c + dc, nr = r + dr;
-            if (nc >= 0 && nc < maze_columns && nr >= 0 && nr < maze_rows && !visited[nc][nr])
+            if (nc >= 0 && nc < maze_columns && nr >= 0 && nr < maze_rows && !at(visited, nc, nr))
                 options[count++] = {nc, nr};
         }
         if (count == 0) {
@@ -116,19 +122,19 @@ Layout maze() {
         }
         const auto [nc, nr] = options[random() % count];
         if (nc != c)
-            east[std::min(c, nc)][r] = false;
+            at(east, std::min(c, nc), r) = false;
         else
-            north[c][std::min(r, nr)] = false;
-        visited[nc][nr] = true;
+            at(north, c, std::min(r, nr)) = false;
+        at(visited, nc, nr) = true;
         stack.emplace_back(nc, nr);
     }
     for (int opened = 0; opened < 5;) {
         const int c = int(random() % maze_columns), r = int(random() % maze_rows);
-        if (random() % 2 == 0 && c + 1 < maze_columns && east[c][r]) {
-            east[c][r] = false;
+        if (random() % 2 == 0 && c + 1 < maze_columns && at(east, c, r)) {
+            at(east, c, r) = false;
             ++opened;
-        } else if (r + 1 < maze_rows && north[c][r]) {
-            north[c][r] = false;
+        } else if (r + 1 < maze_rows && at(north, c, r)) {
+            at(north, c, r) = false;
             ++opened;
         }
     }
@@ -141,24 +147,24 @@ Layout maze() {
     };
     for (int c = 0; c + 1 < maze_columns; ++c)
         for (int r = 0; r < maze_rows;) {
-            if (!east[c][r]) {
+            if (!at(east, c, r)) {
                 ++r;
                 continue;
             }
             const int first = r;
-            while (r < maze_rows && east[c][r])
+            while (r < maze_rows && at(east, c, r))
                 ++r;
             const float x = -22 + maze_cell * float(c + 1);
             line({x, -14 + maze_cell * float(first)}, {x, -14 + maze_cell * float(r)});
         }
     for (int r = 0; r + 1 < maze_rows; ++r)
         for (int c = 0; c < maze_columns;) {
-            if (!north[c][r]) {
+            if (!at(north, c, r)) {
                 ++c;
                 continue;
             }
             const int first = c;
-            while (c < maze_columns && north[c][r])
+            while (c < maze_columns && at(north, c, r))
                 ++c;
             const float y = -14 + maze_cell * float(r + 1);
             line({-22 + maze_cell * float(first), y}, {-22 + maze_cell * float(c), y});

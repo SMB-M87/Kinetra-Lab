@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/math.h>
@@ -189,7 +190,8 @@ void Scene::stream(const Camera2D &camera) {
         return !retained.overlaps({corner, corner + Vec2{32, 32}});
     });
     const bool changed = terrain_.update(retained, 0) || removed;
-    const std::vector<Body> movers(world_.bodies().begin(), world_.bodies().begin() + moving_body_count_);
+    const std::vector<Body> movers(world_.bodies().begin(),
+                                   world_.bodies().begin() + static_cast<std::ptrdiff_t>(moving_body_count_));
     if (changed)
         keep_only(movers);
     const bool added = populate_chunks(active_view, movers, changed);
@@ -467,7 +469,8 @@ Scene::Tick Scene::prepare_tick() const {
     steering.slow_radius = slow_radius;
     steering.stop_radius = stop_radius;
     steering.clearance = motion.clearance;
-    tick.snapshot.assign(world_.bodies().begin(), world_.bodies().begin() + moving_body_count_);
+    tick.snapshot.assign(world_.bodies().begin(),
+                         world_.bodies().begin() + static_cast<std::ptrdiff_t>(moving_body_count_));
     tick.cooperative.assign(moving_body_count_, false);
     for (const auto &agent : agents_) {
         tick.cooperative[agent.body_id()] = agent.active();

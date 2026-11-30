@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <limits>
 #include <optional>
@@ -260,8 +261,9 @@ GoalResult SimulationCore::send_manual(std::size_t index, Vec2 target) {
     return {};
 }
 std::size_t SimulationCore::parking_waiting() const {
-    return std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                         [](const Mover &m) { return m.goal == GoalKind::parking_staging; });
+    return static_cast<std::size_t>(
+        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
+                      [](const Mover &m) { return m.goal == GoalKind::parking_staging; }));
 }
 Vec2 SimulationCore::junction_center(std::size_t index) const {
     if (index >= floor_.junction_count())
@@ -269,8 +271,9 @@ Vec2 SimulationCore::junction_center(std::size_t index) const {
     return floor_.zones()[index].center;
 }
 std::size_t SimulationCore::corridor_waiting() const {
-    return std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                         [](const Mover &m) { return m.coordination.corridor_waiting; });
+    return static_cast<std::size_t>(
+        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
+                      [](const Mover &m) { return m.coordination.corridor_waiting; }));
 }
 Aabb SimulationCore::corridor_bounds(std::size_t index) const {
     if (index >= corridor_count())
@@ -284,12 +287,14 @@ std::optional<Aabb> SimulationCore::corridor_exit_reservation(std::size_t index)
     return traffic_.exit_reservation(floor_.junction_count() + index);
 }
 std::size_t SimulationCore::junction_waiting() const {
-    return std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                         [](const Mover &m) { return m.coordination.junction_waiting; });
+    return static_cast<std::size_t>(
+        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
+                      [](const Mover &m) { return m.coordination.junction_waiting; }));
 }
 std::size_t SimulationCore::junction_exit_waiting() const {
-    return std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                         [](const Mover &m) { return m.coordination.exit_waiting; });
+    return static_cast<std::size_t>(
+        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
+                      [](const Mover &m) { return m.coordination.exit_waiting; }));
 }
 std::optional<Aabb> SimulationCore::junction_exit_reservation(std::size_t index) const {
     if (index >= floor_.junction_count())

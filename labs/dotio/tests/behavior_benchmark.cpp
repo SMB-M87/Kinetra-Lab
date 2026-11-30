@@ -192,7 +192,7 @@ struct Totals {
         ticks += other.ticks;
         enemy_ticks += other.enemy_ticks;
         resident_ticks += other.resident_ticks;
-        for (int i = 0; i < state_count; ++i)
+        for (std::size_t i = 0; i < state_ticks.size(); ++i)
             state_ticks[i] += other.state_ticks[i];
         spawns += other.spawns;
         kills += other.kills;
@@ -329,7 +329,7 @@ Totals play(std::uint32_t seed, dotio::Difficulty difficulty, int ticks, dotio::
                 continue;
             }
             ++totals.enemy_ticks;
-            ++totals.state_ticks[static_cast<int>(state)];
+            ++totals.state_ticks[static_cast<std::size_t>(state)];
             if (state != slot.state) {
                 totals.sightings += slot.state == State::wander && state == State::attack;
                 if (state == State::pursue) {
@@ -519,7 +519,7 @@ void report(const std::array<Totals, 3> &totals) {
         "%.1f");
     row("Player deaths / 10 min", totals, [](const Totals &t) { return ratio(t.deaths, t.ticks / 36000); });
     row("Arrows / enemy-min", totals, [](const Totals &t) { return ratio(t.arrows, t.enemy_ticks / 3600); });
-    for (int state = 0; state < state_count; ++state)
+    for (std::size_t state = 0; state < state_names.size(); ++state)
         row(
             std::string("Time in ") + state_names[state] + " (%)", totals,
             [state](const Totals &t) { return 100 * ratio(t.state_ticks[state], t.enemy_ticks); }, "%.1f");

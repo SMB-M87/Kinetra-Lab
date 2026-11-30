@@ -33,6 +33,13 @@ kinetra::CollisionGrid Grid::collision_view() const {
     return {{&cells_[0][0], std::size_t(rows * columns)}, rows, columns, cell_size, origin};
 }
 
+namespace {
+/// The array index of a cell or maze node, which terrain_cell() counts in `int`.
+std::size_t slot(int index) {
+    return static_cast<std::size_t>(index);
+}
+} // namespace
+
 // Seeded depth-first mazes reproduce the narrow, irregular passages of the original
 // hand-authored map. Shared edge ports join independently generated 32-cell districts.
 int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
@@ -43,7 +50,7 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     auto &cache = terrain_cache_;
     const auto key = std::tuple{seed, dy, dx};
     if (const auto found = cache.find(key); found != cache.end())
-        return found->second[y * size + x];
+        return found->second[slot(y * size + x)];
     if (cache.size() > 128)
         cache.clear();
     Cells cells;
@@ -55,8 +62,8 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     };
     std::array<Node, 64> nodes;
     for (int i = 0; i < 64; ++i)
-        nodes[i] = {i % 8 * 4 + 1 + int(random() % 3), i / 8 * 4 + 1 + int(random() % 3)};
-    const auto carve = [&](int px, int py) { cells[py * size + px] = 0; };
+        nodes[slot(i)] = {i % 8 * 4 + 1 + int(random() % 3), i / 8 * 4 + 1 + int(random() % 3)};
+    const auto carve = [&](int px, int py) { cells[slot(py * size + px)] = 0; };
     // Jittered junctions and independently chosen bends avoid a visible node lattice.
     const auto connect = [&](Node from, Node to) {
         const bool horizontal_first = random() % 2;
@@ -93,10 +100,10 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
         for (int direction : directions) {
             const int nx = cx + (direction == 0) - (direction == 1);
             const int ny = cy + (direction == 2) - (direction == 3);
-            if (nx < 0 || nx >= 8 || ny < 0 || ny >= 8 || visited[ny * 8 + nx])
+            if (nx < 0 || nx >= 8 || ny < 0 || ny >= 8 || visited[slot(ny * 8 + nx)])
                 continue;
-            connect(nodes[current], nodes[ny * 8 + nx]);
-            visited[ny * 8 + nx] = true;
+            connect(nodes[slot(current)], nodes[slot(ny * 8 + nx)]);
+            visited[slot(ny * 8 + nx)] = true;
             stack.push_back(ny * 8 + nx);
             advanced = true;
             break;
@@ -107,13 +114,15 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     // Braid the spanning tree so most junctions offer alternative routes.
     for (int i = 0; i < 64; ++i) {
         if (i % 8 < 7 && random() % 100 < 65)
-            connect(nodes[i], nodes[i + 1]);
+            connect(nodes[slot(i)], nodes[slot(i + 1)]);
         if (i / 8 < 7 && random() % 100 < 65)
-            connect(nodes[i], nodes[i + 8]);
+            connect(nodes[slot(i)], nodes[slot(i + 8)]);
         if (random() % 4 == 0) {
             const int width = 1 + int(random() % 2), height = 1 + int(random() % 2);
-            for (int ry = std::max(1, nodes[i].y - height); ry <= std::min(30, nodes[i].y + height); ++ry)
-                for (int rx = std::max(1, nodes[i].x - width); rx <= std::min(30, nodes[i].x + width); ++rx)
+            for (int ry = std::max(1, nodes[slot(i)].y - height);
+                 ry <= std::min(30, nodes[slot(i)].y + height); ++ry)
+                for (int rx = std::max(1, nodes[slot(i)].x - width);
+                     rx <= std::min(30, nodes[slot(i)].x + width); ++rx)
                     carve(rx, ry);
         }
     }
@@ -127,7 +136,7 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
             const int port = section * 8 + 1 + int(edge_random() % 6);
             const int node =
                 horizontal ? (edge == 0 ? 0 : 56) + port / 4 : (port / 4) * 8 + (edge == 2 ? 0 : 7);
-            connect(nodes[node],
+            connect(nodes[slot(node)],
                     horizontal ? Node{port, edge == 0 ? 0 : 31} : Node{edge == 2 ? 0 : 31, port});
         }
     }
@@ -138,7 +147,7 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
             for (int rx = 15; rx <= 18; ++rx)
                 carve(rx, ry);
     }
-    const int result = cells[y * size + x];
+    const int result = cells[slot(y * size + x)];
     cache.emplace(key, cells);
     return result;
 }

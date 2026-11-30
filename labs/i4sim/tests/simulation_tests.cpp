@@ -35,6 +35,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -2793,7 +2794,7 @@ TEST_CASE("the h-crossing scene completes its legs without contacts when a mover
     REQUIRE(scenario);
     REQUIRE_FALSE(scenario->motion.path_planning);
     for (std::size_t late = 0; late < 4; ++late)
-        for (const std::uint64_t delay : {0, 50, 150, 300}) {
+        for (const std::uint64_t delay : std::initializer_list<std::uint64_t>{0, 50, 150, 300}) {
             CAPTURE(late);
             CAPTURE(delay);
             Simulation s(load_blueprint(file));
