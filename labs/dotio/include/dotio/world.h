@@ -17,8 +17,9 @@
 #include <functional>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace dotio {
@@ -78,9 +79,12 @@ class World {
     World(const World &) = delete;
     World &operator=(const World &) = delete;
     /// The enemies registered in each cell, for neighbor separation; each enemy keeps its
-    /// cells in PhysicsObject::last_partition.
-    std::unordered_map<dotio::math::GridEntry, std::unordered_set<dotio::PhysicsObject *>>
-        enemy_partition_map;
+    /// cells in PhysicsObject::last_partition. A cell lists its enemies in the order of the
+    /// enemy pool, whatever order they registered in.
+    // Separation moves an enemy out of one neighbor before it tests the next, so the order
+    // decides where it ends. Pointers into one array compare in the order of their indices;
+    // a hash set of pointers would follow its buckets and the order of insertion instead.
+    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> enemy_partition_map;
 
     /// Starts a new world for `seed` at `difficulty`: terrain, player, a dormant enemy pool,
     /// the preset of the difficulty as settings() and a default enemy_tuning(). The seed also
