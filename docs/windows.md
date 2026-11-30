@@ -69,10 +69,10 @@ There are two ways to build from a Windows desktop. Both produce the same kind o
 wsl --cd <path to Kinetra-Lab in WSL> cmake --workflow --preset windows
 ```
 
-**Natively in MSYS2.** This is what the [Windows CI job](#continuous-integration) does. Install [MSYS2](https://www.msys2.org), open the **MSYS2 UCRT64** shell (the other MSYS2 shells use different compilers), and install the same packages as CI:
+**Natively in MSYS2.** This is what the [Windows CI job](#continuous-integration) does. Install [MSYS2](https://www.msys2.org), open the **MSYS2 UCRT64** shell (GCC; CI also builds in **CLANG64**, with Clang, where every package's prefix is `mingw-w64-clang-x86_64-` and `CC=clang CXX=clang++` is set before the first configure), and install the same packages as CI:
 
 ```sh
-pacman -S --needed git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-nlohmann-json
+pacman -S --needed git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-nlohmann-json mingw-w64-ucrt-x86_64-zlib
 ```
 
 Keep the committed line endings, then clone with the engine submodule (over HTTPS, no SSH key needed):
@@ -89,11 +89,7 @@ Build and test with the `windows-native` workflow. It uses the `ci` settings: Re
 cmake --workflow --preset windows-native
 ```
 
-The `windows-native` test preset skips the graphics tests and the smoke runs (label `graphics`): the Windows runner has no OpenGL 3.3 driver, and Linux CI's setup, SDL's offscreen driver with software Mesa, is not set up there. On a desktop with an OpenGL 3.3 driver, run them afterwards:
-
-```sh
-ctest --test-dir build-windows-native --output-on-failure -L graphics
-```
+The `windows-native` test preset runs every test, the graphics tests and the smoke runs included (label `graphics`), in real windows against the desktop's OpenGL driver. On a machine without OpenGL 3.3, such as CI's runner, install the environment's `mesa` package and copy its `opengl32.dll` into `build-windows-native/` before the build, as CI does; the preset selects Mesa's software rasterizer (`GALLIUM_DRIVER=llvmpipe`).
 
 Start the launcher with `./build-windows-native/kinetra.exe`. MSYS2's SDL2 is a shared library and the GCC runtime is not linked statically in this build, so an executable started outside the UCRT64 shell needs `C:\msys64\ucrt64\bin` on `PATH`. For an executable that runs anywhere with only `SDL2.dll` beside it, use the cross build.
 
@@ -125,7 +121,7 @@ Their recorded summaries hash exact floating-point trajectories, and the math fu
 
 ## Continuous integration
 
-The `windows` job in [ci.yml](../.github/workflows/ci.yml) runs on `windows-latest` with MSYS2 (UCRT64): GCC, CMake, Ninja, SDL2 and nlohmann_json from MSYS2's packages, then `cmake --workflow --preset windows-native`. That builds everything with the `ci` settings (engine warnings as errors, Lab warnings reported) and runs the non-graphics tests natively. The runner has no OpenGL 3.3 driver and no software Mesa, so the graphics tests and smoke runs are compiled and registered but not run; Linux CI runs them. The cross build itself is not run in CI; it uses the same compiler family.
+The `windows` job in [ci.yml](../.github/workflows/ci.yml) runs on `windows-latest` with MSYS2, as two entries that the required `checks` status both needs: UCRT64 (GCC, libstdc++) and CLANG64 (Clang, libc++). Each installs its environment's compiler, CMake, Ninja, SDL2 (`sdl2-compat` over SDL3), nlohmann_json, zlib and Mesa, copies Mesa's `opengl32.dll` beside the executables, where Windows loads it before its own, and runs `cmake --workflow --preset windows-native`. That builds everything with the `ci` settings (engine and warning-free modules' warnings as errors, other Lab warnings reported) and runs every test, the graphics tests and the smoke runs of every executable on Mesa's software OpenGL in real windows. Two tests are Linux-only by design: `kinetra_verify_impact` (the verification tool runs on Linux) and `kinetra_i4sim_benchmark_unicode_log_names` (UTF-8 arguments, `UNIX` only). The cross build itself is not run in CI; the release workflow builds it.
 
 ## Limits
 
@@ -133,7 +129,7 @@ The `windows` job in [ci.yml](../.github/workflows/ci.yml) runs on `windows-late
 - **Smooth motion.** In WSLg, motion can stutter on screen while the Windows build of the same commit runs smoothly: the frames pass XWayland, WSLg's compositor and RDP, each with its own clock. The measurements, the cause and the options are in [frame pacing in WSLg](design/2026-11-20-wslg-frame-pacing.md); the choice is still open.
 - **Console window.** The executables use the console subsystem, so starting one from Explorer also opens a console. It shows the messages the applications print (seed, errors).
 - **Warnings.** Windows is LLP64 (`long` is 32-bit), so `-Wconversion` reports more Lab warnings there than on Linux. They are reported, not errors, like on Linux; the engine has none on either platform.
-- **Not covered.** MSVC and clang-cl builds are not supported: the warning flags and `-static` are GCC-specific.
+- **Not covered.** MSVC and clang-cl builds are not supported: the warning flags are those of GCC and Clang, and the cross build's `-static` is GCC's.
 
 ## How to change it
 
