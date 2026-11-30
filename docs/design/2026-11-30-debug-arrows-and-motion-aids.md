@@ -42,7 +42,7 @@ Goals of step 1:
 5. Dotio's FORCES has the parts STATE, PASSING, SEPARATION and RESULT; recording them changes no motion.
 6. For the selected agent, enemy or mover, a ring shows where 100% lies while VELOCITY or FORCES is on.
 
-Goals of step 2, detailed when it starts: for the selected body, and with one row for all of them, the neighbor behind a predicted encounter with both bodies at their closest approach and the time until it; the velocity the body wants beside the one it has; its trail of the last seconds; and its sensing range with the neighbors it considers. And a check in the agent inspector, LOCKED, that keeps the camera centered on the selected body, so the user can zoom far in without losing it.
+Goals of step 2, detailed when it starts: for the selected body, and with one row for all of them, the neighbor behind a predicted encounter with both bodies at their closest approach and the time until it; the velocity the body wants beside the one it has; its trail of the last seconds; and its sensing range with the neighbors it considers. And a check in the agent inspector, LOCKED, that keeps the camera centered on the selected body, so the user can zoom far in without losing it. And in Demo, Shift with a click sends the player to the clicked point also while an agent is selected, which a click alone then commands (`Scene::select_or_target`, `labs/demo/src/world/scene.cpp`), so the player can no longer be sent.
 
 Non-goals:
 
@@ -55,11 +55,11 @@ Non-goals:
 | Step | Holds | Branches |
 | --- | --- | --- |
 | 1 | Goals 1 to 6: the arrow geometry in Kinetra, the three labs, their captures | Kinetra `feat/proportional-debug-arrows`, Lab `ccr-0a81cc2f-b4z5zb` |
-| 2 | The four aids, with the neighbor from Kinetra's solvers; the camera lock, with its check in Kinetra's inspector | Not started; based on step 1 |
+| 2 | The four aids, with the neighbor from Kinetra's solvers; the camera lock, with its check in Kinetra's inspector; Demo's Shift with a click for the player | Not started; based on step 1 |
 
 ## Decisions
 
-Settled with the user on 2026-11-30, in three rounds of forms; the camera lock is the user's wish of the same day, made while reading this document. The user's choice differed from the recommendation only for the steps.
+Settled with the user on 2026-11-30, in four rounds of forms; the camera lock and the player's click are the user's wishes of the same day, made while reading this document. The user's choice differed from the recommendation only for the steps.
 
 | Decision | Choice | Why |
 | --- | --- | --- |
@@ -73,6 +73,7 @@ Settled with the user on 2026-11-30, in three rounds of forms; the camera lock i
 | Camera lock: what it does | The selected body stays in the middle of the view and zoom stays free; only the view changes, no simulated value | The user wants to follow one agent as if he were it, far zoomed in |
 | Camera lock: the player's keys | In Demo and Dotio the player keeps answering its keys, also out of view (as recommended); in i4sim, which has no player, panning by hand clears the check | The lock is a view; stopping the player would change Dotio's game |
 | Camera lock: its lifetime | The check is a preference that stays on: another selected body is followed in turn, and when the body goes (killed, asleep, selection cleared) the camera returns to what it followed before | One click per session instead of one per agent |
+| Demo: sending the player while an agent is selected | A click keeps what it does (select the agent under the pointer, else command the selected agent, else walk the player); Shift with a click always walks the player and never selects; in step 2 (recommended: a pull request of its own, now) | Nothing the user is used to changes, and the showcases and captures keep their clicks; the user prefers it with the other work on the selection |
 | Layer name | VELOCITY in Demo and Dotio, replacing VECTORS | i4sim's name; one name for one thing, and "vector" also describes a force |
 | Reference length | One world length per lab, about three times the radius of its usual agent: Demo 1.5 units, Dotio 3 units, i4sim 1.5 times the blueprint's largest mover extent | Arrows of different bodies compare with each other, and a full arrow reaches clear of the body it starts in |
 | Which limit is 100% | The body's own limit at that moment: Demo MAX SPEED and ACCELERATION; i4sim SPEED and FORCE per step; Dotio the force of the enemy's state and the speed that force settles at, the player's own gain and settling speed; a crate, which has no limit, the fastest enemy state's speed | The question an arrow answers is how close this body is to what it can do |
