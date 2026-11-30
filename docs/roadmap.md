@@ -20,13 +20,14 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
+- **Golden tests on Windows** · tests, with Kinetra · added 2026-11-22
+  Four Demo crowd characterization cases and i4sim's RVO case differ on Windows, so the Windows presets exclude them. The branch measures which C-library function rounds differently there, then makes the five cases run on Windows.
+  Where: branch `ccr-d79fb786-lok928`, [design](design/2026-11-30-golden-tests-on-windows.md).
+
 ## Next
 
 ## Later
 
-- **Golden tests on Windows** · tests, with Kinetra · added 2026-11-22
-  Four Demo crowd characterization cases and i4sim's RVO case still differ on Windows after Kinetra's `atan2` and `asin`, so the Windows presets exclude them; Dotio's fingerprint and the rest hold there. Another function of Windows' C runtime rounds differently, among `sinf`, `cosf`, `expf`, `powf` and `hypot`. Routing it through Kinetra as well would also move the recorded lines on Linux, because glibc's `sinf` and `cosf` are not correctly rounded either, so the lines would be recorded again once.
-  Next step: find the function by trying each on Windows CI with a correctly rounded replacement, then the user decides whether to re-record. Where: [Windows tests](windows.md#tests), [Linux beyond Arch, open points](design/2026-11-22-linux-beyond-arch.md#open-points).
 - **Frame pacing in WSLg** · runtime, build · added 2026-11-21
   The Linux build stutters in WSLg and the Windows build does not; the design document lists three options and recommends measuring option 1 (Wayland with frame callbacks) first. On 2026-11-22 the user kept the choice open.
   Next step: the user's choice, when they come back to it. Where: [Frame pacing in WSLg](design/2026-11-20-wslg-frame-pacing.md) (draft).
