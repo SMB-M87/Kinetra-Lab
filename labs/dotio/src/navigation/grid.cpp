@@ -11,6 +11,7 @@
 #include <random>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace dotio {
@@ -37,6 +38,34 @@ namespace {
 /// The array index of a cell or maze node, which terrain_cell() counts in `int`.
 std::size_t slot(int index) {
     return static_cast<std::size_t>(index);
+}
+
+/// A value in [0, `range`), drawn as libstdc++'s std::uniform_int_distribution draws it from a
+/// 32-bit generator: the high half of `draw * range`, drawing again while the low half falls
+/// below the threshold that keeps every value equally likely (Lemire's method).
+std::uint32_t bounded(std::mt19937 &random, std::uint32_t range) {
+    std::uint64_t product = std::uint64_t{random()} * range;
+    auto low = static_cast<std::uint32_t>(product);
+    if (low < range) {
+        const std::uint32_t threshold = (0u - range) % range;
+        while (low < threshold) {
+            product = std::uint64_t{random()} * range;
+            low = static_cast<std::uint32_t>(product);
+        }
+    }
+    return static_cast<std::uint32_t>(product >> 32);
+}
+
+/// Shuffles four values exactly as libstdc++'s std::shuffle does with std::mt19937. The
+/// standard leaves std::shuffle's use of the generator open, and libc++ shuffles otherwise, so
+/// the districts it carves would differ with Clang's standard library (CI's CLANG64 job,
+/// 2026-11-30). libstdc++ swaps the second value with one of the first two, then draws one
+/// value in [0, 12) for the last two swaps.
+void shuffle_four(std::array<int, 4> &values, std::mt19937 &random) {
+    std::swap(values[1], values[bounded(random, 2)]);
+    const std::uint32_t pair = bounded(random, 3 * 4);
+    std::swap(values[2], values[pair / 4]);
+    std::swap(values[3], values[pair % 4]);
 }
 } // namespace
 
@@ -95,7 +124,7 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     while (!stack.empty()) {
         const int current = stack.back(), cx = current % 8, cy = current / 8;
         std::array<int, 4> directions{0, 1, 2, 3};
-        std::shuffle(directions.begin(), directions.end(), random);
+        shuffle_four(directions, random);
         bool advanced = false;
         for (int direction : directions) {
             const int nx = cx + (direction == 0) - (direction == 1);
