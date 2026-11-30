@@ -175,7 +175,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                ((p[1] && enemy.is_wandering()) || (p[2] && enemy.is_pursueing()) ||
                 (p[3] && enemy.is_kamikazing()) || (p[4] && enemy.is_recovering()));
     };
-    const float path_width = kinetra_lab::route_line_pixels / runtime.camera.pixels_per_unit;
+    const float path_width = runtime.camera.world_length(kinetra_lab::route_line_pixels);
     // Lines from `start` through `route`, in legacy pixels.
     const auto draw_path = [&](Vec2 start, std::span<const Vec2> route, Color color) {
         kinetra_lab::draw_route(runtime, start, route, color, [](Vec2 point) { return to_world(point); });

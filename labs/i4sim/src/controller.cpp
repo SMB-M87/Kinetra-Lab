@@ -392,8 +392,8 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
     kinetra::zoom(camera, (wheel_zooms ? input.wheel : 0) + zoom_.take_steps(), zoom_limits);
     zoom_.observe(camera);
-    const float step = float(std::min(elapsed, longest_pan_frame)) * pan_speed / camera.pixels_per_unit;
-    camera.position += kinetra_lab::direction(input) * step;
+    camera.position +=
+        kinetra_lab::direction(input) * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
     if (!panels.pointer_captured)
         handle_pointer(input, camera);
     // The forces are drawn in debug mode and listed by the inspector of a selected mover.

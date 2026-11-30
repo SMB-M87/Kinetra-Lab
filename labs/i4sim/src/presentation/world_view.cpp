@@ -54,12 +54,6 @@ Color producer_color(Model model) {
     }
 }
 
-/// World length of `pixels` screen pixels, so line widths and markers keep their size on
-/// screen at every zoom.
-float screen_pixels(const Runtime &runtime, float pixels) {
-    return pixels / runtime.camera.pixels_per_unit;
-}
-
 /// Half the larger cell side: the radius of a producer's symbol.
 float producer_radius(const Blueprint &blueprint) {
     return std::max(blueprint.cell_size.x, blueprint.cell_size.y) / 2;
@@ -68,7 +62,7 @@ float producer_radius(const Blueprint &blueprint) {
 void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
     const auto &blueprint = simulation.blueprint();
     const auto &grid = simulation.grid();
-    const float line_width = screen_pixels(runtime, 1);
+    const float line_width = runtime.camera.world_length(1);
     runtime.box(flip_y(blueprint.dimension / 2), blueprint.dimension / 2, 0, floor_color);
     for (int id = 0; id < grid.width() * grid.height(); ++id) {
         const auto center = flip_y(grid.center(id));
@@ -127,10 +121,10 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
     };
     const auto line = [&](Vec2 end, float pixels, Color color) {
         if (start)
-            kinetra::draw_debug_line_within(runtime, {center, end}, screen_pixels(runtime, pixels), *start,
-                                            color);
+            kinetra::draw_debug_line_within(runtime, {center, end}, runtime.camera.world_length(pixels),
+                                            *start, color);
         else
-            runtime.line(center, end, screen_pixels(runtime, pixels), color);
+            runtime.line(center, end, runtime.camera.world_length(pixels), color);
     };
     if (const auto target = simulation.corridor_retreat_target(index);
         target && layers.shows(Layer::retreat_targets))
@@ -197,12 +191,13 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.
             const auto start = kinetra::polyline_within(
-                position, mover.route, inner - screen_pixels(runtime, kinetra_lab::route_line_pixels / 2));
+                position, mover.route,
+                inner - runtime.camera.world_length(kinetra_lab::route_line_pixels / 2));
             draw_route(runtime, start.front(), std::span(start).subspan(1));
         }
         draw_mover_arrows(runtime, simulation, i, position, layers, inner);
         if (selected == i)
-            runtime.circle(flip_y(position), screen_pixels(runtime, 6), selection_color);
+            runtime.circle(flip_y(position), runtime.camera.world_length(6), selection_color);
         if (layers.shows(Layer::contact_shapes))
             draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
     }
@@ -249,7 +244,7 @@ class LabelStack {
         }
         placed_.push_back(box);
         runtime_.line(camera.screen_to_world(anchor), camera.screen_to_world(label + Vec2{width / 2, 7}),
-                      screen_pixels(runtime_, 1), {.7f, .7f, .7f});
+                      runtime_.camera.world_length(1), {.7f, .7f, .7f});
         runtime_.box(camera.screen_to_world(label + Vec2{width / 2, 4}),
                      Vec2{width / 2 + 3, 7} / camera.pixels_per_unit, 0, {.025f, .035f, .06f});
         draw_text(runtime_, name, label, 1, {1, 1, 1});
@@ -312,7 +307,8 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
         draw_traffic_zones(runtime, simulation);
     if (layers.shows(Layer::walls))
         for (const auto &segment : simulation.borders())
-            runtime.line(flip_y(segment.start), flip_y(segment.end), screen_pixels(runtime, 2), border_color);
+            runtime.line(flip_y(segment.start), flip_y(segment.end), runtime.camera.world_length(2),
+                         border_color);
     LabelStack labels(runtime);
     for (const auto &mover : simulation.movers())
         labels.add(mover.definition.id, shown_position(mover, blend));
