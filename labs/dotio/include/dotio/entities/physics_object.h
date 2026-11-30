@@ -20,9 +20,9 @@ class PhysicsObject : public MovingObject {
   public:
     /// Radius of the body, in legacy pixels.
     float radius;
-    /// Cells of World::enemy_partition_map this body is registered in, {-1, -1} for none.
+    /// Cells of World::neighbor_index this body is registered in, {-1, -1} for none.
     /// Only enemies use them, to find the neighbors they push apart from.
-    dotio::math::GridEntry last_partition[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+    dotio::math::GridEntry registered_cells[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
 
     PhysicsObject();
 

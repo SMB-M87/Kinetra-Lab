@@ -79,12 +79,12 @@ class World {
     World(const World &) = delete;
     World &operator=(const World &) = delete;
     /// The enemies registered in each cell, for neighbor separation; each enemy keeps its
-    /// cells in PhysicsObject::last_partition. A cell lists its enemies in the order of the
+    /// cells in PhysicsObject::registered_cells. A cell lists its enemies in the order of the
     /// enemy pool, whatever order they registered in.
     // Separation moves an enemy out of one neighbor before it tests the next, so the order
     // decides where it ends. Pointers into one array compare in the order of their indices;
     // a hash set of pointers would follow its buckets and the order of insertion instead.
-    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> enemy_partition_map;
+    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> neighbor_index;
 
     /// Starts a new world for `seed` at `difficulty`: terrain, player, a dormant enemy pool,
     /// the preset of the difficulty as settings() and a default enemy_tuning(). The seed also
@@ -136,7 +136,7 @@ class World {
     /// Shifts the resident window by whole 16-cell steps when the player leaves cells 48 to
     /// 106 of it on an axis, regenerates the grid, and moves every object by the shift. Returns
     /// the shift in legacy pixels (zero when none), which the caller subtracts from its own
-    /// positions. Routes and partitions are dropped.
+    /// positions. Routes and neighbor cells are dropped.
     kinetra::Vec2 stream_around_player();
     /// Legacy position of the window's corner in the unbounded world: adding it turns a
     /// window position into one that streaming does not change.
@@ -190,8 +190,8 @@ class World {
     void add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity);
 
     /// One update of every simulated enemy: target, passing, movement, wall collision.
-    /// `debug` is the invulnerable debug mode.
-    void update_enemies(const float delta, const bool debug);
+    /// `invulnerable` is the invulnerable debug mode.
+    void update_enemies(const float delta, const bool invulnerable);
 
     /// Whether enemies that follow a route (pursue, recover, path wander) pass each other
     /// head-on in agreed side lanes (kinetra::PassingCoordinator). Off in a new world;
@@ -208,8 +208,8 @@ class World {
     std::span<const kinetra::PassingEvent> passing_events() const { return passing_events_; }
 
     /// Moves the arrows and stops each at the first wall, crate or player hit; a player hit
-    /// costs 10 health (none in `debug`), and resets the world at zero.
-    void update_arrows(const float delta, const bool debug);
+    /// costs 10 health (none when `invulnerable`), and resets the world at zero.
+    void update_arrows(const float delta, const bool invulnerable);
 
     /// Moves the bolts and stops each at the first wall, crate or enemy hit, sweeping the
     /// enemies' own movement since the last update; a lethal hit rewards the player.

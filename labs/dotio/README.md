@@ -92,7 +92,7 @@ The ENEMIES and SPAWNING rows change the running world: its copy of the [difficu
 
 VELOCITY draws each body's velocity as its share of its top speed, an arrow of 2.4 units (three body radii) at that speed and half as long at half of it: for an enemy the speed at which its steering limit settles under friction (`PhysicsObject::settling_speed`, four times the limit), for the player that of its own gain per update, and for a crate, which has no limit of its own, the player's. FORCES draws what changed each active enemy's velocity in the last update as force arrows, with a wider shaft than a velocity and a filled head (Kinetra's [arrow styles](../../external/Kinetra/docs/engine/launcher-overlays.md#presentation-helpers)), each as its share of the enemy's steering limit (`Enemy::steering_limit`: the force of its state times MOVE SPEED): STATE what its AI state applied (the inspector's STEERING); PASSING the approach to a passing target, which replaces the state's part while a plan holds; SEPARATION the push out of the neighbors it runs into, a contact push and not a prediction, which is zero until two enemies touch and can be several times the limit; and RESULT, white and widest, their sum. Friction is no part of it: it takes a fifth of the speed every update. Arrows scale with the world, so they look the same at every zoom ([debug arrows](../../docs/architecture.md#session-ownership-and-frame-flow)); while VELOCITY or FORCES is on, a ring of 2.4 units around the selected enemy shows where an arrow at its limit ends. The arrows go over the player, the props and the enemies, so an arrow that ends on a neighbor still shows how it ends; paths stay under them. PATHS > WANDER draws nothing while enemies wander by steering, because they plan no path. PATHS draws every path under the player, the props and the enemies, and the start of each path over its own enemy, through the hook of `World::draw` that runs after each enemy.
 
-AIDS explains the motion of the selected enemy, or with ALL BODIES of every one, from what its last update recorded while it was aided (`Enemy::aided`): ENCOUNTER, orange, a line to the enemy or player that shares a planned pass with it and that partner's outline, without a time, since Dotio predicts no contact; WANTED, teal, the velocity its update aimed for (`Enemy::wanted`): under a passing target the approach's wanted speed toward it, otherwise the direction its state pushed in at the speed that push settles at, as its share of that speed; TRAIL, gray, where it was drawn in the last three simulated seconds, in coordinates with the world offset, so streaming does not move it; SENSING, pale amber, the partition cells its push out of neighbors searched (`Enemy::sensed_cells`) and a ring on each enemy it touched (`Enemy::contacts`). Recording changes no motion ([screenshot](../../docs/media/dotio-aids.png)).
+AIDS explains the motion of the selected enemy, or with ALL BODIES of every one, from what its last update recorded while it was aided (`Enemy::aided`): ENCOUNTER, orange, a line to the enemy or player that shares a planned pass with it and that partner's outline, without a time, since Dotio predicts no contact; WANTED, teal, the velocity its update aimed for (`Enemy::wanted`): under a passing target the approach's wanted speed toward it, otherwise the direction its state pushed in at the speed that push settles at, as its share of that speed; TRAIL, gray, where it was drawn in the last three simulated seconds, in coordinates with the world offset, so streaming does not move it; SENSING, pale amber, the neighbor cells its push out of neighbors searched (`Enemy::sensed_cells`) and a ring on each enemy it touched (`Enemy::contacts`). Recording changes no motion ([screenshot](../../docs/media/dotio-aids.png)).
 
 Statistics remains visible whenever enabled, even without Debug Mode. It shows FPS/UPS/TPS; Debug Mode adds AGENTS (resident live enemies) and ACTIVE (simulated subset) on a row above. Narrow windows scale/reposition statistics above the health/mana/bullet-speed HUD. Debug pointer capture suppresses all gameplay pointer actions.
 
@@ -202,7 +202,7 @@ classDiagram
 | --- | --- | --- |
 | [grid.h](include/dotio/navigation/grid.h) | [grid.cpp](src/navigation/grid.cpp) | The world's occupancy raster and route planner (a `kinetra::OccupancyRaster`), the cell of a position and back, seeded terrain, collision and sight queries |
 | [route.h](include/dotio/navigation/route.h) | [route.cpp](src/navigation/route.cpp) | `Route` (the waypoints an enemy follows), `plan_route` and the fear-biased shelter search `plan_shelter`, both on the grid's `kinetra::WeightedGrid` |
-| [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from and to legacy positions, and the neighbor partitions enemies separate by |
+| [cell.h](include/dotio/navigation/cell.h) | [cell.cpp](src/navigation/cell.cpp) | Grid cells (`GridEntry`): conversion from legacy positions through Kinetra's `grid_cell`, and the neighbor cells enemies separate by |
 
 ### presentation/
 
@@ -243,20 +243,20 @@ sequenceDiagram
 
 Seeded 32-cell districts form irregular narrow passages, jittered junctions, bends, intersections, loops, multiple inter-district exits and occasional rooms ([grid.cpp](src/navigation/grid.cpp), `Grid::terrain_cell`). The original hand-authored maze is a structural reference, not a repeated tile. Absolute coordinates preserve terrain and visible wall gradients across rebases and revisits.
 
-The 155×155-cell window shifts by multiples of 16 cells when the player leaves its middle (cells 48 to 106). Actors, camera, projectiles and props rebase together; routes and partitions are dropped. Moving or resizing residency rewrites only the entering and leaving strips through `Grid::set_cell`, and the route planner follows every written cell. Rendering samples Ghost terrain without spawning distant physics and culls full actor/projectile/prop bounds before tessellation.
+The 155×155-cell window shifts by multiples of 16 cells when the player leaves its middle (cells 48 to 106). Actors, camera, projectiles and props rebase together; routes and neighbor cells are dropped. Moving or resizing residency rewrites only the entering and leaving strips through `Grid::set_cell`, and the route planner follows every written cell. Rendering samples Ghost terrain without spawning distant physics and culls full actor/projectile/prop bounds before tessellation.
 
 | Player-centered region | Relative half-extents | Purpose |
 | --- | --- | --- |
 | Spawn exclusion | 1.1× maximum normal view | Entire spawned body stays outside |
 | Local admission | 1.75× maximum normal view | Count nearby enemies against admission bound |
 | Activity | 0.9× maximum debug view | Enemies simulate inside; freeze and drop routes outside |
-| Retention | 1.25× maximum debug view | Retire enemies and release routes/partition references outside |
+| Retention | 1.25× maximum debug view | Retire enemies and release their routes and neighbor cells outside |
 
 Maximum views use viewport size and fixed 25/2.5 px/unit zoom limits. Current zoom and Ghost position do not affect these regions. Brown circular crates are dynamic bodies, without AI: actors push them; drag slows them; walls/crates stop them; projectiles transfer impulses and are blocked by them. Loaded props preserve displacement/momentum; eviction forgets them and seeded room props regenerate on revisit. There is no world save.
 
 ### Population and progression
 
-The pool contains 666 reusable enemy slots. Retirement releases routes and partitions; reuse restores full durability. Death clears live enemies and resets survival time while preserving difficulty.
+The pool contains 666 reusable enemy slots. Retirement releases routes and neighbor cells; reuse restores full durability. Death clears live enemies and resets survival time while preserving difficulty.
 
 Spawn placement expands linearly from 1.75× maximum normal view to the activity rectangle over 300 active simulated seconds. Pause freezes progression and spawn credit; death resets both. The local admission area and fuzzy pressure do not expand.
 
@@ -356,9 +356,9 @@ Separate streams keep one feature from shifting another's sequence. The executab
 
 ## Invariants and contracts
 
-- **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: a cell of `World::enemy_partition_map` lists its enemies in pool order, the order in which separation pushes an enemy out of them, so two processes give the same run too.
+- **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: a cell of `World::neighbor_index` lists its enemies in pool order, the order in which separation pushes an enemy out of them, so two processes give the same run too.
 - **The grid owns the walls.** Raster and route planner change only together (`Grid::set_cell`, `Grid::fill`, `Grid::generate`); collision, sight, sweeps and routes read the same cells.
-- **Stable addresses.** The world lives behind a `unique_ptr` in `Application` and is not copyable; pool slots never move. Enemies, states and the partition map keep raw pointers into them. An enemy is not copied after `initialize()` bound its states.
+- **Stable addresses.** The world lives behind a `unique_ptr` in `Application` and is not copyable; pool slots never move. Enemies and the neighbor index keep raw pointers into them.
 - **Units.** Logic positions are legacy pixels of the resident window; anything kept across streaming adds `world_offset()`. `Commands` and the camera are in world units. Both are `kinetra::Vec2`, so a vector crosses between them only through `to_world` and `from_world`. Times are updates (movement) or seconds (cooldowns, spawning).
 - **Tuning within limits.** `World::settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside what `dotio::validate` accepts (`tuning_step` in [application.h](include/dotio/application.h)).
 - **Headless logic.** Nothing in `kinetra_dotio_logic` includes a runtime-only header; the debug panel lives in the session.
@@ -418,7 +418,7 @@ Not covered: gameplay balance and desktop feel (a playtest), recovery under real
 - `Tracker::add_instance` overwrites the next slot whether it is in use or not.
 - Passing plans are not drawn: no debug layer shows the lanes or the waits. In a column, the trailing enemy drives into the first plan's lane, which the guard ends as obstructed; the enemies then pass by contact alone.
 - With FORCES and PATHS both on, the debug menu is 23 rows high: in a window 720 pixels high its last row, RESET PARAMETERS, lies over the top of the HEALTH bar until one of the two is switched off or another section is opened. With AIDS on too it is 28 rows, about 740 pixels from the top of the window: at 1280 × 720 RESET PARAMETERS lies partly below the window's edge, and at both 1280 × 720 and 1280 × 800 the menu covers the left part of the HEALTH, MANA and BULLET SPEED bars.
-- AIDS has no SENSING range in the usual sense: an enemy senses only by contact, so SENSING shows the partition cells of its push out of neighbors, and ENCOUNTER only the partner of a planned pass, which PASSING must form.
+- AIDS has no SENSING range in the usual sense: an enemy senses only by contact, so SENSING shows the neighbor cells of its push out of neighbors, and ENCOUNTER only the partner of a planned pass, which PASSING must form.
 - SEPARATION is drawn at its true length, and a contact push can be several times the steering limit, so its arrow can reach far past the ring at the limit for the update in which two enemies meet.
 - `GridEntry` keeps three aliases (`GridSize`, `GridPosition`, `GridCoordinates`) for one type; no change is planned.
 - `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`): perception, debug mode and residency, not one lifecycle, so they are not an enum.

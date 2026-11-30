@@ -374,7 +374,7 @@ void dotio_debug(Stage &stage) {
 }
 
 /// Dotio's AIDS for the awake enemy nearest the player, with LOCKED on, so the camera follows
-/// it: the velocity it wants, its trail, the partition cells it searches and the enemies it
+/// it: the velocity it wants, its trail, the neighbor cells it searches and the enemies it
 /// touches, with the inspector on the right and LAYERS open.
 void dotio_aids(Stage &stage) {
     stage.start_dotio();

@@ -39,7 +39,7 @@ void Enemy::update(const float delta) {
     // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
     if (aided && !steered_passing_)
         wanted_ = kinetra::normalized(steering_) * settling_speed(steering_limit());
-    spatial_partitioning(delta);
+    separate_from_neighbors(delta);
 }
 
 float Enemy::state_force() {
@@ -82,19 +82,19 @@ void Enemy::tick() {
 }
 
 void Enemy::draw(dotio::Renderer &renderer) {
-    // Outside Debug Mode every enemy is red but a kamikaze, which keeps its own color.
+    // Unless invulnerable, every enemy is red but a kamikaze, which keeps its own color.
     renderer.draw_circle(position, radius,
-                         state_ == EnemyState::kamikaze || debug ? traits(state_).color
-                                                                 : state_color::attack);
+                         state_ == EnemyState::kamikaze || invulnerable ? traits(state_).color
+                                                                        : state_color::attack);
 }
 
 void Enemy::player_bumped_into_enemy() {
     if (sqrt(pow(position.x - world_->get_player().position.x, 2) +
              pow(position.y - world_->get_player().position.y, 2)) < (radius * 2)) {
         if (state_ == EnemyState::kamikaze) {
-            if (!debug)
+            if (!invulnerable)
                 world_->get_player().health -= 30.0f;
-            if (debug && world_->get_player().health <= 0.0f)
+            if (invulnerable && world_->get_player().health <= 0.0f)
                 world_->get_player().health = 0.1f;
             else if (world_->get_player().health <= 0.0f)
                 world_->reset();
@@ -116,32 +116,32 @@ void Enemy::player_bumped_into_enemy() {
     }
 }
 
-void Enemy::spatial_partitioning(const float delta) {
+void Enemy::separate_from_neighbors(const float delta) {
     auto motion = dotio::physics_body(*this);
     kinetra::integrate(motion, delta, friction_);
     velocity = motion.velocity;
 
     kinetra::Vec2 next{position + velocity};
-    uint8_t p = dotio::math::GridEntry::get_square_partition(next, radius, dotio::Grid::origin,
-                                                             dotio::Grid::cell_size);
-    dotio::math::GridEntry partitions[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+    uint8_t mask =
+        dotio::math::GridEntry::neighbor_mask(next, radius, dotio::Grid::origin, dotio::Grid::cell_size);
+    dotio::math::GridEntry cells[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
 
-    dotio::math::GridEntry::get_partitions(p, next, dotio::Grid::origin, dotio::Grid::cell_size,
-                                           dotio::Grid::grid_size, partitions);
+    dotio::math::GridEntry::neighbor_cells(mask, next, dotio::Grid::origin, dotio::Grid::cell_size,
+                                           dotio::Grid::grid_size, cells);
 
     bool keep[4]{false, false, false, false};
     if (aided)
-        for (const auto &cell : partitions)
+        for (const auto &cell : cells)
             if (cell.row >= 0 && cell.column >= 0)
                 sensed_cells_.push_back(cell);
 
     // Where the enemy would be without its neighbors, to record what they push it by.
     const kinetra::Vec2 unpushed = next;
     for (int i = 0; i < 4; i++) {
-        dotio::math::GridEntry *np = &partitions[i];
+        dotio::math::GridEntry *np = &cells[i];
 
-        if (world_->enemy_partition_map.contains(*np))
-            for (auto o : world_->enemy_partition_map[*np]) {
+        if (world_->neighbor_index.contains(*np))
+            for (auto o : world_->neighbor_index[*np]) {
                 dotio::Enemy &other = *(dotio::Enemy *)o;
                 if (!other.is_active || other.frozen)
                     continue;
@@ -169,15 +169,15 @@ void Enemy::spatial_partitioning(const float delta) {
     kinetra::integrate(motion, delta);
     dotio::apply_body(*this, motion);
 
-    p = dotio::math::GridEntry::get_square_partition(position, radius, dotio::Grid::origin,
-                                                     dotio::Grid::cell_size);
-    partitions[0] = {-1, -1};
-    partitions[1] = {-1, -1};
-    partitions[2] = {-1, -1};
-    partitions[3] = {-1, -1};
+    mask =
+        dotio::math::GridEntry::neighbor_mask(position, radius, dotio::Grid::origin, dotio::Grid::cell_size);
+    cells[0] = {-1, -1};
+    cells[1] = {-1, -1};
+    cells[2] = {-1, -1};
+    cells[3] = {-1, -1};
 
-    dotio::math::GridEntry::get_partitions(p, position, dotio::Grid::origin, dotio::Grid::cell_size,
-                                           dotio::Grid::grid_size, partitions);
+    dotio::math::GridEntry::neighbor_cells(mask, position, dotio::Grid::origin, dotio::Grid::cell_size,
+                                           dotio::Grid::grid_size, cells);
 
     keep[0] = false;
     keep[1] = false;
@@ -185,39 +185,39 @@ void Enemy::spatial_partitioning(const float delta) {
     keep[3] = false;
 
     for (int i = 0; i < 4; i++) {
-        dotio::math::GridEntry *np = &partitions[i];
+        dotio::math::GridEntry *np = &cells[i];
 
         if (np->row == -1)
             continue;
 
-        if (world_->enemy_partition_map[*np].contains(this))
+        if (world_->neighbor_index[*np].contains(this))
             keep[i] = true;
     }
 
     for (int i = 0; i < 4; i++) {
-        dotio::math::GridEntry *np = &partitions[i];
-        dotio::math::GridEntry *lp = &last_partition[i];
+        dotio::math::GridEntry *np = &cells[i];
+        dotio::math::GridEntry *lp = &registered_cells[i];
 
         if (np->row != lp->row || np->column != lp->column) {
             if (np->row == -1 || np->column == -1) {
-                if (world_->enemy_partition_map.contains(*lp))
-                    world_->enemy_partition_map[*lp].erase(this);
+                if (world_->neighbor_index.contains(*lp))
+                    world_->neighbor_index[*lp].erase(this);
 
-                if (world_->enemy_partition_map[*lp].empty())
-                    world_->enemy_partition_map.erase(*lp);
+                if (world_->neighbor_index[*lp].empty())
+                    world_->neighbor_index.erase(*lp);
 
                 *lp = *np;
                 continue;
             }
 
             if (!keep[i]) {
-                if (world_->enemy_partition_map.contains(*lp))
-                    world_->enemy_partition_map[*lp].erase(this);
+                if (world_->neighbor_index.contains(*lp))
+                    world_->neighbor_index[*lp].erase(this);
 
-                world_->enemy_partition_map[*np].insert(this);
+                world_->neighbor_index[*np].insert(this);
 
-                if (world_->enemy_partition_map[*lp].empty())
-                    world_->enemy_partition_map.erase(*lp);
+                if (world_->neighbor_index[*lp].empty())
+                    world_->neighbor_index.erase(*lp);
             }
 
             *lp = *np;

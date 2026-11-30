@@ -48,7 +48,7 @@ class Enemy final : public PhysicsObject {
     std::vector<Contact> contacts_;
 
     void player_bumped_into_enemy();
-    void spatial_partitioning(const float delta);
+    void separate_from_neighbors(const float delta);
     /// Accelerates toward passing_target with the force of the current state, slowing down
     /// near it so the enemy stops there.
     void steer_passing(float delta);
@@ -79,8 +79,9 @@ class Enemy final : public PhysicsObject {
     int hits_remaining{1};
     /// Whether the player was in sight at the last decision tick (no wall between them).
     bool line_of_sight{false};
-    /// Invulnerable debug mode: a kamikaze contact does no damage.
-    bool debug{false};
+    /// Invulnerable debug mode: a kamikaze contact does no damage, and the body shows the
+    /// color of its state.
+    bool invulnerable{false};
     /// Whether update() records the aids of the AIDS layer: wanted(), sensed_cells() and
     /// contacts(). The Application sets it before each update for the enemies it draws them
     /// for. Recording changes no motion.
@@ -118,7 +119,7 @@ class Enemy final : public PhysicsObject {
     /// state pushed in at the speed that push settles at under friction
     /// (settling_speed(steering_limit())). Zero when it did not move or was not aided.
     kinetra::Vec2 wanted() const { return wanted_; }
-    /// The partition cells the latest aided update searched for neighbors to push out of, as
+    /// The neighbor cells the latest aided update searched for neighbors to push out of, as
     /// rows and columns of the World's grid: the cell of the enemy's next position and those
     /// its body reaches into. Empty when it was not aided.
     std::span<const dotio::math::GridEntry> sensed_cells() const { return sensed_cells_; }
@@ -134,7 +135,7 @@ class Enemy final : public PhysicsObject {
     float steering_limit();
 
     /// Movement of one update: the current state's execute(), or the approach to
-    /// passing_target while that is set, then separation from the neighbors in its partition
+    /// passing_target while that is set, then separation from the enemies in its neighbor
     /// cells. Does nothing while frozen.
     void update(float delta) override;
 

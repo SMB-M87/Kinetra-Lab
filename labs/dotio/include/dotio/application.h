@@ -261,7 +261,7 @@ class Application {
     } force_parts;
     /// The AIDS layer: for the selected enemy, or with `all_bodies` for every one, the
     /// partner of its planned pass, the velocity it wants as its share of the speed it can
-    /// reach, its trail and the partition cells it searched for neighbors to push out of.
+    /// reach, its trail and the neighbor cells it searched for enemies to push out of.
     bool aids{};
     struct AidParts {
         bool encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
@@ -496,7 +496,7 @@ class Application {
                 decision_rate.count();
                 for (auto &enemy : world_->get_enemies())
                     if (enemy.is_active && !enemy.frozen) {
-                        enemy.debug = debug && invulnerable;
+                        enemy.invulnerable = debug && invulnerable;
                         enemy.tick();
                     }
             }

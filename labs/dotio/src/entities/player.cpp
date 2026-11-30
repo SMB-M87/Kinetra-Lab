@@ -37,7 +37,7 @@ void Player::draw(dotio::Renderer &renderer) {
     renderer.draw_circle(position, radius, {0.4f, 0.0f, 1.0f, 1.0f});
 }
 
-void Player::shoot(const kinetra::Vec2 mouse, const bool debug) {
+void Player::shoot(const kinetra::Vec2 mouse, const bool invulnerable) {
     if (mana < 10.0f || cooldown > 0.0f)
         return;
 
@@ -45,7 +45,7 @@ void Player::shoot(const kinetra::Vec2 mouse, const bool debug) {
     const auto aim = mouse - position;
     force = kinetra::rotated(force, kinetra::atan2(aim.y, aim.x));
     world_->add_bolt(position, force);
-    if (!debug)
+    if (!invulnerable)
         mana -= 10.0f;
     cooldown = max_cooldown;
 }

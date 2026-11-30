@@ -29,8 +29,8 @@ kinetra::Vec2 GridEntry::get_cell_position(const kinetra::Vec2 &position, const 
     return {std::fmod(local.x, cell_size), std::fmod(local.y, cell_size)};
 }
 
-uint8_t GridEntry::get_square_partition(const kinetra::Vec2 &position, const float semi_width,
-                                        const kinetra::Vec2 &origin, float cell_size) {
+uint8_t GridEntry::neighbor_mask(const kinetra::Vec2 &position, const float semi_width,
+                                 const kinetra::Vec2 &origin, float cell_size) {
     const kinetra::Vec2 cell_position = get_cell_position(position, origin, cell_size);
     uint8_t result{};
 
@@ -68,7 +68,7 @@ uint8_t GridEntry::get_square_partition(const kinetra::Vec2 &position, const flo
 
     return result;
 }
-void GridEntry::get_partitions(uint8_t partition, const kinetra::Vec2 &position, const kinetra::Vec2 &origin,
+void GridEntry::neighbor_cells(uint8_t mask, const kinetra::Vec2 &position, const kinetra::Vec2 &origin,
                                const float cell_size, const GridEntry &grid_size, GridEntry output[4]) {
     GridEntry cell;
 
@@ -77,8 +77,8 @@ void GridEntry::get_partitions(uint8_t partition, const kinetra::Vec2 &position,
 
     output[0] = cell;
 
-    if (partition & 0b00000001) {
-        if ((partition & 0b00000010) == 0b00000010) {
+    if (mask & 0b00000001) {
+        if ((mask & 0b00000010) == 0b00000010) {
             if (const GridEntry t{cell.row, cell.column - 1}; in_bounds(t, grid_size))
                 output[1] = t;
         }
@@ -89,8 +89,8 @@ void GridEntry::get_partitions(uint8_t partition, const kinetra::Vec2 &position,
         }
     }
 
-    if (partition & 0b00000100) {
-        if ((partition & 0b00001000) == 0b00001000) {
+    if (mask & 0b00000100) {
+        if ((mask & 0b00001000) == 0b00001000) {
             if (const GridEntry t{cell.row - 1, cell.column}; in_bounds(t, grid_size))
                 output[2] = t;
         }
@@ -101,20 +101,20 @@ void GridEntry::get_partitions(uint8_t partition, const kinetra::Vec2 &position,
         }
     }
 
-    if (partition & 0b00010000) {
-        if ((partition & 0b01100000) == 0b01100000) {
+    if (mask & 0b00010000) {
+        if ((mask & 0b01100000) == 0b01100000) {
             if (const GridEntry t{cell.row - 1, cell.column + 1}; in_bounds(t, grid_size)) {
                 output[3] = t;
             }
         }
 
-        else if ((partition & 0b01000000) == 0b01000000) {
+        else if ((mask & 0b01000000) == 0b01000000) {
             if (const GridEntry t{cell.row - 1, cell.column - 1}; in_bounds(t, grid_size))
                 output[3] = t;
 
         }
 
-        else if ((partition & 0b00100000) == 0b00100000) {
+        else if ((mask & 0b00100000) == 0b00100000) {
             if (const GridEntry t{cell.row + 1, cell.column - 1}; in_bounds(t, grid_size))
                 output[3] = t;
 

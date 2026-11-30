@@ -141,13 +141,13 @@ kinetra::Vec2 World::stream_around_player() {
     resident_cells_ = {-1, -1, -1, -1};
     player_.position -= shift;
     ghost_.position -= shift;
-    enemy_partition_map.clear();
+    neighbor_index.clear();
     for (auto &enemy : get_enemies()) {
         enemy.position -= shift;
         enemy.target -= shift;
         enemy.path.clear();
-        for (auto &partition : enemy.last_partition)
-            partition = {-1, -1};
+        for (auto &cell : enemy.registered_cells)
+            cell = {-1, -1};
         if (enemy.position.x < Grid::cell_size * 3 || enemy.position.y < Grid::cell_size * 3 ||
             enemy.position.x > Grid::cell_size * (Grid::columns - 3) ||
             enemy.position.y > Grid::cell_size * (Grid::rows - 3)) {
@@ -230,8 +230,8 @@ void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kine
     int attempts = 0;
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active && outside(enemy.position, retained_half)) {
-            for (auto cell : enemy.last_partition)
-                if (auto found = enemy_partition_map.find(cell); found != enemy_partition_map.end())
+            for (auto cell : enemy.registered_cells)
+                if (auto found = neighbor_index.find(cell); found != neighbor_index.end())
                     found->second.erase(&enemy);
             enemy.is_active = false;
             enemy.path.clear();
@@ -268,10 +268,10 @@ void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kine
                 enemy.velocity = {};
                 enemy.is_active = true;
                 enemy.reset();
-                for (auto &partition : enemy.last_partition) {
-                    if (auto found = enemy_partition_map.find(partition); found != enemy_partition_map.end())
+                for (auto &registered : enemy.registered_cells) {
+                    if (auto found = neighbor_index.find(registered); found != neighbor_index.end())
                         found->second.erase(&enemy);
-                    partition = {-1, -1};
+                    registered = {-1, -1};
                 }
             }
         }
@@ -324,7 +324,7 @@ void World::reset() {
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     enemies_moved_ = false;
-    enemy_partition_map.clear();
+    neighbor_index.clear();
     for (auto &arrow : get_arrows())
         arrow.is_active = false;
     for (auto &bolt : get_bolts())
@@ -345,8 +345,8 @@ void World::reset() {
         enemy.frozen = true;
         enemy.path.clear();
         enemy.velocity = {};
-        for (auto &partition : enemy.last_partition)
-            partition = {-1, -1};
+        for (auto &cell : enemy.registered_cells)
+            cell = {-1, -1};
     }
 }
 
@@ -473,7 +473,7 @@ void World::coordinate_passing() {
     }
 }
 
-void World::update_enemies(const float delta, const bool debug) {
+void World::update_enemies(const float delta, const bool invulnerable) {
     enemies_moved_ = true;
     passing_events_.clear();
     std::size_t index = 0;
@@ -489,14 +489,14 @@ void World::update_enemies(const float delta, const bool debug) {
         enemy.target = get_player().position;
         enemy.target_velocity = get_player().velocity;
         enemy.update(delta);
-        enemy.debug = debug;
+        enemy.invulnerable = invulnerable;
         grid_.handle_grid_collision(enemy);
     }
 }
 
 // Sweep the actual movement segment, resolving only the earliest wall/body hit.
 // This prevents vertical shots tunneling and bolts damaging enemies behind walls.
-void World::update_arrows(const float delta, const bool debug) {
+void World::update_arrows(const float delta, const bool invulnerable) {
     for (auto &arrow : get_arrows()) {
         if (!arrow.is_active)
             continue;
@@ -516,7 +516,7 @@ void World::update_arrows(const float delta, const bool debug) {
         } else if (hits_player && (!blocked || kinetra::length(hit - segment.start) <
                                                    kinetra::length(wall - segment.start))) {
             arrow.is_active = false;
-            if (!debug)
+            if (!invulnerable)
                 get_player().health -= 10;
             if (get_player().health <= 0) {
                 reset();
