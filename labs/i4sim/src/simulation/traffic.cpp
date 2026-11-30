@@ -19,6 +19,16 @@ constexpr float cost_tolerance_mm = 0.01f;
 bool inside(const Mover &mover, const Body &corridor) {
     return swept_box_overlaps(mover.body.position, mover.body.position, mover.body.half_extents, corridor);
 }
+/// Depth in millimeters by which a mover must reach into an exit pocket to count as in it. A
+/// mover that brakes before a pocket comes to rest flush against its stop line, the pocket's
+/// edge, where the rounding of a position on the largest floor leaves it a thousandth of a
+/// millimeter to either side: it waits outside and is no occupant.
+constexpr float pocket_depth_mm = 0.01f;
+/// Whether the box `body` reaches into `pocket` by more than `pocket_depth_mm` on both axes.
+bool in_pocket(Aabb body, Aabb pocket) {
+    const Vec2 depth{pocket_depth_mm, pocket_depth_mm};
+    return body.overlaps({pocket.min + depth, pocket.max - depth});
+}
 /// A box body covering `area`.
 Body box_over(Aabb area) {
     Body box;
@@ -381,7 +391,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
         const auto velocity = moving.moving() && !moving.held ? moving.body.velocity : Vec2{};
         const auto coast =
             moving.body.position + velocity * (length(velocity) / motion.force + motion.reaction);
-        if (bodies[other].overlaps(exit) ||
+        if (in_pocket(bodies[other], exit) ||
             swept_box_overlaps(moving.body.position, coast, moving.body.half_extents, pocket))
             available = false;
     }
@@ -406,7 +416,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMo
             auto &m = fleet.movers[id];
             if ((fleet.controls[id] && fleet.controls[id]->zone == j) || id == exit.agent ||
                 requests.occupied[id] || m.held || !m.moving() || m.route.empty() ||
-                bodies[id].overlaps(exit.area))
+                in_pocket(bodies[id], exit.area))
                 continue;
             const auto coast = m.body.position +
                                m.body.velocity * (length(m.body.velocity) / motion.force + motion.reaction);

@@ -427,8 +427,10 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
     m.body.velocity = limited(m.body.velocity + m.body.acceleration, goals.motion.speed);
     if (goals.motion.settings.safety_stop) {
         std::optional<std::size_t> blocker;
-        const auto move = safe_move(goals, i, m.body.velocity, around, blocker);
-        if (length(m.body.velocity - move) > goals.motion.negligible_cut) {
+        // The move as advance() makes it below, with what earlier moves left over.
+        const Vec2 wanted = m.body.velocity + tracking.carry;
+        const auto move = safe_move(goals, i, wanted, around, blocker);
+        if (length(wanted - move) > goals.motion.negligible_cut) {
             if (stopped_until_.size() < goals.fleet.movers.size())
                 stopped_until_.resize(goals.fleet.movers.size());
             // A stop that went on in the last tick continues; one after a free tick starts.
@@ -445,11 +447,18 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
             stopped_until_[i] = goals.tick + 1;
             ++safety_stop_ticks_;
         }
-        // The mover brakes at once, harder than its force allows, as a safety stop does.
-        m.body.velocity = move;
+        // The mover brakes at once, harder than its force allows, as a safety stop does. The
+        // cut move is the whole move: nothing is left over for the next one.
+        if (move != wanted) {
+            m.body.velocity = move;
+            tracking.carry = {};
+        }
     }
     const auto before = m.body.position;
-    m.body.position += m.body.velocity;
+    // A slow approach moves less in a step than a float position can hold, at a fine step less
+    // than half the spacing of floats above 4096 mm: added on its own, such a move is lost,
+    // and the mover stands still short of its goal. advance() keeps what the sum drops.
+    advance(m.body.position, m.body.velocity, tracking.carry);
     const float moved = distance(before, m.body.position);
     m.distance += moved;
     if (m.product)
@@ -495,6 +504,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
         m.body.position = m.destination;
         m.body.velocity = {};
         m.body.acceleration = {};
+        tracking.carry = {};
         m.lifecycle = MoverLifecycle::idle;
         if (m.goal == GoalKind::manual)
             m.goal = GoalKind::automatic;
@@ -729,6 +739,8 @@ void MotionStep::resolve_contacts(Goals &goals) {
                 // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
                 Body wall = walls[j];
                 resolve_contact(movers[i].body, wall, *c);
+                // The contact set the position: what its moves left over belongs to the old one.
+                goals.fleet.progress[i].carry = {};
             }
         }
     };
@@ -753,6 +765,7 @@ void MotionStep::resolve_contacts(Goals &goals) {
                     if (movers[j].held || !movers[j].moving())
                         b.motion = Motion::fixed;
                     resolve_contact(a, b, *c);
+                    goals.fleet.progress[i].carry = goals.fleet.progress[j].carry = {};
                     a.motion = b.motion = Motion::controlled;
                 }
         }

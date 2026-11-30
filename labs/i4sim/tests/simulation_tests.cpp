@@ -1711,9 +1711,15 @@ TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck
     CHECK(flow.stuck_movers() == 2);
     CHECK(flow.stuck_now() == 2);
     const auto &a = standstill.movers()[0], &b = standstill.movers()[1];
+    // Nose to nose the pair keeps shuffling sideways, so a mover waits in most ticks, not in
+    // every one: go on to a tick in which the first one waits.
+    for (int tick = 0; tick < 200 && a.current_wait_ticks == 0; ++tick) {
+        standstill.tick();
+        flow.observe(standstill);
+    }
     CHECK(a.total_wait_ticks + b.total_wait_ticks == flow.waiting_ticks());
     const auto previous_total = a.total_wait_ticks;
-    CHECK(a.current_wait_ticks > 0);
+    REQUIRE(a.current_wait_ticks > 0);
     standstill.toggle_mover(0);
     standstill.tick();
     CHECK(a.current_wait_ticks == 0);
@@ -4071,32 +4077,32 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
 }
 
 TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagnosed as pushed back") {
-    // Seed 9 under Reciprocal with MAKE WAY: from tick 7069 mover 21 pushes mover 17 away from
-    // its goal for over a thousand ticks. The recording is of steering alone, without SAFETY
-    // STOP. (Until 2026-11-29 seed 7, mover 8 pushing mover 7; queue heads that leave around
-    // their parked neighbors changed that run.)
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 9);
+    // Seed 19 under Reciprocal with MAKE WAY: from tick 7193 mover 7 pushes mover 17 away from
+    // its goal for over two thousand ticks. The recording is of steering alone, without SAFETY
+    // STOP. (Until 2026-11-30 seed 9, mover 21 pushing mover 17 from tick 7069; a position that
+    // keeps what its moves leave over changed every run by a rounding.)
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 19);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
     settings.safety_stop = false;
     simulation.configure_motion(settings);
     simulation.run();
-    while (simulation.ticks() < 7069)
+    while (simulation.ticks() < 7193)
         simulation.tick();
     const auto stall = simulation.stall_details(17);
     REQUIRE(stall);
-    CHECK(stall->detected_at == 7069);
+    CHECK(stall->detected_at == 7193);
     CHECK(stall->reason == StallReason::pushed_back);
-    CHECK(stall->blocker == 21u);
+    CHECK(stall->blocker == 7u);
 }
 
 namespace {
-/// Runs `4320x2400`, seed 9, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
+/// Runs `4320x2400`, seed 19, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
 /// RIGHT OF WAY, and returns the longest stall episode of mover 17 and the simulation. Without
 /// SAFETY STOP, as the stall was recorded.
 std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 9);
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 19);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -4116,17 +4122,21 @@ std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
 } // namespace
 
 TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal") {
-    // Without it, mover 21 pushes mover 17 off its goal for 1,483 ticks; with it, the stall
-    // ends within one right of way, 480 ticks (284 when recorded on 2026-11-29).
+    // Without it, mover 7 pushes mover 17 off its goal for 2,182 ticks. With it the run differs
+    // from tick 3885, the policy's first grant, so that push does not come back: movers 5 and
+    // 22 push mover 17 instead, and each stall ends within one right of way, 480 ticks (182
+    // and 283 when recorded on 2026-11-30).
     CHECK(pushed_mover_run(false).first > 1000);
     auto [longest, simulation] = pushed_mover_run(true);
+    CHECK(longest > 0);
     CHECK(longest < 480);
     CHECK(simulation.collisions() == 0);
     const auto &events = simulation.events();
-    CHECK(std::any_of(events.begin(), events.end(), [](const SimulationEvent &event) {
-        return event.kind == EventKind::right_of_way_granted && event.movers[0] == 17 &&
-               event.movers[1] == 21;
-    }));
+    for (const std::size_t pusher : {5u, 22u})
+        CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
+            return event.kind == EventKind::right_of_way_granted && event.movers[0] == 17 &&
+                   event.movers[1] == pusher;
+        }));
     // Every right of way that started and ended lasted its window of four stall windows, or
     // ended early when its mover left its route.
     for (const auto &event : events)
@@ -4274,10 +4284,10 @@ TEST_CASE("right of way runs from the first tick of a scene whose movers already
 }
 
 TEST_CASE("make way clears the recorded 4320x2400 departure") {
-    // Seed 2: at tick 13878 mover 6 makes way for stalled mover 9, which clears the space it
-    // needed at tick 14589. (Until 2026-11-29 seeds 2026 and 915839214, mover 25; queue heads
-    // that leave around their parked neighbors no longer stall there.)
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 2);
+    // Seed 61: at tick 11916 mover 20 makes way for stalled mover 23, which clears the space it
+    // needed at tick 12344. (Until 2026-11-30 seed 2, mover 6 for mover 9; a position that
+    // keeps what its moves leave over changed every run by a rounding.)
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 61);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -4287,20 +4297,21 @@ TEST_CASE("make way clears the recorded 4320x2400 departure") {
     for (int tick = 0; tick < 16000; ++tick)
         simulation.tick();
     CHECK(std::any_of(simulation.events().begin(), simulation.events().end(), [](const auto &event) {
-        return event.kind == EventKind::make_way_ended && event.movers[0] == 9 && event.movers[1] == 6 &&
+        return event.kind == EventKind::make_way_ended && event.movers[0] == 23 && event.movers[1] == 20 &&
                event.make_way_end == MakeWayEnd::cleared;
     }));
-    CHECK_FALSE(simulation.stall_details(9));
-    CHECK_FALSE(simulation.stall_details(6));
+    CHECK_FALSE(simulation.stall_details(23));
+    CHECK_FALSE(simulation.stall_details(20));
     CHECK(simulation.collisions() == 0);
 }
 
 TEST_CASE("make way preserves a parked product and lets the recorded test-environment recipe resume") {
-    // Seed 8: at tick 34443 mover 7, parked with a queued product, makes way for stalled mover 4.
-    // (Until 2026-11-29 seed 42, mover 4 for mover 0; an enclosed mover with a product no longer
-    // waits at its parking place, which changed that run.)
-    const std::size_t yielding = 7, beneficiary = 4;
-    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 8);
+    // Seed 4288: at tick 39662 mover 6, parked with a queued product, makes way for stalled mover
+    // 7; the one of the 70 make-way trips of seeds 1 to 5999 that meets every requirement below.
+    // (Until 2026-11-30 seed 8, mover 7 for mover 4; a position that keeps what its moves leave
+    // over changed every run by a rounding.)
+    const std::size_t yielding = 6, beneficiary = 7;
+    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 4288);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -4448,6 +4459,46 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     h_crossing.horizon = 0.08;
     CHECK(force_per_step(h_crossing) == 0.5f);
     CHECK(horizon_steps(h_crossing) == 16.0f);
+}
+
+namespace {
+/// A floor as large as the largest bundled one, empty but for one mover near its far corner,
+/// where a float position holds steps of a thousandth of a millimeter.
+Blueprint far_corner_fixture() {
+    auto b = fixture();
+    b.dimension = {8800, 4800};
+    b.producers.clear();
+    b.movers = {{"far", Model::APM4220, {8000, 4200}}};
+    return b;
+}
+} // namespace
+
+// Near its goal a mover slows in proportion to the distance left. At 1600 steps per second and
+// 0.1 mm from this goal it moves 0.0003 mm in a step, less than half the spacing of floats at
+// 8500 mm: before positions kept what their moves leave over, it stood still there for good,
+// 0.004 mm short of counting as arrived, and at 800 steps per second too.
+TEST_CASE("a mover reaches a goal far from the origin at every step, in the same time") {
+    const Vec2 goal{8500, 4500};
+    std::vector<double> arrival;
+    for (const unsigned rate : {200u, 800u, 1600u, 3200u}) {
+        CAPTURE(rate);
+        Simulation simulation(far_corner_fixture());
+        simulation.set_workload(false);
+        auto settings = simulation.motion_settings();
+        settings.steps_per_second = rate;
+        simulation.configure_motion(settings);
+        REQUIRE(simulation.move_to(0, goal));
+        simulation.run();
+        const auto &mover = simulation.movers()[0];
+        for (unsigned tick = 0; tick < 10 * rate && mover.moving(); ++tick)
+            simulation.tick();
+        REQUIRE_FALSE(mover.moving());
+        CHECK(mover.body.position == goal);
+        arrival.push_back(simulation.time());
+    }
+    // The same trip in seconds, to within a hundredth, whatever the step.
+    for (const double seconds : arrival)
+        CHECK(seconds == doctest::Approx(arrival.front()).epsilon(0.01));
 }
 
 TEST_CASE("the workload opens a product every 0.005 seconds at every step") {

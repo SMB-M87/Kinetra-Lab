@@ -207,14 +207,14 @@ TEST_CASE("three oncoming movers under reciprocal steering end with every mover 
     check_three_oncoming(
         SteeringProfile::reciprocal,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=3/3 waiting_ticks=10 stuck=0 fingerprint=aa294060e8155a0f");
+        "arrived=3/3 waiting_ticks=10 stuck=0 fingerprint=168ab73210881492");
 }
 
 TEST_CASE("three oncoming movers under improved steering end with every mover arrived and no contact") {
     check_three_oncoming(
         SteeringProfile::improved,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=3/3 waiting_ticks=10 stuck=0 fingerprint=9431f3b54f2f3a83");
+        "arrived=3/3 waiting_ticks=10 stuck=0 fingerprint=7c9f2d3ef5c6ad29");
 }
 
 TEST_CASE(
@@ -222,7 +222,7 @@ TEST_CASE(
     check_lane_intrusion(
         SteeringProfile::reciprocal,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=3/3 waiting_ticks=300 stuck=0 fingerprint=214f1f48dcdf3a6e");
+        "arrived=3/3 waiting_ticks=300 stuck=0 fingerprint=2440ba3d3fb13e34");
 }
 
 TEST_CASE(
@@ -230,7 +230,7 @@ TEST_CASE(
     check_lane_intrusion(
         SteeringProfile::improved,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=3/3 waiting_ticks=300 stuck=0 fingerprint=ec56c7b6381530e6");
+        "arrived=3/3 waiting_ticks=300 stuck=0 fingerprint=4054f543148075e6");
 }
 
 TEST_CASE("a mover stopping on a passing target under reciprocal steering ends with every mover arrived and "
@@ -238,7 +238,7 @@ TEST_CASE("a mover stopping on a passing target under reciprocal steering ends w
     check_lane_stop(
         SteeringProfile::reciprocal,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=obstructed:1 "
-        "arrived=3/3 waiting_ticks=176 stuck=0 fingerprint=a994bcc2beb86f6e");
+        "arrived=3/3 waiting_ticks=176 stuck=0 fingerprint=aa2396b3a5b8a0df");
 }
 
 TEST_CASE("a mover stopping on a passing target under improved steering ends with every mover arrived and no "
@@ -246,7 +246,7 @@ TEST_CASE("a mover stopping on a passing target under improved steering ends wit
     check_lane_stop(
         SteeringProfile::improved,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=obstructed:1 "
-        "arrived=3/3 waiting_ticks=100 stuck=0 fingerprint=2befd81c05b28b8c");
+        "arrived=3/3 waiting_ticks=100 stuck=0 fingerprint=c04d6494697aa106");
 }
 
 TEST_CASE(
@@ -254,26 +254,26 @@ TEST_CASE(
     check_simultaneous(
         SteeringProfile::reciprocal,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=4/4 waiting_ticks=8 stuck=0 fingerprint=192dd29b5f7eb9b3");
+        "arrived=4/4 waiting_ticks=8 stuck=0 fingerprint=919dcde9a2fe88c4");
 }
 
 TEST_CASE("simultaneous passing pairs under improved steering end with every mover arrived and no contact") {
     check_simultaneous(
         SteeringProfile::improved,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=4/4 waiting_ticks=8 stuck=0 fingerprint=f5c30d7e02861916");
+        "arrived=4/4 waiting_ticks=8 stuck=0 fingerprint=186d628e1afd5634");
 }
 
 TEST_CASE("a narrow aisle under reciprocal steering ends with every mover arrived and no contact") {
     check_narrow_aisle(
         SteeringProfile::reciprocal,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=2/2 waiting_ticks=48 stuck=0 fingerprint=200f96bb2b743359");
+        "arrived=2/2 waiting_ticks=48 stuck=0 fingerprint=3c58ca4e4b8dd6af");
 }
 
 TEST_CASE("a narrow aisle under improved steering ends with every mover arrived and no contact") {
     check_narrow_aisle(
         SteeringProfile::improved,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=2/2 waiting_ticks=48 stuck=0 fingerprint=e9e5d747e9e33af2");
+        "arrived=2/2 waiting_ticks=48 stuck=0 fingerprint=1e8604b710fc2f7f");
 }
