@@ -24,7 +24,7 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 
 ```mermaid
 flowchart TD
-    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (141)<br/>simulation_tests.cpp"]
+    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (144)<br/>simulation_tests.cpp"]
     Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (10)"]
     Logic --> Contact["kinetra_i4sim_contact (8)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
@@ -38,7 +38,7 @@ flowchart TD
 
 | Source | CTest suite (cases) | Purpose |
 | --- | --- | --- |
-| `simulation_tests.cpp` | `kinetra_i4sim` (141) | Required behavior of the loaders and the simulation |
+| `simulation_tests.cpp` | `kinetra_i4sim` (144) | Required behavior of the loaders and the simulation |
 | `golden_tests.cpp` | `kinetra_i4sim_golden` (10, one per scenario) | Pins whole seeded runs for refactoring |
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (8, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (10: five scenarios under Reciprocal and Improved) | Records predictive passing under pressure, as the baseline for roadmap phase 7 |
@@ -73,7 +73,7 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | Blueprints | All five originals in the catalog load and have no scenario, groups expand as in the reference, and invalid input is rejected with the path and the cause |
 | Production | Both recipes complete. The test environment continues to complete products between its 50,000-tick checkpoint and the end at 100,000 ticks. Queues stay bounded, a blocked producer pauses and resumes, and an interaction takes exactly its duration. A product that found every producer of its step blocked or full is scheduled in the tick after one opens, and in the tick a completed product leaves its queue; a search that found a free producer and chose none is repeated in the next tick |
 | Run state | The run states and the time cap; a single step while paused; a motion change while running equals pausing around it |
-| Time step | The default step gives every setting and rule the tick count of before the physical time step, exactly; a finer step keeps them in seconds; a mover crosses the floor in about the same simulated time at 400 steps per second as at 200; a change of step while running keeps each mover's speed in mm/s and adds up the time; the time cap holds at every step and across a change; invalid steps and horizons of more than 1024 steps (`longest_horizon_steps`, Kinetra's longest prediction) are refused, and the default horizon is accepted up to 6,400 steps per second; a blueprint's `timeCap` is read and `tickCap` refused |
+| Time step | The default step gives every setting and rule the tick count or the value per step of before the physical time step, exactly; a finer step keeps them in seconds; a mover crosses the floor in about the same simulated time at 400 steps per second as at 200; a mover reaches a goal near the far corner of a floor of 8800 × 4800 mm at 200, 800, 1600 and 3200 steps per second, in the same seconds to within a hundredth, where a float position cannot hold the last moves of its approach; the workload opens a product every 0.005 seconds at every step; Original and RVO close the gap to their wanted speed in 0.005 seconds at 200 and at 1600 steps per second; a change of step while running keeps each mover's speed in mm/s and adds up the time; the time cap holds at every step and across a change; invalid steps and horizons of more than 1024 steps (`longest_horizon_steps`, Kinetra's longest prediction) are refused, and the default horizon is accepted up to 6,400 steps per second; a blueprint's `timeCap` is read and `tickCap` refused |
 | Parking places | On `test-environment` the movers its parking block shuts in (0 to 2) have enclosed parking places; a mover with a product waits away from an enclosed one and clear of the processing goal, an outer one at its own place; a free mover at an enclosed place counts one mover length farther in allocation |
 | Goals | A manual goal reserves its mover against allocation until arrival; the goal kinds; a goal names the reason it is refused, and one whose footprint does not fit moves to the nearest point of its cell where it does; the HUD status order |
 | Steering | Every profile runs; invalid horizons are rejected; head-on and crossing encounters end without contact under Improved and Reciprocal; a mover does not stall on its own heatmap footprint; a valid detour never reports a stall; a contact cannot displace a parked mover; a mover that overlaps a wall counts the contact in every tick, held in place, pushed out and at rest against it; steering diagnostics change no run under any profile, and without them Improved and RVO leave the seek and predictive forces zero |
@@ -325,7 +325,7 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json), [convergence.json](../sweeps/convergence.json)):
+A sweep file is JSON ([standard.json](../sweeps/standard.json), [smoke.json](../sweeps/smoke.json), [head-on.json](../sweeps/head-on.json), [convergence.json](../sweeps/convergence.json), [convergence-profiles.json](../sweeps/convergence-profiles.json)):
 
 | Property | Meaning |
 | --- | --- |
@@ -350,13 +350,26 @@ The standard sweep runs the four profiles, Reciprocal with every traffic policy,
 
 The head-on sweep runs the contact suite's fullest configuration, Reciprocal with every policy, on four floors and ten seeds for 1,500 simulated seconds (300,000 ticks at the default step), long enough for the head-on standstills that stopped `test-environment` for good: 40 runs in about 45 seconds on the same machine ([design](../../../docs/design/2026-11-29-i4sim-head-on-standstills.md)).
 
-The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 82 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-29 ([design](../../../docs/design/2026-11-29-i4sim-convergence.md#verification)):
+The convergence sweep runs the defaults at 200, 400, 800 and 1600 steps per second (2, 1, 0.5 and 0.25 mm per step at the top speed) on the standard sweep's five floors and five seeds for 250 simulated seconds: 100 runs in 71 seconds on the same machine, against a budget of 120. A run of 250 s is chaotic, so the sweep compares means per mode and floor, not runs. Measured on 2026-11-30 ([design](../../../docs/design/2026-11-30-i4sim-step-independence.md#verification)):
 
-| Step | Products per run | Seconds in SAFETY STOP | Stuck at the end |
-| --- | --- | --- | --- |
-| 200 | 51.2 | 60.6 | 1 |
-| 400 | 51.8 | 17.7 | 1 |
-| 800 | 51.7 | 13.0 | 7 |
-| 1600 | 34.3 | 8.7 | 5 |
+| Step | Products per run | `8640x4800` | Seconds in SAFETY STOP | Stuck at the end |
+| --- | --- | --- | --- | --- |
+| 200 | 52.0 | 112.8 | 37.7 | 0 |
+| 400 | 51.7 | 113.2 | 19.1 | 1 |
+| 800 | 51.6 | 111.8 | 22.4 | 0 |
+| 1600 | 52.2 | 112.2 | 15.4 | 2 |
 
-From 200 to 800 the products agree, and the time in SAFETY STOP falls at every finer step, as it should when a stop is an artifact of a coarse step. At 1600 `8640x4800` breaks, from 112.6 products per run to 23.8, without a jam (little time in SAFETY STOP or waiting); the other four floors keep theirs at every step. Some quantity still depends on the step; the second step of the convergence stack looks for it.
+The products agree at every step and on every floor, and no mode touches. Until 2026-11-30 `8640x4800` fell to 23.8 products per run at 1600: near its goal a mover moved less in a step than a float position above 4096 mm can hold, and stood still 0.004 mm short of arriving. A position now keeps what its moves leave over ([invariants](../README.md#invariants-and-contracts)).
+
+`convergence-profiles.json` does the same for the other profiles and policies: Original, RVO, Reciprocal, Reciprocal with parking, junction and corridor traffic, Improved with predictive passing and Improved without SAFETY STOP, each at the four steps, on the same floors and three seeds: 360 runs in about six and a half minutes on the same machine, against a budget of 600 seconds. Products per run at 200, 400, 800 and 1600 steps per second, on `main` before the change and after it:
+
+| Mode | On `main` | After |
+| --- | --- | --- |
+| Original | 53.8, 53.0, 53.8, 38.3 | 53.7, 52.5, 53.7, 53.9 |
+| RVO | 39.3, 38.2, 39.0, 33.2 | 38.3, 39.0, 39.2, 40.6 |
+| Reciprocal | 50.1, 50.0, 50.2, 34.3 | 50.9, 49.9, 49.6, 49.7 |
+| Reciprocal with traffic | 52.1, 52.1, 52.1, 35.9 | 51.3, 51.8, 50.4, 52.2 |
+| Improved with passing | 50.9, 50.8, 50.6, 34.4 | 51.7, 51.3, 51.5, 51.1 |
+| Improved without SAFETY STOP | 51.8, 51.1, 51.9, 33.7 | 51.4, 51.5, 51.5, 51.8 |
+
+On `main` every one of them lost its products on `8640x4800` at 1600, for the same reason. Two measures still move with the step while the products do not: the mover-seconds waiting under Original and Reciprocal grow at finer steps, and without SAFETY STOP Improved's contacts vary several-fold between steps ([open points](../../../docs/design/2026-11-30-i4sim-step-independence.md#open-points)). Both sweeps are reports: nothing fails when a step does not converge.
