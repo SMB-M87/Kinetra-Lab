@@ -40,6 +40,11 @@ launcher::Options capture_options() {
 }
 } // namespace
 
+void run_every_due_tick(kinetra::Session *session) {
+    if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
+        lab->run_every_due_tick();
+}
+
 std::vector<kinetra::LaunchChoice> launcher_choices() {
     std::vector<kinetra::LaunchChoice> choices;
     for (auto &registration : launcher::applications(capture_options()))
@@ -63,6 +68,7 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
     const auto selection = launcher::selection(variant, options);
     session_ = registrations.at(selection.application)
                    .create(runtime_.camera, configuration.value_or(selection.configuration));
+    run_every_due_tick(session_.get());
 }
 
 void Stage::start_dotio() {
@@ -74,6 +80,7 @@ void Stage::start_dotio() {
     auto session = dotio::create_session(capture_seed, dotio::default_difficulty);
     dotio_ = &session->application();
     session_ = std::move(session);
+    run_every_due_tick(session_.get());
 }
 
 const demo::Application &Stage::demo() const {
@@ -97,6 +104,7 @@ void Stage::start_i4sim(std::string_view blueprint) {
     const auto directory = i4sim::default_blueprint_directory();
     session_ = i4sim::create_session(capture_seed, directory, directory / std::string(blueprint), false,
                                      i4sim_updates_per_second);
+    run_every_due_tick(session_.get());
 }
 
 kinetra::Session &Stage::session() {

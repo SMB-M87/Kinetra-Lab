@@ -141,8 +141,10 @@ kinetra_lab::Session &Tour::session() {
 void Tour::step(const Input &input) {
     auto &camera = runtime_.camera;
     if (!host_.session()) {
-        if (const auto selection = menu_.update(input, camera.viewport))
+        if (const auto selection = menu_.update(input, camera.viewport)) {
             host_.start(*selection, camera);
+            run_every_due_tick(host_.session());
+        }
         finished_ = menu_.exit_requested();
     } else if (host_.step(frame_seconds, input, camera, menu_) == kinetra::SessionStep::exit) {
         // The step run_launcher takes: a session that asks for the menu or its configurations

@@ -150,4 +150,10 @@ class Stage {
 /// The applications' menu entries as the bundled launcher builds them, for the launcher
 /// pages.
 std::vector<kinetra::LaunchChoice> launcher_choices();
+
+/// Makes a session the stage or the tour just started run every tick that falls due
+/// (kinetra_lab::Session::run_every_due_tick()), so it draws the same on every run however
+/// long its ticks take on this machine. A session of no Lab application, or none, is left as
+/// it is.
+void run_every_due_tick(kinetra::Session *session);
 } // namespace capture
