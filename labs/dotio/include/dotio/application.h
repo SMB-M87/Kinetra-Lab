@@ -30,11 +30,11 @@ namespace dotio {
 /// `point` in legacy pixels (+Y down the screen) as Kinetra world units (25 pixels each, +Y
 /// up). With from_world() the only place a vector changes between the two, which share a type.
 inline kinetra::Vec2 to_world(kinetra::Vec2 point) {
-    return {point.x / 25, -point.y / 25};
+    return kinetra::flip_y(point) / 25;
 }
 /// `point` in Kinetra world units as legacy pixels; the inverse of to_world().
 inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
-    return {point.x * 25, -point.y * 25};
+    return kinetra::flip_y(point) * 25;
 }
 
 /// Limits of the tuning rows, as {minimum, maximum, step, whether the step is a factor}.

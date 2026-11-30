@@ -14,21 +14,11 @@ namespace dotio {
 namespace {
 constexpr float pi = std::numbers::pi_v<float>;
 
-/// Unit vector of a heading in legacy coordinates.
-kinetra::Vec2 direction(float heading) {
-    return {kinetra::cos(heading), kinetra::sin(heading)};
-}
-
-/// Keeps a heading in [-pi, pi], so it stays precise however long an enemy wanders.
-float wrapped(float heading) {
-    return std::remainder(heading, 2 * pi);
-}
-
 /// The feelers of a body at `position` that follows `heading`; the geometry behind both
 /// wander_feelers() and the directions a blocked enemy tries.
 std::array<kinetra::Segment, 3> feelers_at(kinetra::Vec2 position, float heading) {
     const auto feeler = [&](float angle, float cells) {
-        return kinetra::Segment{position, position + direction(angle) * (cells * Grid::cell_size)};
+        return kinetra::Segment{position, position + kinetra::unit_vector(angle) * (cells * Grid::cell_size)};
     };
     return {{feeler(heading, wander_forward_feeler_cells),
              feeler(heading + wander_side_feeler_angle_rad, wander_side_feeler_cells),
@@ -73,9 +63,9 @@ void randomize_wander(Enemy &enemy) {
 }
 
 void drift_wander_heading(Enemy &enemy) {
-    enemy.wander_heading =
-        wrapped(enemy.wander_heading +
-                kinetra::uniform_signed_unit(enemy.simulation().wander_random()) * wander_drift_limit_rad);
+    enemy.wander_heading = kinetra::wrapped_angle(
+        enemy.wander_heading +
+        kinetra::uniform_signed_unit(enemy.simulation().wander_random()) * wander_drift_limit_rad);
 }
 
 void steer_wander(Enemy &enemy, const float delta) {
@@ -95,9 +85,10 @@ void steer_wander(Enemy &enemy, const float delta) {
             enemy.wander_heading += enemy.wander_side * wander_side_turn_rad_per_update * delta;
         }
     }
-    enemy.wander_heading = wrapped(enemy.wander_heading);
+    enemy.wander_heading = kinetra::wrapped_angle(enemy.wander_heading);
     auto &world = enemy.simulation();
-    const kinetra::Vec2 force = direction(enemy.wander_heading) * world.enemy_tuning().wander_force;
+    const kinetra::Vec2 force =
+        kinetra::unit_vector(enemy.wander_heading) * world.enemy_tuning().wander_force;
     enemy.apply_force(force * (delta * world.difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
 }
