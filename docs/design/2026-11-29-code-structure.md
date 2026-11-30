@@ -1,6 +1,6 @@
 # Code structure: engine moves, class splits and names
 
-Status: accepted · Branch: `ccr-f145c072-fbwunm` (Lab) and `docs/engine-boundary` (Kinetra) for the plan and the rule; one `refactor/<topic>` branch per step in each repository, listed under [Design](#the-foundation) · Related: [ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md), [Shared Lab duplication](2026-11-29-shared-lab-duplication.md)
+Status: implemented · Branch: `ccr-f145c072-fbwunm` (Lab) and `docs/engine-boundary` (Kinetra) for the plan and the rule; one `refactor/<topic>` branch per step in each repository, listed under [Design](#the-foundation) · Related: [ADR 0019](../../external/Kinetra/docs/decisions/0019-mechanisms-without-game-rules.md), [Shared Lab duplication](2026-11-29-shared-lab-duplication.md)
 
 The user finds the code base fairly good, but some classes hold too many responsibilities. The user wants as much generic code as possible to move from Lab into Kinetra, readable code and good names, and a structure in which things are clearer and better arranged. The first phase of the earlier plan removed what the applications repeat. This document holds the survey for what follows, the decisions settled with the user, and the plan in phases. It is the one design document of the foundation's stack; each later phase writes its own.
 
@@ -119,6 +119,7 @@ Settled with the user on 2026-11-29, in rounds, after the surveys of *Problem*.
 | Where the new boundary is recorded | An ADR in Kinetra, and the rule in the `AGENTS.md` of Kinetra and of Lab, each in a docs-only pull request | As recommended. Chosen over the rule alone, which loses the reason, and over this document alone, which no later session reads at the start of a task |
 | Pace of the foundation | The agent builds, verifies, opens and merges each step under the merge rule and goes on to the next; the user checks afterwards | As recommended. Chosen over waiting for the user after every step and over the first step alone with the rest as roadmap items |
 | Lab branches | A branch per step in Lab, `refactor/<topic>`, with the pull requests stacked; the session's own branch `ccr-f145c072-fbwunm` carries this document, the roadmap and the rule | **Differs from the recommendation**, which was one Lab branch that starts again from `main` after each merge. The user allowed the extra branches on 2026-11-29, so a step does not wait for the merge of the one below |
+| The foundation's fifth step: one launcher frame, a synthetic input device, the place of a menu row | Out of the foundation, into the phase that splits the capture tool's `Tour` and `Stage`; decided on 2026-11-30 | As recommended. Chosen over building it now with the tour's frame made the launcher's, which moves every picture of a tour's session by one frame, and over moving the input and the row place alone, which leaves the copy of the launcher's frame. The mechanisms have one user outside the tests, the capture tool, and its phase rebuilds the classes that hold them |
 
 ## Design
 
@@ -127,10 +128,10 @@ Settled with the user on 2026-11-29, in rounds, after the surveys of *Problem*.
 | Phase | What | Where it is planned |
 | --- | --- | --- |
 | 0 | This document, the roadmaps, ADR 0019 and the rule in both `AGENTS.md` | Docs-only pull requests from `docs/engine-boundary` (Kinetra) and `ccr-f145c072-fbwunm` (Lab) |
-| 1 | The foundation: the mechanisms that the applications share move to Kinetra | Below; roadmap *Now* |
+| 1 | The foundation: the mechanisms that the applications share move to Kinetra | Below; merged on 2026-11-29 and 2026-11-30 |
 | 2 | Dotio: `Application`, `World`, `Enemy` | Roadmap *Later* |
 | 3 | Demo: `Scene`, after body removal in the engine | Roadmap *Later* |
-| 4 | The capture tool: `Tour` and `Stage` | Roadmap *Later* |
+| 4 | The capture tool: `Tour` and `Stage`, with the launcher frame, the synthetic input device and the place of a menu row that the foundation planned as its fifth step | Roadmap *Later* |
 | 5 | i4sim: `MotionStep`, `Simulation`, `FactoryController`, after the convergence stack | Roadmap *Later* |
 | 6 | The engine: `Runtime::Impl`, `World::step`, `debug_view.h` | Kinetra's roadmap |
 | Apart | Replacements that change a recorded result, each approved by the user | Roadmap *Later*, after the phase of their application |
@@ -139,7 +140,7 @@ Each phase after the foundation gets its own design document and its own decisio
 
 ### The foundation
 
-Five steps. Each is a pull request in Kinetra and one in Lab that uses it, on a branch of the same name in both, stacked on the step below. The names are proposals until the code exists; a piece gets its good name at the move.
+Four steps; a fifth was planned and moved to the capture tool's phase (*Decisions*). Each is a pull request in Kinetra and one in Lab that uses it, on a branch of the same name in both, stacked on the step below. The names are proposals until the code exists; a piece gets its good name at the move.
 
 | Step | Branch | Moves to Kinetra | Lab then uses it in |
 | --- | --- | --- | --- |
@@ -147,7 +148,6 @@ Five steps. Each is a pull request in Kinetra and one in Lab that uses it, on a 
 | 2. The tick loop | `refactor/run-control` | `RunClock`, a `TickClock` the user can pause and step: the ticks of a frame from a `RunMode` (running, paused, single tick), the rate, a blend of 1 unless the last frame ran, and the signal that a run resumed. The poses before and after the last tick stay in the applications ([below](#what-stayed-as-it-was)) | `dotio::Application::advance`, `demo::Application::advance`, `SimulationCore::advance` |
 | 3. Menu, input and camera | `refactor/shared-view-helpers` | From `labs/shared`: sections of a debug menu (`DebugFolds::sections`), the layer row with a swatch (`debug_layer`), input without keys, the pause of a modal panel (`ModalPause`), the camera shift, the zoom row (`ZoomControl`, with the label as an argument), entries only while the menu shows, the timing of a frame's ticks, the inspector's layout (with the strip at the bottom as an argument), a polyline clipped to a radius and the drawing of a route, a line and an arrow, the label and depth of each row | The three debug menus and sessions, the three renderers, the capture tool |
 | 4. Camera lengths | `refactor/camera-lengths` | The world length that a number of pixels covers at the camera's zoom (`Camera2D::world_length`), and the distance a camera pans in a frame at a speed in pixels, with a cap on a long frame (`pan_step`) | i4sim's world view and controller, Demo's renderer, Dotio's presentation and ghost camera |
-| 5. Launcher frame and input | `refactor/launcher-frame` | One launcher frame with supplied input and time, which `run_launcher` calls too; a synthetic input device that turns key, button and wheel state into one `Input` per frame; the screen point of a debug-menu row and of a settings row; a frame's pixels without alpha | `capture::Tour`, `capture::Stage`, the graphics tests of Lab and of Kinetra |
 
 What stays in `labs/shared` after step 3 is Lab's policy, 255 lines of the 551 it held: the labels of its rows (`zoom_entry`, `ups_entry`, `add_run_rows`), the WASD binding, the limits of UPS, the share of a frame for ticks, the width of a route line with `draw_route`, the strip for the statistics lines, the settings rows, the `--inspect` trace, the number parser and `kinetra_lab::Session`.
 
@@ -195,7 +195,7 @@ Level: **Full** for every step of the foundation (public engine headers, present
 | The applications behave as before | Every seeded run of Demo, Dotio and i4sim | The golden, pressure, contact, fingerprint and characterization suites, with no recorded line changed; the 482 tests of the baseline |
 | Each application uses the engine's mechanism | The run control, the menus and the drawing of each application | Each application's own cases for pause, single tick, UPS, the menu rows and routes, unchanged; the three `*_graphics` suites and the smoke runs in CI |
 | No copy stays behind | The names of the removed copies | `git grep --recurse-submodules` for each removed name finds only this document and history |
-| The capture tool still records | Every scene and the tour | `kinetra_capture`, `kinetra_capture_smoke`; the tour played before and after step 5 |
+| The capture tool still records | Every scene and the tour's scripts | `kinetra_capture` in `dev`, and `kinetra_capture_smoke` with the graphics suites in CI, for every step that touched what the tool calls (steps 1 and 3) |
 
 The gaps of *The safety net* do not guard the foundation's moves, which leave the classes as they are; they are closed with characterization tests in the phase that splits the class they guard.
 
@@ -329,6 +329,19 @@ Kinetra's code at `fd88c35`, which its branch head `b1f9266` changes only by the
 
 Not run here: the graphics suites, which draw the lines whose width this step computes, the `headless` preset and the `windows` job.
 
+CI on 2026-11-30: [Kinetra#99](https://github.com/SMB-M87/Kinetra/pull/99) passed `linux` and `checks`; [#202](https://github.com/SMB-M87/Kinetra-Lab/pull/202) passed `linux`, `windows` and `checks` on its head `312772d`. A `checks` run on the commit before it failed because the next push cancelled its `linux` job. Both merged.
+
+### The foundation as a whole
+
+| Goal | Check | Result |
+| --- | --- | --- |
+| The shared mechanisms live in Kinetra with a contract and tests, and the applications use them | Kinetra's suites at `ec8c412`; Lab's at `067a0a7` | Kinetra went from 406 to 437 cases; every step's Lab pull request passed `linux`, with the graphics suites and the smoke runs, and `windows` |
+| No behavior changes | The golden, pressure, contact, fingerprint and characterization suites after every step | No recorded line changed in any step. What differs outside a recorded run is named per step under *Review*: Demo's whole ticks at a tick length it does not run, the fraction of a tick after a resume in Demo and Dotio, and one frame of i4sim's `interpolation()` |
+| The boundary is a rule | ADR 0019 and the rule in both `AGENTS.md` | Merged in step 0 |
+| The later phases are roadmap items | Lab's and Kinetra's roadmap | One item per application phase, the replacements that need a new recording, the engine additions, and the fifth step's mechanisms with the capture phase |
+
+Not reached: the first five rows of *Mechanisms without game rules that live in Lab* named more than moved. The poses before and after a tick, the small geometry, the applications' own rows and layers, and the capture tool's three mechanisms stay where they are, each with its reason under [What stayed as it was](#what-stayed-as-it-was) or in *Decisions*, and each with a roadmap item.
+
 ## Pull request
 
 The stack's pull requests, bottom-up. Each description follows the workflow's parts and is written from this document.
@@ -340,13 +353,15 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), merged: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), merged: `refactor(labs): seeded values and whole ticks from Kinetra` |
 | 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), merged: `feat(simulation): RunClock, a tick clock the user can pause and step` | [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198), merged: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
 | 3. Menu, input and camera | [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98), merged: `feat(view): the helpers of Lab's shared code that hold no Lab policy` | [#200](https://github.com/SMB-M87/Kinetra-Lab/pull/200), merged: `refactor(labs): the shared helpers without Lab policy from Kinetra` |
-| 4. Camera lengths | [Kinetra#99](https://github.com/SMB-M87/Kinetra/pull/99), `refactor/camera-lengths`: `feat(view): a world length from pixels and a pan step` | [#202](https://github.com/SMB-M87/Kinetra-Lab/pull/202), `refactor/camera-lengths`: `refactor(labs): line widths and the pan step from Kinetra's camera` |
+| 4. Camera lengths | [Kinetra#99](https://github.com/SMB-M87/Kinetra/pull/99), merged: `feat(view): a world length from pixels and a pan step` | [#202](https://github.com/SMB-M87/Kinetra-Lab/pull/202), merged: `refactor(labs): line widths and the pan step from Kinetra's camera` |
+
+The foundation closes with a docs-only pull request in each repository, from `docs/foundation-done` (Kinetra) and `ccr-f145c072-fbwunm` (Lab): this document's status, the roadmaps without the foundation's item, and the follow-up items.
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 
 ## Open points
 
-- `Tour::step` draws a session in the frame that started it, before the session's first `advance()`, while `Session::render` is "called only when request() is `none` after advance()" (`external/Kinetra/include/kinetra/runtime/session.h`) and `run_launcher` advances first. Read, not run: the tour plays to its end, so the sessions tolerate it. Step 5 of the foundation, one launcher frame that both call, would end the difference and move every picture of a tour's session by one frame; it waits for the user's decision.
+- `Tour::step` draws a session in the frame that started it, before the session's first `advance()`, while `Session::render` is "called only when request() is `none` after advance()" (`external/Kinetra/include/kinetra/runtime/session.h`) and `run_launcher` advances first. Read, not run: the tour plays to its end, so the sessions tolerate it. One launcher frame that both call would end the difference and move every picture of a tour's session by one frame. On 2026-11-30 the user moved that to the capture tool's phase (*Decisions*), where it is the first question.
 - Dotio's maze shuffles its directions with `std::shuffle` (`labs/dotio/src/navigation/grid.cpp:91`), whose order the C++ standard leaves to the library, so the terrain of a seed can differ between standard libraries. Linux and the Windows build of CI both use libstdc++. A shuffle from raw bits would change the terrain and the fingerprint, so it belongs with the replacements that need a new recording.
 - After a change of UPS, Demo and Dotio draw their movers one tick back for a frame: the clock starts from the last tick, and the snapshots of the tick before stay. i4sim settles its previous positions on a rate change. The fix is one line per application, `before = after` when the rate changes, and changes what a frame draws.
 - Demo's maze and terrain and Dotio's grid draw whole numbers as `random() % n`, which is the same on every library but not the recipe of `uniform_index`; replacing them would change every recorded result.
