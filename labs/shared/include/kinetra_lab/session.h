@@ -1,8 +1,12 @@
 #pragma once
 
+#include "kinetra_lab/debug.h"
 #include <kinetra/runtime/session.h>
+#include <kinetra/simulation/clock.h>
 #include <kinetra/view/debug_menu.h>
 
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -27,6 +31,29 @@ class Session : public kinetra::Session {
     /// that click a row by its label instead of its number. The rows change with every
     /// click that opens a section or a list, so ask again after one.
     virtual std::vector<kinetra::DebugRowLabel> debug_rows() { return {}; }
+    /// From now on, every frame runs all the ticks that fell due, whatever they cost.
+    ///
+    /// By default a frame runs at most the ticks that fit in tick_share of its interval, at
+    /// the cost the earlier ticks took in wall-clock time (kinetra::TickBudget), and drops
+    /// the rest, so a slow machine slows the simulation down instead of the window. That
+    /// cost differs between runs, and with it the ticks a frame runs. A tool that must draw
+    /// the same picture on every run, such as the capture tool, calls this right after it
+    /// creates the session; the frame then takes as long as its ticks need.
+    void run_every_due_tick() { every_due_tick_ = true; }
+    /// Whether run_every_due_tick() was called.
+    bool runs_every_due_tick() const { return every_due_tick_; }
+
+  protected:
+    /// The most ticks a frame of `interval` seconds may run: what `budget` allows in
+    /// tick_share of it, or no limit after run_every_due_tick(). Throws
+    /// std::invalid_argument for a negative or non-finite interval, as TickBudget does.
+    std::uint64_t frame_tick_limit(const kinetra::TickBudget &budget, double interval) const {
+        const auto allowed = budget.ticks(tick_share * interval);
+        return every_due_tick_ ? std::numeric_limits<std::uint64_t>::max() : allowed;
+    }
+
+  private:
+    bool every_due_tick_{};
 };
 
 } // namespace kinetra_lab

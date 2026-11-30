@@ -82,7 +82,7 @@ class FactorySession final : public kinetra_lab::Session {
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
         // While a number is typed into the menu, the keys are the menu's.
         const auto &keys = menu_.keys_captured() ? kinetra::without_keys(input) : input;
-        controller_.limit_ticks(budget_.ticks(kinetra_lab::tick_share * controller_.frame_rate().interval()));
+        controller_.limit_ticks(frame_tick_limit(budget_, controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             controller_.handle_input(elapsed, keys, camera, {captured || inspection.captured, debug_});

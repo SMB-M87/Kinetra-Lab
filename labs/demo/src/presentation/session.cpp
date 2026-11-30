@@ -77,7 +77,7 @@ class DemoSession final : public Session {
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
         commands.toggle_lock = examination.toggle_lock;
-        commands.tick_limit = budget_.ticks(kinetra_lab::tick_share * panel_.frame_rate().interval());
+        commands.tick_limit = frame_tick_limit(budget_, panel_.frame_rate().interval());
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
