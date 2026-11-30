@@ -1,5 +1,7 @@
 #include "dotio/navigation/cell.h"
 
+#include <kinetra/simulation/collision_grid.h>
+
 #include <cmath>
 #include <cstdint>
 
@@ -10,28 +12,15 @@ GridEntry::GridEntry(const int cell_row, const int cell_column) : row(cell_row),
 }
 GridEntry::GridEntry(const int size) : GridEntry(size, size) {
 }
-kinetra::Vec2 GridEntry::to_world(const int row, const int column, const float cell_size,
-                                  const kinetra::Vec2 &origin) {
-    return {(static_cast<float>(column) * cell_size) + origin.x,
-            (static_cast<float>(row) * cell_size) + origin.y};
-}
-
 bool GridEntry::in_bounds(const GridEntry &entry, const GridEntry &size) {
     return !(entry.row >= size.row || entry.column >= size.column || entry.row < 0 || entry.column < 0);
 }
 
 bool GridEntry::from_world(const kinetra::Vec2 &position, const kinetra::Vec2 &origin, const float cell_size,
                            const GridEntry &grid_size, GridEntry &output) {
-    // clang-format off
-        const GridEntry temp = {
-            static_cast<int>(floorf((position.y - origin.y) / cell_size)),
-            static_cast<int>(floorf((position.x - origin.x) / cell_size))
-        };
-    // clang-format on
-
-    output = temp;
-
-    return in_bounds(temp, grid_size);
+    const auto cell = kinetra::grid_cell(position, cell_size, origin);
+    output = {cell.row, cell.column};
+    return in_bounds(output, grid_size);
 }
 
 kinetra::Vec2 GridEntry::get_cell_position(const kinetra::Vec2 &position, const kinetra::Vec2 &origin,

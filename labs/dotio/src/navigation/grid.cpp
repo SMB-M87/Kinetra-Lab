@@ -15,23 +15,7 @@
 #include <vector>
 
 namespace dotio {
-Grid::Grid() : navigation_({columns * cell_size, rows * cell_size}, {cell_size, cell_size}) {
-}
-
-void Grid::set_cell(int row, int column, int value) {
-    cells_[row][column] = value;
-    ++revision_;
-    navigation_.block(row * columns + column, value != 0);
-}
-
-void Grid::fill(int value) {
-    for (int row = 0; row < rows; ++row)
-        for (int column = 0; column < columns; ++column)
-            set_cell(row, column, value);
-}
-
-kinetra::CollisionGrid Grid::collision_view() const {
-    return {{&cells_[0][0], std::size_t(rows * columns)}, rows, columns, cell_size, origin};
+Grid::Grid() : raster_(rows, columns, cell_size) {
 }
 
 namespace {
@@ -226,7 +210,7 @@ dotio::math::GridEntry Grid::generate_grid_entry(dotio::math::GridEntry around, 
     // Enumerate once: unlike rejection sampling, sealed neighborhoods cannot hang.
     for (int row = std::max(0, center_row - 5); row <= std::min(rows - 1, center_row + 5); ++row)
         for (int col = std::max(0, center_col - 5); col <= std::min(columns - 1, center_col + 5); ++col)
-            if (!cells_[row][col])
+            if (!cell(row, col))
                 candidates.push_back({row, col});
     if (candidates.empty())
         throw std::runtime_error("No free Dotio wander cell in the local neighborhood");
@@ -241,9 +225,7 @@ kinetra::Vec2 Grid::generate_position(std::mt19937 &random) const {
     do {
         row = margin + kinetra::uniform_index(random, choices);
         column = margin + kinetra::uniform_index(random, choices);
-    } while (cells_[row][column] != 0);
-    float pos_x = static_cast<float>(column) * dotio::Grid::cell_size + (dotio::Grid::cell_size * 0.5f);
-    float pos_y = static_cast<float>(row) * dotio::Grid::cell_size + (dotio::Grid::cell_size * 0.5f);
-    return {pos_x, pos_y};
+    } while (cell(row, column) != 0);
+    return kinetra::grid_cell_center({row, column}, cell_size, origin);
 }
 } // namespace dotio

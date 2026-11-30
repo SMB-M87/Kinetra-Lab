@@ -114,8 +114,7 @@ void World::populate_objects() {
             if (grid_.cell(row, col))
                 continue;
             kinetra::Body body;
-            body.position = {(static_cast<float>(col) + 0.5f) * Grid::cell_size,
-                             (static_cast<float>(row) + 0.5f) * Grid::cell_size};
+            body.position = kinetra::grid_cell_center({row, col}, Grid::cell_size, Grid::origin);
             body.mass = 25;
             body.radius = 24;
             body.friction = 0.25f;
@@ -125,11 +124,11 @@ void World::populate_objects() {
 }
 
 kinetra::Vec2 World::stream_around_player() {
-    const auto shift_axis = [](float position) {
-        const int cell = int(std::floor(position / Grid::cell_size));
+    const auto shift_axis = [](int cell) {
         return cell < 48 || cell > 106 ? int(std::floor(static_cast<float>(cell - 77) / 16.f)) * 16 : 0;
     };
-    const int columns = shift_axis(player_.position.x), rows = shift_axis(player_.position.y);
+    const auto player_cell = kinetra::grid_cell(player_.position, Grid::cell_size, Grid::origin);
+    const int columns = shift_axis(player_cell.column), rows = shift_axis(player_cell.row);
     if (!columns && !rows)
         return {};
     const kinetra::Vec2 shift{static_cast<float>(columns) * Grid::cell_size,
@@ -180,12 +179,11 @@ void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kine
         return std::abs(position.x - center.x) > half.x || std::abs(position.y - center.y) > half.y;
     };
     // Trim residency at cell boundaries, independently of camera pan/zoom.
-    const auto limit = [](float value, int maximum) {
-        return std::clamp(int(std::floor(value / Grid::cell_size)), 0, maximum - 1);
-    };
+    const auto first = kinetra::grid_cell(center - retained_half, Grid::cell_size, Grid::origin);
+    const auto last = kinetra::grid_cell(center + retained_half, Grid::cell_size, Grid::origin);
     const std::array<int, 4> region{
-        limit(center.y - retained_half.y, Grid::rows), limit(center.x - retained_half.x, Grid::columns),
-        limit(center.y + retained_half.y, Grid::rows), limit(center.x + retained_half.x, Grid::columns)};
+        std::clamp(first.row, 0, Grid::rows - 1), std::clamp(first.column, 0, Grid::columns - 1),
+        std::clamp(last.row, 0, Grid::rows - 1), std::clamp(last.column, 0, Grid::columns - 1)};
     if (region != resident_cells_) {
         // Only the entering and leaving strips change occupancy; set_cell() keeps the route
         // planner in step, and routes planned on the old cells are dropped.
@@ -244,13 +242,10 @@ void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kine
             const auto unit = [&]() { return kinetra::uniform_unit(population_random_); };
             const kinetra::Vec2 position{center.x + (unit() * 2 - 1) * placement_half.x,
                                          center.y + (unit() * 2 - 1) * placement_half.y};
-            dotio::math::GridEntry cell;
-            if (!dotio::math::GridEntry::from_world(position, Grid::origin, Grid::cell_size, Grid::grid_size,
-                                                    cell) ||
-                grid_.cell(cell.row, cell.column))
+            const auto cell = kinetra::grid_cell(position, Grid::cell_size, Grid::origin);
+            if (!kinetra::contains(grid_.collision_view(), cell) || grid_.cell(cell.row, cell.column))
                 continue;
-            const kinetra::Vec2 spawn{(static_cast<float>(cell.column) + 0.5f) * Grid::cell_size,
-                                      (static_cast<float>(cell.row) + 0.5f) * Grid::cell_size};
+            const kinetra::Vec2 spawn = kinetra::grid_cell_center(cell, Grid::cell_size, Grid::origin);
             const bool occupied =
                 std::any_of(get_enemies().get_instances(),
                             get_enemies().get_instances() + get_enemies().get_capacity(),
