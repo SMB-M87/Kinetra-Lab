@@ -63,18 +63,24 @@ class Simulation {
     Projectiles projectiles_;
     EnemyPassing passing_;
 
-  public:
-    /// Throws std::invalid_argument for a difficulty without a preset.
-    explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
-    Simulation(const Simulation &) = delete;
-    Simulation &operator=(const Simulation &) = delete;
     /// The enemies registered in each cell, for neighbor separation; each enemy keeps its
     /// cells in PhysicsObject::registered_cells. A cell lists its enemies in the order of the
     /// enemy pool, whatever order they registered in.
     // Separation moves an enemy out of one neighbor before it tests the next, so the order
     // decides where it ends. Pointers into one array compare in the order of their indices;
     // a hash set of pointers would follow its buckets and the order of insertion instead.
-    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> neighbor_index;
+    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> neighbor_index_;
+
+  public:
+    /// Throws std::invalid_argument for a difficulty without a preset.
+    explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
+    Simulation(const Simulation &) = delete;
+    Simulation &operator=(const Simulation &) = delete;
+    /// The enemies registered in each cell, in pool order: Enemy::update() registers and looks
+    /// up its neighbors here, and a case may register enemies by hand.
+    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> &neighbor_index() {
+        return neighbor_index_;
+    }
 
     /// Starts a new world for `seed` at `difficulty`: terrain, player, a dormant enemy pool,
     /// the preset of the difficulty as settings() and a default enemy_tuning(). The seed also

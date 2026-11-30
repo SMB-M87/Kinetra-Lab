@@ -84,7 +84,7 @@ kinetra::Vec2 Simulation::stream_around_player() {
     resident_cells_ = {-1, -1, -1, -1};
     player_.position -= shift;
     ghost_.position -= shift;
-    neighbor_index.clear();
+    neighbor_index_.clear();
     for (auto &enemy : get_enemies()) {
         enemy.position -= shift;
         enemy.target -= shift;
@@ -164,7 +164,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active && outside(enemy.position, retained_half)) {
             for (auto cell : enemy.registered_cells)
-                if (auto found = neighbor_index.find(cell); found != neighbor_index.end())
+                if (auto found = neighbor_index_.find(cell); found != neighbor_index_.end())
                     found->second.erase(&enemy);
             enemy.is_active = false;
             enemy.path.clear();
@@ -202,7 +202,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                 enemy.is_active = true;
                 enemy.reset();
                 for (auto &registered : enemy.registered_cells) {
-                    if (auto found = neighbor_index.find(registered); found != neighbor_index.end())
+                    if (auto found = neighbor_index_.find(registered); found != neighbor_index_.end())
                         found->second.erase(&enemy);
                     registered = {-1, -1};
                 }
@@ -229,7 +229,7 @@ void Simulation::reset() {
     passing_.end(get_enemies(), grid_, false);
     spawn_credit_ = 0;
     survival_seconds_ = 0;
-    neighbor_index.clear();
+    neighbor_index_.clear();
     projectiles_.clear();
     get_player().velocity = {};
     get_player().cooldown = 0;

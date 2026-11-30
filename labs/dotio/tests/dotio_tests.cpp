@@ -1352,9 +1352,9 @@ TEST_CASE("an enemy is pushed out of the neighbors of a cell in pool order, what
         for (int row = cell.row - 1; row <= cell.row + 1; ++row)
             for (int column = cell.column - 1; column <= cell.column + 1; ++column)
                 for (const auto index : registration)
-                    world->neighbor_index[{row, column}].insert(&enemies[index]);
-        std::vector<const dotio::PhysicsObject *> order(world->neighbor_index[cell].begin(),
-                                                        world->neighbor_index[cell].end());
+                    world->neighbor_index()[{row, column}].insert(&enemies[index]);
+        std::vector<const dotio::PhysicsObject *> order(world->neighbor_index()[cell].begin(),
+                                                        world->neighbor_index()[cell].end());
         const std::vector<const dotio::PhysicsObject *> pool_order{&enemies[1], &enemies[2]};
         CHECK_MESSAGE(order == pool_order, "A cell does not list its enemies in pool order");
         enemy.update(1);
@@ -1377,10 +1377,11 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     CHECK_MESSAGE((enemy.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
     enemy.registered_cells[0] = {5, 8};
-    world->neighbor_index[{5, 8}].insert(&enemy);
+    world->neighbor_index()[{5, 8}].insert(&enemy);
     world->stream_enemies({10000, 10000}, {50, 50}, {100, 100}, {1000, 1000});
-    CHECK_MESSAGE((!enemy.is_active && enemy.path.empty() && !world->neighbor_index[{5, 8}].contains(&enemy)),
-                  "Distant enemy retained active state, route or neighbor cell reference");
+    CHECK_MESSAGE(
+        (!enemy.is_active && enemy.path.empty() && !world->neighbor_index()[{5, 8}].contains(&enemy)),
+        "Distant enemy retained active state, route or neighbor cell reference");
     dotio::Application application(42);
     kinetra::Camera2D camera;
     dotio::Commands commands;

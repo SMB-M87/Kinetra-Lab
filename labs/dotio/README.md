@@ -355,7 +355,7 @@ Separate streams keep one feature from shifting another's sequence. The executab
 
 ## Invariants and contracts
 
-- **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: a cell of `Simulation::neighbor_index` lists its enemies in pool order, the order in which separation pushes an enemy out of them, so two processes give the same run too.
+- **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: a cell of `Simulation::neighbor_index()` lists its enemies in pool order, the order in which separation pushes an enemy out of them, so two processes give the same run too.
 - **The grid owns the walls.** Raster and route planner change only together (`Grid::set_cell`, `Grid::fill`, `Grid::generate`); collision, sight, sweeps and routes read the same cells.
 - **Stable addresses.** The world lives behind a `unique_ptr` in `Application` and is not copyable; pool slots never move. Enemies and the neighbor index keep raw pointers into them.
 - **Units.** Logic positions are legacy pixels of the resident window; anything kept across streaming adds `world_offset()`. `Commands` and the camera are in world units. Both are `kinetra::Vec2`, so a vector crosses between them only through `to_world` and `from_world`. Times are updates (movement) or seconds (cooldowns, spawning).

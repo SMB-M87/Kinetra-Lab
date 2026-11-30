@@ -133,8 +133,8 @@ void Enemy::separate_from_neighbors(const float delta) {
     for (int i = 0; i < 4; i++) {
         dotio::math::GridEntry *np = &cells[i];
 
-        if (simulation_->neighbor_index.contains(*np))
-            for (auto o : simulation_->neighbor_index[*np]) {
+        if (simulation_->neighbor_index().contains(*np))
+            for (auto o : simulation_->neighbor_index()[*np]) {
                 dotio::Enemy &other = *(dotio::Enemy *)o;
                 if (!other.is_active || other.frozen)
                     continue;
@@ -183,7 +183,7 @@ void Enemy::separate_from_neighbors(const float delta) {
         if (np->row == -1)
             continue;
 
-        if (simulation_->neighbor_index[*np].contains(this))
+        if (simulation_->neighbor_index()[*np].contains(this))
             keep[i] = true;
     }
 
@@ -193,24 +193,24 @@ void Enemy::separate_from_neighbors(const float delta) {
 
         if (np->row != lp->row || np->column != lp->column) {
             if (np->row == -1 || np->column == -1) {
-                if (simulation_->neighbor_index.contains(*lp))
-                    simulation_->neighbor_index[*lp].erase(this);
+                if (simulation_->neighbor_index().contains(*lp))
+                    simulation_->neighbor_index()[*lp].erase(this);
 
-                if (simulation_->neighbor_index[*lp].empty())
-                    simulation_->neighbor_index.erase(*lp);
+                if (simulation_->neighbor_index()[*lp].empty())
+                    simulation_->neighbor_index().erase(*lp);
 
                 *lp = *np;
                 continue;
             }
 
             if (!keep[i]) {
-                if (simulation_->neighbor_index.contains(*lp))
-                    simulation_->neighbor_index[*lp].erase(this);
+                if (simulation_->neighbor_index().contains(*lp))
+                    simulation_->neighbor_index()[*lp].erase(this);
 
-                simulation_->neighbor_index[*np].insert(this);
+                simulation_->neighbor_index()[*np].insert(this);
 
-                if (simulation_->neighbor_index[*lp].empty())
-                    simulation_->neighbor_index.erase(*lp);
+                if (simulation_->neighbor_index()[*lp].empty())
+                    simulation_->neighbor_index().erase(*lp);
             }
 
             *lp = *np;
