@@ -2,7 +2,7 @@
 
 Status: draft · Branch: step 1 `ccr-0a81cc2f-b4z5zb`, Kinetra `feat/proportional-debug-arrows`; step 2 not started · Related: [steering force arrows](2026-11-28-steering-force-arrows.md), [roadmap: Aids that explain why an agent deviates](../roadmap.md#next), [Kinetra roadmap: Show the neighbor behind a predicted encounter](https://github.com/SMB-M87/Kinetra/blob/main/docs/roadmap.md#later)
 
-The velocity and force arrows of the debug layers do not say what the user wants to read from them: an arrow has a shortest length, so its length says little; a force at its cap looks like every other force; nothing shows which direction wins; and the arrows grow against the bodies when the camera zooms out. This change gives every arrow one meaning in Demo, Dotio and i4sim, makes its length the share of the agent's own limit, lets it scale with the world, and adds the arrow of the result. A second step adds the aids that explain why an agent deviates: the predicted encounter, the velocity it wants, its trail and its sensing range.
+The velocity and force arrows of the debug layers do not say what the user wants to read from them: an arrow has a shortest length, so its length says little; a force at its cap looks like every other force; nothing shows which direction wins; and the arrows grow against the bodies when the camera zooms out. This change gives every arrow one meaning in Demo, Dotio and i4sim, makes its length the share of the agent's own limit, lets it scale with the world, and adds the arrow of the result. A second step adds the aids that explain why an agent deviates: the predicted encounter, the velocity it wants, its trail and its sensing range, and a camera that locks on the selected agent.
 
 ## Table of contents
 
@@ -42,7 +42,7 @@ Goals of step 1:
 5. Dotio's FORCES has the parts STATE, PASSING, SEPARATION and RESULT; recording them changes no motion.
 6. For the selected agent, enemy or mover, a ring shows where 100% lies while VELOCITY or FORCES is on.
 
-Goals of step 2, detailed when it starts: for the selected body, and with one row for all of them, the neighbor behind a predicted encounter with both bodies at their closest approach and the time until it; the velocity the body wants beside the one it has; its trail of the last seconds; and its sensing range with the neighbors it considers.
+Goals of step 2, detailed when it starts: for the selected body, and with one row for all of them, the neighbor behind a predicted encounter with both bodies at their closest approach and the time until it; the velocity the body wants beside the one it has; its trail of the last seconds; and its sensing range with the neighbors it considers. And a check in the agent inspector, LOCKED, that keeps the camera centered on the selected body, so the user can zoom far in without losing it.
 
 Non-goals:
 
@@ -55,11 +55,11 @@ Non-goals:
 | Step | Holds | Branches |
 | --- | --- | --- |
 | 1 | Goals 1 to 6: the arrow geometry in Kinetra, the three labs, their captures | Kinetra `feat/proportional-debug-arrows`, Lab `ccr-0a81cc2f-b4z5zb` |
-| 2 | The four aids, with the neighbor from Kinetra's solvers | Not started; based on step 1 |
+| 2 | The four aids, with the neighbor from Kinetra's solvers; the camera lock, with its check in Kinetra's inspector | Not started; based on step 1 |
 
 ## Decisions
 
-Settled with the user on 2026-11-30, in two rounds of forms. The user's choice differed from the recommendation only for the steps.
+Settled with the user on 2026-11-30, in three rounds of forms; the camera lock is the user's wish of the same day, made while reading this document. The user's choice differed from the recommendation only for the steps.
 
 | Decision | Choice | Why |
 | --- | --- | --- |
@@ -69,6 +69,10 @@ Settled with the user on 2026-11-30, in two rounds of forms. The user's choice d
 | Which aids | All four: predicted encounter, wanted velocity, trail, sensing range | The user wants as many aids as possible to see why an agent deviates |
 | Steps | Two: all of the arrows, then all four aids (recommended: four smaller steps) | The user prefers fewer pull requests to follow |
 | For whom the aids draw | The selected body, and one row turns them on for all (as recommended) | A crowd stays readable, and a pattern over the group can still be shown |
+| Camera lock: where | A check LOCKED in the title bar of the agent inspector, in step 2 (as recommended) | The user asked for it in the agent overlay; it serves the selected body, as the aids do, and the stack stays at two pull requests |
+| Camera lock: what it does | The selected body stays in the middle of the view and zoom stays free; only the view changes, no simulated value | The user wants to follow one agent as if he were it, far zoomed in |
+| Camera lock: the player's keys | In Demo and Dotio the player keeps answering its keys, also out of view (as recommended); in i4sim, which has no player, panning by hand clears the check | The lock is a view; stopping the player would change Dotio's game |
+| Camera lock: its lifetime | The check is a preference that stays on: another selected body is followed in turn, and when the body goes (killed, asleep, selection cleared) the camera returns to what it followed before | One click per session instead of one per agent |
 | Layer name | VELOCITY in Demo and Dotio, replacing VECTORS | i4sim's name; one name for one thing, and "vector" also describes a force |
 | Reference length | One world length per lab, about three times the radius of its usual agent: Demo 1.5 units, Dotio 3 units, i4sim 1.5 times the blueprint's largest mover extent | Arrows of different bodies compare with each other, and a full arrow reaches clear of the body it starts in |
 | Which limit is 100% | The body's own limit at that moment: Demo MAX SPEED and ACCELERATION; i4sim SPEED and FORCE per step; Dotio the force of the enemy's state and the speed that force settles at, the player's own gain and settling speed; a crate, which has no limit, the fastest enemy state's speed | The question an arrow answers is how close this body is to what it can do |
@@ -121,5 +125,5 @@ Settled with the user on 2026-11-30, in two rounds of forms. The user's choice d
 
 ## Open points
 
-- Step 2's design: what each solver can name as the neighbor of an encounter and at what cost to a headless run, and how a trail is kept without touching the simulation.
+- Step 2's design: what each solver can name as the neighbor of an encounter and at what cost to a headless run, how a trail is kept without touching the simulation, and how the camera lock meets GHOST CAMERA and the terrain that Demo and Dotio keep around the player.
 - Far zoomed out an arrow is as small as its body, by the user's choice; whether a legend or the inspector should then carry the numbers is open.
