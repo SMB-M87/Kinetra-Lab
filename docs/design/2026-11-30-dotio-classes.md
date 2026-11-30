@@ -83,7 +83,15 @@ One pull request per step, stacked, each keeping every recorded result:
 | 3. Simulation | `refactor/dotio-simulation` | `World` renamed `Simulation` (its own commit); props, passing, projectiles and combat, balance and the random streams out of it; drawing to the presentation; the neighbor index private; the dead code |
 | 4. Application | `refactor/dotio-application` | The tick in a class of its own, the menu rows, the snapshots, the inspector selection and trails out of `Application`; the view flags as one layer set; `advance` in a source file |
 
-*Guess*: where in Kinetra the mechanisms go (`kinetra/simulation/`, beside `collision_grid.h` and `weighted_grid.h`) is settled in step 1's design section.
+### Step 1: the mechanisms in Kinetra
+
+| Mechanism | Kinetra | Dotio before | Dotio after |
+| --- | --- | --- | --- |
+| The raster kept in step with its planner | `OccupancyRaster` in a new `kinetra/simulation/occupancy_raster.h`: `rows` by `columns` cells of `cell_size` with the corner of cell (0, 0) at the origin, as `WeightedGrid` has it; `cell`, `set_cell`, `fill`, `revision`, `navigation()` and `view()`, a borrowed `CollisionGrid`. Bounds are checked; a size whose extent the planner would cover with fewer whole cells is rejected | `Grid` held `int cells_[155][155]`, a `WeightedGrid` and a revision counter, and wrote them together | `Grid` holds one `kinetra::OccupancyRaster` and forwards to it; terrain, collision and sight stay Dotio's |
+| A position to a raster cell and back | `GridCell`, `grid_cell(position, cell_size, origin)`, `grid_cell_center(cell, cell_size, origin)` and `contains(grid, cell)` in `collision_grid.h`, beside the raster type they serve | `GridEntry::from_world`, two copies of `cell_of`, `center_of`, two centers and two floors in `world.cpp`, a center in `grid.cpp`, and the unused `GridEntry::to_world` | `Grid::cell_of` and `Grid::center_of` once, `from_world` through `grid_cell`, the rest through `grid_cell` and `grid_cell_center`; `to_world` goes |
+| The intercept point | `lead_angle(target_speed, projectile_speed, angle)` in `math.h`, beside the `sin` and `asin` it takes | `intercept` in `state.cpp` | `kinetra::lead_angle` |
+
+The arithmetic is Dotio's: `floor((p - origin) / cell_size)` in float, `origin + (index + 0.5) * cell_size`, and the clamped `asin(sin(angle) * target_speed / projectile_speed)`. With Dotio's origin at zero, `p - 0` and `0 + v` are exact, and `float(column) * 100 + 50` equals `(float(column) + 0.5) * 100` for every column of the window, so the recorded values hold. The capture tool's own lead (`lead_offset` in `tools/capture/src/dotio_player.cpp`) solves for a time instead of an angle; it is the capture phase's.
 
 ## Affected areas
 
@@ -109,6 +117,12 @@ Level: every step changes logic and tests, and steps 3 and 4 the presentation, s
 - **Are the helpers the same as the copies they replace?** `walled_world()` was the arena of `passing_tests.cpp` written out (seed 42, all wall, the player sealed in cell (150, 150)); `wake()` writes exactly the four fields the replaced sequences wrote. Cases that wake an enemy with other fields (frozen, or without resetting its velocity) still write them, since `wake()` would change what they set up.
 - **Left for step 2:** the capture tool reads `Enemy::is_recovering()` once (`tools/capture/src/dotio_player.cpp:88`); it is tool code, not a suite, and changes with the state.
 
+### Step 1
+
+- **Do the recorded results really keep their bits?** The fingerprint and both characterized games pass unchanged; the arithmetic of each replaced copy is written out under *Design*, step 1.
+- **What changes for a caller.** `Grid::cell` and `Grid::set_cell` throw `std::out_of_range` outside the grid, where they read or wrote outside the array before; every caller passes a cell inside it, which the suites confirm. `grid_cell` throws for a nonfinite position, where `int(floorf(NaN))` was undefined behavior.
+- **Cost.** A cell read is now a bounds check and a vector index instead of an array index; the timing of the behavior benchmark before and after is under *Verification*.
+
 ## Verification
 
 ### Step 0: the safety net
@@ -124,11 +138,26 @@ On `refactor/dotio-safety-net`, measured on `ab1394d` (*Reproducible Dotio captu
 | Presentation | `cmake --build --preset graphics --target kinetra_dotio_presentation_tests kinetra_dotio`, `ctest --preset graphics -L graphics -R 'kinetra_dotio_graphics\|kinetra_smoke:dotio'` | No warning; 14 of 14 graphics cases (31 assertions in the culling case alone, so they drew) and the smoke run passed |
 | Docs and copies | `python3 external/Kinetra/tools/check_docs.py`, `python3 external/Kinetra/tools/check_copies.py --base ab1394d --term fingerprint --term open_map --term walled_world`, `git diff --check` | Links resolve; the names the copies check lists still exist, now in the helper header |
 
+### Step 1: the mechanisms
+
+On `refactor/dotio-mechanisms` in Kinetra (from `main` at `4a3e605`) and in Lab (rebased onto `main` at `60426ac`, #216's merge, after the measurements on its parent `7cff0fa` with the same tree). The Lab pointer moves from `997d888` to `4a528fc`; Kinetra's range adds only the merge `4a3e605`, whose tree equals `997d888`'s, and this branch.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| The cell case fails with truncation | `std::floor` replaced by `std::trunc` in `floor_index` (`src/simulation/collision_grid.cpp`), then `kinetra_tests -tc='a position maps*'` | Three checks failed (a negative offset, a position left of the origin, the round trip through a negative cell); restored, it passed |
+| Kinetra | `cmake --build --preset dev`, `ctest --preset dev -j8` | No warning; 464 of 464 passed, the four new cases and the consumer test included |
+| Recorded results | `kinetra_dotio_tests -tc='*fingerprint*,*characterization*,one seed and one command*'` after the change | 3 of 3 passed: the fingerprint and both characterized games keep their recorded values |
+| Lab logic | `ctest --preset dev -R '^kinetra_dotio' -j8` | No warning; 71 of 71 passed |
+| Lab presentation | `ctest --preset graphics -L graphics -R 'kinetra_dotio_graphics\|kinetra_smoke:dotio' -j4` | No warning; 15 of 15 passed |
+| Capture tool, which reads Kinetra's README | `ctest --preset dev -R '^kinetra_capture' -j8` | 37 of 37 passed, after building `kinetra_i4sim_blueprints`, whose copy one case reads |
+| Docs | `check_docs.py` and `check_copies.py --term "intercept point" --term "raster and planner"` in both repositories, `git diff --check` | Links resolve; no stale copy |
+
 ## Pull request
 
 | Step | Lab | Kinetra |
 | --- | --- | --- |
-| 0. Safety net | `refactor/dotio-safety-net`: `test(dotio): shared world helpers and a recorded characterization with passing` | |
+| 0. Safety net | [#216](https://github.com/SMB-M87/Kinetra-Lab/pull/216), merged: `test(dotio): shared world helpers and a recorded characterization with passing` | |
+| 1. Mechanisms | `refactor/dotio-mechanisms`: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | `refactor/dotio-mechanisms`: `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
 
 Step 0's description:
 
