@@ -1,6 +1,6 @@
 # Reproducible captures: every due tick in the capture tool
 
-Status: implemented · Branch: `ccr-7f42a56e-7o0yt5`, on [#212](https://github.com/SMB-M87/Kinetra-Lab/pull/212)'s `ccr-e4bba5fe-5cvlfa` · Related: roadmap: *A reproducible Demo debug capture*, closed here, [motion aids, open points](2026-11-30-debug-arrows-and-motion-aids.md#open-points), [capture tool](../../tools/capture/README.md)
+Status: implemented · Branch: `ccr-7f42a56e-7o0yt5`, started on [#212](https://github.com/SMB-M87/Kinetra-Lab/pull/212)'s branch, which merged before this pull request opened · Related: roadmap: *A reproducible Demo debug capture*, closed here, [motion aids, open points](2026-11-30-debug-arrows-and-motion-aids.md#open-points), [capture tool](../../tools/capture/README.md)
 
 `demo-debug` came out different on two runs of the same build on one machine. The cause is the tick budget of every Lab session: a frame runs at most the ticks that fit in a share of its interval at the wall-clock cost earlier ticks took, so how many ticks a captured frame runs depends on how busy the machine is. This change lets the capture tool switch the budget off for the sessions it starts, so every capture runs exactly the ticks its script's time owes, and refreshes the captures that this changes.
 
@@ -112,7 +112,7 @@ By the author, against the diff of the branch and the review lessons:
 | Every scene, two runs of the old tool and two of the new at once, beside four busy loops on four cores (3 min 42 s), every file of each pair compared | Old tool: 10 of 39 scenes differ (`demo-debug`, `demo-aids`, `demo-debug-clip`, `i4sim-clip`, `i4sim-debug-clip`, four `i4sim-showcase-*-clip`s and Kinetra's shared-UI clips). New tool: all 39 the same |
 | `tools/capture/capture_media.sh build-graphics`, every scene | Changed: `demo-debug.png`, which the old tool rendered with ticks dropped at the start, looked at and committed; `demo-clip.gif`, edge noise only (Review), not committed. Byte for byte as committed: every other capture, the launcher's stills and Kinetra's five shared-UI GIFs |
 | `python3 external/Kinetra/tools/check_docs.py` | All links resolve |
-| `python3 external/Kinetra/tools/check_copies.py --base origin/ccr-e4bba5fe-5cvlfa` with `--term` for *differs per run*, *not checked yet*, *tick budget* and `tick_share`, and `git grep --recurse-submodules -n -i` for *differs per run* and *differs from run to run* | Every hit read; the stale sentence in the media guide's tour section was corrected, the rest describe the budget as it still is for a person's session |
+| `python3 external/Kinetra/tools/check_copies.py --base origin/ccr-e4bba5fe-5cvlfa` (#212's head, the tree `main` has since its merge) with `--term` for *differs per run*, *not checked yet*, *tick budget* and `tick_share`, and `git grep --recurse-submodules -n -i` for *differs per run* and *differs from run to run* | Every hit read; the stale sentence in the media guide's tour section was corrected, the rest describe the budget as it still is for a person's session |
 | CI on the pull request | See the pull request's checks |
 
 ## Pull request
@@ -134,7 +134,7 @@ Verification: as in the design document: the failing-first runs of the new case,
 
 Review notes: a person's session keeps its budget; only the capture tool sets the switch. The tour's Dotio chapter is not checked (roadmap *Reproducible Dotio captures*).
 
-Dependencies and merge order: stacked on [#212](https://github.com/SMB-M87/Kinetra-Lab/pull/212) (`ccr-e4bba5fe-5cvlfa`); merge after #212. No Kinetra change; the pointer is #212's.
+Dependencies and merge order: none left; it started on [#212](https://github.com/SMB-M87/Kinetra-Lab/pull/212)'s branch, which has merged. No Kinetra change; the pointer is the one on `main`.
 
 Follow-up: *Reproducible Dotio captures* keeps the tour's chapter and its scripts.
 
