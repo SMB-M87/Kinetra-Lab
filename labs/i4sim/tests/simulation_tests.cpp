@@ -4501,6 +4501,33 @@ TEST_CASE("a mover reaches a goal far from the origin at every step, in the same
         CHECK(seconds == doctest::Approx(arrival.front()).epsilon(0.01));
 }
 
+// From rest, with a force far above what the gap needs, the first step's velocity is the gap
+// over the response time: an eighth of the top speed at 1600 steps per second, where a step
+// is an eighth of 0.005 seconds, and all of it at 200. Before 2026-11-30 Original and RVO
+// closed the whole gap in one step at every step.
+TEST_CASE("Original and RVO close the gap to their wanted speed in 0.005 seconds at every step") {
+    for (const auto profile : {SteeringProfile::original, SteeringProfile::experimental_rvo}) {
+        for (const unsigned rate : {200u, 1600u}) {
+            CAPTURE(std::string(profile_name(profile)));
+            CAPTURE(rate);
+            auto b = fixture();
+            b.producers.clear();
+            Simulation simulation(b);
+            simulation.set_workload(false);
+            auto settings = simulation.motion_settings();
+            settings.profile = profile;
+            settings.steps_per_second = rate;
+            settings.force = 100 * settings.force;
+            simulation.configure_motion(settings);
+            REQUIRE(simulation.move_to(0, {1900, 750}));
+            simulation.run();
+            simulation.tick();
+            const float speed = kinetra::length(simulation.movers()[0].body.velocity);
+            CHECK(speed == doctest::Approx(speed_per_step(settings) * 200.f / float(rate)).epsilon(0.001));
+        }
+    }
+}
+
 TEST_CASE("the workload opens a product every 0.005 seconds at every step") {
     for (const unsigned rate : {200u, 1600u}) {
         CAPTURE(rate);
