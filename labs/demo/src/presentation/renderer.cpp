@@ -40,22 +40,6 @@ void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route, Color
         runtime.circle(route.back(), 0.2f, color);
 }
 
-/// Radius of the largest circle around the body's position that stays inside the body, so the
-/// start of its route never reaches a neighbor.
-float inner_radius(const Body &body) {
-    if (body.shape == Shape::circle)
-        return body.radius;
-    if (body.shape == Shape::polygon) {
-        // Distance to the nearest edge, assuming the position lies inside the polygon.
-        float nearest = std::numeric_limits<float>::max();
-        for (std::size_t i = 0; i < body.vertices.size(); ++i)
-            nearest = std::min(nearest, distance_to_segment({}, body.vertices[i],
-                                                            body.vertices[(i + 1) % body.vertices.size()]));
-        return body.vertices.empty() ? 0.f : nearest;
-    }
-    return std::min(body.half_extents.x, body.half_extents.y);
-}
-
 void draw_collision_shape(Runtime &runtime, const Body &body) {
     if (body.shape == Shape::circle)
         draw_debug_circle(runtime, body.position, body.radius, layer_color::collisions);
@@ -220,8 +204,9 @@ void render(Runtime &runtime, const Application &application, const DebugLayers 
             draw_body(runtime, body, id == scene.player());
             if (layers.collisions)
                 draw_collision_shape(runtime, body);
-            // The start of the body's own route, over this body only: the bodies drawn after it
-            // cover it again where they overlap.
+            // The start of the body's own route, over this body only, up to its inner radius so
+            // it never reaches a neighbor: the bodies drawn after it cover it again where they
+            // overlap.
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
