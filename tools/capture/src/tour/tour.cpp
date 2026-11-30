@@ -82,7 +82,7 @@ void draw_caption(Canvas &canvas, std::string_view text, float center, float top
 }
 } // namespace
 
-std::size_t row_with_label(std::span<const kinetra_lab::DebugRow> rows, std::string_view label) {
+std::size_t row_with_label(std::span<const kinetra::DebugRowLabel> rows, std::string_view label) {
     for (std::size_t row = 0; row < rows.size(); ++row)
         if (rows[row].label == label)
             return row;

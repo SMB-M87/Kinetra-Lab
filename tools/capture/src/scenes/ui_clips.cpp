@@ -8,8 +8,9 @@
 #include "demo/presentation/session.h"
 #include "demo/scenario.h"
 #include "demo/world/inspector.h"
+#include "kinetra_lab/session.h"
 
-#include "kinetra_lab/inspector.h"
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
@@ -91,7 +92,8 @@ Vec2 inspector_close_button(Tour &tour, bool frame_times) {
     const auto snapshot = demo::inspect_agent(demo_application(tour).scene());
     if (!snapshot)
         throw std::runtime_error("The inspector clip has no selected agent to close");
-    const auto area = kinetra_lab::inspector_area(kinetra::DebugMenu{}, tour.viewport(), frame_times);
+    const auto area = kinetra::inspector_area(kinetra::DebugMenu{}, tour.viewport(), frame_times,
+                                              kinetra_lab::statistics_space);
     const auto bounds = kinetra::InspectorView{}.bounds(*snapshot, area);
     return {bounds.max.x - inspector_close_inset, bounds.min.y + inspector_close_inset};
 }

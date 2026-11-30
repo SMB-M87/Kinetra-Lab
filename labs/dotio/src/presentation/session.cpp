@@ -3,10 +3,12 @@
 #include "dotio/presentation/presentation.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
-#include "kinetra_lab/inspector.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/modal_pause.h>
+#include <kinetra/view/timing.h>
 
 #include <stdexcept>
 namespace dotio {
@@ -21,7 +23,7 @@ class DotioSession final : public Session {
                                    {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
         &application_.debug,
         {"DIFFICULTY", kinetra::SessionRequest::configurations}};
-    kinetra_lab::ModalPause pause_;
+    kinetra::ModalPause pause_;
     /// The debug panel; the application supplies its rows.
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
@@ -36,16 +38,17 @@ class DotioSession final : public Session {
         // menu takes the pointer while it is over the menu.
         const bool modal = settings_.update(input, camera);
         const auto entries =
-            kinetra_lab::rows_while_shown(menu_, [this] { return application_.debug_entries(); });
+            kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
         if (!modal && !captured) {
             if (const auto snapshot = application_.inspect_enemy())
-                examination = inspector_.update(
-                    input, *snapshot,
-                    kinetra_lab::inspector_area(menu_, camera.viewport, application_.frame_times));
+                examination = inspector_.update(input, *snapshot,
+                                                kinetra::inspector_area(menu_, camera.viewport,
+                                                                        application_.frame_times,
+                                                                        kinetra_lab::statistics_space));
             if (examination.close)
                 application_.clear_selected_enemy();
             else if (!examination.captured && input.right_clicked &&
@@ -65,7 +68,7 @@ class DotioSession final : public Session {
         }
         // While a number is typed into the menu, the keys are the menu's.
         auto commands = dotio::read_commands(modal                   ? kinetra::Input{}
-                                             : menu_.keys_captured() ? kinetra_lab::without_keys(input)
+                                             : menu_.keys_captured() ? kinetra::without_keys(input)
                                                                      : input,
                                              camera);
         commands.zoom_steps =
@@ -77,7 +80,7 @@ class DotioSession final : public Session {
         }
         application_.tick_limit =
             budget_.ticks(kinetra_lab::tick_share * application_.frame_rate_setting.interval());
-        kinetra_lab::timed_ticks(budget_, [&] {
+        kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
@@ -94,8 +97,8 @@ class DotioSession final : public Session {
     kinetra::SessionRequest request() const override { return settings_.request(); }
     std::string title() override { return "Dotio"; }
     std::string status() override { return dotio::status_text(application_); }
-    std::vector<kinetra_lab::DebugRow> debug_rows() override {
-        return kinetra_lab::debug_rows_of(application_.debug_entries());
+    std::vector<kinetra::DebugRowLabel> debug_rows() override {
+        return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
 };

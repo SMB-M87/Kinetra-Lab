@@ -110,21 +110,21 @@ class Application {
     }
 
     void add_layer_entries(std::vector<kinetra::DebugEntry> &entries) {
-        entries.push_back(kinetra_lab::layer_row("VECTORS", vectors, layer_color::vectors));
-        entries.push_back(kinetra_lab::layer_row("FORCES", forces, layer_color::forces));
+        entries.push_back(kinetra::debug_layer("VECTORS", vectors, layer_color::vectors));
+        entries.push_back(kinetra::debug_layer("FORCES", forces, layer_color::forces));
         entries.push_back(kinetra::debug_check("PATHS", paths[0]));
         // As in i4sim, a layer lists its parts only while it is on. Each part is drawn in
         // the color of its AI state.
         if (paths[0]) {
-            entries.push_back(kinetra_lab::layer_row("WANDER", paths[1], state_color::wander, 2));
-            entries.push_back(kinetra_lab::layer_row("PURSUE", paths[2], state_color::pursue, 2));
-            entries.push_back(kinetra_lab::layer_row("KAMIKAZE", paths[3], state_color::kamikaze, 2));
-            entries.push_back(kinetra_lab::layer_row("RECOVERY", paths[4], state_color::recover, 2));
+            entries.push_back(kinetra::debug_layer("WANDER", paths[1], state_color::wander, 2));
+            entries.push_back(kinetra::debug_layer("PURSUE", paths[2], state_color::pursue, 2));
+            entries.push_back(kinetra::debug_layer("KAMIKAZE", paths[3], state_color::kamikaze, 2));
+            entries.push_back(kinetra::debug_layer("RECOVERY", paths[4], state_color::recover, 2));
         }
-        entries.push_back(kinetra_lab::layer_row("COLLISION SHAPES", collisions, layer_color::collisions));
-        entries.push_back(kinetra_lab::layer_row("ACTIVE AGENTS", active_agents, layer_color::active_agents));
+        entries.push_back(kinetra::debug_layer("COLLISION SHAPES", collisions, layer_color::collisions));
+        entries.push_back(kinetra::debug_layer("ACTIVE AGENTS", active_agents, layer_color::active_agents));
         entries.push_back(kinetra::debug_check("AI STATES", ai));
-        entries.push_back(kinetra_lab::layer_row("HIDING HITS", paths[5], layer_color::hiding_hits));
+        entries.push_back(kinetra::debug_layer("HIDING HITS", paths[5], layer_color::hiding_hits));
     }
 
     void add_enemy_entries(std::vector<kinetra::DebugEntry> &entries) {
@@ -190,7 +190,7 @@ class Application {
     /// Which section and which list of the debug menu are open.
     kinetra::DebugFolds folds{"SIMULATION"};
     /// The debug menu's ZOOM row and the steps its buttons asked for.
-    kinetra_lab::ZoomControl zoom;
+    kinetra::ZoomControl zoom;
     /// Frames, fixed updates and AI decisions per second, for the statistics line.
     kinetra::RateCounter frame_rate, update_rate, decision_rate;
     /// The rows of the debug menu in display order: the headings SIMULATION, LAYERS, ENEMIES
@@ -204,12 +204,11 @@ class Application {
     /// contract of kinetra::DebugEntry: they refer to this application, which must outlive them.
     std::vector<kinetra::DebugEntry> debug_entries() {
         std::vector<kinetra::DebugEntry> entries;
-        kinetra_lab::add_sections(entries, folds,
-                                  {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                                   {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
-                                   {"ENEMIES", [this](auto &rows) { add_enemy_entries(rows); }},
-                                   {"SPAWNING", [this](auto &rows) { add_spawning_entries(rows); }}});
-        entries.push_back(zoom.entry());
+        folds.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
+                                 {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
+                                 {"ENEMIES", [this](auto &rows) { add_enemy_entries(rows); }},
+                                 {"SPAWNING", [this](auto &rows) { add_spawning_entries(rows); }}});
+        entries.push_back(kinetra_lab::zoom_entry(zoom));
         entries.push_back(kinetra::debug_check("GHOST CAMERA", ghost, 0));
         entries.push_back({.label = "RESET PARAMETERS", .action = [this] {
                                world_->reset_tuning();

@@ -145,11 +145,12 @@ Five steps. Each is a pull request in Kinetra and one in Lab that uses it, on a 
 | --- | --- | --- | --- |
 | 1. Numbers and time | `refactor/seeded-random` | Uniform values from the raw bits of a seeded `std::mt19937` (a value in [0, 1), a value in a range, an index), in a new `simulation/random.h`; seconds to whole ticks, at least one, beside `TickClock` | Dotio's `math/random.h`, Demo's five copies, the capture tool's two, Demo's `ticks_in`, i4sim's `steps_in` |
 | 2. The tick loop | `refactor/run-control` | `RunClock`, a `TickClock` the user can pause and step: the ticks of a frame from a `RunMode` (running, paused, single tick), the rate, a blend of 1 unless the last frame ran, and the signal that a run resumed. The poses before and after the last tick stay in the applications ([below](#what-stayed-as-it-was)) | `dotio::Application::advance`, `demo::Application::advance`, `SimulationCore::advance` |
-| 3. Menu, input and camera | `refactor/shared-view-helpers` | From `labs/shared`: sections of a debug menu, the layer row with a swatch, input without keys, the pause of a modal panel, the camera shift, zoom steps, rows only while the menu shows, the timing of a frame's ticks, the inspector's layout, a route clipped to a radius and its drawing, the label and depth of each row. From the applications: menu rows that write through a setter, one number format, a layer set with parts, camera pan with a frame-time cap, pixels to a world length | The three debug menus and sessions, the three renderers, the capture tool |
+| 3. Menu, input and camera | `refactor/shared-view-helpers` | From `labs/shared`: sections of a debug menu (`DebugFolds::sections`), the layer row with a swatch (`debug_layer`), input without keys, the pause of a modal panel (`ModalPause`), the camera shift, the zoom row (`ZoomControl`, with the label as an argument), entries only while the menu shows, the timing of a frame's ticks, the inspector's layout (with the strip at the bottom as an argument), a polyline clipped to a radius and the drawing of a route, a line and an arrow, the label and depth of each row | The three debug menus and sessions, the three renderers, the capture tool |
+| 3b. Rows, layers and camera | `refactor/menu-rows-and-pan` | From the applications: menu rows that write through a setter, one number format, a layer set with parts, camera pan with a frame-time cap, pixels to a world length | i4sim's controller and view, Demo's and Dotio's layers and cameras |
 | 4. Geometry | `refactor/geometry-helpers` | A fixed box or circle `Body`, a box swept along a polyline, a position to a cell of `CollisionGrid` and back, an intercept point, an angle wrapped to one turn, whether a body is free at a place and which body is at a point | Demo's scenarios and tests, i4sim's traffic, routing, goals and making way, Dotio's cells and aim, the capture tool's Dotio player |
 | 5. Launcher frame and input | `refactor/launcher-frame` | One launcher frame with supplied input and time, which `run_launcher` calls too; a synthetic input device that turns key, button and wheel state into one `Input` per frame; the screen point of a debug-menu row and of a settings row; a frame's pixels without alpha | `capture::Tour`, `capture::Stage`, the graphics tests of Lab and of Kinetra |
 
-What stays in `labs/shared` after step 3 is Lab's policy: the labels of its rows, the WASD binding, the limits of UPS, the share of a frame for ticks, the width of a route line, the settings rows, the `--inspect` trace, the number parser and `kinetra_lab::Session`.
+What stays in `labs/shared` after step 3 is Lab's policy, 255 lines of the 551 it held: the labels of its rows (`zoom_entry`, `ups_entry`, `add_run_rows`), the WASD binding, the limits of UPS, the share of a frame for ticks, the width of a route line with `draw_route`, the strip for the statistics lines, the settings rows, the `--inspect` trace, the number parser and `kinetra_lab::Session`.
 
 ### What stayed as it was
 
@@ -223,6 +224,20 @@ Checked without a finding: the order of draws (every replaced pair of draws sits
 
 Checked without a finding: that an invalid frame time still throws in a paused frame of Demo and Dotio, as their clock did (`RunClock::advance` checks it in every mode, before it changes anything); that a single tick still runs with a tick limit of zero; Dotio's `float(steps * tick_seconds)`, which is `0.f` for no steps as the old branch gave.
 
+### Step 3: menu, input and camera
+
+| Finding | Resolution |
+| --- | --- |
+| The step as planned held two kinds of code: the helpers of `labs/shared`, which move as they are, and code that each application holds in its own shape (menu rows through a setter, a layer set with parts, camera pan, pixels to a world length), which must be made general first | Split: this step moves the helpers of `labs/shared`; the rest is step 3b |
+| Three helpers carried a value of Lab: `ZoomControl` the label "ZOOM" and the rule above its row, the inspector's layout the 70 pixels of Lab's statistics lines, `draw_route` the width of 2.5 pixels | Each is an argument in Kinetra. Lab keeps the values: `kinetra_lab::zoom_entry`, `statistics_space`, and `draw_route` with `route_line_pixels` |
+| `route_start`, `draw_line_start` and `draw_vector_start` read as "begin", while they clip to a radius; `rows_while_shown` returned entries; `DebugRow` stood beside `DebugEntry` | Named at the move: `polyline_within`, `draw_debug_line_within`, `draw_debug_arrow_within`, `entries_while_visible`, `DebugRowLabel` |
+| `under_bodies.h` drew over a body, against its name, and `inspector.h` and `camera.h` held nothing of Lab | The three headers are gone; `route.h` holds Lab's route width, its `draw_route` and the convention of drawing a body's own lines over it |
+| `ScopedCameraShift` and the inspector's area had no test | Kinetra has one for each; the moved route geometry also runs away from the origin and at a scale of 1000 |
+| `add_sections` called a section's missing function and crashed | `DebugFolds::sections` throws `std::invalid_argument` before it appends a heading |
+| `without_keys` was first inserted above `Input` in its header | The build caught it; it stands below the struct |
+
+Checked without a finding: the arithmetic of the inspector's area (the same expressions with `bottom_space` for 70 and `inspector_margin` for 8); that `labs/shared`'s logic headers stay headless (`debug.h` and `input.h` include only `kinetra/view/`), while `route.h` now needs the runtime and is included by presentations only; every call site, which the compiler checks, since each old name is gone.
+
 ## Verification
 
 ### Step 1: numbers and time
@@ -264,6 +279,23 @@ Kinetra's code at `8bf55db`, which its branch head `eff7240` changes only by pag
 
 Not run here: the graphics suites, which hold the sessions' frame loops, the `headless` preset and the `windows` job.
 
+CI on 2026-11-29: [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97) passed `linux` and `checks`; [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198) passed `linux`, `windows` and `checks` on its head `42c8684`. A `checks` run on the commit before it failed because the next push cancelled its `linux` job. Both merged on 2026-11-30.
+
+### Step 3: menu, input and camera
+
+Kinetra's `refactor/shared-view-helpers` at `3aedc36` and Lab's branch of the same name, on the cloud machine, 2026-11-30.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Kinetra, `dev` | `cmake --build --preset dev`, `ctest --preset dev` in `external/Kinetra` | No warning; 435 of 435 passed, 18 of them new: 14 cases from Lab's shared suite and 4 written for this step (the camera shift, the labels of a menu's rows, the route geometry away from the origin, the inspector's area) |
+| External consumer | `cmake --build build-consumer`, `./build-consumer/consumer` | Exit 0, with the three new headers included |
+| Whole branch, `dev` | `cmake --build --preset dev`, `ctest --preset dev -j4` | No warning; 469 of 469 passed in 345 s: the 482 of the step before, less the 13 cases that moved to Kinetra |
+| No copy left | `git grep -n -E 'kinetra_lab::(ScopedCameraShift\|without_keys\|ModalPause\|ZoomControl\|layer_row\|add_sections\|DebugRow\|debug_rows_of\|rows_while_shown\|timed_ticks\|inspector_area\|inspector_left\|inspector_graph_scale\|draw_inspector\|route_start\|draw_line_start\|draw_vector_start)'` | No hit in code or in a page outside this document |
+| Recorded lines | `git diff origin/main...HEAD -- '*tests*'` | Four test files changed only in the names of the moved helpers; Lab's shared suite lost 13 cases to Kinetra, and its zoom case now checks `zoom_entry`, Lab's label and rule |
+| Format, docs | `clang-format --dry-run --Werror` on the changed files of both repositories; `check_docs.py` in both | Clean; all links resolve |
+
+Not run here: the graphics suites, which draw with the moved helpers and hold the sessions that call them, the `headless` preset and the `windows` job. The drawing helpers have no window-free case; CI's graphics run is their check.
+
 ## Pull request
 
 The stack's pull requests, bottom-up. Each description follows the workflow's parts and is written from this document.
@@ -273,7 +305,8 @@ The stack's pull requests, bottom-up. Each description follows the workflow's pa
 | 0. Plan and rule | [Kinetra#95](https://github.com/SMB-M87/Kinetra/pull/95), merged | [#195](https://github.com/SMB-M87/Kinetra-Lab/pull/195), merged |
 | 0. Pointer | | [#196](https://github.com/SMB-M87/Kinetra-Lab/pull/196), opened and merged by the `lab-pointer` workflow: Kinetra `main` at `714a65c` |
 | 1. Numbers and time | [Kinetra#96](https://github.com/SMB-M87/Kinetra/pull/96), merged: `feat(simulation): seeded uniform values and ticks_in` | [#197](https://github.com/SMB-M87/Kinetra-Lab/pull/197), merged: `refactor(labs): seeded values and whole ticks from Kinetra` |
-| 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), `refactor/run-control`: `feat(simulation): RunClock, a tick clock the user can pause and step` | [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198), `refactor/run-control`: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
+| 2. The tick loop | [Kinetra#97](https://github.com/SMB-M87/Kinetra/pull/97), merged: `feat(simulation): RunClock, a tick clock the user can pause and step` | [#198](https://github.com/SMB-M87/Kinetra-Lab/pull/198), merged: `refactor(labs): the frame's ticks from Kinetra's RunClock` |
+| 3. Menu, input and camera | [Kinetra#98](https://github.com/SMB-M87/Kinetra/pull/98), `refactor/shared-view-helpers`: `feat(view): the helpers of Lab's shared code that hold no Lab policy` | `refactor/shared-view-helpers`: `refactor(labs): the shared helpers without Lab policy from Kinetra` |
 
 Merge order per step: Kinetra's pull request with a merge commit, then Lab's with its pointer at the Kinetra branch commit; the pointer-only pull request of Kinetra's `lab-pointer` workflow follows once no Lab pull request changes the pointer.
 

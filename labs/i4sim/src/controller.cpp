@@ -541,12 +541,11 @@ void FactoryController::add_traffic_entries(std::vector<kinetra::DebugEntry> &en
 
 std::vector<kinetra::DebugEntry> FactoryController::menu(const LayerColors &colors) {
     std::vector<kinetra::DebugEntry> entries;
-    kinetra_lab::add_sections(entries, folds_,
-                              {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                               {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }},
-                               {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
-                               {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }}});
-    entries.push_back(zoom_.entry());
+    folds_.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
+                              {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }},
+                              {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
+                              {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }}});
+    entries.push_back(kinetra_lab::zoom_entry(zoom_));
     entries.push_back({.label = "FRAME SCENE", .action = [this] { fit_pending_ = true; }});
     return entries;
 }

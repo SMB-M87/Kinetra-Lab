@@ -34,7 +34,7 @@ inline constexpr int tour_width = 1920, tour_height = 1080, tour_frames_per_seco
 
 /// Index of the row with `label` in `rows`. Throws std::runtime_error that lists the labels
 /// present when there is none: the menu changed, or the wrong section is open.
-std::size_t row_with_label(std::span<const kinetra_lab::DebugRow> rows, std::string_view label);
+std::size_t row_with_label(std::span<const kinetra::DebugRowLabel> rows, std::string_view label);
 
 /// A scripted user in front of the bundled launcher.
 ///

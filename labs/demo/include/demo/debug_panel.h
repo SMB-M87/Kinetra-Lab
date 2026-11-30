@@ -124,7 +124,7 @@ class DebugPanel {
 
     Application &application_;
     kinetra::DebugFolds folds_{"SIMULATION"};
-    kinetra_lab::ZoomControl zoom_;
+    kinetra::ZoomControl zoom_;
     DebugLayers layers_;
     bool ghost_{}, gravity_{}, click_sets_goal_{}, reciprocal_{true}, passing_{};
     std::uint64_t ups_{real_time_ups};

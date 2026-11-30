@@ -1,6 +1,5 @@
 #include "i4sim/presentation/detail/world_view.h"
 #include "kinetra_lab/route.h"
-#include "kinetra_lab/under_bodies.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_view.h>
@@ -121,15 +120,15 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
     const auto arrow = [&](Vec2 vector, Color color,
                            const kinetra::ArrowStyle &style = kinetra::vector_arrow) {
         if (start)
-            kinetra_lab::draw_vector_start(runtime, center, vector, *start, color, style);
+            kinetra::draw_debug_arrow_within(runtime, center, vector, *start, color, style);
         else if (const auto shape =
                      kinetra::debug_arrow(center, vector, runtime.camera.pixels_per_unit, style))
             kinetra::draw_debug_arrow(runtime, *shape, color);
     };
     const auto line = [&](Vec2 end, float pixels, Color color) {
         if (start)
-            kinetra_lab::draw_line_start(runtime, {center, end}, screen_pixels(runtime, pixels), *start,
-                                         color);
+            kinetra::draw_debug_line_within(runtime, {center, end}, screen_pixels(runtime, pixels), *start,
+                                            color);
         else
             runtime.line(center, end, screen_pixels(runtime, pixels), color);
     };
@@ -197,7 +196,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.
-            const auto start = kinetra_lab::route_start(
+            const auto start = kinetra::polyline_within(
                 position, mover.route, inner - screen_pixels(runtime, kinetra_lab::route_line_pixels / 2));
             draw_route(runtime, start.front(), std::span(start).subspan(1));
         }
