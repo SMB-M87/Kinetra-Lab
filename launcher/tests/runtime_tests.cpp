@@ -173,16 +173,16 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         session->advance(0, away, runtime.camera);
         session->render(runtime);
         if (variant == Variant::demo) {
-            // LAYERS heading on row 1, then VELOCITY, FORCES (its parts show only while it is on),
-            // PATHS, COLLISION SHAPES, ACTIVE AGENTS and HOME RANGE, of which only VELOCITY and
-            // PATHS start on.
-            for (std::size_t row = 2; row <= 7; ++row) {
+            // LAYERS heading on row 1, then VELOCITY, FORCES and AIDS (their parts show only while
+            // they are on), PATHS, COLLISION SHAPES, ACTIVE AGENTS and HOME RANGE, of which only
+            // VELOCITY and PATHS start on.
+            for (std::size_t row = 2; row <= 8; ++row) {
                 CAPTURE(row);
-                CHECK_MESSAGE(checked(runtime, row, 1) == (row == 2 || row == 4),
+                CHECK_MESSAGE(checked(runtime, row, 1) == (row == 2 || row == 5),
                               "a debug layer did not start as the Demo's defaults say");
             }
-            // Below the sections: MOTION, AGENTS, ZOOM, then GHOST CAMERA on row 11.
-            CHECK_MESSAGE(!checked(runtime, 11, 0), "Demo started with the ghost camera");
+            // Below the sections: MOTION, AGENTS, ZOOM, then GHOST CAMERA on row 12.
+            CHECK_MESSAGE(!checked(runtime, 12, 0), "Demo started with the ghost camera");
             const auto statistics = pixel(runtime, {10.5f, runtime.camera.viewport.y - 19.5f});
             CHECK_MESSAGE((statistics[0] > 200 && statistics[1] > 200 && statistics[2] < 100),
                           "Demo statistics did not start enabled");

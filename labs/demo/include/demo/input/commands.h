@@ -1,6 +1,7 @@
 #pragma once
 
 #include "demo/input/player_control.h"
+#include "demo/world/motion_aids.h"
 #include <cstdint>
 #include <optional>
 
@@ -19,6 +20,9 @@ enum class PointerAction {
     /// Select the agent under the pointer, command the selected agent there, or
     /// else walk the player there.
     walk,
+    /// Walk the player there, also while an agent is selected; never selects (Shift with a
+    /// click).
+    walk_player,
     /// Move the player there at once; only with the ghost camera.
     teleport,
     /// Command every awake agent there.
@@ -47,6 +51,12 @@ struct FrameCommands {
     /// Debug Mode is on; the ghost camera is on (only in Debug Mode); steering forces show,
     /// so the scene records them.
     bool debug{}, ghost{}, forces{};
+    /// For which bodies the scene records the motion aids, and whether the trails of those
+    /// bodies are kept (the AIDS layer and its parts).
+    AidedBodies aids{AidedBodies::none};
+    bool trails{};
+    /// Turns the camera lock over: the inspector's check LOCKED was clicked.
+    bool toggle_lock{};
     /// Agents use reciprocal avoidance rather than legacy steering.
     bool reciprocal_avoidance{true};
     /// Agents on commanded travel pass each other head-on in agreed side lanes.

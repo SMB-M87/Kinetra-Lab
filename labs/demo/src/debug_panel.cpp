@@ -48,6 +48,15 @@ void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
                                                    layer_color::separation_force, 2));
         entries.push_back(kinetra::debug_layer("RESULT", layers_.result_force, layer_color::result_force, 2));
     }
+    // The aids explain one body's motion; ALL BODIES is a part like the others.
+    entries.push_back(kinetra::debug_check("AIDS", layers_.aids));
+    if (layers_.aids) {
+        entries.push_back(kinetra::debug_layer("ENCOUNTER", layers_.encounter, layer_color::encounter, 2));
+        entries.push_back(kinetra::debug_layer("WANTED", layers_.wanted, layer_color::wanted, 2));
+        entries.push_back(kinetra::debug_layer("TRAIL", layers_.trail, layer_color::trail, 2));
+        entries.push_back(kinetra::debug_layer("SENSING", layers_.sensing, layer_color::sensing, 2));
+        entries.push_back(kinetra::debug_check("ALL BODIES", layers_.all_bodies, 2));
+    }
     entries.push_back(kinetra::debug_layer("PATHS", layers_.paths, layer_color::paths));
     entries.push_back(kinetra::debug_layer("COLLISION SHAPES", layers_.collisions, layer_color::collisions));
     entries.push_back(
@@ -125,6 +134,10 @@ void DebugPanel::apply(FrameCommands &commands, bool debug_mode, bool pointer_ca
     commands.debug = debug_mode;
     commands.ghost = ghost_;
     commands.forces = debug_mode && layers_.forces;
+    commands.aids = !debug_mode || !layers_.aids ? AidedBodies::none
+                    : layers_.all_bodies         ? AidedBodies::all
+                                                 : AidedBodies::selected;
+    commands.trails = commands.aids != AidedBodies::none && layers_.trail;
     commands.toggle_vectors = (debug_mode && layers_.vectors) != shown.vectors;
     commands.toggle_paths = (debug_mode && layers_.paths) != shown.paths;
     const auto &scene = application_.scene();

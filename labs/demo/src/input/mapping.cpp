@@ -16,7 +16,8 @@ FrameCommands read_commands(const kinetra::Input &input) {
     commands.zoom_steps = input.wheel;
 
     if (input.clicked)
-        commands.pointer = PointerCommand{PointerAction::walk, input.mouse};
+        commands.pointer = PointerCommand{
+            input.down(Key::shift) ? PointerAction::walk_player : PointerAction::walk, input.mouse};
     return commands;
 }
 } // namespace demo

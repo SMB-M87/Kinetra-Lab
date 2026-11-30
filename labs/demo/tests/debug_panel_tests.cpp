@@ -79,9 +79,10 @@ TEST_CASE("the menu starts with the simulation section open and ends with zoom g
 TEST_CASE("a section heading opens its rows and closes the open section") {
     Fixture f;
     f.row("LAYERS").action();
-    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "PATHS",
-                                                 "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE", "MOTION",
-                                                 "AGENTS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS",
+                                                 "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE",
+                                                 "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA",
+                                                 "RESET PARAMETERS"});
     f.row("LAYERS").action();
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "ZOOM",
                                                  "GHOST CAMERA", "RESET PARAMETERS"});
@@ -125,7 +126,7 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.row("FORCES").action();
     // Reciprocal avoidance, the default, has no separation to show.
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK",
-                                                 "AVOIDANCE", "RESULT", "PATHS", "COLLISION SHAPES",
+                                                 "AVOIDANCE", "RESULT", "AIDS", "PATHS", "COLLISION SHAPES",
                                                  "ACTIVE AGENTS", "HOME RANGE", "MOTION", "AGENTS", "ZOOM",
                                                  "GHOST CAMERA", "RESET PARAMETERS"});
     // RESULT, the acceleration that is applied, is a part like the others and starts on.
@@ -404,4 +405,42 @@ TEST_CASE("a captured pointer is dropped and click sets goal turns a walk into g
     f.panel.apply(clear, true, false, 0);
     CHECK_MESSAGE(clear.pointer->action == demo::PointerAction::clear_selection,
                   "a right click still clears the selection");
+}
+
+TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the selected agent or every body") {
+    Fixture f;
+    f.open("LAYERS");
+    CHECK(applied(f.panel).aids == demo::AidedBodies::none);
+    f.row("AIDS").action();
+    CHECK(f.labels() == std::vector<std::string>{
+                            "SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "ENCOUNTER", "WANTED",
+                            "TRAIL", "SENSING", "ALL BODIES", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS",
+                            "HOME RANGE", "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+    // The four aids start on with their colors; ALL BODIES starts off and has none.
+    for (const auto &[label, color] :
+         {std::pair{"ENCOUNTER", demo::layer_color::encounter},
+          std::pair{"WANTED", demo::layer_color::wanted}, std::pair{"TRAIL", demo::layer_color::trail},
+          std::pair{"SENSING", demo::layer_color::sensing}}) {
+        CAPTURE(label);
+        const auto row = f.row(label);
+        CHECK((row.depth == 2 && row.active() && row.swatch && row.swatch->r == color.r &&
+               row.swatch->g == color.g && row.swatch->b == color.b));
+    }
+    const auto all = f.row("ALL BODIES");
+    CHECK((all.depth == 2 && !all.active() && !all.swatch));
+    auto commands = applied(f.panel);
+    CHECK(commands.aids == demo::AidedBodies::selected);
+    CHECK(commands.trails);
+    all.action();
+    CHECK(applied(f.panel).aids == demo::AidedBodies::all);
+    f.row("TRAIL").action();
+    CHECK_FALSE(applied(f.panel).trails);
+    CHECK_FALSE(f.panel.layers(true).trail);
+    // Outside Debug Mode nothing is drawn, so nothing is recorded or kept.
+    commands = applied(f.panel, false);
+    CHECK(commands.aids == demo::AidedBodies::none);
+    CHECK_FALSE(commands.trails);
+    CHECK_FALSE(f.panel.layers(false).aids);
+    f.application.advance(0, commands, f.camera);
+    CHECK(f.application.scene().aided_bodies() == demo::AidedBodies::none);
 }
