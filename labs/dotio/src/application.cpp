@@ -1,4 +1,5 @@
 #include "dotio/application.h"
+#include "dotio/debug/menu.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,119 +47,14 @@ void Application::update_trails() {
     trails_ = std::move(kept);
 }
 
-void Application::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
-    kinetra_lab::add_run_rows(entries, {.running = [this] { return !paused; },
-                                        .toggle = [this] { paused = !paused; },
-                                        .single_tick =
-                                            [this] {
-                                                // A tick is only single in a world that stands still.
-                                                paused = true;
-                                                step_requested_ = true;
-                                            }});
-    entries.push_back(kinetra_lab::ups_entry(ups));
-    entries.push_back(frame_rate_setting.entry());
-    entries.push_back(kinetra::debug_check("INVULNERABLE", invulnerable));
-}
-
-void Application::add_layer_entries(std::vector<kinetra::DebugEntry> &entries) {
-    entries.push_back(kinetra::debug_layer("VELOCITY", layers.vectors, layer_color::vectors));
-    // As in i4sim and Demo, a layer lists its parts only while it is on; FORCES is drawn
-    // in the colors of its parts, so it shows no swatch of its own.
-    entries.push_back(kinetra::debug_check("FORCES", layers.forces));
-    if (layers.forces) {
-        using kinetra::debug_layer;
-        entries.push_back(debug_layer("STATE", layers.force_parts.state, layer_color::state_force, 2));
-        entries.push_back(debug_layer("PASSING", layers.force_parts.passing, layer_color::passing_force, 2));
-        entries.push_back(
-            debug_layer("SEPARATION", layers.force_parts.separation, layer_color::separation_force, 2));
-        entries.push_back(debug_layer("RESULT", layers.force_parts.result, layer_color::result_force, 2));
-    }
-    // The aids explain one enemy's motion; ALL BODIES is a part like the others.
-    entries.push_back(kinetra::debug_check("AIDS", layers.aids));
-    if (layers.aids) {
-        using kinetra::debug_layer;
-        entries.push_back(debug_layer("ENCOUNTER", layers.aid_parts.encounter, layer_color::encounter, 2));
-        entries.push_back(debug_layer("WANTED", layers.aid_parts.wanted, layer_color::wanted, 2));
-        entries.push_back(debug_layer("TRAIL", layers.aid_parts.trail, layer_color::trail, 2));
-        entries.push_back(debug_layer("SENSING", layers.aid_parts.sensing, layer_color::sensing, 2));
-        entries.push_back(kinetra::debug_check("ALL BODIES", layers.aid_parts.all_bodies, 2));
-    }
-    entries.push_back(kinetra::debug_check("PATHS", layers.paths[0]));
-    // Each part of PATHS is drawn in the color of its AI state.
-    if (layers.paths[0]) {
-        entries.push_back(kinetra::debug_layer("WANDER", layers.paths[1], state_color::wander, 2));
-        entries.push_back(kinetra::debug_layer("PURSUE", layers.paths[2], state_color::pursue, 2));
-        entries.push_back(kinetra::debug_layer("KAMIKAZE", layers.paths[3], state_color::kamikaze, 2));
-        entries.push_back(kinetra::debug_layer("RECOVERY", layers.paths[4], state_color::recover, 2));
-    }
-    entries.push_back(kinetra::debug_layer("COLLISION SHAPES", layers.collisions, layer_color::collisions));
-    entries.push_back(
-        kinetra::debug_layer("ACTIVE AGENTS", layers.active_agents, layer_color::active_agents));
-    entries.push_back(kinetra::debug_check("AI STATES", layers.ai));
-    entries.push_back(kinetra::debug_layer("HIDING HITS", layers.paths[5], layer_color::hiding_hits));
-}
-
-void Application::add_enemy_entries(std::vector<kinetra::DebugEntry> &entries) {
-    using kinetra::debug_number;
-    auto &settings = simulation_->settings();
-    auto &tuning = simulation_->enemy_tuning();
-    const auto wander_name = [](dotio::WanderMode mode) {
-        return mode == dotio::WanderMode::path ? "PATH" : "STEERING";
-    };
-    folds.choices<dotio::WanderMode>(entries,
-                                     {.label = "WANDER",
-                                      .values = {dotio::WanderMode::steering, dotio::WanderMode::path},
-                                      .name = wander_name,
-                                      .current = [&tuning] { return tuning.wander; },
-                                      .choose = [&tuning](dotio::WanderMode mode) { tuning.wander = mode; }});
-    entries.push_back(debug_number("MOVE SPEED", settings.movement_multiplier, tuning_step::movement));
-    entries.push_back(
-        debug_number("FIRE INTERVAL", settings.fire_interval_multiplier, tuning_step::fire_interval));
-    entries.push_back(debug_number("ARROW SPEED", settings.projectile_speed, tuning_step::projectile_speed));
-    entries.push_back(debug_number("PREDICTION", settings.prediction, tuning_step::prediction));
-    entries.push_back(kinetra::debug_count("PURSUIT CYCLES", settings.pursuit_cycles,
-                                           tuning_step::fewest_pursuit_cycles,
-                                           tuning_step::most_pursuit_cycles));
-    entries.push_back(
-        kinetra::debug_count("HITS", settings.enemy_hits, tuning_step::fewest_hits, tuning_step::most_hits));
-    entries.push_back(debug_number("WANDER FORCE", tuning.wander_force, tuning_step::state_force));
-    entries.push_back(debug_number("ATTACK FORCE", tuning.attack_force, tuning_step::state_force));
-    entries.push_back(debug_number("PURSUE FORCE", tuning.pursue_force, tuning_step::state_force));
-    entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
-    entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
-    entries.push_back({.label = "PASSING",
-                       .action = [this] { simulation_->set_passing(!simulation_->passing()); },
-                       .kind = kinetra::DebugEntryKind::check,
-                       .active = [this] { return simulation_->passing(); },
-                       .depth = 1});
-}
-
-void Application::add_spawning_entries(std::vector<kinetra::DebugEntry> &entries) {
-    auto &settings = simulation_->settings();
-    entries.push_back(kinetra::debug_count("ACTIVE LIMIT", settings.active_spawn_limit,
-                                           tuning_step::smallest_spawn_limit,
-                                           tuning_step::largest_spawn_limit));
-    entries.push_back(
-        kinetra::debug_number("SPAWN RATE", settings.spawn_rate_multiplier, tuning_step::spawn_rate));
-    entries.push_back(
-        kinetra::debug_number("CROWD LOAD", settings.crowd_load_multiplier, tuning_step::crowd_load));
-    entries.push_back(kinetra::debug_number("SPACING", settings.spawn_spacing, tuning_step::spawn_spacing));
-}
-
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
-    std::vector<kinetra::DebugEntry> entries;
-    folds.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                             {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
-                             {"ENEMIES", [this](auto &rows) { add_enemy_entries(rows); }},
-                             {"SPAWNING", [this](auto &rows) { add_spawning_entries(rows); }}});
-    entries.push_back(kinetra_lab::zoom_entry(zoom));
-    entries.push_back(kinetra::debug_check("GHOST CAMERA", ghost, 0));
-    entries.push_back({.label = "RESET PARAMETERS", .action = [this] {
-                           simulation_->reset_tuning();
-                           simulation_->set_passing(false);
-                           ups = real_time_ups;
-                       }});
-    return entries;
+    return debug_menu(*this);
+}
+
+void Application::request_single_tick() {
+    // A tick is only single in a world that stands still.
+    paused = true;
+    step_requested_ = true;
 }
 
 std::vector<dotio::StaticObject *> Application::moving_objects() {

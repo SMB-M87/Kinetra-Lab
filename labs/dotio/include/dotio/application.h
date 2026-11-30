@@ -99,14 +99,6 @@ class Application {
     /// Adds the drawn position of every aided enemy to its trail and forgets the others.
     void update_trails();
 
-    void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries);
-
-    void add_layer_entries(std::vector<kinetra::DebugEntry> &entries);
-
-    void add_enemy_entries(std::vector<kinetra::DebugEntry> &entries);
-
-    void add_spawning_entries(std::vector<kinetra::DebugEntry> &entries);
-
   public:
     bool paused{}, debug{}, ghost{};
     /// INVULNERABLE: in Debug Mode, nothing costs the player health or mana.
@@ -141,6 +133,8 @@ class Application {
     /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS. The rows follow the
     /// contract of kinetra::DebugEntry: they refer to this application, which must outlive them.
     std::vector<kinetra::DebugEntry> debug_entries();
+    /// What the SINGLE TICK row does: pauses, and the next advance() runs one tick.
+    void request_single_tick();
     /// The player and every enemy, arrow and bolt slot, in a fixed order: the objects that
     /// move each tick and that drawing interpolates. Pointers stay valid as long as the world.
     std::vector<dotio::StaticObject *> moving_objects();

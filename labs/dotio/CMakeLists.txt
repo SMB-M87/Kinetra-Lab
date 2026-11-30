@@ -3,6 +3,7 @@ add_library(kinetra_dotio_logic
     src/ai/passing.cpp
     src/ai/state.cpp
     src/application.cpp
+    src/debug/menu.cpp
     src/ai/wander.cpp
     src/difficulty.cpp
     src/entities/arrow.cpp
