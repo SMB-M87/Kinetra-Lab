@@ -25,7 +25,7 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 ```mermaid
 flowchart TD
     Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (144)<br/>simulation_tests.cpp"]
-    Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (10)"]
+    Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (20)"]
     Logic --> Contact["kinetra_i4sim_contact (8)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (54)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
@@ -41,7 +41,7 @@ flowchart TD
 | `simulation_tests.cpp` | `kinetra_i4sim` (144) | Required behavior of the loaders and the simulation |
 | `golden_tests.cpp` | `kinetra_i4sim_golden` (10, one per scenario) | Pins whole seeded runs for refactoring |
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (8, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
-| `pressure_tests.cpp` | `kinetra_i4sim_pressure` (10: five scenarios under Reciprocal and Improved) | Records predictive passing under pressure, as the baseline for roadmap phase 7 |
+| `pressure_tests.cpp` | `kinetra_i4sim_pressure` (20: five scenarios under Reciprocal and Improved, each as a recorded line and at four steps) | Requires predictive passing to stay safe under pressure and pins each run, since roadmap phase 7; and requires each scenario to agree between 200, 400, 800 and 1600 steps per second |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (55) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (12, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes, detection ranges and seek arrows under the movers they cross, and a route that starts over its own mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
@@ -115,6 +115,17 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 | `pressure-narrow-aisle.json` | A 113 mm and a 155 by 235 mm mover meet in a 400 mm aisle | both are in the aisle at the same time |
 
 Each case then requires the outcome (no contact, every mover at its goal, no stuck mover) and compares one recorded line: contacts, contacts during passing, plans formed and crossed, plan ends per reason, movers that arrived, waiting ticks, stuck movers, and a fingerprint of the trajectory and the event log. The requirements date from roadmap phase 7 ([design](../../../docs/design/2026-11-21-i4sim-passing-under-pressure.md)): before it, under Reciprocal the three-oncoming case left two movers in front of each other until the end, and the stopping case pushed the stopped mover ahead for about 2000 ticks. A deliberate behavior change updates the lines with `KINETRA_PRINT_GOLDEN=1`, as in the golden suite.
+
+A second case per scenario and profile runs it at 200, 400, 800 and 1600 steps per second: the same factory at 2, 1, 0.5 and 0.25 mm per step. A run of 250 s is chaotic and compares only in its statistics, which the [convergence sweeps](#sweeps) report; in these scenarios every mover arrives within nine seconds, and they compare run by run. Each case requires:
+
+- at every step what the recorded case requires: the situation occurs, no contact, every mover at its goal, no stuck mover;
+- the same passing plans at every step: formed, crossed and ended per reason;
+- per mover, arrival times in seconds within 0.05 s of each other, ten default steps. A mover has arrived from the second it rests on its goal until the end;
+- the closest approach, the smallest distance between the centers of two movers, within 2 mm, what a mover covers in one default step.
+
+They measure at most 0.034 s and 0.9 mm. One mover has a tolerance of its own, 0.5 s: mover 0 of the stopping scenario drives around the stopped mover along the edge of its clearance, and when its route is planned again it stands 0.005 to 0.012 mm from that edge, where the straight line to its goal is free at 800 steps per second and not at 1600 ([review](../../../docs/design/2026-11-30-i4sim-convergence-checks.md#review)). `KINETRA_PRINT_GOLDEN=1` prints each case's arrival times and closest approach per step.
+
+A rule that counts in steps again changes no recorded line, since those run at the default step; these cases are what fails. Of fourteen such mutations of `step_motion()`, nine fail a case, among them the speed, the force, the horizon, the response time, Reciprocal's bias, the plan's timeout and the replanning times. The five that pass (the plan's progress distance, the stall time, the wait before a new plan, the sample time of the lane check and the reaction time) belong to rules no pressure scenario uses: none stalls, retries a plan or runs junction or corridor traffic. The suite keeps to Reciprocal and Improved, the profiles that form plans: without a plan each scenario is a symmetric standoff, which breaks by rounding and differently at every step.
 
 ## Controller suite
 
@@ -372,4 +383,9 @@ The products agree at every step and on every floor, and no mode touches. Until 
 | Improved with passing | 50.9, 50.8, 50.6, 34.4 | 51.7, 51.3, 51.5, 51.1 |
 | Improved without SAFETY STOP | 51.8, 51.1, 51.9, 33.7 | 51.4, 51.5, 51.5, 51.8 |
 
-On `main` every one of them lost its products on `8640x4800` at 1600, for the same reason. Two measures still move with the step while the products do not: the mover-seconds waiting under Original and Reciprocal grow at finer steps, and without SAFETY STOP Improved's contacts vary several-fold between steps ([open points](../../../docs/design/2026-11-30-i4sim-step-independence.md#open-points)). Both sweeps are reports: nothing fails when a step does not converge.
+On `main` every one of them lost its products on `8640x4800` at 1600, for the same reason. Two measures still move with the step while the products do not. Without SAFETY STOP Improved's contacts vary several-fold between steps ([open points](../../../docs/design/2026-11-30-i4sim-step-independence.md#open-points)). And the mover-seconds waiting grow at finer steps under Original and Reciprocal, for two different reasons ([design](../../../docs/design/2026-11-30-i4sim-convergence-checks.md#design)):
+
+- **Under Original it is the measure.** A mover waits while it moves slower than 10 mm/s, by the speed of one step. Original's acceleration in a standoff is the full force one way or the other, which changes the velocity by 120 mm/s in a default step: a mover that stands still alternates between -80 and 160 mm/s and does not count. Measured by displacement over windows of 0.1 s, Original waits 1,189, 1,206 and 1,417 mover-seconds at 200, 800 and 1600 steps per second over 30 runs, where the sweep's measure counts 173, 370 and 983.
+- **Under Reciprocal it is the movers, at the default step.** Both measures agree: 1,883, 3,454, 3,952 and 3,983 mover-seconds at 200, 400, 800 and 1600 over the same runs, with 58.7, 57.4, 57.6 and 56.7 products per run. The finer steps agree with each other; at 200 steps per second the movers wait half as long. SAFETY STOP is not the cause and the right-hand bias of a mover at rest is a part of it; the rest is not known.
+
+So Original's waiting does not compare across steps, and Reciprocal's at the default step is about half of what a finer step gives. Both sweeps are reports: nothing in them fails when a step does not converge. The cases that fail are the pressure suite's, on its short scenarios ([golden and pressure lines](#golden-and-pressure-lines)).
