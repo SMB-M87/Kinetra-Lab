@@ -26,16 +26,16 @@ jobs:
   # Markdown, docs/ or .agents/, apart from README.md, docs/media/ and the blueprints, which
   # a test reads or the build copies, and a moved Kinetra pointer brings only Markdown,
   # docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart from Kinetra's
-  # README.md and docs/media/, which a test reads. Then the build and test
-  # jobs below ("linux" and "windows") are skipped, only the docs check runs here, and "checks" passes on this job's
-  # result. A pull request that only moves the pointer to a commit off Kinetra main is not a
-  # pointer-only one, which merges without review: it builds in full, with a warning. The
-  # decision is needs_build.sh from the base branch's tip, so a pull request cannot decide
-  # its own CI with a changed script and an older branch decides with the newest filter; a
-  # pull request that changes the script must also make its own copy decide to build. Any
-  # doubt, such as a failed Kinetra fetch, means a full run. A failure of this job, its docs
-  # check, a broken decision or a broken script, fails "checks" too, and the full run still
-  # runs to show the build.
+  # README.md and docs/media/, which a test reads. Then the build and test jobs below
+  # ("linux" and "windows") are skipped, only the docs check runs here, and "checks" passes
+  # on this job's result. A pull request that only moves the pointer to a commit off Kinetra
+  # main is not a pointer-only one, which merges without review: it builds in full, with a
+  # warning. The decision is needs_build.sh from the base branch's tip, so a pull request
+  # cannot decide its own CI with a changed script and an older branch decides with the
+  # newest filter; a pull request that changes the script must also make its own copy decide
+  # to build. Any doubt, such as a failed Kinetra fetch, means a full run. A failure of this
+  # job, its docs check, a broken decision or a broken script, fails "checks" too, and the
+  # full run still runs to show the build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
