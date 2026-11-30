@@ -18,7 +18,7 @@
 python3 tools/verify/verify_impact.py                 # the plan for this branch against origin/main
 python3 tools/verify/verify_impact.py --run           # run it; exit 1 when a check failed
 python3 tools/verify/verify_impact.py --run --graphics   # also the optional graphics tests
-python3 tools/verify/verify_impact.py --files labs/dotio/src/world.cpp   # classify given paths
+python3 tools/verify/verify_impact.py --files labs/dotio/src/simulation.cpp   # classify given paths
 ```
 
 | Option | Effect |

@@ -67,9 +67,7 @@ struct Tracker {
 /// change, so other objects may keep pointers to them.
 template <typename T, size_t size> struct TrackerData {
   private:
-    size_t capacity_{size};
     T objects_[size]{};
-    size_t index_{};
     Tracker<T> tracker_;
 
   public:
@@ -80,11 +78,5 @@ template <typename T, size_t size> struct TrackerData {
     TrackerData() : tracker_(objects_, size, 0) {}
 
     [[nodiscard]] Tracker<T> &get_tracker() { return tracker_; }
-
-    void add_instance(T instance) { tracker_.AddInstance(instance); };
-
-    [[nodiscard]] T *get_instances() const { return tracker_.GetInstances(); }
-
-    [[nodiscard]] size_t get_capacity() const { return tracker_.GetCapacity(); }
 };
 } // namespace dotio

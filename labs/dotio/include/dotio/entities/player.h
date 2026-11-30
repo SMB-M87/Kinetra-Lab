@@ -4,14 +4,14 @@
 #include "dotio/navigation/grid.h"
 
 namespace dotio {
-class World;
+class Simulation;
 
 /// The player: moves along `heading`, regenerates health and mana, and shoots bolts. The
-/// World owns it; the Application sets `heading` and calls shoot() from the commands.
+/// Simulation owns it; the Application sets `heading` and calls shoot() from the commands.
 class Player final : public PhysicsObject {
   private:
     /// The world bolts are added to; borrowed, it owns this player.
-    World *world_{};
+    Simulation *simulation_{};
 
   public:
     /// Speed gained per update along a full `heading`, in legacy pixels per update.
@@ -37,15 +37,11 @@ class Player final : public PhysicsObject {
 
     Player();
 
-    explicit Player(World *world, kinetra::Vec2 position, float direction);
-
-    ~Player() override = default;
+    explicit Player(Simulation *world, kinetra::Vec2 position, float direction);
 
     /// Regenerates, counts the cooldown down and accelerates along `heading` over `delta`
     /// updates. Diagonal input is scaled so it is no faster than straight input.
-    void update(float delta) override;
-
-    void draw(dotio::Renderer &renderer) override;
+    void update(float delta);
 
     /// Fires a bolt from the player toward `mouse` (legacy pixels) when the cooldown is over
     /// and at least 10 mana is left. When `invulnerable` (the invulnerable debug mode) it costs

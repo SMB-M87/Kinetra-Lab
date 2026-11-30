@@ -16,8 +16,4 @@ void Arrow::update(float delta) {
     MovingObject::update(delta);
 }
 
-void Arrow::draw(dotio::Renderer &renderer) {
-    renderer.draw_segment({position, position - kinetra::normalized(velocity) * 30.0f},
-                          {1.0f, 0.8f, 0.8f, 1.0f});
-}
 } // namespace dotio

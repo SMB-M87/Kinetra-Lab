@@ -3,7 +3,7 @@
 #include "dotio/ai/wander.h"
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/grid.h"
-#include "dotio/world.h"
+#include "dotio/simulation.h"
 
 #include <kinetra/simulation/random.h>
 
@@ -15,10 +15,10 @@ namespace dotio {
 Enemy::Enemy() : PhysicsObject() {
 }
 
-Enemy::Enemy(World *world, kinetra::Vec2 start, kinetra::Vec2 first_target, const float start_direction,
+Enemy::Enemy(Simulation *world, kinetra::Vec2 start, kinetra::Vec2 first_target, const float start_direction,
              const float start_fear)
     : PhysicsObject(60.0f, dotio::Grid::cell_size * 0.2, 0.2f, 0.2f, start, start_direction, true),
-      world_(world), target(first_target), path{}, fear(start_fear) {
+      simulation_(world), target(first_target), path{}, fear(start_fear) {
 }
 
 void Enemy::update(const float delta) {
@@ -43,19 +43,19 @@ void Enemy::update(const float delta) {
 }
 
 float Enemy::state_force() {
-    return world_->enemy_tuning().*traits(state_).force;
+    return simulation_->enemy_tuning().*traits(state_).force;
 }
 
 float Enemy::steering_limit() {
-    return state_force() * world_->difficulty_settings().movement_multiplier;
+    return state_force() * simulation_->difficulty_settings().movement_multiplier;
 }
 
 void Enemy::steer_passing(const float delta) {
-    const auto &tuning = world_->enemy_tuning();
+    const auto &tuning = simulation_->enemy_tuning();
     const float force = (state_ == EnemyState::recover  ? tuning.recover_force
                          : state_ == EnemyState::pursue ? tuning.pursue_force
                                                         : tuning.wander_force) *
-                        world_->difficulty_settings().movement_multiplier * delta;
+                        simulation_->difficulty_settings().movement_multiplier * delta;
     const kinetra::Vec2 offset = *passing_target - position;
     // Friction takes a fifth of the speed every update, so a constant push settles at four
     // times its size. Within that reach the wanted speed shrinks with the distance, a fifth
@@ -72,7 +72,7 @@ void Enemy::tick() {
     if (frozen || target == position)
         return;
 
-    weapon_.count_down(world_->get_tick_rate());
+    weapon_.count_down(simulation_->get_tick_rate());
 
     player_bumped_into_enemy();
     if (!is_active || frozen)
@@ -81,29 +81,22 @@ void Enemy::tick() {
     decide(state_, *this);
 }
 
-void Enemy::draw(dotio::Renderer &renderer) {
-    // Unless invulnerable, every enemy is red but a kamikaze, which keeps its own color.
-    renderer.draw_circle(position, radius,
-                         state_ == EnemyState::kamikaze || invulnerable ? traits(state_).color
-                                                                        : state_color::attack);
-}
-
 void Enemy::player_bumped_into_enemy() {
-    if (sqrt(pow(position.x - world_->get_player().position.x, 2) +
-             pow(position.y - world_->get_player().position.y, 2)) < (radius * 2)) {
+    if (sqrt(pow(position.x - simulation_->get_player().position.x, 2) +
+             pow(position.y - simulation_->get_player().position.y, 2)) < (radius * 2)) {
         if (state_ == EnemyState::kamikaze) {
             if (!invulnerable)
-                world_->get_player().health -= 30.0f;
-            if (invulnerable && world_->get_player().health <= 0.0f)
-                world_->get_player().health = 0.1f;
-            else if (world_->get_player().health <= 0.0f)
-                world_->reset();
+                simulation_->get_player().health -= 30.0f;
+            if (invulnerable && simulation_->get_player().health <= 0.0f)
+                simulation_->get_player().health = 0.1f;
+            else if (simulation_->get_player().health <= 0.0f)
+                simulation_->reset();
         } else {
-            if (world_->get_player().mana < world_->get_player().max_mana)
-                world_->get_player().mana += state_ == EnemyState::recover ? 40.0f : 20.0f;
+            if (simulation_->get_player().mana < simulation_->get_player().max_mana)
+                simulation_->get_player().mana += state_ == EnemyState::recover ? 40.0f : 20.0f;
             if (state_ == EnemyState::recover &&
-                world_->get_player().health < world_->get_player().max_health)
-                world_->get_player().health += 40.0f;
+                simulation_->get_player().health < simulation_->get_player().max_health)
+                simulation_->get_player().health += 40.0f;
         }
         is_active = false;
     }
@@ -140,8 +133,8 @@ void Enemy::separate_from_neighbors(const float delta) {
     for (int i = 0; i < 4; i++) {
         dotio::math::GridEntry *np = &cells[i];
 
-        if (world_->neighbor_index.contains(*np))
-            for (auto o : world_->neighbor_index[*np]) {
+        if (simulation_->neighbor_index().contains(*np))
+            for (auto o : simulation_->neighbor_index()[*np]) {
                 dotio::Enemy &other = *(dotio::Enemy *)o;
                 if (!other.is_active || other.frozen)
                     continue;
@@ -190,7 +183,7 @@ void Enemy::separate_from_neighbors(const float delta) {
         if (np->row == -1)
             continue;
 
-        if (world_->neighbor_index[*np].contains(this))
+        if (simulation_->neighbor_index()[*np].contains(this))
             keep[i] = true;
     }
 
@@ -200,24 +193,24 @@ void Enemy::separate_from_neighbors(const float delta) {
 
         if (np->row != lp->row || np->column != lp->column) {
             if (np->row == -1 || np->column == -1) {
-                if (world_->neighbor_index.contains(*lp))
-                    world_->neighbor_index[*lp].erase(this);
+                if (simulation_->neighbor_index().contains(*lp))
+                    simulation_->neighbor_index()[*lp].erase(this);
 
-                if (world_->neighbor_index[*lp].empty())
-                    world_->neighbor_index.erase(*lp);
+                if (simulation_->neighbor_index()[*lp].empty())
+                    simulation_->neighbor_index().erase(*lp);
 
                 *lp = *np;
                 continue;
             }
 
             if (!keep[i]) {
-                if (world_->neighbor_index.contains(*lp))
-                    world_->neighbor_index[*lp].erase(this);
+                if (simulation_->neighbor_index().contains(*lp))
+                    simulation_->neighbor_index()[*lp].erase(this);
 
-                world_->neighbor_index[*np].insert(this);
+                simulation_->neighbor_index()[*np].insert(this);
 
-                if (world_->neighbor_index[*lp].empty())
-                    world_->neighbor_index.erase(*lp);
+                if (simulation_->neighbor_index()[*lp].empty())
+                    simulation_->neighbor_index().erase(*lp);
             }
 
             *lp = *np;
@@ -226,24 +219,24 @@ void Enemy::separate_from_neighbors(const float delta) {
 }
 
 void Enemy::initialize() {
-    hits_remaining = world_->difficulty_settings().enemy_hits;
+    hits_remaining = simulation_->difficulty_settings().enemy_hits;
     randomize_wander(*this);
 }
 
-World &Enemy::get_world() {
-    return *world_;
+Simulation &Enemy::simulation() {
+    return *simulation_;
 }
 
 bool Enemy::is_in_line_of_sight() {
     if (kinetra::Vec2 _;
-        world_->grid().is_intersecting_any_cell({position, world_->get_player().position}, _))
+        simulation_->grid().is_intersecting_any_cell({position, simulation_->get_player().position}, _))
         return false;
     else {
         return true;
     }
 }
 bool Enemy::pursuit_exhausted() const {
-    return pursuit_cycles_used_ >= world_->difficulty_settings().pursuit_cycles;
+    return pursuit_cycles_used_ >= simulation_->difficulty_settings().pursuit_cycles;
 }
 float Enemy::distance() const {
     return std::max(std::abs(position.x - target.x), std::abs(position.y - target.y));
@@ -253,7 +246,7 @@ void Enemy::count_pursuit_cycle() {
     pursuit_cycles_used_ += 1;
 }
 void Enemy::reset_cooldown() {
-    weapon_.start_cooldown(max_cooldown_ * world_->difficulty_settings().fire_interval_multiplier);
+    weapon_.start_cooldown(max_cooldown_ * simulation_->difficulty_settings().fire_interval_multiplier);
 }
 void Enemy::reset_pursuit() {
     pursuit_cycles_used_ = 0;
@@ -262,8 +255,8 @@ void Enemy::reset() {
     ++generation_;
     steering_ = separation_ = {};
     steered_passing_ = false;
-    hits_remaining = world_->difficulty_settings().enemy_hits;
-    fear = kinetra::uniform_between(world_->behavior_random(), spawn_fear_min, spawn_fear_max);
+    hits_remaining = simulation_->difficulty_settings().enemy_hits;
+    fear = kinetra::uniform_between(simulation_->behavior_random(), spawn_fear_min, spawn_fear_max);
     state_ = EnemyState::wander;
     randomize_wander(*this);
     is_active = true;

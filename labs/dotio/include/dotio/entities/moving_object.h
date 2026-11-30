@@ -17,9 +17,6 @@ class MovingObject : public StaticObject {
     MovingObject();
 
     /// Moves by `velocity` over `delta` updates (1 at the 60 Hz step), without friction.
-    virtual void update(float delta);
-
-    /// The decision tick (20 Hz, every third update); the base decides nothing.
-    virtual void tick();
+    void update(float delta);
 };
 } // namespace dotio

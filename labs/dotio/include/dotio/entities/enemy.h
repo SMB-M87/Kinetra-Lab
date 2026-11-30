@@ -11,11 +11,11 @@
 #include <vector>
 
 namespace dotio {
-class World;
+class Simulation;
 
-/// An enemy: a body in a pool slot of the World, driven by its AI state (EnemyState).
+/// An enemy: a body in a pool slot of the Simulation, driven by its AI state (EnemyState).
 ///
-/// Every update the World calls update() (movement of the current state, separation from
+/// Every update the Simulation calls update() (movement of the current state, separation from
 /// neighbors); every third update the Application calls tick() (sight, contact, decisions).
 class Enemy final : public PhysicsObject {
   public:
@@ -34,7 +34,7 @@ class Enemy final : public PhysicsObject {
     /// Cooldowns spent pursuing without sight; compared with the pursuit cycles.
     int pursuit_cycles_used_{0};
     /// The world this enemy belongs to; borrowed, it owns the enemy.
-    World *world_{};
+    Simulation *simulation_{};
     EnemyState state_{EnemyState::wander};
     std::uint64_t generation_{};
     kinetra::Vec2 steering_{};
@@ -54,13 +54,13 @@ class Enemy final : public PhysicsObject {
     void steer_passing(float delta);
 
   public:
-    /// Range of `fear` for a spawned or reset enemy, drawn from World::behavior_random(). Fear
+    /// Range of `fear` for a spawned or reset enemy, drawn from Simulation::behavior_random(). Fear
     /// is in grid cells: the distance an attacking enemy keeps grows with it.
     static constexpr float spawn_fear_min = 2.0f, spawn_fear_max = 10.0f;
     /// Largest `fear` after a reload: a reloaded enemy is bolder than a fresh one.
     static constexpr float reloaded_fear_max = 6.0f;
 
-    /// The player's position and velocity, set by the World before every update; legacy
+    /// The player's position and velocity, set by the Simulation before every update; legacy
     /// pixels and legacy pixels per update.
     kinetra::Vec2 target{};
     kinetra::Vec2 target_velocity{};
@@ -69,7 +69,7 @@ class Enemy final : public PhysicsObject {
     /// The last shelter search of the recover state that found nothing, if any; a search
     /// with the same inputs is not repeated (ShelterSearch).
     std::optional<ShelterSearch> failed_shelter;
-    /// Where the enemy heads in a passing plan, in legacy pixels; set by the World before
+    /// Where the enemy heads in a passing plan, in legacy pixels; set by the Simulation before
     /// every update, empty outside a plan. While set, it replaces the state's movement.
     std::optional<kinetra::Vec2> passing_target;
     /// How far the enemy keeps from the player when it attacks, in grid cells, scaled by the
@@ -90,7 +90,7 @@ class Enemy final : public PhysicsObject {
     bool frozen{};
     /// Direction this enemy wanders in under WanderMode::steering, in radians in legacy
     /// coordinates: it points along (cos, sin), and +Y is down the screen. Kept in
-    /// [-pi, pi]; initialize() and reset() draw a new one from World::wander_random().
+    /// [-pi, pi]; initialize() and reset() draw a new one from Simulation::wander_random().
     float wander_heading{};
     /// Side this enemy turns to first when a wall blocks its wander heading: +1 adds to
     /// wander_heading, -1 subtracts. It changes only when the other side is the free one, so
@@ -99,9 +99,9 @@ class Enemy final : public PhysicsObject {
 
     Enemy();
 
-    explicit Enemy(World *world, kinetra::Vec2 position, kinetra::Vec2 target, float direction, float fear);
+    explicit Enemy(Simulation *world, kinetra::Vec2 position, kinetra::Vec2 target, float direction,
+                   float fear);
 
-    ~Enemy() override = default;
     /// Lifetime counter for this pool slot. reset() begins a new lifetime.
     std::uint64_t generation() const { return generation_; }
     /// Velocity change applied by the AI state during the latest update, in legacy pixels/update;
@@ -120,13 +120,13 @@ class Enemy final : public PhysicsObject {
     /// (settling_speed(steering_limit())). Zero when it did not move or was not aided.
     kinetra::Vec2 wanted() const { return wanted_; }
     /// The neighbor cells the latest aided update searched for neighbors to push out of, as
-    /// rows and columns of the World's grid: the cell of the enemy's next position and those
+    /// rows and columns of the Simulation's grid: the cell of the enemy's next position and those
     /// its body reaches into. Empty when it was not aided.
     std::span<const dotio::math::GridEntry> sensed_cells() const { return sensed_cells_; }
     /// The neighbors the latest aided update touched and pushed out of. Empty when it touched
     /// none or was not aided.
     std::span<const Contact> contacts() const { return contacts_; }
-    /// The force of the current state in the World's EnemyTuning, before
+    /// The force of the current state in the Simulation's EnemyTuning, before
     /// DifficultySettings::movement_multiplier scales it, in legacy pixels per update.
     float state_force();
     /// The largest velocity change the current state applies in an update, in legacy pixels
@@ -137,21 +137,18 @@ class Enemy final : public PhysicsObject {
     /// Movement of one update: the current state's execute(), or the approach to
     /// passing_target while that is set, then separation from the enemies in its neighbor
     /// cells. Does nothing while frozen.
-    void update(float delta) override;
+    void update(float delta);
 
     /// The decision tick: counts the cooldown down, handles contact with the player (a
     /// kamikaze explodes, any other enemy is caught and rewards mana), updates
     /// line_of_sight and runs the current state's update(). Does nothing while frozen.
-    void tick() override;
-
-    /// Draws the body in its state's color in Debug Mode, red otherwise.
-    void draw(dotio::Renderer &renderer) override;
+    void tick();
 
     /// Sets the hits of the world's difficulty and draws a wander heading. Call once the enemy
     /// sits in its pool slot.
     void initialize();
 
-    World &get_world();
+    Simulation &simulation();
 
     /// The current AI state.
     EnemyState state() const { return state_; }

@@ -34,7 +34,8 @@ Commands read_commands(const Input &input, const Camera2D &camera) {
 }
 
 namespace {
-class RuntimeRenderer final : public dotio::Renderer {
+/// Draws circles and segments given in legacy pixels, culled against the view.
+class RuntimeRenderer {
     Runtime &runtime_;
     Vec2 half_view_;
 
@@ -48,19 +49,46 @@ class RuntimeRenderer final : public dotio::Renderer {
   public:
     explicit RuntimeRenderer(Runtime &runtime)
         : runtime_(runtime), half_view_(runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit)) {}
-    void draw_circle(kinetra::Vec2 center, float radius, kinetra::Color color) override {
+    void draw_circle(kinetra::Vec2 center, float radius, kinetra::Color color) {
         const auto position = to_world(center);
         const float world_radius = radius / 25;
         if (visible(position, {world_radius, world_radius}))
             runtime_.circle(position, world_radius, color);
     }
-    void draw_segment(kinetra::Segment segment, kinetra::Color color) override {
+    void draw_segment(kinetra::Segment segment, kinetra::Color color) {
         const auto start = to_world(segment.start), end = to_world(segment.end);
         const Vec2 half{std::abs(end.x - start.x) / 2 + 0.03f, std::abs(end.y - start.y) / 2 + 0.03f};
         if (visible((start + end) / 2, half))
             runtime_.line(start, end, 0.06f, color);
     }
 };
+
+/// The bodies, in the order they overlap: every active enemy, each followed by `after_enemy`
+/// before the next is drawn, then the arrows, the bolts and the player. An enemy is red, but a
+/// kamikaze, and every enemy while it is invulnerable, shows its state's color.
+void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation,
+                 const std::function<void(dotio::Enemy &)> &after_enemy) {
+    for (auto &enemy : simulation.get_enemies()) {
+        if (!enemy.is_active)
+            continue;
+        const auto state = enemy.state();
+        renderer.draw_circle(enemy.position, enemy.radius,
+                             state == dotio::EnemyState::kamikaze || enemy.invulnerable
+                                 ? dotio::traits(state).color
+                                 : dotio::state_color::attack);
+        after_enemy(enemy);
+    }
+    for (auto &arrow : simulation.get_arrows())
+        if (arrow.is_active)
+            renderer.draw_segment(
+                {arrow.position, arrow.position - kinetra::normalized(arrow.velocity) * 30.0f},
+                {1.0f, 0.8f, 0.8f, 1.0f});
+    for (auto &bolt : simulation.get_bolts())
+        if (bolt.is_active)
+            renderer.draw_circle(bolt.position, dotio::Bolt::radius, {1.0f, 0.3f, 0.0f, 1.0f});
+    const auto &player = simulation.get_player();
+    renderer.draw_circle(player.position, player.radius, {0.4f, 0.0f, 1.0f, 1.0f});
+}
 Color color_of_state(dotio::Enemy &enemy) {
     return traits(enemy.state()).color;
 }
@@ -111,7 +139,7 @@ PresentedPositions::PresentedPositions(Application &application) {
     const auto &before = application.before_tick();
     const auto &after = application.after_tick();
     const auto objects = application.moving_objects();
-    const auto offset = application.world().world_offset();
+    const auto offset = application.simulation().world_offset();
     const auto blend = float(application.interpolation());
     for (std::size_t i = 0; i < objects.size() && i < before.size() && i < after.size(); ++i) {
         auto *object = objects[i];
@@ -136,7 +164,7 @@ Vec2 drawn_camera_shift(Application &application) {
         return {};
     const auto *locked = application.camera_target();
     const dotio::StaticObject &followed =
-        locked ? static_cast<const dotio::StaticObject &>(*locked) : application.world().get_player();
+        locked ? static_cast<const dotio::StaticObject &>(*locked) : application.simulation().get_player();
     const auto simulated = followed.position;
     const PresentedPositions presented(application);
     return to_world(followed.position) - to_world(simulated);
@@ -144,7 +172,7 @@ Vec2 drawn_camera_shift(Application &application) {
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector) {
-    auto &world = application.world();
+    auto &world = application.simulation();
     // The camera follows the drawn player, or the drawn enemy it is locked on, not the
     // simulated one; Ghost moves per frame and needs no correction. Restored after the frame.
     const auto shift = drawn_camera_shift(application);
@@ -265,7 +293,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         if (application.debug && application.collisions)
             draw_debug_circle(runtime, center, prop.body.radius / 25, {1, 0.8f, 0.2f});
     }
-    world.draw(renderer, [&](dotio::Enemy &enemy) {
+    draw_bodies(renderer, world, [&](dotio::Enemy &enemy) {
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
             const auto start = kinetra::polyline_within(enemy.position, enemy.path.remaining(),
@@ -273,7 +301,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             draw_path(start.front(), std::span(start).subspan(1), color_of_state(enemy));
         }
     });
-    // World::draw draws the player last; the arrows follow, over every body. What changed each
+    // draw_bodies() draws the player last; the arrows follow, over every body. What changed each
     // active enemy's velocity in the last update, which kinetra::steer() has no part in: its
     // state or the approach to a passing target, the push out of its neighbors, and their sum.
     if (vectors) {
@@ -344,8 +372,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             const auto &p = application.paths;
             if (p[5] && enemy.state() == EnemyState::recover) {
                 kinetra::Vec2 hit{};
-                if (application.world().grid().is_intersecting_any_cell({enemy.position, enemy.target},
-                                                                        hit)) {
+                if (application.simulation().grid().is_intersecting_any_cell({enemy.position, enemy.target},
+                                                                             hit)) {
                     runtime.line(to_world(enemy.position), to_world(enemy.target), 0.04f,
                                  layer_color::hiding_hits);
                     runtime.circle(to_world(hit), 0.2f, {1, 1, 0});
@@ -402,8 +430,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
 }
 
 std::string status_text(Application &application) {
-    auto &player = application.world().get_player();
-    return std::string(application.world().difficulty_settings().name) + " | " +
+    auto &player = application.simulation().get_player();
+    return std::string(application.simulation().difficulty_settings().name) + " | " +
            std::string(application.paused ? "PAUSED" : "playing") + " | health " +
            std::to_string(int(player.health)) + " | mana " + std::to_string(int(player.mana)) + " | kills " +
            std::to_string(player.kills - 1) + (application.debug ? " | DEBUG" : "") +

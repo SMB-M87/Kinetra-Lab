@@ -4,7 +4,7 @@
 #include "dotio/entities/enemy.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/navigation/route.h"
-#include "dotio/world.h"
+#include "dotio/simulation.h"
 
 #include <kinetra/simulation/random.h>
 
@@ -43,7 +43,7 @@ void accelerate_toward(Enemy &enemy, kinetra::Vec2 point, float force, float del
     if (point == enemy.position)
         return;
     const kinetra::Vec2 acceleration = kinetra::normalized(point - enemy.position) * force;
-    enemy.apply_force(acceleration * (delta * enemy.get_world().difficulty_settings().movement_multiplier),
+    enemy.apply_force(acceleration * (delta * enemy.simulation().difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
 }
 
@@ -64,11 +64,11 @@ kinetra::Vec2 aimed_arrow(const Enemy &enemy, float arrow_speed, float predictio
 void follow_target(Enemy &enemy) {
     if (!enemy.path.empty() && Grid::cell_of(enemy.path.destination()) == Grid::cell_of(enemy.target))
         return;
-    if (auto route = plan_route(enemy.get_world().grid(), enemy.position, enemy.target); !route.empty())
+    if (auto route = plan_route(enemy.simulation().grid(), enemy.position, enemy.target); !route.empty())
         enemy.path = std::move(route);
 }
 void execute_wander(Enemy &enemy, const float delta) {
-    if (enemy.get_world().enemy_tuning().wander == WanderMode::steering) {
+    if (enemy.simulation().enemy_tuning().wander == WanderMode::steering) {
         steer_wander(enemy, delta);
         return;
     }
@@ -78,12 +78,12 @@ void execute_wander(Enemy &enemy, const float delta) {
     // The original game aims at a random point around the waypoint, wider than tall, every
     // update, so path wanderers sway along their route.
     const float angle =
-        kinetra::uniform_unit(enemy.get_world().behavior_random()) * 2 * std::numbers::pi_v<float>;
+        kinetra::uniform_unit(enemy.simulation().behavior_random()) * 2 * std::numbers::pi_v<float>;
     const kinetra::Vec2 displacement{Grid::cell_size * kinetra::cos(angle),
                                      Grid::cell_size * 0.4f * kinetra::sin(angle)};
     const kinetra::Vec2 force = kinetra::normalized(*point + displacement - enemy.position) *
-                                enemy.get_world().enemy_tuning().wander_force;
-    enemy.apply_force(force * (delta * enemy.get_world().difficulty_settings().movement_multiplier),
+                                enemy.simulation().enemy_tuning().wander_force;
+    enemy.apply_force(force * (delta * enemy.simulation().difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
 }
 
@@ -94,14 +94,14 @@ void decide_wander(Enemy &enemy) {
         return;
     }
 
-    if (enemy.get_world().enemy_tuning().wander == WanderMode::steering) {
+    if (enemy.simulation().enemy_tuning().wander == WanderMode::steering) {
         drift_wander_heading(enemy);
         return;
     }
 
     if (enemy.path.empty()) {
         if (const auto cell = Grid::cell_of(enemy.position); cell.row >= 0) {
-            auto &world = enemy.get_world();
+            auto &world = enemy.simulation();
             const auto goal = world.grid().generate_grid_entry(cell, world.behavior_random());
             enemy.path = plan_route(world.grid(), enemy.position, Grid::center_of(goal));
         }
@@ -116,9 +116,9 @@ void execute_attack(Enemy &enemy, const float delta) {
 
     kinetra::Vec2 force = {
         kinetra::normalized(boundary ? enemy.position - enemy.target : enemy.target - enemy.position) *
-        enemy.get_world().enemy_tuning().attack_force};
+        enemy.simulation().enemy_tuning().attack_force};
 
-    enemy.apply_force(force * (delta * enemy.get_world().difficulty_settings().movement_multiplier),
+    enemy.apply_force(force * (delta * enemy.simulation().difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
 }
 
@@ -143,15 +143,15 @@ void decide_attack(Enemy &enemy) {
     if (enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
         enemy.weapon().fire();
-        const auto &settings = enemy.get_world().difficulty_settings();
-        enemy.get_world().add_arrow(enemy.position,
-                                    aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
+        const auto &settings = enemy.simulation().difficulty_settings();
+        enemy.simulation().add_arrow(enemy.position,
+                                     aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
     }
 }
 
 void execute_pursue(Enemy &enemy, const float delta) {
     if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells))
-        accelerate_toward(enemy, *point, enemy.get_world().enemy_tuning().pursue_force, delta);
+        accelerate_toward(enemy, *point, enemy.simulation().enemy_tuning().pursue_force, delta);
 }
 
 void decide_pursue(Enemy &enemy) {
@@ -180,12 +180,12 @@ void execute_recover(Enemy &enemy, const float delta) {
     const float reach =
         (enemy.path.size() > 1 ? waypoint_reach_cells : shelter_reach_cells) * Grid::cell_size;
     if (const auto point = steering_point(enemy, reach))
-        accelerate_toward(enemy, *point, enemy.get_world().enemy_tuning().recover_force, delta);
+        accelerate_toward(enemy, *point, enemy.simulation().enemy_tuning().recover_force, delta);
 }
 
 void decide_recover(Enemy &enemy) {
     if (enemy.weapon().reloaded()) {
-        enemy.fear = kinetra::uniform_between(enemy.get_world().behavior_random(), Enemy::spawn_fear_min,
+        enemy.fear = kinetra::uniform_between(enemy.simulation().behavior_random(), Enemy::spawn_fear_min,
                                               Enemy::reloaded_fear_max);
         enemy.path.clear();
         enemy.reset_pursuit();
@@ -207,7 +207,7 @@ void decide_recover(Enemy &enemy) {
     const auto enemy_cell = Grid::cell_of(enemy.position);
     if (enemy_cell.row < 0)
         return;
-    const auto &grid = enemy.get_world().grid();
+    const auto &grid = enemy.simulation().grid();
     const auto player_cell = Grid::cell_of(enemy.target);
     const ShelterSearch search{enemy_cell.row * Grid::columns + enemy_cell.column,
                                player_cell.row * Grid::columns + player_cell.column, enemy.fear,
@@ -228,7 +228,7 @@ void decide_recover(Enemy &enemy) {
 }
 
 void execute_kamikaze(Enemy &enemy, const float delta) {
-    const float force = enemy.get_world().enemy_tuning().kamikaze_force;
+    const float force = enemy.simulation().enemy_tuning().kamikaze_force;
     if (enemy.line_of_sight) {
         accelerate_toward(enemy, enemy.target, force, delta);
         enemy.path.clear();
@@ -242,9 +242,9 @@ void decide_kamikaze(Enemy &enemy) {
     if (enemy.line_of_sight && !enemy.weapon().empty() && enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
         enemy.weapon().fire();
-        const auto &settings = enemy.get_world().difficulty_settings();
-        enemy.get_world().add_arrow(enemy.position,
-                                    aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
+        const auto &settings = enemy.simulation().difficulty_settings();
+        enemy.simulation().add_arrow(enemy.position,
+                                     aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
     } else if (!enemy.line_of_sight && enemy.weapon().arrows_fired() > 5 &&
                enemy.weapon().cooldown() <= 0.0f) {
         enemy.weapon().reload_two();

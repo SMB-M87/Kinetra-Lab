@@ -2,7 +2,7 @@
 
 #include "dotio/entities/enemy.h"
 #include "dotio/navigation/grid.h"
-#include "dotio/world.h"
+#include "dotio/simulation.h"
 
 #include <kinetra/simulation/math.h>
 
@@ -80,8 +80,8 @@ inline kinetra::Vec2 cell_center(int row, int column) {
 
 /// A small easy world on an open arena: player and Ghost at (550, 550) without cooldown,
 /// and one wandering enemy in slot 0 at (850, 550) aimed at the player.
-inline std::unique_ptr<World> fixture() {
-    auto world = std::make_unique<World>(Difficulty::easy);
+inline std::unique_ptr<Simulation> fixture() {
+    auto world = std::make_unique<Simulation>(Difficulty::easy);
     open_map(world->grid());
     world->set_player(Player(world.get(), {550, 550}, 0));
     world->set_ghost(Player(world.get(), {550, 550}, 0));
@@ -94,8 +94,8 @@ inline std::unique_ptr<World> fixture() {
 /// A seeded Medium world whose grid is all wall but the cell (150, 150), where the player
 /// stands sealed in, so it sees no enemy and every enemy keeps wandering. The pool is
 /// dormant; a case carves its floor and wakes the enemies it needs.
-inline std::unique_ptr<World> walled_world(std::uint32_t seed = 42) {
-    auto world = std::make_unique<World>();
+inline std::unique_ptr<Simulation> walled_world(std::uint32_t seed = 42) {
+    auto world = std::make_unique<Simulation>();
     world->initialize(seed);
     world->grid().fill(1);
     carve(world->grid(), 150, 150, 150, 150);
@@ -105,7 +105,7 @@ inline std::unique_ptr<World> walled_world(std::uint32_t seed = 42) {
 
 /// Wakes pool slot `slot` of `world`: active, not frozen, at rest at `position`. Its state,
 /// route and heading stay as they were.
-inline Enemy &wake(World &world, std::size_t slot, kinetra::Vec2 position) {
+inline Enemy &wake(Simulation &world, std::size_t slot, kinetra::Vec2 position) {
     auto &enemy = world.get_enemies()[slot];
     enemy.position = position;
     enemy.velocity = {};
@@ -116,7 +116,7 @@ inline Enemy &wake(World &world, std::size_t slot, kinetra::Vec2 position) {
 
 /// The 20 Hz decision tick of every active enemy that is not frozen, as the application
 /// runs it before every third update.
-inline void decision_tick(World &world) {
+inline void decision_tick(Simulation &world) {
     for (auto &enemy : world.get_enemies())
         if (enemy.is_active && !enemy.frozen)
             enemy.tick();
@@ -125,7 +125,7 @@ inline void decision_tick(World &world) {
 /// Runs `updates` 60 Hz enemy updates the way the application does: the decision tick
 /// before every third one. `first` continues an earlier run. The player, props and
 /// projectiles do not move.
-inline void run(World &world, int updates, int first = 0) {
+inline void run(Simulation &world, int updates, int first = 0) {
     for (int update = first; update < first + updates; ++update) {
         if (update % 3 == 2)
             decision_tick(world);

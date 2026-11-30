@@ -105,6 +105,23 @@ Three commits, each with every recorded result unchanged:
 
 Perception (the target, its velocity and the line of sight) stays on `Enemy`: three fields the World sets and the states read, with no behavior of their own to move.
 
+### Step 3: the simulation
+
+Eight commits, each with every recorded result unchanged; the first is the rename alone.
+
+| Commit | What moves | Where |
+| --- | --- | --- |
+| The rename | `dotio::World` in `world.h` and `world.cpp`; `Application::world()` and `Enemy::get_world()` | `dotio::Simulation` in `simulation.h` and `simulation.cpp`; `simulation()` on both. Demo's `Scene::world()`, which returns a `kinetra::World`, keeps its name |
+| Crates | `props_`, `populate_objects`, `first_object_hit`, `update_objects`' contact passes and the crate parts of streaming | `Crates` (`entities/crates.h`): `populate`, `shift`, `erase_if`, `update`, `first_hit`, `push` |
+| Passing | The coordinator, the generation per slot, the events, the flag, `coordinate_passing`, `end_passing` and their tuning | `EnemyPassing` (`ai/passing.h`): `set`, `step`, `end`, `stop`, `plans`, `events`. `stop()` keeps `initialize()`'s order, which ends the plans without planning again before it turns passing off |
+| Projectiles | The arrow and bolt pools, the enemies' positions before they move, `update_arrows` and `update_bolts` with the rewards of a kill | `Projectiles` (`entities/projectiles.h`); `update_arrows` reports a player without health instead of resetting, and `Simulation::update_arrows` resets, as at once as before |
+| Balance and streams | `difficulty_`, `settings_`, `enemy_tuning_`, the four generators and their seeding | `Balance` in `difficulty.h`, with `reset()`; `RandomStreams` in `simulation.h`, with `seed()` |
+| Drawing | `Simulation::draw`, the `draw` functions of `Enemy`, `Player`, `Arrow`, `Bolt` and `StaticObject`, and `renderer.h` | `draw_bodies()` in `presentation.cpp`, in the same order and colors; the logic case of the draw hook goes, since the order is one function of the presentation, and the PATHS case of the graphics suite still sees each path's start over its own enemy |
+| Dead code | The virtual functions and destructors of the entity bases, which nothing called through a base, `MovingObject::tick` and `PhysicsObject::tick`, which did nothing, and five members of `TrackerData`, three of which called functions `Tracker` does not have | Gone |
+| The neighbor index | The public field `enemy_partition_map`, renamed `neighbor_index` in step 2 | A private member behind `neighbor_index()` |
+
+What stays in `Simulation`: the resident window and its streaming, the enemy pool with spawning, freezing and retiring, the player and the ghost, and the order of an update. Streaming and spawning share one pass whose order of random draws the fingerprint pins, as the survey found; `stream_enemies` stays one function of 110 lines.
+
 ## Affected areas
 
 `labs/dotio/` (logic, presentation, tests, README), `tools/capture/` where it names Dotio's types, `docs/roadmap.md`; Kinetra only if a mechanism moves.
@@ -140,6 +157,13 @@ Level: every step changes logic and tests, and steps 3 and 4 the presentation, s
 - **Is every transition the same?** Each state's function is its old member function with `enemy_->` read as `enemy.`; the transitions call `set_state(EnemyState::…)` where they called `set_state(get_…_state())`. `initialize()` no longer binds states and keeps the state an enemy has, as it kept a bound one; `reset()` sets wander, as before. The fingerprint, the characterization and the 52 + 11 cases pass unchanged after each commit.
 - **The color of an enemy's body.** `Enemy::draw` shows the state's color only while `invulnerable` (and always for a kamikaze), since `Application` sets the flag to Debug Mode *and* INVULNERABLE; the rename makes that visible. It is kept as it is; drawing moves to the presentation in step 3, which decides it (*Open points*).
 - **Shadowing.** Renaming the loop variable of the neighbor cells to `cell` shadowed the spawn's `cell` in `stream_enemies`; the build's `-Wshadow` stopped it, and the loop's variable is `registered`.
+
+### Step 3
+
+- **The order of every update is the same.** Each extracted function keeps its statements in their order; where the parts interleave (shifting the window moves the player, the enemies, the projectiles and the crates, and populates crates), `Simulation` calls them in the old order. The fingerprint and both characterized games pass after each of the eight commits.
+- **The pictures are the same.** `draw_bodies()` draws what `Simulation::draw` and the entities' `draw` drew, in the same order; the five Dotio screenshots rendered after the drawing commit are byte-identical to those in `docs/media` (*Verification*).
+- **Shadowing, again.** `Balance(Difficulty difficulty)` shadowed its member under `-Wshadow`; the parameter is `preset`.
+- **One case fewer.** `the world's draw hook runs right after each active enemy, before the next` tested `Simulation::draw`, which is gone; 51 cases in `dotio_tests.cpp`.
 
 ## Verification
 
@@ -182,13 +206,26 @@ On `refactor/dotio-enemy`, rebased onto `main` at `ab03298` (#217's merge, the s
 | Presentation | `ctest --preset graphics -L graphics -R 'kinetra_dotio_graphics\|kinetra_smoke:dotio\|kinetra_capture_smoke' -j4` | No warning; 16 of 16 passed |
 | Stale names | `git grep -n -i "partition\|is_pursueing\|AttackState\|get_recover_state\|Enemy::debug"` over Lab and `check_docs.py` | No hit outside dated design documents; links resolve |
 
+### Step 3: the simulation
+
+On `refactor/dotio-simulation`, rebased onto `main` at `3d150e0` (#219's merge), with Kinetra at `578cff6`, #218's pointer, whose tree is `854aaaa`'s.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Recorded results after each commit | `kinetra_dotio_tests -tc='*fingerprint*,*characterization*,one seed and one command*'` | 3 of 3 passed after each of the eight commits |
+| Screenshots | `kinetra_capture <dir> dotio dotio-preview dotio-debug dotio-settings dotio-aids` in `graphics` after the drawing commit, then `cmp` against `docs/media` | All five byte-identical |
+| Lab logic, capture tool, verification tool | `ctest --preset dev -R '(^kinetra_dotio)\|(^kinetra_capture)\|(^kinetra_verify_impact$)' -j8` at the rebased head | No warning; 108 of 108 passed |
+| Presentation | `ctest --preset graphics -L graphics -R '(kinetra_dotio_graphics\|kinetra_smoke:dotio)\|(kinetra_capture_smoke)' -j4` | No warning; 16 of 16 passed |
+| Docs and copies | `check_docs.py`, `check_copies.py --base origin/main --term World --term partition --term renderer.h`, `git grep --recurse-submodules` for the old names | Links resolve; the remaining hits are dated design documents, Kinetra's ADR 0007 and Demo's own `renderer.h` |
+
 ## Pull request
 
 | Step | Lab | Kinetra |
 | --- | --- | --- |
 | 0. Safety net | [#216](https://github.com/SMB-M87/Kinetra-Lab/pull/216), merged: `test(dotio): shared world helpers and a recorded characterization with passing` | |
 | 1. Mechanisms | [#217](https://github.com/SMB-M87/Kinetra-Lab/pull/217), merged: `refactor(dotio): the raster, the cell of a position and the lead angle from Kinetra` | [Kinetra#107](https://github.com/SMB-M87/Kinetra/pull/107), merged: `feat(simulation): a raster cell from a position and back, a lead angle and an occupancy raster` |
-| 2. Enemy | `refactor/dotio-enemy`: `refactor(dotio): an enemy's state as a value, its bow, and names that say what they mean` | |
+| 2. Enemy | [#219](https://github.com/SMB-M87/Kinetra-Lab/pull/219), merged: `refactor(dotio): an enemy's state as a value, its bow, and names that say what they mean` | |
+| 3. Simulation | `refactor/dotio-simulation`: `refactor(dotio): World is Simulation, and its crates, passing, projectiles, balance, streams and drawing apart` | |
 
 Step 0's description:
 
@@ -202,4 +239,5 @@ Step 0's description:
 
 ## Open points
 
-- An enemy's body shows its state's color only while it is invulnerable (Debug Mode with INVULNERABLE), and red otherwise but for a kamikaze (`Enemy::draw`); the PATHS swatches and the AI labels show the state colors in Debug Mode alone. Step 3 moves the drawing and decides whether the body follows Debug Mode instead.
+- An enemy's body shows its state's color only while it is invulnerable (Debug Mode with INVULNERABLE), and red otherwise but for a kamikaze (`draw_bodies` in the presentation since step 3); the PATHS swatches and the AI labels show the state colors in Debug Mode alone. Step 3 kept it, since following Debug Mode instead would change `dotio-debug.png` and the debug clip; whether the body should follow Debug Mode is for the user.
+- `Simulation::stream_enemies` stays one function of about 110 lines: retiring, freezing and spawning share one pass whose order of random draws the fingerprint pins.

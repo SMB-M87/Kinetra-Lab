@@ -447,7 +447,7 @@ struct OpenDotioWorld {
         camera.pixels_per_unit = 25;
         camera.position = dotio::to_world(player().position);
     }
-    dotio::World &world() { return application.world(); }
+    dotio::Simulation &world() { return application.simulation(); }
     dotio::Player &player() { return world().get_player(); }
     /// Puts the enemy of pool slot `slot` at `offset` from the player, alive and simulated.
     dotio::Enemy &place(int slot, kinetra::Vec2 offset, kinetra::Vec2 velocity = {}) {
@@ -527,7 +527,7 @@ TEST_CASE("the scripted Dotio player does not shoot through a crate") {
     // Twice as wide a view as the game's own, so the room's crate and the cell behind it fit.
     world.camera.pixels_per_unit = 12.5f;
     const auto player = world.player().position;
-    const dotio::World &read_only = world.world();
+    const dotio::Simulation &read_only = world.world();
     REQUIRE_FALSE(read_only.get_objects().empty());
     kinetra::Vec2 crate{};
     float nearest = 400;

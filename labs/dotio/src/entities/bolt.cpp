@@ -16,7 +16,4 @@ void Bolt::update(float delta) {
     MovingObject::update(delta);
 }
 
-void Bolt::draw(dotio::Renderer &renderer) {
-    renderer.draw_circle({position}, radius, {1.0f, 0.3f, 0.0f, 1.0f});
-}
 } // namespace dotio
