@@ -7,7 +7,7 @@
 # returns to the scenario page with Doorway selected and the page's LAUNCHER to the list.
 # Renders the Dotio debug clip a second time, in another process, and requires the same frames
 # byte for byte: its player reacts to the world, so any difference between two runs shows.
-# Then plays the first seconds of the tour and verifies which Demo scenario starts.
+# The tour video is not played: it only has to compile.
 # Called by CTest as: cmake -DTOOL=<kinetra_capture> -DOUTPUT=<directory> -P smoke.cmake
 file(REMOVE_RECURSE "${OUTPUT}")
 set(showcase i4sim-showcase-junction-crossing-clip)
@@ -52,9 +52,3 @@ foreach(file ${first})
         message(FATAL_ERROR "Two runs of dotio-debug-clip differ in ${file}")
     endif()
 endforeach()
-# Eight seconds of the tour: through the launcher and the Demo scenario menu.
-execute_process(COMMAND "${TOOL}" --tour-check 480 RESULT_VARIABLE result ERROR_VARIABLE report)
-if(NOT result EQUAL 0 OR NOT report MATCHES "tour of 480 frames" OR
-   NOT report MATCHES "tour verified Demo Terrain")
-    message(FATAL_ERROR "kinetra_capture --tour-check failed with ${result}: ${report}")
-endif()

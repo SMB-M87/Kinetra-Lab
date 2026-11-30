@@ -1,14 +1,21 @@
-# Checks pull requests on Ubuntu 24.04 LTS using the distribution's GCC, CMake and SDL2.
+# Checks pull requests, and main after each merge, on Ubuntu 24.04 LTS using the
+# distribution's GCC, CMake and SDL2.
 # Formatting uses a pinned clang-format from PyPI. Update CLANG_FORMAT_VERSION in both
 # CI workflows and clang_format_version in Kinetra's tools/cloud_setup.sh together.
 # Package installation uses the Azure mirror with a bounded fallback to the image's sources.
 # Keep the workflow name "CI" and required status job "checks" stable.
 # The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
 # (CLANG64), and "checks" requires both.
+# ccache keeps compiled objects between runs. Every run restores the newest cache of main, and
+# only a run on main saves one: GitHub shows a pull request's cache to that pull request only,
+# and caches of pull requests would push main's out of the repository's 10 GB.
 name: CI
 
 on:
   pull_request:
+  # Fills the compiler cache that pull requests read, and checks the merge commit.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -21,21 +28,21 @@ env:
   CLANG_FORMAT_VERSION: "23.1.5"
 
 jobs:
-  # Decides whether this pull request can change the build or the tests, with the decision
-  # of the release workflow (tools/release/needs_build.sh): not when Lab changed only
-  # Markdown, docs/ or .agents/, apart from README.md, docs/media/ and the blueprints, which
-  # a test reads or the build copies, and a moved Kinetra pointer brings only Markdown,
-  # docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart from Kinetra's
-  # README.md and docs/media/, which a test reads. Then the build and test jobs below
-  # ("linux" and "windows") are skipped, only the docs check runs here, and "checks" passes
-  # on this job's result. A pull request that only moves the pointer to a commit off Kinetra
-  # main is not a pointer-only one, which merges without review: it builds in full, with a
-  # warning. The decision is needs_build.sh from the base branch's tip, so a pull request
-  # cannot decide its own CI with a changed script and an older branch decides with the
-  # newest filter; a pull request that changes the script must also make its own copy decide
-  # to build. Any doubt, such as a failed Kinetra fetch, means a full run. A failure of this
-  # job, its docs check, a broken decision or a broken script, fails "checks" too, and the
-  # full run still runs to show the build.
+  # Decides whether this pull request, or a push to main, can change the build or the tests,
+  # with the decision of the release workflow (tools/release/needs_build.sh): not when Lab
+  # changed only Markdown, docs/ or .agents/, apart from README.md, docs/media/ and the
+  # blueprints, which a test reads or the build copies, and a moved Kinetra pointer brings
+  # only Markdown, docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart
+  # from Kinetra's README.md and docs/media/, which a test reads. Then the build and test
+  # jobs below ("linux" and "windows") are skipped, only the docs check runs here, and
+  # "checks" passes on this job's result. A pull request that only moves the pointer to a
+  # commit off Kinetra main is not a pointer-only one, which merges without review: it
+  # builds in full, with a warning. The decision is needs_build.sh from the base branch's
+  # tip, so a pull request cannot decide its own CI with a changed script and an older
+  # branch decides with the newest filter; a pull request that changes the script must also
+  # make its own copy decide to build. Any doubt, such as a failed Kinetra fetch, means a
+  # full run. A failure of this job, its docs check, a broken decision or a broken script,
+  # fails "checks" too, and the full run still runs to show the build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -52,8 +59,9 @@ jobs:
       - name: Decide whether build and tests are needed
         id: decide
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          # On a push to main: the commit before the push and the pushed one.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # An early exit leaves skip_build empty, which the jobs below read as a full run.
           git cat-file -e "$HEAD" 2>/dev/null || git fetch -q origin "$HEAD" || true
@@ -115,6 +123,14 @@ jobs:
     # A run takes about eight minutes.
     timeout-minutes: 45
     container: ubuntu:24.04
+    env:
+      # CMake takes the launcher from these on the first configure of each build directory, so
+      # every preset compiles through ccache. A compiler is recognized by its content, since a
+      # fresh install can give it another time stamp.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 100M
     defaults:
       run:
         shell: bash
@@ -176,6 +192,19 @@ jobs:
           git submodule update --init --recursive
           git submodule status
 
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-
+
+      # The container's path of the workspace, which the github.workspace context does not give.
+      - name: Point ccache at the cache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.cache/ccache" >> "$GITHUB_ENV"
+          CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache" ccache --zero-stats
+
       - name: Install pinned clang-format
         timeout-minutes: 5
         run: |
@@ -196,6 +225,17 @@ jobs:
 
       - name: Full build and test (applications, engine warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset ci
+
+      - name: Compiler cache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+
+      - name: Save the compiler cache (main only)
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The required status. It passes when "changes", "linux" and every "windows" entry passed,
   # or when "changes" decided that the pull request cannot change the build and ran the docs
@@ -257,6 +297,11 @@ jobs:
       # CMake takes the compilers from CC and CXX on the first configure of a build directory.
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
+      # Every preset compiles through ccache, as in "linux".
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 100M
     defaults:
       run:
         shell: msys2 {0}
@@ -281,6 +326,7 @@ jobs:
             ${{ matrix.prefix }}-${{ matrix.compiler }}
             ${{ matrix.prefix }}-cmake
             ${{ matrix.prefix }}-ninja
+            ${{ matrix.prefix }}-ccache
             ${{ matrix.prefix }}-SDL2
             ${{ matrix.prefix }}-nlohmann-json
             ${{ matrix.prefix }}-zlib
@@ -291,6 +337,20 @@ jobs:
           git config --global --add safe.directory '*'
           git submodule update --init --recursive
           git submodule status
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/ccache
+          key: ccache-windows-${{ matrix.msystem }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-windows-${{ matrix.msystem }}-
+
+      # ccache is a native Windows program here: it takes a Windows path, written with slashes.
+      - name: Point ccache at the cache
+        run: |
+          dir="$(cygpath -m "$GITHUB_WORKSPACE")/.cache/ccache"
+          echo "CCACHE_DIR=$dir" >> "$GITHUB_ENV"
+          CCACHE_DIR="$dir" ccache --zero-stats
 
       - name: Tool versions and Mesa's OpenGL files
         run: |
@@ -309,3 +369,14 @@ jobs:
 
       - name: Build and test on Windows (engine warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset windows-native
+
+      - name: Compiler cache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+
+      - name: Save the compiler cache (main only)
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/ccache
+          key: ccache-windows-${{ matrix.msystem }}-${{ github.run_id }}-${{ github.run_attempt }}
