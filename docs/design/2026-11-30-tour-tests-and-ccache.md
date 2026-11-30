@@ -58,7 +58,7 @@ flowchart LR
 
 *Takeaway:* only `main` writes the cache, and every run reads the newest one.
 
-- Each job restores `.cache/ccache` with `actions/cache/restore@v4` under the key `ccache-linux-<run>-<attempt>` or `ccache-windows-<msystem>-<run>-<attempt>`, falling back to the newest key with that prefix. A run on `main` saves under its own key with `actions/cache/save@v4`, also after a failed step, so a failing test does not throw the compiled objects away.
+- Each job restores `.cache/ccache` with `actions/cache/restore@v5` under the key `ccache-linux-<run>-<attempt>` or `ccache-windows-<msystem>-<run>-<attempt>`, falling back to the newest key with that prefix. A run on `main` saves under its own key with `actions/cache/save@v5`, also after a failed step, so a failing test does not throw the compiled objects away.
 - A step writes `CCACHE_DIR` into `GITHUB_ENV`: inside the Linux container from `$GITHUB_WORKSPACE`, on Windows as a Windows path with slashes (`cygpath -m`), since MSYS2's ccache is a native program. It zeroes the statistics, and a step after the builds prints them, so every log shows the hit rate.
 - The Windows jobs install `<prefix>-ccache` with the toolchain.
 - `kinetra_capture --tour` no longer has a mode without output: `write_tour` always writes to a file or standard output, and `play_tour(Tour &)` takes no callback.
@@ -88,6 +88,7 @@ The author's review of the whole diff in both repositories:
 - The comments that named the start check (the test file's header, `tools/capture/CMakeLists.txt`, `smoke.cmake`) and the README's rows, pitfalls and open point were rewritten; two review lessons that asked for a tour run were narrowed to the clip and screenshot scripts.
 - In the Linux container the `github.workspace` context names the host's path, so `CCACHE_DIR` comes from `$GITHUB_WORKSPACE` in a step, and `actions/cache` gets a relative path.
 - The save step runs after a failed build or test too (`!cancelled()`), so a red run on `main` still keeps what it compiled; a cancelled one saves nothing.
+- Kinetra#112's first CI run warned in every job that `actions/cache@v4` targets the deprecated Node.js 20. Both repositories use `@v5`, which runs on Node.js 24; Kinetra's second run was green without the warning.
 - Checked and left: the concurrency group cancels an older run on `main` when a newer merge arrives, which costs nothing, since the newer run saves the newer cache.
 
 ## Verification
@@ -104,7 +105,8 @@ Local runs in a cloud session with 4 cores, GCC 13 and software Mesa.
 | `actionlint` on both workflows | Clean, as on `main` |
 | `python3 external/Kinetra/tools/check_docs.py`; `python3 tools/check_docs.py` in Kinetra | All links resolve in 141 and 119 Markdown files |
 | `check_copies.py --term tour-check --term require_demo_terrain --term 'start check' --term 'tour verified' --term 'the tour included'`, and `git grep --recurse-submodules` for the removed names | Left: the roadmap item that describes this change, the design documents, the review lesson's history and `main.cpp`'s comment that names the removed option |
-| The pull requests' CI | Recorded in the pull requests |
+| Kinetra#112's CI | Green on Linux and both Windows toolchains, on `@v4` and again on `@v5`. Every compile went through ccache: CLANG64 made 101 cacheable calls with 35 hits inside one run, since `windows-headless` and `windows-native` share objects; the restore found no cache, as expected before the first run on `main` |
+| This pull request's CI | Recorded in the pull request |
 
 ## Pull request
 
