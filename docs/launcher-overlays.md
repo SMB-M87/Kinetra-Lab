@@ -58,7 +58,7 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 | DEBUG MODE | The debug layers, the DEBUG toolbar button and the debug zoom range. Shift+Ctrl switches it on as well |
 | FRAME TIMES | Off by default. Draws Kinetra's frame-time graph in the top-right corner: the time between the last 240 presented frames and what paces them, to tell a stalled frame from uneven presentation by the compositor ([runtime guide](../external/Kinetra/docs/engine/runtime.md#sessions-and-timing)) |
 
-**Tick and frame rates.** Every application's debug menu has a UPS and an FPS row in its SIMULATION section, below SINGLE TICK. UPS is the ticks per wall-clock second, 1 to 1,000,000 (`kinetra_lab::ups_entry`); a tick keeps its length in simulated time (Demo 1/120 s, Dotio 1/60 s, i4sim one tick of its millimeter-per-tick motion), so the rate changes how fast the simulation runs, never what it computes, and Demo's 120 and Dotio's 60 are real time. FPS is VSYNC, a limit of 1 to 1000 frames per second, or UNCAPPED (Kinetra's `FrameRateSetting`; a click on the label moves to the next). On both rows `[-]` and `[+]` halve and double the value, and a number typed with the pointer on the row replaces it on Enter; Escape or moving the pointer off the row discards it, and while it is typed the application gets no keys (`kinetra_lab::without_keys`). Each frame runs at most the ticks that fit in `kinetra_lab::tick_share` (three quarters) of the frame's interval, by a `kinetra::TickBudget` that the session feeds with the measured time of its ticks; a backlog beyond that is dropped, so a UPS the processor cannot reach slows the simulation down while the window stays responsive. The FPS choice belongs to the window: the first frame of a session adopts what the runtime does, so it carries over to the next application started from the launcher, and the capture tool's uncapped frames stay uncapped.
+**Tick and frame rates.** Every application's debug menu has a UPS and an FPS row in its SIMULATION section, below SINGLE TICK. UPS is the ticks per wall-clock second, 1 to 1,000,000 (`kinetra_lab::ups_entry`); a tick keeps its length in simulated time (Demo 1/120 s, Dotio 1/60 s, i4sim one tick of its millimeter-per-tick motion), so the rate changes how fast the simulation runs, never what it computes, and Demo's 120 and Dotio's 60 are real time. FPS is VSYNC, a limit of 1 to 1000 frames per second, or UNCAPPED (Kinetra's `FrameRateSetting`; a click on the label moves to the next). On both rows `[-]` and `[+]` halve and double the value, and a number typed with the pointer on the row replaces it on Enter; Escape or moving the pointer off the row discards it, and while it is typed the application gets no keys (`kinetra::without_keys`). Each frame runs at most the ticks that fit in `kinetra_lab::tick_share` (three quarters) of the frame's interval, by a `kinetra::TickBudget` that the session feeds with the measured time of its ticks; a backlog beyond that is dropped, so a UPS the processor cannot reach slows the simulation down while the window stays responsive. The FPS choice belongs to the window: the first frame of a session adopts what the runtime does, so it carries over to the next application started from the launcher, and the capture tool's uncapped frames stay uncapped.
 
 | Application | Zoom limits (pixels per unit) | Sim controls lines |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 | i4sim | 0.005–10 (pixels per millimeter) | 4 |
 
 While the panel is open:
-- the application is paused by `kinetra_lab::ModalPause`, which restores the earlier pause state on close (the application may have been paused before);
+- the application is paused by `kinetra::ModalPause`, which restores the earlier pause state on close (the application may have been paused before);
 - every gameplay input is suppressed, including the click that closes the panel;
 - the debug menu is hidden.
 
@@ -88,7 +88,7 @@ Every application builds its rows in its logic layer, as `kinetra::DebugEntry` v
 
 One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed in its README: [Demo](../labs/demo/README.md), [Dotio](../labs/dotio/README.md), [i4sim](../labs/i4sim/README.md).
 
-**Zoom** is a debug tool. The ZOOM row (`kinetra_lab::ZoomControl` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
+**Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and rule from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
 
 ## Tests
 
@@ -99,7 +99,8 @@ One section is open at a time (`kinetra::DebugFolds`). The rows of each applicat
 | `run_launcher` requests, the configuration page, menu key and Escape policy | Kinetra `kinetra_engine_graphics` |
 | The settings panel's SCENARIOS and DIFFICULTY ask for the configuration page, with Debug Mode off | `kinetra_graphics` |
 | The settings panel's BLUEPRINTS returns to the blueprint screen; LAUNCHER on its two pages leaves | `kinetra_i4sim_graphics` |
-| Movement mapping, input without keys, modal pause, the settings rows, the ZOOM and UPS rows, a menu's sections, run rows and layer rows, a frame's rows and timed ticks, numbers from the command line | `kinetra_lab` |
+| Movement mapping, the settings rows, Lab's ZOOM and UPS rows and run rows, numbers from the command line | `kinetra_lab` |
+| Input without keys, modal pause, the zoom control, a menu's sections and layer rows, a frame's entries and timed ticks, the inspector's area | Kinetra's `kinetra_presentation` |
 | Each application's menu rows and what they change | `kinetra_demo_logic`, `kinetra_dotio`, `kinetra_i4sim_controller` |
 | The registrations: names, order, Dotio difficulties and default | `kinetra_menu` |
 | Real sessions: settings, zoom, debug gating and navigation with an OpenGL context | `kinetra_graphics` and the application `*_graphics` suites |
