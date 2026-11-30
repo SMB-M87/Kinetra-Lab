@@ -13,7 +13,7 @@
 
 namespace dotio {
 /// Occupancy raster of a world's resident window: wall cells for collision, sight lines,
-/// projectile sweeps and routes. One instance per World; nonzero cells are walls.
+/// projectile sweeps and routes. One instance per Simulation; nonzero cells are walls.
 ///
 /// Cell (row, column) covers `origin + (column, row) * cell_size` to one cell further, in
 /// legacy pixels; +Y points down the screen.

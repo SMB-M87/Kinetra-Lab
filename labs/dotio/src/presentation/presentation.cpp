@@ -111,7 +111,7 @@ PresentedPositions::PresentedPositions(Application &application) {
     const auto &before = application.before_tick();
     const auto &after = application.after_tick();
     const auto objects = application.moving_objects();
-    const auto offset = application.world().world_offset();
+    const auto offset = application.simulation().world_offset();
     const auto blend = float(application.interpolation());
     for (std::size_t i = 0; i < objects.size() && i < before.size() && i < after.size(); ++i) {
         auto *object = objects[i];
@@ -136,7 +136,7 @@ Vec2 drawn_camera_shift(Application &application) {
         return {};
     const auto *locked = application.camera_target();
     const dotio::StaticObject &followed =
-        locked ? static_cast<const dotio::StaticObject &>(*locked) : application.world().get_player();
+        locked ? static_cast<const dotio::StaticObject &>(*locked) : application.simulation().get_player();
     const auto simulated = followed.position;
     const PresentedPositions presented(application);
     return to_world(followed.position) - to_world(simulated);
@@ -144,7 +144,7 @@ Vec2 drawn_camera_shift(Application &application) {
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector) {
-    auto &world = application.world();
+    auto &world = application.simulation();
     // The camera follows the drawn player, or the drawn enemy it is locked on, not the
     // simulated one; Ghost moves per frame and needs no correction. Restored after the frame.
     const auto shift = drawn_camera_shift(application);
@@ -273,7 +273,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             draw_path(start.front(), std::span(start).subspan(1), color_of_state(enemy));
         }
     });
-    // World::draw draws the player last; the arrows follow, over every body. What changed each
+    // Simulation::draw draws the player last; the arrows follow, over every body. What changed each
     // active enemy's velocity in the last update, which kinetra::steer() has no part in: its
     // state or the approach to a passing target, the push out of its neighbors, and their sum.
     if (vectors) {
@@ -344,8 +344,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             const auto &p = application.paths;
             if (p[5] && enemy.state() == EnemyState::recover) {
                 kinetra::Vec2 hit{};
-                if (application.world().grid().is_intersecting_any_cell({enemy.position, enemy.target},
-                                                                        hit)) {
+                if (application.simulation().grid().is_intersecting_any_cell({enemy.position, enemy.target},
+                                                                             hit)) {
                     runtime.line(to_world(enemy.position), to_world(enemy.target), 0.04f,
                                  layer_color::hiding_hits);
                     runtime.circle(to_world(hit), 0.2f, {1, 1, 0});
@@ -402,8 +402,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
 }
 
 std::string status_text(Application &application) {
-    auto &player = application.world().get_player();
-    return std::string(application.world().difficulty_settings().name) + " | " +
+    auto &player = application.simulation().get_player();
+    return std::string(application.simulation().difficulty_settings().name) + " | " +
            std::string(application.paused ? "PAUSED" : "playing") + " | health " +
            std::to_string(int(player.health)) + " | mana " + std::to_string(int(player.mana)) + " | kills " +
            std::to_string(player.kills - 1) + (application.debug ? " | DEBUG" : "") +

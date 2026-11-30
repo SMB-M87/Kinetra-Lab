@@ -115,7 +115,7 @@ struct EnemyTuning {
 
 /// Throws std::invalid_argument, naming the value, unless a world can run with `settings`.
 ///
-/// Every number must be finite. The limits follow from how World and Enemy read each value:
+/// Every number must be finite. The limits follow from how Simulation and Enemy read each value:
 /// - `active_spawn_limit` >= 0: spawning stops while that many enemies are near the player.
 /// - `spawn_rate_multiplier`, `crowd_load_multiplier` >= 0: they scale the spawn rate and
 ///   the load Fuzzy::spawn_rate accepts, which rejects a negative load.

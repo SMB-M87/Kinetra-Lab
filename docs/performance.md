@@ -118,9 +118,9 @@ The behavior benchmark ran 388,800 ticks in 20.7–21.5 s over two runs: 55 µs 
 
 | Where | Share | Why |
 | --- | --- | --- |
-| `World::update_objects` ([world.cpp](../labs/dotio/src/world.cpp)) | 41% | Six contact passes; each tests every prop (a crate per loaded room) against the player, the whole enemy pool and every other prop, then against the walls |
-| `World::update_enemies` | 20% | Enemy movement, separation and walls |
-| `World::stream_enemies` | 5% | Residency and spawning |
+| `Simulation::update_objects` ([simulation.cpp](../labs/dotio/src/simulation.cpp)) | 41% | Six contact passes; each tests every prop (a crate per loaded room) against the player, the whole enemy pool and every other prop, then against the walls |
+| `Simulation::update_enemies` | 20% | Enemy movement, separation and walls |
+| `Simulation::stream_enemies` | 5% | Residency and spawning |
 
 The benchmark's enemies recover for at most 0.1% of the time, so the shelter search does not show in the profile. Its worst case was measured on its own: Kinetra's `WeightedGrid::search` on Dotio's 155 × 155 window, with every fourth cell of every fourth row blocked and a predicate that accepts nothing, offers 22,504 cells and takes 7.5 ms. Dotio's own search ([route.cpp](../labs/dotio/src/navigation/route.cpp)) enters only cells on the enemy's side of the player, a quarter to a half of the window, but casts a ray for every cell it is offered. `RecoverState::update` ([state.cpp](../labs/dotio/src/ai/state.cpp)) searched again at every decision, every third update, while the player is within 2.5 cells, or while the enemy sees the player and has no route. Since hotspot 6 it does not repeat a search that found nothing until the enemy's or the player's cell, the fear or the walls change. The benchmark's cornered table times this case: an enemy recovering two cells from the player in an arena without a shelter, where one failed search takes about 8 ms.
 

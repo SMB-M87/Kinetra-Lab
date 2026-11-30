@@ -7,7 +7,7 @@
 #include "dotio/entities/moving_object.h"
 
 namespace dotio {
-/// The player's bolt: flies at constant velocity until World::update_bolts stops it at a wall,
+/// The player's bolt: flies at constant velocity until Simulation::update_bolts stops it at a wall,
 /// a crate or an enemy.
 struct Bolt : MovingObject {
     /// Radius of the visible bolt, in legacy pixels; hits count from its edge.

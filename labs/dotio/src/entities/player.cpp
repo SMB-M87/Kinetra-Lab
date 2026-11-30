@@ -1,14 +1,14 @@
 #include "dotio/entities/player.h"
-#include "dotio/world.h"
+#include "dotio/simulation.h"
 #include <cmath>
 
 namespace dotio {
 Player::Player() : PhysicsObject() {
 }
 
-Player::Player(World *world, kinetra::Vec2 start, const float start_direction)
+Player::Player(Simulation *world, kinetra::Vec2 start, const float start_direction)
     : PhysicsObject(80.0f, dotio::Grid::cell_size * 0.2, 0.2f, 0.2f, start, start_direction, true),
-      world_(world) {
+      simulation_(world) {
 }
 
 void Player::update(const float delta) {
@@ -44,7 +44,7 @@ void Player::shoot(const kinetra::Vec2 mouse, const bool invulnerable) {
     kinetra::Vec2 force{(6.0f + (bolt_speed * (static_cast<float>(kills) / max_bullet_kills))), 0.0f};
     const auto aim = mouse - position;
     force = kinetra::rotated(force, kinetra::atan2(aim.y, aim.x));
-    world_->add_bolt(position, force);
+    simulation_->add_bolt(position, force);
     if (!invulnerable)
         mana -= 10.0f;
     cooldown = max_cooldown;

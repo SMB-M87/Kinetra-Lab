@@ -51,9 +51,9 @@ TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays
     auto session = dotio::create_session(42, dotio::default_difficulty);
     session->advance(0, {}, runtime.camera);
     auto &application = session->application();
-    auto &enemy = application.world().get_enemies()[0];
+    auto &enemy = application.simulation().get_enemies()[0];
     enemy.reset();
-    enemy.position = application.world().get_player().position + kinetra::Vec2{80, 0};
+    enemy.position = application.simulation().get_player().position + kinetra::Vec2{80, 0};
     Input pick;
     pick.mouse = runtime.camera.world_to_screen(dotio::to_world(enemy.position));
     pick.right_clicked = true;
@@ -84,7 +84,7 @@ TEST_CASE("Dotio inspector allows world fire and Ghost teleport and consumes clo
     auto &camera = runtime.camera;
     session->advance(0, {}, camera);
     auto &application = session->application();
-    auto &world = application.world();
+    auto &world = application.simulation();
     auto &enemy = world.get_enemies()[0];
     auto &player = world.get_player();
     enemy.reset();
@@ -169,7 +169,7 @@ int ghost_marker_pixels(const Runtime &runtime) {
 // Toggles AI labels on an enemy at the camera center and checks the changed pixels: a
 // centered label of fixed screen size with fixed clearance above the body, at every zoom.
 void ai_label_placement(Runtime &runtime, dotio::Application &application) {
-    auto &enemy = application.world().get_enemies()[0];
+    auto &enemy = application.simulation().get_enemies()[0];
     enemy.is_active = true;
     enemy.position = dotio::from_world(runtime.camera.position);
     application.debug = true;
@@ -240,9 +240,9 @@ TEST_CASE("drawing interpolates the player and leaves the simulation and camera 
     CHECK(application.interpolation() == doctest::Approx(0.5).epsilon(0.01));
     const auto objects = application.moving_objects().size();
     REQUIRE((application.before_tick().size() == objects && application.after_tick().size() == objects));
-    auto &player = application.world().get_player();
+    auto &player = application.simulation().get_player();
     const auto simulated = player.position;
-    const auto offset = application.world().world_offset();
+    const auto offset = application.simulation().world_offset();
     REQUIRE(application.after_tick()[0]);
     CHECK_MESSAGE(*application.after_tick()[0] == simulated + offset,
                   "The snapshot after the last tick must match the simulated player");
@@ -310,7 +310,7 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
         return bytes;
     };
     const auto baseline_bytes = geometry_bytes();
-    auto &enemy = application.world().get_enemies()[0];
+    auto &enemy = application.simulation().get_enemies()[0];
     enemy.is_active = true;
     enemy.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
     CHECK_MESSAGE(geometry_bytes() == baseline_bytes, "Offscreen enemy still submits circle geometry");
@@ -318,7 +318,7 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     enemy.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
     CHECK_MESSAGE(geometry_bytes() > baseline_bytes, "Culling removed an edge-crossing enemy circle");
     enemy.is_active = false;
-    auto &arrow = application.world().get_arrows()[0];
+    auto &arrow = application.simulation().get_arrows()[0];
     arrow.is_active = true;
     arrow.velocity = {1, 0};
     arrow.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
@@ -348,9 +348,9 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Dotio debug rendering failed");
     application.debug = application.ghost = true;
-    application.world().get_ghost().position = application.world().get_player().position;
-    application.world().get_ghost().position.x += 1000;
-    reopened.camera.position = dotio::to_world(application.world().get_ghost().position);
+    application.simulation().get_ghost().position = application.simulation().get_player().position;
+    application.simulation().get_ghost().position.x += 1000;
+    reopened.camera.position = dotio::to_world(application.simulation().get_ghost().position);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(ghost_marker_pixels(reopened) == 0, "Ghost camera still draws a purple player marker");
 }
@@ -361,10 +361,10 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
     dotio::Application application(42);
     application.debug = true;
     application.paths.fill(true);
-    application.world().enemy_tuning().wander = dotio::WanderMode::path;
+    application.simulation().enemy_tuning().wander = dotio::WanderMode::path;
     // Zoomed in, so the player is large; the application keeps the zoom within its limits.
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         // The player, {0.4, 0, 1}.
         return std::abs(pixel[0] - 102) < 30 && pixel[1] < 30 && pixel[2] > 225;
@@ -417,7 +417,7 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     application.debug = true;
     application.forces = true;
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         return std::abs(pixel[0] - 102) < 30 && pixel[1] < 30 && pixel[2] > 225;
     };
@@ -495,7 +495,7 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
     application.debug = true;
     application.vectors = true;
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
         // The vectors, {0.8, 1, 0.3}.
         return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
@@ -572,7 +572,7 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
     application.debug = true;
     application.vectors = true;
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
         // The vectors, {0.8, 1, 0.3}.
         return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
@@ -624,7 +624,7 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
     application.debug = true;
     application.forces = true;
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     const auto force_color = [](std::array<std::uint8_t, 4> pixel) {
         // STATE, {1, 0.4, 0.9}.
         return pixel[0] > 230 && std::abs(pixel[1] - 102) < 25 && std::abs(pixel[2] - 230) < 25;
@@ -677,8 +677,8 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         dotio::Application application(42);
         application.debug = true;
         application.paths.fill(true);
-        application.world().enemy_tuning().wander = dotio::WanderMode::path;
-        auto &world = application.world();
+        application.simulation().enemy_tuning().wander = dotio::WanderMode::path;
+        auto &world = application.simulation();
         // The middle of a straight, axis-aligned path segment on screen, away from every body
         // and every other path, with the direction across it; as drawn this frame.
         std::optional<std::pair<Vec2, Vec2>> sample;
@@ -745,7 +745,7 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
     dotio::Application application(42);
     application.debug = application.invulnerable = true;
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     // An enemy that steers at more than half its limit, pushed by no neighbor and clear of
     // every other body by more than the longest arrow.
     dotio::Enemy *found = nullptr;
@@ -846,7 +846,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     application.debug = application.invulnerable = true;
     application.vectors = true;
     runtime.camera.pixels_per_unit = 100;
-    auto &world = application.world();
+    auto &world = application.simulation();
     dotio::Enemy *found = nullptr;
     for (int frame = 0; frame < 3000 && !found; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
@@ -921,7 +921,7 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
     dotio::Application application(42);
     application.debug = application.invulnerable = true;
     runtime.camera.pixels_per_unit = 40;
-    auto &world = application.world();
+    auto &world = application.simulation();
     dotio::Enemy *found = nullptr;
     for (int frame = 0; frame < 3000 && !found; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);

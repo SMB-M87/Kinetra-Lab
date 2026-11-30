@@ -6,7 +6,7 @@
 namespace dotio {
 void Application::select_enemy(kinetra::Vec2 point) {
     const auto local = from_world(point);
-    auto &enemies = world_->get_enemies();
+    auto &enemies = simulation_->get_enemies();
     float nearest = std::numeric_limits<float>::infinity();
     for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
         const auto &enemy = enemies[slot];
@@ -24,7 +24,7 @@ void Application::select_enemy(kinetra::Vec2 point) {
 const Enemy *Application::selected_enemy() const {
     if (!selected_enemy_)
         return nullptr;
-    const auto &enemy = world_->get_enemies()[selected_enemy_->slot];
+    const auto &enemy = simulation_->get_enemies()[selected_enemy_->slot];
     return enemy.is_active && enemy.generation() == selected_enemy_->generation ? &enemy : nullptr;
 }
 
@@ -38,7 +38,7 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy() const {
 
 std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t slot,
                                                                      std::uint64_t generation) const {
-    auto &enemies = world_->get_enemies();
+    auto &enemies = simulation_->get_enemies();
     if (slot >= enemies.get_size())
         return std::nullopt;
     auto &live = enemies[slot];
@@ -47,15 +47,15 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     const auto *enemy = &live;
     using kinetra::inspector_number;
     using kinetra::inspector_vector;
-    const auto &tuning = world_->enemy_tuning();
+    const auto &tuning = simulation_->enemy_tuning();
     const char *activity = traits(live.state()).label;
     const float force = live.state_force();
-    const auto offset = world_->world_offset();
+    const auto offset = simulation_->world_offset();
     const auto location = [&](kinetra::Vec2 point) {
         point += offset;
         return inspector_vector(point, " PX");
     };
-    const auto tuning_multiplier = world_->difficulty_settings().movement_multiplier;
+    const auto tuning_multiplier = simulation_->difficulty_settings().movement_multiplier;
     const auto steering = enemy->steering();
     kinetra::InspectorGroup route{
         "ROUTE",

@@ -14,7 +14,7 @@ add_library(kinetra_dotio_logic
     src/navigation/cell.cpp
     src/navigation/grid.cpp
     src/navigation/route.cpp
-    src/world.cpp
+    src/simulation.cpp
 )
 target_compile_features(kinetra_dotio_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

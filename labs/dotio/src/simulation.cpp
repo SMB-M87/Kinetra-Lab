@@ -1,4 +1,4 @@
-#include "dotio/world.h"
+#include "dotio/simulation.h"
 #include "dotio/ai/fuzzy.h"
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/route.h"
@@ -16,15 +16,15 @@
 #include <stdexcept>
 
 namespace dotio {
-float World::get_tick_rate() const {
+float Simulation::get_tick_rate() const {
     return tick_rate_;
 }
 
 namespace {
-/// Second word of the seed sequence of World::wander_random(), so that stream differs from
+/// Second word of the seed sequence of Simulation::wander_random(), so that stream differs from
 /// the population stream that the same world seed starts.
 constexpr std::uint32_t wander_stream = 0x57414E44; // "WAND"
-/// Second word of the seed sequences of World::behavior_random() and of the placement stream.
+/// Second word of the seed sequences of Simulation::behavior_random() and of the placement stream.
 constexpr std::uint32_t behavior_stream = 0x42485652;  // "BHVR"
 constexpr std::uint32_t placement_stream = 0x504C4345; // "PLCE"
 
@@ -54,7 +54,7 @@ bool follows_route(Enemy &enemy, WanderMode wander) {
 }
 } // namespace
 
-void World::initialize(std::uint32_t seed, Difficulty difficulty) {
+void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     settings_ = settings_for(difficulty); // Throws before anything else in the world changes.
     enemy_tuning_ = {};
     end_passing(false);
@@ -89,8 +89,8 @@ void World::initialize(std::uint32_t seed, Difficulty difficulty) {
     }
 }
 
-std::optional<std::pair<std::size_t, float>> World::first_object_hit(kinetra::Segment segment,
-                                                                     float radius) const {
+std::optional<std::pair<std::size_t, float>> Simulation::first_object_hit(kinetra::Segment segment,
+                                                                          float radius) const {
     std::optional<std::pair<std::size_t, float>> nearest;
     for (std::size_t i = 0; i < props_.size(); ++i)
         if (const auto hit = kinetra::segment_circle(segment.start, segment.end, props_[i].body.position,
@@ -100,7 +100,7 @@ std::optional<std::pair<std::size_t, float>> World::first_object_hit(kinetra::Se
     return nearest;
 }
 
-void World::populate_objects() {
+void Simulation::populate_objects() {
     // One crate in each loaded room; no AI or navigation state belongs to these bodies.
     for (int row = 6; row < Grid::rows - 6; ++row)
         for (int col = 6; col < Grid::columns - 6; ++col) {
@@ -123,7 +123,7 @@ void World::populate_objects() {
         }
 }
 
-kinetra::Vec2 World::stream_around_player() {
+kinetra::Vec2 Simulation::stream_around_player() {
     const auto shift_axis = [](int cell) {
         return cell < 48 || cell > 106 ? int(std::floor(static_cast<float>(cell - 77) / 16.f)) * 16 : 0;
     };
@@ -171,8 +171,8 @@ kinetra::Vec2 World::stream_around_player() {
     return shift;
 }
 
-void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kinetra::Vec2 active_half,
-                           kinetra::Vec2 retained_half, float elapsed) {
+void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kinetra::Vec2 active_half,
+                                kinetra::Vec2 retained_half, float elapsed) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Spawn elapsed time must be finite and nonnegative");
     const auto outside = [&](kinetra::Vec2 position, kinetra::Vec2 half) {
@@ -283,7 +283,7 @@ void World::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kine
     }
 }
 
-void World::update_objects(float delta) {
+void Simulation::update_objects(float delta) {
     for (auto &prop : props_)
         kinetra::integrate(prop.body, delta, 0.015f);
     // Iterative contacts let crates transfer momentum and settle against walls.
@@ -313,12 +313,12 @@ void World::update_objects(float delta) {
     }
 }
 
-void World::reset_tuning() {
+void Simulation::reset_tuning() {
     settings_ = settings_for(difficulty_);
     enemy_tuning_ = {};
 }
 
-void World::reset() {
+void Simulation::reset() {
     ++resets_;
     end_passing(false);
     spawn_credit_ = 0;
@@ -350,41 +350,41 @@ void World::reset() {
     }
 }
 
-void World::set_player(dotio::Player player) {
+void Simulation::set_player(dotio::Player player) {
     player_ = player;
 }
 
-dotio::Player &World::get_player() {
+dotio::Player &Simulation::get_player() {
     return player_;
 }
 
-void World::set_ghost(dotio::Player ghost) {
+void Simulation::set_ghost(dotio::Player ghost) {
     ghost_ = ghost;
 }
 
-dotio::Player &World::get_ghost() {
+dotio::Player &Simulation::get_ghost() {
     return ghost_;
 }
 
-void World::add_enemy(const kinetra::Vec2 position, kinetra::Vec2 target, const float fear) {
+void Simulation::add_enemy(const kinetra::Vec2 position, kinetra::Vec2 target, const float fear) {
     enemies_ += Enemy(this, position, target, 0.0f, fear);
 }
 
-void World::add_arrow(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
+void Simulation::add_arrow(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
     arrows_ += Arrow(position, velocity);
 }
 
-void World::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
+void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
     bolts_ += Bolt(position, velocity);
 }
 
-void World::set_passing(bool passing) {
+void Simulation::set_passing(bool passing) {
     if (passing_ && !passing)
         end_passing(true);
     passing_ = passing;
 }
 
-void World::end_passing(bool replan) {
+void Simulation::end_passing(bool replan) {
     passing_events_ = passing_coordinator_.clear();
     std::size_t slot = 0;
     for (auto &enemy : get_enemies()) {
@@ -397,7 +397,7 @@ void World::end_passing(bool replan) {
     }
 }
 
-void World::coordinate_passing() {
+void Simulation::coordinate_passing() {
     const float force =
         std::max({enemy_tuning_.wander_force, enemy_tuning_.pursue_force, enemy_tuning_.recover_force}) *
         settings_.movement_multiplier;
@@ -473,7 +473,7 @@ void World::coordinate_passing() {
     }
 }
 
-void World::update_enemies(const float delta, const bool invulnerable) {
+void Simulation::update_enemies(const float delta, const bool invulnerable) {
     enemies_moved_ = true;
     passing_events_.clear();
     std::size_t index = 0;
@@ -496,7 +496,7 @@ void World::update_enemies(const float delta, const bool invulnerable) {
 
 // Sweep the actual movement segment, resolving only the earliest wall/body hit.
 // This prevents vertical shots tunneling and bolts damaging enemies behind walls.
-void World::update_arrows(const float delta, const bool invulnerable) {
+void Simulation::update_arrows(const float delta, const bool invulnerable) {
     for (auto &arrow : get_arrows()) {
         if (!arrow.is_active)
             continue;
@@ -530,7 +530,7 @@ void World::update_arrows(const float delta, const bool invulnerable) {
     }
 }
 
-void World::update_bolts(const float delta) {
+void Simulation::update_bolts(const float delta) {
     for (auto &bolt : get_bolts()) {
         if (!bolt.is_active)
             continue;
@@ -586,7 +586,7 @@ void World::update_bolts(const float delta) {
     enemies_moved_ = false;
 }
 
-void World::draw(dotio::Renderer &renderer, const std::function<void(Enemy &)> &after_enemy) {
+void Simulation::draw(dotio::Renderer &renderer, const std::function<void(Enemy &)> &after_enemy) {
     for (auto &enemy : get_enemies()) {
         if (!enemy.is_active)
             continue;
@@ -610,15 +610,15 @@ void World::draw(dotio::Renderer &renderer, const std::function<void(Enemy &)> &
     get_player().draw(renderer);
 }
 
-Tracker<Enemy> &World::get_enemies() {
+Tracker<Enemy> &Simulation::get_enemies() {
     return enemies_.get_tracker();
 }
 
-Tracker<Arrow> &World::get_arrows() {
+Tracker<Arrow> &Simulation::get_arrows() {
     return arrows_.get_tracker();
 }
 
-Tracker<Bolt> &World::get_bolts() {
+Tracker<Bolt> &Simulation::get_bolts() {
     return bolts_.get_tracker();
 }
 

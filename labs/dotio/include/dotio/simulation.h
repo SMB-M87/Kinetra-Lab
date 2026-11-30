@@ -25,7 +25,7 @@
 namespace dotio {
 /// Own the streamed-world game population, projectiles and grid.
 /// Addresses stay stable because enemies and their state objects reference this world.
-class World {
+class Simulation {
     float tick_rate_{1.0f / 20.0f};
     dotio::Player player_;
     dotio::Player ghost_;
@@ -74,10 +74,10 @@ class World {
 
   public:
     /// Throws std::invalid_argument for a difficulty without a preset.
-    explicit World(Difficulty difficulty = Difficulty::medium)
+    explicit Simulation(Difficulty difficulty = Difficulty::medium)
         : difficulty_(difficulty), settings_(settings_for(difficulty)) {}
-    World(const World &) = delete;
-    World &operator=(const World &) = delete;
+    Simulation(const Simulation &) = delete;
+    Simulation &operator=(const Simulation &) = delete;
     /// The enemies registered in each cell, for neighbor separation; each enemy keeps its
     /// cells in PhysicsObject::registered_cells. A cell lists its enemies in the order of the
     /// enemy pool, whatever order they registered in.
