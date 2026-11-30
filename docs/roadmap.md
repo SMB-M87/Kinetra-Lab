@@ -20,13 +20,14 @@ Within each section the first item comes first. The order was proposed on 2026-1
 
 ## Now
 
+- **A reproducible Demo debug capture** · capture, media, Demo · added 2026-11-30
+  `demo-debug` came out different on two runs of the same build on one machine while the motion aids were added, without that change touching what it shows; probably the Demo session's tick budget, which is measured in wall-clock time, lets a captured frame run another number of ticks. A capture that fixes the budget would make every Demo capture reproducible, as Dotio's are.
+  Where: branch `ccr-7f42a56e-7o0yt5`, on [#212](https://github.com/SMB-M87/Kinetra-Lab/pull/212)'s branch; [design](design/2026-11-30-reproducible-captures.md); [motion aids, open points](design/2026-11-30-debug-arrows-and-motion-aids.md#open-points).
+
 ## Next
 
 ## Later
 
-- **A reproducible Demo debug capture** · capture, media, Demo · added 2026-11-30
-  `demo-debug` came out different on two runs of the same build on one machine while the motion aids were added, without that change touching what it shows; probably the Demo session's tick budget, which is measured in wall-clock time, lets a captured frame run another number of ticks. A capture that fixes the budget would make every Demo capture reproducible, as Dotio's are.
-  Where: [motion aids, open points](design/2026-11-30-debug-arrows-and-motion-aids.md#open-points).
 - **Reproducible Dotio captures** · capture, media · added 2026-11-21
   Dotio draws from its seed since phase 6, and the capture tool starts it with `capture_seed`, yet the capture README and `capture_tour.sh` still say its part differs per run, and its scripts react to the world instead of following a timeline. Check whether two captures are now identical, and update the docs and scripts. The tour is no longer rendered here: on 2026-11-23 the user decided that one more tour video is made, for YouTube (*Tour video for YouTube*).
   Where: [capture tool open points](../tools/capture/README.md#open-points).
