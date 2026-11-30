@@ -90,7 +90,7 @@ void restore_route(const FloorPlan &floor, Fleet &fleet, const StepMotion &motio
     m.lifecycle = m.route.empty() ? MoverLifecycle::unreachable : MoverLifecycle::moving;
     auto &tracking = fleet.progress[id];
     tracking.no_progress = tracking.replan = 0;
-    tracking.best_remaining = route_remaining(m.body.position, m.route);
+    tracking.best_remaining = polyline_length(m.body.position, m.route);
     if (id < fleet.controls.size())
         fleet.controls[id].reset();
 }

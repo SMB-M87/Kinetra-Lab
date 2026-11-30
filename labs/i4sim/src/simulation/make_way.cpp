@@ -171,7 +171,7 @@ void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, Goa
     m.route = std::move(route);
     m.lifecycle = MoverLifecycle::moving;
     auto &progress = goals.fleet.progress[index];
-    progress.best_remaining = route_remaining(m.body.position, m.route);
+    progress.best_remaining = polyline_length(m.body.position, m.route);
 }
 MakeWayMotion motion(const Mover &mover) {
     if (mover.held)

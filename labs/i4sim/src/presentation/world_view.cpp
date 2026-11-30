@@ -285,7 +285,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
 }
 
 void draw_zone(Runtime &runtime, const Aabb &area, Color color) {
-    draw_debug_box(runtime, flip_y((area.min + area.max) / 2), (area.max - area.min) / 2, 0, color);
+    draw_debug_box(runtime, flip_y(area.center()), area.half_extents(), 0, color);
 }
 
 /// Junctions and corridors under traffic control, each with the exit space it reserved.

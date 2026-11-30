@@ -18,11 +18,11 @@
 
 using namespace kinetra;
 using i4sim::FactoryController;
-using i4sim::flip_y;
 using i4sim::Layer;
 using i4sim::PanelState;
 using i4sim::RunState;
 using kinetra::DebugEntry;
+using kinetra::flip_y;
 
 namespace {
 /// The test environment (the reference's MAS demonstrator), a test fixture outside the catalog.

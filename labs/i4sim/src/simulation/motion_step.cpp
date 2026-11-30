@@ -265,7 +265,7 @@ bool MotionStep::follow_route(Goals &goals, std::size_t i) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
         if (!route.empty()) {
             m.route = std::move(route);
-            tracking.best_remaining = route_remaining(m.body.position, m.route);
+            tracking.best_remaining = polyline_length(m.body.position, m.route);
         }
         tracking.replan = 0;
     }
@@ -506,7 +506,7 @@ void MotionStep::integrate(Goals &goals, Production &production, std::size_t i, 
     m.distance += moved;
     if (m.product)
         production.add_distance(*m.product, moved);
-    const float remaining = route_remaining(m.body.position, m.route);
+    const float remaining = polyline_length(m.body.position, m.route);
     // Arrival slows continuously; a fixed 2 mm threshold would classify
     // the final approach as stalled even while it is still converging.
     const float progress_step = std::clamp(remaining * progress_step_fraction, 0.001f, 2.f);
@@ -638,7 +638,7 @@ const std::vector<std::size_t> &MotionStep::candidates(const FloorPlan &floor, B
     if (known.covers(area))
         return known.ids;
     const Vec2 slack{border_slack_mm, border_slack_mm};
-    const Aabb wide{area.min - slack, area.max + slack};
+    const Aabb wide = area.expanded(slack);
     try {
         floor.border_index().query(wide, known.ids);
     } catch (const std::invalid_argument &) {

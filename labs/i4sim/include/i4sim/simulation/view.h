@@ -12,13 +12,6 @@ namespace i4sim {
 /// Camera zoom range in pixels per millimeter: from a whole hall to a single mover.
 inline constexpr kinetra::ZoomLimits zoom_limits{0.005f, 10};
 
-/// Converts a point or vector between factory space and camera space. Blueprints and the
-/// simulation use millimeters with Y down, from the floor's top-left corner; the camera's
-/// world has Y up. The conversion mirrors Y, so it is its own inverse.
-constexpr kinetra::Vec2 flip_y(kinetra::Vec2 point) {
-    return {point.x, -point.y};
-}
-
 /// A debug layer of the world view. Every layer but HEATMAP, CONTACT SHAPES and AIDS starts
 /// selected (ViewLayers()); layers are drawn only in debug mode. PATHS, FORCES, AIDS and
 /// BORDERS consist of parts, which are layers of their own: a part is drawn only while it and

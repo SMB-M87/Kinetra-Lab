@@ -123,7 +123,7 @@ The current wait counts consecutive ticks in which the mover has a goal, is free
 | Term | Meaning |
 | --- | --- |
 | Blueprint | A JSON file with the floor size, the grid cell size, movers, producers and forbidden zones. Validated on load; a data format, so changing a field is a contract change |
-| Factory space | Millimeters from the floor's top-left corner, **Y down**. Blueprints, the simulation and every `Simulation` query use it. The camera's world has Y up; `flip_y` ([view.h](include/i4sim/simulation/view.h)) converts either way |
+| Factory space | Millimeters from the floor's top-left corner, **Y down**. Blueprints, the simulation and every `Simulation` query use it. The camera's world has Y up; Kinetra's `flip_y` ([math.h](../../external/Kinetra/include/kinetra/simulation/math.h)) converts either way |
 | Tick, step, UPS | The simulation advances in fixed ticks; each runs one step of `MotionSettings::steps_per_second` (200 by default, 5 ms). Speeds are millimeters per second and every rule is in seconds, so a shorter step simulates the same factory more finely, and changing the ticks per wall-clock second (UPS) changes only how fast the wall clock runs: UPS equal to the step rate is real time. A frame runs at most the ticks that fit in three quarters of its interval; at a UPS the processor cannot reach, the HUD's `UPS 9800/1000000` shows the rate reached and the one asked for |
 | Mover | A rectangular transport vehicle. It has a parking place (its start), at most one goal, and at most one product |
 | Producer | A robot or manual station with a processing place where a mover stands while it works, and a bounded queue |
@@ -197,7 +197,7 @@ Public headers, in [include/i4sim/](include/i4sim/):
 | [scenario.h](include/i4sim/blueprint/scenario.h) | The optional `scenario` section: `load_scenario`, `apply_scenario` |
 | [simulation.h](include/i4sim/simulation/simulation.h) | `Simulation`: the facade with all state queries and commands, `MotionSettings`, the mover, producer and product types |
 | [events.h](include/i4sim/simulation/events.h), [flow_metrics.h](include/i4sim/simulation/flow_metrics.h) | The event log's types; waiting and stuck movers measured from outside |
-| [view.h](include/i4sim/simulation/view.h) | `Layer`, `parent_layer` and `ViewLayers`, the zoom limits and `flip_y`: view state as plain data |
+| [view.h](include/i4sim/simulation/view.h) | `Layer`, `parent_layer` and `ViewLayers` and the zoom limits: view state as plain data |
 | [controller.h](include/i4sim/controller.h) | `FactoryController`: the loaded simulation, selection, messages, camera, keys, pointer and debug-menu entries |
 | [session.h](include/i4sim/presentation/session.h) | `create_session`: the only entry to the graphical session |
 

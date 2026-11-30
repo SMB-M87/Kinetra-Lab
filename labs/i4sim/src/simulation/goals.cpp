@@ -22,7 +22,7 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     m.lifecycle = m.route.empty() ? MoverLifecycle::unreachable : MoverLifecycle::moving;
     auto &tracking = fleet.progress[fleet.index(m)];
     tracking.replan = tracking.no_progress = 0;
-    tracking.best_remaining = route_remaining(m.body.position, m.route);
+    tracking.best_remaining = polyline_length(m.body.position, m.route);
     m.detour = false;
     tracking.recovery_attempts = 0;
     tracking.make_way_braking = false;
