@@ -11,9 +11,16 @@
 // deliberate update of the expected values below. The run still compares, so a changed
 // line also fails its case and shows expected and actual.
 //
+// Two scenarios pin what the others never show: movers that touch, with SAFETY STOP off, and
+// the relief policies RIGHT OF WAY and MAKE WAY. Their line adds the event log (how many
+// events of the kinds the scenario is about, and a fingerprint of every event), and each case
+// first requires that those events occur: a line cannot pin a run in which its subject never
+// happened.
+//
 // The recorder and its floating-point caveats are in recorder.h, shared with the
 // pressure scenarios.
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
 
@@ -21,12 +28,16 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <initializer_list>
+#include <iomanip>
+#include <sstream>
 #include <string>
 #include <string_view>
 
 namespace {
 using namespace i4sim;
 
+using i4sim::test::count;
 using i4sim::test::fixture_blueprint;
 using i4sim::test::Recorder;
 using i4sim::test::showcase_blueprint;
@@ -66,6 +77,31 @@ Simulation run_factory(Recorder &recorder, const std::filesystem::path &blueprin
     simulation.run();
     recorder.run(simulation, ticks);
     return simulation;
+}
+
+/// Runs a catalog factory with its automatic workload and the event log recorded.
+Simulation run_factory_with_events(Recorder &recorder, std::string_view blueprint, std::uint32_t seed,
+                                   MotionSettings motion, std::uint64_t ticks) {
+    Simulation simulation(load_blueprint(catalog_blueprint(blueprint)), seed);
+    simulation.configure_motion(motion);
+    simulation.record_events(true);
+    simulation.run();
+    recorder.run(simulation, ticks);
+    return simulation;
+}
+
+/// The line of a scenario with a recorded event log: the summary, the number of events of
+/// each of `kinds` by name, the number of all events and the fingerprint of the log.
+std::string summary_with_events(const Recorder &recorder, const Simulation &simulation,
+                                std::initializer_list<EventKind> kinds) {
+    const auto events = simulation.events();
+    std::ostringstream line;
+    line << recorder.summary(simulation);
+    for (const auto kind : kinds)
+        line << ' ' << name(kind) << '=' << count(events, kind);
+    line << " events=" << events.size() << " log=" << std::hex << std::setw(16) << std::setfill('0')
+         << i4sim::test::event_log_fingerprint(events).value();
+    return line.str();
 }
 
 /// Sends the two movers of a traffic fixture to manual goals, without workload.
@@ -202,4 +238,48 @@ TEST_CASE("predictive passing reproduces its recorded summary") {
     check_summary("predictive passing", recorder, simulation,
                   "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=2984.298 "
                   "trajectory=e2ce5c674aa12953");
+}
+
+TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contacts included") {
+    Recorder recorder;
+    MotionSettings motion;
+    motion.safety_stop = false;
+    const auto simulation = run_factory_with_events(recorder, "3840x2400", 9, motion, 16000);
+    // The subject: movers touch each other, and nothing stops them short of it.
+    const auto events = simulation.events();
+    REQUIRE(count(events, EventKind::contact) >= 5);
+    REQUIRE(simulation.collisions() == count(events, EventKind::contact));
+    REQUIRE(simulation.contact_ticks() > simulation.collisions());
+    REQUIRE(simulation.safety_stops() == 0);
+    REQUIRE(count(events, EventKind::safety_stop) == 0);
+    i4sim::test::check_line(
+        "factory without safety stop",
+        summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
+        "ticks=16000 completed=13 collisions=16 contact_ticks=46 interactions=95 distance_mm=107462.286 "
+        "trajectory=d60db58be55809a5 contact=16 stall_started=5 events=26 log=ba78d719a1a4ee3f");
+}
+
+TEST_CASE("a factory under the relief policies reproduces its recorded summary") {
+    Recorder recorder;
+    auto motion = profile_motion(SteeringProfile::reciprocal);
+    motion.recovery = motion.make_way = motion.right_of_way = true;
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
+    // The subject: a stalled mover gets the right of way and loses it again, and a parked
+    // mover leaves for a refuge and is released.
+    const auto events = simulation.events();
+    REQUIRE(count(events, EventKind::right_of_way_granted) >= 5);
+    REQUIRE(count(events, EventKind::right_of_way_ended) >= 5);
+    REQUIRE(count(events, EventKind::make_way_started) >= 1);
+    REQUIRE(count(events, EventKind::make_way_ended) >= 1);
+    REQUIRE(simulation.collisions() == 0);
+    i4sim::test::check_line(
+        "factory relief policies",
+        summary_with_events(recorder, simulation,
+                            {EventKind::right_of_way_granted, EventKind::right_of_way_ended,
+                             EventKind::make_way_started, EventKind::make_way_unavailable,
+                             EventKind::make_way_ended, EventKind::stall_started, EventKind::safety_stop}),
+        "ticks=12000 completed=7 collisions=0 contact_ticks=0 interactions=69 distance_mm=147149.550 "
+        "trajectory=bb0fe2bedeb0422c right_of_way_granted=8 right_of_way_ended=8 make_way_started=1 "
+        "make_way_unavailable=1 make_way_ended=1 stall_started=21 safety_stop=2 events=63 "
+        "log=0256ca66448c9846");
 }

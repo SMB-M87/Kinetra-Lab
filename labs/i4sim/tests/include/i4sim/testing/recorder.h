@@ -4,14 +4,17 @@
 // The fingerprint depends on exact floating-point results. Builds without fast-math and
 // without FMA contraction (the x86-64 default) reproduce it. A mismatch in the
 // fingerprint alone, with equal totals, usually means a changed operation order.
+#include "i4sim/simulation/events.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iomanip>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -68,6 +71,31 @@ class Recorder {
   private:
     kinetra_lab::testing::Fingerprint trajectory_;
 };
+
+/// A fingerprint of a whole event log: every field of every event, in the log's order, so a
+/// changed, added, dropped or reordered event shows. An absent value counts as all ones.
+inline kinetra_lab::testing::Fingerprint event_log_fingerprint(std::span<const SimulationEvent> events) {
+    constexpr std::uint64_t none = ~std::uint64_t{};
+    kinetra_lab::testing::Fingerprint log;
+    for (const auto &event : events) {
+        log.add(event.tick);
+        log.add(std::uint64_t(event.kind));
+        log.add(event.plan);
+        for (std::size_t side = 0; side < 2; ++side) {
+            log.add(std::uint64_t{event.movers[side]});
+            log.add(event.entry[side]);
+            log.add(event.exit[side]);
+        }
+        log.add(event.end ? std::uint64_t(*event.end) : none);
+        log.add(std::uint64_t{event.border});
+        log.add(std::uint64_t{event.passing});
+        log.add(event.stall ? event.stall->detected_at : none);
+        log.add(event.stall ? std::uint64_t(event.stall->reason) : none);
+        log.add(event.stall && event.stall->blocker ? std::uint64_t{*event.stall->blocker} : none);
+        log.add(event.make_way_end ? std::uint64_t(*event.make_way_end) : none);
+    }
+    return log;
+}
 
 /// True when KINETRA_PRINT_GOLDEN=1 asks for the current lines.
 inline bool print_lines() {
