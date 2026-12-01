@@ -72,7 +72,7 @@ Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#g
 ## Documentation in Lab
 
 - The module READMEs are `launcher/README.md` and `labs/<application>/README.md`. A navigation-only README in an `include/`, `src/` or `tests/` subdirectory is folded into its module README.
-- Lab's ADRs go in `docs/decisions/` (created with the first one); a change's plan goes in its pull request, and planned application, tool and build work in Lab's [issues](https://github.com/SMB-M87/Kinetra-Lab/issues). Everything for agents lives in `.agents/`: this guide here, the skills in Kinetra's.
+- A change's plan and its decisions go in its pull request; a decision that sets a rule for later changes also goes into the architecture, a module README or a contract page; and planned application, tool and build work in Lab's [issues](https://github.com/SMB-M87/Kinetra-Lab/issues). Everything for agents lives in `.agents/`: this guide here, the skills in Kinetra's.
 - **Wiki.** Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki) shows all of this, published from the repository by the same workflow as Kinetra's ([rule](../external/Kinetra/.agents/README.md#repository-documentation)); never edit it by hand.
 - **Media.** Lab's screenshots and clips, also those a pull request's design page shows, are in [docs/media](../docs/media/README.md#which-captures-a-change-makes-stale); `tools/capture/capture_media.sh` ([capture tool](../tools/capture/README.md)) renders them and Kinetra's GIFs. Look at every refreshed file before committing it. The tour video is not in the repository: `tools/capture/capture_tour.sh` renders it into `.docs/` when the user asks for one, and refreshes the thumbnail in `docs/media`.
 

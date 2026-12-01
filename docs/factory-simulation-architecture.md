@@ -269,7 +269,7 @@ The [application guide](../labs/i4sim/README.md#provenance-and-differences) is a
 
 Kinetra supplies the [conflict prediction, lane candidates and guard](../external/Kinetra/docs/engine/navigation.md#predictive-passing)
 and the `PassingCoordinator` that owns plan state, priority, waiting and retries
-([ADR 0018](../external/Kinetra/docs/decisions/0018-stall-remedies-in-the-engine.md)).
+([ADR 0018](../external/Kinetra/docs/wiki/2026-11-27-decision-0018-stall-remedies-in-the-engine.md)).
 i4sim tells it what each mover is (free, under another control, or standing), checks
 each lane against its floor and traffic zones, restores routes after a plan, and logs
 the plan's events with the factory's end reasons.
