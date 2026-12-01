@@ -1,0 +1,42 @@
+# The mathematics that Lab's applications still hold: what check_math.py may find, per file
+# and rule. Format and rules: tools/math_check/README.md.
+#
+#   current   <path> <rule> <count>            a case from before the check (2026-12-01), which
+#                                              the refactor program moves to Kinetra
+#   exception <path> <rule> <count> <reason>   a case that stays in Lab, with its reason
+#
+# The `current` lines only shrink: CI fails when their total per rule grows, and when a count
+# here is higher than the file's.
+current labs/demo/include/demo/world/agent.h pi 1
+current labs/demo/src/presentation/renderer.cpp raster 1
+current labs/demo/src/world/agent.cpp pi 1
+current labs/demo/src/world/scenarios.cpp pi 3
+current labs/demo/src/world/scenarios.cpp random 3
+current labs/demo/src/world/scenarios.cpp root 1
+current labs/demo/src/world/scene.cpp raster 2
+current labs/demo/src/world/showcase.cpp wrap 3
+current labs/demo/src/world/terrain.cpp pi 1
+current labs/demo/src/world/terrain.cpp random 2
+current labs/demo/src/world/terrain.cpp raster 6
+current labs/dotio/include/dotio/simulation.h interpolation 2
+current labs/dotio/src/ai/state.cpp pi 1
+current labs/dotio/src/ai/state.cpp root 1
+current labs/dotio/src/ai/wander.cpp pi 1
+current labs/dotio/src/application.cpp raster 4
+current labs/dotio/src/entities/enemy.cpp root 1
+current labs/dotio/src/entities/player.cpp root 2
+current labs/dotio/src/entities/projectiles.cpp interpolation 2
+current labs/dotio/src/inspector.cpp product 1
+current labs/dotio/src/navigation/cell.cpp wrap 1
+current labs/dotio/src/navigation/grid.cpp interpolation 2
+current labs/dotio/src/navigation/grid.cpp random 9
+current labs/dotio/src/presentation/presentation.cpp raster 6
+current labs/dotio/src/presentation/presentation.cpp trig 3
+current labs/dotio/src/simulation.cpp raster 1
+current labs/i4sim/src/controller.cpp raster 3
+current labs/i4sim/src/main.cpp raster 1
+current labs/i4sim/src/presentation/hud.cpp raster 1
+current labs/i4sim/src/simulation/motion_step.cpp raster 1
+current labs/i4sim/src/simulation/predictive_passing.cpp raster 1
+current labs/i4sim/src/simulation/production.cpp random 1
+current labs/i4sim/src/simulation/simulation_core.cpp raster 1

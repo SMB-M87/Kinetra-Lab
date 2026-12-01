@@ -42,7 +42,8 @@ jobs:
   # branch decides with the newest filter; a pull request that changes the script must also
   # make its own copy decide to build. Any doubt, such as a failed Kinetra fetch, means a
   # full run. A failure of this job, its docs check, a broken decision or a broken script,
-  # fails "checks" too, and the full run still runs to show the build.
+  # fails "checks" too, and the full run still runs to show the build. The job also runs
+  # the mathematics check (tools/math_check), which needs no build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -109,6 +110,24 @@ jobs:
             echo "::notice title=Build and tests skipped::This pull request cannot change the build: only the docs check runs."
           fi
           echo "skip_build=$skip" >> "$GITHUB_OUTPUT"
+
+      # New mathematics in an application fails here: it belongs in Kinetra
+      # (tools/math_check/README.md). The script and the allowlist are this pull request's
+      # own, and the allowlist's `current` lines may not count more than at the merge base.
+      # The step runs whether or not the decision above succeeded, on every pull request and
+      # push: it needs no build and no submodule.
+      - name: No new mathematics in the applications
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
+            python3 tools/math_check/check_math.py --base "$mb"
+          else
+            echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; the allowlist is not compared with the base."
+            python3 tools/math_check/check_math.py
+          fi
 
       - name: Documentation links (no build needed)
         if: steps.decide.outputs.skip_build == 'true'
