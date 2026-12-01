@@ -150,7 +150,7 @@ The copies check (`check_copies.py`) ran with the old wordings `none, menu, exit
 | Nit, Kinetra, pre-existing: after a plain `menu` request the application list still hovers the row under a pointer the session left there | Not in this change: *Open points* |
 | Lesson: search each existing member of a set that a change extends | Kinetra c4630fa, in Kinetra's review lessons |
 
-Lab `main` moved its pointer to b86a2ed (Kinetra-Lab#114, Kinetra#52) during the round, so this branch conflicted. As Lab's [lesson from #78](../review-lessons.md#submodule-and-merge-order) says, Kinetra `main` was merged into the Kinetra branch (5a30722), Lab `main` into this branch (12c3a32), and the pointer resolved to 5a30722. Then `ctest --preset graphics -LE soak` passed 347 of 347, and every capture of this change rendered byte for byte the same.
+Lab `main` moved its pointer to b86a2ed (Kinetra-Lab#114, Kinetra#52) during the round, so this branch conflicted. As Lab's [lesson from #78](../wiki/Review-lessons.md#submodule-and-merge-order) says, Kinetra `main` was merged into the Kinetra branch (5a30722), Lab `main` into this branch (12c3a32), and the pointer resolved to 5a30722. Then `ctest --preset graphics -LE soak` passed 347 of 347, and every capture of this change rendered byte for byte the same.
 
 The copies check ran again with `SessionRequest::menu`, `settings overlay's request`, `LAUNCHER gives` and `request() == menu`. The remaining hits name `menu` for LAUNCHER alone, or stand next to their own `configurations` line.
 

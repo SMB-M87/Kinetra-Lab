@@ -162,7 +162,7 @@ flowchart LR
   - The line on the two design documents, as in Kinetra's.
   - Nit: the media guide's thumbnail row carries the YouTube link again.
   - The pointer follows Kinetra #37's head after its review round.
-  - The lesson on *Now* went to the [review lessons](../review-lessons.md#roadmap-and-decisions).
+  - The lesson on *Now* went to the [review lessons](../wiki/Review-lessons.md#roadmap-and-decisions).
 - Agent review, round 2 (on 638ff67, *Fix first*, five points to fix and four nits), all carried out:
   - A pull request with only a pointer to a Kinetra branch commit could not pass `checks`: `changes` now warns *Pointer not on Kinetra main* and runs in full instead of failing; the submodule rules and `external/README.md` describe the case. The synthetic case "only a pointer to a commit not on `main`" now gives the warning and a full run.
   - CI ran the pull request's own `needs_build.sh`: it now runs the merge base's copy.
@@ -170,7 +170,7 @@ flowchart LR
   - The release README's guard names tests and `read_anyway`; `source_text()` in the capture tests says so too.
   - *Affected areas*, both *Changes* and *Verification* list the round-1 files and the `checks` run.
   - Nits: #68 came before the skip; a trial tour render keeps its thumbnail next to its video; this section names the automatic pointer pull request's open questions; `release.yml`'s `changes` job checks out without old blobs.
-  - Two lessons added to the [review lessons](../review-lessons.md).
+  - Two lessons added to the [review lessons](../wiki/Review-lessons.md).
 - Kinetra #37's second review round reached Lab's copies: the roadmap's lead now names a docs-only change's pull request as its record, and the pointer follows Kinetra's head to 2008388; after its rounds 3 and 4 the pointer followed to 453ec86 (a81c649) and c328bcf (89f7138).
 - Agent review, round 3 (on 89f7138, *Fix first*, three points to fix and three nits), all carried out:
   - The merge base's copy of `needs_build.sh` let a branch that forked before a filter change decide with the old filter: the base branch's tip decides now. Tested: a branch from before this pull request that changes only `README.md` builds.

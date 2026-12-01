@@ -70,7 +70,7 @@ Self-review of the diff:
 | The scene comment said the closest zoom is allowed only in Debug Mode; 50 is within Dotio's normal limits, only the wheel needs Debug Mode | Reworded |
 | A 960 × 540 Dotio preview, tried first, let the HUD bars fill 40 % of the still's width | The preview renders at 1920 × 1080 and zooms in instead (*Decisions*) |
 
-The [review lesson](../review-lessons.md#media-and-tools) on embedded images holds: `launcher.png` was captured after the stills were replaced, from the scaled placeholders, so a stale embedded image would have shown.
+The [review lesson](../wiki/Review-lessons.md#media-and-tools) on embedded images holds: `launcher.png` was captured after the stills were replaced, from the scaled placeholders, so a stale embedded image would have shown.
 
 ## Verification
 

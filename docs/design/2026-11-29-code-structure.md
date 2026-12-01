@@ -170,7 +170,7 @@ Read again for a step, parts of the plan did not hold:
 - **One refactoring per commit**, named in its message, built and tested before the next (`refactor` skill). A refactoring commit changes no behavior; a bug found on the way is reported under *Open points*, not fixed in passing.
 - **The engine first, then the use.** A step's Kinetra commits add the mechanism with its contract and tests; its Lab commits replace each copy by a call, one application per commit.
 - **The same bits.** A mechanism that a recorded result depends on moves with its arithmetic unchanged: the same operations in the same order. The step compares the recorded lines before and after, and no line may differ.
-- **Made general where it had one user.** A tolerance bound to an application's unit becomes an argument, and the engine test runs the mechanism translated and at another scale of world units ([lesson](../../external/Kinetra/docs/review-lessons.md#code), Kinetra#64).
+- **Made general where it had one user.** A tolerance bound to an application's unit becomes an argument, and the engine test runs the mechanism translated and at another scale of world units ([lesson](../../external/Kinetra/docs/wiki/Review-lessons.md#code), Kinetra#64).
 - **Names.** One word per concept: tick, not step or update; route, not path; entry for a `DebugEntry`; contact, not collision. A name that is a contract (an option, a JSON field, a label, a CTest name) is not changed in this phase.
 - **Every copy of a changed name** is searched with `check_copies.py` and `git grep --recurse-submodules`, as [Verification in Lab](../../AGENTS.md#verification-in-lab) says.
 
