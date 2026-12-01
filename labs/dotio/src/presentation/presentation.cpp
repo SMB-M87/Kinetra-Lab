@@ -71,11 +71,9 @@ void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation,
     for (auto &enemy : simulation.get_enemies()) {
         if (!enemy.is_active)
             continue;
-        const auto state = enemy.state();
         renderer.draw_circle(enemy.position, enemy.radius,
-                             state == dotio::EnemyState::kamikaze || enemy.invulnerable
-                                 ? dotio::traits(state).color
-                                 : dotio::state_color::attack);
+                             enemy.is<dotio::Kamikaze>() || enemy.invulnerable ? enemy.state_traits().color
+                                                                               : dotio::state_color::attack);
         after_enemy(enemy);
     }
     for (auto &arrow : simulation.get_arrows())
@@ -90,7 +88,7 @@ void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation,
     renderer.draw_circle(player.position, player.radius, {0.4f, 0.0f, 1.0f, 1.0f});
 }
 Color color_of_state(dotio::Enemy &enemy) {
-    return traits(enemy.state()).color;
+    return enemy.state_traits().color;
 }
 /// The arrow for `value` as its share of `limit`, both in legacy pixels per update: one
 /// arrow_reference long at the limit, in world units and world axes.
@@ -227,10 +225,10 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const auto shows_path = [&](dotio::Enemy &enemy) {
         const auto &layers = application.layers;
         return application.debug && enemy.is_active && !enemy.frozen &&
-               ((layers.shows(Layer::wander_paths) && enemy.state() == EnemyState::wander) ||
-                (layers.shows(Layer::pursue_paths) && enemy.state() == EnemyState::pursue) ||
-                (layers.shows(Layer::kamikaze_paths) && enemy.state() == EnemyState::kamikaze) ||
-                (layers.shows(Layer::recover_paths) && enemy.state() == EnemyState::recover));
+               ((layers.shows(Layer::wander_paths) && enemy.is<Wander>()) ||
+                (layers.shows(Layer::pursue_paths) && enemy.is<Pursue>()) ||
+                (layers.shows(Layer::kamikaze_paths) && enemy.is<Kamikaze>()) ||
+                (layers.shows(Layer::recover_paths) && enemy.is<Recover>()));
     };
     const float path_width = runtime.camera.world_length(kinetra_lab::route_line_pixels);
     // Lines from `start` through `route`, in legacy pixels.
@@ -349,7 +347,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             if (application.layers.selected(Layer::collision_shapes))
                 draw_debug_circle(runtime, position, enemy.radius / 25, layer_color::collisions);
             if (application.layers.selected(Layer::ai_states)) {
-                const std::string_view label = traits(enemy.state()).label;
+                const std::string_view label = enemy.state_traits().label;
                 const auto screen = runtime.camera.world_to_screen(position);
                 if (screen.x >= 0 && screen.y >= 0 && screen.x < runtime.camera.viewport.x &&
                     screen.y < runtime.camera.viewport.y) {
@@ -373,7 +371,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active)
                 continue;
-            if (application.layers.selected(Layer::hiding_hits) && enemy.state() == EnemyState::recover) {
+            if (application.layers.selected(Layer::hiding_hits) && enemy.is<Recover>()) {
                 kinetra::Vec2 hit{};
                 if (application.simulation().grid().is_intersecting_any_cell({enemy.position, enemy.target},
                                                                              hit)) {

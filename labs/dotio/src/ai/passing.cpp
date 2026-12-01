@@ -34,8 +34,7 @@ constexpr std::uint64_t passing_resume = 20, passing_timeout = 240, passing_retr
 
 /// Whether `enemy` follows its route in its current state, so it can join a passing plan.
 bool follows_route(const Enemy &enemy, WanderMode wander) {
-    return enemy.state() == EnemyState::pursue || enemy.state() == EnemyState::recover ||
-           (enemy.state() == EnemyState::wander && wander == WanderMode::path);
+    return enemy.is<Pursue>() || enemy.is<Recover>() || (enemy.is<Wander>() && wander == WanderMode::path);
 }
 } // namespace
 

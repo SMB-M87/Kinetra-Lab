@@ -592,7 +592,7 @@ TEST_CASE("dotio_recovery_in_view finds a recovering enemy on screen, inside the
     OpenDotioWorld world;
     auto &enemy = world.place(0, {300, 0});
     CHECK_FALSE(capture::dotio_recovery_in_view(world.application, world.camera, 0));
-    enemy.set_state(dotio::EnemyState::recover);
+    enemy.enter<dotio::Recover>();
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 0));
     // 180 pixels from the right edge of the 960-pixel window.
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 170));

@@ -67,7 +67,9 @@ void follow_target(Enemy &enemy) {
     if (auto route = plan_route(enemy.simulation().grid(), enemy.position, enemy.target); !route.empty())
         enemy.path = std::move(route);
 }
-void execute_wander(Enemy &enemy, const float delta) {
+} // namespace
+
+void Wander::execute(Enemy &enemy, const float delta) const {
     if (enemy.simulation().enemy_tuning().wander == WanderMode::steering) {
         steer_wander(enemy, delta);
         return;
@@ -87,10 +89,10 @@ void execute_wander(Enemy &enemy, const float delta) {
                       0.5f * enemy.get_mass());
 }
 
-void decide_wander(Enemy &enemy) {
+void Wander::decide(Enemy &enemy) {
     if (enemy.line_of_sight) {
         enemy.path.clear();
-        enemy.set_state(EnemyState::attack);
+        enemy.enter<Attack>();
         return;
     }
 
@@ -108,7 +110,7 @@ void decide_wander(Enemy &enemy) {
     }
 }
 
-void execute_attack(Enemy &enemy, const float delta) {
+void Attack::execute(Enemy &enemy, const float delta) const {
     bool boundary =
         sqrt(pow(enemy.position.x - enemy.target.x, 2) + pow(enemy.position.y - enemy.target.y, 2)) <
         (dotio::Grid::cell_size * (enemy.fear * (enemy.weapon().used_ratio())) +
@@ -122,21 +124,20 @@ void execute_attack(Enemy &enemy, const float delta) {
                       0.5f * enemy.get_mass());
 }
 
-void decide_attack(Enemy &enemy) {
+void Attack::decide(Enemy &enemy) {
     // Kamikaze is a last-health behavior; fuzzy combat rules still choose when to commit.
     if (enemy.hits_remaining == 1 &&
         dotio::Fuzzy::evaluate(enemy.distance(), enemy.fear,
                                static_cast<float>(enemy.weapon().arrows_fired()))) {
-        enemy.set_state(EnemyState::kamikaze);
+        enemy.enter<Kamikaze>();
         return;
     }
     if (enemy.weapon().empty()) {
-        enemy.set_state(EnemyState::recover);
+        enemy.enter<Recover>();
         return;
     }
     if (!enemy.line_of_sight) {
-        enemy.reset_pursuit();
-        enemy.set_state(EnemyState::pursue);
+        enemy.enter<Pursue>();
         return;
     }
 
@@ -149,33 +150,33 @@ void decide_attack(Enemy &enemy) {
     }
 }
 
-void execute_pursue(Enemy &enemy, const float delta) {
+void Pursue::execute(Enemy &enemy, const float delta) const {
     if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells))
         accelerate_toward(enemy, *point, enemy.simulation().enemy_tuning().pursue_force, delta);
 }
 
-void decide_pursue(Enemy &enemy) {
+void Pursue::decide(Enemy &enemy) {
     if (enemy.line_of_sight) {
         enemy.path.clear();
-        enemy.set_state(EnemyState::attack);
+        enemy.enter<Attack>();
         return;
     }
-    if (enemy.pursuit_exhausted()) {
+    if (exhausted(enemy.simulation().difficulty_settings())) {
         enemy.path.clear();
-        enemy.set_state(EnemyState::wander);
+        enemy.enter<Wander>();
         return;
     }
 
     if (enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.count_pursuit_cycle();
+        ++cycles_used;
         if (enemy.weapon().arrows_fired() > 6)
             enemy.weapon().reload_two();
     }
     follow_target(enemy);
 }
 
-void execute_recover(Enemy &enemy, const float delta) {
+void Recover::execute(Enemy &enemy, const float delta) const {
     // The last waypoint is the shelter itself: the enemy goes all the way to its center.
     const float reach =
         (enemy.path.size() > 1 ? waypoint_reach_cells : shelter_reach_cells) * Grid::cell_size;
@@ -183,13 +184,12 @@ void execute_recover(Enemy &enemy, const float delta) {
         accelerate_toward(enemy, *point, enemy.simulation().enemy_tuning().recover_force, delta);
 }
 
-void decide_recover(Enemy &enemy) {
+void Recover::decide(Enemy &enemy) {
     if (enemy.weapon().reloaded()) {
         enemy.fear = kinetra::uniform_between(enemy.simulation().behavior_random(), Enemy::spawn_fear_min,
                                               Enemy::reloaded_fear_max);
         enemy.path.clear();
-        enemy.reset_pursuit();
-        enemy.set_state(EnemyState::pursue);
+        enemy.enter<Pursue>();
         return;
     }
 
@@ -215,19 +215,19 @@ void decide_recover(Enemy &enemy) {
     // A search that found nothing is repeated only when one of its cells, the fear, the walls
     // or the spawn changed. Sight is tested from the player's exact position, so a step within
     // its cell could hide a cell that was in sight; that shelter waits for the next cell change.
-    if (enemy.failed_shelter != search) {
+    if (memory.failed_shelter != search) {
         if (auto shelter = plan_shelter(grid, enemy.position, enemy.target, enemy.fear); !shelter.empty()) {
             enemy.path = std::move(shelter);
-            enemy.failed_shelter.reset();
+            memory.failed_shelter.reset();
             return;
         }
-        enemy.failed_shelter = search;
+        memory.failed_shelter = search;
     }
     if (enemy.hits_remaining == 1)
-        enemy.set_state(EnemyState::kamikaze);
+        enemy.enter<Kamikaze>();
 }
 
-void execute_kamikaze(Enemy &enemy, const float delta) {
+void Kamikaze::execute(Enemy &enemy, const float delta) const {
     const float force = enemy.simulation().enemy_tuning().kamikaze_force;
     if (enemy.line_of_sight) {
         accelerate_toward(enemy, enemy.target, force, delta);
@@ -238,7 +238,7 @@ void execute_kamikaze(Enemy &enemy, const float delta) {
         accelerate_toward(enemy, *point, force, delta);
 }
 
-void decide_kamikaze(Enemy &enemy) {
+void Kamikaze::decide(Enemy &enemy) {
     if (enemy.line_of_sight && !enemy.weapon().empty() && enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
         enemy.weapon().fire();
@@ -251,36 +251,5 @@ void decide_kamikaze(Enemy &enemy) {
     }
     if (!enemy.line_of_sight)
         follow_target(enemy);
-}
-} // namespace
-
-void execute(EnemyState state, Enemy &enemy, float delta) {
-    switch (state) {
-    case EnemyState::wander:
-        return execute_wander(enemy, delta);
-    case EnemyState::attack:
-        return execute_attack(enemy, delta);
-    case EnemyState::pursue:
-        return execute_pursue(enemy, delta);
-    case EnemyState::recover:
-        return execute_recover(enemy, delta);
-    case EnemyState::kamikaze:
-        return execute_kamikaze(enemy, delta);
-    }
-}
-
-void decide(EnemyState state, Enemy &enemy) {
-    switch (state) {
-    case EnemyState::wander:
-        return decide_wander(enemy);
-    case EnemyState::attack:
-        return decide_attack(enemy);
-    case EnemyState::pursue:
-        return decide_pursue(enemy);
-    case EnemyState::recover:
-        return decide_recover(enemy);
-    case EnemyState::kamikaze:
-        return decide_kamikaze(enemy);
-    }
 }
 } // namespace dotio

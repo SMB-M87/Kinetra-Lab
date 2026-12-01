@@ -34,7 +34,7 @@ void Enemy::update(const float delta) {
     if (passing_target)
         steer_passing(delta);
     else
-        execute(state_, *this, delta);
+        states_.visit([&](const auto &state) { state.execute(*this, delta); });
     steering_ = velocity - initial_velocity;
     // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
     if (aided && !steered_passing_)
@@ -43,7 +43,7 @@ void Enemy::update(const float delta) {
 }
 
 float Enemy::state_force() {
-    return simulation_->enemy_tuning().*traits(state_).force;
+    return simulation_->enemy_tuning().*state_traits().force;
 }
 
 float Enemy::steering_limit() {
@@ -52,9 +52,9 @@ float Enemy::steering_limit() {
 
 void Enemy::steer_passing(const float delta) {
     const auto &tuning = simulation_->enemy_tuning();
-    const float force = (state_ == EnemyState::recover  ? tuning.recover_force
-                         : state_ == EnemyState::pursue ? tuning.pursue_force
-                                                        : tuning.wander_force) *
+    const float force = (is<Recover>()  ? tuning.recover_force
+                         : is<Pursue>() ? tuning.pursue_force
+                                        : tuning.wander_force) *
                         simulation_->difficulty_settings().movement_multiplier * delta;
     const kinetra::Vec2 offset = *passing_target - position;
     // Friction takes a fifth of the speed every update, so a constant push settles at four
@@ -78,13 +78,14 @@ void Enemy::tick() {
     if (!is_active || frozen)
         return;
     line_of_sight = is_in_line_of_sight();
-    decide(state_, *this);
+    // A decision may enter another state; the machine keeps the deciding one alive to its end.
+    states_.visit([&](auto &state) { state.decide(*this); });
 }
 
 void Enemy::player_bumped_into_enemy() {
     if (sqrt(pow(position.x - simulation_->get_player().position.x, 2) +
              pow(position.y - simulation_->get_player().position.y, 2)) < (radius * 2)) {
-        if (state_ == EnemyState::kamikaze) {
+        if (is<Kamikaze>()) {
             if (!invulnerable)
                 simulation_->get_player().health -= 30.0f;
             if (invulnerable && simulation_->get_player().health <= 0.0f)
@@ -93,9 +94,8 @@ void Enemy::player_bumped_into_enemy() {
                 simulation_->reset();
         } else {
             if (simulation_->get_player().mana < simulation_->get_player().max_mana)
-                simulation_->get_player().mana += state_ == EnemyState::recover ? 40.0f : 20.0f;
-            if (state_ == EnemyState::recover &&
-                simulation_->get_player().health < simulation_->get_player().max_health)
+                simulation_->get_player().mana += is<Recover>() ? 40.0f : 20.0f;
+            if (is<Recover>() && simulation_->get_player().health < simulation_->get_player().max_health)
                 simulation_->get_player().health += 40.0f;
         }
         is_active = false;
@@ -235,21 +235,12 @@ bool Enemy::is_in_line_of_sight() {
         return true;
     }
 }
-bool Enemy::pursuit_exhausted() const {
-    return pursuit_cycles_used_ >= simulation_->difficulty_settings().pursuit_cycles;
-}
 float Enemy::distance() const {
     return std::max(std::abs(position.x - target.x), std::abs(position.y - target.y));
 }
 
-void Enemy::count_pursuit_cycle() {
-    pursuit_cycles_used_ += 1;
-}
 void Enemy::reset_cooldown() {
     weapon_.start_cooldown(max_cooldown_ * simulation_->difficulty_settings().fire_interval_multiplier);
-}
-void Enemy::reset_pursuit() {
-    pursuit_cycles_used_ = 0;
 }
 void Enemy::reset() {
     ++generation_;
@@ -257,12 +248,11 @@ void Enemy::reset() {
     steered_passing_ = false;
     hits_remaining = simulation_->difficulty_settings().enemy_hits;
     fear = kinetra::uniform_between(simulation_->behavior_random(), spawn_fear_min, spawn_fear_max);
-    state_ = EnemyState::wander;
+    enter<Wander>();
     randomize_wander(*this);
     is_active = true;
     reset_cooldown();
     weapon_.refill();
-    pursuit_cycles_used_ = 0;
     path.clear();
 }
 } // namespace dotio
