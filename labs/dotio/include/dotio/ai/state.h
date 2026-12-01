@@ -3,36 +3,14 @@
 #include "dotio/difficulty.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_machine.h>
 #include <kinetra/view/input.h>
 
-#include <array>
 #include <cstdint>
+#include <optional>
 
 namespace dotio {
 class Enemy;
-
-/// The AI state of an enemy. Each state has a movement, run every update, and a decision,
-/// run at every decision tick, which may choose the next state (execute() and decide()).
-///
-/// - Wander: roams until the player comes into sight, then attacks. EnemyTuning::wander
-///   chooses how: by steering along Enemy::wander_heading (wander.h), or along a route
-///   (plan_route) to a random free cell at most five cells away.
-/// - Attack: holds a fear-dependent distance from a visible player and shoots ahead of it.
-///   Loses sight: pursue; out of ammunition: recover; close, warrior fear and midway
-///   ammunition at one hit left (fuzzy rule): kamikaze.
-/// - Pursue: follows a route to the player after losing sight of it, replanned when the
-///   player leaves the route's last cell. Sight: attack; DifficultySettings::pursuit_cycles
-///   cooldowns without sight: wander. Recovers ammunition above six.
-/// - Recover: out of ammunition, runs to a shelter out of the player's sight (plan_shelter)
-///   and reloads two arrows per cooldown while unseen. Reloaded: pursue with a new, lower
-///   fear. No shelter at one hit left: kamikaze.
-/// - Kamikaze: runs straight at a visible player, or along a route to a hidden one, shoots
-///   what it has left, and explodes on contact. Has no way out.
-enum class EnemyState { wander, attack, pursue, recover, kamikaze };
-
-/// Every state, in the order of their values.
-inline constexpr std::array<EnemyState, 5> enemy_states{
-    EnemyState::wander, EnemyState::attack, EnemyState::pursue, EnemyState::recover, EnemyState::kamikaze};
 
 /// The color an enemy and its debug drawings have in each AI state; the PATHS parts of the
 /// debug menu show them as swatches.
@@ -42,38 +20,13 @@ inline constexpr kinetra::Color wander{0, 0.5f, 1}, pursue{1, 0.65f, 0}, attack{
 } // namespace state_color
 
 /// What the debug views and the movement read per state: its label, its color and the force
-/// of EnemyTuning it moves with.
+/// of EnemyTuning it moves with. Every state type names its own as `traits`.
 struct EnemyStateTraits {
     /// Upper case, as the AI labels and the inspector show it.
     const char *label;
     kinetra::Color color;
     float EnemyTuning::*force;
 };
-
-/// The traits of `state`, from one table.
-inline constexpr EnemyStateTraits traits(EnemyState state) {
-    switch (state) {
-    case EnemyState::wander:
-        return {"WANDER", state_color::wander, &EnemyTuning::wander_force};
-    case EnemyState::attack:
-        return {"ATTACK", state_color::attack, &EnemyTuning::attack_force};
-    case EnemyState::pursue:
-        return {"PURSUE", state_color::pursue, &EnemyTuning::pursue_force};
-    case EnemyState::recover:
-        return {"RECOVER", state_color::recover, &EnemyTuning::recover_force};
-    case EnemyState::kamikaze:
-        return {"KAMIKAZE", state_color::kamikaze, &EnemyTuning::kamikaze_force};
-    }
-    return {"WANDER", state_color::wander, &EnemyTuning::wander_force};
-}
-
-/// The movement of `state` for one update over `delta` updates: accelerates `enemy`, which
-/// must be in `state`.
-void execute(EnemyState state, Enemy &enemy, float delta);
-
-/// The decision of `state` at a decision tick: fires, plans routes and chooses the next
-/// state of `enemy`, which must be in `state`.
-void decide(EnemyState state, Enemy &enemy);
 
 /// What a recovering enemy's last shelter search that found nothing was given. A search that
 /// finds nothing settles every cell it may enter, which takes milliseconds, so it is not
@@ -85,4 +38,71 @@ struct ShelterSearch {
     std::uint64_t walls, generation;
     bool operator==(const ShelterSearch &) const = default;
 };
+
+// The AI states of an enemy, one type each. A state has a movement, execute(), run every
+// update, which accelerates the enemy, and a decision, decide(), run at every decision tick,
+// which fires, plans routes and may enter the next state (Enemy::enter). An object of a state
+// type holds the data of one visit to the state, so entering a state starts that data afresh;
+// what a state keeps beyond a visit it declares as its `Memory` (kinetra::StateWithMemory).
+// The enemy passed to execute() and decide() must be the one in that state.
+
+/// Roams until the player comes into sight, then attacks. EnemyTuning::wander chooses how:
+/// by steering along Enemy::wander_heading (wander.h), or along a route (plan_route) to a
+/// random free cell at most five cells away.
+struct Wander {
+    static constexpr EnemyStateTraits traits{"WANDER", state_color::wander, &EnemyTuning::wander_force};
+    void execute(Enemy &enemy, float delta) const;
+    void decide(Enemy &enemy);
+};
+
+/// Holds a fear-dependent distance from a visible player and shoots ahead of it. Loses sight:
+/// pursue; out of ammunition: recover; close, warrior fear and midway ammunition at one hit
+/// left (fuzzy rule): kamikaze.
+struct Attack {
+    static constexpr EnemyStateTraits traits{"ATTACK", state_color::attack, &EnemyTuning::attack_force};
+    void execute(Enemy &enemy, float delta) const;
+    void decide(Enemy &enemy);
+};
+
+/// Follows a route to the player after losing sight of it, replanned when the player leaves
+/// the route's last cell. Sight: attack; DifficultySettings::pursuit_cycles cooldowns without
+/// sight: wander. Recovers ammunition above six.
+struct Pursue {
+    static constexpr EnemyStateTraits traits{"PURSUE", state_color::pursue, &EnemyTuning::pursue_force};
+    /// Cooldowns spent in this pursuit without sight; a new pursuit starts at zero.
+    int cycles_used{};
+    /// Whether this pursuit has used all the cycles of `settings`.
+    bool exhausted(const DifficultySettings &settings) const {
+        return cycles_used >= settings.pursuit_cycles;
+    }
+    void execute(Enemy &enemy, float delta) const;
+    void decide(Enemy &enemy);
+};
+
+/// Out of ammunition, runs to a shelter out of the player's sight (plan_shelter) and reloads
+/// two arrows per cooldown while unseen. Reloaded: pursue with a new, lower fear. No shelter
+/// at one hit left: kamikaze.
+struct Recover {
+    static constexpr EnemyStateTraits traits{"RECOVER", state_color::recover, &EnemyTuning::recover_force};
+    /// What outlives a visit: the last shelter search that found nothing, if any. A search
+    /// with the same inputs is not repeated (ShelterSearch), also not by a later visit.
+    struct Memory {
+        std::optional<ShelterSearch> failed_shelter;
+    };
+    Memory memory;
+    void execute(Enemy &enemy, float delta) const;
+    void decide(Enemy &enemy);
+};
+
+/// Runs straight at a visible player, or along a route to a hidden one, shoots what it has
+/// left, and explodes on contact. Has no way out.
+struct Kamikaze {
+    static constexpr EnemyStateTraits traits{"KAMIKAZE", state_color::kamikaze, &EnemyTuning::kamikaze_force};
+    void execute(Enemy &enemy, float delta) const;
+    void decide(Enemy &enemy);
+};
+
+/// The current AI state of an enemy, out of the five, with Recover's memory kept between its
+/// visits. A new machine is in Wander.
+using EnemyStates = kinetra::StateMachine<Wander, Attack, Pursue, Recover, Kamikaze>;
 } // namespace dotio

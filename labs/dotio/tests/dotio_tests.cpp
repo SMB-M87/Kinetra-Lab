@@ -113,10 +113,9 @@ Encounter encounter(dotio::Difficulty difficulty) {
             ++shots;
             speed = kinetra::length(arrow.velocity);
         }
-    enemy.reset_pursuit();
-    for (int cycle = 0; cycle < 10; ++cycle)
-        enemy.count_pursuit_cycle();
-    return Encounter{shots, speed, acceleration, cooldown, !enemy.pursuit_exhausted()};
+    enter(enemy, AiState::pursue);
+    count_pursuit_cycles(enemy, 10);
+    return Encounter{shots, speed, acceleration, cooldown, !pursuit_exhausted(enemy)};
 }
 
 /// Every cell of `grid`, row by row.
@@ -275,8 +274,7 @@ TEST_CASE("fuzzy rules move an enemy between wander attack kamikaze recovery and
     world->grid().set_cell(5, 7, 1);
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::pursue, "Losing sight must trigger pursue");
-    for (int i = 0; i < 11; ++i)
-        enemy.count_pursuit_cycle();
+    count_pursuit_cycles(enemy, 11);
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::wander, "Expired pursuit must resume wander");
     world->grid().set_cell(5, 7, 0);
@@ -583,7 +581,6 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
         CAPTURE(length);
         auto &enemy = wake(*world, 0, start);
         enter(enemy, AiState::pursue);
-        enemy.reset_pursuit();
         int updates = 0, plans = 0;
         std::size_t remaining = 0;
         for (; updates < 120 * 60 && state_of(enemy) == AiState::pursue; ++updates) {
@@ -686,6 +683,88 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     REQUIRE_FALSE(enemy.path.empty());
     CHECK_MESSAGE(enemy.path.destination().y > 18 * dotio::Grid::cell_size,
                   "Changed walls must search again and find the new shelter");
+}
+
+TEST_CASE("a failed shelter search outlives a visit to another state and a pursuit starts anew") {
+    auto world = fixture();
+    auto &grid = world->grid();
+    open_map(grid);
+    for (int column = 7; column <= 13; ++column)
+        grid.set_cell(4, column, 1);
+    auto &enemy = world->get_enemies()[0];
+    enemy.position = cell_center(12, 10);
+    enemy.target = cell_center(10, 10);
+    enemy.line_of_sight = true;
+    enemy.fear = 2;
+    for (int i = 0; i < 10; ++i)
+        enemy.weapon().fire();
+    enemy.hits_remaining = 2;
+    enemy.path.clear();
+    CHECK_FALSE(failed_shelter(enemy));
+    enter(enemy, AiState::recover);
+    decide_by_state(enemy);
+    REQUIRE(state_of(enemy) == AiState::recover);
+    const auto failed = failed_shelter(enemy);
+    REQUIRE_MESSAGE(failed, "The fixture's search must find nothing");
+
+    // Another state in between: the memory waits, and the pursuit's own count is its visit's.
+    enter(enemy, AiState::pursue);
+    CHECK(pursuit_cycles(enemy) == 0);
+    count_pursuit_cycles(enemy, 3);
+    CHECK(pursuit_cycles(enemy) == 3);
+    CHECK(failed_shelter(enemy) == failed);
+    enter(enemy, AiState::recover);
+    CHECK(failed_shelter(enemy) == failed);
+    // The remembered failure counts again without a new search: kamikaze at one hit left.
+    enemy.hits_remaining = 1;
+    decide_by_state(enemy);
+    CHECK(state_of(enemy) == AiState::kamikaze);
+    CHECK(failed_shelter(enemy) == failed);
+
+    // A later pursuit starts with none of its cycles used; a state entered by its own
+    // decision does too.
+    enter(enemy, AiState::pursue);
+    CHECK(pursuit_cycles(enemy) == 0);
+    count_pursuit_cycles(enemy, 3);
+    enter(enemy, AiState::attack);
+    grid.set_cell(11, 10, 1);
+    enemy.line_of_sight = false;
+    enemy.weapon().refill();
+    enemy.hits_remaining = 2;
+    decide_by_state(enemy);
+    REQUIRE(state_of(enemy) == AiState::pursue);
+    CHECK(pursuit_cycles(enemy) == 0);
+    // A spawn in the slot starts in wander; the search's key holds the spawn's generation, so
+    // the memory of the earlier life never matches.
+    const auto generation = enemy.generation();
+    enemy.reset();
+    CHECK(state_of(enemy) == AiState::wander);
+    REQUIRE(failed_shelter(enemy));
+    CHECK(failed_shelter(enemy)->generation == generation);
+    CHECK(enemy.generation() != generation);
+}
+
+TEST_CASE("a pursuer without sight counts a cycle per cooldown and gives up after the difficulty's cycles") {
+    auto world = fixture();
+    auto &enemy = world->get_enemies()[0];
+    enemy.line_of_sight = false;
+    enter(enemy, AiState::pursue);
+    enemy.reset_cooldown();
+    const int cycles = world->difficulty_settings().pursuit_cycles;
+    REQUIRE(cycles > 1);
+    for (int cycle = 0; cycle < cycles; ++cycle) {
+        CAPTURE(cycle);
+        // A decision during the cooldown counts nothing.
+        decide_by_state(enemy);
+        REQUIRE(state_of(enemy) == AiState::pursue);
+        CHECK(pursuit_cycles(enemy) == cycle);
+        enemy.weapon().count_down(enemy.weapon().cooldown());
+        decide_by_state(enemy);
+        REQUIRE(state_of(enemy) == AiState::pursue);
+        CHECK(pursuit_cycles(enemy) == cycle + 1);
+    }
+    decide_by_state(enemy);
+    CHECK(state_of(enemy) == AiState::wander);
 }
 
 // Pins a whole seeded game, so a refactor that changes any enemy decision, route or random

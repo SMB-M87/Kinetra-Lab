@@ -48,7 +48,7 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     using kinetra::inspector_number;
     using kinetra::inspector_vector;
     const auto &tuning = simulation_->enemy_tuning();
-    const char *activity = traits(live.state()).label;
+    const char *activity = live.state_traits().label;
     const float force = live.state_force();
     const auto offset = simulation_->world_offset();
     const auto location = [&](kinetra::Vec2 point) {
@@ -61,10 +61,9 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
         "ROUTE",
         {{"GOAL", enemy->path.empty() ? "NONE" : location(enemy->path.destination())},
          {"WAYPOINTS LEFT", std::to_string(enemy->path.size())}}};
-    if (live.state() == EnemyState::attack || live.state() == EnemyState::pursue ||
-        live.state() == EnemyState::kamikaze)
+    if (live.is<Attack>() || live.is<Pursue>() || live.is<Kamikaze>())
         route.rows.push_back({"PLAYER TARGET", location(enemy->target)});
-    if (live.state() == EnemyState::wander && tuning.wander == WanderMode::steering)
+    if (live.is<Wander>() && tuning.wander == WanderMode::steering)
         route.rows.push_back({"HEADING", inspector_number(enemy->wander_heading) + " RAD"});
     std::size_t i = 0;
     for (const auto point : enemy->path.remaining())

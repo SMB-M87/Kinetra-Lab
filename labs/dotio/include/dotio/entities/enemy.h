@@ -13,7 +13,8 @@
 namespace dotio {
 class Simulation;
 
-/// An enemy: a body in a pool slot of the Simulation, driven by its AI state (EnemyState).
+/// An enemy: a body in a pool slot of the Simulation, driven by its AI state, one of the
+/// state types of EnemyStates (dotio/ai/state.h).
 ///
 /// Every update the Simulation calls update() (movement of the current state, separation from
 /// neighbors); every third update the Application calls tick() (sight, contact, decisions).
@@ -31,11 +32,10 @@ class Enemy final : public PhysicsObject {
     Weapon weapon_;
     /// Seconds between shots before DifficultySettings::fire_interval_multiplier scales it.
     float max_cooldown_{1.0f};
-    /// Cooldowns spent pursuing without sight; compared with the pursuit cycles.
-    int pursuit_cycles_used_{0};
     /// The world this enemy belongs to; borrowed, it owns the enemy.
     Simulation *simulation_{};
-    EnemyState state_{EnemyState::wander};
+    /// The current AI state, and what Recover remembers between its visits.
+    EnemyStates states_;
     std::uint64_t generation_{};
     kinetra::Vec2 steering_{};
     /// The push of the latest update's separation step, and whether `steering_` came from
@@ -66,9 +66,6 @@ class Enemy final : public PhysicsObject {
     kinetra::Vec2 target_velocity{};
     /// The route the current state follows; empty while it needs none or found none.
     dotio::Route path;
-    /// The last shelter search of the recover state that found nothing, if any; a search
-    /// with the same inputs is not repeated (ShelterSearch).
-    std::optional<ShelterSearch> failed_shelter;
     /// Where the enemy heads in a passing plan, in legacy pixels; set by the Simulation before
     /// every update, empty outside a plan. While set, it replaces the state's movement.
     std::optional<kinetra::Vec2> passing_target;
@@ -150,26 +147,30 @@ class Enemy final : public PhysicsObject {
 
     Simulation &simulation();
 
-    /// The current AI state.
-    EnemyState state() const { return state_; }
-    /// Makes `state` the current one, from the next update on.
-    void set_state(EnemyState state) { state_ = state; }
+    /// Whether the current AI state is `State`.
+    template <class State> bool is() const { return states_.template is<State>(); }
+    /// Leaves the current AI state and enters a new `Next`, from the next update on: the data
+    /// of a visit starts afresh, and a state's Memory is the one its last visit left. A
+    /// state's decision may call it for its own enemy; the decision then runs to its end.
+    template <class Next> void enter() { states_.template change<Next>(*this); }
+    /// The label, the color and the force of the current AI state.
+    const EnemyStateTraits &state_traits() const {
+        return states_.visit([](const auto &state) -> const EnemyStateTraits & { return state.traits; });
+    }
+    /// The state machine itself: the current state through visit() and get_if(), and the
+    /// memory a state keeps between visits through memory(). Never move it during a visit.
+    EnemyStates &states() { return states_; }
+    const EnemyStates &states() const { return states_; }
     /// Whether no wall lies on the segment to the player.
     bool is_in_line_of_sight();
     /// The bow: arrows fired since the last reload and the cooldown.
     Weapon &weapon() { return weapon_; }
     const Weapon &weapon() const { return weapon_; }
-    /// Whether the pursuit has used all its cycles (DifficultySettings::pursuit_cycles).
-    bool pursuit_exhausted() const;
     /// The larger axis distance to the player, in legacy pixels.
     float distance() const;
 
-    /// Counts one cooldown spent pursuing without sight.
-    void count_pursuit_cycle();
     /// Starts a cooldown of max_cooldown_ times the difficulty's fire interval multiplier.
     void reset_cooldown();
-    /// Starts a pursuit with none of its cycles used.
-    void reset_pursuit();
     /// Prepares a spawn: full hits, a new fear and wander heading, wander state, full
     /// ammunition, no route; activates the enemy.
     void reset();
