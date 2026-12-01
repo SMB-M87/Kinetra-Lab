@@ -3,6 +3,9 @@
 #include "dotio/application.h"
 #include "kinetra_lab/debug.h"
 
+#include <kinetra/view/layer_set.h>
+
+#include <array>
 #include <vector>
 
 namespace dotio {
@@ -17,54 +20,33 @@ void add_simulation_entries(Application &application, std::vector<kinetra::Debug
     entries.push_back(kinetra::debug_check("INVULNERABLE", application.invulnerable));
 }
 
-void add_layer_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
-    entries.push_back(kinetra::debug_layer("VELOCITY", application.layers.vectors, layer_color::vectors));
-    // As in i4sim and Demo, a layer lists its parts only while it is on; FORCES is drawn
-    // in the colors of its parts, so it shows no swatch of its own.
-    entries.push_back(kinetra::debug_check("FORCES", application.layers.forces));
-    if (application.layers.forces) {
-        using kinetra::debug_layer;
-        entries.push_back(
-            debug_layer("STATE", application.layers.force_parts.state, layer_color::state_force, 2));
-        entries.push_back(
-            debug_layer("PASSING", application.layers.force_parts.passing, layer_color::passing_force, 2));
-        entries.push_back(debug_layer("SEPARATION", application.layers.force_parts.separation,
-                                      layer_color::separation_force, 2));
-        entries.push_back(
-            debug_layer("RESULT", application.layers.force_parts.result, layer_color::result_force, 2));
-    }
-    // The aids explain one enemy's motion; ALL BODIES is a part like the others.
-    entries.push_back(kinetra::debug_check("AIDS", application.layers.aids));
-    if (application.layers.aids) {
-        using kinetra::debug_layer;
-        entries.push_back(
-            debug_layer("ENCOUNTER", application.layers.aid_parts.encounter, layer_color::encounter, 2));
-        entries.push_back(debug_layer("WANTED", application.layers.aid_parts.wanted, layer_color::wanted, 2));
-        entries.push_back(debug_layer("TRAIL", application.layers.aid_parts.trail, layer_color::trail, 2));
-        entries.push_back(
-            debug_layer("SENSING", application.layers.aid_parts.sensing, layer_color::sensing, 2));
-        entries.push_back(kinetra::debug_check("ALL BODIES", application.layers.aid_parts.all_bodies, 2));
-    }
-    entries.push_back(kinetra::debug_check("PATHS", application.layers.paths[0]));
-    // Each part of PATHS is drawn in the color of its AI state.
-    if (application.layers.paths[0]) {
-        entries.push_back(
-            kinetra::debug_layer("WANDER", application.layers.paths[1], state_color::wander, 2));
-        entries.push_back(
-            kinetra::debug_layer("PURSUE", application.layers.paths[2], state_color::pursue, 2));
-        entries.push_back(
-            kinetra::debug_layer("KAMIKAZE", application.layers.paths[3], state_color::kamikaze, 2));
-        entries.push_back(
-            kinetra::debug_layer("RECOVERY", application.layers.paths[4], state_color::recover, 2));
-    }
-    entries.push_back(
-        kinetra::debug_layer("COLLISION SHAPES", application.layers.collisions, layer_color::collisions));
-    entries.push_back(
-        kinetra::debug_layer("ACTIVE AGENTS", application.layers.active_agents, layer_color::active_agents));
-    entries.push_back(kinetra::debug_check("AI STATES", application.layers.ai));
-    entries.push_back(
-        kinetra::debug_layer("HIDING HITS", application.layers.paths[5], layer_color::hiding_hits));
-}
+/// The rows of LAYERS, in display order. As in i4sim and Demo, a layer lists its parts only
+/// while it is on. FORCES and AIDS are drawn in the colors of their parts and PATHS in the
+/// color of each enemy's AI state, so they show no swatch of their own; ALL BODIES is a part
+/// of AIDS like the others, and draws nothing itself.
+constexpr std::array<kinetra::LayerRow<Layer>, layer_count> layer_rows{{
+    {"VELOCITY", Layer::velocity, layer_color::vectors},
+    {"FORCES", Layer::forces},
+    {"STATE", Layer::state_force, layer_color::state_force},
+    {"PASSING", Layer::passing_force, layer_color::passing_force},
+    {"SEPARATION", Layer::separation_force, layer_color::separation_force},
+    {"RESULT", Layer::result_force, layer_color::result_force},
+    {"AIDS", Layer::aids},
+    {"ENCOUNTER", Layer::encounter, layer_color::encounter},
+    {"WANTED", Layer::wanted, layer_color::wanted},
+    {"TRAIL", Layer::trail, layer_color::trail},
+    {"SENSING", Layer::sensing, layer_color::sensing},
+    {"ALL BODIES", Layer::all_bodies},
+    {"PATHS", Layer::paths},
+    {"WANDER", Layer::wander_paths, state_color::wander},
+    {"PURSUE", Layer::pursue_paths, state_color::pursue},
+    {"KAMIKAZE", Layer::kamikaze_paths, state_color::kamikaze},
+    {"RECOVERY", Layer::recover_paths, state_color::recover},
+    {"COLLISION SHAPES", Layer::collision_shapes, layer_color::collisions},
+    {"ACTIVE AGENTS", Layer::active_agents, layer_color::active_agents},
+    {"AI STATES", Layer::ai_states},
+    {"HIDING HITS", Layer::hiding_hits, layer_color::hiding_hits},
+}};
 
 void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
     using kinetra::debug_number;
@@ -119,10 +101,12 @@ void add_spawning_entries(Application &application, std::vector<kinetra::DebugEn
 std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     std::vector<kinetra::DebugEntry> entries;
     application.folds.sections(
-        entries, {{"SIMULATION", [&application](auto &rows) { add_simulation_entries(application, rows); }},
-                  {"LAYERS", [&application](auto &rows) { add_layer_entries(application, rows); }},
-                  {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); }},
-                  {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); }}});
+        entries,
+        {{"SIMULATION", [&application](auto &rows) { add_simulation_entries(application, rows); }},
+         {"LAYERS",
+          [&application](auto &rows) { kinetra::add_layer_rows(rows, application.layers, layer_rows); }},
+         {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); }},
+         {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); }}});
     entries.push_back(kinetra_lab::zoom_entry(application.zoom));
     entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost, 0));
     entries.push_back({.label = "RESET PARAMETERS", .action = [&application] {

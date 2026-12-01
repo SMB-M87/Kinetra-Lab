@@ -956,6 +956,64 @@ TEST_CASE("the debug menu starts with the simulation section and ends with zoom 
     open_map(application.simulation().grid());
 }
 
+TEST_CASE("a new game has no layer on and the parts of forces and aids selected except all bodies") {
+    dotio::Application application(42);
+    using dotio::Layer;
+    for (std::size_t index = 0; index < dotio::layer_count; ++index) {
+        const auto layer = static_cast<Layer>(index);
+        CAPTURE(index);
+        const bool part_on =
+            layer != Layer::all_bodies &&
+            (dotio::parent_layer(layer) == Layer::forces || dotio::parent_layer(layer) == Layer::aids) &&
+            dotio::Layers::is_part(layer);
+        CHECK(application.layers.selected(layer) == part_on);
+        CHECK_FALSE(application.layers.shows(layer));
+    }
+    CHECK(application.layers == dotio::starting_layers);
+    CHECK_FALSE((application.statistics || application.frame_times));
+    open_map(application.simulation().grid());
+}
+
+TEST_CASE("the layers section lists every layer and part in its order and depth when all are on") {
+    dotio::Application application(42);
+    application.layers = dotio::Layers::all();
+    menu_row(application, "LAYERS").action();
+    const auto rows = application.debug_entries();
+    const std::vector<std::pair<std::string, int>> expected{
+        {"VELOCITY", 1},      {"FORCES", 1},     {"STATE", 2},
+        {"PASSING", 2},       {"SEPARATION", 2}, {"RESULT", 2},
+        {"AIDS", 1},          {"ENCOUNTER", 2},  {"WANTED", 2},
+        {"TRAIL", 2},         {"SENSING", 2},    {"ALL BODIES", 2},
+        {"PATHS", 1},         {"WANDER", 2},     {"PURSUE", 2},
+        {"KAMIKAZE", 2},      {"RECOVERY", 2},   {"COLLISION SHAPES", 1},
+        {"ACTIVE AGENTS", 1}, {"AI STATES", 1},  {"HIDING HITS", 1}};
+    REQUIRE(expected.size() == dotio::layer_count);
+    // The rows follow the headings SIMULATION and LAYERS.
+    REQUIRE(rows.size() >= 2 + expected.size());
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        const auto &row = rows[2 + index];
+        CAPTURE(index);
+        CHECK(row.label == expected[index].first);
+        CHECK(row.depth == expected[index].second);
+        CHECK((row.kind == kinetra::DebugEntryKind::check && row.active()));
+        // A row switches the layer at its place in the enum, and nothing else.
+        auto after = dotio::Layers::all();
+        after.deselect(static_cast<dotio::Layer>(index));
+        row.action();
+        CHECK(application.layers == after);
+        row.action();
+    }
+    // Only the layers drawn in the colors of their parts or states, and ALL BODIES, lack a swatch.
+    for (const auto &row : rows)
+        if (row.depth > 0 && row.kind == kinetra::DebugEntryKind::check && row.label != "RUNNING") {
+            const bool plain = row.label == "FORCES" || row.label == "AIDS" || row.label == "PATHS" ||
+                               row.label == "ALL BODIES" || row.label == "AI STATES";
+            CAPTURE(row.label);
+            CHECK(row.swatch.has_value() == !plain);
+        }
+    open_map(application.simulation().grid());
+}
+
 TEST_CASE("the layers section lists paths with unchecked parts in their state colors while it is on") {
     dotio::Application application(42);
     menu_row(application, "LAYERS").action();
@@ -968,7 +1026,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     const auto forces = menu_row(application, "FORCES");
     CHECK_FALSE(forces.swatch);
     forces.action();
-    CHECK(application.layers.forces);
+    CHECK(application.layers.selected(dotio::Layer::forces));
     {
         const auto labels = menu_labels(application);
         CHECK(std::vector<std::string>(labels.begin() + 4, labels.begin() + 8) ==
@@ -985,19 +1043,23 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
         }
         // A part's row switches that part alone.
         menu_row(application, "RESULT").action();
-        CHECK_FALSE(application.layers.force_parts.result);
-        CHECK((application.layers.forces && application.layers.force_parts.state &&
-               application.layers.force_parts.passing && application.layers.force_parts.separation));
+        CHECK_FALSE(application.layers.selected(dotio::Layer::result_force));
+        CHECK((application.layers.selected(dotio::Layer::forces) &&
+               application.layers.selected(dotio::Layer::state_force) &&
+               application.layers.selected(dotio::Layer::passing_force) &&
+               application.layers.selected(dotio::Layer::separation_force)));
         menu_row(application, "RESULT").action();
         // Off again, FORCES hides its parts and keeps what they were.
         menu_row(application, "FORCES").action();
         CHECK(menu_labels(application)[4] == "AIDS");
-        CHECK(application.layers.force_parts.result);
+        CHECK(application.layers.selected(dotio::Layer::result_force));
     }
     menu_row(application, "PATHS").action();
-    REQUIRE(application.layers.paths[0]);
-    CHECK_MESSAGE((!application.layers.paths[1] && !application.layers.paths[2] &&
-                   !application.layers.paths[3] && !application.layers.paths[4]),
+    REQUIRE(application.layers.selected(dotio::Layer::paths));
+    CHECK_MESSAGE((!application.layers.selected(dotio::Layer::wander_paths) &&
+                   !application.layers.selected(dotio::Layer::pursue_paths) &&
+                   !application.layers.selected(dotio::Layer::kamikaze_paths) &&
+                   !application.layers.selected(dotio::Layer::recover_paths)),
                   "switching PATHS on switched its parts on");
     const auto labels = menu_labels(application);
     CHECK(std::vector<std::string>(labels.begin() + 6, labels.begin() + 10) ==
@@ -1008,9 +1070,9 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     CHECK((pursue.swatch->r == dotio::state_color::pursue.r &&
            pursue.swatch->g == dotio::state_color::pursue.g));
     pursue.action();
-    CHECK(application.layers.paths[2]);
+    CHECK(application.layers.selected(dotio::Layer::pursue_paths));
     menu_row(application, "HIDING HITS").action();
-    CHECK(application.layers.paths[5]);
+    CHECK(application.layers.selected(dotio::Layer::hiding_hits));
     open_map(application.simulation().grid());
 }
 
@@ -1928,7 +1990,7 @@ TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or ev
     auto application = started(camera);
     menu_row(*application, "LAYERS").action();
     menu_row(*application, "AIDS").action();
-    REQUIRE(application->layers.aids);
+    REQUIRE(application->layers.selected(dotio::Layer::aids));
     const auto labels = menu_labels(*application);
     CHECK(std::vector<std::string>(labels.begin() + 5, labels.begin() + 10) ==
           std::vector<std::string>{"ENCOUNTER", "WANTED", "TRAIL", "SENSING", "ALL BODIES"});
@@ -1968,7 +2030,7 @@ TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or ev
 TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless the ghost camera is on") {
     kinetra::Camera2D camera;
     auto application = started(camera);
-    application->layers.aids = true;
+    application->layers.select(dotio::Layer::aids);
     const auto slot = select_first(*application);
     auto &enemy = application->simulation().get_enemies()[slot];
     application->camera_locked = true;
