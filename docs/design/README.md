@@ -1,6 +1,6 @@
 # Lab design documents
 
-One design document per Lab branch, written before the code and kept after merging, except for a docs-only change. The format, lifecycle and template are shared with Kinetra; see [Kinetra design documents](../../external/Kinetra/docs/design/README.md#template). A change that touches both repositories has one document, in the repository with most of the change, which the other pull request links. The index below is for a search by topic: agents read an older design document only when something links it ([rule](../../external/Kinetra/AGENTS.md#development-cycle)).
+One design document per Lab branch, written before the code, except for a docs-only change; once implemented or abandoned, the `wiki-history` workflow moves it to Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents) after its merge ([tool](../../external/Kinetra/tools/README.md#wiki_historypy)). The format, lifecycle and template are shared with Kinetra; see [Kinetra design documents](../../external/Kinetra/docs/design/README.md#template). A change that touches both repositories has one document, in the repository with most of the change, which the other pull request links. The index below is for a search by topic: agents read an older design document only when something links it ([rule](../../external/Kinetra/AGENTS.md#development-cycle)).
 
 ## Table of contents
 
