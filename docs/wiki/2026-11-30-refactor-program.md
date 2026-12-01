@@ -17,7 +17,7 @@ The user wants every roadmap item about class splits and refactoring picked up a
 - [Pull request](#pull-request)
 - [Open points](#open-points)
 
-[Directory guide](README.md) · [Project overview](../../README.md) · [Documentation index](../README.md)
+[Issues](https://github.com/SMB-M87/Kinetra-Lab/issues) · [Project overview](../../README.md) · [Documentation index](../README.md)
 
 ## Problem
 
@@ -120,7 +120,7 @@ Dotio's split (#217 to #221) merged before this document. The user asked whether
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| One launcher frame | `kinetra::launcher_frame()`, called by `run_launcher` and by `Tour`; `Stage` uses `SessionHost`; every picture of a tour's session moves one frame, and Kinetra's five ui GIFs and Lab's tour thumbnail are rendered again in the same pull request | As recommended. Ends the copy of the frame order and the breach of `Session::render`'s contract. Chosen over the tour keeping its own order. **Dropped** later on 2026-11-30: the tour stays as it is and only has to compile, so `launcher_frame()`, which existed for it, goes ([roadmap](../roadmap.md#next), *Lean process and documentation reset*) |
+| One launcher frame | `kinetra::launcher_frame()`, called by `run_launcher` and by `Tour`; `Stage` uses `SessionHost`; every picture of a tour's session moves one frame, and Kinetra's five ui GIFs and Lab's tour thumbnail are rendered again in the same pull request | As recommended. Ends the copy of the frame order and the breach of `Session::render`'s contract. Chosen over the tour keeping its own order. **Dropped** later on 2026-11-30: the tour stays as it is and only has to compile, so `launcher_frame()`, which existed for it, goes ([issue](https://github.com/SMB-M87/Kinetra-Lab/issues/240), *Lean process and documentation reset*) |
 | Synthetic input | `kinetra::SyntheticInput`, a device that turns key, button and wheel state into one `Input` per frame with each edge once; the capture tool and every test in both repositories move to it, and the local helpers go | As recommended. One way to write input. Chosen over the tool and new tests only |
 | Checking the tour | A check per chapter (launcher, Demo, Dotio, i4sim) of an end state, in a `--tour-check` over the whole tour in the graphics CI, before `Tour` is split | As recommended. Chosen over the first 480 frames only. **Dropped** later on 2026-11-30 with the tour's other tests, the 480-frame check included |
 

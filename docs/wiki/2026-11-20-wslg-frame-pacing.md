@@ -16,7 +16,7 @@ The Linux build stutters on screen when it runs in WSLg; the Windows build of th
 - [Measurement probes](#measurement-probes)
 - [Open points](#open-points)
 
-[Directory guide](README.md) · [Project overview](../../README.md) · [Documentation index](../README.md)
+[Issues](https://github.com/SMB-M87/Kinetra-Lab/issues) · [Project overview](../../README.md) · [Documentation index](../README.md)
 
 ## Problem
 
