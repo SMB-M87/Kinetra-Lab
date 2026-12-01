@@ -54,6 +54,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING)
     add_subdirectory(tools/verify)
+    add_subdirectory(tools/math_check)
 endif()
 
 # Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). They are

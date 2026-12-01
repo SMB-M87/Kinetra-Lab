@@ -55,4 +55,5 @@ flowchart TD
 - [Screenshots, clips and demo video](media/README.md) used by the project overview, and the [capture tool](../tools/capture/README.md) that generates them.
 - [Windows release](../tools/release/README.md): the ready-to-run zip and how CI publishes it.
 - [Verification by impact](../tools/verify/README.md): the script that shows or runs the checks a branch's changed paths call for, and [its table](../tools/verify/impact.md).
+- [Mathematics check](../tools/math_check/README.md): the CI script that fails a pull request on new mathematics in an application, and its allowlist.
 - [Core architecture](../external/Kinetra/docs/architecture.md) for reusable engine contracts.

@@ -93,7 +93,7 @@ class ParseTests(unittest.TestCase):
 
     def test_lab_table_parses_with_rows_for_every_area(self):
         areas = {row.area for row in LAB_ROWS}
-        for area in ("i4sim", "demo", "dotio", "shared", "launcher", "capture", "verify", "build", "kinetra"):
+        for area in ("i4sim", "demo", "dotio", "shared", "launcher", "capture", "verify", "math", "build", "kinetra"):
             self.assertIn(area, areas)
 
 
