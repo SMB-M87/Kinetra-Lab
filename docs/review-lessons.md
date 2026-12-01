@@ -1,10 +1,9 @@
 # Review lessons
 
-Mistakes that reviews and CI found in Kinetra-Lab work and that can happen again, each with the reason and what to do instead. Agents read this page and [Kinetra's review lessons](../external/Kinetra/docs/review-lessons.md) before they build a change (`feature` skill) and before they review one (`pr-review` skill). Lessons that apply to both repositories live on Kinetra's page; this page holds what is specific to Lab: the applications, the submodule pointer, media and the Lab build.
+The Lab half of the history of the [review checklist](../external/Kinetra/.agents/skills/pr-review/checklist.md): each lesson with the date and the pull request that found it, as of 2026-12-01; Kinetra's half is on [Kinetra's page](../external/Kinetra/docs/review-lessons.md). Agents read the checklist, not this page; this page moves to the repository's wiki and gets no new lessons.
 
 ## Table of contents
 
-- [Format](#format)
 - [Roadmap and decisions](#roadmap-and-decisions)
 - [Submodule and merge order](#submodule-and-merge-order)
 - [Applications](#applications)
@@ -12,10 +11,6 @@ Mistakes that reviews and CI found in Kinetra-Lab work and that can happen again
 - [Media and tools](#media-and-tools)
 
 [Documentation index](README.md) · [Agent rules](../AGENTS.md) · [Roadmap](roadmap.md)
-
-## Format
-
-As on [Kinetra's page](../external/Kinetra/docs/review-lessons.md#format): one list item per lesson, under its topic, with the date and the pull request it came from. The author adds a lesson in a commit on the pull request where it was found; a lesson that keeps coming back is proposed to the user as a rule.
 
 ## Roadmap and decisions
 
