@@ -45,13 +45,21 @@ void EnemyPassing::set(bool on, Tracker<Enemy> &enemies, const Grid &grid) {
     on_ = on;
 }
 
+void EnemyPassing::record(std::span<const kinetra::PassingEvent> events) {
+    events_.clear();
+    for (const auto &event : events)
+        events_.add(event);
+}
+
 void EnemyPassing::end(Tracker<Enemy> &enemies, const Grid &grid, bool replan) {
-    events_ = coordinator_.clear();
+    // The plans that ended decide who plans again; the log only gets a copy.
+    const auto events = coordinator_.clear();
+    record(events);
     std::size_t slot = 0;
     for (auto &enemy : enemies) {
         enemy.passing_target.reset();
         if (replan)
-            for (const auto &event : events_)
+            for (const auto &event : events)
                 if ((event.movers[0] == slot || event.movers[1] == slot) && !enemy.path.empty())
                     enemy.path = plan_route(grid, enemy.position, enemy.path.destination());
         ++slot;
@@ -119,11 +127,11 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
             return grid.navigation().clear(from, to, half);
         });
     events.insert(events.end(), stepped.begin(), stepped.end());
-    events_ = std::move(events);
+    record(events);
     slot = 0;
     for (auto &enemy : enemies) {
         // An enemy whose plan ended resumes its trip on a route from where it stands.
-        for (const auto &event : events_)
+        for (const auto &event : events)
             if (event.kind == kinetra::PassingEventKind::ended &&
                 (event.movers[0] == slot || event.movers[1] == slot) && !enemy.path.empty())
                 enemy.path = plan_route(grid, enemy.position, enemy.path.destination());
