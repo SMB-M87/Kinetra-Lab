@@ -402,7 +402,8 @@ TEST_CASE("a narrow aisle under improved steering ends with every mover arrived 
 }
 
 // The same scenarios at 200, 400, 800 and 1600 steps per second. The times a case measured
-// when it was written stand in docs/design/2026-11-30-i4sim-convergence-checks.md.
+// when it was written stand in
+// https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks.
 
 TEST_CASE("three oncoming movers under reciprocal steering arrive at the same times at every step") {
     check_convergence("three oncoming", three_oncoming, SteeringProfile::reciprocal);

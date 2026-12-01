@@ -698,8 +698,8 @@ TEST_CASE("a seeded game reproduces its recorded fingerprint") {
 }
 
 // The characterization pins what the fingerprint leaves out, so the class split
-// (docs/design/2026-11-30-dotio-classes.md) can show that passing, routes, projectiles and
-// crates are unchanged too. Recorded at Lab ab1394d; like the fingerprint, it holds on every
+// (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes) can show that passing, routes,
+// projectiles and crates are unchanged too. Recorded at Lab ab1394d; like the fingerprint, it holds on every
 // platform CI tests. Plans are rare in an open game: these two Hard seeds form the most of
 // seeds 1 to 12 in 30 seconds, eight passing events each.
 TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {

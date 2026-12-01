@@ -308,7 +308,7 @@ ctest --test-dir build-release -R '^kinetra_demo' -LE soak
 
 Use `-LE soak` to skip the five crowd runs. With CMake 3.28, use this filter with `--test-dir`. In the Debug `dev` preset the soak cases take minutes. Select a single case through CTest (`-R 'kinetra_demo_terrain:a ghost camera'`) or the executable (`./build-release/kinetra_demo_terrain_tests --test-case='a ghost camera*'`).
 
-The characterization lines hold on Ubuntu 24.04 LTS and on Windows in CI ([Windows tests](../../docs/windows.md#tests)). They hash exact trajectories, so the logic takes `sin`, `cos`, `exp`, `atan2` and `asin` from Kinetra's `math.h`, which round the same on every C library in practice (the rare exception is in `math.h`), never the `std::` functions on floats, and no length from `std::hypot` ([design](../../docs/design/2026-11-30-golden-tests-on-windows.md#problem)). If a line differs on one platform only, look for such a call first.
+The characterization lines hold on Ubuntu 24.04 LTS and on Windows in CI ([Windows tests](../../docs/windows.md#tests)). They hash exact trajectories, so the logic takes `sin`, `cos`, `exp`, `atan2` and `asin` from Kinetra's `math.h`, which round the same on every C library in practice (the rare exception is in `math.h`), never the `std::` functions on floats, and no length from `std::hypot` ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-golden-tests-on-windows#problem)). If a line differs on one platform only, look for such a call first.
 
 For `kinetra_demo_graphics`, use the `graphics` preset ([tests and resources](../../README.md#tests-and-resources)): `cmake --workflow --preset graphics` builds everything and runs every suite with a software OpenGL context.
 
