@@ -13,59 +13,22 @@
 // Set KINETRA_PRINT_GOLDEN=1 to print the current line of every scenario, for a
 // deliberate update. The run still compares, so a changed line also fails its case
 // and shows expected and actual.
-#include "demo/application.h"
-#include "kinetra_lab/testing/test_support.h"
+#include "demo/testing/scenes.h"
 
 #include <kinetra/simulation/physics.h>
 
 #include <doctest/doctest.h>
 
 #include <cstdint>
-#include <cstdlib>
 #include <functional>
 #include <iomanip>
-#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
 
 namespace {
+using demo::testing::frame_seconds;
 using kinetra_lab::testing::Fingerprint;
-
-/// Elapsed time per frame in seconds; the Demo's fixed clock steps at the same rate.
-constexpr double frame_seconds = 1.0 / 120;
-/// Largest allowed overlap between two moving bodies, in world units. Contact correction
-/// leaves about 0.001; a larger overlap means bodies pass into each other.
-constexpr float max_penetration = 0.01f;
-/// The overlap check is quadratic in the number of moving bodies, so it runs every few frames.
-constexpr int overlap_interval_frames = 20;
-
-/// Checks the crowd invariants after one frame. The first violation stops the scenario,
-/// because later frames build on the broken state.
-void check_invariants(const demo::Scene &scene, int frame) {
-    const auto &world = scene.world();
-    REQUIRE_MESSAGE(!world.sweep_budget_exhausted(), "Crowd contact exhausted the swept-event budget");
-    const auto bodies = world.bodies();
-    REQUIRE_MESSAGE(scene.moving_body_count() <= bodies.size(), "More moving bodies than world bodies");
-    for (const auto &body : bodies)
-        REQUIRE_MESSAGE((kinetra::finite(body.position) && kinetra::finite(body.velocity)),
-                        "Nonfinite body motion");
-    REQUIRE_MESSAGE(scene.agents().size() <= demo::Scene::maximum_agents, "Population exceeded its cap");
-    std::set<std::size_t> agent_bodies;
-    for (const auto &agent : scene.agents()) {
-        REQUIRE_MESSAGE(agent.body_id() < scene.moving_body_count(),
-                        "Agent refers to a body outside the movers");
-        REQUIRE_MESSAGE(agent_bodies.insert(agent.body_id()).second, "Two agents share one body");
-    }
-    REQUIRE_MESSAGE((scene.player() < scene.moving_body_count() && !agent_bodies.contains(scene.player())),
-                    "Player body is not a separate mover");
-    if (frame % overlap_interval_frames != 0)
-        return;
-    for (std::size_t a = 0; a < scene.moving_body_count(); ++a)
-        for (std::size_t b = a + 1; b < scene.moving_body_count(); ++b)
-            if (const auto contact = kinetra::collide(bodies[a], bodies[b]))
-                REQUIRE_MESSAGE(contact->penetration <= max_penetration, "Moving bodies overlap too deeply");
-}
 
 /// One seeded crowd run and the summary line it must reproduce.
 struct Scenario {
@@ -83,24 +46,16 @@ struct Scenario {
 std::string run(const Scenario &scenario) {
     demo::Application application(scenario.agent_count, scenario.seed);
     application.tuning().wander.mode = scenario.wander;
-    kinetra::Camera2D camera;
-    camera.viewport = {1280, 800};
-    camera.pixels_per_unit = 17;
+    auto camera = demo::testing::session_camera();
     Fingerprint trajectory;
     std::uint64_t avoidance_limited = 0;
     for (int frame = 0; frame < scenario.frames; ++frame) {
         application.advance(frame_seconds, scenario.commands(frame), camera);
         const auto &scene = application.scene();
         INFO("frame " << frame);
-        check_invariants(scene, frame);
+        demo::testing::require_crowd_invariants(scene, frame);
         avoidance_limited += scene.avoidance_limited();
-        const auto bodies = scene.world().bodies();
-        for (std::size_t i = 0; i < scene.moving_body_count(); ++i) {
-            trajectory.add(bodies[i].position);
-            trajectory.add(bodies[i].velocity);
-            trajectory.add(bodies[i].angle);
-            trajectory.add(bodies[i].angular_velocity);
-        }
+        demo::testing::add_motion(trajectory, scene);
         trajectory.add(camera.position);
     }
     const auto &scene = application.scene();
@@ -125,18 +80,9 @@ demo::FrameCommands walk_through_chunks(int frame) {
     return commands;
 }
 
-/// True when KINETRA_PRINT_GOLDEN=1 asks for the current lines.
-bool print_golden() {
-    const char *print = std::getenv("KINETRA_PRINT_GOLDEN");
-    return print && std::string_view(print) == "1";
-}
-
 /// Compares the summary of `scenario` with `expected`; a mismatch shows both lines.
 void check_scenario(std::string_view name, const Scenario &scenario, const std::string &expected) {
-    const std::string actual = run(scenario);
-    if (print_golden())
-        MESSAGE(name << "\n    \"" << actual << "\"");
-    CHECK(actual == expected);
+    demo::testing::check_recorded(name, run(scenario), expected);
 }
 } // namespace
 

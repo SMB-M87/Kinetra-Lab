@@ -3,6 +3,7 @@
 // poses, and agents that stay around the player and clear of terrain, without a window.
 #include "demo/application.h"
 #include "demo/input/mapping.h"
+#include "demo/testing/scenes.h"
 #include "demo/world/inspector.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/inspector_trace.h"
@@ -25,20 +26,11 @@ using namespace demo;
 using namespace kinetra;
 
 namespace {
+using demo::testing::frame_seconds;
+using demo::testing::session_camera;
+
 Vec2 player_position(const Application &application) {
-    const auto &scene = application.scene();
-    return scene.world().body(scene.player()).position;
-}
-
-/// Elapsed time per frame in seconds; the Demo's fixed clock steps at the same rate.
-constexpr double frame_seconds = 1.0 / 120;
-
-/// The camera of a new Demo session in a 1280 by 800 window.
-Camera2D session_camera() {
-    Camera2D camera;
-    camera.viewport = {1280, 800};
-    camera.pixels_per_unit = initial_zoom;
-    return camera;
+    return demo::testing::player_position(application.scene());
 }
 
 /// Summed path length in world units that the active agents cover in `frames` frames.
