@@ -33,6 +33,13 @@ constexpr std::string_view runs_header =
     "safety_stop_ticks,ticks,elapsed_ms,ticks_per_second,replay";
 constexpr std::size_t compared_columns = 17;
 
+/// The columns of recording.csv: those of runs.csv that two runs of the same sweep share, then
+/// the event log's number of events and the fingerprint of its bytes.
+constexpr std::string_view recording_header =
+    "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,waiting_ticks,stuck_movers,"
+    "stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,safety_stops,"
+    "safety_stop_ticks,ticks,events,event_log";
+
 bool valid_mode_name(std::string_view name) {
     return !name.empty() && std::all_of(name.begin(), name.end(), [](char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
@@ -81,26 +88,61 @@ std::vector<std::string> csv_fields(std::string_view line) {
     return fields;
 }
 
-/// The runs of a runs.csv text by key (mode, blueprint, seed), in their order.
-std::vector<std::pair<std::string, std::vector<std::string>>> csv_runs(std::string_view text,
-                                                                       const char *which) {
+/// The runs of a table under `header` by key (mode, blueprint, seed), in their order; `which`
+/// names the table in an error. A line may end in a carriage return, as a checkout on Windows
+/// can give a recording.
+std::vector<std::pair<std::string, std::vector<std::string>>>
+csv_runs(std::string_view text, std::string_view header, const std::string &which) {
     std::vector<std::pair<std::string, std::vector<std::string>>> rows;
     std::istringstream in{std::string(text)};
     std::string line;
-    if (!std::getline(in, line) || line != runs_header)
-        throw std::runtime_error(std::string("The ") + which +
-                                 " runs.csv does not start with the sweep's header");
-    const auto columns = csv_fields(runs_header).size();
-    while (std::getline(in, line)) {
+    const auto next = [&] {
+        if (!std::getline(in, line))
+            return false;
+        if (line.ends_with('\r'))
+            line.pop_back();
+        return true;
+    };
+    if (!next() || line != header)
+        throw std::runtime_error("The " + which + " does not start with the sweep's header");
+    const auto columns = csv_fields(header).size();
+    while (next()) {
         if (line.empty())
             continue;
         auto fields = csv_fields(line);
         if (fields.size() != columns)
-            throw std::runtime_error(std::string("A line of the ") + which + " runs.csv has " +
-                                     std::to_string(fields.size()) + " fields: " + line);
+            throw std::runtime_error("A line of the " + which + " has " + std::to_string(fields.size()) +
+                                     " fields: " + line);
         rows.emplace_back(fields[0] + '/' + fields[1] + '/' + fields[2], std::move(fields));
     }
     return rows;
+}
+
+/// The differences between two tables of runs under `header`, in their columns from the fourth
+/// up to `columns`: one line per column that differs, per run of `now` that `before` lacks, and,
+/// when `whole`, per run of `before` that `now` lacks. `earlier` names `before` in those lines.
+std::vector<std::string>
+compare_runs(const std::vector<std::pair<std::string, std::vector<std::string>>> &before,
+             const std::vector<std::pair<std::string, std::vector<std::string>>> &now,
+             std::string_view header, std::size_t columns, bool whole, const std::string &earlier) {
+    const auto names = csv_fields(header);
+    std::vector<std::string> differences;
+    for (const auto &[key, fields] : now) {
+        const auto match =
+            std::find_if(before.begin(), before.end(), [&](const auto &row) { return row.first == key; });
+        if (match == before.end()) {
+            differences.push_back(key + ": not in the " + earlier);
+            continue;
+        }
+        for (std::size_t c = 3; c < columns; ++c)
+            if (match->second[c] != fields[c])
+                differences.push_back(key + ": " + names[c] + " " + match->second[c] + " -> " + fields[c]);
+    }
+    if (whole)
+        for (const auto &[key, fields] : before)
+            if (std::none_of(now.begin(), now.end(), [&](const auto &row) { return row.first == key; }))
+                differences.push_back(key + ": not run in this sweep");
+    return differences;
 }
 
 std::string read_file(const std::filesystem::path &path) {
@@ -400,26 +442,44 @@ void write_sweep_summary_table(std::ostream &out, std::span<const ModeSummary> s
 }
 
 std::vector<std::string> compare_sweep_runs(std::string_view earlier, std::string_view current, bool whole) {
-    const auto before = csv_runs(earlier, "earlier");
-    const auto now = csv_runs(current, "current");
-    const auto names = csv_fields(runs_header);
-    std::vector<std::string> differences;
-    for (const auto &[key, fields] : now) {
-        const auto match =
-            std::find_if(before.begin(), before.end(), [&](const auto &row) { return row.first == key; });
-        if (match == before.end()) {
-            differences.push_back(key + ": not in the earlier sweep");
-            continue;
+    return compare_runs(csv_runs(earlier, runs_header, "earlier runs.csv"),
+                        csv_runs(current, runs_header, "current runs.csv"), runs_header, compared_columns,
+                        whole, "earlier sweep");
+}
+
+std::string sweep_recording(std::string_view runs_csv, const Sweep &sweep, std::span<const SweepRun> runs,
+                            const std::filesystem::path &events) {
+    const auto rows = csv_runs(runs_csv, runs_header, "runs.csv");
+    if (rows.size() != runs.size())
+        throw std::runtime_error("runs.csv has " + std::to_string(rows.size()) + " runs, the sweep " +
+                                 std::to_string(runs.size()));
+    std::ostringstream out;
+    out << recording_header << '\n';
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        for (std::size_t c = 0; c < compared_columns; ++c) {
+            write_csv_field(out, rows[i].second[c]);
+            out << ',';
         }
-        for (std::size_t c = 3; c < compared_columns; ++c)
-            if (match->second[c] != fields[c])
-                differences.push_back(key + ": " + names[c] + " " + match->second[c] + " -> " + fields[c]);
+        // FNV-1a over the log's bytes, and its lines but the header. Carriage returns are left
+        // out, so a log written on Windows gives the same two values.
+        std::uint64_t hash = 0xcbf29ce484222325, lines = 0;
+        for (const char c : read_file(events / sweep_event_file(sweep, runs[i]))) {
+            if (c == '\r')
+                continue;
+            hash = (hash ^ std::uint8_t(c)) * 0x100000001b3;
+            lines += c == '\n';
+        }
+        out << (lines > 0 ? lines - 1 : 0) << ',' << std::hex << std::setw(16) << std::setfill('0') << hash
+            << std::dec << std::setfill(' ') << '\n';
     }
-    if (whole)
-        for (const auto &[key, fields] : before)
-            if (std::none_of(now.begin(), now.end(), [&](const auto &row) { return row.first == key; }))
-                differences.push_back(key + ": not run in this sweep");
-    return differences;
+    return out.str();
+}
+
+std::vector<std::string> compare_sweep_recording(std::string_view recorded, std::string_view current,
+                                                 bool whole) {
+    return compare_runs(csv_runs(recorded, recording_header, "recording"),
+                        csv_runs(current, recording_header, "current recording"), recording_header,
+                        csv_fields(recording_header).size(), whole, "recording");
 }
 
 std::vector<std::string> compare_sweep_events(const Sweep &sweep, std::span<const SweepRun> runs,

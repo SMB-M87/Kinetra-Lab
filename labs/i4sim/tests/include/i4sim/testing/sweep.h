@@ -139,6 +139,23 @@ void write_sweep_summary_table(std::ostream &out, std::span<const ModeSummary> s
 /// fields.
 std::vector<std::string> compare_sweep_runs(std::string_view earlier, std::string_view current, bool whole);
 
+/// The text of `recording.csv`: what a sweep with event logs gives whatever machine ran it, small
+/// enough to commit, so that a later sweep is compared with it without the earlier sweep's
+/// output. A header and one line per run: the columns of `runs_csv` (this sweep's `runs.csv`
+/// text, for `runs`) that compare_sweep_runs() compares, then `events`, the number of events in
+/// the run's log under `events`, and `event_log`, a 64-bit FNV-1a fingerprint of that file's
+/// bytes without carriage returns, in sixteen hexadecimal digits. Throws std::runtime_error
+/// when `runs_csv` is not this sweep's or a log cannot be read.
+std::string sweep_recording(std::string_view runs_csv, const Sweep &sweep, std::span<const SweepRun> runs,
+                            const std::filesystem::path &events);
+
+/// Compares a recording with this sweep's, run by run, as compare_sweep_runs() does, in every
+/// column: one line per column that differs, per run missing from the recording, and, when
+/// `whole`, per run of the recording that this sweep did not run. Throws std::runtime_error
+/// when a header does not match or a line has the wrong number of fields.
+std::vector<std::string> compare_sweep_recording(std::string_view recorded, std::string_view current,
+                                                 bool whole);
+
 /// Compares the event logs of `runs` under two events directories byte for byte; one line
 /// per log that differs or is missing in either.
 std::vector<std::string> compare_sweep_events(const Sweep &sweep, std::span<const SweepRun> runs,

@@ -1,8 +1,9 @@
 // kinetra_i4sim_sweep: runs a sweep file's modes × floors × seeds on all cores, prints the
-// summary per mode, writes runs.csv, summary.csv and floors.csv with --output, compares with an earlier
-// sweep with --compare, and repeats one run with --mode, --floor and --seed. Outside CTest:
-// a sweep is too slow for every test run. Exit codes: 0 done, 1 differences found by
-// --compare, 2 invalid input or a run that failed.
+// summary per mode, writes runs.csv, summary.csv and floors.csv with --output, and with
+// --events the event logs and recording.csv, compares with an earlier sweep with --compare or
+// with a committed recording with --recorded, and repeats one run with --mode, --floor and
+// --seed. Outside CTest: a sweep is too slow for every test run. Exit codes: 0 done,
+// 1 differences found by --compare or --recorded, 2 invalid input or a run that failed.
 #include "i4sim/testing/sweep.h"
 #include "kinetra_lab/arguments.h"
 
@@ -20,6 +21,7 @@
 namespace {
 constexpr std::string_view usage =
     "Usage: kinetra_i4sim_sweep SWEEP.json [--jobs N] [--output DIR] [--events] [--compare DIR] "
+    "[--recorded FILE] "
     "[--mode NAME ...] [--floor NAME ...] [--seed N ...]";
 
 template <typename Number> Number number(std::string_view text, const char *option) {
@@ -47,7 +49,7 @@ void write_file(const std::filesystem::path &path, const std::string &text) {
 int main(int argc, char **argv) {
     using namespace i4sim::test;
     try {
-        std::optional<std::filesystem::path> file, output, compare;
+        std::optional<std::filesystem::path> file, output, compare, recorded;
         unsigned jobs = std::max(1u, std::thread::hardware_concurrency());
         bool events = false;
         SweepFilter filter;
@@ -68,6 +70,8 @@ int main(int argc, char **argv) {
                 events = true;
             } else if (option == "--compare") {
                 compare = std::filesystem::path(value());
+            } else if (option == "--recorded") {
+                recorded = std::filesystem::path(value());
             } else if (option == "--mode") {
                 filter.modes.emplace_back(value());
             } else if (option == "--floor") {
@@ -84,6 +88,12 @@ int main(int argc, char **argv) {
             throw std::invalid_argument(std::string(usage));
         if (events && !output)
             throw std::invalid_argument("--events needs --output");
+        if (recorded && !events)
+            throw std::invalid_argument("--recorded needs --events");
+        // Read before the sweep runs, so a missing recording stops it at once.
+        std::optional<std::string> recording;
+        if (recorded)
+            recording = read_file(*recorded);
         // The earlier results are read before this sweep writes its own, and may not be the
         // directory it writes: the comparison would then read what this sweep just wrote.
         std::optional<std::string> earlier;
@@ -125,6 +135,22 @@ int main(int argc, char **argv) {
             write_sweep_summary_csv(floors, summarize_sweep(sweep, runs, results, true), true);
             write_file(*output / "floors.csv", floors.str());
         }
+        std::optional<std::string> current_recording;
+        if (event_directory) {
+            current_recording = sweep_recording(table.str(), sweep, runs, *event_directory);
+            write_file(*output / "recording.csv", *current_recording);
+        }
+        bool differs = false;
+        if (recording) {
+            const auto differences = compare_sweep_recording(*recording, *current_recording, filter.empty());
+            for (const auto &difference : differences)
+                std::cout << difference << '\n';
+            std::cout << (differences.empty()
+                              ? "Every run equals the recording"
+                              : std::to_string(differences.size()) + " differences from the recording")
+                      << '\n';
+            differs = !differences.empty();
+        }
         if (compare) {
             auto differences = compare_sweep_runs(*earlier, table.str(), filter.empty());
             if (event_directory && std::filesystem::exists(*compare / "events")) {
@@ -137,10 +163,9 @@ int main(int argc, char **argv) {
                               ? "Every run equals the earlier sweep's, but for the times"
                               : std::to_string(differences.size()) + " differences from the earlier sweep")
                       << '\n';
-            if (!differences.empty())
-                return 1;
+            differs = differs || !differences.empty();
         }
-        return 0;
+        return differs ? 1 : 0;
     } catch (const std::exception &error) {
         std::cerr << "kinetra_i4sim_sweep: " << error.what() << '\n';
         return 2;
