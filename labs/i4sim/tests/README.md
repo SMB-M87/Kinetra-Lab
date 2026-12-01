@@ -25,7 +25,7 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 ```mermaid
 flowchart TD
     Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (146)<br/>simulation_tests.cpp"]
-    Logic --> Golden["kinetra_i4sim_golden (10)<br/>kinetra_i4sim_pressure (20)"]
+    Logic --> Golden["kinetra_i4sim_golden (12)<br/>kinetra_i4sim_pressure (20)"]
     Logic --> Contact["kinetra_i4sim_contact (9)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (57)<br/>controller_tests.cpp"]
     Logic --> Relocation["kinetra_i4sim_relocation<br/>relocated executable"]
@@ -39,13 +39,13 @@ flowchart TD
 | Source | CTest suite (cases) | Purpose |
 | --- | --- | --- |
 | `simulation_tests.cpp` | `kinetra_i4sim` (146) | Required behavior of the loaders and the simulation |
-| `golden_tests.cpp` | `kinetra_i4sim_golden` (10, one per scenario) | Pins whole seeded runs for refactoring |
+| `golden_tests.cpp` | `kinetra_i4sim_golden` (12, one per scenario) | Pins whole seeded runs for refactoring |
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (9, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY, standing for more than 1.2 seconds or under it for more than 10 seconds after its trip. One case runs the `test-environment` seed that locked under MAKE WAY at 400 steps per second, for 500 seconds, and requires that production goes on. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (20: five scenarios under Reciprocal and Improved, each as a recorded line and at four steps) | Requires predictive passing to stay safe under pressure and pins each run, since roadmap phase 7; and requires each scenario to agree between 200, 400, 800 and 1600 steps per second |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` (57) | The session's rules: loading, keys, pointer, camera, debug-menu entries |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (15, label `graphics`) | Session input, blueprint-screen messages and rendering with OpenGL; routes and detection ranges under the movers they cross, seek arrows over them, a route that starts over its own mover, a mover's velocity and RESULT as arrows as long as their share of SPEED and FORCE at two zooms, and the ring at the limit around the selected mover |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` (one CTest script) | The catalog beside a relocated executable |
-| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (9), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the bundled sweep files, the summary with its seconds at each step and per floor, the comparison of runs and of event logs; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
+| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep` (9), `kinetra_i4sim_sweep_end_to_end` (one CTest script) | [Sweeps](#sweeps): reading a sweep file and naming its faults, the order and filters of the runs, results that do not depend on the threads, the bundled sweep files, the summary with its seconds at each step and per floor, the comparison of runs and of event logs, the recording of a sweep and the comparison with one; the script runs `sweeps/smoke.json` twice, compares the two, repeats one run alone and checks an unknown mode and a comparison with the directory it writes |
 
 Shared test code, in [include/i4sim/testing/](include/i4sim/testing/) and linked through the `kinetra_i4sim_testing` target: `recorder.h` (the per-tick fingerprint of the golden and pressure suites), `event_counts.h` (counts over the event log, among them contact episodes, also used by the benchmark), `motion_run.h` (one headless run and what it counts, which the benchmark and the sweep share), `sweep.h` (the sweep, which `kinetra_i4sim_sweep` runs) and `showcase.h` (paths of the blueprints in the source tree: `showcase_blueprint` in the catalog, which the target passes as `KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR`, and `fixture_blueprint` in this directory, passed as `KINETRA_I4SIM_TEST_FIXTURE_DIR`). The four `pressure-*.json` files are the fixtures of the pressure suite. `test-environment.json` is the original MAS blueprint of the C# reference (`MAS-demonstrator`), unchanged apart from its file name and its `name`; it left the catalog, but the controller, golden and simulation suites, the graphics suite and the benchmark still run it.
 
@@ -98,7 +98,16 @@ For a sustained workload run by hand, use `kinetra_i4sim --blueprint labs/i4sim/
 
 ## Golden and pressure lines
 
-`golden_tests.cpp` pins whole runs, so a restructuring cannot change behavior unnoticed. Ten seeded scenarios cover the test environment with default motion and with every coordination feature, the large `3840x2400` factory, the Original, RVO and recovery steering variants, and the junction, corridor, corridor-recovery and predictive-passing fixtures with manual goals. Each scenario is one case and must reproduce one recorded line: ticks, completed products, contacts, producer interactions, distance travelled and a 64-bit fingerprint of every mover's exact position and velocity after every tick. A mismatch shows the expected and the actual line.
+`golden_tests.cpp` pins whole runs, so a restructuring cannot change behavior unnoticed. Twelve seeded scenarios cover the test environment with default motion and with every coordination feature, the large `3840x2400` factory, the Original, RVO and recovery steering variants, the junction, corridor, corridor-recovery and predictive-passing fixtures with manual goals, a factory without SAFETY STOP and one under the relief policies. Each scenario is one case and must reproduce one recorded line: ticks, completed products, contacts, producer interactions, distance travelled and a 64-bit fingerprint of every mover's exact position and velocity after every tick. A mismatch shows the expected and the actual line.
+
+The last two pin what the other ten never show, and were added on 2026-12-01 as the safety net of the [class split](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#i4sim):
+
+| Scenario | Run | What it requires before it compares |
+| --- | --- | --- |
+| Without SAFETY STOP | `3840x2400`, seed 9, the defaults with `safety_stop` off, 16,000 ticks | Movers touch: 16 contacts over 46 ticks, counted alike by the simulation and the event log, and no safety stop |
+| Relief policies | `4320x2400`, seed 7, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, 12,000 ticks | The right of way granted and ended at least five times (it is eight), one MAKE WAY trip started and ended, and no contact |
+
+Their line continues with the event log: the number of events of each kind the scenario is about, the number of all events and a fingerprint of every field of every event in the log's order (`event_log_fingerprint` in `recorder.h`). So a contact, a grant or a trip that moves a tick, changes its movers or its reason, or changes place in the log changes the line, also where the trajectory stays the same.
 
 - A refactor must leave every line unchanged.
 - For a deliberate behavior change, run `KINETRA_PRINT_GOLDEN=1 ./build-release/kinetra_i4sim_golden_tests` to print the current lines, update the expected values and explain the change in the commit. The same variable prints the lines of the pressure suite.
@@ -333,6 +342,8 @@ These runs do not establish freedom from contacts or starvation in general, and 
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-main
 # after a change: the same sweep, compared run by run with the earlier one
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-branch --compare /tmp/sweep-main
+# a refactor: the standard sweep with its event logs, compared with the committed recording
+./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-refactor --events --recorded labs/i4sim/sweeps/standard.recording.csv
 # one run alone, with its event log, as runs.csv's replay column writes it
 ./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
 ```
@@ -354,9 +365,13 @@ The runs go in the order mode, floor, seed, whatever thread finished first, so t
 - `runs.csv`: per run `mode`, `blueprint` and `seed`, the [benchmark's columns](#motion-benchmark) from `completed` to `ticks_per_second`, and `replay`, the command that repeats that run alone;
 - `summary.csv`: per mode the runs, products (mean, minimum, maximum), contacts, contact episodes, the runs with a contact, safety stops, movers stuck at the end, the simulated seconds in SAFETY STOP (mover-seconds), in contact (pair-seconds) and waiting (mover-seconds), ticks and the runs' own seconds added up. The seconds are each run's ticks over its mode's step, so modes at different steps compare; the table on standard output shows those in SAFETY STOP as `stop s`;
 - `floors.csv`: the same per mode and floor, with the floor's name in `blueprint`, so a floor that breaks does not hide in a mode's mean;
-- with `--events`, each run's event log as `events/<mode>/<floor>-<seed>.csv`, in the benchmark's format.
+- with `--events`, each run's event log as `events/<mode>/<floor>-<seed>.csv`, in the benchmark's format, and `recording.csv`: per run the columns of `runs.csv` up to `ticks`, which no machine's speed changes, then `events`, the number of events in its log, and `event_log`, a 64-bit FNV-1a fingerprint of the log's bytes (carriage returns left out). It holds what `--compare` compares, in a file small enough to commit.
 
 `--compare DIR` matches this sweep's runs with `DIR/runs.csv` by mode, blueprint and seed. Every column but `elapsed_ms`, `ticks_per_second` and `replay` must be equal, and with `--events` both event logs byte for byte. It prints each difference and each run missing on either side (for a filtered sweep, only the runs it ran) and exits with 1 when there is one; invalid input or a failed run exits with 2, and so do `--output` and `--compare` on one directory. `acceleration_change` is written with seventeen digits, so the comparison sees any change in the movement. `--mode`, `--floor` and `--seed`, each repeatable, run only the matching runs.
+
+`--recorded FILE`, with `--events`, compares this sweep's `recording.csv` with an earlier one in the same way, column by column, and needs nothing else of the earlier sweep: `8640x4800/…: event_log 0426… -> 91c3…` names the run whose log changed, and its replay command with `--events` writes that log. It exits with 1 on a difference, like `--compare`, and both can be given at once.
+
+[standard.recording.csv](../sweeps/standard.recording.csv) is the recording of the standard sweep on `main`, taken on 2026-12-01 with Kinetra at `1bd5404`, before i4sim's classes are split ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#i4sim)): 400 runs, 163,474 events. Every step of that split runs the command above and must end with `Every run equals the recording`; it is not a CTest case, since the sweep takes two minutes in a Release build. A Release and a Debug build, and four threads and three, give the same recording. A deliberate behavior change records it again in the same commit, by copying the new `recording.csv` over it, and says why, as for the golden lines.
 
 The standard sweep runs the four profiles, Reciprocal with every traffic policy, Reciprocal with recovery, MAKE WAY and RIGHT OF WAY, Improved with predictive passing and Improved without SAFETY STOP, on five floors and ten seeds for 250 simulated seconds, 50,000 ticks at the default step: 400 runs. On the cloud machine of the [performance](../../../docs/performance.md) page, four threads, it took 95 seconds in a Release build (373 seconds of runs), and 127 on three threads; its `budgetSeconds` is 150. A run of it on three threads equalled one on four in every run.
 

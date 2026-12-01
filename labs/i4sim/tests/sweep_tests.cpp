@@ -1,10 +1,13 @@
 // Tests of the sweep: reading a sweep file, the order and filters of its runs, results that do
-// not depend on the threads, the summary per mode, and the comparison of two sweeps.
+// not depend on the threads, the summary per mode, the comparison of two sweeps, and the
+// recording of a sweep.
 #include "i4sim/testing/showcase.h"
 #include "i4sim/testing/sweep.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -268,6 +271,20 @@ TEST_CASE(
         CHECK_NOTHROW(load_sweep(directory / name));
     }
     const auto standard = load_sweep(directory / "standard.json");
+    // The committed recording of the standard sweep has a line for each of its runs, in order.
+    {
+        std::ifstream in(directory / "standard.recording.csv");
+        std::string line;
+        REQUIRE(std::getline(in, line));
+        CHECK(line.starts_with("mode,blueprint,seed,completed,"));
+        CHECK(line.ends_with(",ticks,events,event_log"));
+        for (const auto &run : sweep_runs(standard)) {
+            REQUIRE(std::getline(in, line));
+            CHECK(line.starts_with(standard.modes[run.mode].name + ',' + standard.floors[run.floor].name +
+                                   ',' + std::to_string(run.seed) + ','));
+        }
+        CHECK_FALSE(std::getline(in, line));
+    }
     const auto convergence = load_sweep(directory / "convergence.json");
     REQUIRE(convergence.floors.size() == standard.floors.size());
     for (std::size_t f = 0; f < standard.floors.size(); ++f)
@@ -426,6 +443,49 @@ TEST_CASE("each run writes its event log, and the logs of two sweeps compare byt
         CHECK(std::filesystem::exists(root / "first" / sweep_event_file(sweep, run)));
     CHECK(sweep_event_file(sweep, runs[1]) == std::filesystem::path("a") / "test-environment-2.csv");
     CHECK(compare_sweep_events(sweep, runs, root / "first", root / "second").empty());
+    {
+        std::ofstream out(root / "second" / sweep_event_file(sweep, runs[0]), std::ios::app);
+        out << "changed\n";
+    }
+    // The recording of the first sweep: a line per run with its counters, its events and the
+    // fingerprint of its log. The second sweep's differs in the one log that changed.
+    const auto table = runs_csv(sweep, runs, results);
+    const auto recording = sweep_recording(table, sweep, runs, root / "first");
+    CHECK(recording.starts_with("mode,blueprint,seed,completed,"));
+    CHECK(std::count(recording.begin(), recording.end(), '\n') == std::ptrdiff_t(runs.size() + 1));
+    CHECK(recording.find("elapsed_ms") == std::string::npos);
+    CHECK(recording == sweep_recording(table, sweep, runs, root / "first"));
+    CHECK(compare_sweep_recording(recording, recording, true).empty());
+    const auto changed = sweep_recording(table, sweep, runs, root / "second");
+    const auto changes = compare_sweep_recording(recording, changed, true);
+    REQUIRE(changes.size() == 2);
+    CHECK(changes[0].starts_with("a/test-environment/1: events "));
+    CHECK(changes[1].starts_with("a/test-environment/1: event_log "));
+    // A log with Windows line ends gives the recording of the same log without them.
+    {
+        const auto file = root / "second" / sweep_event_file(sweep, runs[0]);
+        std::ifstream in(root / "first" / sweep_event_file(sweep, runs[0]), std::ios::binary);
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        for (char c; in.get(c);)
+            out << (c == '\n' ? "\r\n" : std::string(1, c));
+    }
+    CHECK(sweep_recording(table, sweep, runs, root / "second") == recording);
+    // One run alone compares with its line; the whole recording also misses the other.
+    const std::vector<SweepRun> one{runs[1]};
+    const auto part =
+        sweep_recording(runs_csv(sweep, one, std::vector<MotionRun>{results[1]}), sweep, one, root / "first");
+    CHECK(compare_sweep_recording(recording, part, false).empty());
+    const auto missing = compare_sweep_recording(recording, part, true);
+    REQUIRE(missing.size() == 1);
+    CHECK(missing[0] == "a/test-environment/1: not run in this sweep");
+    const auto extra = compare_sweep_recording(part, recording, true);
+    REQUIRE(extra.size() == 1);
+    CHECK(extra[0] == "a/test-environment/1: not in the recording");
+    CHECK_THROWS_AS(compare_sweep_recording(table, recording, true), std::runtime_error);
+    CHECK_THROWS_AS(sweep_recording(recording, sweep, runs, root / "first"), std::runtime_error);
+    CHECK_THROWS_AS(sweep_recording(table, sweep, one, root / "first"), std::runtime_error);
+    CHECK_THROWS_AS(sweep_recording(table, sweep, runs, root / "none"), std::runtime_error);
+
     {
         std::ofstream out(root / "second" / sweep_event_file(sweep, runs[0]), std::ios::app);
         out << "changed\n";
