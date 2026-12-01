@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/pipeline.h>
 
 namespace dotio {
 class Simulation;
@@ -15,18 +16,73 @@ struct TickInput {
     bool invulnerable{};
 };
 
-/// One game tick of Dotio, at 60 Hz: the player moves and is pushed out of the walls, the
-/// window streams around it, the player shoots, every third tick the active enemies that are
-/// not frozen decide (20 Hz), and then the enemies, the crates, the bolts and the arrows
-/// move, in that order; the player's health and mana are clamped to their maximum last.
-class GameTick {
-  public:
-    /// Runs one tick of `simulation`. `aim`, in legacy pixels of the window, follows the
-    /// window when it streams. Returns whether the enemies decided in it.
-    bool run(Simulation &simulation, const TickInput &input, kinetra::Vec2 &aim);
-
-  private:
-    /// Ticks since the enemies last decided, counting to three.
-    int phase_{};
+/// What the systems of one game tick work on, and what they tell the caller: made anew for
+/// every tick. The references must outlive the run.
+struct TickContext {
+    Simulation &simulation;
+    const TickInput &input;
+    /// The aim in legacy pixels of the window; StreamWindow moves it when the window streams.
+    kinetra::Vec2 &aim;
+    /// Whether the enemies decided in this tick; Decide sets it.
+    bool decided{};
 };
+
+// The systems of a game tick, in the order GameTick runs them. Each is one part of the tick
+// on a TickContext and keeps no state of its own.
+
+/// The player takes the input's heading and moves one update.
+struct MovePlayer {
+    void run(TickContext &tick);
+};
+/// The window streams around the player, and the aim follows it.
+struct StreamWindow {
+    void run(TickContext &tick);
+};
+/// The player is pushed out of the walls.
+struct ConstrainPlayer {
+    void run(TickContext &tick);
+};
+/// The player fires a bolt at the aim when the input asks for it.
+struct ShootBolt {
+    void run(TickContext &tick);
+};
+/// The decision of every active enemy that is not frozen (Enemy::tick): contact, sight and
+/// the decision of its AI state. GameTick runs it every third tick, 20 Hz.
+struct Decide {
+    void run(TickContext &tick);
+};
+/// One update of the enemies: passing, movement, separation and walls.
+struct MoveEnemies {
+    void run(TickContext &tick);
+};
+/// One update of the crates and their contacts.
+struct MoveCrates {
+    void run(TickContext &tick);
+};
+/// One update of the bolts and their hits.
+struct MoveBolts {
+    void run(TickContext &tick);
+};
+/// One update of the arrows and their hits.
+struct MoveArrows {
+    void run(TickContext &tick);
+};
+/// The player's health and mana are clamped to their maximum, after the rewards of contact
+/// kills and projectile kills.
+struct ClampPlayer {
+    void run(TickContext &tick);
+};
+
+/// One game tick of Dotio, at 60 Hz, as a kinetra::Pipeline: the player moves, the window
+/// streams around it, the player is pushed out of the walls and shoots, every third tick the
+/// enemies decide (20 Hz), and then the enemies, the crates, the bolts and the arrows move, in
+/// that order; the player's health and mana are clamped last.
+///
+/// It holds the count to the enemies' next decision, so one GameTick runs one game. Run it
+/// with a new TickContext per tick; TickContext::decided says whether the enemies decided.
+/// Every system is on, and Dotio offers no way to switch one off: every recorded result is a
+/// run of all of them.
+using GameTick =
+    kinetra::Pipeline<TickContext, MovePlayer, StreamWindow, ConstrainPlayer, ShootBolt,
+                      kinetra::Every<3, Decide>, MoveEnemies, MoveCrates, MoveBolts, MoveArrows, ClampPlayer>;
 } // namespace dotio

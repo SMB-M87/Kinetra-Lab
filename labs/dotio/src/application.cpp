@@ -133,7 +133,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             resets_before_tick = simulation_->reset_count();
         }
         update_rate.count();
-        if (tick_.run(*simulation_, input, aim))
+        TickContext tick{*simulation_, input, aim};
+        tick_.run(tick);
+        if (tick.decided)
             decision_rate.count();
         if (step == steps - 1) {
             after_tick_ = moving_positions();
