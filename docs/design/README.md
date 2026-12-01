@@ -12,5 +12,5 @@ One design document per Lab branch, written before the code, except for a docs-o
 
 | Date | Document | Status |
 | --- | --- | --- |
-| 2026-11-30 | [Refactor program: shared engine mechanisms and class splits in every lab](2026-11-30-refactor-program.md): the remaining splits run in parallel lanes after a base step (a math sweep, `kinetra::Pipeline` for every tick, `EventLog`, `ContactTracker`, `LayerSet` and a CI check against mathematics in Lab); every choice of Demo, the capture tool, i4sim and the engine settled with the user, and the other items of a lab frozen until its split | accepted |
-| 2026-11-20 | [Frame pacing in WSLg](2026-11-20-wslg-frame-pacing.md): why the Linux build stutters in WSLg and the Windows build does not; three options, decision open | draft |
+| 2026-11-30 | [Refactor program: shared engine mechanisms and class splits in every lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program): the remaining splits run in parallel lanes after a base step (a math sweep, `kinetra::Pipeline` for every tick, `EventLog`, `ContactTracker`, `LayerSet` and a CI check against mathematics in Lab); every choice of Demo, the capture tool, i4sim and the engine settled with the user, and the other items of a lab frozen until its split | accepted |
+| 2026-11-20 | [Frame pacing in WSLg](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-20-wslg-frame-pacing): why the Linux build stutters in WSLg and the Windows build does not; three options, decision open | draft |
