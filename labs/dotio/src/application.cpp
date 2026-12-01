@@ -11,9 +11,9 @@
 namespace dotio {
 void Application::mark_aided() {
     const auto *selected = selected_enemy();
-    const bool shown = debug && layers.aids;
+    const bool shown = debug && layers.selected(Layer::aids);
     for (auto &enemy : simulation_->get_enemies())
-        enemy.aided = shown && (layers.aid_parts.all_bodies || &enemy == selected);
+        enemy.aided = shown && (layers.selected(Layer::all_bodies) || &enemy == selected);
 }
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
@@ -133,7 +133,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             resets_before_tick = simulation_->reset_count();
         }
         update_rate.count();
-        if (tick_.run(*simulation_, input, aim))
+        TickContext tick{*simulation_, input, aim};
+        tick_.run(tick);
+        if (tick.decided)
             decision_rate.count();
         if (step == steps - 1) {
             after_tick_ = moving_positions();
@@ -151,7 +153,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
                                           : simulation_->get_player().position);
     // Drawn between the last two ticks: one tick back and the share of the next, or the last
     // tick itself while paused (interpolation() is one then).
-    trails_.update(debug && layers.aids && layers.aid_parts.trail, *simulation_,
+    trails_.update(debug && layers.shows(Layer::trail), *simulation_,
                    (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
                    interpolation());
 }

@@ -253,6 +253,30 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     CHECK_FALSE(arena.world->get_enemies()[1].passing_target);
 }
 
+TEST_CASE("the passing events are those of the last update, or of switching passing off") {
+    Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
+    arena.carve(20, 10, 26, 50);
+    arena.wake();
+    for (int update = 0; update < 1200 && arena.world->passing_plans().empty(); ++update)
+        arena.world->update_enemies(1, false);
+    REQUIRE(arena.world->passing_plans().size() == 1);
+    // The update in which the plan formed reports it, and the next one starts empty.
+    const auto formed = arena.world->passing_events();
+    REQUIRE(formed.size() == 1);
+    CHECK(formed[0].kind == PassingEventKind::formed);
+    arena.world->update_enemies(1, false);
+    CHECK(arena.world->passing_events().empty());
+    // Switching passing off between two updates reports the plan it ended, until the next.
+    arena.world->set_passing(false);
+    const auto ended = arena.world->passing_events();
+    REQUIRE(ended.size() == 1);
+    CHECK(ended[0].kind == PassingEventKind::ended);
+    CHECK(ended[0].outcome == PassingOutcome::cancelled);
+    CHECK(arena.world->passing_plans().empty());
+    arena.world->update_enemies(1, false);
+    CHECK(arena.world->passing_events().empty());
+}
+
 TEST_CASE("an enemy records what changed its velocity: its state or the passing approach") {
     // Head-on with PASSING: the pair never touches, so nothing but steering and friction
     // changes a velocity, and the records must account for all of it.

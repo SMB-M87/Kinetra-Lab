@@ -75,7 +75,8 @@ class Application {
     std::unique_ptr<dotio::Simulation> simulation_ = std::make_unique<dotio::Simulation>();
     /// The ticks of each frame: the UPS, the pause and a single tick.
     kinetra::RunClock run_{double(real_time_ups)};
-    /// One game tick, which counts the ticks to the enemies' next decision.
+    /// The systems of one game tick, in their order; it counts the ticks to the enemies' next
+    /// decision.
     GameTick tick_;
     /// moving_positions() before and after the last tick; presentation only.
     std::vector<std::optional<kinetra::Vec2>> before_tick_, after_tick_;
@@ -100,8 +101,11 @@ class Application {
     bool paused{}, debug{}, ghost{};
     /// INVULNERABLE: in Debug Mode, nothing costs the player health or mana.
     bool invulnerable{};
-    /// The debug layers and their parts.
-    Layers layers;
+    /// The debug layers and their parts, which the debug menu's LAYERS rows change.
+    Layers layers = starting_layers;
+    /// STATISTICS and FRAME TIMES, the toggles of the settings panel: the statistics line and
+    /// the frame-time graph. They show outside Debug Mode too.
+    bool statistics{}, frame_times{};
     /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
     /// on the selected enemy, unless the ghost camera is on (camera_target()).
     bool camera_locked{};

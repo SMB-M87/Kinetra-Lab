@@ -114,11 +114,9 @@ void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Playe
             bolt.is_active = false;
             if (--victim->hits_remaining > 0)
                 continue;
-            const float health = victim->state() == EnemyState::recover    ? 40.f
-                                 : victim->state() == EnemyState::kamikaze ? 20.f
-                                                                           : 10.f;
+            const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);
-            if (victim->state() == EnemyState::recover || victim->state() == EnemyState::kamikaze)
+            if (victim->is<Recover>() || victim->is<Kamikaze>())
                 player.mana = std::min(player.max_mana, player.mana + health);
             player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
             victim->is_active = false;

@@ -26,6 +26,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -113,10 +114,9 @@ Encounter encounter(dotio::Difficulty difficulty) {
             ++shots;
             speed = kinetra::length(arrow.velocity);
         }
-    enemy.reset_pursuit();
-    for (int cycle = 0; cycle < 10; ++cycle)
-        enemy.count_pursuit_cycle();
-    return Encounter{shots, speed, acceleration, cooldown, !enemy.pursuit_exhausted()};
+    enter(enemy, AiState::pursue);
+    count_pursuit_cycles(enemy, 10);
+    return Encounter{shots, speed, acceleration, cooldown, !pursuit_exhausted(enemy)};
 }
 
 /// Every cell of `grid`, row by row.
@@ -275,8 +275,7 @@ TEST_CASE("fuzzy rules move an enemy between wander attack kamikaze recovery and
     world->grid().set_cell(5, 7, 1);
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::pursue, "Losing sight must trigger pursue");
-    for (int i = 0; i < 11; ++i)
-        enemy.count_pursuit_cycle();
+    count_pursuit_cycles(enemy, 11);
     enemy.tick();
     CHECK_MESSAGE(state_of(enemy) == AiState::wander, "Expired pursuit must resume wander");
     world->grid().set_cell(5, 7, 0);
@@ -583,7 +582,6 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
         CAPTURE(length);
         auto &enemy = wake(*world, 0, start);
         enter(enemy, AiState::pursue);
-        enemy.reset_pursuit();
         int updates = 0, plans = 0;
         std::size_t remaining = 0;
         for (; updates < 120 * 60 && state_of(enemy) == AiState::pursue; ++updates) {
@@ -686,6 +684,123 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     REQUIRE_FALSE(enemy.path.empty());
     CHECK_MESSAGE(enemy.path.destination().y > 18 * dotio::Grid::cell_size,
                   "Changed walls must search again and find the new shelter");
+}
+
+TEST_CASE("a failed shelter search outlives a visit to another state and a pursuit starts anew") {
+    auto world = fixture();
+    auto &grid = world->grid();
+    open_map(grid);
+    for (int column = 7; column <= 13; ++column)
+        grid.set_cell(4, column, 1);
+    auto &enemy = world->get_enemies()[0];
+    enemy.position = cell_center(12, 10);
+    enemy.target = cell_center(10, 10);
+    enemy.line_of_sight = true;
+    enemy.fear = 2;
+    for (int i = 0; i < 10; ++i)
+        enemy.weapon().fire();
+    enemy.hits_remaining = 2;
+    enemy.path.clear();
+    CHECK_FALSE(failed_shelter(enemy));
+    enter(enemy, AiState::recover);
+    decide_by_state(enemy);
+    REQUIRE(state_of(enemy) == AiState::recover);
+    const auto failed = failed_shelter(enemy);
+    REQUIRE_MESSAGE(failed, "The fixture's search must find nothing");
+
+    // Another state in between: the memory waits, and the pursuit's own count is its visit's.
+    enter(enemy, AiState::pursue);
+    CHECK(pursuit_cycles(enemy) == 0);
+    count_pursuit_cycles(enemy, 3);
+    CHECK(pursuit_cycles(enemy) == 3);
+    CHECK(failed_shelter(enemy) == failed);
+    enter(enemy, AiState::recover);
+    CHECK(failed_shelter(enemy) == failed);
+    // The remembered failure counts again without a new search: kamikaze at one hit left.
+    enemy.hits_remaining = 1;
+    decide_by_state(enemy);
+    CHECK(state_of(enemy) == AiState::kamikaze);
+    CHECK(failed_shelter(enemy) == failed);
+
+    // A later pursuit starts with none of its cycles used; a state entered by its own
+    // decision does too.
+    enter(enemy, AiState::pursue);
+    CHECK(pursuit_cycles(enemy) == 0);
+    count_pursuit_cycles(enemy, 3);
+    enter(enemy, AiState::attack);
+    grid.set_cell(11, 10, 1);
+    enemy.line_of_sight = false;
+    enemy.weapon().refill();
+    enemy.hits_remaining = 2;
+    decide_by_state(enemy);
+    REQUIRE(state_of(enemy) == AiState::pursue);
+    CHECK(pursuit_cycles(enemy) == 0);
+    // A spawn in the slot starts in wander; the search's key holds the spawn's generation, so
+    // the memory of the earlier life never matches.
+    const auto generation = enemy.generation();
+    enemy.reset();
+    CHECK(state_of(enemy) == AiState::wander);
+    REQUIRE(failed_shelter(enemy));
+    CHECK(failed_shelter(enemy)->generation == generation);
+    CHECK(enemy.generation() != generation);
+}
+
+TEST_CASE("a pursuer without sight counts a cycle per cooldown and gives up after the difficulty's cycles") {
+    auto world = fixture();
+    auto &enemy = world->get_enemies()[0];
+    enemy.line_of_sight = false;
+    enter(enemy, AiState::pursue);
+    enemy.reset_cooldown();
+    const int cycles = world->difficulty_settings().pursuit_cycles;
+    REQUIRE(cycles > 1);
+    for (int cycle = 0; cycle < cycles; ++cycle) {
+        CAPTURE(cycle);
+        // A decision during the cooldown counts nothing.
+        decide_by_state(enemy);
+        REQUIRE(state_of(enemy) == AiState::pursue);
+        CHECK(pursuit_cycles(enemy) == cycle);
+        enemy.weapon().count_down(enemy.weapon().cooldown());
+        decide_by_state(enemy);
+        REQUIRE(state_of(enemy) == AiState::pursue);
+        CHECK(pursuit_cycles(enemy) == cycle + 1);
+    }
+    decide_by_state(enemy);
+    CHECK(state_of(enemy) == AiState::wander);
+}
+
+TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
+    dotio::GameTick tick;
+    CHECK(tick.all_enabled());
+    static_assert(dotio::GameTick::size == 10);
+    static_assert(std::remove_cvref_t<decltype(tick.system<4>())>::interval == 3);
+    auto world = std::make_unique<dotio::Simulation>();
+    world->initialize(42);
+    // One enemy awake, far from the player and behind a long cooldown, so that the only thing
+    // a decision changes in its bow is the cooldown's count by one decision period.
+    auto &enemy = wake(*world, 0, world->get_player().position + kinetra::Vec2{300, 0});
+    enemy.weapon().start_cooldown(100);
+    const dotio::TickInput input;
+    kinetra::Vec2 aim = world->get_player().position;
+    int decisions = 0;
+    for (int update = 1; update <= 9; ++update) {
+        CAPTURE(update);
+        const kinetra::Vec2 before = enemy.position;
+        dotio::TickContext context{*world, input, aim};
+        tick.run(context);
+        CHECK(context.decided == (update % 3 == 0));
+        decisions += context.decided;
+        CHECK(enemy.weapon().cooldown() == doctest::Approx(100 - float(decisions) * world->get_tick_rate()));
+        // The movement runs in every tick, decided or not.
+        CHECK(enemy.position != before);
+    }
+    CHECK(decisions == 3);
+    // Another GameTick counts from its own start.
+    dotio::GameTick fresh;
+    for (int update = 1; update <= 3; ++update) {
+        dotio::TickContext context{*world, input, aim};
+        fresh.run(context);
+        CHECK(context.decided == (update == 3));
+    }
 }
 
 // Pins a whole seeded game, so a refactor that changes any enemy decision, route or random
@@ -956,6 +1071,64 @@ TEST_CASE("the debug menu starts with the simulation section and ends with zoom 
     open_map(application.simulation().grid());
 }
 
+TEST_CASE("a new game has no layer on and the parts of forces and aids selected except all bodies") {
+    dotio::Application application(42);
+    using dotio::Layer;
+    for (std::size_t index = 0; index < dotio::layer_count; ++index) {
+        const auto layer = static_cast<Layer>(index);
+        CAPTURE(index);
+        const bool part_on =
+            layer != Layer::all_bodies &&
+            (dotio::parent_layer(layer) == Layer::forces || dotio::parent_layer(layer) == Layer::aids) &&
+            dotio::Layers::is_part(layer);
+        CHECK(application.layers.selected(layer) == part_on);
+        CHECK_FALSE(application.layers.shows(layer));
+    }
+    CHECK(application.layers == dotio::starting_layers);
+    CHECK_FALSE((application.statistics || application.frame_times));
+    open_map(application.simulation().grid());
+}
+
+TEST_CASE("the layers section lists every layer and part in its order and depth when all are on") {
+    dotio::Application application(42);
+    application.layers = dotio::Layers::all();
+    menu_row(application, "LAYERS").action();
+    const auto rows = application.debug_entries();
+    const std::vector<std::pair<std::string, int>> expected{
+        {"VELOCITY", 1},      {"FORCES", 1},     {"STATE", 2},
+        {"PASSING", 2},       {"SEPARATION", 2}, {"RESULT", 2},
+        {"AIDS", 1},          {"ENCOUNTER", 2},  {"WANTED", 2},
+        {"TRAIL", 2},         {"SENSING", 2},    {"ALL BODIES", 2},
+        {"PATHS", 1},         {"WANDER", 2},     {"PURSUE", 2},
+        {"KAMIKAZE", 2},      {"RECOVERY", 2},   {"COLLISION SHAPES", 1},
+        {"ACTIVE AGENTS", 1}, {"AI STATES", 1},  {"HIDING HITS", 1}};
+    REQUIRE(expected.size() == dotio::layer_count);
+    // The rows follow the headings SIMULATION and LAYERS.
+    REQUIRE(rows.size() >= 2 + expected.size());
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        const auto &row = rows[2 + index];
+        CAPTURE(index);
+        CHECK(row.label == expected[index].first);
+        CHECK(row.depth == expected[index].second);
+        CHECK((row.kind == kinetra::DebugEntryKind::check && row.active()));
+        // A row switches the layer at its place in the enum, and nothing else.
+        auto after = dotio::Layers::all();
+        after.deselect(static_cast<dotio::Layer>(index));
+        row.action();
+        CHECK(application.layers == after);
+        row.action();
+    }
+    // Only the layers drawn in the colors of their parts or states, and ALL BODIES, lack a swatch.
+    for (const auto &row : rows)
+        if (row.depth > 0 && row.kind == kinetra::DebugEntryKind::check && row.label != "RUNNING") {
+            const bool plain = row.label == "FORCES" || row.label == "AIDS" || row.label == "PATHS" ||
+                               row.label == "ALL BODIES" || row.label == "AI STATES";
+            CAPTURE(row.label);
+            CHECK(row.swatch.has_value() == !plain);
+        }
+    open_map(application.simulation().grid());
+}
+
 TEST_CASE("the layers section lists paths with unchecked parts in their state colors while it is on") {
     dotio::Application application(42);
     menu_row(application, "LAYERS").action();
@@ -968,7 +1141,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     const auto forces = menu_row(application, "FORCES");
     CHECK_FALSE(forces.swatch);
     forces.action();
-    CHECK(application.layers.forces);
+    CHECK(application.layers.selected(dotio::Layer::forces));
     {
         const auto labels = menu_labels(application);
         CHECK(std::vector<std::string>(labels.begin() + 4, labels.begin() + 8) ==
@@ -985,19 +1158,23 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
         }
         // A part's row switches that part alone.
         menu_row(application, "RESULT").action();
-        CHECK_FALSE(application.layers.force_parts.result);
-        CHECK((application.layers.forces && application.layers.force_parts.state &&
-               application.layers.force_parts.passing && application.layers.force_parts.separation));
+        CHECK_FALSE(application.layers.selected(dotio::Layer::result_force));
+        CHECK((application.layers.selected(dotio::Layer::forces) &&
+               application.layers.selected(dotio::Layer::state_force) &&
+               application.layers.selected(dotio::Layer::passing_force) &&
+               application.layers.selected(dotio::Layer::separation_force)));
         menu_row(application, "RESULT").action();
         // Off again, FORCES hides its parts and keeps what they were.
         menu_row(application, "FORCES").action();
         CHECK(menu_labels(application)[4] == "AIDS");
-        CHECK(application.layers.force_parts.result);
+        CHECK(application.layers.selected(dotio::Layer::result_force));
     }
     menu_row(application, "PATHS").action();
-    REQUIRE(application.layers.paths[0]);
-    CHECK_MESSAGE((!application.layers.paths[1] && !application.layers.paths[2] &&
-                   !application.layers.paths[3] && !application.layers.paths[4]),
+    REQUIRE(application.layers.selected(dotio::Layer::paths));
+    CHECK_MESSAGE((!application.layers.selected(dotio::Layer::wander_paths) &&
+                   !application.layers.selected(dotio::Layer::pursue_paths) &&
+                   !application.layers.selected(dotio::Layer::kamikaze_paths) &&
+                   !application.layers.selected(dotio::Layer::recover_paths)),
                   "switching PATHS on switched its parts on");
     const auto labels = menu_labels(application);
     CHECK(std::vector<std::string>(labels.begin() + 6, labels.begin() + 10) ==
@@ -1008,9 +1185,9 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     CHECK((pursue.swatch->r == dotio::state_color::pursue.r &&
            pursue.swatch->g == dotio::state_color::pursue.g));
     pursue.action();
-    CHECK(application.layers.paths[2]);
+    CHECK(application.layers.selected(dotio::Layer::pursue_paths));
     menu_row(application, "HIDING HITS").action();
-    CHECK(application.layers.paths[5]);
+    CHECK(application.layers.selected(dotio::Layer::hiding_hits));
     open_map(application.simulation().grid());
 }
 
@@ -1928,7 +2105,7 @@ TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or ev
     auto application = started(camera);
     menu_row(*application, "LAYERS").action();
     menu_row(*application, "AIDS").action();
-    REQUIRE(application->layers.aids);
+    REQUIRE(application->layers.selected(dotio::Layer::aids));
     const auto labels = menu_labels(*application);
     CHECK(std::vector<std::string>(labels.begin() + 5, labels.begin() + 10) ==
           std::vector<std::string>{"ENCOUNTER", "WANTED", "TRAIL", "SENSING", "ALL BODIES"});
@@ -1968,7 +2145,7 @@ TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or ev
 TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless the ghost camera is on") {
     kinetra::Camera2D camera;
     auto application = started(camera);
-    application->layers.aids = true;
+    application->layers.select(dotio::Layer::aids);
     const auto slot = select_first(*application);
     auto &enemy = application->simulation().get_enemies()[slot];
     application->camera_locked = true;

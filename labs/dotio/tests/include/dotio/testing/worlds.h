@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 /// Worlds that Dotio's suites build by hand, and the one place where they read or set an
@@ -16,12 +17,15 @@
 /// helpers, not every case (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes).
 namespace dotio::testing {
 
-/// The AI states of an enemy as the suites name them.
-using AiState = EnemyState;
+/// The AI states of an enemy as the suites name them, in the order of EnemyStates.
+enum class AiState { wander, attack, pursue, recover, kamikaze };
 
 /// The state `enemy` is in.
 inline AiState state_of(const Enemy &enemy) {
-    return enemy.state();
+    static_assert(EnemyStates::index_of<Wander> == 0 && EnemyStates::index_of<Attack> == 1 &&
+                  EnemyStates::index_of<Pursue> == 2 && EnemyStates::index_of<Recover> == 3 &&
+                  EnemyStates::index_of<Kamikaze> == 4 && EnemyStates::size == 5);
+    return static_cast<AiState>(enemy.states().index());
 }
 
 /// The name of `state`, in lower case.
@@ -41,21 +45,66 @@ inline const char *name(AiState state) {
     throw std::invalid_argument("Unknown Dotio AI state");
 }
 
-/// Puts `enemy` in `state`, without running it.
+/// Puts `enemy` in `state`, without running it: a new visit of that state.
 inline void enter(Enemy &enemy, AiState state) {
-    enemy.set_state(state);
+    switch (state) {
+    case AiState::wander:
+        return enemy.enter<Wander>();
+    case AiState::attack:
+        return enemy.enter<Attack>();
+    case AiState::pursue:
+        return enemy.enter<Pursue>();
+    case AiState::recover:
+        return enemy.enter<Recover>();
+    case AiState::kamikaze:
+        return enemy.enter<Kamikaze>();
+    }
+    throw std::invalid_argument("Unknown Dotio AI state");
+}
+
+/// Counts `cycles` cooldowns spent without sight in the pursuit of `enemy`, which must be
+/// pursuing. Throws std::logic_error otherwise.
+inline void count_pursuit_cycles(Enemy &enemy, int cycles) {
+    auto *pursuit = enemy.states().get_if<Pursue>();
+    if (!pursuit)
+        throw std::logic_error("The enemy is not pursuing");
+    pursuit->cycles_used += cycles;
+}
+
+/// The cooldowns `enemy`, which must be pursuing, spent without sight in this pursuit.
+/// Throws std::logic_error otherwise.
+inline int pursuit_cycles(const Enemy &enemy) {
+    const auto *pursuit = enemy.states().get_if<Pursue>();
+    if (!pursuit)
+        throw std::logic_error("The enemy is not pursuing");
+    return pursuit->cycles_used;
+}
+
+/// The shelter search that found nothing which `enemy` remembers, if any, whatever state it
+/// is in.
+inline const std::optional<ShelterSearch> &failed_shelter(const Enemy &enemy) {
+    return enemy.states().memory<Recover>().failed_shelter;
+}
+
+/// Whether the pursuit of `enemy`, which must be pursuing, has used all its cycles. Throws
+/// std::logic_error otherwise.
+inline bool pursuit_exhausted(Enemy &enemy) {
+    const auto *pursuit = enemy.states().get_if<Pursue>();
+    if (!pursuit)
+        throw std::logic_error("The enemy is not pursuing");
+    return pursuit->exhausted(enemy.simulation().difficulty_settings());
 }
 
 /// One update of the movement of `enemy`'s current state, alone: no passing approach and no
 /// separation, as Enemy::update() would add.
 inline void move_by_state(Enemy &enemy, float delta = 1) {
-    execute(enemy.state(), enemy, delta);
+    enemy.states().visit([&](const auto &state) { state.execute(enemy, delta); });
 }
 
 /// One decision of `enemy`'s current state, alone: no cooldown, contact or sight, as
 /// Enemy::tick() would add.
 inline void decide_by_state(Enemy &enemy) {
-    decide(enemy.state(), enemy);
+    enemy.states().visit([&](auto &state) { state.decide(enemy); });
 }
 
 /// Turns `grid` into an empty arena with a one-cell wall along its border.

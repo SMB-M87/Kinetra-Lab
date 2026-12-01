@@ -383,10 +383,15 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
         REQUIRE_NOTHROW(capture::apply_menu_click(menu, click, "Dotio"));
     }
     CHECK(application.invulnerable);
-    CHECK((application.layers.vectors && application.layers.forces && application.layers.collisions &&
-           application.layers.active_agents && application.layers.ai));
-    for (std::size_t part = 0; part < application.layers.paths.size(); ++part)
-        CHECK_MESSAGE(application.layers.paths[part], "PATHS part " << part << " is off");
+    CHECK((application.layers.selected(dotio::Layer::velocity) &&
+           application.layers.selected(dotio::Layer::forces) &&
+           application.layers.selected(dotio::Layer::collision_shapes) &&
+           application.layers.selected(dotio::Layer::active_agents) &&
+           application.layers.selected(dotio::Layer::ai_states)));
+    for (const auto part :
+         {dotio::Layer::paths, dotio::Layer::wander_paths, dotio::Layer::pursue_paths,
+          dotio::Layer::kamikaze_paths, dotio::Layer::recover_paths, dotio::Layer::hiding_hits})
+        CHECK_MESSAGE(application.layers.selected(part), "PATHS part " << int(part) << " is off");
     CHECK_FALSE(application.ghost);
     // Every check row of the LAYERS section the clicks leave open is on, but AIDS.
     bool in_layers = false;
@@ -587,7 +592,7 @@ TEST_CASE("dotio_recovery_in_view finds a recovering enemy on screen, inside the
     OpenDotioWorld world;
     auto &enemy = world.place(0, {300, 0});
     CHECK_FALSE(capture::dotio_recovery_in_view(world.application, world.camera, 0));
-    enemy.set_state(dotio::EnemyState::recover);
+    enemy.enter<dotio::Recover>();
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 0));
     // 180 pixels from the right edge of the 960-pixel window.
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 170));

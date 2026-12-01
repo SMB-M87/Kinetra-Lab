@@ -18,8 +18,7 @@ class DotioSession final : public Session {
     kinetra::TickBudget budget_;
     // Declared after the application whose flags it borrows.
     kinetra::SettingsOverlay settings_{
-        kinetra_lab::settings_rows(application_.layers.statistics, application_.debug,
-                                   application_.layers.frame_times,
+        kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
                                    {"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"},
                                    {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
         &application_.debug,
@@ -48,7 +47,7 @@ class DotioSession final : public Session {
             if (const auto snapshot = application_.inspect_enemy())
                 examination = inspector_.update(input, *snapshot,
                                                 kinetra::inspector_area(menu_, camera.viewport,
-                                                                        application_.layers.frame_times,
+                                                                        application_.frame_times,
                                                                         kinetra_lab::statistics_space));
             if (examination.close)
                 application_.clear_selected_enemy();
