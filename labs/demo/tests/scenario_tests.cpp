@@ -1,5 +1,6 @@
 #include "demo/application.h"
 #include "demo/debug_panel.h"
+#include "demo/testing/scenes.h"
 
 #include <doctest/doctest.h>
 
@@ -10,7 +11,7 @@
 #include <vector>
 
 namespace {
-constexpr double tick = 1.0 / 120;
+constexpr double tick = demo::testing::frame_seconds;
 } // namespace
 
 TEST_CASE("the catalog lists eleven scenarios in launcher order with their CLI names") {

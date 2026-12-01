@@ -7,9 +7,8 @@
 //
 // The last two cases follow a small crowd around a standing player for 100,000 ticks: the
 // reproduction of agents that walked away and never came back.
-#include "demo/application.h"
+#include "demo/testing/scenes.h"
 #include "kinetra_lab/debug.h"
-#include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
 
@@ -25,9 +24,7 @@ constexpr int dense_crowd_ticks = 60 * ticks_per_second;
 void soak(unsigned seed, demo::WanderMode wander) {
     demo::Application application(240, seed);
     application.tuning().wander.mode = wander;
-    kinetra::Camera2D camera;
-    camera.viewport = {1280, 800};
-    camera.pixels_per_unit = 17;
+    auto camera = demo::testing::session_camera();
     for (int tick = 0; tick < dense_crowd_ticks; ++tick) {
         INFO("tick " << tick);
         application.advance(demo::tick_seconds, {}, camera);
@@ -49,9 +46,7 @@ void soak(unsigned seed, demo::WanderMode wander) {
 void check_agents_stay_around_a_standing_player(demo::WanderMode wander) {
     demo::Application application(48, 42);
     application.tuning().wander.mode = wander;
-    kinetra::Camera2D camera;
-    camera.viewport = {1280, 800};
-    camera.pixels_per_unit = 17;
+    auto camera = demo::testing::session_camera();
     const auto active = [&] {
         const auto agents = application.scene().agents();
         return std::count_if(agents.begin(), agents.end(), [](const auto &agent) { return agent.active(); });

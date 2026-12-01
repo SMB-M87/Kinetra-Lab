@@ -8,8 +8,7 @@
 // recorded fingerprint, so they hold on every toolchain (see the roadmap item *Golden
 // tests on Windows*).
 #include "demo/application.h"
-#include "demo/testing/bodies.h"
-#include "kinetra_lab/testing/test_support.h"
+#include "demo/testing/scenes.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -21,16 +20,12 @@
 #include <vector>
 
 namespace {
-using demo::testing::mover;
+using demo::testing::max_penetration;
+using demo::testing::tick;
 using demo::testing::wall;
 using kinetra::Body;
 using kinetra::Vec2;
 
-/// The Demo's fixed tick in seconds.
-constexpr float tick = 1.f / 120;
-/// Largest allowed overlap between two moving bodies, in world units: contact correction
-/// leaves about 0.001, more means the bodies ran into each other.
-constexpr float max_penetration = 0.01f;
 /// Distance from its goal within which an agent has arrived; the agent's own threshold.
 constexpr float arrival = 0.6f;
 
@@ -49,27 +44,22 @@ struct Run : kinetra_lab::testing::PassingTally {
     }
 };
 
-/// A Demo scene in the authored arena: the frame walls of the fixed scenarios, `inner`
-/// walls inside it, the player in a corner, and one agent per trip with PASSING on. It
-/// starts from Gravity, the one authored scenario without agents.
+/// The starts of `trips`, in order.
+std::vector<Vec2> starts(const std::vector<Trip> &trips) {
+    std::vector<Vec2> result;
+    for (const auto &trip : trips)
+        result.push_back(trip.from);
+    return result;
+}
+
+/// A Demo scene in the authored arena (demo::testing::arena()) with `inner` walls inside
+/// it, a player of radius 0.4 in a corner, and one agent per trip with PASSING on.
 struct Arena {
-    demo::Scene scene{0, 7, demo::Scenario::gravity};
     std::vector<Trip> trips;
+    demo::Scene scene;
 
     Arena(std::vector<Trip> agent_trips, bool reciprocal, std::vector<Body> inner = {})
-        : trips(std::move(agent_trips)) {
-        std::vector walls{wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}),
-                          wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
-        walls.insert(walls.end(), inner.begin(), inner.end());
-        auto player = mover({-20, -12}, 0.4f);
-        std::vector movers{player};
-        std::vector<std::size_t> agents;
-        for (const auto &trip : trips) {
-            agents.push_back(movers.size());
-            movers.push_back(mover(trip.from));
-        }
-        scene.arrange(std::move(movers), 0, std::move(walls), {{-22, -14}, {22, 14}});
-        scene.place_agents(agents, 7);
+        : trips(std::move(agent_trips)), scene(demo::testing::arena(starts(trips), std::move(inner), 0.4f)) {
         scene.set_reciprocal_avoidance(reciprocal);
         scene.set_passing(true);
         for (std::size_t i = 0; i < trips.size(); ++i)
@@ -84,17 +74,9 @@ struct Arena {
             scene.update(tick, {});
             for (const auto &event : scene.passing_events())
                 result.count(event);
-            const auto &world = scene.world();
-            bool contact = false;
-            for (std::size_t a = 0; a < scene.moving_body_count(); ++a)
-                for (std::size_t b = a + 1; b < scene.moving_body_count(); ++b)
-                    if (const auto hit = kinetra::collide(world.body(a), world.body(b));
-                        hit && hit->penetration > max_penetration)
-                        contact = true;
-            result.contact_ticks += contact;
+            result.contact_ticks += demo::testing::deepest_overlap(scene) > max_penetration;
             for (std::size_t i = 0; i < trips.size(); ++i)
-                if (kinetra::distance(world.body(scene.agents()[i].body_id()).position, trips[i].to) <
-                    arrival)
+                if (kinetra::distance(demo::testing::position(scene, i), trips[i].to) < arrival)
                     result.arrived[i] = true;
             each(scene, result);
         }

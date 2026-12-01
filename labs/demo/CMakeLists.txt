@@ -7,17 +7,20 @@ target_include_directories(kinetra_demo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(kinetra_demo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 target_compile_features(kinetra_demo_logic PUBLIC cxx_std_20)
 if(BUILD_TESTING)
-    # Helpers of Demo's own suites (demo/testing/): the bodies of a hand-built arena.
+    # Helpers of Demo's own suites (demo/testing/scenes.h): the tick, the session's camera,
+    # a hand-built arena, the crowd invariants and the comparison with a recorded line.
     add_library(kinetra_demo_testing INTERFACE)
     target_include_directories(kinetra_demo_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
     target_link_libraries(kinetra_demo_testing INTERFACE kinetra_demo_logic kinetra_lab_testing)
     # Sustained crowd tests, labelled soak so quick runs can exclude them.
     kinetra_add_doctest(kinetra_demo_crowd_tests PREFIX kinetra_demo_crowd
-        SOURCES tests/crowd_stability_tests.cpp LIBRARIES kinetra_demo_logic kinetra_lab_testing
+        SOURCES tests/crowd_stability_tests.cpp LIBRARIES kinetra_demo_testing
         LABELS soak TIMEOUT 900)
     kinetra_add_doctest(kinetra_demo_crowd_characterization_tests PREFIX kinetra_demo_crowd_characterization
-        SOURCES tests/crowd_characterization_tests.cpp
-        LIBRARIES kinetra_demo_logic kinetra_lab_testing)
+        SOURCES tests/crowd_characterization_tests.cpp LIBRARIES kinetra_demo_testing)
+    # The authored scenarios, legacy steering, passing and the player's route, recorded.
+    kinetra_add_doctest(kinetra_demo_characterization_tests PREFIX kinetra_demo_characterization
+        SOURCES tests/scene_characterization_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_passing_tests PREFIX kinetra_demo_passing
         SOURCES tests/passing_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_terrain_tests PREFIX kinetra_demo_terrain

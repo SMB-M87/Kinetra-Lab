@@ -4,7 +4,7 @@
 // The cases assert outcomes (who turns when, who arrives where, no deep overlaps), not
 // recorded lines, so they hold on every toolchain.
 #include "demo/application.h"
-#include "demo/testing/bodies.h"
+#include "demo/testing/scenes.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -24,51 +24,19 @@ using demo::Scenario;
 using demo::Scene;
 using demo::Showcase;
 using demo::Turn;
+using demo::testing::arena;
+using demo::testing::deepest_overlap;
+using demo::testing::max_penetration;
 using demo::testing::mover;
+using demo::testing::position;
+using demo::testing::tick;
 using demo::testing::wall;
 using kinetra::Body;
 using kinetra::Vec2;
 
-/// The Demo's fixed tick in seconds.
-constexpr float tick = 1.f / 120;
-/// Largest allowed overlap between two moving bodies, in world units: contact correction
-/// leaves about 0.001, more means the bodies ran into each other.
-constexpr float max_penetration = 0.01f;
 /// Distance within which an agent counts as at a stop: the agent's own arrival threshold
 /// and the little that steering and neighbors move a holding agent.
 constexpr float at_stop = 0.7f;
-
-/// An empty arena of the authored size with the player in a corner and one agent at each
-/// of `starts`; the agents hold no showcase yet.
-Scene arena(const std::vector<Vec2> &starts) {
-    Scene scene(0, 7, Scenario::gravity);
-    std::vector movers{mover({-20, -12})};
-    std::vector<std::size_t> agents;
-    for (const auto start : starts) {
-        agents.push_back(movers.size());
-        movers.push_back(mover(start));
-    }
-    scene.arrange(std::move(movers), 0,
-                  {wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}), wall({-22.5f, 0}, {0.5f, 14}),
-                   wall({22.5f, 0}, {0.5f, 14})},
-                  {{-22, -14}, {22, 14}});
-    scene.place_agents(agents, 7);
-    return scene;
-}
-
-Vec2 position(const Scene &scene, std::size_t agent) {
-    return scene.world().body(scene.agents()[agent].body_id()).position;
-}
-
-/// Largest overlap between two moving bodies of the scene right now.
-float deepest_overlap(const Scene &scene) {
-    float deepest = 0;
-    for (std::size_t a = 0; a < scene.moving_body_count(); ++a)
-        for (std::size_t b = a + 1; b < scene.moving_body_count(); ++b)
-            if (const auto hit = kinetra::collide(scene.world().body(a), scene.world().body(b)))
-                deepest = std::max(deepest, hit->penetration);
-    return deepest;
-}
 } // namespace
 
 TEST_CASE("an agent that holds on arrival stays at its goal until it is commanded again") {
