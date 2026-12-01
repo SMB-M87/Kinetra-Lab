@@ -104,7 +104,7 @@ Repository layout (every module follows the [directory layout](external/Kinetra/
 
 ```text
 Kinetra-Lab/
-├── docs/                # architecture pages, design documents, media
+├── docs/                # architecture pages, guides, media
 ├── launcher/            # bundled launcher executable kinetra
 ├── labs/
 │   ├── demo/            # each module: include/<name>/, src/, tests/
@@ -135,7 +135,7 @@ While the directory is empty, `git -C external/Kinetra ...` acts on the Lab repo
 
 If an earlier configure failed, remove `build/` before rebuilding. No separate Kinetra installation or build is needed.
 
-A Claude Code cloud session does this setup itself: when it starts, [.claude/settings.json](.claude/settings.json) runs [tools/cloud_setup.sh](tools/cloud_setup.sh), which loads the submodule when it is empty and installs the Debian and Ubuntu packages above and CI's clang-format version ([Kinetra's tools](external/Kinetra/tools/README.md#cloud_setupsh)). Its permission rules let a session attach Kinetra with push access and post an agent review without a prompt, so a review of a change across both repositories reaches both ([review access](external/Kinetra/docs/workflow.md#review-access)).
+A Claude Code cloud session does this setup itself: when it starts, [.claude/settings.json](.claude/settings.json) runs [tools/cloud_setup.sh](tools/cloud_setup.sh), which loads the submodule when it is empty and installs the Debian and Ubuntu packages above and CI's clang-format version ([Kinetra's tools](external/Kinetra/tools/README.md#cloud_setupsh)). Its permission rules let a session attach Kinetra with push access and post an agent review without a prompt, so a review of a change across both repositories reaches both ([review access](external/Kinetra/docs/workflow.md#review)).
 
 Run from Kinetra-Lab:
 
@@ -225,7 +225,7 @@ i4sim blueprints are copied next to each executable that opens them; see [i4sim 
 
 The [documentation index](docs/README.md) links system dependencies, application ownership and session/overlay interactions. Usage and controls live alongside each lab.
 
-Changes follow the shared [development workflow](external/Kinetra/docs/workflow.md): the implementing session plans the affected scenarios, adds and runs regression tests, and reviews the final diff before pushing. Code changes have a [design document](docs/design/README.md). Each change is verified at the level its impact requires. All documentation can be read in the [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), published from this repository after each merge to `main`. The [agent guide](.agents/README.md) holds the Lab-specific rules; the [roadmap](docs/roadmap.md) lists the planned work in order of priority.
+Changes follow the shared [development workflow](external/Kinetra/docs/workflow.md): the implementing session plans the affected scenarios, adds and runs regression tests, and reviews the final diff before pushing. A change with a design choice starts with a plan in its pull request ([template](external/Kinetra/docs/workflow.md#the-pull-request-description)). Each change is verified at the level its impact requires. All documentation can be read in the [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), published from this repository after each merge to `main`. The [agent guide](.agents/README.md) holds the Lab-specific rules; the [issues](https://github.com/SMB-M87/Kinetra-Lab/issues) hold the planned work, by label `now`, `next`, `later` and `idea`.
 
 ## License
 
