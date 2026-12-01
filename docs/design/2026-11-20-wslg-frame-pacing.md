@@ -1,6 +1,6 @@
 # Frame pacing in WSLg
 
-Status: draft, decision open · Branch: `docs/wslg-frame-pacing` · Related: [smooth rendering](2026-11-19-smooth-rendering.md), [debug workbench](2026-11-19-debug-workbench.md), [Kinetra debug workbench, open points](../../external/Kinetra/docs/design/2026-11-19-debug-workbench.md#open-points), [Windows limits](../windows.md#limits)
+Status: draft, decision open · Branch: `docs/wslg-frame-pacing` · Related: [smooth rendering](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-19-smooth-rendering), [debug workbench](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-19-debug-workbench), [Kinetra debug workbench, open points](https://github.com/SMB-M87/Kinetra/wiki/2026-11-19-debug-workbench#open-points), [Windows limits](../windows.md#limits)
 
 The Linux build stutters on screen when it runs in WSLg; the Windows build of the same commit runs smoothly on the same machine. This document records what was measured on 2026-11-20, why it happens, and three ways forward, so the decision can be taken later. Nothing is implemented yet.
 
@@ -52,9 +52,9 @@ flowchart LR
 
 *Takeaway:* the Windows executable presents on the display's own clock; in WSLg three clocks run side by side, and nothing ties them together.
 
-The Windows executable swaps with VSync, so every frame lands on one refresh of the display. In WSLg the frame leaves the application on its own 60 Hz timer, is composited by Weston on Weston's repaint clock, and travels over RDP to the Windows desktop. When two of these clocks drift past each other, a frame is shown twice or skipped. Interpolation between ticks cannot hide that, because the error happens after the frame left the application. The [Kinetra debug workbench](../../external/Kinetra/docs/design/2026-11-19-debug-workbench.md#open-points) already noted that the limiter cannot lock to the compositor's phase.
+The Windows executable swaps with VSync, so every frame lands on one refresh of the display. In WSLg the frame leaves the application on its own 60 Hz timer, is composited by Weston on Weston's repaint clock, and travels over RDP to the Windows desktop. When two of these clocks drift past each other, a frame is shown twice or skipped. Interpolation between ticks cannot hide that, because the error happens after the frame left the application. The [Kinetra debug workbench](https://github.com/SMB-M87/Kinetra/wiki/2026-11-19-debug-workbench#open-points) already noted that the limiter cannot lock to the compositor's phase.
 
-A native Linux desktop has real VSync through Mesa's own drivers; this document is about WSLg only. The [smooth rendering](2026-11-19-smooth-rendering.md) work mentioned uneven motion on a Linux desktop too, but that was before interpolation and was not measured again here.
+A native Linux desktop has real VSync through Mesa's own drivers; this document is about WSLg only. The [smooth rendering](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-19-smooth-rendering) work mentioned uneven motion on a Linux desktop too, but that was before interpolation and was not measured again here.
 
 ## Options
 

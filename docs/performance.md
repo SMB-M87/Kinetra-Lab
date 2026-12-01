@@ -19,7 +19,7 @@ Where Lab's applications spend their time, measured on 2026-11-23, and how to me
 
 The baseline is Lab `bae378f` with Kinetra `bc17b4f`, built in the `release` preset (GCC 13.3, `-O3`) and run headless on a cloud machine with four cores of an Intel Xeon at 2.3 GHz. Absolute times depend on the machine, so compare only runs on one machine. The i4sim times the roadmap quoted before came from a faster machine (9–10.5 s against 13–14.5 s on the large layout); the ratio between the two policies is about the same.
 
-The times in this page's tables are the baseline's. The shares, in *Where the time goes* and in each application's profile, are profiled again after each optimization; the optimization's own before and after are in its design document, and up to 2026-11-30 in the [performance log](wiki/Performance-log.md#measured-changes).
+The times in this page's tables are the baseline's. The shares, in *Where the time goes* and in each application's profile, are profiled again after each optimization; the optimization's own before and after are in its design document, and up to 2026-11-30 in the [performance log](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#measured-changes).
 
 | Application | Workload | Time | Per tick | Where the time goes |
 | --- | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Run time per layout in the baseline, both seeds, three runs:
 | `3840x2400` | 25 | 1.1–1.3 s | 1.3–1.4 s |
 | `8640x4800` | 106 | 12.2–13.1 s | 17.8–18.9 s |
 
-The large layout is 86% of the run after hotspot 2 (88% in the baseline), so the profile is mostly its profile. Share of the run time after hotspot 4, profiled on the machine of its [measured change](wiki/Performance-log.md#measured-changes) from about 5,700 samples (default) and 9,400 (with passing):
+The large layout is 86% of the run after hotspot 2 (88% in the baseline), so the profile is mostly its profile. Share of the run time after hotspot 4, profiled on the machine of its [measured change](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#measured-changes) from about 5,700 samples (default) and 9,400 (with passing):
 
 | Where | Default | With passing | Why |
 | --- | --- | --- | --- |
@@ -99,7 +99,7 @@ The large layout is 86% of the run after hotspot 2 (88% in the baseline), so the
 | Standing player, steering wander | 48 | 9.6–10.0 s | 1.3–1.4 ms |
 | Standing player, route wander | 48 | 9.4–9.5 s | 1.3 ms |
 
-The world holds 489 bodies at 48 agents and 681 at 240; 362 of them are fixed terrain. Share of the run time after hotspot 3, profiled on the machine of its [measured change](wiki/Performance-log.md#measured-changes) from about 6,700 samples (240 agents, seed 123, steering wander) and 1,700 (48 agents, standing player, steering wander):
+The world holds 489 bodies at 48 agents and 681 at 240; 362 of them are fixed terrain. Share of the run time after hotspot 3, profiled on the machine of its [measured change](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#measured-changes) from about 6,700 samples (240 agents, seed 123, steering wander) and 1,700 (48 agents, standing player, steering wander):
 
 | Where | 240 agents | 48 agents | Why |
 | --- | --- | --- | --- |
@@ -126,16 +126,16 @@ The benchmark's enemies recover for at most 0.1% of the time, so the shelter sea
 
 ## Hotspots
 
-Hotspots 1 to 18 are done; their table, with each share and what was done, is in the [performance log](wiki/Performance-log.md#hotspots). A new profile lists its hotspots here, ordered by what an optimization would save; the direction is a proposal, and its pull request decides. The candidates after hotspot 18 are under [Open points](#open-points).
+Hotspots 1 to 18 are done; their table, with each share and what was done, is in the [performance log](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#hotspots). A new profile lists its hotspots here, ordered by what an optimization would save; the direction is a proposal, and its pull request decides. The candidates after hotspot 18 are under [Open points](#open-points).
 
 Not worth an optimization now: Dotio's prop contacts (41% of 0.3% of a frame). i4sim's production scheduling and `validate` were 4% each in the baseline and were 13% and 10% after hotspot 4; hotspot 9 listed the supporting producers once, hotspot 10 validates each steering input once, hotspot 12 tests a body's fields together, hotspot 13 copies Lab's bodies only where they are needed, hotspot 14 validates each steering body once a tick and computes the diagnostic forces only for a view, hotspot 15 plans fewer departures and keeps the queues in vectors, hotspot 16 gives the stall detector valid bodies, hotspot 17 leaves out the scheduling of a product that still waits and validates the snapshot's bodies by their motion alone, hotspot 18 gives the stall detector the movers' bodies only when an episode starts, and the shares that lead now are under *Open points*.
 
 ## Measured changes
 
-Each optimization measures its workload before and after on one machine, in one session, three runs each, gives the median, and records it in its design document. Absolute times differ per machine, so compare a change's before and after, not a change with the baseline tables above. The changes up to 2026-11-30 are in the [performance log](wiki/Performance-log.md#measured-changes).
+Each optimization measures its workload before and after on one machine, in one session, three runs each, gives the median, and records it in its design document. Absolute times differ per machine, so compare a change's before and after, not a change with the baseline tables above. The changes up to 2026-11-30 are in the [performance log](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#measured-changes).
 
 ## Open points
 
 - The runs are headless: drawing and the runtime are not in this baseline, and neither is the desktop target (Artix). A frame-time check of Demo at 480 UPS belongs in a playtest, with the frame-time graph of the debug menu.
-- After hotspot 18, on `3840x2400`: `steer` 12.9% with what it calls; `SpatialGrid::query` 10.2%, mostly from `surroundings`, and `SpatialGrid::rebuild` 5.0%, 19.3% on `8640x4800`; the engine's stall detector 4.8%, which still reads every mover every tick. In Lab: `surroundings` 20.2% with the query, contact resolution 14.6% with what it calls, production 8.5% with routing (`WeightedGrid::path` 4.1%), and the stall observation 6.7% with the engine's detector ([design, open points](../external/Kinetra/docs/design/2026-11-29-stall-progress.md#open-points)).
-- After hotspot 6, one failed Dotio shelter search still costs about 8 ms, once each time a cornered enemy or the player changes cell; a bound on the cells the search offers would cap it, at the price of far shelters in open areas ([design, open points](design/2026-11-28-dotio-shelter-search.md#open-points)).
+- After hotspot 18, on `3840x2400`: `steer` 12.9% with what it calls; `SpatialGrid::query` 10.2%, mostly from `surroundings`, and `SpatialGrid::rebuild` 5.0%, 19.3% on `8640x4800`; the engine's stall detector 4.8%, which still reads every mover every tick. In Lab: `surroundings` 20.2% with the query, contact resolution 14.6% with what it calls, production 8.5% with routing (`WeightedGrid::path` 4.1%), and the stall observation 6.7% with the engine's detector ([design, open points](https://github.com/SMB-M87/Kinetra/wiki/2026-11-29-stall-progress#open-points)).
+- After hotspot 6, one failed Dotio shelter search still costs about 8 ms, once each time a cornered enemy or the player changes cell; a bound on the cells the search offers would cap it, at the price of far shelters in open areas ([design, open points](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-28-dotio-shelter-search#open-points)).

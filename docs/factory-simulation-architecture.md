@@ -248,7 +248,7 @@ stalled bodies. If refinement finds no connection or exceeds its 256-node budget
 allocation skips that mover. Ordinary routing can use the weighted route in those
 cases. When a product already has a mover and reaches the front of the producer's
 queue, a mover waiting at its holding place departs along the same refined route when
-there is one, and along ordinary routing otherwise. The [stall detection replay](design/2026-11-26-i4sim-stall-detection.md#problem)
+there is one, and along ordinary routing otherwise. The [stall detection replay](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-26-i4sim-stall-detection#problem)
 shows how ordinary routing can leave a mover with an obstructed first leg. With DEPARTURE
 CHECK on, that departure needs the refined route; without one the mover keeps
 waiting at its holding place for at most 6 s, then departs as before

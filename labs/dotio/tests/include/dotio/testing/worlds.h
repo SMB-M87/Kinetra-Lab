@@ -13,7 +13,7 @@
 
 /// Worlds that Dotio's suites build by hand, and the one place where they read or set an
 /// enemy's AI state and wake an enemy by writing its fields. The class split changes these
-/// helpers, not every case (docs/design/2026-11-30-dotio-classes.md).
+/// helpers, not every case (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes).
 namespace dotio::testing {
 
 /// The AI states of an enemy as the suites name them.
