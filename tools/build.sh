@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Resolve paths from the script so invocation from another directory also works.
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+# Work from the repository root, one level above this script, so any directory works.
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 repo_dir="$(pwd -P)"
 
 refresh_moved_cache() {

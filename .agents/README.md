@@ -1,0 +1,91 @@
+# Agent guide for Kinetra-Lab
+
+**[Kinetra's agent guide](../external/Kinetra/.agents/README.md) applies here in full**: the cycle, verification, git, the engineering rules, documentation and skills. This file adds only what is specific to Lab; the root `AGENTS.md` only points here, because agents look for it there. Explicit user instructions take precedence.
+
+## Table of contents
+
+- [Where to read what](#where-to-read-what)
+- [Scope](#scope)
+- [Lab boundaries](#lab-boundaries)
+- [Verification in Lab](#verification-in-lab)
+- [Git with the engine submodule](#git-with-the-engine-submodule)
+- [Documentation in Lab](#documentation-in-lab)
+- [Functionality index](#functionality-index)
+
+[Project overview](../README.md) · [Documentation index](../docs/README.md)
+
+## Where to read what
+
+Kinetra's pages live in the `external/Kinetra` submodule; if it is empty, run `git submodule update --init --recursive`. Kinetra's [routing table](../external/Kinetra/.agents/README.md#where-to-read-what) applies, with its paths under `external/Kinetra/`, plus:
+
+| Task | Read |
+| --- | --- |
+| Pick a verification level | [Verification in Lab](#verification-in-lab), and `python3 tools/verify/verify_impact.py` for the branch's targets ([tool](../tools/verify/README.md)) |
+| Lab targets and session flow | [System architecture](../docs/architecture.md) |
+| Work on one application | Its README and architecture page ([functionality index](#functionality-index)) |
+| Planned work, or record an idea | `grep -n -i '<key word>' docs/roadmap.md external/Kinetra/docs/roadmap.md`; a whole roadmap only to choose or order items |
+
+## Scope
+
+- Lab owns the applications (Demo, Dotio, i4sim), the bundled launcher executable `kinetra`, the developer tools in `tools/`, and their tests and media.
+- The engine stays in Kinetra, by Kinetra's [boundary rule](../external/Kinetra/.agents/README.md#architecture-boundaries): a mechanism without a game rule moves there with a design document, even with one user. What is no engine topic and is shared by applications lives in `labs/shared`.
+
+## Lab boundaries
+
+Each application follows the [layer rule](../external/Kinetra/docs/conventions.md#layers-and-dependencies):
+
+| Layer | Targets | May depend on |
+| --- | --- | --- |
+| Logic: headless rules, state, window-free input mapping and debug-menu rows | `kinetra_demo_logic`, `kinetra_dotio_logic`, `kinetra_i4sim_logic` | `Kinetra::Simulation`, and `kinetra_lab/input.h` and `kinetra_lab/debug.h` |
+| Presentation: session, panels, drawing | `kinetra_demo_presentation`, `kinetra_dotio_presentation`, `kinetra_i4sim_presentation` | Its own logic, `Kinetra::Runtime`, shared Lab helpers, `Kinetra::Launcher` for its menu widgets |
+| Composition roots | `kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_sessions`, `kinetra_capture` | Presentation libraries, `Kinetra::Launcher`; `kinetra_capture` also `kinetra_sessions` and zlib |
+
+- Input mapping that needs no window and the rows of a debug menu (`kinetra::DebugEntry` values) belong in logic, where they are tested headless. From `kinetra_lab`, logic includes only `input.h` and `debug.h`; `settings.h` and `session.h` need the runtime.
+- A presentation never depends on the bundled launcher in `launcher/`. Applications never include each other's headers; shared Lab code is application-neutral: [labs/shared](../labs/shared/include/kinetra_lab/) (`kinetra_lab`) and its test helpers (`kinetra_lab_testing`).
+- Every module has one `include/<name>/` (`demo`, `dotio`, `i4sim`, `kinetra_lab`, `launcher`, `capture`) and a `src/` that mirrors it, by the [directory layout](../external/Kinetra/docs/conventions.md#directory-layout). Include as `"i4sim/simulation/simulation.h"`, never `../`.
+- Logic builds and tests with `-DKINETRA_LAB_BUILD_RUNTIME=OFF`.
+- i4sim needs nlohmann JSON (3.11+). Its blueprints in `labs/i4sim/blueprints/` are a data format: changing their fields is a contract change. CMake copies them to `i4sim-blueprints/` next to each executable that opens them.
+
+## Verification in Lab
+
+| Level | In Lab |
+| --- | --- |
+| Docs | `python3 external/Kinetra/tools/check_docs.py` |
+| Targeted | `cmake --build --preset dev --target <targets>` and `ctest --preset dev -R '<regex>'` (configure once with `cmake --preset dev`) |
+| Full | The targeted builds and tests of every changed area, then the pull request's CI on Ubuntu and on Windows with GCC and Clang. Run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure |
+
+- The targets and regex of every area are in [Lab's table](../tools/verify/impact.md); `python3 tools/verify/verify_impact.py` reads the changed paths and prints the level and commands, or runs them with `--run`. A path no row covers is Full. Add a row in the commit that adds a suite, an executable or an area.
+- Targeted: an application's logic, `labs/shared/`, the launcher's registrations, `tools/capture/` and `tools/verify/`. Full: any `presentation/`, the launcher loop, every `main.cpp`, the Windows build (`cmake/toolchains/`, Windows presets, `#ifdef _WIN32`) and the `external/Kinetra` pointer. Only a change to the WSL cross build also needs `cmake --workflow --preset windows` ([Windows](../docs/windows.md)).
+- `tools/release/` and `release.yml` are Docs, plus the local cross build and `package_windows.sh` ([release tool](../tools/release/README.md#build-the-zip-locally)).
+- Suites register cases as `<suite>:<case>`: select one with `-R '^<suite>:'`, skip the long ones with `-LE soak`. For a quick targeted run of i4sim's large factories, use the `release` preset.
+- **Docs-only pull requests** in Lab also cover a pointer whose Kinetra range holds only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`. CI's `changes` job (`tools/release/needs_build.sh`) then runs only the docs check, except when the change touches `README.md`, `docs/media/` or `labs/i4sim/blueprints/`, or the range changes Kinetra's `README.md` or `docs/media/`: tests read those, so they build in full.
+- **Warnings.** `KINETRA_LAB_WARNINGS` (on in `dev` and `ci`) reports the shared set for `labs/` and `launcher/`. New or changed Lab code adds none. Engine warnings and warnings in warning-free Lab modules are errors in CI. A module that becomes warning-free gets `kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/<module> RECURSE ${warning_free_mode})` in the root `CMakeLists.txt`.
+
+## Git with the engine submodule
+
+Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#git) apply; the commands are in [External dependencies](../external/README.md).
+
+- Before work on a local branch, pull it (`git pull --ff-only`) in Lab and in `external/Kinetra`: a local branch can lag behind its remote.
+- Lab `main` records a commit on Kinetra `main`. A Lab pull request that records a Kinetra *branch* commit is not pointer-only: CI warns *Pointer not on Kinetra main* and runs in full, and it merges after its Kinetra pull request.
+- For a pointer-only pull request, CI runs only the docs check when Kinetra's range between the two pointers holds only the docs-only paths above; any other Kinetra change runs the full CI.
+
+## Documentation in Lab
+
+- The module READMEs are `launcher/README.md` and `labs/<application>/README.md`. A navigation-only README in an `include/`, `src/` or `tests/` subdirectory is folded into its module README.
+- Lab's design documents go in [docs/design/](../docs/design/README.md), its ADRs in `docs/decisions/` (created with the first one), and planned application, tool and build work in [docs/roadmap.md](../docs/roadmap.md). Everything for agents lives in `.agents/`: this guide here, the skills in Kinetra's.
+- **Wiki.** Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki) shows all of this, published from the repository by the same workflow as Kinetra's ([rule](../external/Kinetra/.agents/README.md#repository-documentation)); never edit it by hand.
+- **Media.** Lab's screenshots and clips, also those a design document shows, are in [docs/media](../docs/media/README.md#which-captures-a-change-makes-stale); `tools/capture/capture_media.sh` ([capture tool](../tools/capture/README.md)) renders them and Kinetra's GIFs. Look at every refreshed file before committing it. The tour video is not in the repository: `tools/capture/capture_tour.sh` renders it into `.docs/` when the user asks for one, and refreshes the thumbnail in `docs/media`.
+
+## Functionality index
+
+| Application | Implementation | Tests | Documentation |
+| --- | --- | --- | --- |
+| Bundled launcher | [launcher/src](../launcher/src/), [registrations](../launcher/include/launcher/applications.h) | [launcher/tests](../launcher/tests/) | [launcher](../launcher/README.md), [launcher and overlays](../docs/launcher-overlays.md) |
+| Demo | [labs/demo](../labs/demo/) | [labs/demo/tests](../labs/demo/tests/) | [Demo](../labs/demo/README.md) |
+| Dotio | [labs/dotio](../labs/dotio/) | [labs/dotio/tests](../labs/dotio/tests/) | [Dotio](../labs/dotio/README.md) |
+| i4sim | [labs/i4sim](../labs/i4sim/) | [labs/i4sim/tests](../labs/i4sim/tests/) | [i4sim](../labs/i4sim/README.md), [architecture](../docs/factory-simulation-architecture.md) |
+| Shared Lab policy | [labs/shared](../labs/shared/include/kinetra_lab/) | [shared tests](../labs/shared/tests/shared_tests.cpp) | [launcher and overlays](../docs/launcher-overlays.md) |
+| Build | [CMakeLists.txt](../CMakeLists.txt), [tools/build.sh](../tools/build.sh) | `ctest --test-dir build` | [README](../README.md#quick-start) |
+| Windows release zip | [tools/release](../tools/release/), [release.yml](../.github/workflows/release.yml) | the workflow's DLL import check | [release tool](../tools/release/README.md) |
+| Media capture | [tools/capture](../tools/capture/) | [capture tests](../tools/capture/tests/) | [capture tool](../tools/capture/README.md), [media guide](../docs/media/README.md) |
+| Verification by impact | [tools/verify](../tools/verify/), [table](../tools/verify/impact.md) | [tool tests](../tools/verify/tests/) | [verification tool](../tools/verify/README.md) |

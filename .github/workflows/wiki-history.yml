@@ -1,9 +1,10 @@
-# Moves finished history to this repository's wiki. After each push to main, every hour (to
-# catch up after a skipped or failed run) and by hand, Kinetra's tools/wiki_history.sh copies
-# the designs with status implemented or abandoned, and the pages in docs/wiki/, to the wiki
-# and opens a pull request that removes them and points every link at the wiki, with
-# auto-merge on, so GitHub merges it once CI passes. Kinetra runs the same script in a
-# workflow of its own. See external/Kinetra/tools/README.md#wiki_historypy.
+# Keeps this repository's wiki current. After each push to main, every hour (to catch up
+# after a skipped or failed run) and by hand, Kinetra's tools/wiki_history.sh copies the
+# designs with status implemented or abandoned, and the pages in docs/wiki/, to the wiki,
+# publishes the rest of the documentation there (tools/wiki_publish.py), and opens a pull
+# request that removes the moved files and points every link at the wiki, with auto-merge
+# on, so GitHub merges it once CI passes. Kinetra runs the same script in a workflow of its
+# own. See external/Kinetra/tools/README.md#wiki_historypy and #wiki_publishpy.
 #
 # Needs the repository secret WIKI_TOKEN: a fine-grained token for this repository only, with
 # Contents and Pull requests read and write, which pushes the pull request's branch and opens
@@ -47,7 +48,7 @@ jobs:
           # The script pushes with WIKI_TOKEN; a stored checkout token would be sent as well.
           persist-credentials: false
 
-      - name: Move finished designs to the wiki
+      - name: Move finished designs and publish the docs to the wiki
         env:
           REPO: ${{ github.repository }}
           OTHER_REPO: SMB-M87/Kinetra

@@ -1,6 +1,6 @@
 # Verification by impact
 
-`verify_impact.py` reads the changed paths of a branch and shows, or with `--run` runs, the verification that [Verification in Lab](../../AGENTS.md#verification-in-lab) asks for: the level, the build targets and CTest regex per preset, and the docs and copies checks. It takes the targets from one table, [impact.md](impact.md), which the agent rules link, so an agent, the `verify` skill and a developer choose the same checks.
+`verify_impact.py` reads the changed paths of a branch and shows, or with `--run` runs, the verification that [Verification in Lab](../../.agents/README.md#verification-in-lab) asks for: the level, the build targets and CTest regex per preset, and the docs and copies checks. It takes the targets from one table, [impact.md](impact.md), which the agent rules link, so an agent, the `verify` skill and a developer choose the same checks.
 
 ## Table of contents
 
@@ -10,7 +10,7 @@
 - [Tests](#tests)
 - [Open points](#open-points)
 
-[Table](impact.md) · [Agent rules](../../AGENTS.md#verification-in-lab) · [Design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-28-verify-impact-script)
+[Table](impact.md) · [Agent rules](../../.agents/README.md#verification-in-lab) · [Design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-28-verify-impact-script)
 
 ## Use
 
@@ -57,7 +57,7 @@ flowchart TD
 | Change | Where |
 | --- | --- |
 | A new suite, executable or area | A row in [impact.md](impact.md), in the same commit as the CMake target |
-| A new level rule | `classify` in `verify_impact.py`, the [reading rules](impact.md#reading-the-table) and [Verification in Lab](../../AGENTS.md#verification-in-lab) |
+| A new level rule | `classify` in `verify_impact.py`, the [reading rules](impact.md#reading-the-table) and [Verification in Lab](../../.agents/README.md#verification-in-lab) |
 | A new build-free path | `needs_build.sh` only; the tool reads it |
 | Renamed regex lines in `needs_build.sh` | `PATTERN_NAMES`; the tests fail until both agree |
 

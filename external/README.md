@@ -12,7 +12,7 @@ Kinetra-Lab consumes the reusable Kinetra engine as a Git submodule in `Kinetra/
 - [Receive published Lab changes](#receive-published-lab-changes)
 - [Put the submodule on Kinetra main](#put-the-submodule-on-kinetra-main)
 
-[Parent guide](../README.md) · [Documentation index](../docs/README.md) · [Agent rules](../AGENTS.md)
+[Parent guide](../README.md) · [Documentation index](../docs/README.md) · [Agent rules](../.agents/README.md)
 
 Directory guides: [Kinetra](Kinetra/README.md).
 
@@ -36,7 +36,7 @@ When Kinetra sources change, rebuilding Lab rebuilds the affected engine targets
 
 ## Rules for changes across both repositories
 
-The order of branches, pushes, pull requests and merges is defined in [Git with the engine submodule](../AGENTS.md#git-with-the-engine-submodule) and in the Kinetra workflow's [changes across Kinetra and Lab](Kinetra/docs/workflow.md#changes-across-kinetra-and-lab). In short: commit the engine change in Kinetra on its own branch, push it and open its pull request, then commit the pointer in Lab. The Lab pull request links the Kinetra one, and Kinetra merges first with a merge commit. The steps below are those rules as commands.
+The order of branches, pushes, pull requests and merges is defined in [Git with the engine submodule](../.agents/README.md#git-with-the-engine-submodule) and in the Kinetra workflow's [changes across Kinetra and Lab](Kinetra/docs/workflow.md#changes-across-kinetra-and-lab). In short: commit the engine change in Kinetra on its own branch, push it and open its pull request, then commit the pointer in Lab. The Lab pull request links the Kinetra one, and Kinetra merges first with a merge commit. The steps below are those rules as commands.
 
 Inspect `git status` in both repositories before switching branches or updating the submodule, and preserve local work first. Stage explicit paths only.
 
@@ -54,7 +54,7 @@ The submodule fetches over HTTPS. To push engine branches with an SSH key, let G
 git config --global url."git@github.com:".pushInsteadOf "https://github.com/"
 ```
 
-Edit `external/Kinetra`, then build and test the changed areas, in the engine and in Lab against the same sources, at the targeted level: Lab's table in [verification in Lab](../AGENTS.md#verification-in-lab), Kinetra's in [choosing targeted tests](Kinetra/docs/testing.md#choosing-targeted-tests). The Full level is the pull requests' CI, graphics cases included; run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure.
+Edit `external/Kinetra`, then build and test the changed areas, in the engine and in Lab against the same sources, at the targeted level: Lab's table in [verification in Lab](../.agents/README.md#verification-in-lab), Kinetra's in [choosing targeted tests](Kinetra/docs/testing.md#choosing-targeted-tests). The Full level is the pull requests' CI, graphics cases included; run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure.
 
 ```sh
 cmake --build --preset dev --target <targets>
@@ -79,7 +79,7 @@ git commit -m "<type>(<scope>): <summary>"
 git push -u origin <type>/<topic>
 ```
 
-The Lab pull request merges with the pointer at the Kinetra branch commit it was verified with, after the Kinetra pull request merged. Right after, Kinetra's `lab-pointer` workflow opens a separate pointer-only pull request, so Lab `main` records a commit on Kinetra `main` again, and GitHub merges it once CI passes ([rule](../AGENTS.md#git-with-the-engine-submodule), [tool](Kinetra/tools/README.md#lab_pointersh)). Only when that workflow failed, [put the submodule on Kinetra main](#put-the-submodule-on-kinetra-main) by hand. The branch commit stays reachable after a merge-commit merge, but it is not the tip of `main`, so until then a submodule on `main` shows as modified. Never push that move onto the reviewed Lab pull request: its CI would run again. While the Kinetra pull request is still in review and its branch moves, the Lab branch does follow it with a pointer commit. A Kinetra squash is not allowed; if one happened anyway, its branch commit can become unreachable, so the Lab pull request's own pointer moves to the squashed commit before it merges, and its CI runs again.
+The Lab pull request merges with the pointer at the Kinetra branch commit it was verified with, after the Kinetra pull request merged. Right after, Kinetra's `lab-pointer` workflow opens a separate pointer-only pull request, so Lab `main` records a commit on Kinetra `main` again, and GitHub merges it once CI passes ([rule](../.agents/README.md#git-with-the-engine-submodule), [tool](Kinetra/tools/README.md#lab_pointersh)). Only when that workflow failed, [put the submodule on Kinetra main](#put-the-submodule-on-kinetra-main) by hand. The branch commit stays reachable after a merge-commit merge, but it is not the tip of `main`, so until then a submodule on `main` shows as modified. Never push that move onto the reviewed Lab pull request: its CI would run again. While the Kinetra pull request is still in review and its branch moves, the Lab branch does follow it with a pointer commit. A Kinetra squash is not allowed; if one happened anyway, its branch commit can become unreachable, so the Lab pull request's own pointer moves to the squashed commit before it merges, and its CI runs again.
 
 ## Change Kinetra in a standalone checkout
 
