@@ -5,6 +5,7 @@
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/player.h"
 
+#include <kinetra/simulation/events.h>
 #include <kinetra/simulation/passing_coordinator.h>
 
 #include <array>
@@ -19,6 +20,8 @@ class Grid;
 /// head-on in agreed side lanes, through kinetra::PassingCoordinator. One mover per pool slot,
 /// so plans keep their indices while slots fill and empty; the player is the mover after the
 /// last slot and never joins a plan. Off in a new simulation.
+///
+/// What happens to a plan is recorded in a kinetra::EventLog, cleared before every update.
 class EnemyPassing {
   public:
     /// Whether passing is on.
@@ -47,14 +50,19 @@ class EnemyPassing {
     /// The active plans. Mover indices are pool slots; the player is the index after the last
     /// slot.
     std::vector<kinetra::PassingPlanState> plans() const { return coordinator_.plans(); }
-    /// What happened to plans in the last update, in order, with the indices of plans().
-    std::span<const kinetra::PassingEvent> events() const { return events_; }
+    /// What happened to plans in the last update, in order, with the indices of plans(). The
+    /// log only observes: no decision reads it.
+    std::span<const kinetra::PassingEvent> events() const { return events_.events(); }
 
   private:
     bool on_{};
     kinetra::PassingCoordinator coordinator_;
     /// Per pool slot, the Enemy::generation() of its occupant at the last passing step.
     std::array<std::uint64_t, 666> generations_{};
-    std::vector<kinetra::PassingEvent> events_;
+    /// The events since the last clear_events(), for the debug views, tools and tests.
+    kinetra::EventLog<kinetra::PassingEvent> events_;
+
+    /// Replaces the log's events by `events`.
+    void record(std::span<const kinetra::PassingEvent> events);
 };
 } // namespace dotio
