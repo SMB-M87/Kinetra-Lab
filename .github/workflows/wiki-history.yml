@@ -1,0 +1,67 @@
+# Moves finished history to this repository's wiki. After each push to main, every hour (to
+# catch up after a skipped or failed run) and by hand, Kinetra's tools/wiki_history.sh copies
+# the designs with status implemented or abandoned, and the pages in docs/wiki/, to the wiki
+# and opens a pull request that removes them and points every link at the wiki, with
+# auto-merge on, so GitHub merges it once CI passes. Kinetra runs the same script in a
+# workflow of its own. See external/Kinetra/tools/README.md#wiki_historypy.
+#
+# Needs the repository secret WIKI_TOKEN: a fine-grained token for this repository only, with
+# Contents and Pull requests read and write, which pushes the pull request's branch and opens
+# it. A pull request opened with the workflow's own token would not start CI and so could
+# never merge. The wiki is pushed with the workflow's own token. GitHub turns off the hourly
+# run after 60 days without activity in this repository; a push to main or a manual run
+# still works.
+name: Wiki history
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+  # A pull request that changes this workflow or the Kinetra commit with the scripts runs it
+  # as a dry run.
+  pull_request:
+    paths:
+      - .github/workflows/wiki-history.yml
+      - external/Kinetra
+
+# contents: write lets the workflow's own token push the wiki; WIKI_TOKEN opens the pull request.
+permissions:
+  contents: write
+  pull-requests: read
+
+# Runs that write wait for each other, so two of them never open two pull requests.
+concurrency:
+  group: wiki-history-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The scripts are Kinetra's, at the commit Lab records.
+          submodules: true
+          # The script pushes with WIKI_TOKEN; a stored checkout token would be sent as well.
+          persist-credentials: false
+
+      - name: Move finished designs to the wiki
+        env:
+          REPO: ${{ github.repository }}
+          OTHER_REPO: SMB-M87/Kinetra
+          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
+          WIKI_PUSH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            bash external/Kinetra/tools/wiki_history.sh --dry-run
+            exit 0
+          fi
+          if [ -z "$WIKI_TOKEN" ]; then
+            echo "::error title=No wiki token::The repository secret WIKI_TOKEN is missing; see the header of .github/workflows/wiki-history.yml."
+            exit 1
+          fi
+          bash external/Kinetra/tools/wiki_history.sh

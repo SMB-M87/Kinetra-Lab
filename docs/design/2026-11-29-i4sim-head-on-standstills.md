@@ -89,7 +89,7 @@ Lab: `labs/i4sim/include/i4sim/simulation/detail/motion_step.h`, `labs/i4sim/src
 ## Review
 
 - The first version let the right of way of a head-on pair stay or switch after a window by mover order. A test that swapped the order found it; the pair now takes turns.
-- `opposing_neighbor()` validates inside the grant loop, after the ends. It validates the input `pushing_neighbors()` accepted at the top of the step, so the step still throws only before it changes anything ([Kinetra review lesson](../../external/Kinetra/docs/review-lessons.md)); a comment says so.
+- `opposing_neighbor()` validates inside the grant loop, after the ends. It validates the input `pushing_neighbors()` accepted at the top of the step, so the step still throws only before it changes anything ([Kinetra review lesson](../../external/Kinetra/docs/wiki/Review-lessons.md)); a comment says so.
 - The recovery-threshold fix the roadmap item proposed made `1680x960+` worse, so it is not part of the change; see the decision.
 
 ## Verification

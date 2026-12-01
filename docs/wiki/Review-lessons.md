@@ -1,6 +1,6 @@
 # Review lessons
 
-The Lab half of the history of the [review checklist](../external/Kinetra/.agents/skills/pr-review/checklist.md): each lesson with the date and the pull request that found it, as of 2026-12-01; Kinetra's half is on [Kinetra's page](../external/Kinetra/docs/review-lessons.md). Agents read the checklist, not this page; this page moves to the repository's wiki and gets no new lessons.
+The Lab half of the history of the [review checklist](../../external/Kinetra/.agents/skills/pr-review/checklist.md): each lesson with the date and the pull request that found it, as of 2026-12-01; Kinetra's half is on [Kinetra's page](../../external/Kinetra/docs/wiki/Review-lessons.md). Agents read the checklist, not this page, which gets no new lessons.
 
 ## Table of contents
 
@@ -10,7 +10,7 @@ The Lab half of the history of the [review checklist](../external/Kinetra/.agent
 - [CI](#ci)
 - [Media and tools](#media-and-tools)
 
-[Documentation index](README.md) · [Agent rules](../AGENTS.md) · [Roadmap](roadmap.md)
+[Documentation index](../README.md) · [Agent rules](../../AGENTS.md) · [Roadmap](../roadmap.md)
 
 ## Roadmap and decisions
 
@@ -63,7 +63,7 @@ The Lab half of the history of the [review checklist](../external/Kinetra/.agent
   Passing could restore an ordinary route for a mover with a checked parking detour. Waypoint pruning could also skip a checked corner. The remedy now rechecks shortcuts and current reservations before steering.
 
 - **Turn a test scene that shows a new i4sim policy at work into a showcase scene in the same pull request** · added 2026-11-27 · source: [#140](https://github.com/SMB-M87/Kinetra-Lab/pull/140)
-  #140's parked-blocker fixture showed MAKE WAY in its design capture, but the scene reached the SHOWCASE page and the README only in a follow-up, at the user's request. Add the scene file, its hand-built setup and its clip with the policy ([i4sim's how-to table](../labs/i4sim/README.md#changing-this-module)).
+  #140's parked-blocker fixture showed MAKE WAY in its design capture, but the scene reached the SHOWCASE page and the README only in a follow-up, at the user's request. Add the scene file, its hand-built setup and its clip with the policy ([i4sim's how-to table](../../labs/i4sim/README.md#changing-this-module)).
 
 - **Test a temporary departure while its product is still in a producer queue** · added 2026-11-27 · source: [#140](https://github.com/SMB-M87/Kinetra-Lab/pull/140)
   Checking only the product's optional producer can miss a lost reservation. Verify the actual queue, including order, and exercise the product reaching the front while the mover is away.
@@ -106,7 +106,7 @@ The Lab half of the history of the [review checklist](../external/Kinetra/.agent
   A capture shows the pointer it was rendered with. #153's `demo-preview` and `i4sim-preview` were rendered at `da98dfa`; #142 then moved `main` to `9841a50`, which changes steering and the settings panel. Re-render the pull request's captures after the merge, and commit what changed or record that they came out byte-identical.
 
 - **When a label moves, search for the label alone with `git grep -n -i` as well as the phrases given to `check_copies.py`, which reads only Markdown and YAML** · added 2026-11-27 · source: [#147](https://github.com/SMB-M87/Kinetra-Lab/pull/147)
-  #147's phrases missed two code and CMake comments (`smoke.cmake`, i4sim's `main.cpp`) and three README sentences that name SCENARIOS in another word order. Since 2026-11-27 a rule in [Verification in Lab](../AGENTS.md#verification-in-lab), after it came back in #148 for a key (Space) that a behavior no longer needs.
+  #147's phrases missed two code and CMake comments (`smoke.cmake`, i4sim's `main.cpp`) and three README sentences that name SCENARIOS in another word order. Since 2026-11-27 a rule in [Verification in Lab](../../AGENTS.md#verification-in-lab), after it came back in #148 for a key (Space) that a behavior no longer needs.
 
 - **When a change moves an action out of a menu, run every clip and screenshot script that clicked it to its end** · added 2026-11-27 · source: [#147](https://github.com/SMB-M87/Kinetra-Lab/pull/147)
   The tour opened i4sim's debug menu to click BLUEPRINTS and relied on it staying open for the next floor's MOTION rows. With BLUEPRINTS in the settings panel the menu stayed closed and the tour stopped there; CI runs only the clips, not the tour, so only a full local run showed it. Since 2026-11-30 the tour only has to compile ([decisions](https://github.com/SMB-M87/Kinetra-Lab/pull/227)); the lesson holds for the scripts that CI and the media guide still run.

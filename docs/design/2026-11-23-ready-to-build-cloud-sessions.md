@@ -98,7 +98,7 @@ The takeaway: a session that already has everything only runs the checks, and ev
 
 | Repository | Files |
 | --- | --- |
-| Kinetra | `tools/cloud_setup.sh` (new), `.claude/settings.json` (new), [tools README](../../external/Kinetra/tools/README.md#cloud_setupsh), [development](../../external/Kinetra/docs/development.md#dependencies-and-options), [testing](../../external/Kinetra/docs/testing.md#continuous-integration), comments in `.github/workflows/ci.yml` (the snapshot bump and the Ubuntu step), [review lessons](../../external/Kinetra/docs/review-lessons.md#ci-and-tooling) |
+| Kinetra | `tools/cloud_setup.sh` (new), `.claude/settings.json` (new), [tools README](../../external/Kinetra/tools/README.md#cloud_setupsh), [development](../../external/Kinetra/docs/development.md#dependencies-and-options), [testing](../../external/Kinetra/docs/testing.md#continuous-integration), comments in `.github/workflows/ci.yml` (the snapshot bump and the Ubuntu step), [review lessons](../../external/Kinetra/docs/wiki/Review-lessons.md#ci-and-tooling) |
 | Kinetra-Lab | `tools/cloud_setup.sh` (new), `.claude/settings.json` (new), [README](../../README.md#quick-start), comments in `.github/workflows/ci.yml`, [roadmap](../roadmap.md), this document and the [index](README.md), the `external/Kinetra` pointer |
 
 No C++ source, CMake file or preset changes.
@@ -151,7 +151,7 @@ Testing Lab's script on a clone found that a submodule at a Kinetra commit witho
 | Nit: `timeout -k 10` makes the limits 760 s, not 720 s | *Decisions* says 760 s and the 140 s left for dpkg |
 | Nit: this document's example line and flowchart did not match the script | The examples are the script's lines; the flowchart shows the dpkg, index, uv-copy and `CLAUDE_ENV_FILE` steps |
 | Nit: Lab's message for a Kinetra commit without the script named only the README's packages | It names CI's clang-format version too, through Kinetra's development page |
-| Lesson proposed: when a script reuses an option from CI, check that CI's conditions hold where it runs | Added to Kinetra's [review lessons](../../external/Kinetra/docs/review-lessons.md#ci-and-tooling) (ebd6c84) |
+| Lesson proposed: when a script reuses an option from CI, check that CI's conditions hold where it runs | Added to Kinetra's [review lessons](../../external/Kinetra/docs/wiki/Review-lessons.md#ci-and-tooling) (ebd6c84) |
 
 **Agent review, round 2** (only the commits since round 1): *Ready to merge* on Kinetra#47 at ebd6c84 and on Kinetra-Lab#105 at 05d798f, checklist 10 of 10 on both; every thread accepted and resolved. The reviewer checked in its own cloud session that a host the agent proxy blocks gives `W: Failed to fetch … 403 Forbidden` and exit 0, so the install goes on. Three optional nits, each a script change that would start a new round, are [open points](#open-points).
 

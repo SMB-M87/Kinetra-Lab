@@ -47,7 +47,7 @@ flowchart TD
     M -- yes --> L[their highest level]
 ```
 
-- **Changed paths** are `git diff --no-renames --name-only <merge base> HEAD`, plus `git diff HEAD` and untracked files, so a rename counts with both of its paths ([review lesson](../../docs/review-lessons.md#ci)). A submodule with only uncommitted edits inside it does not count; a moved checkout does.
+- **Changed paths** are `git diff --no-renames --name-only <merge base> HEAD`, plus `git diff HEAD` and untracked files, so a rename counts with both of its paths ([review lesson](../../docs/wiki/Review-lessons.md#ci)). A submodule with only uncommitted edits inside it does not count; a moved checkout does.
 - **Build-free** comes from the four regex lines `docs`, `read_anyway`, `kinetra_unread` and `kinetra_read_anyway` of [needs_build.sh](../release/needs_build.sh), CI's decision, so the tool calls a change Docs exactly when CI skips its build.
 - **The level** is the highest of all paths; rows of more than one area at the Targeted level or above make it Full. The reading rules are on the [table page](impact.md#reading-the-table).
 - **A moved pointer** is diffed inside `external/Kinetra`, from the merge base's pointer to the checkout. A commit missing from the submodule's history makes it Full. Kinetra's targets come from `external/Kinetra/tools/verify/impact.md` when Kinetra has that table, and run in the Kinetra checkout with Kinetra's presets, because Lab's build does not register Kinetra's tests (`BUILD_TESTING` is off for the submodule in the root `CMakeLists.txt`).

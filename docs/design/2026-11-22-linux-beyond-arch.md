@@ -76,7 +76,7 @@ Non-goals:
 
 ## Affected areas
 
-`external/Kinetra`, `labs/demo/src/world/agent.cpp`, `labs/demo/src/world/scene.cpp`, `labs/dotio/src/math/vector.cpp`, `labs/dotio/tests/dotio_tests.cpp` (comment), `CMakePresets.json` (Windows test filters), the root `CMakeLists.txt` (`KINETRA_LAB_WARNING_FREE_AS_ERRORS`), `.github/workflows/ci.yml`, `AGENTS.md` (warnings), `README.md`, `docs/windows.md`, `labs/demo/README.md`, `labs/dotio/README.md`, the [Demo](2026-11-21-demo-restructuring.md#open-points) and [Dotio](2026-11-21-dotio-restructuring.md#open-points) restructurings' open points, the [review lessons](../review-lessons.md), this document, the [design index](README.md#index), the [roadmap](../roadmap.md).
+`external/Kinetra`, `labs/demo/src/world/agent.cpp`, `labs/demo/src/world/scene.cpp`, `labs/dotio/src/math/vector.cpp`, `labs/dotio/tests/dotio_tests.cpp` (comment), `CMakePresets.json` (Windows test filters), the root `CMakeLists.txt` (`KINETRA_LAB_WARNING_FREE_AS_ERRORS`), `.github/workflows/ci.yml`, `AGENTS.md` (warnings), `README.md`, `docs/windows.md`, `labs/demo/README.md`, `labs/dotio/README.md`, the [Demo](2026-11-21-demo-restructuring.md#open-points) and [Dotio](2026-11-21-dotio-restructuring.md#open-points) restructurings' open points, the [review lessons](../wiki/Review-lessons.md), this document, the [design index](README.md#index), the [roadmap](../roadmap.md).
 
 ## Test plan
 
@@ -107,7 +107,7 @@ Agent review of `9b86757` (Fix first), round 1:
 | Should fix: the warning-free Lab modules stayed errors on Ubuntu | New option `KINETRA_LAB_WARNING_FREE_AS_ERRORS` (default on); the `ubuntu` job turns it off and shows the build's warnings as annotations. The README and `ci.yml` say so |
 | Should fix: two copies of "skipped on Windows" were missed | Dotio's README says the fingerprint runs on Linux and Windows and why; the Dotio restructuring's open point marks the decision settled |
 | Nits: where to record Demo's lines; "every C library" without the exception; includes | Demo's README says to record on Linux, never on Windows; "in practice" with a pointer to Kinetra's `math.h` in Demo's README, Windows tests and the Dotio test; `agent.cpp` and `scene.cpp` include `<kinetra/simulation/math.h>` |
-| Two lessons proposed | Added to the [review lessons](../review-lessons.md) |
+| Two lessons proposed | Added to the [review lessons](../wiki/Review-lessons.md) |
 
 Agent review of `d7836e9` (Fix first), round 2: every round-1 thread accepted and resolved. New points:
 
@@ -117,7 +117,7 @@ Agent review of `d7836e9` (Fix first), round 2: every round-1 thread accepted an
 | Should fix: the *Design* bullet, *Affected areas* and the description did not describe round 1's changes, and the *Summary* said "every C library" | All three rewritten, together with the user's change of the same day to one `linux` matrix job (Kinetra #35) |
 | Nit: "warnings are errors only there" left out Windows | The `ci.yml` header names Arch and the `windows` job |
 | Nit: the Kinetra include sat in `agent.cpp`'s standard-library block | A block of its own before the standard library |
-| Lesson proposed | Added to the [review lessons](../review-lessons.md) |
+| Lesson proposed | Added to the [review lessons](../wiki/Review-lessons.md) |
 
 After round 2, Kinetra#35's review found that `checks` with `if: !cancelled()` is skipped on a cancelled run and then counts as passed; Lab's `checks` uses `if: always()` too, and the redundant `set -o pipefail` went, as there. The first matrix run failed both entries on SIGPIPE from `ldd --version | head -1` under the job's `bash` default (`sed -n 1p` since `2d3f25a`).
 
