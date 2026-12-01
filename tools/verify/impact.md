@@ -1,6 +1,6 @@
 # Verification by impact: Lab's table
 
-Which build targets and CTest cases a changed path calls for, by area. [verify_impact.py](verify_impact.py) reads this table, and [Verification in Lab](../../AGENTS.md#verification-in-lab) holds the levels and rules that it fills in. Run `python3 tools/verify/verify_impact.py` to see the selection for the current branch ([tool](README.md)).
+Which build targets and CTest cases a changed path calls for, by area. [verify_impact.py](verify_impact.py) reads this table, and [Verification in Lab](../../.agents/README.md#verification-in-lab) holds the levels and rules that it fills in. Run `python3 tools/verify/verify_impact.py` to see the selection for the current branch ([tool](README.md)).
 
 ## Table of contents
 
@@ -8,7 +8,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 - [Reading the table](#reading-the-table)
 - [Changing the table](#changing-the-table)
 
-[Tool](README.md) · [Agent rules](../../AGENTS.md#verification-in-lab) · [Kinetra testing](../../external/Kinetra/docs/testing.md#verification-levels)
+[Tool](README.md) · [Agent rules](../../.agents/README.md#verification-in-lab) · [Kinetra testing](../../external/Kinetra/docs/testing.md#verification-levels)
 
 ## Table
 

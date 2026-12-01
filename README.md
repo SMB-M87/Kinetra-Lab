@@ -20,7 +20,7 @@ Three labs built on the reusable [Kinetra](https://github.com/SMB-M87/Kinetra) c
 - [Architecture documentation](#architecture-documentation)
 - [License](#license)
 
-[Documentation index](docs/README.md) · [Agent rules](AGENTS.md)
+[Documentation index](docs/README.md) · [Agent rules](.agents/README.md)
 
 Directory guides: [docs](docs/README.md), [external](external/README.md), [labs](labs/README.md), [launcher](launcher/README.md).
 
@@ -152,7 +152,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_i4sim
 ```
 
-Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, the `linux` CI job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and warning-free Lab module warnings as errors. A `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang, the graphics and smoke tests on Mesa's software OpenGL. The required `checks` status follows the Linux and Windows builds, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](AGENTS.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
+Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, the `linux` CI job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and warning-free Lab module warnings as errors. A `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang, the graphics and smoke tests on Mesa's software OpenGL. The required `checks` status follows the Linux and Windows builds, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](.agents/README.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
 
 `./build.sh` builds and tests both Kinetra and Lab. When the MinGW-w64 cross compiler, Ninja and ccache are installed, it also builds the Windows executables in `build-windows/` without running their tests ([Windows](docs/windows.md#quick-start-from-wsl)); otherwise it says it skipped them. It can be invoked from any working directory and refreshes generated CMake configuration when the checkout has moved. Build outputs are local artifacts; do not copy them between machines.
 
@@ -225,7 +225,7 @@ i4sim blueprints are copied next to each executable that opens them; see [i4sim 
 
 The [documentation index](docs/README.md) links system dependencies, application ownership and session/overlay interactions. Usage and controls live alongside each lab.
 
-Changes follow the shared [development workflow](external/Kinetra/docs/workflow.md): the implementing session plans the affected scenarios, adds and runs regression tests, and reviews the final diff before pushing. Code changes have a [design document](docs/design/README.md). Each change is verified at the level its impact requires. [AGENTS.md](AGENTS.md) holds the Lab-specific rules; the [roadmap](docs/roadmap.md) lists the planned work in order of priority.
+Changes follow the shared [development workflow](external/Kinetra/docs/workflow.md): the implementing session plans the affected scenarios, adds and runs regression tests, and reviews the final diff before pushing. Code changes have a [design document](docs/design/README.md). Each change is verified at the level its impact requires. All documentation can be read in the [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), published from this repository after each merge to `main`. The [agent guide](.agents/README.md) holds the Lab-specific rules; the [roadmap](docs/roadmap.md) lists the planned work in order of priority.
 
 ## License
 

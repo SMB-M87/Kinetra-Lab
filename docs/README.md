@@ -1,6 +1,6 @@
 # Documentation index
 
-Design explanations live here; controls, gameplay and provenance live with the application sources.
+Design explanations live here; controls, gameplay and provenance live with the application sources. All of it can be read in Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), where this page is the home page; it is written here and published after each merge to `main` ([how](../external/Kinetra/docs/documentation.md#the-wiki)).
 
 ## Table of contents
 
@@ -8,7 +8,7 @@ Design explanations live here; controls, gameplay and provenance live with the a
 - [Architecture guides](#architecture-guides)
 - [Source and usage guides](#source-and-usage-guides)
 
-[Parent guide](../README.md) · [Agent rules](../AGENTS.md)
+[Parent guide](../README.md) · [Agent rules](../.agents/README.md)
 
 Directory guides: [design](design/README.md), [media](media/README.md).
 
@@ -39,13 +39,13 @@ flowchart TD
 | How does the local C++ factory simulation divide engine and application responsibilities? | [Factory simulation architecture](factory-simulation-architecture.md) |
 | How do registration, session transitions and overlay capture work? | [Launcher and overlays](launcher-overlays.md) |
 | How do I build and run the applications on Windows? | [Windows](windows.md): MinGW-w64 cross build from WSL, native MSYS2 build, tests through interop, CI job |
-| Why are the boundaries the way they are? | [Kinetra architecture decisions](../external/Kinetra/docs/decisions/README.md): 0002 to 0007 record the Demo and Dotio decisions from before the applications moved to Lab, and [0009](../external/Kinetra/docs/decisions/0009-core-and-lab.md) sets the boundary between Kinetra and Lab. Lab has no ADRs yet: a decision that only concerns Lab gets one in `docs/decisions/`, created with the first ([rule](../AGENTS.md#documentation-in-lab)) |
+| Why are the boundaries the way they are? | [Kinetra architecture decisions](../external/Kinetra/docs/decisions/README.md): 0002 to 0007 record the Demo and Dotio decisions from before the applications moved to Lab, and [0009](../external/Kinetra/docs/decisions/0009-core-and-lab.md) sets the boundary between Kinetra and Lab. Lab has no ADRs yet: a decision that only concerns Lab gets one in `docs/decisions/`, created with the first ([rule](../.agents/README.md#documentation-in-lab)) |
 | What is changing now, and why? | The *Now* section of the [roadmap](roadmap.md), and the design document its item links; the [design index](design/README.md) is for a search by topic |
 | Where do the applications spend their time, and how do I measure a change? | [Performance](performance.md): the baseline of 2026-11-23, the hotspots and the profiling commands |
 | Which mistakes did reviews find before? | The [review checklist](../external/Kinetra/.agents/skills/pr-review/checklist.md), for both repositories; its history in the [review lessons](https://github.com/SMB-M87/Kinetra-Lab/wiki/Review-lessons) and [Kinetra's](https://github.com/SMB-M87/Kinetra/wiki/Review-lessons) |
 | What is planned next, in which order, and which ideas are waiting? | [Roadmap](roadmap.md), the only plan; engine work in the [Kinetra roadmap](../external/Kinetra/docs/roadmap.md) |
 | How do I change Kinetra from Lab, update the submodule pointer, or get the submodule off its detached HEAD? | [External dependencies](../external/README.md) |
-| How do we work (cycle, conventions, tests, docs)? | [Agent rules](../AGENTS.md), and in Kinetra: [workflow](../external/Kinetra/docs/workflow.md), [conventions](../external/Kinetra/docs/conventions.md), [testing](../external/Kinetra/docs/testing.md), [documentation guide](../external/Kinetra/docs/documentation.md) |
+| How do we work (cycle, conventions, tests, docs)? | [Agent rules](../.agents/README.md), and in Kinetra: [workflow](../external/Kinetra/docs/workflow.md), [conventions](../external/Kinetra/docs/conventions.md), [testing](../external/Kinetra/docs/testing.md), [documentation guide](../external/Kinetra/docs/documentation.md) |
 
 ## Source and usage guides
 
