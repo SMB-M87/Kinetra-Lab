@@ -26,6 +26,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -765,6 +766,41 @@ TEST_CASE("a pursuer without sight counts a cycle per cooldown and gives up afte
     }
     decide_by_state(enemy);
     CHECK(state_of(enemy) == AiState::wander);
+}
+
+TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
+    dotio::GameTick tick;
+    CHECK(tick.all_enabled());
+    static_assert(dotio::GameTick::size == 10);
+    static_assert(std::remove_cvref_t<decltype(tick.system<4>())>::interval == 3);
+    auto world = std::make_unique<dotio::Simulation>();
+    world->initialize(42);
+    // One enemy awake, far from the player and behind a long cooldown, so that the only thing
+    // a decision changes in its bow is the cooldown's count by one decision period.
+    auto &enemy = wake(*world, 0, world->get_player().position + kinetra::Vec2{300, 0});
+    enemy.weapon().start_cooldown(100);
+    const dotio::TickInput input;
+    kinetra::Vec2 aim = world->get_player().position;
+    int decisions = 0;
+    for (int update = 1; update <= 9; ++update) {
+        CAPTURE(update);
+        const kinetra::Vec2 before = enemy.position;
+        dotio::TickContext context{*world, input, aim};
+        tick.run(context);
+        CHECK(context.decided == (update % 3 == 0));
+        decisions += context.decided;
+        CHECK(enemy.weapon().cooldown() == doctest::Approx(100 - float(decisions) * world->get_tick_rate()));
+        // The movement runs in every tick, decided or not.
+        CHECK(enemy.position != before);
+    }
+    CHECK(decisions == 3);
+    // Another GameTick counts from its own start.
+    dotio::GameTick fresh;
+    for (int update = 1; update <= 3; ++update) {
+        dotio::TickContext context{*world, input, aim};
+        fresh.run(context);
+        CHECK(context.decided == (update == 3));
+    }
 }
 
 // Pins a whole seeded game, so a refactor that changes any enemy decision, route or random

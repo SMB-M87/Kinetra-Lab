@@ -75,7 +75,8 @@ class Application {
     std::unique_ptr<dotio::Simulation> simulation_ = std::make_unique<dotio::Simulation>();
     /// The ticks of each frame: the UPS, the pause and a single tick.
     kinetra::RunClock run_{double(real_time_ups)};
-    /// One game tick, which counts the ticks to the enemies' next decision.
+    /// The systems of one game tick, in their order; it counts the ticks to the enemies' next
+    /// decision.
     GameTick tick_;
     /// moving_positions() before and after the last tick; presentation only.
     std::vector<std::optional<kinetra::Vec2>> before_tick_, after_tick_;
