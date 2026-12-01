@@ -85,7 +85,7 @@ Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#g
 | Dotio | [labs/dotio](../labs/dotio/) | [labs/dotio/tests](../labs/dotio/tests/) | [Dotio](../labs/dotio/README.md) |
 | i4sim | [labs/i4sim](../labs/i4sim/) | [labs/i4sim/tests](../labs/i4sim/tests/) | [i4sim](../labs/i4sim/README.md), [architecture](../docs/factory-simulation-architecture.md) |
 | Shared Lab policy | [labs/shared](../labs/shared/include/kinetra_lab/) | [shared tests](../labs/shared/tests/shared_tests.cpp) | [launcher and overlays](../docs/launcher-overlays.md) |
-| Build | [CMakeLists.txt](../CMakeLists.txt), [build.sh](../build.sh) | `ctest --test-dir build` | [README](../README.md#quick-start) |
+| Build | [CMakeLists.txt](../CMakeLists.txt), [tools/build.sh](../tools/build.sh) | `ctest --test-dir build` | [README](../README.md#quick-start) |
 | Windows release zip | [tools/release](../tools/release/), [release.yml](../.github/workflows/release.yml) | the workflow's DLL import check | [release tool](../tools/release/README.md) |
 | Media capture | [tools/capture](../tools/capture/) | [capture tests](../tools/capture/tests/) | [capture tool](../tools/capture/README.md), [media guide](../docs/media/README.md) |
 | Verification by impact | [tools/verify](../tools/verify/), [table](../tools/verify/impact.md) | [tool tests](../tools/verify/tests/) | [verification tool](../tools/verify/README.md) |

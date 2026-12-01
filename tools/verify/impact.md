@@ -32,7 +32,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 | capture | `tools/capture/**` | Targeted | graphics | `kinetra_capture` | `kinetra_capture_smoke` | The smoke test, as quick feedback; CI also runs it |
 | capture | `README.md` `docs/media/**` `external/Kinetra/README.md` `external/Kinetra/docs/media/**` | Full | dev | `kinetra_capture_tests` | `^kinetra_capture:` | `kinetra_capture_tests` reads them, Kinetra's through a pointer move, so CI builds in full |
 | verify | `tools/verify/**` `tools/verify/impact.md` `tools/release/needs_build.sh` | Targeted | dev | | `^kinetra_verify_impact$` | This tool, its table and the patterns it reads |
-| build | `CMakeLists.txt` `**/CMakeLists.txt` `**/*.cmake` `CMakePresets.json` `build.sh` | Full | dev | | | CMake: also the targets of the area whose CMake changed; CI builds everything |
+| build | `CMakeLists.txt` `**/CMakeLists.txt` `**/*.cmake` `CMakePresets.json` `tools/build.sh` | Full | dev | | | CMake: also the targets of the area whose CMake changed; CI builds everything |
 | kinetra | `external/Kinetra` | Full | dev | | | Plus Kinetra's own checks; a range of only build-free paths is Docs |
 | release | `tools/release/**` `.github/workflows/release.yml` | Docs | dev | | | Plus the local cross build and `package_windows.sh` from the [release tool](../release/README.md#build-the-zip-locally); the workflow itself runs only after a merge on `main` or a tag |
 | windows | `cmake/toolchains/**` `cmake/WindowsDependencies.cmake` | Full | dev | | | CI's `windows` job builds and tests natively with GCC and Clang; a change to the WSL cross build also needs `cmake --workflow --preset windows` from WSL ([Windows](../../docs/windows.md)) |

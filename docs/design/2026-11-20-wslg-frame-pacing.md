@@ -30,7 +30,7 @@ Measured environment:
 | WSLg | 1.0.71 |
 | SDL | SDL3 3.4.20 behind sdl2-compat 2.32.74 |
 | OpenGL | Mesa 26.3.1, D3D12 driver |
-| Builds the user runs | `build/` from `build.sh` and `build-windows/`, both Release |
+| Builds the user runs | `build/` from `tools/build.sh` and `build-windows/`, both Release |
 
 Findings:
 
