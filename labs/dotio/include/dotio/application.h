@@ -100,8 +100,11 @@ class Application {
     bool paused{}, debug{}, ghost{};
     /// INVULNERABLE: in Debug Mode, nothing costs the player health or mana.
     bool invulnerable{};
-    /// The debug layers and their parts.
-    Layers layers;
+    /// The debug layers and their parts, which the debug menu's LAYERS rows change.
+    Layers layers = starting_layers;
+    /// STATISTICS and FRAME TIMES, the toggles of the settings panel: the statistics line and
+    /// the frame-time graph. They show outside Debug Mode too.
+    bool statistics{}, frame_times{};
     /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
     /// on the selected enemy, unless the ghost camera is on (camera_target()).
     bool camera_locked{};

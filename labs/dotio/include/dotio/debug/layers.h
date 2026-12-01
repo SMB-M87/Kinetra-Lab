@@ -1,8 +1,9 @@
 #pragma once
 
 #include <kinetra/view/input.h>
+#include <kinetra/view/layer_set.h>
 
-#include <array>
+#include <cstddef>
 
 namespace dotio {
 /// The colors of the debug layers that are drawn in one color, for their menu rows.
@@ -21,35 +22,81 @@ inline constexpr kinetra::Color encounter{1, 0.55f, 0.1f}, wanted{0.2f, 0.95f, 0
     sensing{1, 0.85f, 0.5f};
 } // namespace layer_color
 
-/// Dotio's debug layers as one set: which layers the debug menu has on, and which parts of
-/// FORCES, AIDS and PATHS. The presentation draws what is on, in Debug Mode only.
-struct Layers {
+/// Dotio's debug layers, in the order of their menu rows. FORCES, AIDS and PATHS have parts,
+/// which follow them (parent_layer); a part is drawn only while it and its layer are on. The
+/// presentation draws what is on, in Debug Mode only.
+enum class Layer {
     /// VELOCITY: the velocity arrow of every body.
-    bool vectors{};
-    /// COLLISION SHAPES.
-    bool collisions{};
-    /// AI STATES: the label of every enemy's state.
-    bool ai{};
-    /// FORCES.
-    bool forces{};
-    /// The parts of FORCES that are drawn while it is on, each as its share of the enemy's
-    /// steering limit: what the AI state applied in the last update; the approach to a passing
-    /// target, which replaces the state's part; the push out of the neighbors the enemy
-    /// touches; and the result, their sum.
-    struct ForceParts {
-        bool state{true}, passing{true}, separation{true}, result{true};
-    } force_parts;
-    /// The AIDS layer: for the selected enemy, or with `all_bodies` for every one, the
+    velocity,
+    /// FORCES, and its parts, each drawn as its share of the enemy's steering limit: what the
+    /// AI state applied in the last update; the approach to a passing target, which replaces
+    /// the state's part; the push out of the neighbors the enemy touches; and the result,
+    /// their sum.
+    forces,
+    state_force,
+    passing_force,
+    separation_force,
+    result_force,
+    /// AIDS, and its parts: for the selected enemy, or with `all_bodies` for every one, the
     /// partner of its planned pass, the velocity it wants as its share of the speed it can
     /// reach, its trail and the neighbor cells it searched for enemies to push out of.
-    bool aids{};
-    struct AidParts {
-        bool encounter{true}, wanted{true}, trail{true}, sensing{true}, all_bodies{};
-    } aid_parts;
-    /// The PATHS layer and its parts: [0] the layer, [1] WANDER, [2] PURSUE, [3] KAMIKAZE,
-    /// [4] RECOVERY, and [5] the separate HIDING HITS layer.
-    std::array<bool, 6> paths{};
-    /// STATISTICS, ACTIVE AGENTS and FRAME TIMES.
-    bool statistics{}, active_agents{}, frame_times{};
+    aids,
+    encounter,
+    wanted,
+    trail,
+    sensing,
+    all_bodies,
+    /// PATHS, and its parts: the routes of the enemies in the wander, pursue, kamikaze and
+    /// recover state (RECOVERY in the menu).
+    paths,
+    wander_paths,
+    pursue_paths,
+    kamikaze_paths,
+    recover_paths,
+    /// COLLISION SHAPES.
+    collision_shapes,
+    /// ACTIVE AGENTS: a dot on every enemy that is not frozen.
+    active_agents,
+    /// AI STATES: the label of every enemy's state.
+    ai_states,
+    /// HIDING HITS: for a recovering enemy, where the line to the player meets a wall.
+    hiding_hits,
 };
+/// The number of layers, parts included.
+inline constexpr std::size_t layer_count = 21;
+
+/// The layer `layer` is a part of, or `layer` itself when it is no part.
+constexpr Layer parent_layer(Layer layer) {
+    switch (layer) {
+    case Layer::state_force:
+    case Layer::passing_force:
+    case Layer::separation_force:
+    case Layer::result_force:
+        return Layer::forces;
+    case Layer::encounter:
+    case Layer::wanted:
+    case Layer::trail:
+    case Layer::sensing:
+    case Layer::all_bodies:
+        return Layer::aids;
+    case Layer::wander_paths:
+    case Layer::pursue_paths:
+    case Layer::kamikaze_paths:
+    case Layer::recover_paths:
+        return Layer::paths;
+    default:
+        return layer;
+    }
+}
+
+/// Which of Dotio's debug layers and parts the debug menu has on, as one set: the menu's rows
+/// change it (debug_menu) and the presentation reads it. STATISTICS and FRAME TIMES are rows
+/// of the settings panel, not layers (Application::statistics, Application::frame_times).
+using Layers = kinetra::LayerSet<Layer, layer_count, parent_layer>;
+
+/// The set a new game starts with: no layer on, and the parts of FORCES and AIDS selected
+/// except ALL BODIES, so a layer shows them all when it is switched on.
+inline constexpr Layers starting_layers{Layer::state_force,  Layer::passing_force, Layer::separation_force,
+                                        Layer::result_force, Layer::encounter,     Layer::wanted,
+                                        Layer::trail,        Layer::sensing};
 } // namespace dotio
