@@ -80,9 +80,9 @@ void ContactResolver::run(MotionTick &tick) {
     const auto border_boxes = goals.floor.border_boxes();
     // Count contacts before correction and resolve each unordered pair once.
     // Pairs are found in ascending order, every mover pair (i, j > i) before i's borders
-    // (i, movers + j), so `current` is sorted without sorting and `contacts_` can be searched.
-    auto &current = current_;
-    current.clear();
+    // (i, movers + j), so the tracker takes them sorted, without sorting.
+    auto &touching = touching_;
+    touching.clear();
     // Pairs are found on the bodies as integrated, so resolving one pair never changes which
     // pairs follow. Until a contact is resolved every mover's body is exactly that, and most
     // ticks resolve none, so the bodies are copied only before the first contact moves one.
@@ -111,19 +111,8 @@ void ContactResolver::run(MotionTick &tick) {
         movers[a].contacting = true;
         if (b < movers.size())
             movers[b].contacting = true;
-        current.emplace_back(a, b);
+        touching.push_back({a, b});
         ++contact_ticks_;
-        if (!std::binary_search(contacts_.begin(), contacts_.end(), std::pair{a, b})) {
-            ++collisions_;
-            if (goals.log.recording()) {
-                SimulationEvent event{.tick = goals.tick, .kind = EventKind::contact};
-                event.border = b >= movers.size();
-                event.movers = {a, event.border ? b - movers.size() : b};
-                event.passing =
-                    movers[a].coordination.passing || (!event.border && movers[b].coordination.passing);
-                goals.log.add(event);
-            }
-        }
         ++movers[a].collision_ticks;
     };
     auto border_contact = [&](std::size_t i, std::size_t j) {
@@ -207,7 +196,20 @@ void ContactResolver::run(MotionTick &tick) {
                 distance_to_segment(position, borders[j].start, borders[j].end) <= near.reach)
                 border_contact(i, j);
     }
-    // The swap keeps both buffers' storage for the next tick.
-    std::swap(contacts_, current);
+    // A pair that did not touch in the last tick starts a contact. The tracker reports those
+    // in ascending order, which is the order they were found in, so their events follow each
+    // other in the log as the pairs do. Resolving a contact moves bodies only: what an event
+    // says is the same after the last pair as when its own was found.
+    tracker_.update(touching);
+    collisions_ += tracker_.started().size();
+    for (const ContactPair &pair : tracker_.started())
+        goals.log.add_from([&] {
+            SimulationEvent event{.tick = goals.tick, .kind = EventKind::contact};
+            event.border = pair.second >= movers.size();
+            event.movers = {pair.first, event.border ? pair.second - movers.size() : pair.second};
+            event.passing = movers[pair.first].coordination.passing ||
+                            (!event.border && movers[pair.second].coordination.passing);
+            return event;
+        });
 }
 } // namespace i4sim::detail
