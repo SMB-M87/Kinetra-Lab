@@ -125,14 +125,14 @@ LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody
         // reciprocal_steer_forces() returns reciprocal_steer()'s result bit for bit, and with it
         // the velocity the body wants and what it would do alone, for the aids and the recorded
         // forces.
-        ReciprocalSteerForces steered;
+        ReciprocalSteerForces parts;
         if (aided || record.records_forces())
-            steered = reciprocal_steer_forces(self, target, agents, dt, steering, avoidance);
+            parts = reciprocal_steer_forces(self, target, agents, dt, steering, avoidance);
         else
-            steered.result = reciprocal_steer(self, target, agents, dt, steering, avoidance);
-        const auto &result = steered.result;
+            parts.result = reciprocal_steer(self, target, agents, dt, steering, avoidance);
+        const auto &result = parts.result;
         if (aids) {
-            aids->wanted = steered.desired;
+            aids->wanted = parts.desired;
             if (const auto contact = first_contact(self, agents, avoidance)) {
                 const auto &neighbor = agents[contact->neighbor];
                 Body outline;
@@ -148,11 +148,11 @@ LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody
         }
         if (record.records_forces()) {
             // Seek is what the agent would do alone, avoidance what its neighbors changed.
-            record.set_forces(handle, SteerForces{.seek = steered.alone,
+            record.set_forces(handle, SteerForces{.seek = parts.alone,
                                                   .separation = {},
-                                                  .avoidance = result.acceleration - steered.alone,
+                                                  .avoidance = result.acceleration - parts.alone,
                                                   .acceleration = result.acceleration,
-                                                  .desired = steered.desired,
+                                                  .desired = parts.desired,
                                                   .encounter = std::nullopt});
         }
         return {result.acceleration, !result.feasible};
