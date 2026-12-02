@@ -70,8 +70,10 @@ class Enemy final : public PhysicsObject {
     /// pixels and legacy pixels per update.
     kinetra::Vec2 target{};
     kinetra::Vec2 target_velocity{};
-    /// The route the current state follows; empty while it needs none or found none.
-    dotio::Route path;
+    /// The trip along a route that the current state follows, with route_settings. It follows
+    /// nothing while the state needs no route or found none; while it follows, its route has
+    /// a waypoint left and its goal is the route's last waypoint.
+    kinetra::RouteFollower route{route_settings};
     /// Where the enemy heads in a passing plan, in legacy pixels; set by the Simulation before
     /// every update, empty outside a plan. While set, it replaces the state's movement.
     std::optional<kinetra::Vec2> passing_target;

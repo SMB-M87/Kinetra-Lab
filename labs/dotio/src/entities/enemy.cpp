@@ -20,7 +20,7 @@ Enemy::Enemy() : PhysicsObject() {
 Enemy::Enemy(Simulation *world, kinetra::Vec2 start, kinetra::Vec2 first_target, const float start_direction,
              const float start_fear)
     : PhysicsObject(60.0f, dotio::Grid::cell_size * 0.2, 0.2f, 0.2f, start, start_direction, true),
-      simulation_(world), target(first_target), path{}, fear(start_fear) {
+      simulation_(world), target(first_target), fear(start_fear) {
 }
 
 void Enemy::update(const float delta) {
@@ -106,7 +106,7 @@ void Enemy::player_bumped_into_enemy() {
     if (!is_active) {
         // All replacements go through timed offscreen spawning, including contact kills.
         frozen = true;
-        path.clear();
+        route.stop();
         body.velocity = {};
     }
 }
@@ -188,6 +188,6 @@ void Enemy::reset() {
     is_active = true;
     reset_cooldown();
     weapon_.refill();
-    path.clear();
+    route.stop();
 }
 } // namespace dotio

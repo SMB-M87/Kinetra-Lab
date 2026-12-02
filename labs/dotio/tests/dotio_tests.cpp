@@ -24,6 +24,7 @@
 #include <memory>
 #include <numbers>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -148,7 +149,7 @@ float wander_speed(const dotio::Simulation &world) {
 /// that needs a path or a target has one.
 float acceleration(dotio::Enemy &enemy, AiState state) {
     enemy.body.velocity = {};
-    enemy.path = dotio::Route({cell_center(5, 60)});
+    enemy.route.follow({cell_center(5, 60)});
     enemy.line_of_sight = true;
     enter(enemy, state);
     move_by_state(enemy);
@@ -165,7 +166,7 @@ float travelled(float movement_multiplier, bool pursuing) {
     enemy.wander_heading = 0;
     if (pursuing) {
         enter(enemy, AiState::pursue);
-        enemy.path = dotio::Route({cell_center(5, 60)});
+        enemy.route.follow({cell_center(5, 60)});
     }
     for (int update = 0; update < 60; ++update)
         world->update_enemies(1, false);
@@ -227,16 +228,16 @@ TEST_CASE("projectile segments and line of sight stop at walls and routes and sh
                   "Finite world boundary must block projectiles");
     const auto route = dotio::plan_route(world->grid(), cell_center(5, 5), cell_center(9, 5));
     REQUIRE_MESSAGE(!route.empty(), "No route around the wall");
-    CHECK_MESSAGE(route.destination() == cell_center(9, 5), "The route does not end at its goal");
+    CHECK_MESSAGE(route.back() == cell_center(9, 5), "The route does not end at its goal");
     auto from = cell_center(5, 5);
-    for (const auto waypoint : route.remaining()) {
+    for (const auto waypoint : route) {
         CHECK_MESSAGE(!world->grid().is_intersecting_any_cell({from, waypoint}, hit),
                       "A route leg crosses a wall");
         from = waypoint;
     }
     const auto shelter = dotio::plan_shelter(world->grid(), cell_center(5, 5), {550, 950}, 2);
     REQUIRE_MESSAGE(!shelter.empty(), "No shelter behind the wall");
-    CHECK_MESSAGE(world->grid().is_intersecting_any_cell({shelter.destination(), {550, 950}}, hit),
+    CHECK_MESSAGE(world->grid().is_intersecting_any_cell({shelter.back(), {550, 950}}, hit),
                   "The shelter is in the player's sight");
     world->grid().set_cell(7, 5, 0);
 }
@@ -298,7 +299,7 @@ TEST_CASE("a failed escape triggers kamikaze only at exactly one health") {
                   "Recovery health fixture must have no shelter");
     for (int health : {3, 2, 0, 1}) {
         enemy.hits_remaining = health;
-        enemy.path.clear();
+        enemy.route.stop();
         enter(enemy, AiState::recover);
         decide_by_state(enemy);
         CHECK_MESSAGE(
@@ -345,7 +346,7 @@ TEST_CASE("combat rewards hits behind no wall and reset restores resources and A
     player.mana = 50;
     enemy.tick();
     CHECK_MESSAGE(player.mana >= 70, "Contact kill must restore mana");
-    CHECK_MESSAGE((!enemy.is_active && enemy.frozen && enemy.path.empty()),
+    CHECK_MESSAGE((!enemy.is_active && enemy.frozen && !enemy.route.following()),
                   "Contact kill bypassed the timed offscreen spawn controller");
     enemy.is_active = true;
     enemy.frozen = false;
@@ -493,8 +494,8 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage =
             mix(fingerprint_code(state_of(enemy)));
             if (!coverage)
                 continue;
-            mix(double(enemy.path.size()));
-            for (const auto waypoint : enemy.path.remaining()) {
+            mix(double(enemy.route.route().size()));
+            for (const auto waypoint : enemy.route.route()) {
                 mix(waypoint.x);
                 mix(waypoint.y);
                 ++coverage->waypoints;
@@ -556,8 +557,8 @@ kinetra::Vec2 free_cell(dotio::Simulation &world, std::mt19937 &random) {
 }
 
 /// Whether every leg of `route`, starting at `from`, stays off the walls of `grid`.
-bool clear_of_walls(const dotio::Grid &grid, kinetra::Vec2 from, const dotio::Route &route) {
-    for (const auto waypoint : route.remaining()) {
+bool clear_of_walls(const dotio::Grid &grid, kinetra::Vec2 from, std::span<const kinetra::Vec2> route) {
+    for (const auto waypoint : route) {
         kinetra::Vec2 hit{};
         if (grid.is_intersecting_any_cell({from, waypoint}, hit))
             return false;
@@ -577,7 +578,7 @@ TEST_CASE("routes between free cells of generated mazes exist and stay clear of 
             const auto from = free_cell(*world, random), to = free_cell(*world, random);
             const auto route = dotio::plan_route(world->grid(), from, to);
             REQUIRE_MESSAGE(!route.empty(), "No route between two cells of the connected floor");
-            CHECK_MESSAGE(route.destination() == to, "A route ends away from its goal");
+            CHECK_MESSAGE(route.back() == to, "A route ends away from its goal");
             CHECK_MESSAGE(clear_of_walls(world->grid(), from, route), "A route leg crosses a wall");
         }
     }
@@ -610,8 +611,8 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
         for (; updates < 120 * 60 && state_of(enemy) == AiState::pursue; ++updates) {
             run(*world, 1, updates);
             // A new route is longer than what was left of the old one.
-            plans += enemy.path.size() > remaining;
-            remaining = enemy.path.size();
+            plans += enemy.route.route().size() > remaining;
+            remaining = enemy.route.route().size();
         }
         CAPTURE(updates);
         CHECK_MESSAGE(state_of(enemy) == AiState::attack, "The pursuer did not get the player in sight");
@@ -641,7 +642,7 @@ TEST_CASE("no enemy stands still in a moving state around a standing player for 
                 // Attacking enemies hold their distance, and a recovering one reloads at its
                 // shelter: both stand still on purpose.
                 const bool holds = state_of(enemy) == AiState::attack ||
-                                   (state_of(enemy) == AiState::recover && enemy.path.empty());
+                                   (state_of(enemy) == AiState::recover && !enemy.route.following());
                 if (!enemy.is_active || enemy.frozen || holds ||
                     kinetra::length(enemy.body.position - anchor.position) > 25) {
                     anchor = {enemy.body.position, tick};
@@ -671,12 +672,12 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     for (int i = 0; i < 10; ++i)
         enemy.weapon().fire();
     enemy.hits_remaining = 2;
-    enemy.path.clear();
+    enemy.route.stop();
     enter(enemy, AiState::recover);
     REQUIRE_MESSAGE(dotio::plan_shelter(grid, enemy.body.position, enemy.target, enemy.fear).empty(),
                     "The fixture must have no shelter on the enemy's side");
     decide_by_state(enemy);
-    CHECK_MESSAGE((state_of(enemy) == AiState::recover && enemy.path.empty()),
+    CHECK_MESSAGE((state_of(enemy) == AiState::recover && !enemy.route.following()),
                   "No shelter: the enemy keeps recovering");
 
     // Unchanged cells: the remembered failure still counts at one hit left.
@@ -690,22 +691,21 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     // The player changes cell to below the enemy: the side above is open, behind the wall.
     enemy.target = cell_center(14, 10);
     decide_by_state(enemy);
-    REQUIRE_MESSAGE(!enemy.path.empty(), "A new player cell must search again and find the shelter");
+    REQUIRE_MESSAGE(enemy.route.following(), "A new player cell must search again and find the shelter");
     kinetra::Vec2 hit{};
-    CHECK_MESSAGE(enemy.path.destination().y < 4 * dotio::Grid::cell_size,
-                  "The shelter lies behind the wall");
-    CHECK(grid.is_intersecting_any_cell({enemy.path.destination(), enemy.target}, hit));
+    CHECK_MESSAGE(enemy.route.goal()->y < 4 * dotio::Grid::cell_size, "The shelter lies behind the wall");
+    CHECK(grid.is_intersecting_any_cell({*enemy.route.goal(), enemy.target}, hit));
 
     // Back above the enemy the search fails again and keeps the old route; a new wall below
     // must then be searched for although both cells are the ones of the failure.
     enemy.target = cell_center(10, 10);
     decide_by_state(enemy);
-    REQUIRE(enemy.path.destination().y < 4 * dotio::Grid::cell_size);
+    REQUIRE(enemy.route.goal()->y < 4 * dotio::Grid::cell_size);
     for (int column = 7; column <= 13; ++column)
         grid.set_cell(18, column, 1);
     decide_by_state(enemy);
-    REQUIRE_FALSE(enemy.path.empty());
-    CHECK_MESSAGE(enemy.path.destination().y > 18 * dotio::Grid::cell_size,
+    REQUIRE(enemy.route.following());
+    CHECK_MESSAGE(enemy.route.goal()->y > 18 * dotio::Grid::cell_size,
                   "Changed walls must search again and find the new shelter");
 }
 
@@ -723,7 +723,7 @@ TEST_CASE("a failed shelter search outlives a visit to another state and a pursu
     for (int i = 0; i < 10; ++i)
         enemy.weapon().fire();
     enemy.hits_remaining = 2;
-    enemy.path.clear();
+    enemy.route.stop();
     CHECK_FALSE(failed_shelter(enemy));
     enter(enemy, AiState::recover);
     decide_by_state(enemy);
@@ -789,6 +789,69 @@ TEST_CASE("a pursuer without sight counts a cycle per cooldown and gives up afte
     }
     decide_by_state(enemy);
     CHECK(state_of(enemy) == AiState::wander);
+}
+
+TEST_CASE("an enemy passes each waypoint within its reach and its trip ends with the last one") {
+    // The policy alone: a waypoint closer than the reach is passed and the next one taken.
+    const dotio::PassWithin pass{10};
+    std::vector<kinetra::Vec2> waypoints{{100, 0}, {200, 0}};
+    CHECK(pass({80, 0}, waypoints) == kinetra::Vec2{100, 0});
+    CHECK(waypoints.size() == 2);
+    CHECK(pass({95, 0}, waypoints) == kinetra::Vec2{200, 0});
+    REQUIRE(waypoints.size() == 1);
+    // The last one passed still gives the point to steer toward, and leaves no waypoint.
+    CHECK(pass({195, 0}, waypoints) == kinetra::Vec2{200, 0});
+    CHECK(waypoints.empty());
+
+    // In a state: the pursuer keeps its trip while a waypoint is left and ends it with the
+    // last one, steering toward that one in the update it passes it.
+    auto world = fixture();
+    auto &enemy = world->get_enemies()[0];
+    enemy.line_of_sight = false;
+    enter(enemy, AiState::pursue);
+    const auto start = enemy.body.position;
+    const kinetra::Vec2 near = start + kinetra::Vec2{5, 0}, far = cell_center(5, 2);
+    enemy.route.follow({near, far});
+    move_by_state(enemy);
+    REQUIRE(enemy.route.following());
+    CHECK(enemy.route.route().size() == 1);
+    CHECK(*enemy.route.goal() == far);
+    CHECK_MESSAGE(enemy.body.velocity.x < 0,
+                  "The pursuer did not steer toward the waypoint after the one passed");
+    enemy.body.velocity = {};
+    enemy.route.follow({near});
+    move_by_state(enemy);
+    CHECK_MESSAGE(!enemy.route.following(), "Passing the last waypoint did not end the trip");
+    CHECK_MESSAGE(enemy.body.velocity.x > 0,
+                  "The pursuer did not steer toward the last waypoint as it passed it");
+    // Without a trip a state steers by no route.
+    enemy.body.velocity = {};
+    move_by_state(enemy);
+    CHECK(enemy.body.velocity == kinetra::Vec2{});
+}
+
+TEST_CASE("a pursuer whose target moved where no route leads keeps the route it had") {
+    auto world = fixture();
+    auto &enemy = world->get_enemies()[0];
+    enemy.line_of_sight = false;
+    enter(enemy, AiState::pursue);
+    enemy.target = cell_center(5, 12);
+    decide_by_state(enemy);
+    REQUIRE(enemy.route.following());
+    const std::vector<kinetra::Vec2> planned(enemy.route.route().begin(), enemy.route.route().end());
+    CHECK(planned.back() == enemy.target);
+    // The border is wall: the plan to it fails, and the trip stays as it was.
+    enemy.target = cell_center(0, 12);
+    decide_by_state(enemy);
+    REQUIRE_MESSAGE(enemy.route.following(), "A failed plan ended the pursuer's trip");
+    CHECK(std::ranges::equal(enemy.route.route(), planned));
+    CHECK(*enemy.route.goal() == planned.back());
+    // Because the trip still ends in another cell than the target's, the next decision plans
+    // again, and follows the route it finds once the target is reachable.
+    enemy.target = cell_center(6, 13);
+    decide_by_state(enemy);
+    REQUIRE(enemy.route.following());
+    CHECK(*enemy.route.goal() == enemy.target);
 }
 
 TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
@@ -927,7 +990,7 @@ TEST_CASE("crates interact with actors and streaming keeps geometry continuous a
                       "Streaming failed to rebase camera");
         CHECK_MESSAGE(player.body.position != old_position, "Local origin was not rebased");
         for (const auto &resident : world.get_enemies())
-            CHECK_MESSAGE(resident.path.empty(), "Streaming retained stale navigation path");
+            CHECK_MESSAGE(!resident.route.following(), "Streaming retained stale navigation path");
         for (int row = 0; row < dotio::Grid::rows; ++row)
             for (int col = 0; col < dotio::Grid::columns; ++col)
                 CHECK_MESSAGE(world.grid().cell(row, col) == world.terrain_cell(row, col),
@@ -1695,7 +1758,8 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     CHECK_MESSAGE((enemy.body.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
     world->stream_enemies({10000, 10000}, {50, 50}, {100, 100}, {1000, 1000});
-    CHECK_MESSAGE((!enemy.is_active && enemy.path.empty()), "Distant enemy retained active state or route");
+    CHECK_MESSAGE((!enemy.is_active && !enemy.route.following()),
+                  "Distant enemy retained active state or route");
     dotio::Application application(42);
     kinetra::Camera2D camera;
     dotio::Commands commands;
@@ -1714,7 +1778,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     application.advance(0, {}, camera);
     CHECK_MESSAGE((!population[0].frozen && !population[1].frozen && population[2].frozen),
                   "Agents did not stay active until 90 percent of maximum debug view in normal mode");
-    population[2].path = dotio::Route({cell_center(80, 80)});
+    population[2].route.follow({cell_center(80, 80)});
     application.debug = true;
     application.ghost = true;
     application.simulation().get_ghost().body.position =
@@ -1727,7 +1791,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
                                            std::abs(delta.y) > camera.viewport.y * 4.5f),
                           "Ghost changed the player-centered activity window");
             if (agent.frozen)
-                CHECK_MESSAGE(agent.path.empty(), "Frozen agent retained a path");
+                CHECK_MESSAGE(!agent.route.following(), "Frozen agent retained a path");
         }
     CHECK_MESSAGE(camera.pixels_per_unit == 2.5f, "Debug Dotio zoom failed to extend view");
 }
@@ -1943,7 +2007,7 @@ TEST_CASE("a steering wanderer moves down a corridor without a path and stays of
     bool path_free = true;
     for (int update = 0; update < 300; ++update) {
         run(*world, 1, update);
-        path_free = path_free && enemy.path.empty();
+        path_free = path_free && !enemy.route.following();
         off_middle = std::max(off_middle, std::abs(enemy.body.position.y - middle));
     }
     CHECK_MESSAGE(state_of(enemy) == AiState::wander,
@@ -1997,7 +2061,7 @@ TEST_CASE("a steering wanderer turns around in a dead end and leaves it") {
     CHECK_MESSAGE(deepest + enemy.body.radius < 21 * dotio::Grid::cell_size,
                   "The wanderer ran into the end wall");
     CHECK_MESSAGE(updates < 600, "The wanderer did not leave the dead end within ten seconds");
-    CHECK_MESSAGE(enemy.path.empty(), "Leaving a dead end planned a path");
+    CHECK_MESSAGE(!enemy.route.following(), "Leaving a dead end planned a path");
 }
 
 TEST_CASE("a steering wanderer heading into a corner keeps walking and gets out of it") {
@@ -2146,10 +2210,10 @@ TEST_CASE("path mode still plans wander paths and steering drops them again") {
     // The random goal can be the enemy's own cell, which gives an empty path; the next
     // decision tick plans again.
     int updates = 0;
-    for (; updates < 60 && enemy.path.empty(); ++updates)
+    for (; updates < 60 && !enemy.route.following(); ++updates)
         run(*world, 1, updates);
-    REQUIRE_MESSAGE(!enemy.path.empty(), "Path mode planned no wander path");
-    for (const auto waypoint : enemy.path.remaining())
+    REQUIRE_MESSAGE(enemy.route.following(), "Path mode planned no wander path");
+    for (const auto waypoint : enemy.route.route())
         CHECK_MESSAGE(world->grid().cell(int(waypoint.y / 100), int(waypoint.x / 100)) == 0,
                       "A wander path enters a wall");
     const float heading = enemy.wander_heading;
@@ -2158,9 +2222,9 @@ TEST_CASE("path mode still plans wander paths and steering drops them again") {
     CHECK_MESSAGE(state_of(enemy) == AiState::wander,
                   "The enemy left its wander state without seeing the player");
     world->enemy_tuning().wander = dotio::WanderMode::steering;
-    enemy.path = dotio::Route({cell_center(15, 15)});
+    enemy.route.follow({cell_center(15, 15)});
     world->update_enemies(1, false);
-    CHECK_MESSAGE(enemy.path.empty(), "Steering wander kept a path from path mode");
+    CHECK_MESSAGE(!enemy.route.following(), "Steering wander kept a path from path mode");
 }
 TEST_CASE("the inspector selection expires when a live enemy is replaced in its slot") {
     dotio::Application application(42);

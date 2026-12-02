@@ -4,8 +4,6 @@
 
 #include <cmath>
 #include <cstdlib>
-#include <stdexcept>
-#include <utility>
 #include <vector>
 
 namespace dotio {
@@ -28,40 +26,22 @@ struct Sides {
 };
 } // namespace
 
-Route::Route(std::vector<kinetra::Vec2> waypoints) : waypoints_(std::move(waypoints)) {
+kinetra::Vec2 PassWithin::operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
+    kinetra::Vec2 point = route.front();
+    if (kinetra::length(point - position) < reach) {
+        route.erase(route.begin());
+        if (!route.empty())
+            point = route.front();
+    }
+    return point;
 }
 
-const kinetra::Vec2 &Route::next() const {
-    if (empty())
-        throw std::out_of_range("Empty Dotio route");
-    return waypoints_[next_];
+std::vector<kinetra::Vec2> plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to) {
+    return grid.navigation().path(from, to);
 }
 
-const kinetra::Vec2 &Route::destination() const {
-    if (empty())
-        throw std::out_of_range("Empty Dotio route");
-    return waypoints_.back();
-}
-
-std::span<const kinetra::Vec2> Route::remaining() const {
-    return std::span<const kinetra::Vec2>(waypoints_).subspan(empty() ? waypoints_.size() : next_);
-}
-
-void Route::advance() {
-    if (!empty())
-        ++next_;
-}
-
-void Route::clear() {
-    waypoints_.clear();
-    next_ = 0;
-}
-
-Route plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to) {
-    return Route(grid.navigation().path(from, to));
-}
-
-Route plan_shelter(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 player, float fear) {
+std::vector<kinetra::Vec2> plan_shelter(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 player,
+                                        float fear) {
     const auto start = Grid::cell_of(from);
     const auto hunter = Grid::cell_of(player);
     if (start.row < 0 || hunter.row < 0)
@@ -82,6 +62,6 @@ Route plan_shelter(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 player, f
         // The count includes this cell; a fear of 2.5 takes the third hidden cell.
         return float(++hidden) > fear;
     };
-    return Route(grid.navigation().search(from, accept, enter));
+    return grid.navigation().search(from, accept, enter);
 }
 } // namespace dotio

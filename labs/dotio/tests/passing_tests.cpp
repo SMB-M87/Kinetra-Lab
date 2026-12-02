@@ -67,9 +67,9 @@ struct Arena {
     void wake() {
         for (std::size_t i = 0; i < trips.size(); ++i) {
             auto &enemy = dotio::testing::wake(*world, i, cell_center(trips[i].row, trips[i].column));
-            enemy.path = dotio::plan_route(world->grid(), enemy.body.position,
-                                           cell_center(trips[i].goal_row, trips[i].goal_column));
-            REQUIRE_FALSE(enemy.path.empty());
+            enemy.route.follow(dotio::plan_route(world->grid(), enemy.body.position,
+                                                 cell_center(trips[i].goal_row, trips[i].goal_column)));
+            REQUIRE(enemy.route.following());
         }
     }
 
@@ -241,7 +241,7 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     slot.body.position = cell_center(21, 30);
     slot.body.velocity = {};
     slot.frozen = false;
-    slot.path = dotio::plan_route(arena.world->grid(), slot.body.position, cell_center(21, 31));
+    slot.route.follow(dotio::plan_route(arena.world->grid(), slot.body.position, cell_center(21, 31)));
     arena.world->update_enemies(1, false);
     const auto events = arena.world->passing_events();
     CHECK(std::ranges::any_of(events, [](const kinetra::PassingEvent &event) {

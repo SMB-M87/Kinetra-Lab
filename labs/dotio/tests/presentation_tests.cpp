@@ -406,10 +406,10 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
         // The renderer moves the camera onto the drawn player for the frame.
         shift = dotio::to_world(player.body.position) - simulated;
         for (auto &enemy : world.get_enemies()) {
-            if (!enemy.is_active || enemy.frozen || enemy.path.remaining().empty())
+            if (!enemy.is_active || enemy.frozen || enemy.route.route().empty())
                 continue;
             Vec2 from = enemy.body.position;
-            for (const auto waypoint : enemy.path.remaining()) {
+            for (const auto waypoint : enemy.route.route()) {
                 const auto segment = waypoint - from;
                 const float squared = dot(segment, segment);
                 const auto point =
@@ -720,7 +720,7 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
             const dotio::PresentedPositions presented(application);
             shift = dotio::to_world(world.get_player().body.position) - simulated;
             for (auto &enemy : world.get_enemies()) {
-                const auto route = enemy.path.remaining();
+                const auto route = enemy.route.route();
                 if (!enemy.is_active || enemy.frozen || route.size() < 2)
                     continue;
                 for (std::size_t i = 1; i < route.size() && !sample; ++i) {
