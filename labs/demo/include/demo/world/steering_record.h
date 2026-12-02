@@ -55,6 +55,18 @@ class SteeringRecord {
     /// was limited. Under AidedBodies::selected, `selected` is the body aided in this tick, if
     /// any; otherwise it is ignored.
     void begin_tick(std::span<const kinetra::BodyHandle> movers, std::optional<kinetra::BodyHandle> selected);
+    /// Starts the last tick's entries again, for the same movers `movers`, under the forces
+    /// and aided bodies chosen now, with `selected` as in begin_tick(); keeps
+    /// avoidance_limited(). The steering's kept inputs then fill them (record_steering()).
+    void restart(std::span<const kinetra::BodyHandle> movers, std::optional<kinetra::BodyHandle> selected);
+    /// Whether the entries hold what the last tick recorded under the forces and aided bodies
+    /// chosen now, with `selected` the selected agent's body: false after record_forces(true),
+    /// record_aids() with other bodies, or another selection under AidedBodies::selected,
+    /// until the next tick or restart().
+    bool current(std::optional<kinetra::BodyHandle> selected) const {
+        return filled_forces_ == records_forces_ && filled_aids_ == aided_ &&
+               aided_body_ == (aided_ == AidedBodies::selected ? selected : std::nullopt);
+    }
     /// Drops the recorded forces and aids, after streaming changed the movers.
     void forget();
 
@@ -85,6 +97,9 @@ class SteeringRecord {
     AidedBodies aided_{AidedBodies::none};
     /// The body whose aids a tick records under AidedBodies::selected; set per tick.
     std::optional<kinetra::BodyHandle> aided_body_;
+    /// What the entries were filled for: forces or not, and for which bodies the aids.
+    bool filled_forces_{};
+    AidedBodies filled_aids_{AidedBodies::none};
     /// Per handle slot of the last tick's movers, while forces or aids are recorded.
     std::vector<Entry> entries_;
     std::size_t avoidance_limited_{};

@@ -146,6 +146,9 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     if (run_.resumed())
         snapshots_.restart(simulation_.bodies().world());
     run_ticks(steps, commands);
+    // A frame without a tick, above all a paused one, may have chosen another agent or turned
+    // a layer on: the record then follows from the last tick's steering.
+    simulation_.refresh_record();
     // A tick can let the selected agent go.
     choose_camera_target(ghost);
     place_camera(camera);

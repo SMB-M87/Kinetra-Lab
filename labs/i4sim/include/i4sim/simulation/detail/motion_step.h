@@ -129,6 +129,13 @@ class MotionStep {
         steering().record_aids(movers, selected);
     }
     const MoverAids *aids(std::size_t mover) const { return steering().aids(mover); }
+    /// Whether each tick keeps what the movers' steering read, for refill_steering().
+    void keep_steering(bool keep) { steering().keep_inputs(keep); }
+    /// Fills the forces of `fleet`'s movers and the aids again from what the last tick's
+    /// steering read, when the diagnosis or the aided movers changed since (MoverSteering::refill()).
+    void refill_steering(std::vector<Mover> &fleet) {
+        steering().refill(fleet, movers().steps().system<mover_step::neighbors>().surroundings());
+    }
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
