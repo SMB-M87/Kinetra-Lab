@@ -1,14 +1,11 @@
 #include "i4sim/simulation/detail/motion_step.h"
-#include "i4sim/simulation/detail/geometry.h"
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
-#include <kinetra/simulation/steering.h>
-
 #include <algorithm>
-#include <cmath>
-#include <stdexcept>
+#include <span>
+#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -26,9 +23,6 @@ void MotionStep::run(Goals &goals, Production &production) {
     if (prepare_together)
         for (std::size_t i = 0; i < fleet.movers.size(); ++i)
             follow_route(goals, i);
-    avoidance_limited_ = 0;
-    if (aided_ != AidedMovers::none)
-        aids_.assign(fleet.movers.size(), std::nullopt);
     snapshot_.run(tick);
     // Corridor recovery and passing claim movers first; admission then skips their zones.
     Traffic::begin_tick(fleet);
@@ -41,7 +35,7 @@ void MotionStep::run(Goals &goals, Production &production) {
     goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
     goals.traffic.admit(goals.floor, fleet, motion, *tick.index, tick.boxes);
     neighbors_.begin_tick(fleet.movers.size());
-    valid_agents_.resize(fleet.movers.size());
+    steering_.begin_tick(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         auto &m = fleet.movers[i];
         if (!m.product)
@@ -52,21 +46,13 @@ void MotionStep::run(Goals &goals, Production &production) {
             continue;
         MoverStep step{tick, i};
         neighbors_.run(step);
-        const auto &around = *step.around;
-        const auto &control = fleet.controls[i];
-        // Admission runs after route preparation and can reserve a new exit.
-        const bool make_way_stop =
-            m.goal == GoalKind::making_way && !MakeWay::traffic_clear(goals, m, m.route);
-        const auto clearing =
-            i < tick.clearing.size() && !control && !make_way_stop ? tick.clearing[i] : std::nullopt;
-        step.target = make_way_stop ? m.body.position
-                            : control     ? control->target
-                            : clearing    ? m.body.position + *clearing * (motion.speed * motion.horizon)
-                                          : m.route.front();
-        step.arrival = !clearing && (make_way_stop || (control ? control->arrival : m.route.size() == 1));
-        step.controlled = make_way_stop || control.has_value();
-        choose_acceleration(goals, m, tick.snapshot[i], around, step.target, step.arrival);
-        integrate(step);
+        ChooseTarget{}.run(step);
+        steering_.run(step);
+        Accelerate{}.run(step);
+        safety_stop_.run(step);
+        Advance{}.run(step);
+        TrackProgress{}.run(step);
+        Arrive{}.run(step);
     }
     contacts_.run(tick);
 }
@@ -107,190 +93,4 @@ bool MotionStep::follow_route(Goals &goals, std::size_t i) {
     return true;
 }
 
-void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &start,
-                                     const Surroundings &around, Vec2 target, bool arrival) {
-    const auto &motion = goals.motion;
-    const PrioritySteering settings{
-        .max_speed = motion.speed,
-        .max_acceleration = motion.force,
-        .arrival_radius = length(m.body.half_extents * 2) * 0.45f,
-        .border_distance = border_distance_mm,
-        .border_strength = motion.border_strength,
-        .border_lookahead = motion.border_lookahead,
-        .prediction_steps = int(std::ceil(motion.horizon)),
-        .prediction_step = 1,
-        .safety_multiplier = 1.025f,
-        .response_time = motion.response_time,
-        .push_acceleration = motion.push_acceleration,
-    };
-    // Validated once for the three steering calls below, as the neighbors are.
-    const auto index = goals.fleet.index(m);
-    auto &agent = valid_agents_[index];
-    assign_valid(agent, m.body);
-    MoverAids *aids = nullptr;
-    if (aided_ == AidedMovers::all || (aided_ == AidedMovers::selected && aided_mover_ == index)) {
-        aids = &aids_[index].emplace();
-        aids->position = m.body.position;
-        aids->range = around.reach;
-        aids->border_range = around.border_limit;
-        aids->movers = around.neighbor_ids;
-        aids->borders = around.border_ids;
-    }
-    // The neighbor of a solver's encounter, by its index in the span the solver took.
-    const auto encounter = [&](const kinetra::Encounter &found, std::size_t neighbor) {
-        return MoverEncounter{neighbor, found.time, found.agent, found.other};
-    };
-    // Only Original moves by priority steering's acceleration; the other profiles take its
-    // collision force alone, unless a view shows the rest or the aids need its wanted velocity.
-    if (diagnose_forces_ || aids || motion.settings.profile == SteeringProfile::original)
-        m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
-    else {
-        m.forces = {};
-        m.forces.collision = overlap_recovery(agent, around.neighbors, motion.push_acceleration);
-    }
-    if (aids) {
-        aids->wanted = m.forces.desired;
-        if (motion.settings.profile == SteeringProfile::original && m.forces.encounter)
-            aids->encounter =
-                encounter(*m.forces.encounter, around.neighbor_ids[m.forces.encounter->neighbor]);
-    }
-    if (motion.settings.profile == SteeringProfile::original)
-        return;
-    Steering recovery;
-    recovery.max_speed = motion.speed;
-    recovery.max_acceleration = motion.force;
-    recovery.response_time = motion.response_time;
-    recovery.slow_radius = arrival ? settings.arrival_radius : 3;
-    recovery.stop_radius = 0.01f;
-    recovery.lookahead = motion.horizon;
-    recovery.clearance = clearance_mm;
-    recovery.rectangular_clearance = true;
-    recovery.travel_speed = motion.travel_speed;
-    bool avoidance_limited = false;
-    if (motion.settings.profile == SteeringProfile::reciprocal) {
-        AvoidanceSettings avoidance;
-        avoidance.max_speed = motion.speed;
-        avoidance.max_acceleration = motion.force;
-        avoidance.horizon = motion.horizon;
-        avoidance.clearance = recovery.clearance;
-        avoidance.overlap_horizon = motion.reaction;
-        avoidance.passing_bias = motion.passing_bias;
-        // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
-        // velocity of the aids.
-        if (aids) {
-            const auto seek = kinetra::steer_forces(start, target, {}, recovery);
-            m.forces.seek = seek.acceleration;
-            aids->wanted = seek.desired;
-        } else {
-            m.forces.seek = kinetra::steer(start, target, {}, recovery);
-        }
-        const auto preferred = start.velocity + m.forces.seek;
-        // i4sim velocities and accelerations are per step: one control step is dt = 1.
-        const kinetra::AvoidanceAgent self{index, start.position,    start.velocity, bounding_radius(start),
-                                           true,  start.half_extents};
-        const auto result = avoid_collisions(self, preferred, around.agents, 1, avoidance);
-        if (aids)
-            if (const auto contact = kinetra::first_contact(self, around.agents, avoidance))
-                aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
-        m.forces.acceleration = result.acceleration;
-        m.forces.predictive = result.acceleration - m.forces.seek;
-        avoidance_limited = !result.feasible;
-    } else if (motion.settings.profile == SteeringProfile::experimental_rvo) {
-        m.forces.acceleration = tangent_steer(m.body, target, plain_neighbors(around), motion.speed,
-                                              motion.force, motion.horizon, arrival, motion.response_time);
-    } else if (aids) {
-        // The same acceleration as steer(), with the encounter and the wanted velocity.
-        const auto steered = kinetra::steer_forces(agent, target, around.neighbors, recovery);
-        m.forces.acceleration = steered.acceleration;
-        aids->wanted = steered.desired;
-        if (steered.encounter)
-            aids->encounter = encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
-    } else {
-        m.forces.acceleration = kinetra::steer(agent, target, around.neighbors, recovery);
-    }
-    if (length(m.forces.collision) > 0)
-        m.forces.acceleration = limited(m.forces.collision, motion.force);
-    const auto acceleration = m.forces.acceleration;
-    m.forces.acceleration = constrain_borders(agent, acceleration, around.edges, settings);
-    m.forces.border = m.forces.acceleration - acceleration;
-    if (motion.settings.profile == SteeringProfile::reciprocal &&
-        (avoidance_limited || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f))
-        ++avoidance_limited_;
-}
-
-const std::vector<Body> &MotionStep::plain_neighbors(const Surroundings &around) {
-    plain_neighbors_.clear();
-    for (const auto &neighbor : around.neighbors)
-        plain_neighbors_.push_back(neighbor.body());
-    return plain_neighbors_;
-}
-
-void MotionStep::integrate(MoverStep &step) {
-    auto &goals = step.tick.goals;
-    auto &production = step.tick.production;
-    const std::size_t i = step.mover;
-    const auto &around = *step.around;
-    const bool controlled = step.controlled;
-    auto &m = goals.fleet.movers[i];
-    auto &tracking = goals.fleet.progress[i];
-    m.body.acceleration = m.forces.acceleration;
-    m.body.velocity = limited(m.body.velocity + m.body.acceleration, goals.motion.speed);
-    safety_stop_.run(step);
-    const auto before = m.body.position;
-    // A slow approach moves less in a step than a float position can hold, at a fine step less
-    // than half the spacing of floats above 4096 mm: added on its own, such a move is lost,
-    // and the mover stands still short of its goal. advance() keeps what the sum drops.
-    advance(m.body.position, m.body.velocity, tracking.carry);
-    const float moved = distance(before, m.body.position);
-    m.distance += moved;
-    if (m.product)
-        production.add_distance(*m.product, moved);
-    const float remaining = polyline_length(m.body.position, m.route);
-    // Arrival slows continuously; a fixed 2 mm threshold would classify
-    // the final approach as stalled even while it is still converging.
-    const float progress_step = std::clamp(remaining * progress_step_fraction, 0.001f, 2.f);
-    if (remaining + progress_step < tracking.best_remaining) {
-        tracking.best_remaining = remaining;
-        tracking.no_progress = 0;
-    }
-    if (m.product)
-        ++m.transport_ticks;
-    // A live reservation can enclose the brake target. Finish braking at the
-    // current position without snapping into the invalidated route.
-    if (controlled && tracking.make_way_braking && length(m.body.velocity) < goals.motion.stop_speed) {
-        m.destination = m.body.position;
-        m.body.velocity = {};
-        m.body.acceleration = {};
-        m.lifecycle = MoverLifecycle::idle;
-        m.route.clear();
-        return;
-    }
-    // Snap to the destination once the mover is there, slow, and the snap touches nothing.
-    if (!controlled && m.route.size() == 1 &&
-        distance(m.body.position, m.destination) < arrival_distance_mm &&
-        length(m.body.velocity) < goals.motion.stop_speed &&
-        goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents) && [&] {
-            Body parked = m.body;
-            parked.position = m.destination;
-            auto touches = [&](const Body &other) {
-                const auto contact = collide(parked, other);
-                return contact && contact->penetration > 0;
-            };
-            // SAFETY STOP stops short of the gap, so the snap closes it; it only checks that
-            // the place touches no neighbor where that one stands now.
-            if (step.safety_stopped)
-                return std::none_of(around.neighbor_ids.begin(), around.neighbor_ids.end(),
-                                    [&](std::size_t id) { return touches(goals.fleet.movers[id].body); });
-            return std::none_of(around.neighbors.begin(), around.neighbors.end(), touches);
-        }()) {
-        m.body.position = m.destination;
-        m.body.velocity = {};
-        m.body.acceleration = {};
-        tracking.carry = {};
-        m.lifecycle = MoverLifecycle::idle;
-        if (m.goal == GoalKind::manual)
-            m.goal = GoalKind::automatic;
-        m.route.clear();
-    }
-}
 } // namespace i4sim::detail
