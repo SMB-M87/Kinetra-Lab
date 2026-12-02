@@ -185,7 +185,9 @@ class FactoryController {
     /// Restarts a restarting scene when its RestartTimer says so; see handle_input().
     void restart_when_due();
     void toggle_pause();
-    void change_motion(const std::function<void(MotionSettings &)> &change);
+    /// The menu's way to the motion settings: a copy from the simulation, and a changed copy
+    /// back through configure_motion(), with the simulation's message when it refuses one.
+    kinetra::DebugSetter<MotionSettings> motion_setter();
     void change_update_rate(bool faster);
     /// Sets the step to `steps_per_second` with the rest of `settings`, and scales UPS by the
     /// same factor within its bounds, so the factory plays at the same speed on screen. Shows
@@ -197,10 +199,6 @@ class FactoryController {
     void pick(Vec2 point, bool toggle);
     void show_for_a_while(std::string message);
 
-    kinetra::DebugEntry motion_check(std::string label, bool MotionSettings::*setting);
-    kinetra::DebugEntry motion_number(std::string label, std::function<std::string()> value,
-                                      std::function<void(MotionSettings &)> lower,
-                                      std::function<void(MotionSettings &)> raise);
     void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries);
     void add_layer_entries(std::vector<kinetra::DebugEntry> &entries, const LayerColors &colors);
     void add_motion_entries(std::vector<kinetra::DebugEntry> &entries);

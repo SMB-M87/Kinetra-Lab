@@ -226,15 +226,17 @@ void FactoryController::toggle_pause() {
         awaiting_start_ = false;
 }
 
-void FactoryController::change_motion(const std::function<void(MotionSettings &)> &change) {
-    auto settings = simulation_->motion_settings();
-    change(settings);
-    try {
-        simulation_->configure_motion(settings);
-        clear_message();
-    } catch (const std::exception &e) {
-        show_for_a_while(e.what());
-    }
+kinetra::DebugSetter<MotionSettings> FactoryController::motion_setter() {
+    return {.get = [this] { return simulation_->motion_settings(); },
+            .set =
+                [this](const MotionSettings &settings) {
+                    try {
+                        simulation_->configure_motion(settings);
+                        clear_message();
+                    } catch (const std::exception &e) {
+                        show_for_a_while(e.what());
+                    }
+                }};
 }
 
 void FactoryController::change_step(MotionSettings settings, unsigned steps_per_second) {
@@ -451,26 +453,6 @@ void FactoryController::update_trails(bool debug_mode) {
     }
 }
 
-kinetra::DebugEntry FactoryController::motion_check(std::string label, bool MotionSettings::*setting) {
-    return {
-        .label = std::move(label),
-        .action = [this,
-                   setting] { change_motion([setting](MotionSettings &m) { m.*setting = !(m.*setting); }); },
-        .kind = kinetra::DebugEntryKind::check,
-        .active = [this, setting] { return simulation_->motion_settings().*setting; },
-        .depth = 1};
-}
-
-kinetra::DebugEntry FactoryController::motion_number(std::string label, std::function<std::string()> value,
-                                                     std::function<void(MotionSettings &)> lower,
-                                                     std::function<void(MotionSettings &)> raise) {
-    return {.label = std::move(label),
-            .value = std::move(value),
-            .decrease = [this, lower = std::move(lower)] { change_motion(lower); },
-            .increase = [this, raise = std::move(raise)] { change_motion(raise); },
-            .depth = 1};
-}
-
 void FactoryController::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
     kinetra_lab::add_run_rows(entries, {.running = [this] { return simulation_->running(); },
                                         .toggle = [this] { toggle_pause(); },
@@ -504,6 +486,7 @@ void FactoryController::add_layer_entries(std::vector<kinetra::DebugEntry> &entr
 }
 
 void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &entries) {
+    const auto rows = motion_setter();
     const auto motion = [this]() -> const MotionSettings & { return simulation_->motion_settings(); };
     // Configuring motion replans every route, so choosing the value in effect only closes
     // the list.
@@ -514,9 +497,9 @@ void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &ent
                   .name = profile_name,
                   .current = [motion] { return motion().profile; },
                   .choose =
-                      [this, motion](SteeringProfile profile) {
+                      [rows, motion](SteeringProfile profile) {
                           if (motion().profile != profile)
-                              change_motion([profile](MotionSettings &m) { m.profile = profile; });
+                              rows.change([profile](MotionSettings &m) { m.profile = profile; });
                       }});
     folds_.choices<Planner>(
         entries, {.label = "PLANNER",
@@ -524,24 +507,24 @@ void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &ent
                   .name = planner_name,
                   .current = [motion] { return planner(motion()); },
                   .choose =
-                      [this, motion](Planner choice) {
+                      [rows, motion](Planner choice) {
                           if (planner(motion()) != choice)
-                              change_motion([choice](MotionSettings &m) { choose_planner(m, choice); });
+                              rows.change([choice](MotionSettings &m) { choose_planner(m, choice); });
                       }});
-    entries.push_back(motion_check("RECOVERY", &MotionSettings::recovery));
-    entries.push_back(motion_check("SAFETY STOP", &MotionSettings::safety_stop));
-    entries.push_back(motion_number(
-        "SPEED", [motion] { return number_text(motion().speed); },
+    entries.push_back(rows.check("RECOVERY", &MotionSettings::recovery));
+    entries.push_back(rows.check("SAFETY STOP", &MotionSettings::safety_stop));
+    entries.push_back(rows.number(
+        "SPEED", [](const MotionSettings &m) { return number_text(m.speed); },
         [](MotionSettings &m) { m.speed /= parameter_step; },
         [](MotionSettings &m) { m.speed *= parameter_step; }));
-    entries.push_back(motion_number(
-        "FORCE", [motion] { return number_text(motion().force); },
+    entries.push_back(rows.number(
+        "FORCE", [](const MotionSettings &m) { return number_text(m.force); },
         [](MotionSettings &m) { m.force /= parameter_step; },
         [](MotionSettings &m) { m.force *= parameter_step; }));
-    entries.push_back(motion_number(
-        "HORIZON", [motion] { return number_text(motion().horizon); },
+    entries.push_back(rows.number(
+        "HORIZON", [](const MotionSettings &m) { return number_text(m.horizon); },
         [](MotionSettings &m) { step_horizon(m, -1); }, [](MotionSettings &m) { step_horizon(m, 1); }));
-    // The step halves or doubles, and UPS with it; its own row, since change_motion keeps UPS.
+    // The step halves or doubles, and UPS with it; its own row, since the setter keeps UPS.
     entries.push_back({.label = "STEP",
                        .value = [motion] { return std::to_string(motion().steps_per_second) + "/S"; },
                        .decrease =
@@ -571,18 +554,19 @@ void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &ent
 }
 
 void FactoryController::add_traffic_entries(std::vector<kinetra::DebugEntry> &entries) {
-    entries.push_back(motion_check("CORRIDOR TRAFFIC", &MotionSettings::corridor_traffic));
-    entries.push_back(motion_check("JUNCTION TRAFFIC", &MotionSettings::junction_traffic));
-    entries.push_back(motion_check("PARKING TRAFFIC", &MotionSettings::parking_traffic));
-    auto passing = motion_check("PREDICTIVE PASS", &MotionSettings::predictive_passing);
+    const auto rows = motion_setter();
+    entries.push_back(rows.check("CORRIDOR TRAFFIC", &MotionSettings::corridor_traffic));
+    entries.push_back(rows.check("JUNCTION TRAFFIC", &MotionSettings::junction_traffic));
+    entries.push_back(rows.check("PARKING TRAFFIC", &MotionSettings::parking_traffic));
+    auto passing = rows.check("PREDICTIVE PASS", &MotionSettings::predictive_passing);
     // The legacy profiles keep the setting but ignore it; say so instead of hiding the row.
     // Entries are built anew after every change, so the value can be decided here.
     if (!supports_predictive_passing(simulation_->motion_settings().profile))
         passing.value = [] { return std::string("LEGACY"); };
     entries.push_back(std::move(passing));
-    entries.push_back(motion_check("MAKE WAY", &MotionSettings::make_way));
-    entries.push_back(motion_check("DEPARTURE CHECK", &MotionSettings::departure_check));
-    auto right_of_way = motion_check("RIGHT OF WAY", &MotionSettings::right_of_way);
+    entries.push_back(rows.check("MAKE WAY", &MotionSettings::make_way));
+    entries.push_back(rows.check("DEPARTURE CHECK", &MotionSettings::departure_check));
+    auto right_of_way = rows.check("RIGHT OF WAY", &MotionSettings::right_of_way);
     if (!supports_right_of_way(simulation_->motion_settings().profile))
         right_of_way.value = [] { return std::string("LEGACY"); };
     entries.push_back(std::move(right_of_way));
