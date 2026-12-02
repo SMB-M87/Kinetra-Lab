@@ -106,7 +106,7 @@ The world holds 489 bodies at 48 agents and 681 at 240; 362 of them are fixed te
 | `kinetra::World::step` ([physics.cpp](../external/Kinetra/src/simulation/physics.cpp)) | 26% | 54% | Two substeps, each with a sweep pass and six correction passes. Before hotspot 1 it was 55% and 88% |
 | of which `SpatialGrid::rebuild` | 4% | 8% | Every pass rebuilds the index of the moving bodies, at least 14 times per tick; the fixed terrain has an index of its own, rebuilt only when a fixed body changes. Before hotspot 1 every rebuild took all bodies, 35% and 64% |
 | of which `SpatialGrid::query` | 11% | 20% | About 3,900 queries per tick at 240 agents (callgrind, baseline): bodies in the sweep passes, moving bodies in the correction passes. A moving body queries both indexes; a fixed body, in the sweep passes, only the moving one |
-| `Scene::steer_agents` ([scene.cpp](../labs/demo/src/world/scene.cpp)) | 69% | 31% | |
+| The agents' steering: `NavigateAgents` and `SteerAgents` ([tick.cpp](../labs/demo/src/world/tick.cpp)), profiled as `Scene::steer_agents` | 69% | 31% | |
 | of which `SpatialGrid::query` | 29% | 12% | Two queries per agent per tick, for neighbors and terrain. The neighbor query covers the whole avoidance horizon, so it visits many cells and boxes; the query itself no longer hashes, deduplicates or, for one cell, sorts |
 | of which `kinetra::avoid_collisions` | 23% | 7% | Reciprocal avoidance |
 

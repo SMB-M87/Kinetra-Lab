@@ -2,14 +2,18 @@
 // a scene around them. The scene's suites and characterizations cover them in use.
 #include "demo/world/body_store.h"
 #include "demo/world/player_walker.h"
+#include "demo/world/scene.h"
 #include "demo/world/selection.h"
+#include "demo/world/steering_record.h"
 #include "demo/world/terrain_streamer.h"
+#include "demo/world/tick.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -18,6 +22,7 @@ using demo::BodyStore;
 using demo::PlayerControl;
 using demo::PlayerWalker;
 using demo::Selection;
+using demo::SteeringRecord;
 using demo::TerrainStreamer;
 using kinetra::Body;
 using kinetra::Vec2;
@@ -193,4 +198,126 @@ TEST_CASE("a terrain streamer's arrange rejects an invalid area before it change
     CHECK(streamer.loaded().size() == 2);
     CHECK(streamer.loaded()[1].position.x == 4);
     CHECK(streamer.loaded_near({{2.5f, -0.5f}, {3.5f, 0.5f}}).size() >= 1);
+}
+
+TEST_CASE("a steering record keeps one tick's forces and aids and forgets them on a renumbering") {
+    SteeringRecord record;
+    record.begin_tick(3, 1);
+    CHECK_FALSE(record.records_forces());
+    CHECK_FALSE(record.aided(0));
+    CHECK(record.forces(0) == nullptr);
+    CHECK(record.aids(0) == nullptr);
+
+    record.record_forces(true);
+    record.record_aids(demo::AidedBodies::selected);
+    record.begin_tick(3, 1);
+    CHECK_FALSE(record.aided(0));
+    REQUIRE(record.aided(1));
+    record.start_aids(1).range = 2;
+    kinetra::SteerForces forces;
+    forces.seek = {1, 0};
+    record.set_forces(2, forces);
+    record.count_limited();
+    record.count_limited();
+    REQUIRE(record.aids(1) != nullptr);
+    CHECK(record.aids(1)->range == 2);
+    REQUIRE(record.forces(2) != nullptr);
+    CHECK(record.forces(2)->seek == Vec2{1, 0});
+    CHECK(record.forces(1) == nullptr);
+    CHECK(record.forces(3) == nullptr);
+    CHECK(record.avoidance_limited() == 2);
+
+    // A new tick starts empty; every body is aided under AidedBodies::all.
+    record.record_aids(demo::AidedBodies::all);
+    record.begin_tick(4, std::nullopt);
+    CHECK(record.aids(1) == nullptr);
+    CHECK(record.forces(2) == nullptr);
+    CHECK(record.avoidance_limited() == 0);
+    CHECK(record.aided(3));
+
+    record.set_forces(0, kinetra::SteerForces{});
+    record.start_aids(0);
+    record.forget();
+    CHECK(record.forces(0) == nullptr);
+    CHECK(record.aids(0) == nullptr);
+
+    // Switching recording off drops what was recorded.
+    record.begin_tick(1, std::nullopt);
+    record.set_forces(0, kinetra::SteerForces{});
+    record.start_aids(0);
+    record.record_forces(false);
+    record.record_aids(demo::AidedBodies::none);
+    CHECK(record.forces(0) == nullptr);
+    CHECK(record.aids(0) == nullptr);
+    CHECK_FALSE(record.aided(0));
+}
+
+TEST_CASE("the tick's systems hold the sleeping agents still through physics and steer the awake ones") {
+    // Body 0 is the player, body 1 a sleeping agent that falls under gravity unless it is
+    // held, body 2 an awake agent.
+    BodyStore bodies;
+    for (float x : {-6.f, 0.f, 6.f}) {
+        Body body = at(x);
+        body.motion = kinetra::Motion::controlled;
+        body.radius = 0.4f;
+        body.friction = 0;
+        bodies.add(body);
+    }
+    bodies.body(1).motion = kinetra::Motion::dynamic;
+    bodies.body(1).velocity = {0, -1};
+    bodies.set_player(0);
+    bodies.set_gravity({0, -9.81f});
+    bodies.load_terrain({});
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    std::vector<demo::Agent> agents{{1, {0, 0}, 3}, {2, {6, 0}, 3}};
+    agents[1].update_visibility(kinetra::bounds(bodies.body(2)), bodies.body(2));
+    REQUIRE_FALSE(agents[0].active());
+    REQUIRE(agents[1].active());
+    PlayerWalker walker;
+    SteeringRecord record;
+    record.record_forces(true);
+    record.begin_tick(bodies.moving_count(), std::nullopt);
+    const demo::Tuning tuning;
+    const PlayerControl control{.direction = {1, 0}};
+    // Only passing, which none of these systems runs, reads the scene.
+    demo::Scene scene(0, 1, demo::Scenario::gravity);
+    demo::TickContext tick{.dt = 1.f / 120,
+                           .control = control,
+                           .tuning = tuning,
+                           .reciprocal_avoidance = true,
+                           .bodies = bodies,
+                           .terrain = terrain,
+                           .agents = agents,
+                           .walker = walker,
+                           .record = record,
+                           .scene = scene};
+    const Body asleep = bodies.body(1);
+
+    demo::PrepareTick{}.run(tick);
+    REQUIRE(tick.snapshot.bodies.size() == 3);
+    CHECK(tick.snapshot.bodies[1].motion == kinetra::Motion::fixed);
+    CHECK(tick.snapshot.bodies[1].velocity == Vec2{});
+    CHECK(tick.snapshot.cooperative == std::vector<bool>{false, false, true});
+    CHECK(tick.snapshot.largest_speed >= tuning.motion.max_speed);
+
+    demo::NavigateAgents{}.run(tick);
+    CHECK(tick.targets.size() == 2);
+    REQUIRE(tick.sleeping.size() == 1);
+    CHECK(tick.sleeping[0].first == 1);
+    CHECK(bodies.body(1).motion == kinetra::Motion::fixed);
+
+    demo::SteerAgents{}.run(tick);
+    demo::SteerPlayer{}.run(tick);
+    CHECK(record.forces(2) != nullptr);
+    CHECK(record.forces(1) == nullptr);
+    // The player follows its input: no route, so nothing is recorded for it.
+    CHECK(record.forces(0) == nullptr);
+    CHECK(bodies.body(0).acceleration.x > 0);
+
+    demo::StepWorld{}.run(tick);
+    CHECK(bodies.body(1).position == asleep.position);
+    CHECK(bodies.body(1).velocity == asleep.velocity);
+    CHECK(bodies.body(1).motion == kinetra::Motion::dynamic);
+    CHECK(bodies.body(0).velocity.x > 0);
 }
