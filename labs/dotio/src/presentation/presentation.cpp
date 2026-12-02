@@ -64,16 +64,17 @@ class RuntimeRenderer {
 };
 
 /// The bodies, in the order they overlap: every active enemy, each followed by `after_enemy`
-/// before the next is drawn, then the arrows, the bolts and the player. An enemy is red, but a
-/// kamikaze, and every enemy while it is invulnerable, shows its state's color.
-void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation,
+/// before the next is drawn, then the arrows, the bolts and the player. In Debug Mode every
+/// enemy shows its state's color, as the AI labels and the PATHS swatches do; outside it an
+/// enemy is red, but a kamikaze, which shows its own.
+void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation, bool debug,
                  const std::function<void(dotio::Enemy &)> &after_enemy) {
     for (auto &enemy : simulation.get_enemies()) {
         if (!enemy.is_active)
             continue;
         renderer.draw_circle(enemy.position, enemy.radius,
-                             enemy.is<dotio::Kamikaze>() || enemy.invulnerable ? enemy.state_traits().color
-                                                                               : dotio::state_color::attack);
+                             debug || enemy.is<dotio::Kamikaze>() ? enemy.state_traits().color
+                                                                  : dotio::state_color::attack);
         after_enemy(enemy);
     }
     for (auto &arrow : simulation.get_arrows())
@@ -295,7 +296,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         if (application.debug && application.layers.selected(Layer::collision_shapes))
             draw_debug_circle(runtime, center, prop.body.radius / 25, {1, 0.8f, 0.2f});
     }
-    draw_bodies(renderer, world, [&](dotio::Enemy &enemy) {
+    draw_bodies(renderer, world, application.debug, [&](dotio::Enemy &enemy) {
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
             const auto start = kinetra::polyline_within(enemy.position, enemy.path.remaining(),
