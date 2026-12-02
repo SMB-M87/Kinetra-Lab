@@ -29,13 +29,6 @@ constexpr float pocket_depth_mm = 0.01f;
 bool in_pocket(Aabb body, Aabb pocket) {
     return body.overlaps(pocket.expanded({-pocket_depth_mm, -pocket_depth_mm}));
 }
-/// A box body covering `area`.
-Body box_over(Aabb area) {
-    Body box;
-    box.position = area.center();
-    box.half_extents = area.half_extents();
-    return box;
-}
 } // namespace
 
 Traffic::Traffic(const FloorPlan &floor)
@@ -211,26 +204,21 @@ void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet 
 bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<Vec2> &route,
                            const Fleet &fleet, const SpatialGrid &index) const {
     const auto &m = fleet.movers[mover];
-    bool clear = true;
+    const auto extent = m.body.half_extents + clearance;
+    // The exit pockets reserved at the other corridors' mouths.
+    for (std::size_t k = 0; k < zones_.size(); ++k)
+        if (k != j && zones_[k].exit &&
+            swept_path_overlaps(m.body.position, route, extent, box_body(zones_[k].exit->area)))
+            return false;
+    // The other movers, leg by leg: the index finds those near each leg.
     Vec2 from = m.body.position;
-    for (auto to : route) {
-        const auto extent = m.body.half_extents + clearance;
-        const Aabb area{{std::min(from.x, to.x) - extent.x, std::min(from.y, to.y) - extent.y},
-                        {std::max(from.x, to.x) + extent.x, std::max(from.y, to.y) + extent.y}};
-        for (auto other : index.query(area))
+    for (const auto to : route) {
+        for (const auto other : index.query(swept_box_bounds(from, to, extent)))
             if (other != mover && swept_box_overlaps(from, to, extent, fleet.movers[other].body))
-                clear = false;
-        for (std::size_t k = 0; k < zones_.size(); ++k) {
-            if (k == j || !zones_[k].exit)
-                continue;
-            if (swept_box_overlaps(from, to, extent, box_over(zones_[k].exit->area)))
-                clear = false;
-        }
+                return false;
         from = to;
-        if (!clear)
-            break;
     }
-    return clear;
+    return true;
 }
 
 void Traffic::steer_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
@@ -392,7 +380,7 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
 bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet &fleet,
                         const StepMotion &motion, const SpatialGrid &index,
                         std::span<const Aabb> bodies) const {
-    const auto pocket = box_over(exit);
+    const auto pocket = box_body(exit);
     const float stopping = motion.speed * (motion.speed / motion.force + motion.reaction);
     const Vec2 padding{stopping, stopping};
     bool available = true;
@@ -423,7 +411,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMo
         if (!zones_[j].exit)
             continue;
         const auto &exit = *zones_[j].exit;
-        const auto pocket = box_over(exit.area);
+        const auto pocket = box_body(exit.area);
         for (auto id :
              index.query({exit.area.min - Vec2{reach, reach}, exit.area.max + Vec2{reach, reach}})) {
             auto &m = fleet.movers[id];

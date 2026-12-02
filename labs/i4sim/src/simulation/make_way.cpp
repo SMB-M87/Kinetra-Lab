@@ -34,17 +34,8 @@ bool at_parking(const Mover &m) {
            distance(m.body.position, m.parking) < same_point_mm;
 }
 
-bool crosses_region(Vec2 from, std::span<const Vec2> route, Vec2 extent, const Body &body) {
-    for (const auto to : route) {
-        if (swept_box_overlaps(from, to, extent, body))
-            return true;
-        from = to;
-    }
-    return false;
-}
-
 bool crosses_route(const Mover &m, std::span<const Vec2> route, const Body &body) {
-    return crosses_region(m.body.position, route, m.body.half_extents + clearance, body);
+    return swept_path_overlaps(m.body.position, route, m.body.half_extents + clearance, body);
 }
 
 /// A live policy change can enclose a mover. Allow it to leave by moving outward
@@ -53,7 +44,7 @@ bool can_leave_region(const Mover &m, std::span<const Vec2> route, const Body &r
     const Vec2 extent = m.body.half_extents + clearance;
     const Vec2 from = m.body.position;
     if (!swept_box_overlaps(from, from, extent, region))
-        return !crosses_region(from, route, extent, region);
+        return !swept_path_overlaps(from, route, extent, region);
 
     const Vec2 half = region.half_extents + extent;
     constexpr std::array faces{Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}};
@@ -67,7 +58,7 @@ bool can_leave_region(const Mover &m, std::span<const Vec2> route, const Body &r
             if (next < previous)
                 return false;
             if (next >= face)
-                return !crosses_region(route[i], route.subspan(i + 1), extent, region);
+                return !swept_path_overlaps(route[i], route.subspan(i + 1), extent, region);
             previous = next;
         }
         return false;

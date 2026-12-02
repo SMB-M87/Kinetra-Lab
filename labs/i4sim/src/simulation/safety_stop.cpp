@@ -1,9 +1,10 @@
 #include "i4sim/simulation/detail/safety_stop.h"
 
+#include <kinetra/simulation/physics.h>
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
-#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -15,63 +16,9 @@ constexpr float safety_gap_mm = 0.05f;
 /// not cross: twice the rounding of a position on the largest floor.
 constexpr float border_gap_mm = 0.001f;
 /// Distance in millimeters within which a box counts as flush with an obstacle on one axis
-/// although rounding put it slightly inside: it slides along without a stop.
+/// although rounding put it slightly inside: it slides along without a stop (the `flush` of
+/// `kinetra::clear_box_move`).
 constexpr float flush_mm = 0.001f;
-
-/// The part of `move` that keeps a box at `offset` from an obstacle out of touch with it,
-/// for `extent` the half extents of both combined. On each axis the box may come no closer
-/// than `gap`, or than it is now when it is closer already. Where the move would
-/// bring it that close on both axes at once, the component on the axis it reaches last is cut
-/// at that point and the other is kept, so the box slides along the obstacle. A box that
-/// already overlaps on both, as after a contact, only stops approaching on the axis it
-/// overlaps least.
-Vec2 clear_move(Vec2 offset, Vec2 move, Vec2 extent, float gap) {
-    Vec2 limit;
-    for (int axis = 0; axis < 2; ++axis) {
-        const float distance = std::abs(axis == 0 ? offset.x : offset.y);
-        const float touch = axis == 0 ? extent.x : extent.y;
-        // The gap counts, unless the box is already closer on this axis, flush or nearly so:
-        // then it may only come no closer. A box that overlaps on this axis, as one beside the
-        // obstacle does, keeps the gap.
-        float bound = touch + gap;
-        if (distance < bound && distance >= touch - flush_mm)
-            bound = distance;
-        (axis == 0 ? limit.x : limit.y) = bound;
-    }
-    const bool inside_x = std::abs(offset.x) < limit.x, inside_y = std::abs(offset.y) < limit.y;
-    if (inside_x && inside_y) {
-        const bool x_axis = std::abs(offset.x) - extent.x >= std::abs(offset.y) - extent.y;
-        float &along = x_axis ? move.x : move.y;
-        if ((x_axis ? offset.x : offset.y) * along < 0)
-            along = 0;
-        return move;
-    }
-    // Slab test of the move against the region: the share of the move before it enters, and
-    // the axis on which it enters last.
-    float enter = 0, leave = 1;
-    int entering = -1;
-    for (int axis = 0; axis < 2; ++axis) {
-        const float start = axis == 0 ? offset.x : offset.y, step = axis == 0 ? move.x : move.y;
-        const float half = axis == 0 ? limit.x : limit.y;
-        if (step == 0) {
-            if (std::abs(start) >= half)
-                return move;
-            continue;
-        }
-        float first = (-half - start) / step, last = (half - start) / step;
-        if (first > last)
-            std::swap(first, last);
-        if (first >= enter) {
-            enter = first;
-            entering = axis;
-        }
-        leave = std::min(leave, last);
-    }
-    if (enter >= leave || entering < 0)
-        return move;
-    (entering == 0 ? move.x : move.y) *= enter;
-    return move;
-}
 
 /// The part of `move` that mover `i` can travel this tick without coming closer than
 /// `safety_gap_mm` to a neighbor, as it stands now, or a border. Sets `blocker` to the
@@ -95,7 +42,7 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
                 const Vec2 offset = center - position, extent = half + extents;
                 if (std::abs(offset.x) - extent.x > reach || std::abs(offset.y) - extent.y > reach)
                     return;
-                const auto next = clear_move(offset, wanted, extent, gap);
+                const auto next = clear_box_move(offset, wanted, extent, gap, flush_mm);
                 if (next != wanted) {
                     wanted = next;
                     by = id;

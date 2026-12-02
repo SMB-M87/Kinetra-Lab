@@ -208,7 +208,9 @@ With exactly two active, unblocked opposing occupants, recovery may start after
 both have at least 0.6 s without route progress and speed at most 10 mm/s.
 At most four candidates are checked: either mover reversing to either side of its
 entrance room. Static footprint-aware routing and 2 mm peer/reservation clearance
-must validate the complete retreat path and refuge against the current snapshot.
+must validate the complete retreat path and refuge against the current snapshot,
+leg by leg with Kinetra's swept box tests (`swept_box_overlaps`, `swept_path_overlaps`
+in [physics.h](../external/Kinetra/include/kinetra/simulation/physics.h)).
 Refuges account for the mover's full rectangular footprint, including bodies longer
 than a cell. The shortest valid path wins; equal costs prefer the higher stable ID.
 Unsuccessful checks retry no more often than every 0.6 s.
