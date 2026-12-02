@@ -2489,6 +2489,47 @@ TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
     CHECK(i4sim::test::count(step_off.log.events(), EventKind::contact) == setting_off.collisions());
 }
 
+TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") {
+    // Arrive snaps a slow mover at its destination onto it when the place touches no neighbor.
+    // Under SAFETY STOP the neighbors count where they stand now, one earlier in the fleet
+    // having moved already; without it they count as the snapshot holds them. SafetyStop says
+    // through the step which of the two holds. Here the neighbor stood on the place in the
+    // snapshot and has left it since.
+    auto b = fixture();
+    b.producers.clear();
+    b.movers = {{"neighbor", Model::APM4220, {600, 700}}, {"arriving", Model::APM4220, {1000, 700}}};
+    Simulation scene(b);
+    scene.set_workload(false);
+    MotionBench bench(scene);
+    auto &arriving = bench.fleet.movers[1];
+    const Vec2 place = arriving.body.position;
+    arriving.destination = place;
+    arriving.route = {place};
+    arriving.lifecycle = MoverLifecycle::moving;
+    arriving.body.position = place + Vec2{0.05f, 0};
+    kinetra::Body before = bench.fleet.movers[0].body;
+    before.position = place + Vec2{before.half_extents.x, 0};
+    detail::Surroundings around;
+    around.neighbors.push_back(kinetra::ValidBody(before));
+    around.neighbor_ids.push_back(0);
+
+    for (const bool safety_stop : {true, false}) {
+        CAPTURE(safety_stop);
+        auto fleet = bench.fleet;
+        auto motion = bench.motion;
+        motion.settings.safety_stop = safety_stop;
+        detail::Goals goals{bench.floor, fleet, bench.traffic, bench.passing, bench.log, motion, 1};
+        detail::MotionTick tick{goals, bench.production};
+        detail::MoverStep step{tick, 1};
+        step.around = &around;
+        detail::SafetyStop().run(step);
+        CHECK(step.safety_stopped == safety_stop);
+        detail::Arrive().run(step);
+        CHECK(fleet.movers[1].moving() == !safety_stop);
+        CHECK((fleet.movers[1].body.position == place) == safety_stop);
+    }
+}
+
 TEST_CASE("RIGHT OF WAY off and its system switched off give the same run") {
     // The corridor fixture's head-on standstill, which RIGHT OF WAY unlocks: with the setting
     // off no mover ever holds one, and with the system switched off under the setting neither.
