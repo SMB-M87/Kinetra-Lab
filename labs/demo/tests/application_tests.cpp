@@ -1,7 +1,10 @@
 // Headless tests for the Demo application layer: input commands, pause, time scale and
 // single steps, camera, pointer actions, avoidance mode, tuning, player intent, drawn
-// poses, and agents that stay around the player and clear of terrain, without a window.
+// poses and their snapshots, the trails of the AIDS layer, and agents that stay around the
+// player and clear of terrain, without a window.
 #include "demo/application.h"
+#include "demo/debug/trails.h"
+#include "demo/frame/snapshots.h"
 #include "demo/input/mapping.h"
 #include "demo/testing/scenes.h"
 #include "demo/world/inspector.h"
@@ -922,4 +925,70 @@ TEST_CASE("Shift with a click walks the player while an agent is selected and se
     shifted.mouse = camera.world_to_screen(scene.bodies().world().body(other->body_id()).position);
     application.advance(0, read_commands(shifted), camera);
     CHECK(scene.selection().home() == selected);
+}
+
+TEST_CASE("tick snapshots blend a body between the last tick's poses and show a changed one exactly") {
+    World world;
+    Body body;
+    body.position = {0, 0};
+    world.add(body);
+    TickSnapshots snapshots;
+    // Without snapshots every body shows its exact state.
+    CHECK(snapshots.presented(world, 0, 0.5f).position == Vec2{0, 0});
+    snapshots.take_before(world);
+    world.body(0).position = {2, 0};
+    world.body(0).angle = 1;
+    snapshots.take_after(world);
+    const auto halfway = snapshots.presented(world, 0, 0.5f);
+    CHECK(halfway.position == Vec2{1, 0});
+    CHECK(halfway.angle == doctest::Approx(0.5f));
+    CHECK(snapshots.presented(world, 0, 0).position == Vec2{0, 0});
+    // A body that moved after the last tick, as a teleport moves it, shows where it is.
+    world.body(0).position = {5, 0};
+    CHECK(snapshots.presented(world, 0, 0.5f).position == Vec2{5, 0});
+    // A body the snapshots lack, as after streaming added it, shows where it is.
+    body.position = {7, 0};
+    world.add(body);
+    CHECK(snapshots.presented(world, 1, 0.5f).position == Vec2{7, 0});
+    CHECK_THROWS_AS(snapshots.presented(world, 2, 0.5f), std::out_of_range);
+    // A restart blends from the state as it stands.
+    snapshots.restart(world);
+    CHECK(snapshots.presented(world, 0, 0.25f).position == Vec2{5, 0});
+    CHECK(snapshots.presented(world, 1, 0.75f).position == Vec2{7, 0});
+}
+
+TEST_CASE("aid trails follow the aided bodies where they are drawn, by their homes, and forget the rest") {
+    auto scene = demo::testing::arena({{-5, 0}, {5, 0}});
+    const auto &agents = scene.population().agents();
+    const auto player = scene.bodies().player();
+    AidTrails trails(1);
+    float height = 1;
+    const auto drawn = [&](std::size_t id) { return Vec2{float(id), height}; };
+    // AidedBodies::all: every awake agent and the player.
+    trails.update(AidedBodies::all, scene, 0.5, drawn);
+    for (const auto &agent : agents) {
+        const auto *trail = trails.find(agent.body_id());
+        REQUIRE(trail != nullptr);
+        CHECK(trail->points().back() == drawn(agent.body_id()));
+    }
+    REQUIRE(trails.find(player) != nullptr);
+    // The same bodies keep their trails. A time before the last point's adds at the last time,
+    // so the new point replaces the last one instead of starting the trail again.
+    height = 2;
+    trails.update(AidedBodies::all, scene, 0.25, drawn);
+    const auto *kept = trails.find(agents[0].body_id());
+    REQUIRE(kept != nullptr);
+    CHECK(kept->points().size() == 1);
+    CHECK(kept->times().back() == 0.5);
+    CHECK(kept->points().back() == drawn(agents[0].body_id()));
+    // AidedBodies::selected: the selected agent alone, which keeps its trail.
+    REQUIRE(scene.select_or_target(demo::testing::position(scene, 1)));
+    trails.update(AidedBodies::selected, scene, 0.75, drawn);
+    CHECK(trails.find(agents[0].body_id()) == nullptr);
+    CHECK(trails.find(player) == nullptr);
+    REQUIRE(trails.find(agents[1].body_id()) != nullptr);
+    CHECK(trails.find(agents[1].body_id())->points().size() == 2);
+    // AidedBodies::none forgets every trail.
+    trails.update(AidedBodies::none, scene, 1, drawn);
+    CHECK(trails.find(agents[1].body_id()) == nullptr);
 }

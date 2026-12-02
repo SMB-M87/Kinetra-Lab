@@ -1,5 +1,7 @@
 #pragma once
 
+#include "demo/debug/trails.h"
+#include "demo/frame/snapshots.h"
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/world/tuning.h"
@@ -9,8 +11,12 @@
 
 namespace demo {
 
-/// Coordinates a sandbox session without a window or renderer. The caller supplies
-/// elapsed time, intent and the current logical camera viewport, including on paused frames.
+/// Orders one frame of a sandbox session without a window or renderer: the frame's commands,
+/// the camera and its lock, a click, the fixed ticks at the UPS, the pause and the gravity
+/// choice, as Dotio's application orders its frames. What drawing keeps of a frame is apart:
+/// the poses around the last tick (TickSnapshots) and the trails of the AIDS layer
+/// (AidTrails). The caller supplies elapsed time, intent and the current logical camera
+/// viewport, including on paused frames. Not thread-safe.
 class Application {
   public:
     /// Terrain uses `agent_count` initial agents (0 to 300) and a procedural layout from
@@ -41,11 +47,6 @@ class Application {
     bool paused() const { return paused_; }
     /// Outcome of the most recent pointer action.
     ActionResult last_action() const { return last_action_; }
-    /// Position and angle of a body as drawn.
-    struct Pose {
-        kinetra::Vec2 position;
-        float angle{};
-    };
     /// How long a trail of the AIDS layer is, in simulated seconds.
     static constexpr double trail_seconds = 3;
     /// Whether the camera lock is on: the inspector's check LOCKED, which lasts for the
@@ -74,32 +75,35 @@ class Application {
     bool paused_{}, gravity_{};
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
-    std::vector<Pose> before_tick_, after_tick_;
+    TickSnapshots snapshots_;
     /// Ticks run since the start, for the trails' simulated time.
     std::uint64_t ticks_total_{};
     bool camera_locked_{};
     std::optional<std::size_t> camera_target_;
-    /// A trail of the AIDS layer: the home of its agent, or none for the player, which
-    /// identifies the body across renumbering, and the body id it had in the last frame.
-    struct KeptTrail {
-        std::optional<kinetra::Vec2> home;
-        std::size_t body{};
-        kinetra::Trail trail{trail_seconds};
-    };
-    std::vector<KeptTrail> trails_;
+    /// The trails of the AIDS layer.
+    AidTrails trails_{trail_seconds};
     /// Adds this frame's drawn positions to the trails of the bodies that `commands` aids,
     /// and forgets the others.
     void update_trails(const FrameCommands &commands);
+    /// Sets camera_target_ to the selected agent while the lock is on and the ghost camera
+    /// (`ghost`, in Debug Mode) off, and lets the simulation follow the player only while
+    /// neither the ghost camera nor a target moves the camera.
+    void choose_camera_target(bool ghost);
     /// Places the camera on the player, or on camera_target_ while there is one.
     void place_camera(kinetra::Camera2D &camera) const;
 
+    /// Takes the frame's toggles (pause, lock), what the simulation records, and gravity.
     void apply_actions(const FrameCommands &commands);
     /// Gives the world the gravity that gravity_ and `debug_mode` decide (gravity()).
     void apply_gravity(bool debug_mode);
-    /// Runs one fixed tick. `snapshot` records every body's pose before and after it, for
+    /// Runs `steps` fixed ticks with the frame's held controls (none for the player while the
+    /// ghost camera is on), and records every body's pose around the last of them, for
     /// presented_pose().
-    void tick(const FrameCommands &commands, bool snapshot);
+    void run_ticks(std::uint64_t steps, const FrameCommands &commands);
+    /// Zooms, pans the ghost camera by real time, places the camera and keeps it in range.
     void update_camera(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
+    /// Applies a click that reaches the world (a teleport only with the ghost camera, which
+    /// turns every other click but clear_selection into one) at its world point under `camera`.
     void apply_pointer(const PointerCommand &command, const kinetra::Camera2D &camera);
 };
 

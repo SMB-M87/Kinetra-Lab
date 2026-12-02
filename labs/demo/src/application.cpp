@@ -1,18 +1,23 @@
 #include "demo/application.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 
 namespace demo {
 namespace {
 constexpr kinetra::Vec2 falling_gravity{0, -9.81f};
 
-std::vector<Application::Pose> poses(const kinetra::World &world) {
-    std::vector<Application::Pose> result;
-    result.reserve(world.bodies().size());
-    for (const auto &body : world.bodies())
-        result.push_back({body.position, body.angle});
-    return result;
+/// The frame's click as the world gets it. A teleport needs the ghost camera, which turns
+/// every other click but clear_selection into a teleport; none without a click.
+std::optional<PointerCommand> world_pointer(const FrameCommands &commands) {
+    const bool ghost = commands.debug && commands.ghost;
+    if (!commands.pointer || (commands.pointer->action == PointerAction::teleport && !ghost))
+        return std::nullopt;
+    auto pointer = *commands.pointer;
+    if (ghost && pointer.action != PointerAction::clear_selection)
+        pointer.action = PointerAction::teleport;
+    return pointer;
 }
 } // namespace
 
@@ -79,53 +84,36 @@ void Application::place_camera(kinetra::Camera2D &camera) const {
 }
 
 const kinetra::Trail *Application::trail(std::size_t id) const {
-    for (const auto &kept : trails_)
-        if (kept.body == id)
-            return &kept.trail;
-    return nullptr;
+    return trails_.find(id);
 }
 
 void Application::update_trails(const FrameCommands &commands) {
-    if (!commands.trails || commands.aids == AidedBodies::none) {
-        trails_.clear();
-        return;
-    }
-    // The bodies aided in this frame, by the key that survives renumbering.
-    std::vector<KeptTrail> aided;
-    const auto selected = simulation_.selected_body();
-    for (const auto &agent : simulation_.population().agents())
-        if (commands.aids == AidedBodies::all ? agent.active() : selected && agent.body_id() == *selected)
-            aided.push_back({agent.home(), agent.body_id()});
-    if (commands.aids == AidedBodies::all)
-        aided.push_back({std::nullopt, simulation_.bodies().player()});
     // Simulated seconds of the drawn poses: between the last two ticks by the share of the
     // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
         (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
-    for (auto &kept : aided) {
-        const auto same = std::find_if(trails_.begin(), trails_.end(), [&](const KeptTrail &old) {
-            return old.home.has_value() == kept.home.has_value() &&
-                   (!kept.home || length(*old.home - *kept.home) < 0.001f);
-        });
-        if (same != trails_.end())
-            kept.trail = std::move(same->trail);
-        // A frame whose share of the next tick is smaller than the last one's, after a
-        // backlog was dropped, keeps the trail's time from going back.
-        const auto times = kept.trail.times();
-        kept.trail.add(times.empty() ? time : std::max(time, times.back()),
-                       presented_pose(kept.body).position);
-    }
-    trails_ = std::move(aided);
+    trails_.update(commands.trails ? commands.aids : AidedBodies::none, simulation_, time,
+                   [this](std::size_t id) { return presented_pose(id).position; });
 }
 
-void Application::tick(const FrameCommands &commands, bool snapshot) {
-    if (snapshot)
-        before_tick_ = poses(simulation_.bodies().world());
-    simulation_.update(float(tick_seconds),
-                       commands.debug && commands.ghost ? PlayerControl{} : commands.player);
-    ++ticks_total_;
-    if (snapshot)
-        after_tick_ = poses(simulation_.bodies().world());
+void Application::choose_camera_target(bool ghost) {
+    // The ghost camera wins over the lock; without a selected agent the lock waits.
+    camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
+    simulation_.set_following(!ghost && !camera_target_);
+}
+
+void Application::run_ticks(std::uint64_t steps, const FrameCommands &commands) {
+    const auto player = commands.debug && commands.ghost ? PlayerControl{} : commands.player;
+    for (std::uint64_t i = 0; i < steps; ++i) {
+        // Only the last tick is drawn between, so only it needs snapshots.
+        const bool drawn = i == steps - 1;
+        if (drawn)
+            snapshots_.take_before(simulation_.bodies().world());
+        simulation_.update(float(tick_seconds), player);
+        ++ticks_total_;
+        if (drawn)
+            snapshots_.take_after(simulation_.bodies().world());
+    }
 }
 
 void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {
@@ -134,21 +122,14 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     simulation_.set_reciprocal_avoidance(commands.reciprocal_avoidance);
     simulation_.set_passing(commands.passing);
     apply_actions(commands);
-    // The ghost camera wins over the lock; without a selected agent the lock waits.
     const bool ghost = commands.debug && commands.ghost;
-    camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
-    simulation_.set_following(!ghost && !camera_target_);
+    choose_camera_target(ghost);
     update_camera(elapsed, commands, camera);
     simulation_.stream(camera);
-    if (commands.pointer &&
-        (commands.pointer->action != PointerAction::teleport || (commands.debug && commands.ghost))) {
-        auto pointer = *commands.pointer;
-        if (commands.debug && commands.ghost && pointer.action != PointerAction::clear_selection)
-            pointer.action = PointerAction::teleport;
-        apply_pointer(pointer, camera);
+    if (const auto pointer = world_pointer(commands)) {
+        apply_pointer(*pointer, camera);
         // A click may select another agent, end the selection or teleport the player.
-        camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
-        simulation_.set_following(!ghost && !camera_target_);
+        choose_camera_target(ghost);
         place_camera(camera);
         simulation_.stream(camera);
     }
@@ -163,30 +144,22 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused; start from the current state instead.
     if (run_.resumed())
-        before_tick_ = after_tick_ = poses(simulation_.bodies().world());
-    // Only the last tick is drawn between, so only it needs snapshots.
-    for (std::uint64_t i = 0; i < steps; ++i)
-        tick(commands, i == steps - 1);
+        snapshots_.restart(simulation_.bodies().world());
+    run_ticks(steps, commands);
     // A tick can renumber the bodies or let the selected agent go.
-    camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
-    simulation_.set_following(!ghost && !camera_target_);
+    choose_camera_target(ghost);
     place_camera(camera);
     update_trails(commands);
 }
 
-Application::Pose Application::presented_pose(std::size_t id) const {
-    const auto &body = simulation_.bodies().world().body(id);
-    const Pose exact{body.position, body.angle};
-    if (paused_ || id >= after_tick_.size() || id >= before_tick_.size())
-        return exact;
-    // Anything but the last tick moved this body, or the id now names another body.
-    const auto &after = after_tick_[id];
-    if (after.position != body.position || after.angle != body.angle)
-        return exact;
-    const auto blend = float(run_.interpolation());
-    const auto &before = before_tick_[id];
-    return {kinetra::lerp(before.position, body.position, blend),
-            kinetra::lerp_angle(before.angle, body.angle, blend)};
+Pose Application::presented_pose(std::size_t id) const {
+    const auto &world = simulation_.bodies().world();
+    // A paused simulation shows the exact state of every body.
+    if (paused_) {
+        const auto &body = world.body(id);
+        return {body.position, body.angle};
+    }
+    return snapshots_.presented(world, id, float(run_.interpolation()));
 }
 
 } // namespace demo
