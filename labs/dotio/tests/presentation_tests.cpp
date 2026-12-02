@@ -5,7 +5,6 @@
 // its forces over it, the player's vector over the enemies, that an enemy's vector and force
 // start over the enemy, the width of a path, and the color of an enemy's body in and outside
 // Debug Mode. CTest labels the suite `graphics`.
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/testing/worlds.h"
@@ -73,9 +72,9 @@ TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays
     auto &application = session->application();
     auto &enemy = application.simulation().get_enemies()[0];
     enemy.reset();
-    enemy.position = application.simulation().get_player().position + kinetra::Vec2{80, 0};
+    enemy.body.position = application.simulation().get_player().body.position + kinetra::Vec2{80, 0};
     Input pick;
-    pick.mouse = runtime.camera.world_to_screen(dotio::to_world(enemy.position));
+    pick.mouse = runtime.camera.world_to_screen(dotio::to_world(enemy.body.position));
     pick.right_clicked = true;
     session->advance(0, pick, runtime.camera);
     CHECK_FALSE(application.selected_enemy());
@@ -108,12 +107,12 @@ TEST_CASE("Dotio inspector allows world fire and Ghost teleport and consumes clo
     auto &enemy = world.get_enemies()[0];
     auto &player = world.get_player();
     enemy.reset();
-    enemy.position = player.position + kinetra::Vec2{80, 0};
+    enemy.body.position = player.body.position + kinetra::Vec2{80, 0};
     const auto pick = [&] {
         Input input;
         input.right_clicked = true;
         input.held[std::size_t(Key::shift)] = true;
-        input.mouse = camera.world_to_screen(dotio::to_world(enemy.position));
+        input.mouse = camera.world_to_screen(dotio::to_world(enemy.body.position));
         session->advance(0, input, camera);
         REQUIRE(application.selected_enemy() == &enemy);
     };
@@ -135,27 +134,27 @@ TEST_CASE("Dotio inspector allows world fire and Ghost teleport and consumes clo
 
     pick();
     application.debug = application.ghost = true;
-    world.get_ghost().position = player.position;
+    world.get_ghost().body.position = player.body.position;
     const auto free_target = [&](auto position) {
         const std::array offsets{kinetra::Vec2{16, 0}, kinetra::Vec2{-16, 0}, kinetra::Vec2{0, 16},
                                  kinetra::Vec2{0, -16}};
         for (auto offset : offsets)
-            if (application.teleport_clear(position + offset, player.radius))
+            if (application.teleport_clear(position + offset, player.body.radius))
                 return position + offset;
         FAIL("No nearby free teleport target");
         return position;
     };
-    const auto target = free_target(player.position);
+    const auto target = free_target(player.body.position);
     const auto absolute = target + world.world_offset();
     click(camera.world_to_screen(dotio::to_world(target)));
-    CHECK(kinetra::length(player.position + world.world_offset() - absolute) < 0.01f);
+    CHECK(kinetra::length(player.body.position + world.world_offset() - absolute) < 0.01f);
     REQUIRE(application.selected_enemy());
-    const auto after_teleport = player.position + world.world_offset();
-    const auto blocked_click_target = free_target(player.position);
+    const auto after_teleport = player.body.position + world.world_offset();
+    const auto blocked_click_target = free_target(player.body.position);
     camera.position += dotio::to_world(blocked_click_target) - camera.screen_to_world(close);
     click(close);
     CHECK_FALSE(application.selected_enemy());
-    CHECK(player.position + world.world_offset() == after_teleport);
+    CHECK(player.body.position + world.world_offset() == after_teleport);
 }
 
 namespace {
@@ -191,7 +190,7 @@ int ghost_marker_pixels(const Runtime &runtime) {
 void ai_label_placement(Runtime &runtime, dotio::Application &application) {
     auto &enemy = application.simulation().get_enemies()[0];
     enemy.is_active = true;
-    enemy.position = dotio::from_world(runtime.camera.position);
+    enemy.body.position = dotio::from_world(runtime.camera.position);
     application.debug = true;
     for (const float zoom : {2.5f, 25.f, 60.f}) {
         runtime.camera.pixels_per_unit = zoom;
@@ -227,7 +226,7 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
                 "AI label is missing or not centered above the agent");
             CHECK_MESSAGE((bottom - top == 6 && right - left == (kamikaze ? 46 : 34)),
                           "AI label size changed with camera zoom");
-            const float body_top = float(height) / 2.f - enemy.radius / 25 * zoom;
+            const float body_top = float(height) / 2.f - enemy.body.radius / 25 * zoom;
             CHECK_MESSAGE(std::abs(body_top - float(bottom + 1) - 6) <= 1,
                           "AI label lost its screen-pixel clearance above the projected body");
         }
@@ -262,7 +261,7 @@ TEST_CASE("drawing interpolates the player and leaves the simulation and camera 
     const auto objects = application.moving_objects().size();
     REQUIRE((application.before_tick().size() == objects && application.after_tick().size() == objects));
     auto &player = application.simulation().get_player();
-    const auto simulated = player.position;
+    const auto simulated = player.body.position;
     const auto offset = application.simulation().world_offset();
     REQUIRE(application.after_tick()[0]);
     CHECK_MESSAGE(*application.after_tick()[0] == simulated + offset,
@@ -274,14 +273,17 @@ TEST_CASE("drawing interpolates the player and leaves the simulation and camera 
         const auto &before = *application.before_tick()[0], &after = *application.after_tick()[0];
         const float blend = float(application.interpolation());
         CHECK_MESSAGE(
-            (std::abs(player.position.x + offset.x - (before.x + (after.x - before.x) * blend)) < 1e-3f &&
-             std::abs(player.position.y + offset.y - (before.y + (after.y - before.y) * blend)) < 1e-3f),
+            (std::abs(player.body.position.x + offset.x - (before.x + (after.x - before.x) * blend)) <
+                 1e-3f &&
+             std::abs(player.body.position.y + offset.y - (before.y + (after.y - before.y) * blend)) < 1e-3f),
             "While drawing, the player must sit between its last two ticks");
     }
-    CHECK_MESSAGE(player.position == simulated, "PresentedPositions did not restore the simulated position");
+    CHECK_MESSAGE(player.body.position == simulated,
+                  "PresentedPositions did not restore the simulated position");
     const auto camera = reopened.camera.position;
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
-    CHECK_MESSAGE(player.position == simulated, "Drawing left the interpolated position in the simulation");
+    CHECK_MESSAGE(player.body.position == simulated,
+                  "Drawing left the interpolated position in the simulation");
     CHECK_MESSAGE(reopened.camera.position == camera, "Drawing left the camera on the interpolated player");
 }
 
@@ -333,18 +335,18 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     const auto baseline_bytes = geometry_bytes();
     auto &enemy = application.simulation().get_enemies()[0];
     enemy.is_active = true;
-    enemy.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
+    enemy.body.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
     CHECK_MESSAGE(geometry_bytes() == baseline_bytes, "Offscreen enemy still submits circle geometry");
     const float half_width = reopened.camera.viewport.x / (2 * reopened.camera.pixels_per_unit);
-    enemy.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
+    enemy.body.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
     CHECK_MESSAGE(geometry_bytes() > baseline_bytes, "Culling removed an edge-crossing enemy circle");
     enemy.is_active = false;
     auto &arrow = application.simulation().get_arrows()[0];
     arrow.is_active = true;
-    arrow.velocity = {1, 0};
-    arrow.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
+    arrow.body.velocity = {1, 0};
+    arrow.body.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
     CHECK_MESSAGE(geometry_bytes() == baseline_bytes, "Offscreen arrow still submits segment geometry");
-    arrow.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
+    arrow.body.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
     CHECK_MESSAGE(geometry_bytes() > baseline_bytes, "Culling removed an edge-crossing arrow segment");
     arrow.is_active = false;
 
@@ -371,9 +373,9 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Dotio debug rendering failed");
     application.debug = application.ghost = true;
-    application.simulation().get_ghost().position = application.simulation().get_player().position;
-    application.simulation().get_ghost().position.x += 1000;
-    reopened.camera.position = dotio::to_world(application.simulation().get_ghost().position);
+    application.simulation().get_ghost().body.position = application.simulation().get_player().body.position;
+    application.simulation().get_ghost().body.position.x += 1000;
+    reopened.camera.position = dotio::to_world(application.simulation().get_ghost().body.position);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(ghost_marker_pixels(reopened) == 0, "Ghost camera still draws a purple player marker");
 }
@@ -399,22 +401,23 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
     for (int frame = 0; frame < 3000 && !crossing; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
         const auto &player = world.get_player();
-        const auto simulated = dotio::to_world(player.position);
+        const auto simulated = dotio::to_world(player.body.position);
         const dotio::PresentedPositions presented(application);
         // The renderer moves the camera onto the drawn player for the frame.
-        shift = dotio::to_world(player.position) - simulated;
+        shift = dotio::to_world(player.body.position) - simulated;
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active || enemy.frozen || enemy.path.remaining().empty())
                 continue;
-            Vec2 from = enemy.position;
+            Vec2 from = enemy.body.position;
             for (const auto waypoint : enemy.path.remaining()) {
                 const auto segment = waypoint - from;
                 const float squared = dot(segment, segment);
                 const auto point =
-                    from + segment * (squared > 0 ? std::clamp(dot(player.position - from, segment) / squared,
-                                                               0.f, 1.f)
-                                                  : 0.f);
-                if (length(point - player.position) < 0.6f * player.radius) {
+                    from +
+                    segment * (squared > 0
+                                   ? std::clamp(dot(player.body.position - from, segment) / squared, 0.f, 1.f)
+                                   : 0.f);
+                if (length(point - player.body.position) < 0.6f * player.body.radius) {
                     crossing = dotio::to_world(point);
                     break;
                 }
@@ -447,7 +450,7 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     // The shaft of the arrow for what an enemy's state applied (world space): its share of the
     // enemy's steering limit, in the force style.
     const auto shaft = [&](dotio::Enemy &enemy) {
-        const auto start = dotio::to_world(enemy.position);
+        const auto start = dotio::to_world(enemy.body.position);
         const auto arrow = debug_arrow(start, share_arrow(enemy.steering(), enemy.steering_limit()),
                                        dotio::arrow_reference, runtime.camera.pixels_per_unit, force_arrow);
         return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
@@ -459,8 +462,8 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     auto &placed = world.get_enemies()[0];
     placed.is_active = true;
     placed.frozen = false;
-    placed.velocity = {};
-    placed.position = world.get_player().position + Vec2{2.5f * placed.radius, 0};
+    placed.body.velocity = {};
+    placed.body.position = world.get_player().body.position + Vec2{2.5f * placed.body.radius, 0};
     // Legacy coordinates: the heading points along (cos, sin), so pi is toward the player.
     placed.wander_heading = 3.14159265f;
     // The player walks to the middle of the nearest enemy's force until that force crosses the
@@ -471,19 +474,21 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
         dotio::Commands walk;
         dotio::Enemy *nearest = nullptr;
         for (auto &enemy : world.get_enemies())
-            if (enemy.is_active && (!nearest || length(enemy.position - world.get_player().position) <
-                                                    length(nearest->position - world.get_player().position)))
+            if (enemy.is_active &&
+                (!nearest || length(enemy.body.position - world.get_player().body.position) <
+                                 length(nearest->body.position - world.get_player().body.position)))
                 nearest = &enemy;
         if (nearest) {
             const auto [start, end] = shaft(*nearest);
-            walk.direction = normalized((start + end) / 2 - dotio::to_world(world.get_player().position));
+            walk.direction =
+                normalized((start + end) / 2 - dotio::to_world(world.get_player().body.position));
         }
         application.advance(1.0 / 60, walk, runtime.camera);
         const auto &player = world.get_player();
-        const auto simulated = dotio::to_world(player.position);
+        const auto simulated = dotio::to_world(player.body.position);
         const dotio::PresentedPositions presented(application);
-        shift = dotio::to_world(player.position) - simulated;
-        const auto center = dotio::to_world(player.position);
+        shift = dotio::to_world(player.body.position) - simulated;
+        const auto center = dotio::to_world(player.body.position);
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active)
                 continue;
@@ -494,8 +499,8 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
             const auto point =
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
             // Within 0.8 of the player's radius: still well inside it.
-            if (length(point - center) < 0.8f * player.radius / 25 &&
-                length(point - start) > 1.5f * enemy.radius / 25) {
+            if (length(point - center) < 0.8f * player.body.radius / 25 &&
+                length(point - start) > 1.5f * enemy.body.radius / 25) {
                 crossing = point;
                 break;
             }
@@ -537,37 +542,38 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
         dotio::Commands walk;
         const dotio::Enemy *nearest = nullptr;
         for (auto &enemy : world.get_enemies())
-            if (enemy.is_active && (!nearest || length(enemy.position - world.get_player().position) <
-                                                    length(nearest->position - world.get_player().position)))
+            if (enemy.is_active &&
+                (!nearest || length(enemy.body.position - world.get_player().body.position) <
+                                 length(nearest->body.position - world.get_player().body.position)))
                 nearest = &enemy;
         if (nearest)
-            walk.direction =
-                normalized(dotio::to_world(nearest->position) - dotio::to_world(world.get_player().position));
+            walk.direction = normalized(dotio::to_world(nearest->body.position) -
+                                        dotio::to_world(world.get_player().body.position));
         application.advance(1.0 / 60, walk, runtime.camera);
         const auto &player = world.get_player();
-        const auto simulated = dotio::to_world(player.position);
+        const auto simulated = dotio::to_world(player.body.position);
         const dotio::PresentedPositions presented(application);
-        shift = dotio::to_world(player.position) - simulated;
+        shift = dotio::to_world(player.body.position) - simulated;
         const auto [start, end] =
-            shaft(player.position, player.velocity, player.settling_speed(player.speed));
+            shaft(player.body.position, player.body.velocity, player.settling_speed(player.speed));
         if (start == end)
             continue;
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active)
                 continue;
-            const auto center = dotio::to_world(enemy.position);
-            const float radius = enemy.radius / 25;
+            const auto center = dotio::to_world(enemy.body.position);
+            const float radius = enemy.body.radius / 25;
             const auto segment = end - start;
             const auto point =
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
             const auto [own_start, own_end] =
-                shaft(enemy.position, enemy.velocity, enemy.settling_speed(enemy.steering_limit()));
+                shaft(enemy.body.position, enemy.body.velocity, enemy.settling_speed(enemy.steering_limit()));
             // Above the HUD's bars, which cover the bottom of the window.
             auto drawn = runtime.camera;
             drawn.position += shift;
             if (length(point - center) < 0.6f * radius &&
                 distance_to_segment(point, own_start, own_end) > 0.3f * radius &&
-                length(point - start) > 1.5f * player.radius / 25 &&
+                length(point - start) > 1.5f * player.body.radius / 25 &&
                 drawn.world_to_screen(point).y < 0.6f * runtime.camera.viewport.y) {
                 crossing = point;
                 break;
@@ -606,19 +612,19 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !start; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
-        const auto simulated = dotio::to_world(world.get_player().position);
+        const auto simulated = dotio::to_world(world.get_player().body.position);
         const dotio::PresentedPositions presented(application);
-        shift = dotio::to_world(world.get_player().position) - simulated;
+        shift = dotio::to_world(world.get_player().body.position) - simulated;
         for (auto &enemy : world.get_enemies()) {
-            if (!enemy.is_active || length(enemy.velocity) == 0)
+            if (!enemy.is_active || length(enemy.body.velocity) == 0)
                 continue;
-            const auto center = dotio::to_world(enemy.position);
-            const float radius = enemy.radius / 25;
-            const auto point = center + normalized(dotio::to_world(enemy.velocity)) * (0.5f * radius);
-            bool clear = length(dotio::to_world(world.get_player().position) - center) > 3 * radius;
+            const auto center = dotio::to_world(enemy.body.position);
+            const float radius = enemy.body.radius / 25;
+            const auto point = center + normalized(dotio::to_world(enemy.body.velocity)) * (0.5f * radius);
+            bool clear = length(dotio::to_world(world.get_player().body.position) - center) > 3 * radius;
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
-                                  length(dotio::to_world(other.position) - center) > 3 * radius);
+                                  length(dotio::to_world(other.body.position) - center) > 3 * radius);
             // In the middle of the view, clear of the HUD: the renderer moves the camera by `shift`.
             const auto at = runtime.camera.world_to_screen(point - shift);
             if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
@@ -658,19 +664,19 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !start; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
-        const auto simulated = dotio::to_world(world.get_player().position);
+        const auto simulated = dotio::to_world(world.get_player().body.position);
         const dotio::PresentedPositions presented(application);
-        shift = dotio::to_world(world.get_player().position) - simulated;
+        shift = dotio::to_world(world.get_player().body.position) - simulated;
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active || length(enemy.steering()) == 0)
                 continue;
-            const auto center = dotio::to_world(enemy.position);
-            const float radius = enemy.radius / 25;
+            const auto center = dotio::to_world(enemy.body.position);
+            const float radius = enemy.body.radius / 25;
             const auto point = center + normalized(dotio::to_world(enemy.steering())) * (0.5f * radius);
-            bool clear = length(dotio::to_world(world.get_player().position) - center) > 3 * radius;
+            bool clear = length(dotio::to_world(world.get_player().body.position) - center) > 3 * radius;
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
-                                  length(dotio::to_world(other.position) - center) > 3 * radius);
+                                  length(dotio::to_world(other.body.position) - center) > 3 * radius);
             // In the middle of the view, clear of the HUD: the renderer moves the camera by `shift`.
             const auto at = runtime.camera.world_to_screen(point - shift);
             if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
@@ -710,9 +716,9 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         for (int frame = 0; frame < 3000 && !sample; ++frame) {
             runtime.camera.pixels_per_unit = zoom;
             application.advance(1.0 / 60, {}, runtime.camera);
-            const auto simulated = dotio::to_world(world.get_player().position);
+            const auto simulated = dotio::to_world(world.get_player().body.position);
             const dotio::PresentedPositions presented(application);
-            shift = dotio::to_world(world.get_player().position) - simulated;
+            shift = dotio::to_world(world.get_player().body.position) - simulated;
             for (auto &enemy : world.get_enemies()) {
                 const auto route = enemy.path.remaining();
                 if (!enemy.is_active || enemy.frozen || route.size() < 2)
@@ -722,10 +728,10 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
                     const bool straight = std::abs(a.x - b.x) < 0.01f || std::abs(a.y - b.y) < 0.01f;
                     const auto middle = (a + b) / 2;
                     const auto at = runtime.camera.world_to_screen(middle - shift);
-                    bool clear = length(dotio::to_world(world.get_player().position) - middle) > 2;
+                    bool clear = length(dotio::to_world(world.get_player().body.position) - middle) > 2;
                     for (auto &other : world.get_enemies())
-                        clear = clear &&
-                                (!other.is_active || length(dotio::to_world(other.position) - middle) > 2);
+                        clear = clear && (!other.is_active ||
+                                          length(dotio::to_world(other.body.position) - middle) > 2);
                     if (straight && clear && length(b - a) > 0 && at.x > 20 && at.y > 20 && at.x < 620 &&
                         at.y < 460 && !(at.x < 400 && at.y > 330)) {
                         sample = std::pair{middle, perpendicular(normalized(b - a))};
@@ -777,15 +783,15 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active || enemy.frozen || enemy.steered_passing() ||
                 length(enemy.steering()) < 0.5f * enemy.steering_limit() || enemy.separation() != Vec2{} ||
-                length(enemy.velocity) < 0.3f * enemy.settling_speed(enemy.steering_limit()))
+                length(enemy.body.velocity) < 0.3f * enemy.settling_speed(enemy.steering_limit()))
                 continue;
             const float clearance = 25 * 2 * dotio::arrow_reference;
-            bool clear = length(world.get_player().position - enemy.position) > clearance;
+            bool clear = length(world.get_player().body.position - enemy.body.position) > clearance;
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
-                                  length(other.position - enemy.position) > clearance);
+                                  length(other.body.position - enemy.body.position) > clearance);
             for (const auto &prop : world.get_objects())
-                clear = clear && length(prop.body.position - enemy.position) > clearance;
+                clear = clear && length(prop.body.position - enemy.body.position) > clearance;
             if (clear) {
                 found = &enemy;
                 break;
@@ -798,10 +804,10 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
     // difference between the drawn and the simulated player.
     Vec2 center;
     {
-        const auto simulated = dotio::to_world(world.get_player().position);
+        const auto simulated = dotio::to_world(world.get_player().body.position);
         const dotio::PresentedPositions presented(application);
-        center = dotio::to_world(enemy.position);
-        runtime.camera.position = center - (dotio::to_world(world.get_player().position) - simulated);
+        center = dotio::to_world(enemy.body.position);
+        runtime.camera.position = center - (dotio::to_world(world.get_player().body.position) - simulated);
     }
     // The pixel at `offset` from the enemy's center (world units).
     const auto pixel_at = [&](Vec2 offset) {
@@ -823,7 +829,7 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
         return pixel[0] > 215 && pixel[1] > 215 && pixel[2] > 215;
     };
     const float limit = enemy.steering_limit();
-    const auto velocity = share_arrow(enemy.velocity, enemy.settling_speed(limit));
+    const auto velocity = share_arrow(enemy.body.velocity, enemy.settling_speed(limit));
     const auto state = share_arrow(enemy.steering(), limit);
     // No neighbor pushed it, so the result is what its state applied.
     const auto result = share_arrow(enemy.steering() + enemy.separation(), limit);
@@ -883,10 +889,10 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     REQUIRE_MESSAGE(found, "No enemy is awake");
     Vec2 center;
     {
-        const auto simulated = dotio::to_world(world.get_player().position);
+        const auto simulated = dotio::to_world(world.get_player().body.position);
         const dotio::PresentedPositions presented(application);
-        center = dotio::to_world(found->position);
-        runtime.camera.position = center - (dotio::to_world(world.get_player().position) - simulated);
+        center = dotio::to_world(found->body.position);
+        runtime.camera.position = center - (dotio::to_world(world.get_player().body.position) - simulated);
     }
     // Brightness of the frame at 16 points on a circle of the reference length around the enemy.
     const auto ring = [&] {
@@ -911,7 +917,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
         return count;
     };
     const auto unselected = ring();
-    application.select_enemy(dotio::to_world(found->position));
+    application.select_enemy(dotio::to_world(found->body.position));
     REQUIRE(application.selected_enemy() == found);
     // Walls and bodies may lie on a few of the points; most of the ring is clear.
     CHECK_MESSAGE(brighter(ring(), unselected) >= 10, "No ring at the limit around the selected enemy");
@@ -956,7 +962,7 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
             }
     }
     REQUIRE_MESSAGE(found, "No enemy is awake");
-    application.select_enemy(dotio::to_world(found->position));
+    application.select_enemy(dotio::to_world(found->body.position));
     REQUIRE(application.selected_enemy() == found);
     // LOCKED keeps the enemy in the middle of the view while it moves.
     application.camera_locked = true;
@@ -1002,19 +1008,19 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULN
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !found; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
-        const auto simulated = dotio::to_world(world.get_player().position);
+        const auto simulated = dotio::to_world(world.get_player().body.position);
         const dotio::PresentedPositions presented(application);
-        shift = dotio::to_world(world.get_player().position) - simulated;
+        shift = dotio::to_world(world.get_player().body.position) - simulated;
         for (auto &enemy : world.get_enemies()) {
             const auto state = state_of(enemy);
             if (!enemy.is_active || state == AiState::attack || state == AiState::kamikaze)
                 continue;
-            const auto center = dotio::to_world(enemy.position);
-            const float radius = enemy.radius / 25;
-            bool clear = length(dotio::to_world(world.get_player().position) - center) > 3 * radius;
+            const auto center = dotio::to_world(enemy.body.position);
+            const float radius = enemy.body.radius / 25;
+            bool clear = length(dotio::to_world(world.get_player().body.position) - center) > 3 * radius;
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
-                                  length(dotio::to_world(other.position) - center) > 3 * radius);
+                                  length(dotio::to_world(other.body.position) - center) > 3 * radius);
             if (clear) {
                 found = &enemy;
                 break;
@@ -1022,14 +1028,14 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULN
         }
     }
     REQUIRE_MESSAGE(found, "No enemy outside ATTACK and KAMIKAZE stood clear of the others");
-    runtime.camera.position = dotio::to_world(found->position);
+    runtime.camera.position = dotio::to_world(found->body.position);
     const std::string state = found->state_traits().label;
     CAPTURE(state);
     const auto body = [&] {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
         auto camera = runtime.camera;
         camera.position += shift;
-        const auto at = camera.world_to_screen(dotio::to_world(found->position));
+        const auto at = camera.world_to_screen(dotio::to_world(found->body.position));
         return runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
     };
     const auto is = [](std::array<std::uint8_t, 4> pixel, Color color) {

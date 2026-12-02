@@ -67,7 +67,7 @@ struct Arena {
     void wake() {
         for (std::size_t i = 0; i < trips.size(); ++i) {
             auto &enemy = dotio::testing::wake(*world, i, cell_center(trips[i].row, trips[i].column));
-            enemy.path = dotio::plan_route(world->grid(), enemy.position,
+            enemy.path = dotio::plan_route(world->grid(), enemy.body.position,
                                            cell_center(trips[i].goal_row, trips[i].goal_column));
             REQUIRE_FALSE(enemy.path.empty());
         }
@@ -87,13 +87,13 @@ struct Arena {
             bool contact = false;
             for (std::size_t a = 0; a < trips.size(); ++a) {
                 const auto &enemy = world->get_enemies()[a];
-                if (kinetra::distance(enemy.position, cell_center(trips[a].goal_row, trips[a].goal_column)) <
-                    arrival)
+                if (kinetra::distance(enemy.body.position,
+                                      cell_center(trips[a].goal_row, trips[a].goal_column)) < arrival)
                     result.arrived[a] = true;
                 for (std::size_t b = a + 1; b < trips.size(); ++b) {
                     const auto &other = world->get_enemies()[b];
-                    if (kinetra::distance(enemy.position, other.position) <
-                        enemy.radius + other.radius + 0.5f)
+                    if (kinetra::distance(enemy.body.position, other.body.position) <
+                        enemy.body.radius + other.body.radius + 0.5f)
                         contact = true;
                 }
             }
@@ -160,8 +160,8 @@ TEST_CASE("a frozen enemy on a lane ends the plan as obstructed and both enemies
         // A third enemy stands on the first participant's exit, frozen as outside the
         // activity window.
         auto &parked = world.get_enemies()[2];
-        parked.position = plans.front().lanes[0].exit;
-        parked.velocity = {};
+        parked.body.position = plans.front().lanes[0].exit;
+        parked.body.velocity = {};
         parked.is_active = true;
         parked.frozen = true;
         placed = true;
@@ -238,10 +238,10 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     auto &slot = arena.world->get_enemies()[0];
     slot.is_active = false;
     slot.reset();
-    slot.position = cell_center(21, 30);
-    slot.velocity = {};
+    slot.body.position = cell_center(21, 30);
+    slot.body.velocity = {};
     slot.frozen = false;
-    slot.path = dotio::plan_route(arena.world->grid(), slot.position, cell_center(21, 31));
+    slot.path = dotio::plan_route(arena.world->grid(), slot.body.position, cell_center(21, 31));
     arena.world->update_enemies(1, false);
     const auto events = arena.world->passing_events();
     CHECK(std::ranges::any_of(events, [](const kinetra::PassingEvent &event) {
@@ -294,13 +294,13 @@ TEST_CASE("an enemy records what changed its velocity: its state or the passing 
             CHECK(kinetra::length(enemy.steering()) <= enemy.steering_limit() * 1.001f);
             // The update adds the steering and then friction takes its share of the speed.
             const Vec2 expected = (before[i] + enemy.steering()) * (1 - enemy.get_friction());
-            CHECK(kinetra::length(enemy.velocity - expected) < 1e-3f);
-            before[i] = enemy.velocity;
+            CHECK(kinetra::length(enemy.body.velocity - expected) < 1e-3f);
+            before[i] = enemy.body.velocity;
             // The passing approach replaces the state's movement while a target is set.
             CHECK(enemy.steered_passing() == enemy.passing_target.has_value());
             (enemy.steered_passing() ? passing_updates : state_updates) +=
                 kinetra::length(enemy.steering()) > 0;
-            fastest = std::max(fastest, kinetra::length(enemy.velocity));
+            fastest = std::max(fastest, kinetra::length(enemy.body.velocity));
         }
     });
     REQUIRE(run.contact_updates == 0);
@@ -340,7 +340,7 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
             // A push is a contact: the pair ends the update touching, and it points away
             // from the neighbor.
             CHECK(touching);
-            CHECK(kinetra::dot(enemy.separation(), enemy.position - other.position) > 0);
+            CHECK(kinetra::dot(enemy.separation(), enemy.body.position - other.body.position) > 0);
         }
     });
     REQUIRE(run.contact_updates > 0);
@@ -368,7 +368,7 @@ TEST_CASE("an aided enemy records what it wanted, the cells it searched and the 
             aided.world->get_enemies()[i].aided = true;
         std::vector<std::array<Vec2, 2>> positions;
         plain.run(2400, [&](dotio::Simulation &world, const Run &) {
-            positions.push_back({world.get_enemies()[0].position, world.get_enemies()[1].position});
+            positions.push_back({world.get_enemies()[0].body.position, world.get_enemies()[1].body.position});
             for (std::size_t i = 0; i < 2; ++i) {
                 const auto &enemy = world.get_enemies()[i];
                 CHECK(enemy.wanted() == Vec2{});
@@ -380,14 +380,14 @@ TEST_CASE("an aided enemy records what it wanted, the cells it searched and the 
         aided.run(2400, [&](dotio::Simulation &world, const Run &) {
             for (std::size_t i = 0; i < 2; ++i) {
                 auto &enemy = world.get_enemies()[i];
-                REQUIRE(enemy.position == positions[std::size_t(update)][i]);
+                REQUIRE(enemy.body.position == positions[std::size_t(update)][i]);
                 // The cells searched hold the one the enemy moved into, or lie next to it.
                 REQUIRE_FALSE(enemy.sensed_cells().empty());
                 for (const auto &cell : enemy.sensed_cells()) {
                     const Vec2 center{(float(cell.column) + 0.5f) * dotio::Grid::cell_size,
                                       (float(cell.row) + 0.5f) * dotio::Grid::cell_size};
-                    CHECK(std::abs(center.x - enemy.position.x) < 1.6f * dotio::Grid::cell_size);
-                    CHECK(std::abs(center.y - enemy.position.y) < 1.6f * dotio::Grid::cell_size);
+                    CHECK(std::abs(center.x - enemy.body.position.x) < 1.6f * dotio::Grid::cell_size);
+                    CHECK(std::abs(center.y - enemy.body.position.y) < 1.6f * dotio::Grid::cell_size);
                 }
                 // A push comes from a neighbor it touched.
                 if (enemy.separation() != Vec2{}) {

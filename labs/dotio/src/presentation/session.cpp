@@ -60,8 +60,9 @@ class DotioSession final : public Session {
             }
         }
         if (!was_ghost && application_.ghost) {
-            application_.simulation().get_ghost().position = application_.simulation().get_player().position;
-            application_.simulation().get_ghost().velocity = {};
+            application_.simulation().get_ghost().body.position =
+                application_.simulation().get_player().body.position;
+            application_.simulation().get_ghost().body.velocity = {};
         }
         // While a number is typed into the menu, the keys are the menu's.
         auto commands = dotio::read_commands(modal                   ? kinetra::Input{}

@@ -48,7 +48,7 @@ bool Application::teleport_clear(kinetra::Vec2 point, float radius) {
     if (!std::isfinite(point.x) || !std::isfinite(point.y) || std::abs(point.x) > 10000000 ||
         std::abs(point.y) > 10000000)
         return false;
-    auto candidate = physics_body(simulation_->get_player());
+    auto candidate = simulation_->get_player().body;
     candidate.position = point;
     candidate.radius = radius;
     const auto area = kinetra::bounds(candidate);
@@ -69,7 +69,7 @@ bool Application::teleport_clear(kinetra::Vec2 point, float radius) {
                 return false;
         }
     for (const auto &enemy : simulation_->get_enemies())
-        if (enemy.is_active && kinetra::collide(candidate, physics_body(enemy)))
+        if (enemy.is_active && kinetra::collide(candidate, enemy.body))
             return false;
     for (const auto &object : simulation_->get_objects())
         if (kinetra::collide(candidate, object.body))
@@ -83,9 +83,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     if (debug && ghost && commands.teleport) {
         auto &player = simulation_->get_player();
         const auto candidate = from_world(commands.teleport_target);
-        if (teleport_clear(candidate, player.radius)) {
-            player.position = candidate;
-            player.velocity = {};
+        if (teleport_clear(candidate, player.body.radius)) {
+            player.body.position = candidate;
+            player.body.velocity = {};
         }
     }
     if (!debug)
@@ -96,11 +96,11 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     zoom.observe(camera);
     if (ghost) {
         const auto pan = kinetra::normalized(commands.camera_pan + commands.direction);
-        simulation_->get_ghost().position +=
+        simulation_->get_ghost().body.position +=
             from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
     }
     const auto initial_shift = simulation_->stream_around_player();
-    const auto center = simulation_->get_player().position;
+    const auto center = simulation_->get_player().body.position;
     // A single tick runs in a paused world: exactly one, whatever time has passed.
     const bool single_tick = paused && std::exchange(step_requested_, false);
     const auto mode = !paused       ? kinetra::RunMode::running
@@ -148,9 +148,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     update_rate.advance(elapsed);
     decision_rate.advance(elapsed);
     const auto *followed = camera_target();
-    camera.position = to_world(ghost      ? simulation_->get_ghost().position
-                               : followed ? followed->position
-                                          : simulation_->get_player().position);
+    camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
+                               : followed ? followed->body.position
+                                          : simulation_->get_player().body.position);
     // Drawn between the last two ticks: one tick back and the share of the next, or the last
     // tick itself while paused (interpolation() is one then).
     trails_.update(debug && layers.shows(Layer::trail), *simulation_,

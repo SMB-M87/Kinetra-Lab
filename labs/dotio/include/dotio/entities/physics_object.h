@@ -3,12 +3,11 @@
 #include "dotio/entities/moving_object.h"
 
 namespace dotio {
-/// A circular body with mass and friction: the player and the enemies. It reaches Kinetra's
-/// physics through physics_adapter.h.
+/// A circular body with mass and friction: the player and the enemies. Its held `body` is a
+/// controlled Kinetra circle without contact friction or restitution, so contacts push it
+/// apart and Kinetra's physics moves and tests it in place.
 class PhysicsObject : public MovingObject {
   protected:
-    /// Mass for contact response between bodies; no unit beyond its ratio to other masses.
-    float mass_;
     /// Fraction of its speed the body loses per update: 0.2 settles a constant push at five
     /// times the speed it adds per update.
     float friction_;
@@ -16,11 +15,11 @@ class PhysicsObject : public MovingObject {
     float angular_friction_;
 
   public:
-    /// Radius of the body, in legacy pixels.
-    float radius;
-
+    /// An inactive body at the origin, with Kinetra's default mass and radius and no friction.
     PhysicsObject();
 
+    /// `mass` is for the contact response between bodies, with no unit beyond its ratio to
+    /// other masses; `radius` is in legacy pixels.
     explicit PhysicsObject(float mass, float radius, float friction, float rotational_friction,
                            kinetra::Vec2 position, float direction, bool active);
 

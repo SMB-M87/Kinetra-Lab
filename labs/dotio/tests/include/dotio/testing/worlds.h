@@ -148,7 +148,7 @@ inline std::unique_ptr<Simulation> walled_world(std::uint32_t seed = 42) {
     world->initialize(seed);
     world->grid().fill(1);
     carve(world->grid(), 150, 150, 150, 150);
-    world->get_player().position = cell_center(150, 150);
+    world->get_player().body.position = cell_center(150, 150);
     return world;
 }
 
@@ -156,8 +156,8 @@ inline std::unique_ptr<Simulation> walled_world(std::uint32_t seed = 42) {
 /// route and heading stay as they were.
 inline Enemy &wake(Simulation &world, std::size_t slot, kinetra::Vec2 position) {
     auto &enemy = world.get_enemies()[slot];
-    enemy.position = position;
-    enemy.velocity = {};
+    enemy.body.position = position;
+    enemy.body.velocity = {};
     enemy.is_active = true;
     enemy.frozen = false;
     return enemy;

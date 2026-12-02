@@ -1,6 +1,5 @@
 #include "dotio/entities/crates.h"
 
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/grid.h"
 
 #include <kinetra/simulation/collision_grid.h>
@@ -52,19 +51,14 @@ void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const 
     for (int pass = 0; pass < 6; ++pass) {
         for (std::size_t i = 0; i < crates_.size(); ++i) {
             auto &body = crates_[i].body;
-            auto pushed = dotio::physics_body(player);
-            if (const auto hit = kinetra::collide(pushed, body)) {
-                kinetra::resolve_contact(pushed, body, *hit);
-                dotio::apply_body(player, pushed);
-            }
+            if (const auto hit = kinetra::collide(player.body, body))
+                kinetra::resolve_contact(player.body, body, *hit);
             for (auto &enemy : enemies) {
-                if (!enemy.is_active || enemy.frozen || kinetra::length(enemy.position - body.position) > 60)
+                if (!enemy.is_active || enemy.frozen ||
+                    kinetra::length(enemy.body.position - body.position) > 60)
                     continue;
-                auto actor = dotio::physics_body(enemy);
-                if (const auto hit = kinetra::collide(actor, body)) {
-                    kinetra::resolve_contact(actor, body, *hit);
-                    dotio::apply_body(enemy, actor);
-                }
+                if (const auto hit = kinetra::collide(enemy.body, body))
+                    kinetra::resolve_contact(enemy.body, body, *hit);
             }
             for (std::size_t j = i + 1; j < crates_.size(); ++j)
                 if (const auto hit = kinetra::collide(body, crates_[j].body))

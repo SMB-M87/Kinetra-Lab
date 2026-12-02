@@ -29,7 +29,7 @@ std::optional<kinetra::Vec2> steering_point(Enemy &enemy, float reach) {
     if (route.empty())
         return std::nullopt;
     auto point = route.next();
-    if (kinetra::length(point - enemy.position) < reach) {
+    if (kinetra::length(point - enemy.body.position) < reach) {
         route.advance();
         if (!route.empty())
             point = route.next();
@@ -40,9 +40,9 @@ std::optional<kinetra::Vec2> steering_point(Enemy &enemy, float reach) {
 /// Accelerates `enemy` toward `point` by `force` legacy pixels per update, over `delta`
 /// updates and scaled by the difficulty's movement multiplier, as every state does.
 void accelerate_toward(Enemy &enemy, kinetra::Vec2 point, float force, float delta) {
-    if (point == enemy.position)
+    if (point == enemy.body.position)
         return;
-    const kinetra::Vec2 acceleration = kinetra::normalized(point - enemy.position) * force;
+    const kinetra::Vec2 acceleration = kinetra::normalized(point - enemy.body.position) * force;
     enemy.apply_force(acceleration * (delta * enemy.simulation().difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
 }
@@ -53,8 +53,8 @@ kinetra::Vec2 aimed_arrow(const Enemy &enemy, float arrow_speed, float predictio
     const kinetra::Vec2 heading{arrow_speed, 0.0f};
     const float lead =
         kinetra::lead_angle(kinetra::length(enemy.target_velocity), arrow_speed,
-                            kinetra::signed_angle(enemy.target_velocity, enemy.position - enemy.target));
-    return kinetra::rotated(heading, kinetra::signed_angle(heading, enemy.target - enemy.position) +
+                            kinetra::signed_angle(enemy.target_velocity, enemy.body.position - enemy.target));
+    return kinetra::rotated(heading, kinetra::signed_angle(heading, enemy.target - enemy.body.position) +
                                          prediction * lead);
 }
 
@@ -64,7 +64,7 @@ kinetra::Vec2 aimed_arrow(const Enemy &enemy, float arrow_speed, float predictio
 void follow_target(Enemy &enemy) {
     if (!enemy.path.empty() && Grid::cell_of(enemy.path.destination()) == Grid::cell_of(enemy.target))
         return;
-    if (auto route = plan_route(enemy.simulation().grid(), enemy.position, enemy.target); !route.empty())
+    if (auto route = plan_route(enemy.simulation().grid(), enemy.body.position, enemy.target); !route.empty())
         enemy.path = std::move(route);
 }
 } // namespace
@@ -83,7 +83,7 @@ void Wander::execute(Enemy &enemy, const float delta) const {
         kinetra::uniform_unit(enemy.simulation().behavior_random()) * 2 * std::numbers::pi_v<float>;
     const kinetra::Vec2 displacement{Grid::cell_size * kinetra::cos(angle),
                                      Grid::cell_size * 0.4f * kinetra::sin(angle)};
-    const kinetra::Vec2 force = kinetra::normalized(*point + displacement - enemy.position) *
+    const kinetra::Vec2 force = kinetra::normalized(*point + displacement - enemy.body.position) *
                                 enemy.simulation().enemy_tuning().wander_force;
     enemy.apply_force(force * (delta * enemy.simulation().difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
@@ -102,23 +102,23 @@ void Wander::decide(Enemy &enemy) {
     }
 
     if (enemy.path.empty()) {
-        if (const auto cell = Grid::cell_of(enemy.position); cell.row >= 0) {
+        if (const auto cell = Grid::cell_of(enemy.body.position); cell.row >= 0) {
             auto &world = enemy.simulation();
             const auto goal = world.grid().generate_grid_entry(cell, world.behavior_random());
-            enemy.path = plan_route(world.grid(), enemy.position, Grid::center_of(goal));
+            enemy.path = plan_route(world.grid(), enemy.body.position, Grid::center_of(goal));
         }
     }
 }
 
 void Attack::execute(Enemy &enemy, const float delta) const {
-    bool boundary =
-        sqrt(pow(enemy.position.x - enemy.target.x, 2) + pow(enemy.position.y - enemy.target.y, 2)) <
-        (dotio::Grid::cell_size * (enemy.fear * (enemy.weapon().used_ratio())) +
-         dotio::Grid::cell_size * 0.5f);
+    bool boundary = sqrt(pow(enemy.body.position.x - enemy.target.x, 2) +
+                         pow(enemy.body.position.y - enemy.target.y, 2)) <
+                    (dotio::Grid::cell_size * (enemy.fear * (enemy.weapon().used_ratio())) +
+                     dotio::Grid::cell_size * 0.5f);
 
-    kinetra::Vec2 force = {
-        kinetra::normalized(boundary ? enemy.position - enemy.target : enemy.target - enemy.position) *
-        enemy.simulation().enemy_tuning().attack_force};
+    kinetra::Vec2 force = {kinetra::normalized(boundary ? enemy.body.position - enemy.target
+                                                        : enemy.target - enemy.body.position) *
+                           enemy.simulation().enemy_tuning().attack_force};
 
     enemy.apply_force(force * (delta * enemy.simulation().difficulty_settings().movement_multiplier),
                       0.5f * enemy.get_mass());
@@ -145,7 +145,7 @@ void Attack::decide(Enemy &enemy) {
         enemy.reset_cooldown();
         enemy.weapon().fire();
         const auto &settings = enemy.simulation().difficulty_settings();
-        enemy.simulation().add_arrow(enemy.position,
+        enemy.simulation().add_arrow(enemy.body.position,
                                      aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
     }
 }
@@ -200,11 +200,11 @@ void Recover::decide(Enemy &enemy) {
 
     // Seen without a shelter to go to, or caught near the player: look for a (new) shelter.
     const bool seen_without_route = enemy.line_of_sight && enemy.path.empty();
-    const bool player_close = std::abs(enemy.position.x - enemy.target.x) <= Grid::cell_size * 2.5f &&
-                              std::abs(enemy.position.y - enemy.target.y) <= Grid::cell_size * 2.5f;
+    const bool player_close = std::abs(enemy.body.position.x - enemy.target.x) <= Grid::cell_size * 2.5f &&
+                              std::abs(enemy.body.position.y - enemy.target.y) <= Grid::cell_size * 2.5f;
     if (!seen_without_route && !player_close)
         return;
-    const auto enemy_cell = Grid::cell_of(enemy.position);
+    const auto enemy_cell = Grid::cell_of(enemy.body.position);
     if (enemy_cell.row < 0)
         return;
     const auto &grid = enemy.simulation().grid();
@@ -216,7 +216,8 @@ void Recover::decide(Enemy &enemy) {
     // or the spawn changed. Sight is tested from the player's exact position, so a step within
     // its cell could hide a cell that was in sight; that shelter waits for the next cell change.
     if (memory.failed_shelter != search) {
-        if (auto shelter = plan_shelter(grid, enemy.position, enemy.target, enemy.fear); !shelter.empty()) {
+        if (auto shelter = plan_shelter(grid, enemy.body.position, enemy.target, enemy.fear);
+            !shelter.empty()) {
             enemy.path = std::move(shelter);
             memory.failed_shelter.reset();
             return;
@@ -243,7 +244,7 @@ void Kamikaze::decide(Enemy &enemy) {
         enemy.reset_cooldown();
         enemy.weapon().fire();
         const auto &settings = enemy.simulation().difficulty_settings();
-        enemy.simulation().add_arrow(enemy.position,
+        enemy.simulation().add_arrow(enemy.body.position,
                                      aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
     } else if (!enemy.line_of_sight && enemy.weapon().arrows_fired() > 5 &&
                enemy.weapon().cooldown() <= 0.0f) {

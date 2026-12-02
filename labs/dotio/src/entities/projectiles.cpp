@@ -22,14 +22,14 @@ void Projectiles::record_enemies(Tracker<Enemy> &enemies) {
     // Snapshot the entire population first: neighbor separation may move another
     // enemy before its own update, and that displacement also belongs to the sweep.
     for (const auto &enemy : enemies)
-        previous_enemy_positions_[index++] = enemy.position;
+        previous_enemy_positions_[index++] = enemy.body.position;
 }
 
 void Projectiles::shift(kinetra::Vec2 shift) {
     for (auto &arrow : arrows())
-        arrow.position -= shift;
+        arrow.body.position -= shift;
     for (auto &bolt : bolts())
-        bolt.position -= shift;
+        bolt.body.position -= shift;
     enemies_moved_ = false;
 }
 
@@ -46,18 +46,19 @@ bool Projectiles::update_arrows(const float delta, const bool invulnerable, Play
     for (auto &arrow : arrows()) {
         if (!arrow.is_active)
             continue;
-        const kinetra::Segment segment{arrow.position, arrow.position + arrow.velocity * delta};
+        const kinetra::Segment segment{arrow.body.position,
+                                       arrow.body.position + arrow.body.velocity * delta};
         kinetra::Vec2 wall{}, hit{};
         const bool blocked = grid.is_intersecting_any_cell(segment, wall);
         const bool hits_player =
-            Grid::segment_circle_intersection(segment, player.position, player.radius, hit) & 1;
+            Grid::segment_circle_intersection(segment, player.body.position, player.body.radius, hit) & 1;
         const auto object = crates.first_hit(segment, 0);
         const float object_distance = object ? object->second * kinetra::length(segment.end - segment.start)
                                              : std::numeric_limits<float>::infinity();
         if (object && (!blocked || object_distance < kinetra::length(wall - segment.start)) &&
             (!hits_player || object_distance < kinetra::length(hit - segment.start))) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
-            crates.push(object->first, arrow.velocity * 0.2f, point);
+            crates.push(object->first, arrow.body.velocity * 0.2f, point);
             arrow.is_active = false;
         } else if (hits_player && (!blocked || kinetra::length(hit - segment.start) <
                                                    kinetra::length(wall - segment.start))) {
@@ -80,7 +81,7 @@ void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Playe
     for (auto &bolt : bolts()) {
         if (!bolt.is_active)
             continue;
-        const kinetra::Segment segment{bolt.position, bolt.position + bolt.velocity * delta};
+        const kinetra::Segment segment{bolt.body.position, bolt.body.position + bolt.body.velocity * delta};
         kinetra::Vec2 wall{};
         const bool blocked = grid.is_intersecting_any_cell(segment, wall);
         float nearest =
@@ -88,15 +89,15 @@ void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Playe
         Enemy *victim = nullptr;
         std::size_t index = 0;
         for (auto &enemy : enemies) {
-            const auto previous = enemies_moved_ ? previous_enemy_positions_[index] : enemy.position;
+            const auto previous = enemies_moved_ ? previous_enemy_positions_[index] : enemy.body.position;
             ++index;
             // Sweep relative motion, including the visible projectile radius. Convert
             // the relative hit parameter back to world distance for wall ordering.
-            const kinetra::Segment relative{segment.start, segment.end - (enemy.position - previous)};
+            const kinetra::Segment relative{segment.start, segment.end - (enemy.body.position - previous)};
             if (!enemy.is_active)
                 continue;
-            const auto fraction =
-                kinetra::segment_circle(relative.start, relative.end, previous, enemy.radius + Bolt::radius);
+            const auto fraction = kinetra::segment_circle(relative.start, relative.end, previous,
+                                                          enemy.body.radius + Bolt::radius);
             if (!fraction)
                 continue;
             const float distance = *fraction * kinetra::length(segment.end - segment.start);
@@ -108,7 +109,7 @@ void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Playe
         const auto object = crates.first_hit(segment, Bolt::radius);
         if (object && object->second * kinetra::length(segment.end - segment.start) < nearest) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
-            crates.push(object->first, bolt.velocity * 0.5f, point);
+            crates.push(object->first, bolt.body.velocity * 0.5f, point);
             bolt.is_active = false;
         } else if (victim) {
             bolt.is_active = false;

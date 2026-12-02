@@ -1,6 +1,5 @@
 #include "dotio/simulation.h"
 #include "dotio/ai/fuzzy.h"
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/route.h"
 
 #include <kinetra/simulation/random.h>
@@ -58,7 +57,7 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     for (std::size_t i = 0; i < get_enemies().get_capacity(); i++) {
         const float fear =
             kinetra::uniform_between(random_.behavior, Enemy::spawn_fear_min, Enemy::spawn_fear_max);
-        add_enemy(grid_.generate_position(random_.placement), get_player().position, fear);
+        add_enemy(grid_.generate_position(random_.placement), get_player().body.position, fear);
         enemies_[i].initialize();
         // Slots start dormant; player-centered streaming alone chooses spawn density.
         enemies_[i].is_active = false;
@@ -70,7 +69,7 @@ kinetra::Vec2 Simulation::stream_around_player() {
     const auto shift_axis = [](int cell) {
         return cell < 48 || cell > 106 ? int(std::floor(static_cast<float>(cell - 77) / 16.f)) * 16 : 0;
     };
-    const auto player_cell = kinetra::grid_cell(player_.position, Grid::cell_size, Grid::origin);
+    const auto player_cell = kinetra::grid_cell(player_.body.position, Grid::cell_size, Grid::origin);
     const int columns = shift_axis(player_cell.column), rows = shift_axis(player_cell.row);
     if (!columns && !rows)
         return {};
@@ -82,15 +81,15 @@ kinetra::Vec2 Simulation::stream_around_player() {
     passing_.end(get_enemies(), grid_, false);
     grid_.generate(seed_, offset_row_, offset_column_);
     resident_cells_ = {-1, -1, -1, -1};
-    player_.position -= shift;
-    ghost_.position -= shift;
+    player_.body.position -= shift;
+    ghost_.body.position -= shift;
     for (auto &enemy : get_enemies()) {
-        enemy.position -= shift;
+        enemy.body.position -= shift;
         enemy.target -= shift;
         enemy.path.clear();
-        if (enemy.position.x < Grid::cell_size * 3 || enemy.position.y < Grid::cell_size * 3 ||
-            enemy.position.x > Grid::cell_size * (Grid::columns - 3) ||
-            enemy.position.y > Grid::cell_size * (Grid::rows - 3)) {
+        if (enemy.body.position.x < Grid::cell_size * 3 || enemy.body.position.y < Grid::cell_size * 3 ||
+            enemy.body.position.x > Grid::cell_size * (Grid::columns - 3) ||
+            enemy.body.position.y > Grid::cell_size * (Grid::rows - 3)) {
             enemy.is_active = false;
             enemy.path.clear();
         }
@@ -144,9 +143,9 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     int nearby_count = 0;
     float nearby_load = 0;
     for (const auto &enemy : get_enemies())
-        if (enemy.is_active && !outside(enemy.position, retained_half)) {
-            nearby_count += !outside(enemy.position, admission_half);
-            const float distance = kinetra::length(enemy.position - player_.position);
+        if (enemy.is_active && !outside(enemy.body.position, retained_half)) {
+            nearby_count += !outside(enemy.body.position, admission_half);
+            const float distance = kinetra::length(enemy.body.position - player_.body.position);
             nearby_load += std::clamp((1200 - distance) / 700, 0.f, 1.f);
         }
     const float spawn_rate =
@@ -159,7 +158,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
         spawn_credit_ = 0; // No catch-up burst after pauses, blocked attempts or crowded periods.
     int attempts = 0;
     for (auto &enemy : get_enemies()) {
-        if (enemy.is_active && outside(enemy.position, retained_half)) {
+        if (enemy.is_active && outside(enemy.body.position, retained_half)) {
             enemy.is_active = false;
             enemy.path.clear();
             enemy.frozen = true;
@@ -178,29 +177,29 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                             get_enemies().get_instances() + get_enemies().get_capacity(),
                             [&](const Enemy &other) {
                                 return other.is_active &&
-                                       kinetra::length(other.position - spawn) < settings.spawn_spacing;
+                                       kinetra::length(other.body.position - spawn) < settings.spawn_spacing;
                             }) ||
                 std::any_of(crates_.all().begin(), crates_.all().end(), [&](const Crates::Crate &crate) {
                     return kinetra::length(crate.body.position - spawn) < 50;
                 });
-            const auto delta = spawn - player_.position;
+            const auto delta = spawn - player_.body.position;
             // Keep the complete body outside 1.1x maximum normal view, at every zoom.
             const auto excluded_half = normal_half * 1.1f;
-            const bool offscreen = std::abs(delta.x) - enemy.radius > excluded_half.x ||
-                                   std::abs(delta.y) - enemy.radius > excluded_half.y;
+            const bool offscreen = std::abs(delta.x) - enemy.body.radius > excluded_half.x ||
+                                   std::abs(delta.y) - enemy.body.radius > excluded_half.y;
             if (!occupied && !outside(spawn, placement_half) && !outside(spawn, active_half) && offscreen) {
                 spawn_due = false;
-                enemy.position = spawn;
-                enemy.target = player_.position;
-                enemy.velocity = {};
+                enemy.body.position = spawn;
+                enemy.target = player_.body.position;
+                enemy.body.velocity = {};
                 enemy.is_active = true;
                 enemy.reset();
             }
         }
-        enemy.frozen = outside(enemy.position, active_half);
+        enemy.frozen = outside(enemy.body.position, active_half);
         if (enemy.frozen) {
             enemy.path.clear();
-            enemy.velocity = {};
+            enemy.body.velocity = {};
         }
     }
 }
@@ -219,10 +218,10 @@ void Simulation::reset() {
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     projectiles_.clear();
-    get_player().velocity = {};
+    get_player().body.velocity = {};
     get_player().cooldown = 0;
 
-    get_player().position = grid_.generate_position(random_.placement);
+    get_player().body.position = grid_.generate_position(random_.placement);
     get_player().health = get_player().max_health;
     get_player().mana = get_player().max_mana;
     get_player().kills = 1;
@@ -234,7 +233,7 @@ void Simulation::reset() {
         enemy.is_active = false;
         enemy.frozen = true;
         enemy.path.clear();
-        enemy.velocity = {};
+        enemy.body.velocity = {};
     }
 }
 
@@ -279,8 +278,8 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
     for (auto &enemy : get_enemies()) {
         if (!enemy.is_active || enemy.frozen)
             continue;
-        enemy.target = get_player().position;
-        enemy.target_velocity = get_player().velocity;
+        enemy.target = get_player().body.position;
+        enemy.target_velocity = get_player().body.velocity;
         enemy.update(delta);
         enemy.invulnerable = invulnerable;
         grid_.handle_grid_collision(enemy);

@@ -12,9 +12,9 @@ void Application::select_enemy(kinetra::Vec2 point) {
         const auto &enemy = enemies[slot];
         if (!enemy.is_active)
             continue;
-        const auto delta = enemy.position - local;
+        const auto delta = enemy.body.position - local;
         const float distance_squared = delta.x * delta.x + delta.y * delta.y;
-        if (distance_squared <= enemy.radius * enemy.radius && distance_squared < nearest) {
+        if (distance_squared <= enemy.body.radius * enemy.body.radius && distance_squared < nearest) {
             nearest = distance_squared;
             selected_enemy_ = EnemySelection{slot, enemy.generation()};
         }
@@ -74,13 +74,13 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
           {{"ACTIVITY", activity},
            {"FROZEN", enemy->frozen ? "YES" : "NO"},
            {"HITS LEFT", std::to_string(enemy->hits_remaining)},
-           {"POSITION", location(enemy->position)}}},
+           {"POSITION", location(enemy->body.position)}}},
          {"MOTION",
           {{"WANDER MODE", tuning.wander == WanderMode::steering ? "STEERING" : "ROUTE"},
            {"MOVEMENT MULTIPLIER", inspector_number(tuning_multiplier)},
            {"STATE FORCE", inspector_number(force) + " PX/UPDATE/UPDATE"},
            {"FRICTION", inspector_number(enemy->get_friction())},
-           {"SPEED", inspector_number(kinetra::length(enemy->velocity)) + " PX/UPDATE"},
+           {"SPEED", inspector_number(kinetra::length(enemy->body.velocity)) + " PX/UPDATE"},
            {"STEERING", inspector_vector(steering, " PX/UPDATE")}}},
          std::move(route)}};
 }

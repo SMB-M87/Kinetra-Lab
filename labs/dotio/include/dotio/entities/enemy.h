@@ -49,6 +49,11 @@ class Enemy final : public PhysicsObject {
     std::vector<Contact> contacts_;
 
     void player_bumped_into_enemy();
+    /// Applies friction and moves the held body along its velocity over `delta` updates, then
+    /// pushes it out of every simulated enemy it overlaps, in pool order, each push moving the
+    /// enemy before the next is tested and moving the neighbor too. Each neighbor meets the
+    /// enemy at the velocity of that move; afterwards the velocity is the enemy's displacement
+    /// per update.
     void separate_from_neighbors(const float delta);
     /// Accelerates toward passing_target with the force of the current state, slowing down
     /// near it so the enemy stops there.
