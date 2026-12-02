@@ -27,9 +27,9 @@ flowchart TD
     Factory --> Runtime
     DemoExe[kinetra_demo] --> Demo
     DotioExe[kinetra_dotio] --> Dotio
-    Demo --> Scene[kinetra_demo_logic]
+    Demo --> DemoLogic[kinetra_demo_logic]
     Dotio --> Logic[kinetra_dotio_logic]
-    Scene --> Sim[Kinetra::Simulation]
+    DemoLogic --> Sim[Kinetra::Simulation]
     Logic --> Sim
     Launcher --> Runtime[Kinetra::Runtime]
     Demo --> Runtime
@@ -105,7 +105,7 @@ Arrows scale with the world: their length and their strokes are world lengths (K
 
 | Application | ENCOUNTER | SENSING | Recorded by |
 | --- | --- | --- | --- |
-| Demo | Legacy steering: `steer_forces`' nearest hit; reciprocal avoidance: `first_contact` | The squares of the neighbor and terrain queries, with a ring on each body taken | `Scene::aids()`, the trails in `Application` |
+| Demo | Legacy steering: `steer_forces`' nearest hit; reciprocal avoidance: `first_contact` | The squares of the neighbor and terrain queries, with a ring on each body taken | `SteeringRecord::aids()` (`Simulation::record()`), the trails in `Application` |
 | Dotio | The partner of a planned pass, without a time: Dotio predicts no contact | The neighbor cells of the push out of neighbors, with a ring on each enemy touched | `Enemy::aided` and its records, the trails in `Application` |
 | i4sim | Per profile: priority steering's soonest overlap, `steer_forces`' nearest hit or `first_contact`; none under Experimental RVO | The square of the mover query and the circle of the border search, with every mover and border taken | `Simulation::motion().aids()`, the trails in `FactoryController` |
 

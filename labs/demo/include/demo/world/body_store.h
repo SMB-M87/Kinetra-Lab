@@ -8,7 +8,7 @@
 
 namespace demo {
 
-/// The bodies of a Demo scene, in one kinetra::World: the moving bodies first, then the
+/// The bodies of a Demo simulation, in one kinetra::World: the moving bodies first, then the
 /// loaded terrain. Body ids below moving_count() are movers (agents, the player and the
 /// props); the terrain follows them.
 ///

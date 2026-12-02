@@ -15,7 +15,7 @@ namespace demo {
 /// the body it starts in and half of it is half as long (kinetra::arrow_vector).
 inline constexpr float arrow_reference = 1.5f;
 
-/// What a Demo frame draws in screen space, over the scene. Everything is borrowed for the
+/// What a Demo frame draws in screen space, over the world. Everything is borrowed for the
 /// call; a null pointer or a false flag leaves that piece out.
 struct FrameOverlays {
     /// The debug menu and the rows it draws; pass the rows the menu was updated with.
@@ -35,9 +35,9 @@ struct FrameOverlays {
     const kinetra::InspectorSnapshot *inspection{};
 };
 
-/// Present the latest scene without changing application state: the bodies between their
+/// Present the latest simulation without changing application state: the bodies between their
 /// last two ticks, the debug `layers` that show (DebugPanel::layers), and the `overlays`.
-/// FORCES and AIDS draw what the scene recorded in the last tick, which the frame's commands
+/// FORCES and AIDS draw what the simulation recorded in the last tick, which the frame's commands
 /// asked for. Draws one complete frame, from Runtime::begin() to Runtime::end(); the
 /// runtime's camera is unchanged afterwards.
 void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},

@@ -1,9 +1,10 @@
 // The classes that hold a part of the scene's state, and the tick's systems: their contracts
 // on their own, without a scene around them. The scene's suites and characterizations cover them in use.
+#include "demo/simulation.h"
 #include "demo/world/body_store.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
-#include "demo/world/scene.h"
+#include "demo/world/population.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -25,6 +27,7 @@ namespace {
 using demo::BodyStore;
 using demo::PlayerControl;
 using demo::PlayerWalker;
+using demo::Population;
 using demo::Selection;
 using demo::SteeringRecord;
 using demo::TerrainStreamer;
@@ -543,4 +546,106 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     for (int i = 0; i < 40; ++i)
         tick_once();
     CHECK(agents[1].goal() == Vec2{0, 5});
+}
+
+TEST_CASE("a population spawns once per chunk, behind the movers, and again in a chunk it forgot") {
+    // One mover far away and one terrain body behind it.
+    BodyStore bodies;
+    bodies.set_player(bodies.add(at(500)));
+    bodies.load_terrain(std::vector{at(1000)});
+    demo::Terrain terrain(5);
+    terrain.update({{0, 0}, {64, 64}});
+    Population population;
+    const kinetra::Aabb chunk{{1, 1}, {31, 31}};
+
+    // The first spawn drops the terrain, so the new bodies follow the mover.
+    REQUIRE(population.populate_chunks(chunk, terrain, bodies, false));
+    const auto first = population.agents().size();
+    REQUIRE(first > 0);
+    CHECK(first <= 12);
+    CHECK(population.populated() == std::set<demo::Terrain::Coordinate>{{0, 0}});
+    CHECK(bodies.world().bodies().size() == 1 + first);
+    for (std::size_t i = 0; i < first; ++i) {
+        const auto &agent = population.agents()[i];
+        CHECK(agent.body_id() == 1 + i);
+        CHECK_FALSE(agent.active());
+        const auto position = bodies.body(agent.body_id()).position;
+        CHECK(agent.home() == position);
+        CHECK((position.x >= 2 && position.x <= 30 && position.y >= 2 && position.y <= 30));
+    }
+
+    // A populated chunk spawns nothing again while it stays resident.
+    CHECK_FALSE(population.populate_chunks(chunk, terrain, bodies, true));
+    CHECK(population.agents().size() == first);
+    // Forgotten once it left the retained area, it spawns again.
+    population.forget_chunks({{40, 40}, {60, 60}});
+    CHECK(population.populated().empty());
+    CHECK(population.populate_chunks(chunk, terrain, bodies, true));
+    CHECK(population.agents().size() > first);
+}
+
+TEST_CASE("a population starts around the player's start and marks its chunks populated") {
+    BodyStore bodies;
+    Population population;
+    population.populate_initial(3, 7, bodies);
+    CHECK(population.agents().size() == 3);
+    CHECK(bodies.world().bodies().size() == 3);
+    CHECK(population.populated().size() == 12);
+    for (const auto &agent : population.agents())
+        CHECK(kinetra::distance(agent.home(), {0, -18}) >= 3);
+
+    Population empty;
+    empty.populate_initial(0, 7, bodies);
+    CHECK(empty.agents().empty());
+    CHECK(empty.populated().empty());
+}
+
+TEST_CASE("a population places, commands and evicts its agents") {
+    // Body 0 is the player, bodies 1 to 3 movers for agents.
+    BodyStore bodies;
+    for (const float x : {0.f, 2.f, 4.f, 6.f})
+        bodies.add(at(x));
+    bodies.set_player(0);
+    bodies.load_terrain({});
+    demo::PassingAdapter passing;
+    demo::ShowcaseRunner showcase;
+    Population population;
+
+    // A placement on the player, on terrain or twice on one body changes nothing.
+    const std::vector<std::size_t> on_player{1, 0}, beyond{1, 4}, twice{1, 1}, placed{1, 2, 3};
+    for (const auto &ids : {on_player, beyond, twice})
+        CHECK_THROWS_AS(population.place(ids, 3, bodies, passing), std::invalid_argument);
+    CHECK(population.agents().empty());
+    population.place(placed, 3, bodies, passing);
+    REQUIRE(population.agents().size() == 3);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(population.agents()[i].body_id() == placed[i]);
+        CHECK(population.agents()[i].home() == bodies.body(placed[i]).position);
+        CHECK(population.agents()[i].active());
+    }
+
+    // An awake agent takes a command, a dormant one ignores it.
+    population.wake({{1, -1}, {3, 1}}, bodies);
+    CHECK(population.agents()[0].active());
+    CHECK_FALSE(population.agents()[1].active());
+    const Vec2 dormant_goal = population.agents()[1].goal();
+    population.command_all({10, 10}, passing, showcase);
+    CHECK(population.agents()[0].goal() == Vec2{10, 10});
+    CHECK_FALSE(population.agents()[0].wandering());
+    CHECK(population.agents()[1].goal() == dormant_goal);
+    CHECK_THROWS_AS(population.command(3, {0, 0}, passing, showcase), std::out_of_range);
+
+    // Evicting body 2 drops its agent and the selection that held it, and remaps the rest.
+    Selection selection;
+    REQUIRE(selection.pick(population.agents(), bodies, {4, 0}) == false); // asleep
+    population.wake({{-10, -10}, {10, 10}}, bodies);
+    REQUIRE(selection.pick(population.agents(), bodies, {4, 0}));
+    const std::vector<bool> discard{false, false, true, false};
+    const auto remap = bodies.remove(discard);
+    population.evict(discard, remap, selection);
+    REQUIRE(population.agents().size() == 2);
+    CHECK(population.agents()[0].body_id() == 1);
+    CHECK(population.agents()[1].body_id() == 2);
+    CHECK(population.agents()[1].home() == Vec2{6, 0});
+    CHECK_FALSE(selection.home().has_value());
 }

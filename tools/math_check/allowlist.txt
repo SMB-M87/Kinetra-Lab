@@ -14,7 +14,7 @@ current labs/demo/src/world/passing_adapter.cpp raster 1
 current labs/demo/src/world/scenarios.cpp pi 3
 current labs/demo/src/world/scenarios.cpp random 3
 current labs/demo/src/world/scenarios.cpp root 1
-current labs/demo/src/world/showcase.cpp wrap 3
+current labs/demo/src/world/showcase_scripts.cpp wrap 3
 current labs/demo/src/world/tick.cpp raster 1
 current labs/demo/src/world/terrain.cpp pi 1
 current labs/demo/src/world/terrain.cpp random 2

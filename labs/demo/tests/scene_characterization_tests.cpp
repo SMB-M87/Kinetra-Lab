@@ -84,16 +84,21 @@ void add(Fingerprint &state, const std::optional<Vec2> &point) {
     if (point)
         state.add(*point);
 }
+void add(Fingerprint &state, const std::optional<float> &value) {
+    add(state, value.has_value());
+    if (value)
+        state.add(*value);
+}
 
 /// Adds every body of the world, the terrain included, so a rebuild that changes the order
 /// or the content of the bodies shows.
-void add_world(Recording &recording, const demo::Scene &scene) {
+void add_world(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    const auto bodies = scene.world().bodies();
+    const auto bodies = scene.bodies().world().bodies();
     add(state, bodies.size());
-    add(state, scene.moving_body_count());
-    add(state, scene.player());
-    state.add(scene.world().gravity);
+    add(state, scene.bodies().moving_count());
+    add(state, scene.bodies().player());
+    state.add(scene.bodies().world().gravity);
     for (const auto &body : bodies) {
         add(state, std::size_t(body.shape));
         add(state, std::size_t(body.motion));
@@ -105,18 +110,18 @@ void add_world(Recording &recording, const demo::Scene &scene) {
         state.add(body.half_extents);
         state.add(body.radius);
     }
-    add(state, scene.terrain().chunks().size());
-    add(state, scene.preview().chunks().size());
+    add(state, scene.streamer().terrain().chunks().size());
+    add(state, scene.streamer().preview().chunks().size());
     state.add(scene.view().min);
     state.add(scene.view().max);
     add(state, scene.following());
 }
 
 /// Adds every agent with its route, the player's route and the selection.
-void add_population(Recording &recording, const demo::Scene &scene) {
+void add_population(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    add(state, scene.agents().size());
-    for (const auto &agent : scene.agents()) {
+    add(state, scene.population().agents().size());
+    for (const auto &agent : scene.population().agents()) {
         add(state, agent.body_id());
         state.add(agent.home());
         state.add(agent.goal());
@@ -124,29 +129,29 @@ void add_population(Recording &recording, const demo::Scene &scene) {
         add(state, agent.wandering());
         add(state, agent.holding());
         add(state, agent.steers_without_route());
-        state.add(agent.replan_in());
+        add(state, agent.replan_in());
         add(state, agent.route().size());
         for (const auto waypoint : agent.route())
             state.add(waypoint);
         recording.waypoints += agent.route().size();
     }
-    add(state, scene.avoidance_limited());
-    recording.limited += scene.avoidance_limited();
-    add(state, scene.player_path().size());
-    for (const auto waypoint : scene.player_path())
+    add(state, scene.record().avoidance_limited());
+    recording.limited += scene.record().avoidance_limited();
+    add(state, scene.walker().route().size());
+    for (const auto waypoint : scene.walker().route())
         state.add(waypoint);
-    add(state, scene.player_goal());
-    recording.walked += !scene.player_path().empty();
-    add(state, scene.selected_agent());
-    add(state, scene.selected_body().value_or(scene.world().bodies().size()));
-    recording.selected += scene.selected_agent().has_value();
+    add(state, scene.walker().goal());
+    recording.walked += !scene.walker().route().empty();
+    add(state, scene.selection().home());
+    add(state, scene.selected_body().value_or(scene.bodies().world().bodies().size()));
+    recording.selected += scene.selection().home().has_value();
 }
 
 /// Adds the passing plans and the events of the last tick.
-void add_passing(Recording &recording, const demo::Scene &scene) {
+void add_passing(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    add(state, scene.passing());
-    const auto plans = scene.passing_plans();
+    add(state, scene.passing().on());
+    const auto plans = scene.passing().plans();
     add(state, plans.size());
     recording.plans += plans.size();
     for (const auto &plan : plans) {
@@ -157,8 +162,8 @@ void add_passing(Recording &recording, const demo::Scene &scene) {
         }
         add(state, plan.crossing);
     }
-    add(state, scene.passing_events().size());
-    for (const auto &event : scene.passing_events()) {
+    add(state, scene.passing().events().size());
+    for (const auto &event : scene.passing().events()) {
         add(state, std::size_t(event.kind));
         state.add(event.plan);
         add(state, event.movers[0]);
@@ -171,9 +176,9 @@ void add_passing(Recording &recording, const demo::Scene &scene) {
 
 /// Adds where the showcase sends its agents: the stops of a shuttle, and the slots and
 /// lures of Fleet and Swarm, the two scenarios whose agents follow lures.
-void add_showcase(Recording &recording, const demo::Scene &scene) {
+void add_showcase(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    const auto &showcase = scene.showcase();
+    const auto &showcase = scene.showcase().showcase();
     add(state, showcase.has_value());
     if (!showcase)
         return;
@@ -189,12 +194,12 @@ void add_showcase(Recording &recording, const demo::Scene &scene) {
 }
 
 /// Adds the steering forces and motion aids that the last tick recorded.
-void add_recorded(Recording &recording, const demo::Scene &scene) {
+void add_recorded(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    add(state, scene.records_forces());
-    add(state, std::size_t(scene.aided_bodies()));
-    for (std::size_t id = 0; id < scene.moving_body_count(); ++id) {
-        const auto *forces = scene.forces(id);
+    add(state, scene.record().records_forces());
+    add(state, std::size_t(scene.record().aided_bodies()));
+    for (std::size_t id = 0; id < scene.bodies().moving_count(); ++id) {
+        const auto *forces = scene.record().forces(id);
         add(state, forces != nullptr);
         if (forces) {
             ++recording.forces;
@@ -204,7 +209,7 @@ void add_recorded(Recording &recording, const demo::Scene &scene) {
             state.add(forces->acceleration);
             state.add(forces->desired);
         }
-        const auto *aids = scene.aids(id);
+        const auto *aids = scene.record().aids(id);
         add(state, aids != nullptr);
         if (!aids)
             continue;
@@ -243,7 +248,7 @@ Recording record(const Run &run) {
     Application application(run.agent_count, run.seed, run.scenario);
     auto camera = demo::testing::session_camera();
     Recording recording;
-    std::size_t bodies = application.scene().world().bodies().size();
+    std::size_t bodies = application.simulation().bodies().world().bodies().size();
     for (int frame = 0; frame < run.frames; ++frame) {
         FrameCommands commands;
         if (run.script)
@@ -251,7 +256,7 @@ Recording record(const Run &run) {
         const bool teleports = commands.pointer && commands.debug && commands.ghost &&
                                commands.pointer->action != PointerAction::clear_selection;
         application.advance(demo::testing::frame_seconds, commands, camera);
-        const auto &scene = application.scene();
+        const auto &scene = application.simulation();
         INFO("frame " << frame);
         demo::testing::require_crowd_invariants(scene, frame);
         add_world(recording, scene);
@@ -264,13 +269,13 @@ Recording record(const Run &run) {
         state.add(camera.pixels_per_unit);
         add(state, std::size_t(application.last_action()));
         add(state, std::size_t(application.ticks_run()));
-        add(state, application.camera_target().value_or(scene.world().bodies().size()));
+        add(state, application.camera_target().value_or(scene.bodies().world().bodies().size()));
         recording.teleports += teleports && application.last_action() == demo::ActionResult::teleported;
         recording.locked += application.camera_target().has_value();
-        recording.renumbered += scene.world().bodies().size() != bodies;
-        bodies = scene.world().bodies().size();
+        recording.renumbered += scene.bodies().world().bodies().size() != bodies;
+        bodies = scene.bodies().world().bodies().size();
     }
-    recording.agents = application.scene().agents().size();
+    recording.agents = application.simulation().population().agents().size();
     recording.bodies = bodies;
     return recording;
 }
@@ -349,11 +354,11 @@ PointerCommand click(PointerAction action, const Camera2D &camera, Vec2 point) {
     return {action, camera.world_to_screen(point)};
 }
 
-/// The agents of the scene that are awake, as indices into Scene::agents().
-std::vector<std::size_t> awake_agents(const demo::Scene &scene) {
+/// The agents of the scene that are awake, as indices into the population's agents.
+std::vector<std::size_t> awake_agents(const demo::Simulation &scene) {
     std::vector<std::size_t> awake;
-    for (std::size_t agent = 0; agent < scene.agents().size(); ++agent)
-        if (scene.agents()[agent].active())
+    for (std::size_t agent = 0; agent < scene.population().agents().size(); ++agent)
+        if (scene.population().agents()[agent].active())
             awake.push_back(agent);
     return awake;
 }
@@ -368,7 +373,7 @@ void terrain_passing(int frame, const Application &application, const Camera2D &
     passing(frame, application, camera, commands);
     if (frame >= 600)
         commands.player.direction = {0, 1};
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto awake = awake_agents(scene);
     const int step = frame % 240;
     if (awake.size() < 2 || step > 6 || step % 2 != 0)
@@ -384,7 +389,7 @@ void terrain_passing(int frame, const Application &application, const Camera2D &
 }
 
 /// Where the first awake agent of the scene is; the player's place when none is awake.
-Vec2 first_awake_agent(const demo::Scene &scene) {
+Vec2 first_awake_agent(const demo::Simulation &scene) {
     const auto awake = awake_agents(scene);
     return awake.empty() ? demo::testing::player_position(scene)
                          : demo::testing::position(scene, awake.front());
@@ -397,7 +402,7 @@ Vec2 first_awake_agent(const demo::Scene &scene) {
 /// locks on it, a second click commands it, and the selection is cleared.
 void terrain_route(int frame, const Application &application, const Camera2D &camera,
                    FrameCommands &commands) {
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const Vec2 player = demo::testing::player_position(scene);
     if (frame >= 60 && frame < 140) {
         ghost(commands);
@@ -458,55 +463,55 @@ TEST_CASE("Gravity reproduces its recorded characterization") {
 TEST_CASE("Maze reproduces its recorded characterization") {
     check_authored(Scenario::maze,
                    "agents=6 bodies=54 renumbered=0 waypoints=97339 limited=320 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=c3606d749cd0a90b");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=9d385681986f913f");
 }
 
 TEST_CASE("Doorway reproduces its recorded characterization") {
     check_authored(Scenario::doorway,
                    "agents=6 bodies=13 renumbered=0 waypoints=11463 limited=208 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=6260f5378324f3d0");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=b8c3091f7cd092cf");
 }
 
 TEST_CASE("Corridor reproduces its recorded characterization") {
     check_authored(Scenario::corridor,
                    "agents=12 bodies=19 renumbered=0 waypoints=25444 limited=724 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=74bad2c2973ba0db");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=3fcbfbfea31a9bd2");
 }
 
 TEST_CASE("Crossing reproduces its recorded characterization") {
     check_authored(Scenario::crossing,
                    "agents=12 bodies=21 renumbered=0 waypoints=20218 limited=1432 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=4bb818844f47e112");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=a03921c64006fffa");
 }
 
 TEST_CASE("Circle reproduces its recorded characterization") {
     check_authored(Scenario::circle,
                    "agents=16 bodies=21 renumbered=0 waypoints=30686 limited=228 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=de047a568bf24cc1");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=ad05db3a2f722b2d");
 }
 
 TEST_CASE("Bottleneck reproduces its recorded characterization") {
     check_authored(Scenario::bottleneck,
                    "agents=16 bodies=23 renumbered=0 waypoints=49786 limited=3300 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=d82d479f63fd6500");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=32d4e6da9556804e");
 }
 
 TEST_CASE("Chaos reproduces its recorded characterization") {
     check_authored(Scenario::chaos,
                    "agents=40 bodies=50 renumbered=0 waypoints=119758 limited=2096 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=386871fd13396d7a");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=2c8f0518a9ddee97");
 }
 
 TEST_CASE("Fleet reproduces its recorded characterization") {
     check_authored(Scenario::fleet,
                    "agents=12 bodies=19 renumbered=0 waypoints=24049 limited=655 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=d70909a5e749adf9");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=5177485c9c4db033");
 }
 
 TEST_CASE("Swarm reproduces its recorded characterization") {
     check_authored(Scenario::swarm,
                    "agents=30 bodies=36 renumbered=0 waypoints=61673 limited=8014 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=83065cf616e79194");
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=bfa2c47e3e2b750e");
 }
 
 // Legacy steering, with every steering force and motion aid recorded and mixed.
@@ -515,7 +520,7 @@ TEST_CASE("Terrain under legacy steering reproduces its recorded characterizatio
     const auto recording =
         check("Terrain, legacy steering", {.agent_count = 48, .script = legacy_terrain},
               "agents=339 bodies=712 renumbered=39 waypoints=139870 limited=0 formed=0 ended=0 plans=0 "
-              "walked=0 teleports=0 selected=0 locked=0 forces=212731 aids=212731 state=bc7d9004ce659794");
+              "walked=0 teleports=0 selected=0 locked=0 forces=212731 aids=212731 state=e81b24384c64436c");
     CHECK_MESSAGE(
         (recording.forces > 0 && recording.aids > 0 && recording.waypoints > 0 && recording.renumbered > 1),
         "The run must record forces and aids, follow routes and stream terrain");
@@ -524,31 +529,31 @@ TEST_CASE("Terrain under legacy steering reproduces its recorded characterizatio
 TEST_CASE("Maze under legacy steering reproduces its recorded characterization") {
     check_legacy(Scenario::maze,
                  "agents=6 bodies=54 renumbered=0 waypoints=95916 limited=0 formed=0 ended=0 plans=0 "
-                 "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=f480183bccc5b67a");
+                 "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=a352495df2da5f5b");
 }
 
 TEST_CASE("Doorway under legacy steering reproduces its recorded characterization") {
     check_legacy(Scenario::doorway,
                  "agents=6 bodies=13 renumbered=0 waypoints=10434 limited=0 formed=0 ended=0 plans=0 "
-                 "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=3ab866df81ddcf28");
+                 "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=147e77c07fa80a9c");
 }
 
 TEST_CASE("Crossing under legacy steering reproduces its recorded characterization") {
     check_legacy(Scenario::crossing,
                  "agents=12 bodies=21 renumbered=0 waypoints=16021 limited=0 formed=0 ended=0 plans=0 "
-                 "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=d855ffa2291bde13");
+                 "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=7b1bc691c1296c5c");
 }
 
 TEST_CASE("Chaos under legacy steering reproduces its recorded characterization") {
     check_legacy(Scenario::chaos,
                  "agents=40 bodies=50 renumbered=0 waypoints=117522 limited=0 formed=0 ended=0 plans=0 "
-                 "walked=0 teleports=0 selected=0 locked=0 forces=96000 aids=96000 state=82f8e7c74bc2c127");
+                 "walked=0 teleports=0 selected=0 locked=0 forces=96000 aids=96000 state=81b5d506495d1459");
 }
 
 TEST_CASE("Fleet under legacy steering reproduces its recorded characterization") {
     check_legacy(Scenario::fleet,
                  "agents=12 bodies=19 renumbered=0 waypoints=25384 limited=0 formed=0 ended=0 plans=0 "
-                 "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=77f676fe43cf6253");
+                 "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=a66abe0ee3b02379");
 }
 
 // PASSING on: the showcase's commands are commanded travel, so opposing agents agree on
@@ -557,26 +562,26 @@ TEST_CASE("Fleet under legacy steering reproduces its recorded characterization"
 TEST_CASE("Corridor with passing reproduces its recorded characterization") {
     check_passing(Scenario::corridor, false,
                   "agents=12 bodies=19 renumbered=0 waypoints=25462 limited=608 formed=10 ended=10 plans=28 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=2684a858e944e818");
+                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=df71f3958e7cd3a9");
 }
 
 TEST_CASE("Doorway with passing reproduces its recorded characterization") {
     check_passing(Scenario::doorway, false,
                   "agents=6 bodies=13 renumbered=0 waypoints=11225 limited=110 formed=9 ended=9 plans=126 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=da16539089fd5edc");
+                  "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=5629017761dd1574");
 }
 
 TEST_CASE("Circle with passing reproduces its recorded characterization") {
     check_passing(Scenario::circle, false,
                   "agents=16 bodies=21 renumbered=0 waypoints=27455 limited=2094 formed=14 ended=14 plans=30 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=38400 aids=38400 state=80c193a023964020");
+                  "walked=0 teleports=0 selected=0 locked=0 forces=38400 aids=38400 state=edbeb93e6993e593");
 }
 
 TEST_CASE("Terrain with passing reproduces its recorded characterization") {
     const auto recording = check(
         "Terrain, passing", {.agent_count = 48, .script = terrain_passing},
         "agents=332 bodies=705 renumbered=69 waypoints=19177 limited=807 formed=5 ended=1 plans=338 "
-        "walked=598 teleports=0 selected=2396 locked=0 forces=187313 aids=187313 state=480027749c0a879b");
+        "walked=598 teleports=0 selected=2396 locked=0 forces=187313 aids=187313 state=41ff61aba4c1cf2a");
     CHECK_MESSAGE((recording.formed > 0 && recording.ended > 0 && recording.plans > 0),
                   "The run must form and end the passing plans its line mixes");
     CHECK_MESSAGE(recording.renumbered > 1, "The run must stream terrain");
@@ -585,7 +590,7 @@ TEST_CASE("Terrain with passing reproduces its recorded characterization") {
 TEST_CASE("Corridor with passing under legacy steering reproduces its recorded characterization") {
     check_passing(Scenario::corridor, true,
                   "agents=12 bodies=19 renumbered=0 waypoints=25014 limited=0 formed=14 ended=14 plans=129 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=ad536e23d3818c5c");
+                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=55f50a05fe04e793");
 }
 
 // The player's route, with teleports, a selection and the camera lock.
@@ -595,7 +600,7 @@ TEST_CASE("the player's route through streamed Terrain with teleports reproduces
     const auto recording =
         check("Terrain, the player's route", {.agent_count = 48, .frames = 2400, .script = terrain_route},
               "agents=228 bodies=601 renumbered=11 waypoints=67272 limited=564 formed=0 ended=0 plans=0 "
-              "walked=1334 teleports=5 selected=340 locked=330 forces=0 aids=0 state=5422cef96c50fd86");
+              "walked=1334 teleports=5 selected=340 locked=330 forces=0 aids=0 state=8fa28f666250064f");
     CHECK_MESSAGE((recording.walked > 0 && recording.teleports >= 2 && recording.renumbered > 0),
                   "The player must walk a route, teleport twice and stream terrain");
     CHECK_MESSAGE((recording.selected > 0 && recording.locked > 0),
@@ -606,7 +611,7 @@ TEST_CASE("the player's route through the Maze with a teleport reproduces its re
     const auto recording =
         check("Maze, the player's route", {.scenario = Scenario::maze, .script = maze_route},
               "agents=6 bodies=54 renumbered=0 waypoints=97355 limited=334 formed=0 ended=0 plans=0 "
-              "walked=2022 teleports=9 selected=0 locked=0 forces=0 aids=0 state=19186ca27ee8cfdd");
+              "walked=2022 teleports=9 selected=0 locked=0 forces=0 aids=0 state=f1239ba692a50206");
     CHECK_MESSAGE((recording.walked > 0 && recording.teleports > 0),
                   "The player must walk a route and teleport");
 }

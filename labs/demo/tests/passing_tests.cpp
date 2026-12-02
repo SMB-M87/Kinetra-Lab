@@ -56,7 +56,7 @@ std::vector<Vec2> starts(const std::vector<Trip> &trips) {
 /// it, a player of radius 0.4 in a corner, and one agent per trip with PASSING on.
 struct Arena {
     std::vector<Trip> trips;
-    demo::Scene scene;
+    demo::Simulation scene;
 
     Arena(std::vector<Trip> agent_trips, bool reciprocal, std::vector<Body> inner = {})
         : trips(std::move(agent_trips)), scene(demo::testing::arena(starts(trips), std::move(inner), 0.4f)) {
@@ -72,7 +72,7 @@ struct Arena {
         result.arrived.assign(trips.size(), false);
         for (int t = 0; t < ticks; ++t) {
             scene.update(tick, {});
-            for (const auto &event : scene.passing_events())
+            for (const auto &event : scene.passing().events())
                 result.count(event);
             result.contact_ticks += demo::testing::deepest_overlap(scene) > max_penetration;
             for (std::size_t i = 0; i < trips.size(); ++i)
@@ -83,14 +83,14 @@ struct Arena {
         return result;
     }
     Run run(int ticks) {
-        return run(ticks, [](const demo::Scene &, const Run &) {});
+        return run(ticks, [](const demo::Simulation &, const Run &) {});
     }
 
     /// Runs ticks until a passing plan is active; the agents start too far apart for one.
     void form() {
-        for (int t = 0; t < 1200 && scene.passing_plans().empty(); ++t)
+        for (int t = 0; t < 1200 && scene.passing().plans().empty(); ++t)
             scene.update(tick, {});
-        REQUIRE_FALSE(scene.passing_plans().empty());
+        REQUIRE_FALSE(scene.passing().plans().empty());
     }
 };
 
@@ -133,12 +133,12 @@ TEST_CASE("a body that stops on a lane ends the plan as obstructed and both agen
         CAPTURE(reciprocal);
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, reciprocal);
         bool placed = false;
-        const auto run = arena.run(2400, [&](demo::Scene &scene, const Run &) {
-            const auto plans = scene.passing_plans();
+        const auto run = arena.run(2400, [&](demo::Simulation &scene, const Run &) {
+            const auto plans = scene.passing().plans();
             if (placed || plans.empty())
                 return;
             // The player appears on the first participant's exit and stands there.
-            auto &player = scene.moving_body(scene.player());
+            auto &player = scene.moving_body(scene.bodies().player());
             player.position = plans.front().lanes[0].exit;
             player.velocity = {};
             placed = true;
@@ -192,7 +192,7 @@ TEST_CASE("a new goal, PASSING off and renumbered bodies end the plans") {
         // A new goal for one participant cancels the plan; both still reach their goals.
         arena.trips[0].to = {-12, 8};
         arena.scene.command_agent(0, arena.trips[0].to);
-        CHECK(arena.scene.passing_plans().empty());
+        CHECK(arena.scene.passing().plans().empty());
         const auto run = arena.run(2400);
         CHECK(run.all_arrived());
         CHECK(run.contact_ticks == 0);
@@ -201,8 +201,8 @@ TEST_CASE("a new goal, PASSING off and renumbered bodies end the plans") {
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, true);
         arena.form();
         arena.scene.set_passing(false);
-        CHECK(arena.scene.passing_plans().empty());
-        CHECK_FALSE(arena.scene.passing());
+        CHECK(arena.scene.passing().plans().empty());
+        CHECK_FALSE(arena.scene.passing().on());
         const auto run = arena.run(2400);
         CHECK(run.formed == 0);
         CHECK(run.all_arrived());
@@ -213,6 +213,6 @@ TEST_CASE("a new goal, PASSING off and renumbered bodies end the plans") {
         // New agents on the same bodies: the old plan's ids would name other agents.
         const std::vector<std::size_t> bodies{2, 1};
         arena.scene.place_agents(bodies, 7);
-        CHECK(arena.scene.passing_plans().empty());
+        CHECK(arena.scene.passing().plans().empty());
     }
 }

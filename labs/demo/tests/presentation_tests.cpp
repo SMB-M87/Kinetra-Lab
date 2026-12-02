@@ -30,7 +30,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     camera.pixels_per_unit = demo::initial_zoom;
     session->advance(0, {}, camera);
     const auto &application = session->application();
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     Input menu;
     menu.pressed[std::size_t(Key::shift)] = menu.pressed[std::size_t(Key::control)] = true;
     session->advance(0, menu, camera);
@@ -47,30 +47,30 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
         click(Vec2{8, 32} + Vec2{20, DebugMenu::row_top(std::size_t(found - rows.begin())) + 8} *
                                 DebugMenu::scale(camera.viewport));
     };
-    const auto agents = scene.agents();
+    const auto agents = scene.population().agents();
     const auto active = std::ranges::find_if(agents, [&](const auto &agent) {
-        const auto position = camera.world_to_screen(scene.world().body(agent.body_id()).position);
+        const auto position = camera.world_to_screen(scene.bodies().world().body(agent.body_id()).position);
         return agent.active() && position.x > 350 && position.x < 900 && position.y > 300 && position.y < 700;
     });
     REQUIRE(active != agents.end());
-    click(camera.world_to_screen(scene.world().body(active->body_id()).position));
-    REQUIRE(scene.selected_agent());
+    click(camera.world_to_screen(scene.bodies().world().body(active->body_id()).position));
+    REQUIRE(scene.selection().home());
     row("AGENTS");
     row("CLICK SETS GOAL");
     click(camera.world_to_screen({0, 0}));
     CHECK(application.last_action() == demo::ActionResult::agent_goals_set);
-    CHECK(scene.selected_agent());
+    CHECK(scene.selection().home());
     row("GHOST CAMERA");
     click(camera.world_to_screen({0, 0}));
     REQUIRE(application.last_action() == demo::ActionResult::teleported);
-    REQUIRE(scene.selected_agent());
-    const auto player = scene.world().body(scene.player()).position;
+    REQUIRE(scene.selection().home());
+    const auto player = scene.bodies().world().body(scene.bodies().player()).position;
     row("SIMULATION");
     row("RUNNING");
     CHECK(application.paused());
     click({1260, 20});
-    CHECK_FALSE(scene.selected_agent());
-    CHECK(length(scene.world().body(scene.player()).position - player) == 0);
+    CHECK_FALSE(scene.selection().home());
+    CHECK(length(scene.bodies().world().body(scene.bodies().player()).position - player) == 0);
     CHECK(application.last_action() == demo::ActionResult::teleported);
 }
 
@@ -87,20 +87,20 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
     REQUIRE_MESSAGE(application.last_action() == demo::ActionResult::walking,
                     "Missing route for renderer check");
     demo::render(runtime, application, {demo::Layer::paths, demo::Layer::velocity});
-    CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Scene renderer reported an OpenGL error");
+    CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Simulation renderer reported an OpenGL error");
     // One tick with FORCES on, without the route and the vectors, which lie along the seek.
     demo::FrameCommands forces;
     forces.forces = true;
     application.advance(1.0 / 60, forces, runtime.camera);
-    const auto &scene = application.scene();
-    const auto *steering = scene.forces(scene.player());
+    const auto &scene = application.simulation();
+    const auto *steering = scene.record().forces(scene.bodies().player());
     REQUIRE_MESSAGE(steering != nullptr, "The walking player recorded no steering");
     const demo::Layers layers{demo::Layer::forces, demo::Layer::seek};
     const float limit = application.tuning().motion.max_acceleration;
     for (float zoom : {20.f, 73.f}) {
         CAPTURE(zoom);
         runtime.camera.pixels_per_unit = zoom;
-        const auto arrow = debug_arrow(application.presented_pose(scene.player()).position,
+        const auto arrow = debug_arrow(application.presented_pose(scene.bodies().player()).position,
                                        arrow_vector(steering->seek, limit, demo::arrow_reference),
                                        demo::arrow_reference, zoom, force_arrow);
         REQUIRE(arrow);
@@ -121,8 +121,8 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     // The doorway scenario places its own six agents, in two groups of three.
     demo::Application application(0, 7, demo::Scenario::doorway);
     application.advance(0, {}, runtime.camera);
-    const auto &scene = application.scene();
-    const auto &world = scene.world();
+    const auto &scene = application.simulation();
+    const auto &world = scene.bodies().world();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         // The player's route, {0.6, 1, 0.3}.
         return std::abs(pixel[0] - 153) < 30 && pixel[1] > 225 && std::abs(pixel[2] - 77) < 30;
@@ -134,8 +134,8 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     // Walk the player to a point just beyond each agent in turn until its route crosses the
     // middle of one, away from that agent's own route start and heading line.
     std::optional<Vec2> crossing;
-    const auto player = application.presented_pose(scene.player()).position;
-    for (const auto &target_agent : scene.agents()) {
+    const auto player = application.presented_pose(scene.bodies().player()).position;
+    for (const auto &target_agent : scene.population().agents()) {
         const auto beyond = application.presented_pose(target_agent.body_id()).position;
         // The scenario places the camera; click through the camera it left.
         application.advance(0, {}, runtime.camera);
@@ -147,8 +147,8 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
         if (application.last_action() != demo::ActionResult::walking)
             continue;
         Vec2 from = player;
-        for (const auto waypoint : scene.player_path()) {
-            for (const auto &agent : scene.agents()) {
+        for (const auto waypoint : scene.walker().route()) {
+            for (const auto &agent : scene.population().agents()) {
                 const auto &body = world.body(agent.body_id());
                 const auto pose = application.presented_pose(agent.body_id());
                 const auto segment = waypoint - from;
@@ -186,9 +186,9 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     const auto [x, y] = screen(*crossing);
     CHECK_MESSAGE(!player_color(frame.pixel(x, y)), "The player's route covers an agent it crosses");
     // The route starts over the player itself: a pixel on its first segment, inside its body.
-    const auto first = scene.player_path().front() - player;
+    const auto first = scene.walker().route().front() - player;
     // The player is a box; its route start reaches the smaller half extent.
-    const auto half = world.body(scene.player()).half_extents;
+    const auto half = world.body(scene.bodies().player()).half_extents;
     const auto [px, py] = screen(player + normalized(first) * (0.6f * std::min(half.x, half.y)));
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
 }
@@ -198,8 +198,8 @@ TEST_CASE("steering forces go over the agents they cross") {
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
-    const auto &scene = application.scene();
-    const auto &world = scene.world();
+    const auto &scene = application.simulation();
+    const auto &world = scene.bodies().world();
     demo::FrameCommands forces;
     forces.forces = true;
     const demo::Layers layers{demo::Layer::forces, demo::Layer::seek};
@@ -210,7 +210,7 @@ TEST_CASE("steering forces go over the agents they cross") {
     // The shaft of a body's seek arrow in the force style: its share of ACCELERATION.
     const auto shaft = [&](std::size_t id) {
         const auto start = application.presented_pose(id).position;
-        const auto *steering = scene.forces(id);
+        const auto *steering = scene.record().forces(id);
         const auto arrow =
             steering ? debug_arrow(start,
                                    arrow_vector(steering->seek, application.tuning().motion.max_acceleration,
@@ -224,12 +224,12 @@ TEST_CASE("steering forces go over the agents they cross") {
     std::vector<Vec2> crossings;
     for (int frame = 0; frame < 1200 && crossings.empty(); ++frame) {
         application.advance(1.0 / 60, forces, runtime.camera);
-        for (const auto &steered : scene.agents()) {
+        for (const auto &steered : scene.population().agents()) {
             const auto id = steered.body_id();
             const auto [start, end] = shaft(id);
             if (start == end || !scene.view().overlaps(bounds(world.body(id))))
                 continue;
-            for (const auto &agent : scene.agents()) {
+            for (const auto &agent : scene.population().agents()) {
                 if (agent.body_id() == id)
                     continue;
                 const auto center = application.presented_pose(agent.body_id()).position;
@@ -265,8 +265,8 @@ TEST_CASE("velocity vectors go over the agents they cross") {
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
-    const auto &scene = application.scene();
-    const auto &world = scene.world();
+    const auto &scene = application.simulation();
+    const auto &world = scene.bodies().world();
     for (int frame = 0; frame < 120; ++frame)
         application.advance(1.0 / 60, {}, runtime.camera);
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
@@ -290,7 +290,7 @@ TEST_CASE("velocity vectors go over the agents they cross") {
             length(body.velocity) == 0)
             continue;
         const auto [start, end] = shaft(id);
-        for (const auto &agent : scene.agents()) {
+        for (const auto &agent : scene.population().agents()) {
             if (agent.body_id() == id)
                 continue;
             const auto center = application.presented_pose(agent.body_id()).position;
@@ -336,14 +336,14 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     // and an acceleration.
     for (int frame = 0; frame < 6; ++frame)
         application.advance(1.0 / 60, forces, runtime.camera);
-    const auto &scene = application.scene();
-    const auto velocity = scene.world().body(scene.player()).velocity;
-    const auto *steering = scene.forces(scene.player());
+    const auto &scene = application.simulation();
+    const auto velocity = scene.bodies().world().body(scene.bodies().player()).velocity;
+    const auto *steering = scene.record().forces(scene.bodies().player());
     REQUIRE(steering != nullptr);
     auto &motion = application.tuning().motion;
     REQUIRE((length(velocity) > 0.2f * motion.max_speed && length(velocity) < motion.max_speed));
     REQUIRE(length(steering->acceleration) > 0.2f * motion.max_acceleration);
-    const auto start = application.presented_pose(scene.player()).position;
+    const auto start = application.presented_pose(scene.bodies().player()).position;
     // The pixel at `point` (world space), which the camera centers on.
     const auto pixel_at = [&](Vec2 point, const demo::Layers &layers) {
         runtime.camera.position = point;
@@ -398,11 +398,11 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     runtime.camera.pixels_per_unit = 40;
     demo::Application application(48, 123);
     application.advance(0, {}, runtime.camera);
-    const auto &scene = application.scene();
-    const auto agents = scene.agents();
+    const auto &scene = application.simulation();
+    const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
-    const auto center = scene.world().body(awake->body_id()).position;
+    const auto center = scene.bodies().world().body(awake->body_id()).position;
     runtime.camera.position = center;
     // Brightness of the frame at 16 points on a circle of the reference length around the agent.
     const auto ring = [&](const demo::Layers &layers) {
@@ -433,7 +433,7 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     demo::FrameCommands select;
     select.pointer = demo::PointerCommand{demo::PointerAction::walk, runtime.camera.world_to_screen(center)};
     application.advance(0, select, runtime.camera);
-    REQUIRE(scene.selected_agent());
+    REQUIRE(scene.selection().home());
     // Arrows and bodies may lie on a few of the points; most of the ring is clear.
     CHECK_MESSAGE(brighter(ring(velocity), unselected) >= 12,
                   "No ring at the limit around the selected agent");
@@ -442,7 +442,7 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     demo::FrameCommands clear;
     clear.pointer = demo::PointerCommand{demo::PointerAction::clear_selection, {}};
     application.advance(0, clear, runtime.camera);
-    REQUIRE_FALSE(scene.selected_agent());
+    REQUIRE_FALSE(scene.selection().home());
     CHECK_MESSAGE(brighter(without_layers, ring({})) == 0, "The ring shows without VELOCITY or FORCES");
 }
 
@@ -469,15 +469,15 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     runtime.camera.pixels_per_unit = 40;
     demo::Application application(48, 123);
     application.advance(0, {}, runtime.camera);
-    const auto &scene = application.scene();
-    const auto agents = scene.agents();
+    const auto &scene = application.simulation();
+    const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
     application.advance(0, {}, runtime.camera);
     demo::FrameCommands select;
-    select.pointer =
-        demo::PointerCommand{demo::PointerAction::walk,
-                             runtime.camera.world_to_screen(scene.world().body(awake->body_id()).position)};
+    select.pointer = demo::PointerCommand{
+        demo::PointerAction::walk,
+        runtime.camera.world_to_screen(scene.bodies().world().body(awake->body_id()).position)};
     select.toggle_lock = true;
     application.advance(0, select, runtime.camera);
     REQUIRE(scene.selected_body());
@@ -490,7 +490,7 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     for (int frame = 0; frame < 2400 && !(aids && aids->encounter && frame > 240); ++frame) {
         application.advance(1.0 / 120, aid, runtime.camera);
         REQUIRE(scene.selected_body());
-        aids = scene.aids(*scene.selected_body());
+        aids = scene.record().aids(*scene.selected_body());
     }
     REQUIRE(aids);
     REQUIRE_MESSAGE(aids->encounter, "the selected agent met no neighbor");
