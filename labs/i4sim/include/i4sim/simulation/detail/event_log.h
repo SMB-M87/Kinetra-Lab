@@ -10,6 +10,7 @@ namespace i4sim::detail {
 /// decision reads the log.
 class EventLog {
   public:
+    /// Whether events are being recorded.
     bool recording() const { return recording_; }
     /// Turns recording on or off; events recorded so far stay.
     void record(bool enabled) { recording_ = enabled; }
@@ -18,6 +19,10 @@ class EventLog {
         if (recording_)
             events_.push_back(event);
     }
+    /// Passing, contact, stall, make-way, right-of-way and safety-stop events recorded while
+    /// recording was on, oldest first. The log grows without bound while recording is on. The
+    /// span is valid until the next call that can record (a tick, a goal, a motion change);
+    /// copy what must outlive it.
     std::span<const SimulationEvent> events() const { return events_; }
 
   private:

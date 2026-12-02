@@ -1,8 +1,9 @@
 #pragma once
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -64,5 +65,29 @@ struct Fleet {
     bool parks_enclosed(std::size_t index) const { return index < enclosed.size() && enclosed[index]; }
     /// Index of `mover`, which must be an element of `movers`.
     std::size_t index(const Mover &mover) const { return std::size_t(&mover - movers.data()); }
+
+    /// Automatic parking returns temporarily staged outside active departure routes.
+    std::size_t parking_waiting() const {
+        return count([](const Mover &m) { return m.goal == GoalKind::parking_staging; });
+    }
+    /// Movers stopped before a junction in the last tick.
+    std::size_t junction_waiting() const {
+        return count([](const Mover &m) { return m.coordination.junction_waiting; });
+    }
+    /// Movers stopped in the last tick because the exit space behind a junction or corridor
+    /// was not free.
+    std::size_t exit_waiting() const {
+        return count([](const Mover &m) { return m.coordination.exit_waiting; });
+    }
+    /// Movers stopped before or held in a corridor in the last tick.
+    std::size_t corridor_waiting() const {
+        return count([](const Mover &m) { return m.coordination.corridor_waiting; });
+    }
+
+  private:
+    /// Movers for which `holds` is true.
+    template <class Predicate> std::size_t count(Predicate holds) const {
+        return std::size_t(std::count_if(movers.begin(), movers.end(), holds));
+    }
 };
 } // namespace i4sim::detail

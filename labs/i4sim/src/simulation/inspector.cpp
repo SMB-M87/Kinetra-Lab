@@ -36,7 +36,7 @@ const char *goal_name(GoalKind goal) {
 
 kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size_t index) {
     using kinetra::InspectorGroup;
-    const auto &mover = simulation.movers().at(index);
+    const auto &mover = simulation.fleet().movers.at(index);
     const auto &settings = simulation.motion_settings();
     const char *acceleration_unit = " MM/S/S";
     // A mover's velocity and accelerations are per step; the inspector shows them per second.
@@ -53,16 +53,16 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
         "PASSING",
         {{"ENABLED",
           settings.predictive_passing && supports_predictive_passing(settings.profile) ? "YES" : "NO"}}};
-    if (const auto active = simulation.passing_details(index)) {
+    if (const auto active = simulation.passing().details(index)) {
         passing.rows.push_back({"PLAN", std::to_string(active->id)});
-        passing.rows.push_back({"PARTNER", simulation.movers().at(active->partner).definition.id});
+        passing.rows.push_back({"PARTNER", simulation.fleet().movers.at(active->partner).definition.id});
         passing.rows.push_back(
             {"PHASE", active->waiting ? "YIELDING" : (active->crossing ? "CROSSING" : "ENTRY")});
         passing.rows.push_back({"TARGET", inspector_vector(active->target, " MM")});
     } else {
         passing.rows.push_back({"PLAN", "NONE"});
     }
-    const auto stall = simulation.stall_details(index);
+    const auto stall = simulation.stalls().details(index);
     InspectorGroup state{"STATE",
                          {{"LIFECYCLE", lifecycle_name(mover.lifecycle)},
                           {"COORDINATION", mover.coordination.corridor_retreating ? "CORRIDOR RETREAT"
@@ -80,7 +80,8 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
         state.rows.push_back({"STALL REASON", std::string(name(stall->reason))});
         state.rows.push_back({"STALL DETECTED", "TICK " + std::to_string(stall->detected_at)});
         if (stall->blocker)
-            state.rows.push_back({"STALL NEIGHBOR", simulation.movers().at(*stall->blocker).definition.id});
+            state.rows.push_back(
+                {"STALL NEIGHBOR", simulation.fleet().movers.at(*stall->blocker).definition.id});
     }
     return {
         "MOVER " + std::to_string(index) + " / " + mover.definition.id,

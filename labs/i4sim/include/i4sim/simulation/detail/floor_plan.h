@@ -1,6 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
@@ -47,10 +47,14 @@ class FloorPlan {
     std::span<const kinetra::Body> border_walls() const { return border_walls_; }
     /// All traffic zones: junctions first, then corridors.
     std::span<const ZoneGeometry> zones() const { return zones_; }
-    /// Number of junctions, which are the first zones.
+    /// Number of isolated single-cell junctions, which are the first zones.
     std::size_t junction_count() const { return junction_count_; }
-    /// Number of corridors, which follow the junctions.
+    /// Number of straight single-cell corridors between rooms, which follow the junctions.
     std::size_t corridor_count() const { return zones_.size() - junction_count_; }
+    /// Center of junction `index`. Throws std::out_of_range for an unknown junction.
+    Vec2 junction_center(std::size_t index) const;
+    /// Bounds of corridor `index`. Throws std::out_of_range for an unknown corridor.
+    kinetra::Aabb corridor_bounds(std::size_t index) const;
     /// Spatial index over the zones, each grown by the clearance; ids are zone indices.
     const kinetra::SpatialGrid &zone_index() const { return zone_index_; }
 

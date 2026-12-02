@@ -106,15 +106,15 @@ std::optional<Vec2> PredictivePassing::target(std::size_t mover) const {
     return std::nullopt;
 }
 
-std::optional<Simulation::PassingDetails> PredictivePassing::details(std::size_t mover) const {
+std::optional<PassingDetails> PredictivePassing::details(std::size_t mover) const {
     // The inspector asks for every mover in every frame; only a participant needs the plans.
     if (!coordinator_.target(mover))
         return std::nullopt;
     for (const auto &plan : coordinator_.plans())
         for (std::size_t side = 0; side < 2; ++side)
             if (plan.movers[side] == mover)
-                return Simulation::PassingDetails{plan.id, plan.movers[1 - side], plan.crossing,
-                                                  plan.waiting[side], coordinator_.target(mover)->point};
+                return PassingDetails{plan.id, plan.movers[1 - side], plan.crossing, plan.waiting[side],
+                                      coordinator_.target(mover)->point};
     return std::nullopt;
 }
 

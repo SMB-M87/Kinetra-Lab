@@ -55,7 +55,7 @@ enum class Layer : std::uint8_t {
     /// Part of BORDERS: the junction and corridor zones with their exit reservations.
     traffic_zones,
     /// The motion aids of the selected mover, or of every mover with `all_movers`: what its
-    /// steering took into account in the last tick (Simulation::aids()).
+    /// steering took into account in the last tick (Simulation::motion().aids()).
     aids,
     /// Part of AIDS: the line to the neighbor behind a predicted encounter, both movers where
     /// they are predicted to touch, and the time until then.

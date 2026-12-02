@@ -20,23 +20,23 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     FlowMetrics flow;
     MotionRun result;
     const auto started = std::chrono::steady_clock::now();
-    std::vector<kinetra::Vec2> previous(simulation.movers().size());
+    std::vector<kinetra::Vec2> previous(simulation.fleet().movers.size());
     // Counted, because a simulation that stops running ends the loop early.
     for (; result.ticks < ticks && simulation.running(); ++result.ticks) {
         simulation.tick();
         flow.observe(simulation);
         for (std::size_t i = 0; i < previous.size(); ++i) {
-            const auto acceleration = simulation.movers()[i].body.acceleration;
+            const auto acceleration = simulation.fleet().movers[i].body.acceleration;
             result.acceleration_change += kinetra::distance(previous[i], acceleration);
             previous[i] = acceleration;
         }
     }
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
     result.seconds = seconds.count();
-    const auto events = simulation.events();
-    result.completed = simulation.completed();
-    result.contacts = simulation.collisions();
-    result.contact_ticks = simulation.contact_ticks();
+    const auto events = simulation.event_log().events();
+    result.completed = simulation.production().completed();
+    result.contacts = simulation.motion().collisions();
+    result.contact_ticks = simulation.motion().contact_ticks();
     result.waiting_ticks = flow.waiting_ticks();
     result.stuck_movers = flow.stuck_movers();
     result.stuck_at_end = flow.stuck_now();
@@ -44,8 +44,8 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.passing_cancelled = cancelled_plans(events);
     result.passing_contacts = passing_contacts(events);
     result.contact_episodes = contact_episodes(events);
-    result.safety_stops = simulation.safety_stops();
-    result.safety_stop_ticks = simulation.safety_stop_ticks();
+    result.safety_stops = simulation.motion().safety_stops();
+    result.safety_stop_ticks = simulation.motion().safety_stop_ticks();
     if (keep_events)
         result.events.assign(events.begin(), events.end());
     return result;

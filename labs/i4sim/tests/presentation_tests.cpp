@@ -816,7 +816,7 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
     // which the old drawing order covered, clear of the crossed mover's own route start;
     // searched after every 50 ticks until one turns up.
     std::vector<Vec2> crossings;
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     for (int batch = 0; batch < 200 && crossings.empty(); ++batch) {
         for (int tick = 0; tick < 50; ++tick)
             simulation.tick();
@@ -882,7 +882,7 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
     // Points (factory space) where the detection circle of a mover passes through the middle of
     // a mover listed before it, which the old drawing order covered.
     std::vector<Vec2> crossings;
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     for (int batch = 0; batch < 200 && crossings.empty(); ++batch) {
         for (int tick = 0; tick < 50; ++tick)
             simulation.tick();
@@ -933,7 +933,7 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
     auto layers = i4sim::ViewLayers::none();
     layers.toggle(i4sim::Layer::forces);
     layers.toggle(i4sim::Layer::seek_force);
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     // The smaller half extent of a mover spans 20 screen pixels; a seek force at the limit is
     // as long as the largest mover extent, so it reaches a mover next to its own.
     runtime.camera.pixels_per_unit =
@@ -1007,7 +1007,7 @@ TEST_CASE("a mover's route starts over the mover itself") {
     auto layers = i4sim::ViewLayers::none();
     layers.toggle(i4sim::Layer::paths);
     layers.toggle(i4sim::Layer::routes);
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     const float inner = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     // The smaller half extent of a mover spans 50 screen pixels.
     runtime.camera.pixels_per_unit = 50 / inner;
@@ -1056,7 +1056,7 @@ TEST_CASE(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     simulation.diagnose_forces(true);
     simulation.run();
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     const auto &motion = simulation.motion_settings();
     const float reference = i4sim::arrow_reference(simulation);
     const float half = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
@@ -1138,7 +1138,7 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
     runtime.read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     const float reference = i4sim::arrow_reference(simulation);
     // The ring's radius spans 150 screen pixels.
     runtime.camera.pixels_per_unit = 150 / reference;
@@ -1214,12 +1214,12 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     kinetra::Trail trail;
     for (int tick = 0; tick < 20000 && !aided; ++tick) {
         simulation.tick();
-        for (std::size_t i = 0; i < simulation.movers().size() && !aided; ++i)
-            if (const auto *aids = simulation.aids(i); aids && aids->encounter && tick > 600)
+        for (std::size_t i = 0; i < simulation.fleet().movers.size() && !aided; ++i)
+            if (const auto *aids = simulation.motion().aids(i); aids && aids->encounter && tick > 600)
                 aided = i;
     }
     REQUIRE_MESSAGE(aided, "no mover met another");
-    const auto &mover = simulation.movers()[*aided];
+    const auto &mover = simulation.fleet().movers[*aided];
     trail.add(0, mover.body.position - Vec2{400, 0});
     trail.add(1, mover.body.position - Vec2{200, 100});
     trail.add(2, mover.body.position);

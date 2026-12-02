@@ -27,7 +27,7 @@ class Recorder {
     /// Runs one tick and adds the position and velocity of every mover.
     void step(Simulation &simulation) {
         simulation.tick();
-        for (const auto &mover : simulation.movers()) {
+        for (const auto &mover : simulation.fleet().movers) {
             trajectory_.add(mover.body.position);
             trajectory_.add(mover.body.velocity);
         }
@@ -46,25 +46,25 @@ class Recorder {
     std::string summary(const Simulation &simulation) const {
         auto state = trajectory_;
         double distance_mm = 0;
-        for (const auto &mover : simulation.movers()) {
+        for (const auto &mover : simulation.fleet().movers) {
             distance_mm += mover.distance;
             state.add(std::uint64_t{mover.moving()});
             state.add(mover.product.value_or(0));
         }
         std::uint64_t interactions = 0;
-        for (const auto &producer : simulation.producers())
+        for (const auto &producer : simulation.production().producers())
             interactions += producer.interactions;
-        for (const auto &product : simulation.products()) {
+        for (const auto &product : simulation.production().products()) {
             state.add(product.id);
             state.add(std::uint64_t(product.state));
             state.add(std::uint64_t{product.step});
         }
         std::ostringstream line;
-        line << "ticks=" << simulation.ticks() << " completed=" << simulation.completed()
-             << " collisions=" << simulation.collisions() << " contact_ticks=" << simulation.contact_ticks()
-             << " interactions=" << interactions << " distance_mm=" << std::fixed << std::setprecision(3)
-             << distance_mm << " trajectory=" << std::hex << std::setw(16) << std::setfill('0')
-             << state.value();
+        line << "ticks=" << simulation.ticks() << " completed=" << simulation.production().completed()
+             << " collisions=" << simulation.motion().collisions()
+             << " contact_ticks=" << simulation.motion().contact_ticks() << " interactions=" << interactions
+             << " distance_mm=" << std::fixed << std::setprecision(3) << distance_mm
+             << " trajectory=" << std::hex << std::setw(16) << std::setfill('0') << state.value();
         return line.str();
     }
 

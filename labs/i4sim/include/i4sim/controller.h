@@ -96,7 +96,7 @@ class FactoryController {
 
     /// Which debug layers are selected.
     const ViewLayers &layers() const { return layers_; }
-    /// The mover that is inspected, by index into Simulation::movers().
+    /// The mover that is inspected, by index into Simulation::fleet().movers.
     std::optional<std::size_t> selected_mover() const { return selected_mover_; }
     /// Close the inspector and forget the mover targeted by the next Shift+click.
     void clear_selected_mover() { selected_mover_.reset(); }
@@ -114,7 +114,7 @@ class FactoryController {
     const kinetra::Trail *trail(std::size_t index) const {
         return index < trails_.size() && trails_[index] ? &*trails_[index] : nullptr;
     }
-    /// The producer that is inspected, by index into Simulation::producers().
+    /// The producer that is inspected, by index into Simulation::production().producers().
     std::optional<std::size_t> selected_producer() const { return selected_producer_; }
 
     /// The message for the operator; empty for none. A rejected command sets one that

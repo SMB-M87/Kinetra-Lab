@@ -94,7 +94,7 @@ Simulation run_factory_with_events(Recorder &recorder, std::string_view blueprin
 /// each of `kinds` by name, the number of all events and the fingerprint of the log.
 std::string summary_with_events(const Recorder &recorder, const Simulation &simulation,
                                 std::initializer_list<EventKind> kinds) {
-    const auto events = simulation.events();
+    const auto events = simulation.event_log().events();
     std::ostringstream line;
     line << recorder.summary(simulation);
     for (const auto kind : kinds)
@@ -246,11 +246,11 @@ TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contac
     motion.safety_stop = false;
     const auto simulation = run_factory_with_events(recorder, "3840x2400", 9, motion, 16000);
     // The subject: movers touch each other, and nothing stops them short of it.
-    const auto events = simulation.events();
+    const auto events = simulation.event_log().events();
     REQUIRE(count(events, EventKind::contact) >= 5);
-    REQUIRE(simulation.collisions() == count(events, EventKind::contact));
-    REQUIRE(simulation.contact_ticks() > simulation.collisions());
-    REQUIRE(simulation.safety_stops() == 0);
+    REQUIRE(simulation.motion().collisions() == count(events, EventKind::contact));
+    REQUIRE(simulation.motion().contact_ticks() > simulation.motion().collisions());
+    REQUIRE(simulation.motion().safety_stops() == 0);
     REQUIRE(count(events, EventKind::safety_stop) == 0);
     i4sim::test::check_line(
         "factory without safety stop",
@@ -266,12 +266,12 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
     const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
     // The subject: a stalled mover gets the right of way and loses it again, and a parked
     // mover leaves for a refuge and is released.
-    const auto events = simulation.events();
+    const auto events = simulation.event_log().events();
     REQUIRE(count(events, EventKind::right_of_way_granted) >= 5);
     REQUIRE(count(events, EventKind::right_of_way_ended) >= 5);
     REQUIRE(count(events, EventKind::make_way_started) >= 1);
     REQUIRE(count(events, EventKind::make_way_ended) >= 1);
-    REQUIRE(simulation.collisions() == 0);
+    REQUIRE(simulation.motion().collisions() == 0);
     i4sim::test::check_line(
         "factory relief policies",
         summary_with_events(recorder, simulation,

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -37,7 +38,8 @@ Body box_over(Aabb area) {
 }
 } // namespace
 
-Traffic::Traffic(const FloorPlan &floor) : zones_(floor.zones().size()) {
+Traffic::Traffic(const FloorPlan &floor)
+    : zones_(floor.zones().size()), junction_count_(floor.junction_count()) {
 }
 
 void Traffic::configure(const FloorPlan &floor, const StepMotion &motion) {
@@ -64,6 +66,18 @@ void Traffic::begin_tick(Fleet &fleet) {
 std::optional<Aabb> Traffic::exit_reservation(std::size_t zone) const {
     const auto &exit = zones_[zone].exit;
     return exit ? std::optional(exit->area) : std::nullopt;
+}
+
+std::optional<Aabb> Traffic::junction_exit_reservation(std::size_t index) const {
+    if (index >= junction_count_)
+        throw std::out_of_range("Junction index");
+    return exit_reservation(index);
+}
+
+std::optional<Aabb> Traffic::corridor_exit_reservation(std::size_t index) const {
+    if (index >= zones_.size() - junction_count_)
+        throw std::out_of_range("Corridor index");
+    return exit_reservation(junction_count_ + index);
 }
 
 std::size_t Traffic::recovering() const {

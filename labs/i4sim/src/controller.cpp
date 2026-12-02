@@ -343,8 +343,8 @@ void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
 }
 
 void FactoryController::pick(Vec2 point, bool toggle) {
-    for (std::size_t i = 0; i < simulation_->movers().size(); ++i)
-        if (bounds(simulation_->movers()[i].body).overlaps({point, point})) {
+    for (std::size_t i = 0; i < simulation_->fleet().movers.size(); ++i)
+        if (bounds(simulation_->fleet().movers[i].body).overlaps({point, point})) {
             selected_mover_ = i;
             selected_producer_.reset();
             if (toggle)
@@ -354,8 +354,8 @@ void FactoryController::pick(Vec2 point, bool toggle) {
     // A producer is picked within its drawn symbol: half the larger cell side.
     const auto cell = simulation_->blueprint().cell_size;
     const float radius = std::max(cell.x, cell.y) / 2;
-    for (std::size_t i = 0; i < simulation_->producers().size(); ++i)
-        if (distance(point, simulation_->producers()[i].definition.position) <= radius) {
+    for (std::size_t i = 0; i < simulation_->production().producers().size(); ++i)
+        if (distance(point, simulation_->production().producers()[i].definition.position) <= radius) {
             selected_producer_ = i;
             if (toggle)
                 simulation_->toggle_producer(i);
@@ -413,8 +413,8 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     simulation_->advance(elapsed, tick_limit_);
     restart_when_due();
     update_trails(panels.debug_mode);
-    if (camera_locked_ && selected_mover_ && *selected_mover_ < simulation_->movers().size()) {
-        const auto &mover = simulation_->movers()[*selected_mover_];
+    if (camera_locked_ && selected_mover_ && *selected_mover_ < simulation_->fleet().movers.size()) {
+        const auto &mover = simulation_->fleet().movers[*selected_mover_];
         camera.position =
             flip_y(lerp(mover.previous_position, mover.body.position, float(simulation_->interpolation())));
     }
@@ -428,7 +428,7 @@ AidedMovers FactoryController::aided_movers(bool debug_mode) const {
 
 void FactoryController::update_trails(bool debug_mode) {
     const auto aided = aided_movers(debug_mode);
-    const auto &movers = simulation_->movers();
+    const auto &movers = simulation_->fleet().movers;
     if (aided == AidedMovers::none || !layers_.selected(Layer::trail)) {
         trails_.clear();
         return;
