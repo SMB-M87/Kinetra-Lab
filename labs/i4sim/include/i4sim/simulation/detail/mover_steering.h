@@ -41,9 +41,9 @@ class MoverSteering {
     /// from those the last tick or refill filled: its forces with their diagnostic parts and
     /// its aids, bit for bit what that tick would have given under this choice. Its
     /// acceleration and every other field stay as they were, and so does avoidance_limited().
-    /// For a simulation that runs no tick, so that a view shows the choice at once. Does
-    /// nothing while keep_inputs() is off.
-    /// `around` holds what each of them steered around in that tick (NeighborQuery::surroundings()).
+    /// `around` holds what each of them steered around in that tick
+    /// (NeighborQuery::surroundings()). For a simulation that runs no tick, so that a view
+    /// shows the choice at once. Does nothing while keep_inputs() is off.
     void refill(std::vector<Mover> &movers, std::span<const Surroundings> around);
 
     /// Movers whose reciprocal avoidance was infeasible or overridden in the last tick.

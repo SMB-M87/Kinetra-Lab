@@ -152,15 +152,16 @@ class Simulation {
     void keep_steering(bool keep);
     /// Turns the steering diagnostics on or off: the parts of each mover's `forces` that only
     /// a view shows, which priority steering computes besides the collision force. They are
-    /// off for a new simulation and fill from the next tick once turned on, or at the next
-    /// advance() from the last tick's steering under keep_steering(). Like recording, they only observe: a
-    /// run is the same tick for tick either way.
+    /// off for a new simulation and fill from the next tick once turned on, or under
+    /// keep_steering() at the next advance(), from the last tick's steering. Like recording,
+    /// they only observe: a run is the same tick for tick either way.
     void diagnose_forces(bool enabled);
     /// Records the motion aids of `movers` from the next tick on, for a view that draws them:
     /// the mover `selected`, or every mover, or none, which computes none and is what a new
     /// simulation starts with. Under keep_steering() the next advance() fills them at once
-    /// from the last tick's steering, so a paused simulation shows the choice too. Like recording, they only
-    /// observe: a run is the same tick for tick either way. A `selected` outside the fleet aids no mover.
+    /// from the last tick's steering, so a paused simulation shows the choice too. Like
+    /// recording, they only observe: a run is the same tick for tick either way. A `selected`
+    /// outside the fleet aids no mover.
     void record_aids(AidedMovers movers, std::optional<std::size_t> selected = std::nullopt);
     /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the time cap.
     /// Does nothing in any other state.
@@ -175,9 +176,8 @@ class Simulation {
     /// `tick_limit`, while `running`. A longer backlog is dropped, so a rate the processor
     /// cannot reach slows the simulation down; the fraction of the next tick carries over.
     /// Then, under keep_steering(), when diagnose_forces() or record_aids() chose otherwise
-    /// since the last tick, it
-    /// fills the forces and aids again from that tick's steering, bit for bit what it would
-    /// have recorded under the choice, and moves nothing.
+    /// since the last tick, it fills the forces and aids again from that tick's steering, bit
+    /// for bit what it would have recorded under the choice, and moves nothing.
     /// Throws std::invalid_argument for a negative or non-finite `elapsed`.
     void advance(double elapsed, std::uint64_t tick_limit = default_tick_limit);
     /// Runs one tick while `running`, and does nothing otherwise. The tick whose step reaches
