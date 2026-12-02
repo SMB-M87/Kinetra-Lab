@@ -385,15 +385,15 @@ void dotio_aids(Stage &stage) {
     stage.point_at(at(stage, .7f, .45f));
     stage.play(dotio_warm_up_frames, [&](int frame) { return dotio_play(stage, frame); });
     auto &application = stage.dotio();
-    const auto player = application.simulation().get_player().position;
+    const auto player = application.simulation().get_player().body.position;
     const dotio::Enemy *nearest = nullptr;
     for (const auto &enemy : application.simulation().get_enemies())
         if (enemy.is_active && !enemy.frozen &&
-            (!nearest || distance(enemy.position, player) < distance(nearest->position, player)))
+            (!nearest || distance(enemy.body.position, player) < distance(nearest->body.position, player)))
             nearest = &enemy;
     if (!nearest)
         throw std::runtime_error("Scene dotio-aids found no awake enemy");
-    application.select_enemy(dotio::to_world(nearest->position));
+    application.select_enemy(dotio::to_world(nearest->body.position));
     application.camera_locked = true;
     // Three seconds for a whole trail; the player stands still, so the fight stays readable.
     stage.wait(3);

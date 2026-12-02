@@ -11,7 +11,7 @@ namespace {
 bool on_screen(const dotio::Enemy &enemy, const kinetra::Camera2D &camera, float margin = 0) {
     if (!enemy.is_active || enemy.frozen)
         return false;
-    const auto point = camera.world_to_screen(dotio::to_world(enemy.position));
+    const auto point = camera.world_to_screen(dotio::to_world(enemy.body.position));
     return point.x >= margin && point.y >= margin && point.x <= camera.viewport.x - margin &&
            point.y <= camera.viewport.y - margin;
 }
@@ -35,14 +35,14 @@ float dotio_bolt_speed(const dotio::Player &player) {
 
 dotio::Enemy *dotio_target(dotio::Application &application, const kinetra::Camera2D &camera) {
     auto &world = application.simulation();
-    const auto player = world.get_player().position;
+    const auto player = world.get_player().body.position;
     dotio::Enemy *nearest = nullptr;
     float nearest_distance = std::numeric_limits<float>::infinity();
     for (auto &enemy : world.get_enemies()) {
         if (!on_screen(enemy, camera))
             continue;
-        const float distance = kinetra::length(enemy.position - player);
-        if (distance < nearest_distance && clear_shot(world, player, enemy.position)) {
+        const float distance = kinetra::length(enemy.body.position - player);
+        if (distance < nearest_distance && clear_shot(world, player, enemy.body.position)) {
             nearest = &enemy;
             nearest_distance = distance;
         }
@@ -75,8 +75,8 @@ std::optional<kinetra::Vec2> dotio_aim(dotio::Application &application, const ki
     if (!enemy)
         return std::nullopt;
     const auto &player = application.simulation().get_player();
-    const auto point = player.position + lead_offset(enemy->position - player.position, enemy->velocity,
-                                                     dotio_bolt_speed(player));
+    const auto point = player.body.position + lead_offset(enemy->body.position - player.body.position,
+                                                          enemy->body.velocity, dotio_bolt_speed(player));
     const auto screen = camera.world_to_screen(dotio::to_world(point));
     // A pointer stays inside its window, also when the lead runs off screen.
     return kinetra::Vec2{std::clamp(screen.x, 0.f, camera.viewport.x),

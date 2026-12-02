@@ -38,9 +38,9 @@ void Player::shoot(const kinetra::Vec2 mouse, const bool invulnerable) {
         return;
 
     kinetra::Vec2 force{(6.0f + (bolt_speed * (static_cast<float>(kills) / max_bullet_kills))), 0.0f};
-    const auto aim = mouse - position;
+    const auto aim = mouse - body.position;
     force = kinetra::rotated(force, kinetra::atan2(aim.y, aim.x));
-    simulation_->add_bolt(position, force);
+    simulation_->add_bolt(body.position, force);
     if (!invulnerable)
         mana -= 10.0f;
     cooldown = max_cooldown;

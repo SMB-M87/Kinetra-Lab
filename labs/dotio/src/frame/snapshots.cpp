@@ -18,7 +18,7 @@ std::vector<std::optional<kinetra::Vec2>> moving_positions(Simulation &simulatio
     const auto offset = simulation.world_offset();
     std::vector<std::optional<kinetra::Vec2>> result;
     for (const auto *object : moving_objects(simulation))
-        result.push_back(object->is_active ? std::optional{object->position + offset} : std::nullopt);
+        result.push_back(object->is_active ? std::optional{object->body.position + offset} : std::nullopt);
     return result;
 }
 } // namespace dotio

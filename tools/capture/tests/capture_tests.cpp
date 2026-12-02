@@ -449,7 +449,7 @@ struct OpenDotioWorld {
             enemy.is_active = false;
         camera.viewport = {960, 540};
         camera.pixels_per_unit = 25;
-        camera.position = dotio::to_world(player().position);
+        camera.position = dotio::to_world(player().body.position);
     }
     dotio::Simulation &world() { return application.simulation(); }
     dotio::Player &player() { return world().get_player(); }
@@ -458,13 +458,13 @@ struct OpenDotioWorld {
         auto &enemy = world().get_enemies()[static_cast<std::size_t>(slot)];
         enemy.reset();
         enemy.frozen = false;
-        enemy.position = player().position + offset;
-        enemy.velocity = velocity;
+        enemy.body.position = player().body.position + offset;
+        enemy.body.velocity = velocity;
         return enemy;
     }
     /// Blocks the grid cell that holds the point at `offset` from the player.
     void wall(kinetra::Vec2 offset) {
-        const auto point = player().position + offset;
+        const auto point = player().body.position + offset;
         world().grid().set_cell(int(point.y / dotio::Grid::cell_size), int(point.x / dotio::Grid::cell_size),
                                 1);
     }
@@ -530,7 +530,7 @@ TEST_CASE("the scripted Dotio player does not shoot through a crate") {
     OpenDotioWorld world;
     // Twice as wide a view as the game's own, so the room's crate and the cell behind it fit.
     world.camera.pixels_per_unit = 12.5f;
-    const auto player = world.player().position;
+    const auto player = world.player().body.position;
     const dotio::Simulation &read_only = world.world();
     REQUIRE_FALSE(read_only.get_objects().empty());
     kinetra::Vec2 crate{};
@@ -556,11 +556,11 @@ TEST_CASE("dotio_bolt_speed is the speed of the bolt the player fires") {
         player.cooldown = 0;
         for (auto &bolt : world.world().get_bolts())
             bolt.is_active = false;
-        player.shoot(player.position + kinetra::Vec2{100, 0}, true);
+        player.shoot(player.body.position + kinetra::Vec2{100, 0}, true);
         float fired = 0;
         for (auto &bolt : world.world().get_bolts())
             if (bolt.is_active)
-                fired = kinetra::length(bolt.velocity);
+                fired = kinetra::length(bolt.body.velocity);
         CHECK(fired == doctest::Approx(capture::dotio_bolt_speed(player)));
     }
 }
@@ -574,15 +574,15 @@ TEST_CASE("dotio_aim points at the target on screen, ahead of one that moves, in
     CHECK(aim->y == doctest::Approx(270));
 
     // Legacy Y points down, as the screen's does: a target moving down is led downward.
-    enemy.velocity = {0, 2};
+    enemy.body.velocity = {0, 2};
     aim = capture::dotio_aim(world.application, world.camera);
     REQUIRE(aim.has_value());
     CHECK(aim->x == doctest::Approx(480 + 300));
     CHECK(aim->y > 270 + 50);
 
     // A lead that runs past the window's edge stops at the edge.
-    enemy.position = world.player().position + kinetra::Vec2{460, 0};
-    enemy.velocity = {0.5f, 0};
+    enemy.body.position = world.player().body.position + kinetra::Vec2{460, 0};
+    enemy.body.velocity = {0.5f, 0};
     aim = capture::dotio_aim(world.application, world.camera);
     REQUIRE(aim.has_value());
     CHECK(aim->x == doctest::Approx(960));
@@ -597,7 +597,7 @@ TEST_CASE("dotio_recovery_in_view finds a recovering enemy on screen, inside the
     // 180 pixels from the right edge of the 960-pixel window.
     CHECK(capture::dotio_recovery_in_view(world.application, world.camera, 170));
     CHECK_FALSE(capture::dotio_recovery_in_view(world.application, world.camera, 190));
-    enemy.position = world.player().position + kinetra::Vec2{0, 400};
+    enemy.body.position = world.player().body.position + kinetra::Vec2{0, 400};
     CHECK_FALSE(capture::dotio_recovery_in_view(world.application, world.camera, 0));
 }
 

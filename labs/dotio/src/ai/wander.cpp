@@ -36,7 +36,7 @@ bool blocked(const Grid &grid, const kinetra::Segment &feeler) {
 void turn_to_free_direction(Enemy &enemy) {
     const auto free_at = [&](float heading) {
         return !blocked(enemy.simulation().grid(),
-                        feelers_at(enemy.position, heading)[wander_forward_feeler]);
+                        feelers_at(enemy.body.position, heading)[wander_forward_feeler]);
     };
     for (const float turn : wander_fan_rad)
         for (const float side : {enemy.wander_side, -enemy.wander_side})
@@ -53,7 +53,7 @@ void turn_to_free_direction(Enemy &enemy) {
 } // namespace
 
 std::array<kinetra::Segment, 3> wander_feelers(const Enemy &enemy) {
-    return feelers_at(enemy.position, enemy.wander_heading);
+    return feelers_at(enemy.body.position, enemy.wander_heading);
 }
 
 void randomize_wander(Enemy &enemy) {

@@ -1,6 +1,5 @@
 #include "dotio/ai/passing.h"
 
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/navigation/route.h"
 
@@ -60,7 +59,7 @@ void EnemyPassing::end(Tracker<Enemy> &enemies, const Grid &grid, bool replan) {
         if (replan)
             for (const auto &event : events)
                 if ((event.movers[0] == slot || event.movers[1] == slot) && !enemy.path.empty())
-                    enemy.path = plan_route(grid, enemy.position, enemy.path.destination());
+                    enemy.path = plan_route(grid, enemy.body.position, enemy.path.destination());
         ++slot;
     }
 }
@@ -108,17 +107,17 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
             mover.state = kinetra::PassingMoverState::absent; // The default body is valid.
             continue;
         }
-        mover.body = physics_body(enemy);
+        mover.body = enemy.body;
         mover.state = enemy.frozen ? kinetra::PassingMoverState::standing : kinetra::PassingMoverState::busy;
         if (!enemy.frozen && !enemy.path.empty() && follows_route(enemy, tuning.wander)) {
             mover.state = kinetra::PassingMoverState::free;
-            mover.heading = kinetra::normalized(enemy.path.next() - enemy.position);
+            mover.heading = kinetra::normalized(enemy.path.next() - enemy.body.position);
             mover.destination = enemy.path.destination();
         }
     }
     auto &mover = movers[slots];
-    mover.body = physics_body(player);
-    mover.state = kinetra::length(player.velocity) < coordination.stop_speed
+    mover.body = player.body;
+    mover.state = kinetra::length(player.body.velocity) < coordination.stop_speed
                       ? kinetra::PassingMoverState::standing
                       : kinetra::PassingMoverState::busy;
     const auto stepped = coordinator_.step(
@@ -133,7 +132,7 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
         for (const auto &event : events)
             if (event.kind == kinetra::PassingEventKind::ended &&
                 (event.movers[0] == slot || event.movers[1] == slot) && !enemy.path.empty())
-                enemy.path = plan_route(grid, enemy.position, enemy.path.destination());
+                enemy.path = plan_route(grid, enemy.body.position, enemy.path.destination());
         const auto target = coordinator_.target(slot);
         enemy.passing_target = target ? std::optional{target->point} : std::nullopt;
         ++slot;
