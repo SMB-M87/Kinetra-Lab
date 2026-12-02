@@ -19,7 +19,6 @@
 #include <vector>
 
 namespace demo {
-class Scene;
 
 /// What every mover's steering in one tick shares: the settings and the snapshot of the
 /// moving bodies that all of them read, so the order in which agents steer cannot matter.
@@ -59,9 +58,6 @@ struct TickContext {
     PlayerWalker &walker;
     /// Where the steering records its forces, aids and limited agents; begun before the tick.
     SteeringRecord &record;
-    /// The scene, for the parts of the tick that still live in it: passing
-    /// (Scene::CoordinatePassing). Goes when passing becomes a class of its own.
-    Scene &scene;
     /// The settings and the snapshot of the moving bodies; PrepareTick fills it.
     TickSnapshot snapshot{};
     /// Per agent (an index into `agents`): the point its steering heads for in this tick.

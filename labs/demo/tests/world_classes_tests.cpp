@@ -1,6 +1,7 @@
-// The classes that hold a part of the scene's state: their contracts on their own, without
-// a scene around them. The scene's suites and characterizations cover them in use.
+// The classes that hold a part of the scene's state, and the tick's systems: their contracts
+// on their own, without a scene around them. The scene's suites and characterizations cover them in use.
 #include "demo/world/body_store.h"
+#include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/scene.h"
 #include "demo/world/selection.h"
@@ -15,6 +16,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -280,8 +282,6 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     record.begin_tick(bodies.moving_count(), std::nullopt);
     const demo::Tuning tuning;
     const PlayerControl control{.direction = {1, 0}};
-    // Only passing, which none of these systems runs, reads the scene.
-    demo::Scene scene(0, 1, demo::Scenario::gravity);
     demo::TickContext tick{.dt = 1.f / 120,
                            .control = control,
                            .tuning = tuning,
@@ -290,8 +290,7 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
                            .terrain = terrain,
                            .agents = agents,
                            .walker = walker,
-                           .record = record,
-                           .scene = scene};
+                           .record = record};
     const Body asleep = bodies.body(1);
 
     demo::PrepareTick{}.run(tick);
@@ -320,4 +319,107 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     CHECK(bodies.body(1).velocity == asleep.velocity);
     CHECK(bodies.body(1).motion == kinetra::Motion::dynamic);
     CHECK(bodies.body(0).velocity.x > 0);
+}
+
+TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the plan on a cancel or "
+          "when it is turned off") {
+    // Body 0 is the player, bodies 1 and 2 two awake agents that travel toward each other.
+    BodyStore bodies;
+    for (const Vec2 position : {Vec2{0, -10}, Vec2{-5, 0}, Vec2{5, 0}}) {
+        Body body;
+        body.motion = kinetra::Motion::controlled;
+        body.shape = kinetra::Shape::circle;
+        body.position = position;
+        body.radius = 0.32f;
+        body.friction = 0;
+        bodies.add(body);
+    }
+    bodies.set_player(0);
+    bodies.load_terrain({});
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    std::vector<demo::Agent> agents{{1, {-5, 0}, 3}, {2, {5, 0}, 3}};
+    for (auto &agent : agents) {
+        const auto &body = bodies.body(agent.body_id());
+        agent.update_visibility(kinetra::bounds(body), body);
+    }
+    agents[0].retarget({8, 0});
+    agents[1].retarget({-8, 0});
+    PlayerWalker walker;
+    SteeringRecord record;
+    const demo::Tuning tuning;
+    const PlayerControl control;
+    demo::PassingAdapter passing;
+    // Runs one tick with `passing` in its place, and returns the targets that the agents'
+    // navigation set, before passing.
+    const auto tick_once = [&] {
+        record.begin_tick(bodies.moving_count(), std::nullopt);
+        demo::TickContext tick{.dt = 1.f / 120,
+                               .control = control,
+                               .tuning = tuning,
+                               .reciprocal_avoidance = true,
+                               .bodies = bodies,
+                               .terrain = terrain,
+                               .agents = agents,
+                               .walker = walker,
+                               .record = record};
+        demo::PrepareTick{}.run(tick);
+        demo::NavigateAgents{}.run(tick);
+        const auto navigated = tick.targets;
+        passing.clear_events();
+        passing.run(tick);
+        const auto passed = tick.targets;
+        demo::SteerAgents{}.run(tick);
+        demo::StepWorld{}.run(tick);
+        return std::pair{navigated, passed};
+    };
+
+    CHECK_FALSE(passing.on());
+    for (int i = 0; i < 30; ++i) {
+        const auto [navigated, passed] = tick_once();
+        CHECK(passed == navigated);
+    }
+    CHECK(passing.plans().empty());
+    CHECK(passing.events().empty());
+
+    passing.set(true, agents);
+    bool formed = false, replaced = false;
+    for (int i = 0; i < 240 && !formed; ++i) {
+        const auto [navigated, passed] = tick_once();
+        for (const auto &event : passing.events())
+            formed = formed || event.kind == kinetra::PassingEventKind::formed;
+        replaced = passed != navigated;
+    }
+    REQUIRE(formed);
+    REQUIRE(passing.plans().size() == 1);
+    const auto plan = passing.plans().front();
+    // Mover indices are body ids.
+    CHECK(std::min(plan.movers[0], plan.movers[1]) == 1);
+    CHECK(std::max(plan.movers[0], plan.movers[1]) == 2);
+    CHECK(replaced);
+    passing.clear_events();
+    CHECK(passing.events().empty());
+
+    // A new goal for one agent ends the plan; both agents plan their routes again, and no
+    // event is recorded.
+    for (int i = 0; i < 10; ++i)
+        tick_once();
+    REQUIRE(passing.plans().size() == 1);
+    passing.clear_events();
+    passing.cancel(1, agents);
+    CHECK(passing.plans().empty());
+    CHECK(passing.events().empty());
+    CHECK(agents[0].replan_in() == 0);
+    CHECK(agents[1].replan_in() == 0);
+
+    // Turned off, passing ends its plans and steps no more.
+    for (int i = 0; i < 240 && passing.plans().empty(); ++i)
+        tick_once();
+    REQUIRE(passing.plans().size() == 1);
+    passing.set(false, agents);
+    CHECK_FALSE(passing.on());
+    CHECK(passing.plans().empty());
+    const auto [navigated, passed] = tick_once();
+    CHECK(passed == navigated);
+    CHECK(passing.events().empty());
 }

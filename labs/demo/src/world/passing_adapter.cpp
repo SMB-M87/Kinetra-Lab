@@ -1,0 +1,121 @@
+#include "demo/world/passing_adapter.h"
+
+#include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
+
+#include <cmath>
+#include <cstddef>
+#include <span>
+#include <vector>
+
+namespace demo {
+using namespace kinetra;
+namespace {
+/// Passing geometry in world units, for agents of 0.3 to 0.55 units: the gap kept between
+/// two passing agents and before a goal, how far past the midpoint the exits lie, and the
+/// extra room along the line a plan needs for both lane changes.
+constexpr float passing_gap = 0.15f, passing_exit_offset = 0.3f, passing_formation_room = 0.6f;
+/// Distance from a lane target, in world units, within which an agent has reached it.
+constexpr float passing_arrival_distance = 0.3f;
+/// Share of the top speed below which an agent at a lane target counts as standing there.
+/// Steering slows down within slow_radius, so an agent passes this well before it stops.
+constexpr float passing_stop_fraction = 0.25f;
+/// Share of the distance of one tick at the speed limit by which the participants of a plan
+/// must come closer to their targets, together, to count as progressing.
+constexpr float passing_progress_fraction = 0.05f;
+/// Ticks between two predicted positions of another mover in the lane guard.
+constexpr int passing_sample_ticks = 4;
+/// Seconds the lane ahead of a waiting agent stays clear before it drives on; the longest
+/// wait and the longest stretch without progress; and the pause before a pair whose plan
+/// failed may plan again.
+constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
+
+/// Plans the routes of the agents in `events`' ended plans again, from where they are.
+void replan_after(std::span<const PassingEvent> events, std::span<Agent> agents) {
+    for (const auto &event : events)
+        if (event.kind == PassingEventKind::ended)
+            for (auto id : event.movers)
+                for (auto &agent : agents)
+                    if (agent.body_id() == id)
+                        agent.invalidate_route();
+}
+} // namespace
+
+void PassingAdapter::set(bool on, std::span<Agent> agents) {
+    if (on_ && !on)
+        end(agents);
+    on_ = on;
+}
+
+void PassingAdapter::cancel(std::size_t body, std::span<Agent> agents) {
+    replan_after(coordinator_.cancel(body), agents);
+}
+
+void PassingAdapter::end(std::span<Agent> agents) {
+    replan_after(coordinator_.clear(), agents);
+}
+
+void PassingAdapter::run(TickContext &tick) {
+    if (!on_)
+        return;
+    const float dt = tick.dt;
+    const auto &agents = tick.agents;
+    auto &targets = tick.targets;
+    const MotionTuning &motion = tick.tuning.motion;
+    // The coordinator counts in ticks: speeds become world units per tick.
+    const float speed = motion.max_speed * dt;
+    const double ticks_per_second = 1.0 / dt;
+    const PassingCoordination settings{.margins = {passing_gap, passing_exit_offset, passing_formation_room},
+                                       .prediction = {speed, motion.max_acceleration * dt * dt,
+                                                      static_cast<int>(std::ceil(motion.horizon / dt)),
+                                                      passing_sample_ticks},
+                                       .clearance = {motion.clearance, motion.clearance},
+                                       .arrival_distance = passing_arrival_distance,
+                                       .stop_speed = speed * passing_stop_fraction,
+                                       .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
+                                       .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
+                                       .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
+                                       .progress_distance = speed * passing_progress_fraction};
+    // Every moving body takes part: the player and the props as movers that never join a
+    // plan, standing while slow, and sleeping agents as standing ones.
+    std::vector<PassingMover> movers(tick.bodies.moving_count());
+    for (std::size_t id = 0; id < tick.bodies.moving_count(); ++id) {
+        auto &mover = movers[id];
+        mover.body = tick.snapshot.bodies[id];
+        mover.body.velocity = mover.body.velocity * dt;
+        mover.state = length(mover.body.velocity) < settings.stop_speed ? PassingMoverState::standing
+                                                                        : PassingMoverState::busy;
+    }
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        const auto &agent = agents[i];
+        auto &mover = movers[agent.body_id()];
+        mover.destination = agent.goal();
+        if (!agent.active()) {
+            mover.state = PassingMoverState::standing;
+            continue;
+        }
+        // Only commanded travel passes: a wanderer's next leg is too short and too random
+        // for an agreement about lanes.
+        mover.state = agent.wandering() ? PassingMoverState::busy : PassingMoverState::free;
+        if (mover.state == PassingMoverState::free)
+            mover.heading = normalized(targets[i] - mover.body.position);
+    }
+    const auto &terrain = tick.terrain;
+    const auto lanes_clear = [&terrain](std::size_t, Vec2 from, Vec2 to, Vec2 half_extents) {
+        Body sweep;
+        sweep.shape = Shape::box;
+        sweep.position = from;
+        sweep.half_extents = half_extents;
+        for (auto index : terrain.loaded_near(swept_box_bounds(from, to, half_extents)))
+            if (sweep_translation(sweep, to, terrain.loaded()[index]))
+                return false;
+        return true;
+    };
+    events_ = coordinator_.step(movers, settings, lanes_clear);
+    replan_after(events_, tick.agents);
+    for (std::size_t i = 0; i < agents.size(); ++i)
+        if (const auto target = coordinator_.target(agents[i].body_id()))
+            targets[i] = target->point;
+}
+} // namespace demo
