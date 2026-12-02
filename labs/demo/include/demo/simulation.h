@@ -45,7 +45,9 @@ namespace demo {
 /// passing plans, which the simulation ends before body ids change.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
-/// tick. A value type: a copy is an independent simulation.
+/// tick. Callers read the parts through const views (bodies(), population(), ...) and change
+/// them only through the commands, which keep their order. A value type: a copy is an
+/// independent simulation.
 class Simulation {
   public:
     /// Terrain starts with `count` agents (0 to 300) around the player at (0, -18), plus
