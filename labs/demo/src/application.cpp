@@ -75,7 +75,7 @@ void Application::apply_pointer(const PointerCommand &command, const kinetra::Ca
 void Application::place_camera(kinetra::Camera2D &camera) const {
     simulation_.follow(camera);
     if (camera_target_)
-        camera.position = simulation_.world().body(*camera_target_).position;
+        camera.position = simulation_.bodies().world().body(*camera_target_).position;
 }
 
 const kinetra::Trail *Application::trail(std::size_t id) const {
@@ -93,11 +93,11 @@ void Application::update_trails(const FrameCommands &commands) {
     // The bodies aided in this frame, by the key that survives renumbering.
     std::vector<KeptTrail> aided;
     const auto selected = simulation_.selected_body();
-    for (const auto &agent : simulation_.agents())
+    for (const auto &agent : simulation_.population().agents())
         if (commands.aids == AidedBodies::all ? agent.active() : selected && agent.body_id() == *selected)
             aided.push_back({agent.home(), agent.body_id()});
     if (commands.aids == AidedBodies::all)
-        aided.push_back({std::nullopt, simulation_.player()});
+        aided.push_back({std::nullopt, simulation_.bodies().player()});
     // Simulated seconds of the drawn poses: between the last two ticks by the share of the
     // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
@@ -120,12 +120,12 @@ void Application::update_trails(const FrameCommands &commands) {
 
 void Application::tick(const FrameCommands &commands, bool snapshot) {
     if (snapshot)
-        before_tick_ = poses(simulation_.world());
+        before_tick_ = poses(simulation_.bodies().world());
     simulation_.update(float(tick_seconds),
                        commands.debug && commands.ghost ? PlayerControl{} : commands.player);
     ++ticks_total_;
     if (snapshot)
-        after_tick_ = poses(simulation_.world());
+        after_tick_ = poses(simulation_.bodies().world());
 }
 
 void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {
@@ -163,7 +163,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused; start from the current state instead.
     if (run_.resumed())
-        before_tick_ = after_tick_ = poses(simulation_.world());
+        before_tick_ = after_tick_ = poses(simulation_.bodies().world());
     // Only the last tick is drawn between, so only it needs snapshots.
     for (std::uint64_t i = 0; i < steps; ++i)
         tick(commands, i == steps - 1);
@@ -175,7 +175,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
 }
 
 Application::Pose Application::presented_pose(std::size_t id) const {
-    const auto &body = simulation_.world().body(id);
+    const auto &body = simulation_.bodies().world().body(id);
     const Pose exact{body.position, body.angle};
     if (paused_ || id >= after_tick_.size() || id >= before_tick_.size())
         return exact;

@@ -89,11 +89,11 @@ void add(Fingerprint &state, const std::optional<Vec2> &point) {
 /// or the content of the bodies shows.
 void add_world(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    const auto bodies = scene.world().bodies();
+    const auto bodies = scene.bodies().world().bodies();
     add(state, bodies.size());
-    add(state, scene.moving_body_count());
-    add(state, scene.player());
-    state.add(scene.world().gravity);
+    add(state, scene.bodies().moving_count());
+    add(state, scene.bodies().player());
+    state.add(scene.bodies().world().gravity);
     for (const auto &body : bodies) {
         add(state, std::size_t(body.shape));
         add(state, std::size_t(body.motion));
@@ -105,8 +105,8 @@ void add_world(Recording &recording, const demo::Simulation &scene) {
         state.add(body.half_extents);
         state.add(body.radius);
     }
-    add(state, scene.terrain().chunks().size());
-    add(state, scene.preview().chunks().size());
+    add(state, scene.streamer().terrain().chunks().size());
+    add(state, scene.streamer().preview().chunks().size());
     state.add(scene.view().min);
     state.add(scene.view().max);
     add(state, scene.following());
@@ -115,8 +115,8 @@ void add_world(Recording &recording, const demo::Simulation &scene) {
 /// Adds every agent with its route, the player's route and the selection.
 void add_population(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    add(state, scene.agents().size());
-    for (const auto &agent : scene.agents()) {
+    add(state, scene.population().agents().size());
+    for (const auto &agent : scene.population().agents()) {
         add(state, agent.body_id());
         state.add(agent.home());
         state.add(agent.goal());
@@ -130,23 +130,23 @@ void add_population(Recording &recording, const demo::Simulation &scene) {
             state.add(waypoint);
         recording.waypoints += agent.route().size();
     }
-    add(state, scene.avoidance_limited());
-    recording.limited += scene.avoidance_limited();
-    add(state, scene.player_path().size());
-    for (const auto waypoint : scene.player_path())
+    add(state, scene.record().avoidance_limited());
+    recording.limited += scene.record().avoidance_limited();
+    add(state, scene.walker().route().size());
+    for (const auto waypoint : scene.walker().route())
         state.add(waypoint);
-    add(state, scene.player_goal());
-    recording.walked += !scene.player_path().empty();
-    add(state, scene.selected_agent());
-    add(state, scene.selected_body().value_or(scene.world().bodies().size()));
-    recording.selected += scene.selected_agent().has_value();
+    add(state, scene.walker().goal());
+    recording.walked += !scene.walker().route().empty();
+    add(state, scene.selection().home());
+    add(state, scene.selected_body().value_or(scene.bodies().world().bodies().size()));
+    recording.selected += scene.selection().home().has_value();
 }
 
 /// Adds the passing plans and the events of the last tick.
 void add_passing(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    add(state, scene.passing());
-    const auto plans = scene.passing_plans();
+    add(state, scene.passing().on());
+    const auto plans = scene.passing().plans();
     add(state, plans.size());
     recording.plans += plans.size();
     for (const auto &plan : plans) {
@@ -157,8 +157,8 @@ void add_passing(Recording &recording, const demo::Simulation &scene) {
         }
         add(state, plan.crossing);
     }
-    add(state, scene.passing_events().size());
-    for (const auto &event : scene.passing_events()) {
+    add(state, scene.passing().events().size());
+    for (const auto &event : scene.passing().events()) {
         add(state, std::size_t(event.kind));
         state.add(event.plan);
         add(state, event.movers[0]);
@@ -173,7 +173,7 @@ void add_passing(Recording &recording, const demo::Simulation &scene) {
 /// lures of Fleet and Swarm, the two scenarios whose agents follow lures.
 void add_showcase(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    const auto &showcase = scene.showcase();
+    const auto &showcase = scene.showcase().showcase();
     add(state, showcase.has_value());
     if (!showcase)
         return;
@@ -191,10 +191,10 @@ void add_showcase(Recording &recording, const demo::Simulation &scene) {
 /// Adds the steering forces and motion aids that the last tick recorded.
 void add_recorded(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    add(state, scene.records_forces());
-    add(state, std::size_t(scene.aided_bodies()));
-    for (std::size_t id = 0; id < scene.moving_body_count(); ++id) {
-        const auto *forces = scene.forces(id);
+    add(state, scene.record().records_forces());
+    add(state, std::size_t(scene.record().aided_bodies()));
+    for (std::size_t id = 0; id < scene.bodies().moving_count(); ++id) {
+        const auto *forces = scene.record().forces(id);
         add(state, forces != nullptr);
         if (forces) {
             ++recording.forces;
@@ -204,7 +204,7 @@ void add_recorded(Recording &recording, const demo::Simulation &scene) {
             state.add(forces->acceleration);
             state.add(forces->desired);
         }
-        const auto *aids = scene.aids(id);
+        const auto *aids = scene.record().aids(id);
         add(state, aids != nullptr);
         if (!aids)
             continue;
@@ -243,7 +243,7 @@ Recording record(const Run &run) {
     Application application(run.agent_count, run.seed, run.scenario);
     auto camera = demo::testing::session_camera();
     Recording recording;
-    std::size_t bodies = application.simulation().world().bodies().size();
+    std::size_t bodies = application.simulation().bodies().world().bodies().size();
     for (int frame = 0; frame < run.frames; ++frame) {
         FrameCommands commands;
         if (run.script)
@@ -264,13 +264,13 @@ Recording record(const Run &run) {
         state.add(camera.pixels_per_unit);
         add(state, std::size_t(application.last_action()));
         add(state, std::size_t(application.ticks_run()));
-        add(state, application.camera_target().value_or(scene.world().bodies().size()));
+        add(state, application.camera_target().value_or(scene.bodies().world().bodies().size()));
         recording.teleports += teleports && application.last_action() == demo::ActionResult::teleported;
         recording.locked += application.camera_target().has_value();
-        recording.renumbered += scene.world().bodies().size() != bodies;
-        bodies = scene.world().bodies().size();
+        recording.renumbered += scene.bodies().world().bodies().size() != bodies;
+        bodies = scene.bodies().world().bodies().size();
     }
-    recording.agents = application.simulation().agents().size();
+    recording.agents = application.simulation().population().agents().size();
     recording.bodies = bodies;
     return recording;
 }
@@ -349,11 +349,11 @@ PointerCommand click(PointerAction action, const Camera2D &camera, Vec2 point) {
     return {action, camera.world_to_screen(point)};
 }
 
-/// The agents of the scene that are awake, as indices into Simulation::agents().
+/// The agents of the scene that are awake, as indices into the population's agents.
 std::vector<std::size_t> awake_agents(const demo::Simulation &scene) {
     std::vector<std::size_t> awake;
-    for (std::size_t agent = 0; agent < scene.agents().size(); ++agent)
-        if (scene.agents()[agent].active())
+    for (std::size_t agent = 0; agent < scene.population().agents().size(); ++agent)
+        if (scene.population().agents()[agent].active())
             awake.push_back(agent);
     return awake;
 }

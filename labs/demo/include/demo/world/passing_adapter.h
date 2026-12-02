@@ -23,7 +23,7 @@ namespace demo {
 /// from where they are. A value type: a copy runs on independently.
 class PassingAdapter {
   public:
-    /// Whether passing is on.
+    /// Whether passing is on; off in a new adapter.
     bool on() const { return on_; }
     /// Turns passing on or off for the next ticks. Turning it off ends every plan, and its
     /// participants among `agents` plan their routes again.

@@ -60,7 +60,7 @@ class DemoSession final : public Session {
         const bool modal = settings_.update(input, camera);
         const auto entries = menu_rows();
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        const auto before = application_.simulation().selected_agent();
+        const auto before = application_.simulation().selection().home();
         kinetra::InspectorInput examination;
         if (before && !modal && !captured)
             if (const auto snapshot = inspection())
@@ -82,7 +82,7 @@ class DemoSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         })));
-        const auto after = application_.simulation().selected_agent();
+        const auto after = application_.simulation().selection().home();
         if (before != after)
             inspector_.reset();
         panel_.observe(camera);

@@ -28,7 +28,7 @@ void soak(unsigned seed, demo::WanderMode wander) {
     for (int tick = 0; tick < dense_crowd_ticks; ++tick) {
         INFO("tick " << tick);
         application.advance(demo::tick_seconds, {}, camera);
-        const auto &world = application.simulation().world();
+        const auto &world = application.simulation().bodies().world();
         REQUIRE_MESSAGE(!world.sweep_budget_exhausted(),
                         "Ordinary crowd contact exhausted the swept-event budget");
         // One assertion per tick instead of per body keeps the soak run as fast as before.
@@ -48,7 +48,7 @@ void check_agents_stay_around_a_standing_player(demo::WanderMode wander) {
     application.tuning().wander.mode = wander;
     auto camera = demo::testing::session_camera();
     const auto active = [&] {
-        const auto agents = application.simulation().agents();
+        const auto agents = application.simulation().population().agents();
         return std::count_if(agents.begin(), agents.end(), [](const auto &agent) { return agent.active(); });
     };
     demo::FrameCommands commands;

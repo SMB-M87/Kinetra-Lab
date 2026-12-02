@@ -8,19 +8,19 @@
 
 namespace demo {
 std::optional<kinetra::InspectorSnapshot> inspect_agent(const Simulation &simulation) {
-    const auto selected = simulation.selected_agent();
+    const auto selected = simulation.selection().home();
     return selected ? inspect_agent(simulation, *selected) : std::nullopt;
 }
 
 std::optional<kinetra::InspectorSnapshot> inspect_agent(const Simulation &simulation, kinetra::Vec2 home) {
     using kinetra::inspector_number;
     using kinetra::inspector_vector;
-    const auto agents = simulation.agents();
+    const auto agents = simulation.population().agents();
     const auto agent = std::find_if(agents.begin(), agents.end(),
                                     [&](const Agent &candidate) { return candidate.home() == home; });
     if (agent == agents.end())
         return std::nullopt;
-    const auto &body = simulation.world().body(agent->body_id());
+    const auto &body = simulation.bodies().world().body(agent->body_id());
     const auto &tuning = simulation.tuning().motion;
     const auto &wander = simulation.tuning().wander;
     kinetra::InspectorGroup route{"ROUTE",

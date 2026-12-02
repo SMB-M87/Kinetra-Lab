@@ -208,21 +208,21 @@ void demo_aids(Stage &stage) {
     const auto &camera = stage.runtime().camera;
     const auto &scene = stage.demo().simulation();
     std::optional<std::size_t> nearest;
-    for (const auto &agent : scene.agents())
+    for (const auto &agent : scene.population().agents())
         if (agent.active() &&
-            (!nearest || distance(scene.world().body(agent.body_id()).position, camera.position) <
-                             distance(scene.world().body(*nearest).position, camera.position)))
+            (!nearest || distance(scene.bodies().world().body(agent.body_id()).position, camera.position) <
+                             distance(scene.bodies().world().body(*nearest).position, camera.position)))
             nearest = agent.body_id();
     if (!nearest)
         throw std::runtime_error("Scene demo-aids found no awake agent");
-    stage.click(camera.world_to_screen(scene.world().body(*nearest).position));
+    stage.click(camera.world_to_screen(scene.bodies().world().body(*nearest).position));
     if (!scene.selected_body())
         throw std::runtime_error("Scene demo-aids selected no agent");
     // Three seconds for a whole trail, then the first moment the agent answers a neighbor.
     stage.wait(3);
     for (int step = 0;; ++step) {
         const auto selected = scene.selected_body();
-        const auto *aids = selected ? scene.aids(*selected) : nullptr;
+        const auto *aids = selected ? scene.record().aids(*selected) : nullptr;
         if (aids && aids->encounter)
             break;
         if (!selected || step == aids_step_limit)
@@ -251,11 +251,11 @@ void demo_scenario_clip(Stage &stage, demo::Scenario scenario, int frames) {
             stage.aim(stage.runtime().camera.world_to_screen(demo_maze_goal));
             input.clicked = input.mouse_down = true;
         }
-        if (maze && frame == 1 && !stage.demo().simulation().player_goal())
+        if (maze && frame == 1 && !stage.demo().simulation().walker().goal())
             throw std::runtime_error("The Maze clip's click gave the player no goal");
         return input;
     });
-    if (maze && stage.demo().simulation().player_goal())
+    if (maze && stage.demo().simulation().walker().goal())
         throw std::runtime_error("The Maze clip ended before the player reached its goal");
 }
 

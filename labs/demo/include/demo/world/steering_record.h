@@ -24,8 +24,11 @@ class SteeringRecord {
     /// For which bodies ticks record the motion aids.
     AidedBodies aided_bodies() const { return aided_; }
     /// The parts of the steering that set body `id`'s acceleration in the last tick, while
-    /// forces are recorded; null for a body that was not steered, while nothing is
-    /// recorded, and after forget() until the next tick.
+    /// forces are recorded. Legacy steering: kinetra::steer_forces(). Reciprocal avoidance:
+    /// `seek` is the acceleration avoid_collisions() chooses with no neighbor, `avoidance` the
+    /// result less `seek`, `separation` zero. Null for a body that was not steered (asleep, a
+    /// prop, the player under manual control), while nothing is recorded, and after forget()
+    /// until the next tick.
     const kinetra::SteerForces *forces(std::size_t id) const {
         return id < forces_.size() && forces_[id] ? &*forces_[id] : nullptr;
     }

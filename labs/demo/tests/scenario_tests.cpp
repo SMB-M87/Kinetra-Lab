@@ -36,35 +36,36 @@ TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
     demo::Application application(48, 42, demo::Scenario::gravity);
     demo::DebugPanel panel(application);
     const auto &scene = application.simulation();
-    REQUIRE(scene.moving_body_count() == 7);
-    CHECK(scene.agents().empty());
-    const float start_y = scene.world().body(1).position.y;
+    REQUIRE(scene.bodies().moving_count() == 7);
+    CHECK(scene.population().agents().empty());
+    const float start_y = scene.bodies().world().body(1).position.y;
     kinetra::Camera2D camera;
     for (int frame = 0; frame < 60; ++frame) {
         demo::FrameCommands commands;
         panel.apply(commands, false, false, 0);
         application.advance(tick, commands, camera);
     }
-    CHECK(scene.world().gravity.y < 0);
-    CHECK(scene.world().body(1).position.y < start_y - 0.5f);
-    CHECK(scene.terrain().chunks().empty());
+    CHECK(scene.bodies().world().gravity.y < 0);
+    CHECK(scene.bodies().world().body(1).position.y < start_y - 0.5f);
+    CHECK(scene.streamer().terrain().chunks().empty());
 }
 
 TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
     demo::Simulation scene(48, 42, demo::Scenario::maze);
     const kinetra::Vec2 goal{16, 8};
     REQUIRE(scene.walk_to(goal));
-    CHECK(scene.player_path().size() >= 4);
-    REQUIRE(scene.player_goal());
-    CHECK(kinetra::length(*scene.player_goal() - goal) < 1);
-    const auto bodies = scene.world().bodies().size();
+    CHECK(scene.walker().route().size() >= 4);
+    REQUIRE(scene.walker().goal());
+    CHECK(kinetra::length(*scene.walker().goal() - goal) < 1);
+    const auto bodies = scene.bodies().world().bodies().size();
     std::vector<kinetra::Aabb> walls;
-    for (auto id = scene.moving_body_count(); id < bodies; ++id)
-        walls.push_back(kinetra::bounds(scene.world().body(id)));
+    for (auto id = scene.bodies().moving_count(); id < bodies; ++id)
+        walls.push_back(kinetra::bounds(scene.bodies().world().body(id)));
     const auto check_walls = [&] {
-        REQUIRE(scene.world().bodies().size() == bodies);
+        REQUIRE(scene.bodies().world().bodies().size() == bodies);
         for (std::size_t index = 0; index < walls.size(); ++index) {
-            const auto wall = kinetra::bounds(scene.world().body(scene.moving_body_count() + index));
+            const auto wall =
+                kinetra::bounds(scene.bodies().world().body(scene.bodies().moving_count() + index));
             CHECK(kinetra::length(wall.min - walls[index].min) == 0);
             CHECK(kinetra::length(wall.max - walls[index].max) == 0);
         }
@@ -75,50 +76,50 @@ TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
     scene.stream(camera);
     for (int frame = 0; frame < 30; ++frame)
         scene.update(static_cast<float>(tick), {});
-    REQUIRE(scene.player_goal());
+    REQUIRE(scene.walker().goal());
 
     camera.viewport = {480, 280};
     scene.stream(camera);
     check_walls();
-    REQUIRE(scene.player_goal());
-    CHECK(kinetra::length(*scene.player_goal() - goal) < 1);
+    REQUIRE(scene.walker().goal());
+    CHECK(kinetra::length(*scene.walker().goal() - goal) < 1);
     REQUIRE(scene.walk_to(goal));
-    CHECK(scene.player_path().size() >= 4);
+    CHECK(scene.walker().route().size() >= 4);
 
     scene.set_following(false);
     camera.position = {100, 100};
     scene.stream(camera);
     CHECK_FALSE(scene.teleport(camera.position));
     check_walls();
-    CHECK(scene.preview().chunks().empty());
-    CHECK(scene.terrain().chunks().empty());
+    CHECK(scene.streamer().preview().chunks().empty());
+    CHECK(scene.streamer().terrain().chunks().empty());
 
     // The route winds through the labyrinth: about 75 units, 23 seconds alone, and the
     // shuttling agents in its corridors slow the player down.
-    for (int frame = 0; frame < 120 * 45 && scene.player_goal(); ++frame)
+    for (int frame = 0; frame < 120 * 45 && scene.walker().goal(); ++frame)
         scene.update(static_cast<float>(tick), {});
-    CHECK(kinetra::length(scene.world().body(scene.player()).position - goal) < 1);
+    CHECK(kinetra::length(scene.bodies().world().body(scene.bodies().player()).position - goal) < 1);
 }
 
 TEST_CASE("Doorway starts opposing agents, brings them back and applies both avoidance modes") {
     demo::Application application(0, 42, demo::Scenario::doorway);
     const auto &scene = application.simulation();
-    REQUIRE(scene.agents().size() == 6);
-    for (const auto &agent : scene.agents()) {
+    REQUIRE(scene.population().agents().size() == 6);
+    for (const auto &agent : scene.population().agents()) {
         CHECK(agent.active());
         CHECK(agent.goal().x * agent.home().x < 0);
         CHECK(agent.goal().y == agent.home().y);
     }
-    const auto id = scene.agents().front().body_id();
-    const auto start = scene.world().body(id).position;
+    const auto id = scene.population().agents().front().body_id();
+    const auto start = scene.bodies().world().body(id).position;
     kinetra::Camera2D camera;
     for (int frame = 0; frame < 120; ++frame)
         application.advance(tick, {}, camera);
     CHECK(scene.reciprocal_avoidance());
-    CHECK(scene.world().body(id).position.x > start.x + 1);
+    CHECK(scene.bodies().world().body(id).position.x > start.x + 1);
     const auto crossed = [&] {
-        return std::ranges::any_of(scene.agents(), [&](const demo::Agent &agent) {
-            return agent.home().x < 0 && scene.world().body(agent.body_id()).position.x > 1;
+        return std::ranges::any_of(scene.population().agents(), [&](const demo::Agent &agent) {
+            return agent.home().x < 0 && scene.bodies().world().body(agent.body_id()).position.x > 1;
         });
     };
     for (int frame = 0; frame < 1200 && !crossed(); ++frame)
@@ -126,9 +127,9 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
     CHECK(crossed());
     // After both groups arrived and paused, they turn and every agent comes home.
     const auto home = [&] {
-        return std::ranges::all_of(scene.agents(), [&](const demo::Agent &agent) {
-            return agent.holding() &&
-                   kinetra::length(scene.world().body(agent.body_id()).position - agent.home()) < 0.7f;
+        return std::ranges::all_of(scene.population().agents(), [&](const demo::Agent &agent) {
+            return agent.holding() && kinetra::length(scene.bodies().world().body(agent.body_id()).position -
+                                                      agent.home()) < 0.7f;
         });
     };
     for (int frame = 0; frame < 120 * 20 && !home(); ++frame)

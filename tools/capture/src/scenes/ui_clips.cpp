@@ -77,7 +77,7 @@ void start_demo(Tour &tour, demo::Scenario scenario) {
 /// Throws std::runtime_error with `what` unless Demo has an agent selected (`selected`) or
 /// none: a click that missed would otherwise leave a GIF that shows something else.
 void require_selection(Tour &tour, bool selected, std::string_view what) {
-    if (bool(demo_application(tour).simulation().selected_agent()) != selected)
+    if (bool(demo_application(tour).simulation().selection().home()) != selected)
         throw std::runtime_error("The inspector clip " + std::string(what));
 }
 

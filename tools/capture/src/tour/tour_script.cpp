@@ -486,10 +486,11 @@ const demo::Application &demo_application(Tour &tour) {
 Vec2 nearest_demo_agent(Tour &tour, Vec2 near) {
     const auto &scene = demo_application(tour).simulation();
     std::optional<Vec2> best;
-    for (const auto &agent : scene.agents()) {
+    for (const auto &agent : scene.population().agents()) {
         if (!agent.active())
             continue;
-        const Vec2 point = tour.camera().world_to_screen(scene.world().body(agent.body_id()).position);
+        const Vec2 point =
+            tour.camera().world_to_screen(scene.bodies().world().body(agent.body_id()).position);
         if (!best || kinetra::length(point - near) < kinetra::length(*best - near))
             best = point;
     }
