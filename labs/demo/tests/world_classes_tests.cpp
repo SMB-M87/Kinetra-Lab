@@ -348,6 +348,7 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     const auto movers = bodies.movers();
     bodies.body(movers[1]).motion = kinetra::Motion::dynamic;
     bodies.body(movers[1]).velocity = {0, -1};
+    bodies.body(movers[1]).angular_velocity = 0.5f;
     bodies.set_player(movers[0]);
     bodies.set_gravity({0, -9.81f});
     TerrainStreamer terrain(1);
@@ -384,9 +385,12 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
 
     demo::NavigateAgents{}.run(tick);
     CHECK(tick.targets.size() == 2);
-    REQUIRE(tick.sleeping.size() == 1);
-    CHECK(tick.sleeping[0].first == movers[1]);
-    CHECK(bodies.body(movers[1]).motion == kinetra::Motion::fixed);
+    // The sleeping agent's body sleeps in the world, the awake one's does not; the world, not
+    // the tick, keeps the sleeper still, so its body itself is left as it is.
+    CHECK(bodies.world().asleep(movers[1]));
+    CHECK_FALSE(bodies.world().asleep(movers[2]));
+    CHECK_FALSE(bodies.world().asleep(movers[0]));
+    CHECK(bodies.body(movers[1]).motion == kinetra::Motion::dynamic);
 
     demo::SteerAgents{}.run(tick);
     demo::SteerPlayer{}.run(tick);
@@ -397,10 +401,35 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     CHECK(bodies.body(movers[0]).acceleration.x > 0);
 
     demo::StepWorld{}.run(tick);
-    CHECK(bodies.body(movers[1]).position == asleep.position);
-    CHECK(bodies.body(movers[1]).velocity == asleep.velocity);
-    CHECK(bodies.body(movers[1]).motion == kinetra::Motion::dynamic);
+    const Body &held = bodies.body(movers[1]);
+    CHECK(held.position == asleep.position);
+    CHECK(held.velocity == asleep.velocity);
+    CHECK(held.acceleration == asleep.acceleration);
+    CHECK(held.angle == asleep.angle);
+    CHECK(held.angular_velocity == asleep.angular_velocity);
+    CHECK(held.motion == kinetra::Motion::dynamic);
     CHECK(bodies.body(movers[0]).velocity.x > 0);
+
+    // Woken, the agent's body is awake in the world at the next tick and goes on from the
+    // state it fell asleep with: it moves on down and gravity speeds it up.
+    agents[0].update_visibility(kinetra::bounds(bodies.body(movers[1])), bodies.body(movers[1]));
+    REQUIRE(agents[0].active());
+    demo::NavigateAgents{}.run(tick);
+    CHECK_FALSE(bodies.world().asleep(movers[1]));
+    bodies.body(movers[1]).acceleration = {};
+    demo::StepWorld{}.run(tick);
+    CHECK(bodies.body(movers[1]).position.y < asleep.position.y);
+    CHECK(bodies.body(movers[1]).velocity.y < asleep.velocity.y);
+
+    // Asleep again, it stays where it is.
+    agents[0].update_visibility({{100, 100}, {101, 101}}, bodies.body(movers[1]));
+    REQUIRE_FALSE(agents[0].active());
+    demo::NavigateAgents{}.run(tick);
+    CHECK(bodies.world().asleep(movers[1]));
+    const Body again = bodies.body(movers[1]);
+    demo::StepWorld{}.run(tick);
+    CHECK(bodies.body(movers[1]).position == again.position);
+    CHECK(bodies.body(movers[1]).velocity == again.velocity);
 }
 
 TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the plan on a cancel or "

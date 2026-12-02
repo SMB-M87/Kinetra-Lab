@@ -19,6 +19,8 @@ namespace demo {
 /// a mover or terrain, into the removed one's index. That order is the order physics visits
 /// the bodies in, so it decides the results of later steps; it follows only from the order of
 /// the calls. No handle changes but a removed body's, so no holder of a handle needs a remap.
+/// Whether a body sleeps is the world's flag, which moves with the body; the tick sets it
+/// from its agent's activity (NavigateAgents), and an added body is awake.
 /// Distances are world units, times seconds. A value type: a copy is an independent store,
 /// and the handles name the same bodies in both.
 class BodyStore {
@@ -65,6 +67,14 @@ class BodyStore {
     /// from then on. Throws std::invalid_argument, before changing anything, when `player`
     /// is not an index into `movers`.
     void arrange(std::span<const kinetra::Body> movers, std::size_t player);
+
+    /// Puts body `body` to sleep in the world (kinetra::World::sleep): step() takes it as a
+    /// fixed body and leaves every field of it as it was. Throws std::out_of_range when it
+    /// names no body.
+    void sleep(kinetra::BodyHandle body) { world_.sleep(body); }
+    /// Wakes body `body` (kinetra::World::wake): step() moves it again from its stored state.
+    /// Throws std::out_of_range when it names no body.
+    void wake(kinetra::BodyHandle body) { world_.wake(body); }
 
     /// Sets the world's gravity in world units per second squared.
     void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
