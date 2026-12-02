@@ -5,6 +5,7 @@
 #include "demo/world/agent.h"
 #include "demo/world/body_store.h"
 #include "demo/world/motion_aids.h"
+#include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
@@ -105,12 +106,12 @@ class Scene {
     std::size_t avoidance_limited() const { return record_.avoidance_limited(); }
     /// Whether agents on commanded travel pass each other head-on in agreed side lanes
     /// (kinetra::PassingCoordinator). Off by default.
-    bool passing() const { return passing_; }
+    bool passing() const { return passing_adapter().on(); }
     /// The active passing plans; mover indices are world body ids.
-    std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_coordinator_.plans(); }
+    std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_adapter().plans(); }
     /// What happened to passing plans in the last tick, in order; mover indices are world
     /// body ids of that tick.
-    std::span<const kinetra::PassingEvent> passing_events() const { return passing_events_; }
+    std::span<const kinetra::PassingEvent> passing_events() const { return passing_adapter().events(); }
     /// The script that moves the agents of a showcase scenario; none in Terrain and Gravity.
     const std::optional<Showcase> &showcase() const { return showcase_; }
     /// Motion and wander values that update() reads on every tick; a debug menu may change
@@ -230,9 +231,6 @@ class Scene {
     bool reciprocal_avoidance_{true};
     /// The forces, aids and limited agents that the steering recorded in the last tick.
     SteeringRecord record_;
-    bool passing_{};
-    kinetra::PassingCoordinator passing_coordinator_;
-    std::vector<kinetra::PassingEvent> passing_events_;
     /// The player's walk to a clicked point.
     PlayerWalker walker_;
     /// The selected agent, by its home.
@@ -243,20 +241,21 @@ class Scene {
     std::optional<Showcase> showcase_;
     std::set<Terrain::Coordinate> populated_;
 
-    /// The tick's passing step, a system of the tick pipeline: with passing on, it runs
-    /// coordinate_passing() on the tick's snapshot and targets. A nested type, because
-    /// passing still lives in the scene.
-    struct CoordinatePassing {
-        void run(TickContext &tick);
-    };
     /// One fixed tick after the showcase, as a kinetra::Pipeline: the snapshot, the agents'
     /// navigation, passing, the agents' and the player's steering, and physics. Every system
     /// is on, and the Demo offers no way to switch one off: every recorded result is a run
     /// of all of them.
-    using TickPipeline = kinetra::Pipeline<TickContext, PrepareTick, NavigateAgents, CoordinatePassing,
+    using TickPipeline = kinetra::Pipeline<TickContext, PrepareTick, NavigateAgents, PassingAdapter,
                                            SteerAgents, SteerPlayer, StepWorld>;
-    /// The systems of a tick; it holds no state of its own between ticks.
+    /// Index of the PassingAdapter in TickPipeline.
+    static constexpr std::size_t passing_system = 2;
+    /// The systems of a tick. Only the PassingAdapter keeps state between ticks: the passing
+    /// plans and the events of the last tick.
     TickPipeline tick_;
+
+    /// The passing system of the tick pipeline, which holds the passing plans.
+    PassingAdapter &passing_adapter() { return tick_.system<passing_system>(); }
+    const PassingAdapter &passing_adapter() const { return tick_.system<passing_system>(); }
 
     /// Places `count` agents at seeded free points around the player's start.
     void populate_initial(int count, std::uint32_t seed);
@@ -278,18 +277,9 @@ class Scene {
     /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
     /// the navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
-    /// One passing step over the tick's snapshot: replaces the steering target in `targets`
-    /// (one per agent) of every agent in a plan, and replans the routes of the agents whose
-    /// plan ended.
-    void coordinate_passing(float dt, const TickSnapshot &tick, std::vector<kinetra::Vec2> &targets);
-    /// Plans the routes of the agents in `events`' ended plans again, from where they are.
-    void replan_after(std::span<const kinetra::PassingEvent> events);
     /// Advances the showcase by `dt` seconds and ends the passing plans of the agents it
     /// commanded.
     void advance_showcase(float dt);
-    /// Ends every passing plan and replans its participants' routes; called before body ids
-    /// change.
-    void end_passing();
     /// Reject overlapping spawn candidates, including the reserved player/passive area.
     bool spawn(kinetra::Vec2 position, const Terrain::Chunks &chunks);
 };

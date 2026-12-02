@@ -1,0 +1,59 @@
+#pragma once
+
+#include "demo/world/agent.h"
+#include "demo/world/tick.h"
+
+#include <kinetra/simulation/passing_coordinator.h>
+
+#include <cstddef>
+#include <span>
+#include <vector>
+
+namespace demo {
+
+/// PASSING: agents on commanded travel pass each other head-on in agreed side lanes, through
+/// kinetra::PassingCoordinator. A system of the scene's tick pipeline, between the agents'
+/// navigation and their steering, which keeps its plans from one tick to the next. Off in a
+/// new scene.
+///
+/// The coordinator's movers are the tick's moving bodies, so mover indices are world body
+/// ids: the player and the props take part as movers that never join a plan, sleeping
+/// agents as standing ones. Body ids change when the world is rebuilt, so the scene calls
+/// end() before it renumbers them. Whenever a plan ends, its agents plan their routes again
+/// from where they are. A value type: a copy runs on independently.
+class PassingAdapter {
+  public:
+    /// Whether passing is on.
+    bool on() const { return on_; }
+    /// Turns passing on or off for the next ticks. Turning it off ends every plan, and its
+    /// participants among `agents` plan their routes again.
+    void set(bool on, std::span<Agent> agents);
+    /// The active plans; mover indices are world body ids.
+    std::vector<kinetra::PassingPlanState> plans() const { return coordinator_.plans(); }
+    /// What happened to plans in the last passing step, in order; mover indices are world
+    /// body ids of that tick. Empty after clear_events() until the next step.
+    std::span<const kinetra::PassingEvent> events() const { return events_; }
+
+    /// Forgets the events of the last tick, before the next one.
+    void clear_events() { events_.clear(); }
+    /// Ends the plan of body `body`, if it has one, because its agent got a new goal; the
+    /// agents of that plan, among `agents`, plan their routes again. Records no event.
+    void cancel(std::size_t body, std::span<Agent> agents);
+    /// Ends every plan, and the participants among `agents` plan their routes again;
+    /// called before body ids change. Records no event.
+    void end(std::span<Agent> agents);
+
+    /// The tick's passing step while passing is on, and nothing while it is off: steps the
+    /// coordinator over the tick's snapshot, keeps its events, replans the routes of the
+    /// agents whose plan ended, and replaces the target in `tick.targets` of every agent in
+    /// a plan by its lane target. The lanes are clear when no loaded terrain lies in their
+    /// sweep; the speeds come from `tick.tuning` in units per tick.
+    void run(TickContext &tick);
+
+  private:
+    bool on_{};
+    kinetra::PassingCoordinator coordinator_;
+    /// The events of the last passing step, for the debug views, tools and tests.
+    std::vector<kinetra::PassingEvent> events_;
+};
+} // namespace demo

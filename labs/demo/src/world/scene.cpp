@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/random.h>
 #include <random>
@@ -12,28 +11,6 @@
 
 namespace demo {
 using namespace kinetra;
-namespace {
-/// Passing geometry in world units, for agents of 0.3 to 0.55 units: the gap kept between
-/// two passing agents and before a goal, how far past the midpoint the exits lie, and the
-/// extra room along the line a plan needs for both lane changes.
-constexpr float passing_gap = 0.15f, passing_exit_offset = 0.3f, passing_formation_room = 0.6f;
-/// Distance from a lane target, in world units, within which an agent has reached it.
-constexpr float passing_arrival_distance = 0.3f;
-/// Share of the top speed below which an agent at a lane target counts as standing there.
-/// Steering slows down within slow_radius, so an agent passes this well before it stops.
-constexpr float passing_stop_fraction = 0.25f;
-/// Share of the distance of one tick at the speed limit by which the participants of a plan
-/// must come closer to their targets, together, to count as progressing.
-constexpr float passing_progress_fraction = 0.05f;
-/// Ticks between two predicted positions of another mover in the lane guard.
-constexpr int passing_sample_ticks = 4;
-/// Seconds the lane ahead of a waiting agent stays clear before it drives on; the longest
-/// wait and the longest stretch without progress; and the pause before a pair whose plan
-/// failed may plan again.
-constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
-
-} // namespace
-
 Scene::Scene(int count, std::uint32_t seed, Scenario scenario) : scenario_(scenario), streamer_(seed) {
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
@@ -101,7 +78,7 @@ void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Bo
     // The streamer validates the area before it changes anything, so a rejected area leaves
     // the scene as it was.
     streamer_.arrange(std::move(obstacles), navigation_area);
-    end_passing();
+    passing_adapter().end(agents_);
     bodies_.arrange(movers, player, streamer_.loaded());
     walker_.stop();
     for (auto &agent : agents_)
@@ -150,7 +127,7 @@ bool Scene::evict_distant(Aabb retained) {
         }
     if (!removed)
         return false;
-    end_passing();
+    passing_adapter().end(agents_);
     const auto remap = bodies_.remove(discard);
     // The recorded forces and aids belong to the old body ids.
     record_.forget();
@@ -253,7 +230,7 @@ void Scene::target_agents(Vec2 destination) {
 void Scene::command_agent(std::size_t index, Vec2 destination) {
     auto &agent = agents_.at(index);
     if (agent.active())
-        replan_after(passing_coordinator_.cancel(agent.body_id()));
+        passing_adapter().cancel(agent.body_id(), agents_);
     agent.retarget(destination);
     // A dormant agent ignores the command, so the showcase keeps it.
     if (showcase_ && agent.active())
@@ -275,7 +252,7 @@ void Scene::set_showcase(Showcase showcase) {
 void Scene::advance_showcase(float dt) {
     // A new goal ends the passing plan agreed for the old one, as a user's command does.
     for (const auto index : showcase_->update(dt, agents_))
-        replan_after(passing_coordinator_.cancel(agents_[index].body_id()));
+        passing_adapter().cancel(agents_[index].body_id(), agents_);
 }
 
 void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed) {
@@ -285,7 +262,7 @@ void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed
             throw std::invalid_argument("Placed agents need distinct moving bodies other than the player");
         taken[id] = true;
     }
-    end_passing();
+    passing_adapter().end(agents_);
     agents_.clear();
     showcase_.reset();
     selection_.clear();
@@ -297,22 +274,7 @@ void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed
 }
 
 void Scene::set_passing(bool passing) {
-    if (passing_ && !passing)
-        end_passing();
-    passing_ = passing;
-}
-
-void Scene::end_passing() {
-    replan_after(passing_coordinator_.clear());
-}
-
-void Scene::replan_after(std::span<const PassingEvent> events) {
-    for (const auto &event : events)
-        if (event.kind == PassingEventKind::ended)
-            for (auto id : event.movers)
-                for (auto &agent : agents_)
-                    if (agent.body_id() == id)
-                        agent.invalidate_route();
+    passing_adapter().set(passing, agents_);
 }
 
 void Scene::follow(Camera2D &camera) const {
@@ -330,7 +292,7 @@ void Scene::update(float dt, const PlayerControl &control) {
     validate(tuning_);
     record_.begin_tick(bodies_.moving_count(),
                        record_.aided_bodies() == AidedBodies::selected ? selected_body() : std::nullopt);
-    passing_events_.clear();
+    passing_adapter().clear_events();
     if (showcase_)
         advance_showcase(dt);
     TickContext context{.dt = dt,
@@ -341,8 +303,7 @@ void Scene::update(float dt, const PlayerControl &control) {
                         .terrain = streamer_,
                         .agents = agents_,
                         .walker = walker_,
-                        .record = record_,
-                        .scene = *this};
+                        .record = record_};
     tick_.run(context);
 }
 
@@ -371,66 +332,5 @@ bool Scene::spawn(Vec2 position, const Terrain::Chunks &chunks) {
                 return false;
     agents_.emplace_back(bodies_.add(b), position, streamer_.terrain().seed());
     return true;
-}
-void Scene::CoordinatePassing::run(TickContext &tick) {
-    if (tick.scene.passing_)
-        tick.scene.coordinate_passing(tick.dt, tick.snapshot, tick.targets);
-}
-
-void Scene::coordinate_passing(float dt, const TickSnapshot &tick, std::vector<Vec2> &targets) {
-    const MotionTuning &motion = tuning_.motion;
-    // The coordinator counts in ticks: speeds become world units per tick.
-    const float speed = motion.max_speed * dt;
-    const double ticks_per_second = 1.0 / dt;
-    const PassingCoordination settings{.margins = {passing_gap, passing_exit_offset, passing_formation_room},
-                                       .prediction = {speed, motion.max_acceleration * dt * dt,
-                                                      static_cast<int>(std::ceil(motion.horizon / dt)),
-                                                      passing_sample_ticks},
-                                       .clearance = {motion.clearance, motion.clearance},
-                                       .arrival_distance = passing_arrival_distance,
-                                       .stop_speed = speed * passing_stop_fraction,
-                                       .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
-                                       .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
-                                       .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
-                                       .progress_distance = speed * passing_progress_fraction};
-    // Every moving body takes part: the player and the props as movers that never join a
-    // plan, standing while slow, and sleeping agents as standing ones.
-    std::vector<PassingMover> movers(bodies_.moving_count());
-    for (std::size_t id = 0; id < bodies_.moving_count(); ++id) {
-        auto &mover = movers[id];
-        mover.body = tick.bodies[id];
-        mover.body.velocity = mover.body.velocity * dt;
-        mover.state = length(mover.body.velocity) < settings.stop_speed ? PassingMoverState::standing
-                                                                        : PassingMoverState::busy;
-    }
-    for (std::size_t i = 0; i < agents_.size(); ++i) {
-        const auto &agent = agents_[i];
-        auto &mover = movers[agent.body_id()];
-        mover.destination = agent.goal();
-        if (!agent.active()) {
-            mover.state = PassingMoverState::standing;
-            continue;
-        }
-        // Only commanded travel passes: a wanderer's next leg is too short and too random
-        // for an agreement about lanes.
-        mover.state = agent.wandering() ? PassingMoverState::busy : PassingMoverState::free;
-        if (mover.state == PassingMoverState::free)
-            mover.heading = normalized(targets[i] - mover.body.position);
-    }
-    const auto lanes_clear = [this](std::size_t, Vec2 from, Vec2 to, Vec2 half_extents) {
-        Body sweep;
-        sweep.shape = Shape::box;
-        sweep.position = from;
-        sweep.half_extents = half_extents;
-        for (auto index : streamer_.loaded_near(swept_box_bounds(from, to, half_extents)))
-            if (sweep_translation(sweep, to, streamer_.loaded()[index]))
-                return false;
-        return true;
-    };
-    passing_events_ = passing_coordinator_.step(movers, settings, lanes_clear);
-    replan_after(passing_events_);
-    for (std::size_t i = 0; i < agents_.size(); ++i)
-        if (const auto target = passing_coordinator_.target(agents_[i].body_id()))
-            targets[i] = target->point;
 }
 } // namespace demo
