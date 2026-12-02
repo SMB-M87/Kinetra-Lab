@@ -1,6 +1,6 @@
 #pragma once
-// Geometry that the systems of a motion tick share: a mover's bounds, and the borders near a
-// mover. Private to the i4sim library; millimeters in blueprint coordinates.
+// Geometry that the systems of a motion tick share: the borders near a mover. Private to the
+// i4sim library; millimeters in blueprint coordinates.
 #include "i4sim/simulation/detail/floor_plan.h"
 
 #include <kinetra/simulation/math.h>
@@ -14,25 +14,6 @@ namespace i4sim::detail {
 /// the steering reach for the borders it steers around, beyond its own corner for the borders
 /// it may touch.
 inline constexpr float border_search_margin_mm = 10;
-
-/// `kinetra::bounds(body)` for the bodies of a fleet: an unrotated box's directly, a rotated
-/// box's remembered per mover until its position, extents or angle change. Each user keeps
-/// its own, so it remembers the bodies as that user sees them.
-class MoverBoxes {
-  public:
-    /// The bounds of `body`, which is mover `mover`'s; exactly what `kinetra::bounds(body)`
-    /// returns.
-    kinetra::Aabb of(std::size_t mover, const kinetra::Body &body);
-
-  private:
-    struct KnownBox {
-        bool valid{};
-        kinetra::Vec2 position, half_extents;
-        float angle{};
-        kinetra::Aabb box;
-    };
-    std::vector<KnownBox> known_;
-};
 
 /// The borders that a query of the floor's border index over a wider square found, kept for
 /// the areas inside it.

@@ -2,6 +2,7 @@
 #include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
+#include <kinetra/simulation/broad_phase.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/spatial_grid.h>
@@ -31,8 +32,8 @@ class SnapshotBodies {
     /// The index over `boxes_`, made for the floor's cell size.
     std::optional<kinetra::SpatialGrid> index_;
     float index_cell_{};
-    /// The movers' bounds before they move.
-    MoverBoxes boxes_of_;
+    /// The movers' bounds before they move, by mover index.
+    kinetra::BoundsCache boxes_of_;
 };
 
 /// The neighbor query, the first step of a mover's move: what the mover steers around, from

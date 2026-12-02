@@ -3,6 +3,7 @@
 #include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
+#include <kinetra/simulation/broad_phase.h>
 #include <kinetra/simulation/contacts.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
@@ -46,8 +47,8 @@ class ContactResolver {
     std::vector<kinetra::Body> integrated_;
     std::vector<kinetra::Aabb> boxes_;
     std::vector<kinetra::ContactPair> touching_;
-    /// The movers' bounds after they moved.
-    MoverBoxes boxes_of_;
+    /// The movers' bounds after they moved, by mover index.
+    kinetra::BoundsCache boxes_of_;
     /// Per mover, the candidates of the borders it may touch.
     std::vector<BorderCandidates> borders_;
     /// The buffer of the border queries: one mover's list replaces the last one's.

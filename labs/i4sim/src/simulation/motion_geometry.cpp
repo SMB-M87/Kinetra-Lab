@@ -11,25 +11,6 @@ namespace {
 constexpr float border_slack_mm = 32;
 } // namespace
 
-Aabb MoverBoxes::of(std::size_t mover, const Body &body) {
-    // The bounds of a box depend on its position, extents and angle alone: a mover that stands
-    // still keeps them from tick to tick. Other shapes are not remembered.
-    if (body.shape != Shape::box)
-        return bounds(body);
-    // An unrotated box's axes are exactly (1, 0) and (-0, 1), so kinetra::bounds() projects
-    // its half extents unchanged: the box is its position plus and minus them, bit for bit.
-    if (body.angle == 0)
-        return {body.position - body.half_extents, body.position + body.half_extents};
-    if (known_.size() <= mover)
-        known_.resize(mover + 1);
-    auto &known = known_[mover];
-    if (!known.valid || known.position != body.position || known.half_extents != body.half_extents ||
-        known.angle != body.angle) {
-        known = {true, body.position, body.half_extents, body.angle, bounds(body)};
-    }
-    return known.box;
-}
-
 const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandidates &known, Aabb area,
                                            std::vector<std::size_t> &exact) {
     if (known.covers(area))
