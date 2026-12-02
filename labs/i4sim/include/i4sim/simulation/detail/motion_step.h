@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/right_of_way_adapter.h"
@@ -98,29 +99,6 @@ class MotionStep {
     /// and `ids`, the buffer of spatial queries: one mover's lists replace the last one's.
     void surroundings(const Goals &goals, std::size_t mover, const std::vector<kinetra::Body> &snapshot,
                       const kinetra::SpatialGrid &index, Surroundings &around, std::vector<std::size_t> &ids);
-    /// The borders that a query of the floor's border index over a wider square found, kept for
-    /// the areas inside it.
-    struct BorderCandidates {
-        bool valid{};
-        kinetra::Aabb wide;
-        std::vector<std::size_t> ids;
-        /// Whether `ids` serve `area`: it lies inside the square they were found for.
-        bool covers(kinetra::Aabb area) const {
-            return valid && area.min.x >= wide.min.x && area.min.y >= wide.min.y &&
-                   area.max.x <= wide.max.x && area.max.y <= wide.max.y;
-        }
-    };
-    /// Borders, ascending, among them every border whose box overlaps `area`. They are
-    /// `known.ids`, which a query of the floor's border index refills, for a square wider than
-    /// `area`, only when `area` leaves the one it holds. When the index rejects the wider
-    /// square, `known` is invalid and they are what the exact query writes into `exact`,
-    /// which throws for an area the index rejects too.
-    static const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandidates &known,
-                                                      kinetra::Aabb area, std::vector<std::size_t> &exact);
-    /// Writes into `result` what `floor.border_index().query(area, result)` writes: the borders
-    /// whose boxes overlap `area`, ascending, picked from candidates().
-    static void borders_in(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,
-                           std::vector<std::size_t> &result);
     /// Per mover, the candidates of its steering borders in surroundings() and of the borders
     /// it may touch in resolve_contacts().
     std::vector<BorderCandidates> steering_borders_, contact_borders_;
@@ -160,16 +138,8 @@ class MotionStep {
     /// `blocker` to the neighbor, or `movers + border index` for a border, that shortened it.
     Vec2 safe_move(const Goals &goals, std::size_t mover, Vec2 move, const Surroundings &around,
                    std::optional<std::size_t> &blocker) const;
-    /// `kinetra::bounds(body)` for mover `mover`'s body: an unrotated box's directly, a rotated
-    /// box's remembered per mover until its position, extents or angle change.
-    struct KnownBox {
-        bool valid{};
-        Vec2 position, half_extents;
-        float angle{};
-        kinetra::Aabb box;
-    };
-    std::vector<KnownBox> boxes_of_;
-    kinetra::Aabb box_of(std::size_t mover, const kinetra::Body &body);
+    /// The movers' bounds, for the snapshot and for the contacts.
+    MoverBoxes boxes_of_;
     /// Where contact resolution last saw a mover, as its body was before the tick's contacts,
     /// and what follows from it: how near a border's segment must be to touch the body
     /// (`reach`, in millimeters) and how far around the body the border index is asked for

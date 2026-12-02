@@ -14,12 +14,6 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// Margin in millimeters beyond the steering reach within which borders are considered.
-constexpr float border_search_margin_mm = 10;
-/// How much wider, in millimeters on each side, a mover's border query is than the area it
-/// needs: the borders it finds serve until the mover's area leaves the wider square, which
-/// at the default 2 mm per step is at least 16 steps later.
-constexpr float border_slack_mm = 32;
 /// SAFETY STOP keeps a mover this far, in millimeters, from every neighbor: more than the
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
 constexpr float safety_gap_mm = 0.05f;
@@ -132,7 +126,7 @@ void MotionStep::run(Goals &goals, Production &production) {
             // It still avoids them itself.
             body.motion = Motion::fixed;
         }
-        boxes.push_back(box_of(i, m.body));
+        boxes.push_back(boxes_of_.of(i, m.body));
     }
     // The floor, and so its cell size, belongs to the simulation; the check keeps the index
     // right should a step ever move to another floor.
@@ -548,59 +542,6 @@ Vec2 MotionStep::safe_move(const Goals &goals, std::size_t i, Vec2 move, const S
     return best;
 }
 
-Aabb MotionStep::box_of(std::size_t mover, const Body &body) {
-    // The bounds of a box depend on its position, extents and angle alone: a mover that stands
-    // still keeps them from tick to tick. Other shapes are not remembered.
-    if (body.shape != Shape::box)
-        return bounds(body);
-    // An unrotated box's axes are exactly (1, 0) and (-0, 1), so kinetra::bounds() projects
-    // its half extents unchanged: the box is its position plus and minus them, bit for bit.
-    if (body.angle == 0)
-        return {body.position - body.half_extents, body.position + body.half_extents};
-    if (boxes_of_.size() <= mover)
-        boxes_of_.resize(mover + 1);
-    auto &known = boxes_of_[mover];
-    if (!known.valid || known.position != body.position || known.half_extents != body.half_extents ||
-        known.angle != body.angle) {
-        known = {true, body.position, body.half_extents, body.angle, bounds(body)};
-    }
-    return known.box;
-}
-
-const std::vector<std::size_t> &MotionStep::candidates(const FloorPlan &floor, BorderCandidates &known,
-                                                       Aabb area, std::vector<std::size_t> &exact) {
-    if (known.covers(area))
-        return known.ids;
-    const Vec2 slack{border_slack_mm, border_slack_mm};
-    const Aabb wide = area.expanded(slack);
-    try {
-        floor.border_index().query(wide, known.ids);
-    } catch (const std::invalid_argument &) {
-        // A square the index rejects only for its size: the exact query then decides, and
-        // throws as it did for an area it rejects too.
-        known.valid = false;
-        floor.border_index().query(area, exact);
-        return exact;
-    }
-    known.valid = true;
-    known.wide = wide;
-    return known.ids;
-}
-
-void MotionStep::borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area,
-                            std::vector<std::size_t> &result) {
-    const auto &from = candidates(floor, known, area, result);
-    if (&from == &result)
-        return;
-    // The index returns exactly the boxes that overlap a query, so the wider square's borders
-    // whose boxes overlap `area` are the ones a query of `area` returns, in the same order.
-    const auto boxes = floor.border_boxes();
-    result.clear();
-    for (const std::size_t id : from)
-        if (boxes[id].overlaps(area))
-            result.push_back(id);
-}
-
 void MotionStep::list_borders(const FloorPlan &floor, std::size_t mover, NearBorders &near) {
     near.borders.clear();
     const auto borders = floor.borders();
@@ -680,7 +621,7 @@ void MotionStep::resolve_contacts(Goals &goals) {
     };
     bool finite_boxes = true;
     for (std::size_t i = 0; i < count; ++i) {
-        boxes.push_back(box_of(i, movers[i].body));
+        boxes.push_back(boxes_of_.of(i, movers[i].body));
         finite_boxes = finite_boxes && finite(boxes.back().min) && finite(boxes.back().max);
     }
     const auto &pairs = overlapping_pairs(boxes, finite_boxes);
