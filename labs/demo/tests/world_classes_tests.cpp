@@ -2,6 +2,7 @@
 // a scene around them. The scene's suites and characterizations cover them in use.
 #include "demo/world/body_store.h"
 #include "demo/world/player_walker.h"
+#include "demo/world/selection.h"
 
 #include <doctest/doctest.h>
 
@@ -14,6 +15,7 @@ namespace {
 using demo::BodyStore;
 using demo::PlayerControl;
 using demo::PlayerWalker;
+using demo::Selection;
 using kinetra::Body;
 using kinetra::Vec2;
 
@@ -123,4 +125,38 @@ TEST_CASE("the player's walk ends on input and at its goal, and refuses a point 
     REQUIRE(walker.walk_to({-5, 0}, {5, 0}, navigation));
     CHECK_FALSE(walker.walk_to({-5, 0}, {std::numeric_limits<float>::quiet_NaN(), 0}, navigation));
     CHECK_FALSE(walker.walking());
+}
+
+TEST_CASE("a selection picks an awake agent near a click and finds it again by its home") {
+    BodyStore bodies;
+    bodies.add(at(0));
+    bodies.add(at(3));
+    bodies.add(at(6));
+    bodies.load_terrain({});
+    // Agent 0 sleeps; agents 1 and 2 are awake.
+    std::vector<demo::Agent> agents{{0, {0, 0}}, {1, {3, 0}}, {2, {6, 0}}};
+    for (std::size_t i = 1; i < agents.size(); ++i)
+        agents[i].update_visibility(kinetra::bounds(bodies.body(i)), bodies.body(i));
+
+    Selection selection;
+    CHECK_FALSE(selection.index(agents));
+    CHECK_FALSE(selection.pick(agents, bodies, {0.5f, 0}));
+    CHECK_FALSE(selection.pick(agents, bodies, {4.5f, 0}));
+    CHECK_FALSE(selection.home());
+    REQUIRE(selection.pick(agents, bodies, {6.5f, 0.5f}));
+    CHECK(selection.home() == Vec2{6, 0});
+    CHECK(selection.index(agents) == 2);
+    CHECK(selection.holds(agents[2]));
+    CHECK_FALSE(selection.holds(agents[1]));
+
+    // The index tolerates a home a hair away; eviction's exact comparison does not.
+    agents.erase(agents.begin() + 2);
+    agents.emplace_back(2, Vec2{6.0005f, 0});
+    CHECK(selection.index(agents) == 2);
+    CHECK_FALSE(selection.holds(agents[2]));
+
+    agents.pop_back();
+    CHECK_FALSE(selection.index(agents));
+    selection.clear();
+    CHECK_FALSE(selection.home());
 }

@@ -1,0 +1,35 @@
+#pragma once
+
+#include "demo/world/agent.h"
+#include "demo/world/body_store.h"
+
+#include <kinetra/simulation/math.h>
+
+#include <cstddef>
+#include <optional>
+#include <span>
+
+namespace demo {
+
+/// The agent the user selected, kept by its home, which identifies it across renumbering.
+/// Distances are world units. A value type.
+class Selection {
+  public:
+    /// Home of the selected agent, if one is selected.
+    std::optional<kinetra::Vec2> home() const { return home_; }
+
+    /// Selects the first awake agent of `agents` whose body in `bodies` lies within one unit
+    /// of `point`, as a click does. Returns false, changing nothing, when there is none.
+    bool pick(std::span<const Agent> agents, const BodyStore &bodies, kinetra::Vec2 point);
+    /// Forgets the selected agent.
+    void clear() { home_.reset(); }
+    /// Whether `agent`'s home is exactly the selected one, as eviction compares it.
+    bool holds(const Agent &agent) const { return home_ && agent.home() == *home_; }
+    /// Index into `agents` of the selected agent: the first whose home lies within 0.001
+    /// units of the selected one. None when nothing is selected or the agent is gone.
+    std::optional<std::size_t> index(std::span<const Agent> agents) const;
+
+  private:
+    std::optional<kinetra::Vec2> home_;
+};
+} // namespace demo

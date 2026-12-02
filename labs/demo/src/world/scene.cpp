@@ -206,8 +206,8 @@ bool Scene::evict_distant(Aabb retained) {
     std::erase_if(agents_, [&](const Agent &a) {
         if (!discard[a.body_id()])
             return false;
-        if (selected_agent_ && a.home() == *selected_agent_)
-            clear_selection();
+        if (selection_.holds(a))
+            selection_.clear();
         return true;
     });
     for (auto &agent : agents_)
@@ -298,18 +298,14 @@ bool Scene::walk_to(Vec2 destination) {
 }
 
 bool Scene::select_or_target(Vec2 destination) {
-    for (auto &agent : agents_)
-        if (agent.active() && length(bodies_.body(agent.body_id()).position - destination) < 1.f) {
-            selected_agent_ = agent.home();
+    if (selection_.pick(agents_, bodies_, destination))
+        return true;
+    if (selection_.home()) {
+        if (const auto index = selection_.index(agents_)) {
+            command_agent(*index, destination);
             return true;
         }
-    if (selected_agent_) {
-        for (std::size_t i = 0; i < agents_.size(); ++i)
-            if (length(agents_[i].home() - *selected_agent_) < 0.001f) {
-                command_agent(i, destination);
-                return true;
-            }
-        selected_agent_.reset();
+        selection_.clear();
     }
     return false;
 }
@@ -357,7 +353,7 @@ void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed
     end_passing();
     agents_.clear();
     showcase_.reset();
-    clear_selection();
+    selection_.clear();
     for (auto id : bodies) {
         const auto &body = bodies_.body(id);
         auto &agent = agents_.emplace_back(id, body.position, seed);
@@ -421,10 +417,8 @@ void Scene::record_aids(AidedBodies bodies) {
 }
 
 std::optional<std::size_t> Scene::selected_body() const {
-    if (selected_agent_)
-        for (const auto &agent : agents_)
-            if (length(agent.home() - *selected_agent_) < 0.001f)
-                return agent.body_id();
+    if (const auto index = selection_.index(agents_))
+        return agents_[*index].body_id();
     return std::nullopt;
 }
 

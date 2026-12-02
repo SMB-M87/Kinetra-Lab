@@ -6,6 +6,7 @@
 #include "demo/world/body_store.h"
 #include "demo/world/motion_aids.h"
 #include "demo/world/player_walker.h"
+#include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/terrain.h"
 #include "demo/world/tuning.h"
@@ -67,7 +68,7 @@ class Scene {
     /// Where the player walks to, if anywhere.
     std::optional<kinetra::Vec2> player_goal() const { return walker_.goal(); }
     /// Home of the selected agent, which identifies it across renumbering.
-    std::optional<kinetra::Vec2> selected_agent() const { return selected_agent_; }
+    std::optional<kinetra::Vec2> selected_agent() const { return selection_.home(); }
     /// World body id of the selected agent, if one is selected.
     std::optional<std::size_t> selected_body() const;
     /// Whether the camera follows the player: false for a ghost camera and for a camera locked
@@ -131,7 +132,7 @@ class Scene {
     /// Sets the world's gravity in world units per second squared; streaming keeps it.
     void set_gravity(kinetra::Vec2 gravity) { bodies_.set_gravity(gravity); }
     /// Forgets the selected agent.
-    void clear_selection() { selected_agent_.reset(); }
+    void clear_selection() { selection_.clear(); }
 
     /// A moving body, to place it: the player, a prop or an agent's body. Ids at or above
     /// moving_body_count() name terrain and throw std::out_of_range. The reference is valid
@@ -248,7 +249,8 @@ class Scene {
     std::vector<kinetra::PassingEvent> passing_events_;
     /// The player's walk to a clicked point.
     PlayerWalker walker_;
-    std::optional<kinetra::Vec2> selected_agent_;
+    /// The selected agent, by its home.
+    Selection selection_;
     bool following_{true};
     kinetra::Aabb view_{};
     std::vector<Agent> agents_;
