@@ -41,8 +41,6 @@ struct TickSnapshot {
     /// The separation of the agents under legacy steering, from the tuning; the player keeps
     /// none.
     float separation_radius{}, separation_weight{};
-    /// Scratch space for the circles of one terrain body.
-    std::vector<kinetra::Circle> terrain_circles;
 };
 
 /// One body that the steering of a tick steered, with what it read beyond the snapshot.

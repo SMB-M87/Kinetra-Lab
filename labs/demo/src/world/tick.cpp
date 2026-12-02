@@ -1,7 +1,6 @@
 #include "demo/world/tick.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <kinetra/simulation/math.h>
 #include <optional>
@@ -11,42 +10,10 @@ using namespace kinetra;
 namespace {
 /// Distance in world units within which legacy steering looks for other movers.
 constexpr float legacy_neighbor_range = 6;
-/// First avoidance id of terrain circles. Movers use their mover index as id, and the world
+/// First avoidance id of terrain bodies. Movers use their mover index as id, and the world
 /// never holds this many bodies, so the two kinds cannot collide.
 constexpr std::uint64_t terrain_avoidance_ids = std::uint64_t{1} << 32;
-/// Largest number of circles that stand in for one terrain box in reciprocal avoidance.
-constexpr std::size_t max_box_circles = 6;
 
-/// Appends to `circles` the circles that cover terrain body `obstacle`, for reciprocal
-/// avoidance, which knows moving circles but no rotated boxes. A circle stands for itself.
-/// A box becomes a row of equal circles along its long side: as many as the short side fits
-/// into the long one, at most max_box_circles, each just large enough to cover its part of
-/// the box. One bounding circle would also block the free space beside a long wall. Any
-/// other shape gets its bounding circle.
-void append_avoidance_circles(const Body &obstacle, std::vector<Circle> &circles) {
-    if (obstacle.shape == Shape::circle) {
-        circles.push_back({obstacle.position, obstacle.radius});
-        return;
-    }
-    if (obstacle.shape != Shape::box) {
-        circles.push_back({obstacle.position, bounding_radius(obstacle)});
-        return;
-    }
-    const Vec2 half = obstacle.half_extents;
-    const float long_half = std::max(half.x, half.y), short_half = std::min(half.x, half.y);
-    const Vec2 long_axis = rotated(half.x >= half.y ? Vec2{1, 0} : Vec2{0, 1}, obstacle.angle);
-    // The float clamp also keeps a degenerate ratio (infinite for a zero short side) in range.
-    const auto count = static_cast<std::size_t>(
-        std::clamp(std::ceil(long_half / short_half), 1.f, static_cast<float>(max_box_circles)));
-    // Each circle covers a part of the box that is `part_half` long and `short_half` wide,
-    // both measured from the circle's center, so it reaches the corners of that part.
-    const float part_half = long_half / static_cast<float>(count);
-    const float radius = length(Vec2{short_half, part_half});
-    for (std::size_t i = 0; i < count; ++i)
-        circles.push_back(
-            {obstacle.position + long_axis * (part_half * static_cast<float>(2 * i + 1) - long_half),
-             radius});
-}
 /// Turn rate in radians per second that turns `body` toward its direction of travel within
 /// about 0.2 seconds, at most 5 radians per second either way.
 float heading_turn_rate(const Body &body) {
@@ -128,15 +95,17 @@ LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody
                 obstacles.push_back(streamer.loaded()[index]);
                 continue;
             }
-            auto &terrain_circles = tick.terrain_circles;
-            terrain_circles.clear();
-            append_avoidance_circles(streamer.loaded()[index], terrain_circles);
-            const std::uint64_t first_id =
-                terrain_avoidance_ids + static_cast<std::uint64_t>(index) * max_box_circles;
-            for (std::size_t part = 0; part < terrain_circles.size(); ++part)
-                // Not cooperative: terrain never yields, the agent avoids it alone.
-                agents.push_back({first_id + part, terrain_circles[part].center, Vec2{},
-                                  terrain_circles[part].radius, false});
+            // Not cooperative: terrain never yields, the agent avoids it alone. A box keeps its
+            // shape and angle, so the free space beside a long wall stays free; any other shape
+            // is its bounding circle.
+            const Body &obstacle = streamer.loaded()[index];
+            AvoidanceAgent wall{terrain_avoidance_ids + static_cast<std::uint64_t>(index), obstacle.position,
+                                Vec2{}, bounding_radius(obstacle), false};
+            if (obstacle.shape == Shape::box) {
+                wall.half_extents = obstacle.half_extents;
+                wall.angle = obstacle.angle;
+            }
+            agents.push_back(wall);
         }
     }
     const bool aided = record.aided(handle);
@@ -169,6 +138,11 @@ LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody
                 Body outline;
                 outline.position = contact->other;
                 outline.radius = neighbor.radius;
+                if (neighbor.half_extents.x > 0) {
+                    outline.shape = Shape::box;
+                    outline.half_extents = neighbor.half_extents;
+                    outline.angle = neighbor.angle;
+                }
                 aids->encounter = EncounterAid{contact->time, contact->agent, neighbor.position, outline};
             }
         }
@@ -251,6 +225,8 @@ void PrepareTick::run(TickContext &context) {
     avoidance.clearance = steering.clearance;
     avoidance.horizon = motion.horizon;
     avoidance.passing_bias = motion.passing_bias;
+    // A mover meets a terrain box as the box, rounded by the mover's radius and the clearance.
+    avoidance.mixed_pairs = MixedPairs::shapes;
 }
 
 void NavigateAgents::run(TickContext &tick) {

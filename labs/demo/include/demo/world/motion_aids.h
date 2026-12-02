@@ -32,8 +32,9 @@ struct EncounterAid {
     /// Where the neighbor stood when the body steered.
     kinetra::Vec2 neighbor{};
     /// The neighbor placed where it is predicted to be at the contact, for its outline:
-    /// under legacy steering the obstacle's own body, under reciprocal avoidance the circle
-    /// that avoidance gives it (terrain is several such circles).
+    /// under legacy steering the obstacle's own body, under reciprocal avoidance the shape
+    /// that avoidance gives it: a mover's bounding circle, a terrain box as itself, other
+    /// terrain as its bounding circle.
     kinetra::Body other{};
 };
 
