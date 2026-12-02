@@ -8,6 +8,7 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/right_of_way.h>
+#include <kinetra/simulation/spatial_grid.h>
 
 #include <cstddef>
 #include <optional>
@@ -33,6 +34,12 @@ struct MotionTick {
     /// head-on holder that RIGHT OF WAY names it for; no direction for a mover that yields to
     /// none, and empty while RIGHT OF WAY is off.
     std::span<const std::optional<Vec2>> clearing{};
+
+    /// From `SnapshotBodies`: every mover's body before any mover moves, by mover index, its
+    /// bounds, and the spatial index over those bounds.
+    std::span<const kinetra::Body> snapshot{};
+    std::span<const kinetra::Aabb> boxes{};
+    const kinetra::SpatialGrid *index{};
 
     /// Whether mover `mover` holds the right of way in this tick.
     bool holds_right_of_way(std::size_t mover) const { return right_of_way && right_of_way->granted(mover); }

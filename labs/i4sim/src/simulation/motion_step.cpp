@@ -29,39 +29,7 @@ void MotionStep::run(Goals &goals, Production &production) {
     avoidance_limited_ = 0;
     if (aided_ != AidedMovers::none)
         aids_.assign(fleet.movers.size(), std::nullopt);
-    auto &snapshot = snapshot_;
-    auto &boxes = boxes_;
-    snapshot.resize(fleet.movers.size());
-    boxes.clear();
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
-        const auto &m = fleet.movers[i];
-        auto &body = snapshot[i];
-        assign_body(body, m.body);
-        if (m.held || !m.moving()) {
-            body.motion = Motion::fixed;
-            body.velocity = {};
-        } else if (tick.holds_right_of_way(i)) {
-            // The others stop counting on it to make room: Reciprocal's agents take the whole
-            // avoidance instead of half, and Improved's steering avoids it as a standing body.
-            // It still avoids them itself.
-            body.motion = Motion::fixed;
-        }
-        boxes.push_back(boxes_of_.of(i, m.body));
-    }
-    // The floor, and so its cell size, belongs to the simulation; the check keeps the index
-    // right should a step ever move to another floor.
-    const float cell = std::max(goals.floor.cell_size().x, goals.floor.cell_size().y);
-    if (!index_ || index_cell_ != cell) {
-        index_.emplace(cell);
-        index_cell_ = cell;
-    }
-    auto &index = *index_;
-    index.rebuild(boxes);
-    // The valid bodies of the last tick stay, each to be assigned when this tick first reads it.
-    ++run_;
-    valid_snapshot_.resize(snapshot.size());
-    valid_agents_.resize(snapshot.size());
-    valid_in_.resize(snapshot.size());
+    snapshot_.run(tick);
     // Corridor recovery and passing claim movers first; admission then skips their zones.
     Traffic::begin_tick(fleet);
     // begin_tick() cleared every mover's flag, which only a grant sets again.
@@ -69,9 +37,11 @@ void MotionStep::run(Goals &goals, Production &production) {
         for (std::size_t i = 0; i < fleet.movers.size(); ++i)
             fleet.movers[i].coordination.right_of_way = tick.right_of_way->granted(i);
     if (motion.settings.corridor_traffic)
-        goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, index);
+        goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, *tick.index);
     goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
-    goals.traffic.admit(goals.floor, fleet, motion, index, boxes);
+    goals.traffic.admit(goals.floor, fleet, motion, *tick.index, tick.boxes);
+    neighbors_.begin_tick(fleet.movers.size());
+    valid_agents_.resize(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         auto &m = fleet.movers[i];
         if (!m.product)
@@ -81,9 +51,8 @@ void MotionStep::run(Goals &goals, Production &production) {
         if (!prepare_together && !follow_route(goals, i))
             continue;
         MoverStep step{tick, i};
-        surroundings(goals, i, snapshot, index, around_, ids_);
-        step.around = &around_;
-        const auto &around = around_;
+        neighbors_.run(step);
+        const auto &around = *step.around;
         const auto &control = fleet.controls[i];
         // Admission runs after route preparation and can reserve a new exit.
         const bool make_way_stop =
@@ -96,7 +65,7 @@ void MotionStep::run(Goals &goals, Production &production) {
                                           : m.route.front();
         step.arrival = !clearing && (make_way_stop || (control ? control->arrival : m.route.size() == 1));
         step.controlled = make_way_stop || control.has_value();
-        choose_acceleration(goals, m, snapshot[i], around, step.target, step.arrival);
+        choose_acceleration(goals, m, tick.snapshot[i], around, step.target, step.arrival);
         integrate(step);
     }
     contacts_.run(tick);
@@ -136,62 +105,6 @@ bool MotionStep::follow_route(Goals &goals, std::size_t i) {
            (!temporary || MakeWay::shortcut_clear(goals, m, std::span(m.route).subspan(1))))
         m.route.erase(m.route.begin());
     return true;
-}
-
-void MotionStep::surroundings(const Goals &goals, std::size_t i, const std::vector<Body> &snapshot,
-                              const SpatialGrid &index, Surroundings &around, std::vector<std::size_t> &ids) {
-    const auto &fleet = goals.fleet;
-    const auto &motion = goals.motion;
-    const auto &m = fleet.movers[i];
-    around.neighbors.clear();
-    around.neighbor_ids.clear();
-    around.agents.clear();
-    around.edges.clear();
-    around.border_ids.clear();
-    const float reach =
-        length(m.body.half_extents) + goals.floor.mover_max_extent() * 2 + 2 * motion.speed * motion.horizon;
-    around.reach = reach;
-    index.query({m.body.position - Vec2{reach, reach}, m.body.position + Vec2{reach, reach}}, ids);
-    for (auto id : ids)
-        if (id != i) {
-            // Validated once a tick, the neighbors need no validation in steering. From tick to
-            // tick a body changes in its motion only, which is then all assign_valid() checks.
-            auto &valid = valid_snapshot_[id];
-            if (valid_in_[id] != run_) {
-                assign_valid(valid, snapshot[id]);
-                valid_in_[id] = run_;
-            }
-            around.neighbors.push_back(valid);
-            around.neighbor_ids.push_back(id);
-            if (motion.settings.profile == SteeringProfile::reciprocal) {
-                // Movers stopped by traffic do not cooperate: the others avoid them alone.
-                const auto &other = snapshot[id];
-                around.agents.push_back({id, other.position, other.velocity, bounding_radius(other),
-                                         other.motion != Motion::fixed &&
-                                             !fleet.movers[id].coordination.junction_waiting &&
-                                             !fleet.movers[id].coordination.corridor_waiting,
-                                         other.half_extents});
-            }
-        }
-    // A border within `limit` of the mover has its bounding box within `limit` too, so the
-    // index skips only borders the distance test would reject, and returns the others in
-    // ascending order, as the loop over every border did.
-    const float limit = length(m.body.half_extents) + motion.speed * motion.horizon + border_search_margin_mm;
-    around.border_limit = limit;
-    const auto borders = goals.floor.borders();
-    if (steering_borders_.size() <= i)
-        steering_borders_.resize(i + 1);
-    borders_in(goals.floor, steering_borders_[i],
-               {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}}, ids);
-    for (auto id : ids) {
-        const auto &edge = borders[id];
-        if (distance_to_segment(m.body.position, edge.start, edge.end) <= limit) {
-            around.edges.push_back(edge);
-            around.border_ids.push_back(id);
-        }
-    }
-    if (i < fleet.stops.size())
-        around.edges.insert(around.edges.end(), fleet.stops[i].begin(), fleet.stops[i].end());
 }
 
 void MotionStep::choose_acceleration(const Goals &goals, Mover &m, const Body &start,
