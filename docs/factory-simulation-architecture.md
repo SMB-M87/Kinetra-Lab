@@ -58,9 +58,9 @@ Kinetra never imports factory models or Lab headers. Priority steering is a sepa
 | `PredictivePassing` | [predictive_passing.h](../labs/i4sim/include/i4sim/simulation/detail/predictive_passing.h) | Kinetra's `PassingCoordinator`, which holds plans, retry ticks and plan ids | [Predictive passing](#predictive-passing) |
 | `Goals` | [goals.h](../labs/i4sim/include/i4sim/simulation/detail/goals.h) | Nothing (a view built per call) | Setting a goal and cancelling what depended on the old one; holding places; parking interlock |
 | `Production` | [production.h](../labs/i4sim/include/i4sim/simulation/detail/production.h) | Producers, products, workload generator | Scheduling, queues, processing, recipes |
-| `MotionStep` | [motion_step.h](../labs/i4sim/include/i4sim/simulation/detail/motion_step.h) | Contact pairs, SAFETY STOP's counters and counters | Route following, coordination order, steering, SAFETY STOP, integration, arrival, contacts |
+| `MotionStep` | [motion_step.h](../labs/i4sim/include/i4sim/simulation/detail/motion_step.h) | The pipeline of a motion tick, whose systems hold RIGHT OF WAY's grants, the snapshot's storage, the steering's aids, SAFETY STOP's counters and the contact tracker with its counters | Orders the systems of a motion tick and the steps of each mover's move ([a motion tick](../labs/i4sim/README.md#a-motion-tick)): RIGHT OF WAY, route following, the snapshot, coordination, steering, SAFETY STOP, integration, arrival, contacts |
 | `MakeWay` | [make_way.h](../labs/i4sim/include/i4sim/simulation/detail/make_way.h) | Kinetra's request lifecycle, the factory route adapter, and when each yielding mover's trip ended | Checked parking relief after stall observation, including outward withdrawal from newly protected space; gives a yielding mover that is stranded after its trip, standing still or driving without getting nearer, back to the factory |
-| `EventLog` | [event_log.h](../labs/i4sim/include/i4sim/simulation/detail/event_log.h) | Recording flag, events | Opt-in passing, contact, stall, make-way and safety-stop events |
+| `EventLog` | [event_log.h](../labs/i4sim/include/i4sim/simulation/detail/event_log.h) | Recording flag, events | Opt-in passing, contact, stall, make-way and safety-stop events; Kinetra's [`EventLog`](../external/Kinetra/include/kinetra/simulation/events.h) over i4sim's event type, which a simulation stops at construction |
 | `Shuttle` | [shuttle.h](../labs/i4sim/include/i4sim/simulation/detail/shuttle.h) | Shuttling movers, their two ends, the tick they all arrived | When shuttling movers turn together (`Simulation::shuttle`); decides only, `Simulation` sends the legs |
 | `StallDetector` | [stall_detector.h](../labs/i4sim/include/i4sim/simulation/detail/stall_detector.h) | Kinetra's [`StallDetector`](../external/Kinetra/docs/engine/navigation.md#stall-detection), which holds the observations and the active episode's onset diagnosis | Tell the detector each mover's state and route progress after motion, production and shuttle updates. Supply the inspector and record episode transitions. |
 
@@ -91,7 +91,7 @@ flowchart TD
     MW --> E
 ```
 
-*Takeaway:* dependencies point down to the floor and the fleet, without a cycle. Only `Goals` gives a mover a new goal, so a new goal always ends the mover's corridor recovery and passing plans. `MotionStep` reaches traffic and passing through the same `Goals` view. Components store no references to each other: `Simulation` passes what each call needs, so copying a simulation cannot leave a reference into the original.
+*Takeaway:* dependencies point down to the floor and the fleet, without a cycle. Only `Goals` gives a mover a new goal, so a new goal always ends the mover's corridor recovery and passing plans. `MotionStep` reaches traffic and passing through the same `Goals` view, which the context of its pipeline carries to every system of a motion tick. Components store no references to each other: `Simulation` passes what each call needs, so copying a simulation cannot leave a reference into the original.
 
 **Tick order.** `Simulation::tick` runs, in this order:
 
@@ -99,7 +99,7 @@ flowchart TD
 2. Open a random product while the workload is on and fewer products than movers are open.
 3. Refresh the heatmap on the first tick of every period of 0.05 s (ten ticks at the default step).
 4. Run the parking interlock (`Goals::coordinate_parking`).
-5. Move (`MotionStep::run`): prepare routes, grant and end rights of way and find the way a head-on holder's neighbor clears its leg (RIGHT OF WAY), snapshot the bodies, then corridor recovery, predictive passing and zone admission, then steer each mover against the snapshot and integrate it, with its move cut short where it would touch a neighbor where that one stands now, or cross a border (SAFETY STOP), and finally count and resolve contacts.
+5. Move (`MotionStep::run`, a `kinetra::Pipeline` of six systems): grant and end rights of way and find the way a head-on holder's neighbor clears its leg (`RightOfWayAdapter`), prepare routes (`PrepareRoutes`), snapshot the bodies (`SnapshotBodies`), then corridor recovery, predictive passing and zone admission (`CoordinateTraffic`), then move each mover in turn (`MoveMovers`, a second pipeline of eight steps per mover): steer it against the snapshot and integrate it, with its move cut short where it would touch a neighbor where that one stands now, or cross a border (SAFETY STOP), and finally count and resolve contacts (`ContactResolver`). The systems and steps are listed under [a motion tick](../labs/i4sim/README.md#a-motion-tick).
 6. Advance production and drop completed products.
 7. Turn the shuttle: once every shuttling mover has stood still for `shuttle_pause_seconds` (2 s, 400 ticks at the default step), send each one to its other end through the checks of `move_to`.
 8. Observe stall episodes, give stranded yielding movers back to the factory, then advance MAKE WAY trips.

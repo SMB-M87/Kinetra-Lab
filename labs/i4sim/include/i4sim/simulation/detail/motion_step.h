@@ -39,6 +39,11 @@ struct CoordinateTraffic {
 /// around, where it steers, the acceleration its profile chooses, its new velocity, SAFETY
 /// STOP, the move, its route progress and its arrival. `NeighborQuery`, `MoverSteering` and
 /// `SafetyStop` keep state from mover to mover and tick to tick; the others are stateless.
+///
+/// Of the pipeline's switches only `SafetyStop`'s leaves a tick that runs: switched off, it
+/// gives the run of `MotionSettings::safety_stop` off. The other steps hand the next what it
+/// cannot do without (the surroundings, the target, the velocity), and a mover that skips one
+/// has no defined move.
 using MoverPipeline = kinetra::Pipeline<MoverStep, NeighborQuery, ChooseTarget, MoverSteering, Accelerate,
                                         SafetyStop, Advance, TrackProgress, Arrive>;
 /// The positions in `MoverPipeline` of the steps that code reaches by `system<>()`.
@@ -70,6 +75,10 @@ class MoveMovers {
 /// The systems of a motion tick, in the order they run: RIGHT OF WAY's decisions from the
 /// last tick's state, route preparation, the snapshot of the bodies, traffic and passing
 /// coordination, every mover's move, and the contacts.
+///
+/// Of the pipeline's switches only `RightOfWayAdapter`'s gives the run of a setting: switched
+/// off, no mover holds a right of way, as with `MotionSettings::right_of_way` off from the
+/// start. `SnapshotBodies` cannot be switched off: the systems after it read its snapshot.
 using MotionPipeline = kinetra::Pipeline<MotionTick, RightOfWayAdapter, PrepareRoutes, SnapshotBodies,
                                          CoordinateTraffic, MoveMovers, ContactResolver>;
 /// The positions in `MotionPipeline` of the systems that code reaches by `system<>()`.

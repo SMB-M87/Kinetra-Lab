@@ -24,7 +24,7 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 
 ```mermaid
 flowchart TD
-    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (146)<br/>simulation_tests.cpp"]
+    Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim (149)<br/>simulation_tests.cpp"]
     Logic --> Golden["kinetra_i4sim_golden (12)<br/>kinetra_i4sim_pressure (20)"]
     Logic --> Contact["kinetra_i4sim_contact (9)<br/>long runs without a contact"]
     Logic --> Controller["kinetra_i4sim_controller (57)<br/>controller_tests.cpp"]
@@ -38,7 +38,7 @@ flowchart TD
 
 | Source | CTest suite (cases) | Purpose |
 | --- | --- | --- |
-| `simulation_tests.cpp` | `kinetra_i4sim` (146) | Required behavior of the loaders and the simulation |
+| `simulation_tests.cpp` | `kinetra_i4sim` (149) | Required behavior of the loaders and the simulation. Three cases run the motion tick's pipeline alone, on a `MotionBench` over a scene's components: it moves a fleet as `MotionStep` does with every system and step on, and SAFETY STOP and RIGHT OF WAY give the same run with the setting off as with their system switched off under the setting |
 | `golden_tests.cpp` | `kinetra_i4sim_golden` (12, one per scenario) | Pins whole seeded runs for refactoring |
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (9, label `soak`) | 100,000-tick runs without a single contact: every bundled factory under Reciprocal on plain A* with recovery and every traffic policy, the `test-environment` seed that locked head-on, and every steering profile with its defaults; each also checks that products complete, that SAFETY STOP stays rare and that no mover stays stranded after MAKE WAY, standing for more than 1.2 seconds or under it for more than 10 seconds after its trip. One case runs the `test-environment` seed that locked under MAKE WAY at 400 steps per second, for 500 seconds, and requires that production goes on. One 250,000-tick case requires that `test-environment` keeps producing with the default motion past the ticks at which its parking block locked |
 | `pressure_tests.cpp` | `kinetra_i4sim_pressure` (20: five scenarios under Reciprocal and Improved, each as a recorded line and at four steps) | Requires predictive passing to stay safe under pressure and pins each run, since roadmap phase 7; and requires each scenario to agree between 200, 400, 800 and 1600 steps per second |
