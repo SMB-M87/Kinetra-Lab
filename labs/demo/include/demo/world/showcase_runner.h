@@ -12,7 +12,7 @@
 namespace demo {
 
 /// The showcase of an authored scenario: the script that moves its agents without input. The
-/// first system of the scene's tick pipeline, which keeps the script from one tick to the
+/// first system of the simulation's tick pipeline, which keeps the script from one tick to the
 /// next. None in a new runner, in Terrain and in Gravity.
 ///
 /// A new goal ends the passing plan agreed for the old one, as a user's command does, so

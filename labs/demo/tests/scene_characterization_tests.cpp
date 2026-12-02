@@ -87,7 +87,7 @@ void add(Fingerprint &state, const std::optional<Vec2> &point) {
 
 /// Adds every body of the world, the terrain included, so a rebuild that changes the order
 /// or the content of the bodies shows.
-void add_world(Recording &recording, const demo::Scene &scene) {
+void add_world(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     const auto bodies = scene.world().bodies();
     add(state, bodies.size());
@@ -113,7 +113,7 @@ void add_world(Recording &recording, const demo::Scene &scene) {
 }
 
 /// Adds every agent with its route, the player's route and the selection.
-void add_population(Recording &recording, const demo::Scene &scene) {
+void add_population(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.agents().size());
     for (const auto &agent : scene.agents()) {
@@ -143,7 +143,7 @@ void add_population(Recording &recording, const demo::Scene &scene) {
 }
 
 /// Adds the passing plans and the events of the last tick.
-void add_passing(Recording &recording, const demo::Scene &scene) {
+void add_passing(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.passing());
     const auto plans = scene.passing_plans();
@@ -171,7 +171,7 @@ void add_passing(Recording &recording, const demo::Scene &scene) {
 
 /// Adds where the showcase sends its agents: the stops of a shuttle, and the slots and
 /// lures of Fleet and Swarm, the two scenarios whose agents follow lures.
-void add_showcase(Recording &recording, const demo::Scene &scene) {
+void add_showcase(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     const auto &showcase = scene.showcase();
     add(state, showcase.has_value());
@@ -189,7 +189,7 @@ void add_showcase(Recording &recording, const demo::Scene &scene) {
 }
 
 /// Adds the steering forces and motion aids that the last tick recorded.
-void add_recorded(Recording &recording, const demo::Scene &scene) {
+void add_recorded(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.records_forces());
     add(state, std::size_t(scene.aided_bodies()));
@@ -243,7 +243,7 @@ Recording record(const Run &run) {
     Application application(run.agent_count, run.seed, run.scenario);
     auto camera = demo::testing::session_camera();
     Recording recording;
-    std::size_t bodies = application.scene().world().bodies().size();
+    std::size_t bodies = application.simulation().world().bodies().size();
     for (int frame = 0; frame < run.frames; ++frame) {
         FrameCommands commands;
         if (run.script)
@@ -251,7 +251,7 @@ Recording record(const Run &run) {
         const bool teleports = commands.pointer && commands.debug && commands.ghost &&
                                commands.pointer->action != PointerAction::clear_selection;
         application.advance(demo::testing::frame_seconds, commands, camera);
-        const auto &scene = application.scene();
+        const auto &scene = application.simulation();
         INFO("frame " << frame);
         demo::testing::require_crowd_invariants(scene, frame);
         add_world(recording, scene);
@@ -270,7 +270,7 @@ Recording record(const Run &run) {
         recording.renumbered += scene.world().bodies().size() != bodies;
         bodies = scene.world().bodies().size();
     }
-    recording.agents = application.scene().agents().size();
+    recording.agents = application.simulation().agents().size();
     recording.bodies = bodies;
     return recording;
 }
@@ -349,8 +349,8 @@ PointerCommand click(PointerAction action, const Camera2D &camera, Vec2 point) {
     return {action, camera.world_to_screen(point)};
 }
 
-/// The agents of the scene that are awake, as indices into Scene::agents().
-std::vector<std::size_t> awake_agents(const demo::Scene &scene) {
+/// The agents of the scene that are awake, as indices into Simulation::agents().
+std::vector<std::size_t> awake_agents(const demo::Simulation &scene) {
     std::vector<std::size_t> awake;
     for (std::size_t agent = 0; agent < scene.agents().size(); ++agent)
         if (scene.agents()[agent].active())
@@ -368,7 +368,7 @@ void terrain_passing(int frame, const Application &application, const Camera2D &
     passing(frame, application, camera, commands);
     if (frame >= 600)
         commands.player.direction = {0, 1};
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto awake = awake_agents(scene);
     const int step = frame % 240;
     if (awake.size() < 2 || step > 6 || step % 2 != 0)
@@ -384,7 +384,7 @@ void terrain_passing(int frame, const Application &application, const Camera2D &
 }
 
 /// Where the first awake agent of the scene is; the player's place when none is awake.
-Vec2 first_awake_agent(const demo::Scene &scene) {
+Vec2 first_awake_agent(const demo::Simulation &scene) {
     const auto awake = awake_agents(scene);
     return awake.empty() ? demo::testing::player_position(scene)
                          : demo::testing::position(scene, awake.front());
@@ -397,7 +397,7 @@ Vec2 first_awake_agent(const demo::Scene &scene) {
 /// locks on it, a second click commands it, and the selection is cleared.
 void terrain_route(int frame, const Application &application, const Camera2D &camera,
                    FrameCommands &commands) {
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const Vec2 player = demo::testing::player_position(scene);
     if (frame >= 60 && frame < 140) {
         ghost(commands);

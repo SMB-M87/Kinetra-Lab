@@ -484,7 +484,7 @@ const demo::Application &demo_application(Tour &tour) {
 }
 
 Vec2 nearest_demo_agent(Tour &tour, Vec2 near) {
-    const auto &scene = demo_application(tour).scene();
+    const auto &scene = demo_application(tour).simulation();
     std::optional<Vec2> best;
     for (const auto &agent : scene.agents()) {
         if (!agent.active())

@@ -206,7 +206,7 @@ void demo_aids(Stage &stage) {
     stage.click_debug_label("LAYERS");
     stage.click_debug_label("AIDS");
     const auto &camera = stage.runtime().camera;
-    const auto &scene = stage.demo().scene();
+    const auto &scene = stage.demo().simulation();
     std::optional<std::size_t> nearest;
     for (const auto &agent : scene.agents())
         if (agent.active() &&
@@ -251,11 +251,11 @@ void demo_scenario_clip(Stage &stage, demo::Scenario scenario, int frames) {
             stage.aim(stage.runtime().camera.world_to_screen(demo_maze_goal));
             input.clicked = input.mouse_down = true;
         }
-        if (maze && frame == 1 && !stage.demo().scene().player_goal())
+        if (maze && frame == 1 && !stage.demo().simulation().player_goal())
             throw std::runtime_error("The Maze clip's click gave the player no goal");
         return input;
     });
-    if (maze && stage.demo().scene().player_goal())
+    if (maze && stage.demo().simulation().player_goal())
         throw std::runtime_error("The Maze clip ended before the player reached its goal");
 }
 

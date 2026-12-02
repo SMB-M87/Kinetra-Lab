@@ -12,13 +12,13 @@
 namespace demo {
 
 /// PASSING: agents on commanded travel pass each other head-on in agreed side lanes, through
-/// kinetra::PassingCoordinator. A system of the scene's tick pipeline, between the agents'
+/// kinetra::PassingCoordinator. A system of the simulation's tick pipeline, between the agents'
 /// navigation and their steering, which keeps its plans from one tick to the next. Off in a
-/// new scene.
+/// new simulation.
 ///
 /// The coordinator's movers are the tick's moving bodies, so mover indices are world body
 /// ids: the player and the props take part as movers that never join a plan, sleeping
-/// agents as standing ones. Body ids change when the world is rebuilt, so the scene calls
+/// agents as standing ones. Body ids change when the world is rebuilt, so the simulation calls
 /// end() before it renumbers them. Whenever a plan ends, its agents plan their routes again
 /// from where they are. A value type: a copy runs on independently.
 class PassingAdapter {

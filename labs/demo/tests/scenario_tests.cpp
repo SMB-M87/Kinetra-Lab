@@ -35,7 +35,7 @@ TEST_CASE("the catalog lists eleven scenarios in launcher order with their CLI n
 TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
     demo::Application application(48, 42, demo::Scenario::gravity);
     demo::DebugPanel panel(application);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     REQUIRE(scene.moving_body_count() == 7);
     CHECK(scene.agents().empty());
     const float start_y = scene.world().body(1).position.y;
@@ -51,7 +51,7 @@ TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
 }
 
 TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
-    demo::Scene scene(48, 42, demo::Scenario::maze);
+    demo::Simulation scene(48, 42, demo::Scenario::maze);
     const kinetra::Vec2 goal{16, 8};
     REQUIRE(scene.walk_to(goal));
     CHECK(scene.player_path().size() >= 4);
@@ -102,7 +102,7 @@ TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
 
 TEST_CASE("Doorway starts opposing agents, brings them back and applies both avoidance modes") {
     demo::Application application(0, 42, demo::Scenario::doorway);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     REQUIRE(scene.agents().size() == 6);
     for (const auto &agent : scene.agents()) {
         CHECK(agent.active());

@@ -1,28 +1,28 @@
 #include "demo/world/inspector.h"
 
-#include "demo/world/scene.h"
+#include "demo/simulation.h"
 
 #include <algorithm>
 #include <limits>
 #include <utility>
 
 namespace demo {
-std::optional<kinetra::InspectorSnapshot> inspect_agent(const Scene &scene) {
-    const auto selected = scene.selected_agent();
-    return selected ? inspect_agent(scene, *selected) : std::nullopt;
+std::optional<kinetra::InspectorSnapshot> inspect_agent(const Simulation &simulation) {
+    const auto selected = simulation.selected_agent();
+    return selected ? inspect_agent(simulation, *selected) : std::nullopt;
 }
 
-std::optional<kinetra::InspectorSnapshot> inspect_agent(const Scene &scene, kinetra::Vec2 home) {
+std::optional<kinetra::InspectorSnapshot> inspect_agent(const Simulation &simulation, kinetra::Vec2 home) {
     using kinetra::inspector_number;
     using kinetra::inspector_vector;
-    const auto agents = scene.agents();
+    const auto agents = simulation.agents();
     const auto agent = std::find_if(agents.begin(), agents.end(),
                                     [&](const Agent &candidate) { return candidate.home() == home; });
     if (agent == agents.end())
         return std::nullopt;
-    const auto &body = scene.world().body(agent->body_id());
-    const auto &tuning = scene.tuning().motion;
-    const auto &wander = scene.tuning().wander;
+    const auto &body = simulation.world().body(agent->body_id());
+    const auto &tuning = simulation.tuning().motion;
+    const auto &wander = simulation.tuning().wander;
     kinetra::InspectorGroup route{"ROUTE",
                                   {{"GOAL", inspector_vector(agent->goal(), " UNIT")},
                                    {"WAYPOINTS LEFT", std::to_string(agent->route().size())}}};
@@ -42,7 +42,7 @@ std::optional<kinetra::InspectorSnapshot> inspect_agent(const Scene &scene, kine
            {"HOME", inspector_vector(home, " UNIT")},
            {"CLI SELECTOR", selector}}},
          {"MOTION",
-          {{"PROFILE", scene.reciprocal_avoidance() ? "RECIPROCAL" : "LEGACY"},
+          {{"PROFILE", simulation.reciprocal_avoidance() ? "RECIPROCAL" : "LEGACY"},
            {"WANDER MODE", wander.mode == WanderMode::steering ? "STEERING" : "ROUTE"},
            {"SPEED", inspector_number(kinetra::length(body.velocity)) + " UNIT/S"},
            {"ACCELERATION", inspector_vector(body.acceleration, " UNIT/S/S")},
@@ -51,7 +51,7 @@ std::optional<kinetra::InspectorSnapshot> inspect_agent(const Scene &scene, kine
            {"RESPONSE TIME", inspector_number(tuning.response_time) + " S"},
            {"CLEARANCE", inspector_number(tuning.clearance) + " UNIT"},
            {"HORIZON",
-            inspector_number(scene.reciprocal_avoidance() ? tuning.horizon : tuning.lookahead) + " S"}}},
+            inspector_number(simulation.reciprocal_avoidance() ? tuning.horizon : tuning.lookahead) + " S"}}},
          std::move(route)}};
 }
 } // namespace demo

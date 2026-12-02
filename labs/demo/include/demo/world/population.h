@@ -17,7 +17,7 @@
 
 namespace demo {
 
-/// The agents of a scene and where they spawn: the seeded population around the player's
+/// The agents of a simulation and where they spawn: the seeded population around the player's
 /// start, the agents each newly active chunk adds once, and the agents of an authored or a
 /// hand-built layout. Each agent drives a moving body of a BodyStore other than the player.
 /// Distances are world units.

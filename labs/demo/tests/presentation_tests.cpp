@@ -30,7 +30,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     camera.pixels_per_unit = demo::initial_zoom;
     session->advance(0, {}, camera);
     const auto &application = session->application();
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     Input menu;
     menu.pressed[std::size_t(Key::shift)] = menu.pressed[std::size_t(Key::control)] = true;
     session->advance(0, menu, camera);
@@ -87,12 +87,12 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
     REQUIRE_MESSAGE(application.last_action() == demo::ActionResult::walking,
                     "Missing route for renderer check");
     demo::render(runtime, application, {demo::Layer::paths, demo::Layer::velocity});
-    CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Scene renderer reported an OpenGL error");
+    CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Simulation renderer reported an OpenGL error");
     // One tick with FORCES on, without the route and the vectors, which lie along the seek.
     demo::FrameCommands forces;
     forces.forces = true;
     application.advance(1.0 / 60, forces, runtime.camera);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto *steering = scene.forces(scene.player());
     REQUIRE_MESSAGE(steering != nullptr, "The walking player recorded no steering");
     const demo::Layers layers{demo::Layer::forces, demo::Layer::seek};
@@ -121,7 +121,7 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     // The doorway scenario places its own six agents, in two groups of three.
     demo::Application application(0, 7, demo::Scenario::doorway);
     application.advance(0, {}, runtime.camera);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto &world = scene.world();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         // The player's route, {0.6, 1, 0.3}.
@@ -198,7 +198,7 @@ TEST_CASE("steering forces go over the agents they cross") {
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto &world = scene.world();
     demo::FrameCommands forces;
     forces.forces = true;
@@ -265,7 +265,7 @@ TEST_CASE("velocity vectors go over the agents they cross") {
     runtime.read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto &world = scene.world();
     for (int frame = 0; frame < 120; ++frame)
         application.advance(1.0 / 60, {}, runtime.camera);
@@ -336,7 +336,7 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     // and an acceleration.
     for (int frame = 0; frame < 6; ++frame)
         application.advance(1.0 / 60, forces, runtime.camera);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto velocity = scene.world().body(scene.player()).velocity;
     const auto *steering = scene.forces(scene.player());
     REQUIRE(steering != nullptr);
@@ -398,7 +398,7 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     runtime.camera.pixels_per_unit = 40;
     demo::Application application(48, 123);
     application.advance(0, {}, runtime.camera);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto agents = scene.agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
@@ -469,7 +469,7 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     runtime.camera.pixels_per_unit = 40;
     demo::Application application(48, 123);
     application.advance(0, {}, runtime.camera);
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     const auto agents = scene.agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());

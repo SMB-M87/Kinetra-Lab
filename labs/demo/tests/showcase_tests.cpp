@@ -21,8 +21,8 @@
 namespace {
 using demo::Agent;
 using demo::Scenario;
-using demo::Scene;
 using demo::Showcase;
+using demo::Simulation;
 using demo::Turn;
 using demo::testing::arena;
 using demo::testing::deepest_overlap;
@@ -289,7 +289,7 @@ TEST_CASE("a showcase command ends the passing plan agreed for the old goal") {
 }
 
 TEST_CASE("a scene in Terrain refuses a showcase, and a dormant agent waits for its leg") {
-    Scene terrain(1, 7);
+    Simulation terrain(1, 7);
     CHECK_THROWS_AS(terrain.set_showcase(Showcase::roam(1, {{-1, -1}, {1, 1}}, 1, 0)), std::invalid_argument);
 
     auto showcase = Showcase::shuttle({{{-10, 0}, {10, 0}}}, Turn::together, 0);
@@ -345,7 +345,7 @@ TEST_CASE("every showcase scenario repeats without contact") {
           Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 2, 2},
           Expectation{Scenario::swarm, 30, 2, 3}}) {
         CAPTURE(demo::scenario_label(scenario));
-        Scene scene(0, 42, scenario);
+        Simulation scene(0, 42, scenario);
         REQUIRE(scene.agents().size() == agents);
         REQUIRE(scene.showcase());
         std::vector<int> holds(agents);

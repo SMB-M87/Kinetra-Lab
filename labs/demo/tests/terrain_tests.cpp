@@ -1,7 +1,7 @@
 // Headless tests for the Demo scene: seeded terrain streaming, obstacles, agent
 // population and lifecycle, wandering by steering and by route, navigation, the path
 // follower and Ghost isolation.
-#include "demo/world/scene.h"
+#include "demo/simulation.h"
 
 #include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/steering.h>
@@ -114,7 +114,7 @@ Body follower_player(Vec2 position) {
 } // namespace
 
 TEST_CASE("the demo population includes triangle pentagon and hexagon agents") {
-    demo::Scene shape_scene(10, 42);
+    demo::Simulation shape_scene(10, 42);
     std::set<std::size_t> polygon_sides;
     for (const auto &agent : shape_scene.agents()) {
         const auto &body = shape_scene.world().body(agent.body_id());
@@ -185,7 +185,7 @@ TEST_CASE("generated obstacles are static and disjoint inside their chunk and ou
 }
 
 TEST_CASE("scene streaming keeps the player and gravity and loads physics only near the view") {
-    demo::Scene scene(12, 42);
+    demo::Simulation scene(12, 42);
     Camera2D camera;
     scene.stream(camera);
     const auto movers = scene.moving_body_count();
@@ -220,7 +220,7 @@ TEST_CASE("scene streaming keeps the player and gravity and loads physics only n
         if (scene.terrain().chunks().contains(coordinate))
             for (std::size_t i = 0; i < bodies.size(); ++i)
                 CHECK_MESSAGE(same(bodies[i], scene.terrain().chunks().at(coordinate)[i]),
-                              "Scene return changed obstacles");
+                              "Simulation return changed obstacles");
     camera.viewport = {1920, 1080};
     camera.pixels_per_unit = 5;
     scene.stream(camera);
@@ -242,7 +242,7 @@ TEST_CASE("scene streaming keeps the player and gravity and loads physics only n
 }
 // Wander resumes at the destination, while dormant navigation remains frozen.
 TEST_CASE("agents wander on from reached goals and distant patrols are evicted") {
-    demo::Scene scene(12, 42);
+    demo::Simulation scene(12, 42);
     // The assertions below are about wander routes; steering wander plans none.
     scene.tuning() = route_wander();
     const auto id = scene.agents().front().body_id();
@@ -576,7 +576,7 @@ TEST_CASE("route wander starts its legs toward home beyond the home range") {
 }
 
 TEST_CASE("a crowded population spawns visible near the initial camera without overlapping the player") {
-    demo::Scene scene(240, 42);
+    demo::Simulation scene(240, 42);
     CHECK_MESSAGE(scene.agents().size() == 240, "Crowded initial population was not created");
     Camera2D camera;
     camera.viewport = {1280, 800};
@@ -640,7 +640,7 @@ TEST_CASE("navigation rejects invalid areas and routes around walls to reachable
 }
 
 TEST_CASE("teleport walking and camera follow respect free space and manual input") {
-    demo::Scene scene(0, 42);
+    demo::Simulation scene(0, 42);
     Camera2D camera;
     scene.stream(camera);
     CHECK_MESSAGE(scene.teleport({0, 0}), "Free teleport rejected");
@@ -684,7 +684,7 @@ TEST_CASE("the player and agents depart from static geometry they touch") {
             obstacle.radius = 1;
             obstacle.half_extents = {1, 4};
             obstacle.angle = angle;
-            demo::Scene scene(0, 42);
+            demo::Simulation scene(0, 42);
             Body player;
             player.motion = Motion::controlled;
             player.shape = Shape::box;
@@ -748,7 +748,7 @@ TEST_CASE("open-space routes go straight and rotated boxes block only their own 
 
 TEST_CASE("the player follower detours around a wall and keeps a projected click endpoint") {
     const Body obstacle = wall_box(0);
-    demo::Scene scene(0, 42);
+    demo::Simulation scene(0, 42);
     scene.arrange({follower_player({-12, 0})}, 0, {obstacle}, {{-20, -20}, {20, 20}});
     CHECK_MESSAGE((scene.walk_to({12, 0}) && scene.player_path().size() < 8),
                   "Wall detour retained grid staircase");
@@ -769,7 +769,7 @@ TEST_CASE("the player follower detours around a wall and keeps a projected click
 }
 
 TEST_CASE("the player's walk keeps its goal through a replan and a click on no point ends it") {
-    demo::Scene scene(0, 42);
+    demo::Simulation scene(0, 42);
     scene.arrange({follower_player({-12, 0})}, 0, {wall_box(0)}, {{-20, -20}, {20, 20}});
     REQUIRE(scene.walk_to({12, 0}));
     // Past the first replan, two seconds into the walk around the wall.
@@ -788,7 +788,7 @@ TEST_CASE("the player's walk keeps its goal through a replan and a click on no p
 // Agents use the same follower through the actual scene/physics integration.
 TEST_CASE("an agent follower arrives around a wall and physically resumes wandering") {
     const Body obstacle = wall_box(0);
-    demo::Scene crowd(1, 42);
+    demo::Simulation crowd(1, 42);
     // Route wander, so the agent also plans routes around the wall once it wanders again;
     // the case is about the route follower, not about steering past terrain.
     crowd.tuning() = route_wander();
@@ -851,7 +851,7 @@ TEST_CASE("circle obstacles keep swept route clearance and occupied goals resolv
 }
 
 TEST_CASE("a ghost camera neither activates agents nor rejects free teleports") {
-    demo::Scene scene(12, 42);
+    demo::Simulation scene(12, 42);
     Camera2D camera;
     scene.stream(camera);
     std::vector<bool> active;
@@ -884,7 +884,7 @@ TEST_CASE("a ghost camera neither activates agents nor rejects free teleports") 
 }
 
 TEST_CASE("the population is seeded and dispersed and streams without duplicates or invalid handles") {
-    demo::Scene scene(100, 42), repeat(100, 42), different(100, 43);
+    demo::Simulation scene(100, 42), repeat(100, 42), different(100, 43);
     bool spread = false, changed = false;
     for (std::size_t i = 0; i < scene.agents().size(); ++i) {
         const auto &body = scene.world().body(scene.agents()[i].body_id());
@@ -915,10 +915,10 @@ TEST_CASE("the population is seeded and dispersed and streams without duplicates
     camera.position = {};
     scene.stream(camera);
     CHECK_MESSAGE(same(player_before, scene.world().body(scene.player())), "Eviction mutated player");
-    CHECK_MESSAGE(scene.agents().size() <= demo::Scene::maximum_agents, "Population cap exceeded");
+    CHECK_MESSAGE(scene.agents().size() <= demo::Simulation::maximum_agents, "Population cap exceeded");
 }
 TEST_CASE("orders reach only their agents and stalled commands resume wandering") {
-    demo::Scene scene(2, 42);
+    demo::Simulation scene(2, 42);
     Camera2D selection_camera;
     selection_camera.viewport = {4000, 4000};
     scene.stream(selection_camera);
@@ -944,7 +944,7 @@ TEST_CASE("orders reach only their agents and stalled commands resume wandering"
 }
 
 TEST_CASE("an arranged scene holds the movers then the obstacles and plans around them") {
-    demo::Scene scene(1, 42);
+    demo::Simulation scene(1, 42);
     scene.set_gravity({0, -1});
     const Body obstacle = wall_box(0);
     Body walker;
@@ -965,7 +965,7 @@ TEST_CASE("an arranged scene holds the movers then the obstacles and plans aroun
 }
 
 TEST_CASE("arranging a player or agent outside the movers is rejected before anything changes") {
-    demo::Scene scene(1, 42);
+    demo::Simulation scene(1, 42);
     const std::vector<Body> before(scene.world().bodies().begin(), scene.world().bodies().end());
     const auto player = scene.player();
     // One mover is not enough: the agent's body and the player need two.
@@ -983,7 +983,7 @@ TEST_CASE("arranging a player or agent outside the movers is rejected before any
 }
 
 TEST_CASE("only moving bodies can be placed through the scene") {
-    demo::Scene scene(2, 42);
+    demo::Simulation scene(2, 42);
     Camera2D camera;
     scene.stream(camera);
     REQUIRE(scene.world().bodies().size() > scene.moving_body_count());

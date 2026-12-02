@@ -56,7 +56,7 @@ std::vector<Vec2> starts(const std::vector<Trip> &trips) {
 /// it, a player of radius 0.4 in a corner, and one agent per trip with PASSING on.
 struct Arena {
     std::vector<Trip> trips;
-    demo::Scene scene;
+    demo::Simulation scene;
 
     Arena(std::vector<Trip> agent_trips, bool reciprocal, std::vector<Body> inner = {})
         : trips(std::move(agent_trips)), scene(demo::testing::arena(starts(trips), std::move(inner), 0.4f)) {
@@ -83,7 +83,7 @@ struct Arena {
         return result;
     }
     Run run(int ticks) {
-        return run(ticks, [](const demo::Scene &, const Run &) {});
+        return run(ticks, [](const demo::Simulation &, const Run &) {});
     }
 
     /// Runs ticks until a passing plan is active; the agents start too far apart for one.
@@ -133,7 +133,7 @@ TEST_CASE("a body that stops on a lane ends the plan as obstructed and both agen
         CAPTURE(reciprocal);
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, reciprocal);
         bool placed = false;
-        const auto run = arena.run(2400, [&](demo::Scene &scene, const Run &) {
+        const auto run = arena.run(2400, [&](demo::Simulation &scene, const Run &) {
             const auto plans = scene.passing_plans();
             if (placed || plans.empty())
                 return;

@@ -37,16 +37,16 @@ namespace demo {
 /// moving bodies first (body ids below moving_body_count(): agents, the player and six
 /// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
 /// a moving body other than the player. The agents are a Population, the player's walk a
-/// PlayerWalker, the selected agent a Selection; the scene orders them with passing and the
+/// PlayerWalker, the selected agent a Selection; the simulation orders them with passing and the
 /// showcase.
 /// A tick's showcase, steering, passing and physics run as systems on a kinetra::Pipeline
 /// (tick.h), which record what the steering did in a SteeringRecord. Its first system, a
 /// ShowcaseRunner, holds the showcase; its passing system, a PassingAdapter, holds the
-/// passing plans, which the scene ends before body ids change.
+/// passing plans, which the simulation ends before body ids change.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
-/// tick. A value type: a copy is an independent scene.
-class Scene {
+/// tick. A value type: a copy is an independent simulation.
+class Simulation {
   public:
     /// Largest population; streaming spawns no agent beyond it.
     static constexpr std::size_t maximum_agents = Population::maximum_agents;
@@ -55,7 +55,7 @@ class Scene {
     /// passive props. Its seeded terrain loads with the first stream(). Authored layouts
     /// start with their own bodies. Throws std::invalid_argument for a count outside the
     /// range or an unknown scenario, and std::runtime_error when an agent cannot spawn.
-    explicit Scene(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
+    explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
 
     /// The layout selected at construction. Authored layouts keep their original bodies.
     Scenario scenario() const { return scenario_; }
@@ -211,7 +211,7 @@ class Scene {
     /// stays available.
     void target_agents(kinetra::Vec2 destination);
 
-    /// Place the active camera on the player in Terrain and at the center in authored scenes.
+    /// Place the active camera on the player in Terrain and at the center in authored scenarios.
     void follow(kinetra::Camera2D &camera) const;
 
     /// Run the tick pipeline: advance the showcase, then apply active-agent steering and
@@ -223,7 +223,7 @@ class Scene {
     void update(float dt, const PlayerControl &control);
 
   private:
-    /// Navigation and teleport limits for all authored scenes, in world units.
+    /// Navigation and teleport limits for all authored scenarios, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
     /// The world: the movers first, then the loaded terrain.
@@ -263,7 +263,7 @@ class Scene {
     PassingAdapter &passing_adapter() { return tick_.system<passing_system>(); }
     const PassingAdapter &passing_adapter() const { return tick_.system<passing_system>(); }
 
-    /// Builds the fixed scene selected at construction.
+    /// Builds the fixed layout selected at construction.
     void arrange_scenario(std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.
     void add_player_and_props();

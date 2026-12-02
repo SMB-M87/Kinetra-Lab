@@ -51,14 +51,14 @@ std::string run(const Scenario &scenario) {
     std::uint64_t avoidance_limited = 0;
     for (int frame = 0; frame < scenario.frames; ++frame) {
         application.advance(frame_seconds, scenario.commands(frame), camera);
-        const auto &scene = application.scene();
+        const auto &scene = application.simulation();
         INFO("frame " << frame);
         demo::testing::require_crowd_invariants(scene, frame);
         avoidance_limited += scene.avoidance_limited();
         demo::testing::add_motion(trajectory, scene);
         trajectory.add(camera.position);
     }
-    const auto &scene = application.scene();
+    const auto &scene = application.simulation();
     std::ostringstream line;
     line << "agents=" << scene.agents().size() << " moving_bodies=" << scene.moving_body_count()
          << " bodies=" << scene.world().bodies().size() << " avoidance_limited=" << avoidance_limited

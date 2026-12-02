@@ -1,8 +1,8 @@
 #pragma once
 
-/// Values of the Demo scene that can change while it runs: how movers accelerate and avoid
-/// each other, and how agents wander. The defaults are the scene's former literals, so an
-/// untouched Tuning reproduces the scene as it was before the values became adjustable.
+/// Values of the Demo simulation that can change while it runs: how movers accelerate and avoid
+/// each other, and how agents wander. The defaults are the simulation's former literals, so an
+/// untouched Tuning reproduces the simulation as it was before the values became adjustable.
 namespace demo {
 
 /// How an agent without a commanded goal roams around its home.
@@ -60,7 +60,7 @@ struct WanderTuning {
     float jitter{4};
 };
 
-/// Everything a debug menu can change in a running scene.
+/// Everything a debug menu can change in a running simulation.
 struct Tuning {
     MotionTuning motion;
     WanderTuning wander;

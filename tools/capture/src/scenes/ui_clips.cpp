@@ -69,7 +69,7 @@ void start_demo(Tour &tour, demo::Scenario scenario) {
     tour.click_menu_page_row(static_cast<std::size_t>(scenario), demo::scenario_labels().size());
     tour.wait(0.2);
     const auto *running = tour.in_menu() ? nullptr : dynamic_cast<demo::Session *>(&tour.session());
-    if (!running || running->application().scene().scenario() != scenario)
+    if (!running || running->application().simulation().scenario() != scenario)
         throw std::runtime_error("The clip did not start Demo " +
                                  std::string(demo::scenario_label(scenario)));
 }
@@ -77,7 +77,7 @@ void start_demo(Tour &tour, demo::Scenario scenario) {
 /// Throws std::runtime_error with `what` unless Demo has an agent selected (`selected`) or
 /// none: a click that missed would otherwise leave a GIF that shows something else.
 void require_selection(Tour &tour, bool selected, std::string_view what) {
-    if (bool(demo_application(tour).scene().selected_agent()) != selected)
+    if (bool(demo_application(tour).simulation().selected_agent()) != selected)
         throw std::runtime_error("The inspector clip " + std::string(what));
 }
 
@@ -89,7 +89,7 @@ void rest(Tour &tour) {
 /// Screen position of the X button of Demo's inspector while it shows the selected agent,
 /// with the debug menu hidden and the frame-time graph shown or not.
 Vec2 inspector_close_button(Tour &tour, bool frame_times) {
-    const auto snapshot = demo::inspect_agent(demo_application(tour).scene());
+    const auto snapshot = demo::inspect_agent(demo_application(tour).simulation());
     if (!snapshot)
         throw std::runtime_error("The inspector clip has no selected agent to close");
     const auto area = kinetra::inspector_area(kinetra::DebugMenu{}, tour.viewport(), frame_times,

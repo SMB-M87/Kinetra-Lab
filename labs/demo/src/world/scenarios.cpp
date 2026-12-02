@@ -1,4 +1,4 @@
-#include "demo/world/scene.h"
+#include "demo/simulation.h"
 
 #include <array>
 #include <cmath>
@@ -361,7 +361,7 @@ Layout layout_of(Scenario scenario, std::uint32_t seed) {
 }
 } // namespace
 
-void Scene::arrange_scenario(std::uint32_t seed) {
+void Simulation::arrange_scenario(std::uint32_t seed) {
     auto layout = layout_of(scenario_, seed);
     // The frame lies outside the playable rectangle, leaving its full width for routing.
     std::vector walls{box({0, -14.5f}, {23, 0.5f}), box({0, 14.5f}, {23, 0.5f}), box({-22.5f, 0}, {0.5f, 14}),

@@ -6,9 +6,9 @@
 #include <optional>
 
 namespace demo {
-/// Simulated seconds per tick: the scene's physics step, the same at every UPS.
+/// Simulated seconds per tick: the simulation's physics step, the same at every UPS.
 inline constexpr double tick_seconds = 1.0 / 120;
-/// The UPS at which the scene runs in real time.
+/// The UPS at which the simulation runs in real time.
 inline constexpr std::uint64_t real_time_ups = 120;
 /// Most ticks a frame runs when nothing else limits it: the backlog cap of the Demo's clock
 /// before its UPS could be set. The session replaces it with what its kinetra::TickBudget
@@ -46,13 +46,13 @@ struct FrameCommands {
     kinetra::Vec2 camera_pan{};
     /// Mouse-wheel notches, positive to zoom in.
     float zoom_steps{};
-    /// Pauses a running scene or resumes a paused one, once in this frame.
+    /// Pauses a running simulation or resumes a paused one, once in this frame.
     bool toggle_pause{};
     /// Debug Mode is on, which also lets gravity act outside Gravity (Application::gravity);
-    /// the ghost camera is on (only in Debug Mode); steering forces show, so the scene records
+    /// the ghost camera is on (only in Debug Mode); steering forces show, so the simulation records
     /// them.
     bool debug{}, ghost{}, forces{};
-    /// For which bodies the scene records the motion aids, and whether the trails of those
+    /// For which bodies the simulation records the motion aids, and whether the trails of those
     /// bodies are kept (the AIDS layer and its parts).
     AidedBodies aids{AidedBodies::none};
     bool trails{};
@@ -66,10 +66,10 @@ struct FrameCommands {
     /// speed. The camera is not slowed down.
     std::uint64_t ups{real_time_ups};
     /// The most ticks this frame may run; a longer backlog is dropped, so a UPS the processor
-    /// cannot reach slows the scene down instead of the window.
+    /// cannot reach slows the simulation down instead of the window.
     std::uint64_t tick_limit{default_tick_limit};
-    /// While the scene is paused, run exactly one fixed tick in this frame. Ignored while
-    /// the scene runs.
+    /// While the simulation is paused, run exactly one fixed tick in this frame. Ignored while
+    /// the simulation runs.
     bool single_step{};
     /// The frame's click, if any.
     std::optional<PointerCommand> pointer;

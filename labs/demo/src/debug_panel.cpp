@@ -46,7 +46,7 @@ void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
                                         .toggle = [this] { pause_requested_ = true; },
                                         .single_tick =
                                             [this] {
-                                                // A tick is only single in a scene that stands still.
+                                                // A tick is only single in a simulation that stands still.
                                                 if (!application_.paused())
                                                     pause_requested_ = true;
                                                 step_requested_ = true;

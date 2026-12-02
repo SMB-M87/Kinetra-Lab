@@ -1,10 +1,10 @@
 // The classes that hold a part of the scene's state, and the tick's systems: their contracts
 // on their own, without a scene around them. The scene's suites and characterizations cover them in use.
+#include "demo/simulation.h"
 #include "demo/world/body_store.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
-#include "demo/world/scene.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"

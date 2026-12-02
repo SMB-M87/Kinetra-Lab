@@ -7,7 +7,7 @@
 
 namespace demo {
 
-/// For which bodies a tick records the motion aids (Scene::record_aids()).
+/// For which bodies a tick records the motion aids (Simulation::record_aids()).
 enum class AidedBodies {
     /// None: a tick computes no aid, as in a headless run.
     none,

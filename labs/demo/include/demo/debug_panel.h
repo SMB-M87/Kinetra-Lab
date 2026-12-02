@@ -133,7 +133,7 @@ class DebugPanel {
     std::vector<kinetra::DebugEntry> entries();
 
     /// Completes `commands`, which hold the frame's keyboard and pointer intent and its
-    /// pause request, with what the menu decides: debug mode, what the scene records for the
+    /// pause request, with what the menu decides: debug mode, what the simulation records for the
     /// layers, ghost camera, avoidance model, time scale, a pause or single tick asked for by
     /// a row, and the zoom steps of `wheel` and of the ZOOM row.
     ///
