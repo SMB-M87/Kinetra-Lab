@@ -324,6 +324,154 @@ TEST_CASE("showcase scripts reject what they cannot run") {
     CHECK_FALSE(scene.showcase().showcase());
 }
 
+/// Awake agents that hold at `homes`, as a showcase's agents do between legs.
+std::vector<Agent> holding_agents(const std::vector<Vec2> &homes) {
+    std::vector<Agent> agents;
+    for (std::size_t i = 0; i < homes.size(); ++i) {
+        agents.emplace_back(i, homes[i]);
+        agents.back().update_visibility({{-50, -50}, {50, 50}}, mover(homes[i]));
+        agents.back().hold_on_arrival();
+    }
+    return agents;
+}
+
+TEST_CASE("showcase legs count the time held, give a held agent back and skip a dormant one") {
+    auto agents = holding_agents({{0, 0}, {5, 0}});
+    demo::ShowcaseLegs legs(2, 0.5f);
+    REQUIRE(legs.size() == 2);
+    legs.release(1);
+    legs.begin(0.25f, agents);
+    CHECK(legs.held(0) == 0.75f);
+    // Agent 1 holds, so the user's goal is reached and the script owns it again.
+    CHECK_FALSE(legs.released(1));
+
+    legs.send(0, agents[0], [] { return Vec2{3, 3}; });
+    CHECK(agents[0].goal() == Vec2{3, 3});
+    CHECK(legs.held(0) == 0);
+    REQUIRE(legs.commanded().size() == 1);
+    CHECK(legs.commanded()[0] == 0);
+    legs.begin(0.25f, agents);
+    // A new update forgets the commanded agents; one on its way has held for no time.
+    CHECK(legs.commanded().empty());
+    CHECK(legs.held(0) == 0);
+    CHECK(legs.held(1) == 1);
+
+    std::vector<Agent> dormant{Agent(0, {0, 0})};
+    demo::ShowcaseLegs one(1, 2);
+    bool asked = false;
+    one.send(0, dormant[0], [&] {
+        asked = true;
+        return Vec2{1, 1};
+    });
+    CHECK_FALSE(asked);
+    CHECK(one.commanded().empty());
+    CHECK(one.held(0) == 2);
+    CHECK_THROWS_AS(one.held(1), std::out_of_range);
+    CHECK_THROWS_AS(one.release(1), std::out_of_range);
+}
+
+TEST_CASE("a shuttle script turns its owned agents together, or each one alone after the pause") {
+    const std::vector<std::vector<Vec2>> stops{{{-5, 4}, {5, 4}}, {{-5, -4}, {5, -4}}};
+    auto agents = holding_agents({{-5, 4}, {-5, -4}});
+
+    demo::ShuttleScript together(stops, Turn::together, 1);
+    demo::ShowcaseLegs legs(2, together.pause());
+    CHECK(together.agent_count() == 2);
+    CHECK(together.stop(1) == Vec2{-5, -4});
+    // Agent 1 is the user's: the group turns without it.
+    legs.begin(0, agents);
+    legs.release(1);
+    together.update(0, agents, legs);
+    REQUIRE(legs.commanded().size() == 1);
+    CHECK(together.stop(0) == Vec2{5, 4});
+    CHECK(agents[0].goal() == Vec2{5, 4});
+    CHECK(together.stop(1) == Vec2{-5, -4});
+    CHECK_THROWS_AS(together.stop(2), std::out_of_range);
+
+    agents = holding_agents({{-5, 4}, {-5, -4}});
+    demo::ShuttleScript alone(stops, Turn::alone, 1);
+    demo::ShowcaseLegs own(2, 0);
+    own.begin(1, agents);
+    // Agent 0 has held for the pause; agent 1 travels again, so it is not sent on.
+    own.send(1, agents[1], [] { return Vec2{5, -4}; });
+    own.begin(0, agents);
+    alone.update(0, agents, own);
+    REQUIRE(own.commanded().size() == 1);
+    CHECK(own.commanded()[0] == 0);
+    CHECK(alone.stop(0) == Vec2{5, 4});
+    CHECK(alone.stop(1) == Vec2{-5, -4});
+
+    CHECK_THROWS_AS(demo::ShuttleScript({{{0, 0}, {1, 0}}}, Turn::alone, -1), std::invalid_argument);
+    CHECK_THROWS_AS(demo::ShuttleScript({{{0, 0}}}, Turn::alone, 1), std::invalid_argument);
+}
+
+TEST_CASE("a roam script draws its points from its seed, and a copy draws the same ones") {
+    const kinetra::Aabb area{{-8, -6}, {8, 6}};
+    auto agents = holding_agents({{0, 0}, {1, 0}});
+    demo::RoamScript script(2, area, 0.5f, 5);
+    CHECK(script.agent_count() == 2);
+    auto copy = script;
+    auto copy_agents = agents;
+    demo::ShowcaseLegs legs(2, script.pause()), copy_legs(2, copy.pause());
+    legs.begin(0, agents);
+    script.update(0, agents, legs);
+    copy_legs.begin(0, copy_agents);
+    copy.update(0, copy_agents, copy_legs);
+    REQUIRE(legs.commanded().size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        CHECK(agents[i].goal() == copy_agents[i].goal());
+        CHECK(agents[i].goal().x >= area.min.x);
+        CHECK(agents[i].goal().x <= area.max.x);
+        CHECK(agents[i].goal().y >= area.min.y);
+        CHECK(agents[i].goal().y <= area.max.y);
+    }
+    CHECK_FALSE(agents[0].goal() == agents[1].goal());
+    CHECK_THROWS_AS(demo::RoamScript(1, {{1, 0}, {0, 1}}, 1, 0), std::invalid_argument);
+}
+
+TEST_CASE("a follow script moves its lures and sends the owned agents to their slots every quarter second") {
+    const std::vector<Vec2> line{{0, 0}, {10, 0}};
+    demo::FollowScript script({{line, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}}, false);
+    CHECK(script.agent_count() == 2);
+    CHECK(script.lure_position(0) == Vec2{1, 0});
+    // Half a second ahead of the lure, at 2 units per second.
+    CHECK(script.slot_target(0) == Vec2{2, 1});
+    auto agents = holding_agents({{1, 1}, {1, -1}});
+    demo::ShowcaseLegs legs(2, 0);
+    legs.release(1);
+    agents[1].retarget({9, 9});
+    legs.begin(0, agents);
+    script.update(0, agents, legs);
+    REQUIRE(legs.commanded().size() == 1);
+    CHECK(agents[0].goal() == Vec2{2, 1});
+    CHECK(agents[1].goal() == Vec2{9, 9});
+    legs.begin(0.125f, agents);
+    script.update(0.125f, agents, legs);
+    CHECK(legs.commanded().empty());
+    CHECK(script.lure_position(0) == Vec2{1.25f, 0});
+    legs.begin(0.125f, agents);
+    script.update(0.125f, agents, legs);
+    CHECK(legs.commanded().size() == 1);
+    CHECK_THROWS_AS(script.lure_position(1), std::out_of_range);
+    CHECK_THROWS_AS(script.slot_target(2), std::out_of_range);
+}
+
+TEST_CASE("a showcase answers for its script only: stops of a shuttle, lures and slots of a follow") {
+    const auto shuttle = Showcase::shuttle({{{-5, 4}, {5, 4}}}, Turn::alone, 1);
+    CHECK(shuttle.stop(0) == Vec2{-5, 4});
+    CHECK_THROWS_AS(shuttle.stop(1), std::out_of_range);
+    CHECK_THROWS_AS(shuttle.lure_position(0), std::out_of_range);
+    CHECK_THROWS_AS(shuttle.slot_target(0), std::out_of_range);
+    const auto roam = Showcase::roam(2, {{-1, -1}, {1, 1}}, 1, 0);
+    CHECK(roam.agent_count() == 2);
+    CHECK_FALSE(roam.stop(1).has_value());
+    CHECK_THROWS_AS(roam.stop(2), std::out_of_range);
+    const auto follow = Showcase::follow({{{{0, 0}, {10, 0}}, 2, 1}}, {{0, {0, 1}}}, false);
+    CHECK_FALSE(follow.stop(0).has_value());
+    CHECK(follow.lure_position(0) == Vec2{1, 0});
+    CHECK(follow.slot_target(0) == Vec2{2, 1});
+}
+
 TEST_CASE("every showcase scenario repeats without contact") {
     struct Expectation {
         Scenario scenario;
