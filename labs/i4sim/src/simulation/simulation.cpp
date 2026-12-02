@@ -52,6 +52,8 @@ bool Simulation::stalled(std::size_t index) const {
 Simulation::Simulation(Blueprint b, std::uint32_t seed)
     : blueprint_(std::move(b)), floor_(blueprint_), traffic_(floor_), production_(blueprint_, seed),
       stalls_(blueprint_.movers.size()), seed_(seed) {
+    // Recording is opt-in (record_events); Kinetra's log records from the start.
+    log_.stop();
     for (const auto &definition : blueprint_.movers) {
         Mover m;
         m.definition = definition;
@@ -359,7 +361,10 @@ std::uint32_t Simulation::seed() const {
     return seed_;
 }
 void Simulation::record_events(bool enabled) {
-    log_.record(enabled);
+    if (enabled)
+        log_.start();
+    else
+        log_.stop();
 }
 void Simulation::diagnose_forces(bool enabled) {
     motion_step_.diagnose_forces(enabled);
