@@ -1,7 +1,7 @@
 add_library(kinetra_demo_logic
     src/application.cpp src/debug_panel.cpp src/input/mapping.cpp src/scenario.cpp
     src/world/agent.cpp src/world/body_store.cpp src/world/inspector.cpp src/world/player_walker.cpp src/world/scene.cpp src/world/scenarios.cpp src/world/selection.cpp src/world/showcase.cpp
-    src/world/terrain.cpp src/world/tuning.cpp)
+    src/world/terrain.cpp src/world/terrain_streamer.cpp src/world/tuning.cpp)
 target_include_directories(kinetra_demo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.
 target_link_libraries(kinetra_demo_logic PUBLIC Kinetra::Simulation kinetra_lab)

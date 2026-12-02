@@ -3,9 +3,11 @@
 #include "demo/world/body_store.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/selection.h"
+#include "demo/world/terrain_streamer.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -16,6 +18,7 @@ using demo::BodyStore;
 using demo::PlayerControl;
 using demo::PlayerWalker;
 using demo::Selection;
+using demo::TerrainStreamer;
 using kinetra::Body;
 using kinetra::Vec2;
 
@@ -159,4 +162,35 @@ TEST_CASE("a selection picks an awake agent near a click and finds it again by i
     CHECK_FALSE(selection.index(agents));
     selection.clear();
     CHECK_FALSE(selection.home());
+}
+
+TEST_CASE("a terrain streamer loads the terrain within the retained area behind the movers") {
+    TerrainStreamer streamer(42);
+    const kinetra::Aabb retained{{-40, -40}, {40, 40}};
+    REQUIRE(streamer.update(retained));
+    CHECK_FALSE(streamer.update(retained));
+    BodyStore bodies;
+    bodies.add(at(0));
+    streamer.load(retained, {{-10, -10}, {10, 10}}, bodies);
+    REQUIRE_FALSE(streamer.loaded().empty());
+    CHECK(bodies.moving_count() == 1);
+    CHECK(bodies.world().bodies().size() == 1 + streamer.loaded().size());
+    for (std::size_t i = 0; i < streamer.loaded().size(); ++i) {
+        CHECK(retained.overlaps(kinetra::bounds(streamer.loaded()[i])));
+        CHECK(bodies.body(1 + i).position == streamer.loaded()[i].position);
+    }
+    // Every loaded body is found near its own bounds.
+    const auto near = streamer.loaded_near(kinetra::bounds(streamer.loaded()[0]));
+    CHECK(std::find(near.begin(), near.end(), std::size_t{0}) != near.end());
+}
+
+TEST_CASE("a terrain streamer's arrange rejects an invalid area before it changes anything") {
+    TerrainStreamer streamer(1);
+    const std::vector walls{at(3), at(4)};
+    streamer.arrange(walls, {{-10, -10}, {10, 10}});
+    REQUIRE(streamer.loaded().size() == 2);
+    CHECK_THROWS(streamer.arrange({at(5)}, {{1, 1}, {-1, -1}}));
+    CHECK(streamer.loaded().size() == 2);
+    CHECK(streamer.loaded()[1].position.x == 4);
+    CHECK(streamer.loaded_near({{2.5f, -0.5f}, {3.5f, 0.5f}}).size() >= 1);
 }

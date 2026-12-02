@@ -9,11 +9,11 @@
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/terrain.h"
+#include "demo/world/terrain_streamer.h"
 #include "demo/world/tuning.h"
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/passing_coordinator.h>
 #include <kinetra/simulation/physics.h>
-#include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
 
@@ -52,11 +52,11 @@ class Scene {
     /// terrain. Streaming may renumber bodies.
     const kinetra::World &world() const { return bodies_.world(); }
     /// The terrain chunks that physics uses, around the player.
-    const Terrain &terrain() const { return terrain_; }
+    const Terrain &terrain() const { return streamer_.terrain(); }
     /// Terrain sampled around a ghost camera, for drawing only.
-    const Terrain &preview() const { return preview_; }
+    const Terrain &preview() const { return streamer_.preview(); }
     /// The route planner over the area around the player's active view.
-    const kinetra::Navigation &navigation() const { return navigation_; }
+    const kinetra::Navigation &navigation() const { return streamer_.navigation(); }
     /// Read-only population view. Streaming may invalidate references and remap body IDs.
     std::span<const Agent> agents() const { return agents_; }
     /// Number of moving bodies, which occupy world body ids 0 up to this count.
@@ -229,9 +229,8 @@ class Scene {
     /// The world: the movers first, then the loaded terrain.
     BodyStore bodies_;
     Scenario scenario_;
-    Terrain terrain_;
-    Terrain preview_;
-    kinetra::Navigation navigation_;
+    /// The terrain, the terrain bodies loaded into the world and the navigation over them.
+    TerrainStreamer streamer_;
     Tuning tuning_;
     bool reciprocal_avoidance_{true};
     bool records_forces_{};
@@ -256,10 +255,6 @@ class Scene {
     std::vector<Agent> agents_;
     std::optional<Showcase> showcase_;
     std::set<Terrain::Coordinate> populated_;
-    /// The terrain bodies that stream() last put into the world, and an index of their
-    /// bounds for the agents that avoid terrain without a route. Index i is loaded_terrain_[i].
-    std::vector<kinetra::Body> loaded_terrain_;
-    kinetra::SpatialGrid terrain_index_{4};
 
     /// What every mover's steering in one tick shares; defined in scene.cpp.
     struct Tick;
@@ -282,7 +277,7 @@ class Scene {
     bool populate_chunks(kinetra::Aabb active_view, std::span<const kinetra::Body> movers,
                          bool terrain_dropped);
     /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
-    /// the terrain index and the navigation around `active_view`, and invalidates routes.
+    /// the navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
     /// The steering settings and the snapshot of the moving bodies for one tick.
     Tick prepare_tick() const;

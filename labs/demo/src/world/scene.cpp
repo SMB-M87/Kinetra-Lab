@@ -7,6 +7,7 @@
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/random.h>
+#include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/steering.h>
 #include <random>
 #include <stdexcept>
@@ -76,8 +77,7 @@ float heading_turn_rate(const Body &body) {
 }
 } // namespace
 
-Scene::Scene(int count, std::uint32_t seed, Scenario scenario)
-    : scenario_(scenario), terrain_(seed), preview_(seed) {
+Scene::Scene(int count, std::uint32_t seed, Scenario scenario) : scenario_(scenario), streamer_(seed) {
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
     if (scenario_ != Scenario::terrain) {
@@ -141,16 +141,11 @@ void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Bo
     for (const auto &agent : agents_)
         if (agent.body_id() >= movers.size() || agent.body_id() == player)
             throw std::invalid_argument("Every agent needs an arranged mover other than the player");
-    // Navigation validates before it replaces its snapshot, so a rejected area leaves the
-    // scene as it was.
-    navigation_.rebuild(navigation_area, obstacles);
+    // The streamer validates the area before it changes anything, so a rejected area leaves
+    // the scene as it was.
+    streamer_.arrange(std::move(obstacles), navigation_area);
     end_passing();
-    bodies_.arrange(movers, player, obstacles);
-    std::vector<Aabb> obstacle_bounds;
-    for (const auto &body : obstacles)
-        obstacle_bounds.push_back(bounds(body));
-    terrain_index_.rebuild(obstacle_bounds);
-    loaded_terrain_ = std::move(obstacles);
+    bodies_.arrange(movers, player, streamer_.loaded());
     walker_.stop();
     for (auto &agent : agents_)
         agent.invalidate_route();
@@ -163,7 +158,7 @@ void Scene::stream(const Camera2D &camera) {
     if (scenario_ != Scenario::terrain)
         return;
     if (!following_)
-        preview_.update(view_, 0);
+        streamer_.sample_preview(view_);
     // Lifecycle distances are player-centered and independent of Ghost and current zoom.
     const auto center = bodies_.body(bodies_.player()).position;
     const Vec2 active_half = camera.viewport * (1.75f / (2 * 17.f));
@@ -176,7 +171,7 @@ void Scene::stream(const Camera2D &camera) {
         const Vec2 corner{float(coordinate.first) * 32.f, float(coordinate.second) * 32.f};
         return !retained.overlaps({corner, corner + Vec2{32, 32}});
     });
-    const bool changed = terrain_.update(retained, 0) || removed;
+    const bool changed = streamer_.update(retained) || removed;
     const auto moving = bodies_.movers();
     const std::vector<Body> movers(moving.begin(), moving.end());
     if (changed)
@@ -224,13 +219,13 @@ void Scene::keep_only(std::span<const Body> movers) {
 
 bool Scene::populate_chunks(Aabb active_view, std::span<const Body> movers, bool terrain_dropped) {
     bool added = false;
-    for (const auto &[coordinate, obstacles] : terrain_.chunks()) {
+    for (const auto &[coordinate, obstacles] : streamer_.terrain().chunks()) {
         const Vec2 corner{float(coordinate.first) * Terrain::chunk_size,
                           float(coordinate.second) * Terrain::chunk_size};
         if (!active_view.overlaps({corner, corner + Vec2{32, 32}}) || agents_.size() >= maximum_agents ||
             !populated_.insert(coordinate).second)
             continue;
-        std::seed_seq sequence{terrain_.seed(), std::uint32_t(coordinate.first),
+        std::seed_seq sequence{streamer_.terrain().seed(), std::uint32_t(coordinate.first),
                                std::uint32_t(coordinate.second), 12345u};
         std::mt19937 random(sequence);
         // Remove disposable obstacles before inserting movers to retain stable indices.
@@ -240,7 +235,7 @@ bool Scene::populate_chunks(Aabb active_view, std::span<const Body> movers, bool
         for (int attempt = 0, made = 0; attempt < 160 && made < 12 && agents_.size() < maximum_agents;
              ++attempt) {
             if (spawn(corner + Vec2{uniform_between(random, 2, 30), uniform_between(random, 2, 30)},
-                      terrain_.chunks()))
+                      streamer_.terrain().chunks()))
                 ++made;
         }
     }
@@ -248,22 +243,7 @@ bool Scene::populate_chunks(Aabb active_view, std::span<const Body> movers, bool
 }
 
 void Scene::load_terrain(Aabb retained, Aabb active_view) {
-    loaded_terrain_.clear();
-    std::vector<Aabb> terrain_bounds;
-    for (const auto &[coordinate, bodies] : terrain_.chunks())
-        for (const auto &body : bodies) {
-            if (!retained.overlaps(bounds(body)))
-                continue;
-            loaded_terrain_.push_back(body);
-            terrain_bounds.push_back(bounds(body));
-        }
-    bodies_.load_terrain(loaded_terrain_);
-    // Terrain changes only here, so its index is rebuilt here and not every tick.
-    terrain_index_.rebuild(terrain_bounds);
-    // Plan only around simulated actors, rather than allocating navigation
-    // for the much larger debug residency area. Margin covers wander goals.
-    const Vec2 route_margin{24, 24};
-    navigation_.rebuild(active_view.expanded(route_margin), loaded_terrain_);
+    streamer_.load(retained, active_view, bodies_);
     for (auto &agent : agents_)
         agent.invalidate_route();
     walker_.invalidate();
@@ -275,7 +255,7 @@ bool Scene::teleport(Vec2 destination) {
     Body candidate = bodies_.body(bodies_.player());
     candidate.position = destination;
     if (scenario_ == Scenario::terrain) {
-        if (terrain_.blocked(candidate))
+        if (streamer_.terrain().blocked(candidate))
             return false;
     } else {
         const auto extent = bounds(candidate);
@@ -294,7 +274,7 @@ bool Scene::teleport(Vec2 destination) {
 }
 
 bool Scene::walk_to(Vec2 destination) {
-    return walker_.walk_to(bodies_.body(bodies_.player()).position, destination, navigation_);
+    return walker_.walk_to(bodies_.body(bodies_.player()).position, destination, streamer_.navigation());
 }
 
 bool Scene::select_or_target(Vec2 destination) {
@@ -519,14 +499,14 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
     if (terrain_avoidance == AvoidTerrain::yes) {
         const Vec2 terrain_reach{terrain_range, terrain_range};
         for (auto index :
-             terrain_index_.query({body.position - terrain_reach, body.position + terrain_reach})) {
+             streamer_.loaded_near({body.position - terrain_reach, body.position + terrain_reach})) {
             if (!reciprocal) {
-                obstacles.push_back(loaded_terrain_[index]);
+                obstacles.push_back(streamer_.loaded()[index]);
                 continue;
             }
             auto &terrain_circles = tick.terrain_circles;
             terrain_circles.clear();
-            append_avoidance_circles(loaded_terrain_[index], terrain_circles);
+            append_avoidance_circles(streamer_.loaded()[index], terrain_circles);
             const std::uint64_t first_id =
                 terrain_avoidance_ids + static_cast<std::uint64_t>(index) * max_box_circles;
             for (std::size_t part = 0; part < terrain_circles.size(); ++part)
@@ -619,7 +599,7 @@ std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &ti
             body.angular_velocity = 0;
             continue;
         }
-        targets[i] = agent.advance_navigation(dt, body, navigation_, tuning_);
+        targets[i] = agent.advance_navigation(dt, body, streamer_.navigation(), tuning_);
     }
     if (passing_)
         coordinate_passing(dt, tick, targets);
@@ -645,7 +625,7 @@ void Scene::steer_player(float dt, const PlayerControl &control, Tick &tick) {
     auto &p = bodies_.body(bodies_.player());
     walker_.yield_to(control);
     if (walker_.walking()) {
-        const Vec2 target = walker_.advance(p.position, dt, navigation_);
+        const Vec2 target = walker_.advance(p.position, dt, streamer_.navigation());
         p.acceleration = local_acceleration(bodies_.player(), target, AvoidTerrain::no, dt, tick);
         walker_.arrive(p.position);
     } else {
@@ -679,7 +659,7 @@ bool Scene::spawn(Vec2 position, const Terrain::Chunks &chunks) {
         for (const auto &obstacle : obstacles)
             if (collide(b, obstacle))
                 return false;
-    agents_.emplace_back(bodies_.add(b), position, terrain_.seed());
+    agents_.emplace_back(bodies_.add(b), position, streamer_.terrain().seed());
     return true;
 }
 void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &targets) {
@@ -727,8 +707,8 @@ void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &ta
         sweep.shape = Shape::box;
         sweep.position = from;
         sweep.half_extents = half_extents;
-        for (auto index : terrain_index_.query(swept_box_bounds(from, to, half_extents)))
-            if (sweep_translation(sweep, to, loaded_terrain_[index]))
+        for (auto index : streamer_.loaded_near(swept_box_bounds(from, to, half_extents)))
+            if (sweep_translation(sweep, to, streamer_.loaded()[index]))
                 return false;
         return true;
     };
