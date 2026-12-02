@@ -29,7 +29,7 @@ class Shuttle {
     void join(std::size_t mover, Vec2 from, Vec2 to);
     /// Removes `mover`; does nothing when it is not a member.
     void leave(std::size_t mover);
-    /// True while `mover` is a member.
+    /// True while `mover` is a member; false for an index that names no mover.
     bool contains(std::size_t mover) const;
     /// Advances the shuttle after tick `tick`; call it once at the end of every tick.
     ///

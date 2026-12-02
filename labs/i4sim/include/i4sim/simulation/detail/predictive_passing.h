@@ -31,10 +31,11 @@ class PredictivePassing {
     static bool enabled(const MotionSettings &settings);
     /// Number of active plans.
     std::size_t pairs() const { return coordinator_.size(); }
-    /// The target `mover` currently heads for in a plan: its braking point while it waits,
-    /// otherwise its entry target before crossing and its exit target after.
+    /// The target `mover` currently heads for in a plan: its braking point while it waits for
+    /// a mover in its lane, otherwise its entry target before crossing and its exit target
+    /// after. Nothing for a mover in no plan, or an index that names no mover.
     std::optional<Vec2> target(std::size_t mover) const;
-    /// The active plan for this mover index, if it participates in one.
+    /// The active plan for this mover index, if it participates in one; nothing otherwise.
     std::optional<PassingDetails> details(std::size_t mover) const;
     /// Ends every plan of `mover` with `PassingEnd::goal_changed`; called when it receives
     /// a goal. The routes of both participants are planned again under `motion`, and both

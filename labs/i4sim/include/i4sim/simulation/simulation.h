@@ -63,78 +63,69 @@ class Simulation {
     /// Starts `paused` with default motion settings and the workload on. Throws
     /// std::runtime_error when a mover starts in a forbidden cell.
     explicit Simulation(Blueprint blueprint, std::uint32_t seed = 42);
+
+    // The simulation's own state.
+
     /// The blueprint the simulation was built from.
     const Blueprint &blueprint() const;
-    /// All movers, in blueprint order.
-    const std::vector<Mover> &movers() const;
-    /// All producers, in blueprint order.
-    const std::vector<Producer> &producers() const;
-    /// Open products; completed ones leave this list.
-    const std::vector<Product> &products() const;
-    /// The route grid with its blocked cells and current heatmap weights.
-    const kinetra::WeightedGrid &grid() const;
-    /// Segments between free and blocked space, including the outer edge.
-    std::span<const kinetra::Segment> borders() const;
     /// Ticks run so far.
     std::uint64_t ticks() const;
     /// Simulated seconds run so far: each tick adds the length of its step.
     double time() const;
-    /// Products whose recipe completed.
-    std::uint64_t completed() const;
-    /// Contacts that started: a mover pair or mover-border pair that keeps touching counts once.
-    std::uint64_t collisions() const;
-    /// Movers with infeasible reciprocal constraints or overridden avoidance in the last movement tick.
-    std::size_t avoidance_limited() const;
-    /// SAFETY STOP: stops that started, over the whole run; a mover stopped in consecutive
-    /// ticks counts once. Each one is a tick in which steering would have let it touch.
-    std::uint64_t safety_stops() const;
-    /// Ticks summed over every mover that SAFETY STOP stopped.
-    std::uint64_t safety_stop_ticks() const;
-    /// Automatic parking returns temporarily staged outside active departure routes.
-    std::size_t parking_waiting() const;
-    /// Number of isolated single-cell junctions the floor has.
-    std::size_t junction_count() const;
-    /// Center of junction `index`. Throws std::out_of_range for an unknown junction.
-    Vec2 junction_center(std::size_t index) const;
-    /// Movers stopped before a junction in the last tick.
-    std::size_t junction_waiting() const;
-    /// Movers stopped in the last tick because the exit space behind a junction or
-    /// corridor was not free.
-    std::size_t junction_exit_waiting() const;
-    /// Exit space reserved behind the mover admitted to junction `index`, if any. Throws
-    /// std::out_of_range for an unknown junction.
-    std::optional<kinetra::Aabb> junction_exit_reservation(std::size_t index) const;
-    /// Number of straight single-cell corridors between rooms that the floor has.
-    std::size_t corridor_count() const;
-    /// Movers stopped before or held in a corridor in the last tick.
-    std::size_t corridor_waiting() const;
-    /// Corridors with an active recovery.
-    std::size_t corridor_recovering() const;
-    /// Where `mover` retreats in a corridor recovery, if it yields in one. Throws
-    /// std::out_of_range for an unknown mover.
-    std::optional<Vec2> corridor_retreat_target(std::size_t mover) const;
-    /// Bounds of corridor `index`. Throws std::out_of_range for an unknown corridor.
-    kinetra::Aabb corridor_bounds(std::size_t index) const;
-    /// Exit space reserved behind the mover admitted to corridor `index`, if any. Throws
-    /// std::out_of_range for an unknown corridor.
-    std::optional<kinetra::Aabb> corridor_exit_reservation(std::size_t index) const;
-    /// Active predictive passing plans.
-    std::size_t predictive_pairs() const;
-    /// The temporary target `mover` follows in a passing plan, if it is in one: its braking
-    /// point while it waits for a mover in its lane, otherwise its entry or exit target. Throws
-    /// std::out_of_range for an unknown mover.
-    std::optional<Vec2> passing_target(std::size_t mover) const;
-    /// The mover's active passing plan, if any. Throws std::out_of_range for an unknown mover.
-    std::optional<PassingDetails> passing_details(std::size_t mover) const;
     /// True when the route progress counter has reached 0.6 seconds without corridor
     /// waiting, corridor retreat or predictive passing. Throws std::out_of_range for
-    /// an unknown mover. The inspector uses stall_details() for diagnosed episodes.
+    /// an unknown mover. The inspector uses `stalls().details()` for diagnosed episodes.
     bool stalled(std::size_t mover) const;
-    /// Diagnosis of the active stall episode at the last completed tick, if any.
-    /// Throws std::out_of_range for an unknown mover.
-    std::optional<StallDetails> stall_details(std::size_t mover) const;
     /// The motion settings in use.
     const MotionSettings &motion_settings() const;
+    /// Seed of the workload generator. With the blueprint, the motion settings and the
+    /// commands given, it reproduces a run tick for tick.
+    std::uint32_t seed() const;
+    /// Fraction of the next tick that advance() has accumulated, in [0, 1): how far drawing
+    /// should blend from each mover's `previous_position` to its `body.position`. One unless
+    /// `running`, so a paused, finished or single-stepped scene shows its exact state.
+    double interpolation() const;
+    /// The current run state.
+    RunState state() const;
+    /// True in `RunState::running`.
+    bool running() const;
+    /// Whether `tick` adds a random product while fewer products than movers are open.
+    bool workload() const;
+    /// Ticks per wall-clock second.
+    unsigned updates_per_second() const;
+    /// Writes `summary.json` with run totals and per-mover, per-producer and per-product
+    /// statistics into `directory`, creating it. Throws std::runtime_error when the file
+    /// cannot be written.
+    void dump(const std::filesystem::path &directory) const;
+
+    // Views: each component, read-only, with its own queries; their contracts, an unknown
+    // index included, are in the component's header. Indices of movers, producers, junctions
+    // and corridors are positions in the respective lists. A view is valid as long as the
+    // simulation.
+
+    /// The movers, in blueprint order, and what traffic coordination decided for them.
+    const detail::Fleet &fleet() const { return fleet_; }
+    /// The route grid with its blocked cells and current heatmap weights, the borders, and
+    /// the junctions and corridors.
+    const detail::FloorPlan &floor_plan() const { return floor_; }
+    /// The producers, open and completed products, and the count of completed products.
+    const detail::Production &production() const { return production_; }
+    /// Junction and corridor traffic: exit reservations and corridor recoveries.
+    const detail::Traffic &traffic() const { return traffic_; }
+    /// Predictive passing: the active plans and each participant's target.
+    const detail::PredictivePassing &passing() const { return passing_; }
+    /// The motion of the last tick: contacts, SAFETY STOP, limited avoidance, steering
+    /// diagnostics and motion aids.
+    const detail::MotionStep &motion() const { return motion_step_; }
+    /// Stall episodes and their diagnosis at onset.
+    const detail::StallDetector &stalls() const { return stalls_; }
+    /// The recorded events (`record_events`).
+    const detail::EventLog &event_log() const { return log_; }
+    /// The movers that shuttle (`shuttle`).
+    const detail::Shuttle &shuttle() const { return shuttle_; }
+
+    // Commands: every change of the simulation goes through these.
+
     /// Replaces the motion settings, in any run state; bodies do not move. Clears the
     /// coordination state of the features it turns off: junction and corridor state, and
     /// passing plans, which end as `PassingEnd::disabled`. Only a change of `path_planning`
@@ -150,54 +141,27 @@ class Simulation {
     /// `fewest_steps_per_second..most_steps_per_second`, or a horizon of more than
     /// `longest_horizon_steps` steps; the settings are then unchanged.
     void configure_motion(MotionSettings settings);
-    /// Ticks summed over all touching mover and mover-border pairs.
-    std::uint64_t contact_ticks() const;
-    /// Seed of the workload generator. With the blueprint, the motion settings and the
-    /// commands given, it reproduces a run tick for tick.
-    std::uint32_t seed() const;
     /// Turns the event log on or off; it is off for a new simulation. Recording only
     /// observes: it never changes a decision. Turning it off keeps the events so far,
     /// and copying the simulation copies its log.
     void record_events(bool enabled);
-    /// Whether events are being recorded.
-    bool recording_events() const;
     /// Turns the steering diagnostics on or off: the parts of each mover's `forces` that only
     /// a view shows, which priority steering computes besides the collision force. They are
     /// off for a new simulation and fill from the next tick once turned on. Like recording,
     /// they only observe: a run is the same tick for tick either way.
     void diagnose_forces(bool enabled);
-    /// Whether the steering diagnostics are on.
-    bool diagnosing_forces() const;
     /// Records the motion aids of `movers` from the next tick on, for a view that draws them:
     /// the mover `selected`, or every mover, or none, which computes none and is what a new
     /// simulation starts with. Like recording, they only observe: a run is the same tick for
     /// tick either way. A `selected` outside the fleet aids no mover.
     void record_aids(AidedMovers movers, std::optional<std::size_t> selected = std::nullopt);
-    /// What mover `index`'s steering took into account in the last tick, while it is aided.
-    /// Null for a mover that did not steer in that tick (held, standing, a manual target it
-    /// reached) or is not aided, and while nothing is recorded. Valid until the next tick.
-    const MoverAids *aids(std::size_t index) const;
-    /// Passing, contact, stall and make-way events recorded while recording was on, oldest first. The
-    /// log grows without bound while recording is on. The span is valid until the next
-    /// call that can record (a tick, a goal, a motion change); copy what must outlive it.
-    std::span<const SimulationEvent> events() const;
     /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the time cap.
     /// Does nothing in any other state.
     void single_step();
-    /// Fraction of the next tick that advance() has accumulated, in [0, 1): how far drawing
-    /// should blend from each mover's `previous_position` to its `body.position`. One unless
-    /// `running`, so a paused, finished or single-stepped scene shows its exact state.
-    double interpolation() const;
-    /// The current run state.
-    RunState state() const;
-    /// True in `RunState::running`.
-    bool running() const;
     /// Moves a `paused` simulation to `running`; a `finished` one stays finished.
     void run();
     /// Moves a `running` simulation to `paused`; a `finished` one stays finished.
     void pause();
-    /// Whether `tick` adds a random product while fewer products than movers are open.
-    bool workload() const;
     /// Turns the random workload on or off; open products stay.
     void set_workload(bool enabled);
     /// Runs as many ticks as `elapsed` seconds hold at the current update rate, at most
@@ -213,8 +177,6 @@ class Simulation {
     /// time when it equals `MotionSettings::steps_per_second`. Throws std::invalid_argument
     /// outside that range.
     void updates_per_second(unsigned rate);
-    /// Ticks per wall-clock second.
-    unsigned updates_per_second() const;
     /// Opens a product of `kind` and returns its id. Throws std::runtime_error when as
     /// many products are open as there are movers.
     std::uint64_t add_product(ProductKind kind);
@@ -241,12 +203,6 @@ class Simulation {
     /// moves to where the footprint fits as in `move_to`. Returns the reason, and changes
     /// nothing, when `move_to` would refuse. Throws std::out_of_range for an unknown mover.
     GoalResult shuttle(std::size_t index, Vec2 destination);
-    /// True while mover `index` shuttles. Throws std::out_of_range for an unknown mover.
-    bool shuttling(std::size_t index) const;
-    /// Writes `summary.json` with run totals and per-mover, per-producer and per-product
-    /// statistics into `directory`, creating it. Throws std::runtime_error when the file
-    /// cannot be written.
-    void dump(const std::filesystem::path &directory) const;
 
     /// Copies the whole simulation state, including the event log; the copy runs on
     /// independently. A moved-from simulation may only be assigned to or destroyed.

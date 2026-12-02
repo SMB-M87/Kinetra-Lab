@@ -195,7 +195,7 @@ void apply_scenario(const Scenario &scenario, Simulation &simulation) {
 }
 
 bool RestartTimer::due(const Simulation &simulation) {
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     const bool settled = std::all_of(movers.begin(), movers.end(),
                                      [](const Mover &m) { return m.lifecycle == MoverLifecycle::idle; });
     if (!settled) {

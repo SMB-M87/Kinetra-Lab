@@ -42,7 +42,7 @@ std::vector<int> driving_movers(const std::filesystem::path &blueprint, int step
     driving.reserve(std::size_t(steps));
     for (int step = 0; step < steps; ++step) {
         advance({});
-        const auto &movers = controller.simulation().movers();
+        const auto &movers = controller.simulation().fleet().movers;
         driving.push_back(static_cast<int>(std::count_if(movers.begin(), movers.end(), [](const auto &mover) {
             return kinetra::length(mover.body.velocity) > driving_speed;
         })));

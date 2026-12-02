@@ -31,12 +31,12 @@ std::string totals_text(const Simulation &simulation, double measured_ups) {
     std::ostringstream text;
     // Reached, then asked for, as in Demo; the bitmap font has no parentheses.
     text << "TICK " << simulation.ticks() << " UPS " << std::llround(measured_ups) << "/"
-         << simulation.updates_per_second() << " CONTACTS " << simulation.collisions() << " DURATION "
-         << simulation.contact_ticks();
+         << simulation.updates_per_second() << " CONTACTS " << simulation.motion().collisions()
+         << " DURATION " << simulation.motion().contact_ticks();
     if (motion.predictive_passing && supports_predictive_passing(motion.profile))
-        text << " PASS " << simulation.predictive_pairs();
+        text << " PASS " << simulation.passing().pairs();
     if (motion.corridor_traffic)
-        text << " RETREAT " << simulation.corridor_recovering();
+        text << " RETREAT " << simulation.traffic().recovering();
     return text.str();
 }
 
@@ -47,20 +47,22 @@ std::string motion_text(const Simulation &simulation) {
     text << (simulation.running() ? "RUNNING" : "PAUSED") << " SPEED " << motion.speed << " FORCE "
          << motion.force << " HORIZON " << motion.horizon << " STEP " << motion.steps_per_second;
     if (motion.profile == SteeringProfile::reciprocal)
-        text << " AVOID LIMIT " << simulation.avoidance_limited();
+        text << " AVOID LIMIT " << simulation.motion().avoidance_limited();
     if (motion.parking_traffic)
-        text << " PARK WAIT " << simulation.parking_waiting();
+        text << " PARK WAIT " << simulation.fleet().parking_waiting();
     if (motion.junction_traffic)
-        text << " CROSS WAIT " << simulation.junction_waiting() << "/" << simulation.junction_count();
+        text << " CROSS WAIT " << simulation.fleet().junction_waiting() << "/"
+             << simulation.floor_plan().junction_count();
     if (motion.corridor_traffic)
-        text << " LANE WAIT " << simulation.corridor_waiting() << "/" << simulation.corridor_count();
+        text << " LANE WAIT " << simulation.fleet().corridor_waiting() << "/"
+             << simulation.floor_plan().corridor_count();
     if (motion.junction_traffic || motion.corridor_traffic)
-        text << " EXIT " << simulation.junction_exit_waiting();
+        text << " EXIT " << simulation.fleet().exit_waiting();
     return text.str();
 }
 
 void draw_producer_inspection(Runtime &runtime, const Simulation &simulation, std::size_t index, int line) {
-    const auto &producer = simulation.producers().at(index);
+    const auto &producer = simulation.production().producers().at(index);
     hud::draw_line(runtime,
                    producer.definition.id + " | QUEUE " + std::to_string(producer.queue.size()) +
                        " | REMAINING " + std::to_string(producer.remaining) + " | TASKS " +

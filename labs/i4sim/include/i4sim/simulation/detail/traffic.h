@@ -53,9 +53,16 @@ class Traffic {
 
     /// The exit space reserved behind the mover admitted to `zone`, if any.
     std::optional<kinetra::Aabb> exit_reservation(std::size_t zone) const;
+    /// Exit space reserved behind the mover admitted to junction `index`, if any. Throws
+    /// std::out_of_range for an unknown junction.
+    std::optional<kinetra::Aabb> junction_exit_reservation(std::size_t index) const;
+    /// Exit space reserved behind the mover admitted to corridor `index`, if any. Throws
+    /// std::out_of_range for an unknown corridor.
+    std::optional<kinetra::Aabb> corridor_exit_reservation(std::size_t index) const;
     /// Number of corridors with an active recovery.
     std::size_t recovering() const;
-    /// Where `mover` retreats in an active corridor recovery, if it is the yielding mover.
+    /// Where `mover` retreats in an active corridor recovery, if it is the yielding mover;
+    /// nothing for any other index.
     std::optional<Vec2> retreat_target(std::size_t mover) const;
 
   private:
@@ -87,6 +94,8 @@ class Traffic {
         std::vector<bool> occupied;
     };
     std::vector<ZoneState> zones_;
+    /// The floor plan's junction count: zones before it are junctions, from it corridors.
+    std::size_t junction_count_{};
     /// The stall threshold, the corridor retry and the standing speed of the current step.
     std::uint64_t stall_steps_{}, retry_steps_{};
     float stop_speed_{};

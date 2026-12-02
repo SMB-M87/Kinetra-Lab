@@ -18,7 +18,7 @@ FlowMetrics::FlowMetrics(FlowLimits limits) : limits_(limits) {
 }
 
 void FlowMetrics::observe(const Simulation &simulation) {
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     if (!started_) {
         tracks_.resize(movers.size());
         started_ = true;

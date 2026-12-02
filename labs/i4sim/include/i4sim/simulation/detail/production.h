@@ -24,9 +24,13 @@ class Production {
     /// One producer per blueprint producer; `seed` seeds the workload generator.
     Production(const Blueprint &blueprint, std::uint32_t seed);
 
+    /// All producers, in blueprint order.
     const std::vector<Producer> &producers() const { return producers_; }
+    /// Open products; completed ones leave this list at the end of their tick.
     const std::vector<Product> &products() const { return products_; }
+    /// The completed products, in the order they completed.
     const std::vector<Product> &completed_products() const { return completed_products_; }
+    /// Products whose recipe completed.
     std::uint64_t completed() const { return completed_; }
 
     /// Opens a product of `kind` at `tick` and returns its id. Throws std::runtime_error

@@ -1,7 +1,7 @@
+#include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/flow_metrics.h"
-#include "i4sim/simulation/simulation.h"
 
 #include <nlohmann/json.hpp>
 
@@ -233,11 +233,6 @@ GoalResult Simulation::shuttle(std::size_t index, Vec2 target) {
         shuttle_.join(index, start, fleet_.movers[index].destination);
     return result;
 }
-bool Simulation::shuttling(std::size_t index) const {
-    if (index >= fleet_.movers.size())
-        throw std::out_of_range("Mover index");
-    return shuttle_.contains(index);
-}
 void Simulation::turn_shuttle() {
     for (const auto &leg : shuttle_.update(fleet_.movers, ticks_, steps_in(shuttle_pause_seconds, motion_)))
         if (!send_manual(leg.mover, leg.destination))
@@ -261,65 +256,6 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     goals().set(m, *goal);
     m.goal = GoalKind::manual;
     return {};
-}
-std::size_t Simulation::parking_waiting() const {
-    return static_cast<std::size_t>(
-        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                      [](const Mover &m) { return m.goal == GoalKind::parking_staging; }));
-}
-Vec2 Simulation::junction_center(std::size_t index) const {
-    if (index >= floor_.junction_count())
-        throw std::out_of_range("Junction index");
-    return floor_.zones()[index].center;
-}
-std::size_t Simulation::corridor_waiting() const {
-    return static_cast<std::size_t>(
-        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                      [](const Mover &m) { return m.coordination.corridor_waiting; }));
-}
-Aabb Simulation::corridor_bounds(std::size_t index) const {
-    if (index >= corridor_count())
-        throw std::out_of_range("Corridor index");
-    const auto &zone = floor_.zones()[floor_.junction_count() + index];
-    return {zone.center - zone.half_extents, zone.center + zone.half_extents};
-}
-std::optional<Aabb> Simulation::corridor_exit_reservation(std::size_t index) const {
-    if (index >= corridor_count())
-        throw std::out_of_range("Corridor index");
-    return traffic_.exit_reservation(floor_.junction_count() + index);
-}
-std::size_t Simulation::junction_waiting() const {
-    return static_cast<std::size_t>(
-        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                      [](const Mover &m) { return m.coordination.junction_waiting; }));
-}
-std::size_t Simulation::junction_exit_waiting() const {
-    return static_cast<std::size_t>(
-        std::count_if(fleet_.movers.begin(), fleet_.movers.end(),
-                      [](const Mover &m) { return m.coordination.exit_waiting; }));
-}
-std::optional<Aabb> Simulation::junction_exit_reservation(std::size_t index) const {
-    if (index >= floor_.junction_count())
-        throw std::out_of_range("Junction index");
-    return traffic_.exit_reservation(index);
-}
-std::optional<Vec2> Simulation::passing_target(std::size_t mover) const {
-    if (mover >= fleet_.movers.size())
-        throw std::out_of_range("Mover index");
-    return passing_.target(mover);
-}
-std::optional<PassingDetails> Simulation::passing_details(std::size_t mover) const {
-    if (mover >= fleet_.movers.size())
-        throw std::out_of_range("Mover index");
-    return passing_.details(mover);
-}
-std::size_t Simulation::corridor_recovering() const {
-    return traffic_.recovering();
-}
-std::optional<Vec2> Simulation::corridor_retreat_target(std::size_t mover) const {
-    if (mover >= fleet_.movers.size())
-        throw std::out_of_range("Mover index");
-    return traffic_.retreat_target(mover);
 }
 void Simulation::tick() {
     if (!running())
@@ -413,56 +349,11 @@ Simulation::~Simulation() = default;
 const Blueprint &Simulation::blueprint() const {
     return blueprint_;
 }
-const std::vector<Mover> &Simulation::movers() const {
-    return fleet_.movers;
-}
-const std::vector<Producer> &Simulation::producers() const {
-    return production_.producers();
-}
-const std::vector<Product> &Simulation::products() const {
-    return production_.products();
-}
-const kinetra::WeightedGrid &Simulation::grid() const {
-    return floor_.grid();
-}
-std::span<const kinetra::Segment> Simulation::borders() const {
-    return floor_.borders();
-}
 std::uint64_t Simulation::ticks() const {
     return ticks_;
 }
-std::uint64_t Simulation::completed() const {
-    return production_.completed();
-}
-std::uint64_t Simulation::collisions() const {
-    return motion_step_.collisions();
-}
-std::size_t Simulation::avoidance_limited() const {
-    return motion_step_.avoidance_limited();
-}
-std::size_t Simulation::junction_count() const {
-    return floor_.junction_count();
-}
-std::size_t Simulation::corridor_count() const {
-    return floor_.corridor_count();
-}
-std::size_t Simulation::predictive_pairs() const {
-    return passing_.pairs();
-}
-std::optional<StallDetails> Simulation::stall_details(std::size_t mover) const {
-    return stalls_.details(mover);
-}
 const MotionSettings &Simulation::motion_settings() const {
     return motion_;
-}
-std::uint64_t Simulation::safety_stops() const {
-    return motion_step_.safety_stops();
-}
-std::uint64_t Simulation::safety_stop_ticks() const {
-    return motion_step_.safety_stop_ticks();
-}
-std::uint64_t Simulation::contact_ticks() const {
-    return motion_step_.contact_ticks();
 }
 std::uint32_t Simulation::seed() const {
     return seed_;
@@ -470,23 +361,11 @@ std::uint32_t Simulation::seed() const {
 void Simulation::record_events(bool enabled) {
     log_.record(enabled);
 }
-bool Simulation::recording_events() const {
-    return log_.recording();
-}
 void Simulation::diagnose_forces(bool enabled) {
     motion_step_.diagnose_forces(enabled);
 }
-bool Simulation::diagnosing_forces() const {
-    return motion_step_.diagnosing_forces();
-}
 void Simulation::record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
     motion_step_.record_aids(movers, selected);
-}
-const MoverAids *Simulation::aids(std::size_t index) const {
-    return motion_step_.aids(index);
-}
-std::span<const SimulationEvent> Simulation::events() const {
-    return log_.events();
 }
 double Simulation::interpolation() const {
     return running() ? run_.interpolation() : 1.0;

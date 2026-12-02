@@ -43,7 +43,7 @@ int showcase_cycle_steps(const std::filesystem::path &blueprint) {
     const auto longest = static_cast<int>(longest_cycle_seconds / Stage::step_seconds);
     for (int step = 0; step < longest; ++step) {
         advance({});
-        const auto &movers = controller.simulation().movers();
+        const auto &movers = controller.simulation().fleet().movers;
         const bool moving =
             std::any_of(movers.begin(), movers.end(), [](const auto &mover) { return mover.moving(); });
         if (standing && moving && ++departures == departures_per_cycle)
