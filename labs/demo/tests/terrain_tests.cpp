@@ -378,6 +378,114 @@ TEST_CASE(
                   "An invalidated route must start the next attempt at once");
 }
 
+TEST_CASE("an agent that found no wander leg takes one once the way opens: after the wait, or at once "
+          "when invalidated") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-1, -1}, {1, 1}}, {});
+    const Body body;
+    const auto tuning = free_route_wander();
+    demo::Agent waits(1, {}), invalidated(2, {});
+    for (auto *agent : {&waits, &invalidated}) {
+        agent->update_visibility(everywhere, body);
+        agent->advance_navigation(tick_seconds, body, navigation, tuning);
+        REQUIRE((agent->wandering() && agent->route().empty()));
+    }
+    navigation.rebuild({{-100, -100}, {100, 100}}, {});
+    invalidated.invalidate_route();
+    invalidated.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE(!invalidated.route().empty(), "An invalidated agent must try again at the next tick");
+    // The wait between attempts is the replan interval, two seconds.
+    for (int tick = 0; tick < 228; ++tick)
+        waits.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE(waits.route().empty(), "An agent tried again before its wait was over");
+    for (int tick = 0; tick < 24; ++tick)
+        waits.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE(!waits.route().empty(), "An agent did not try again after its wait");
+}
+
+TEST_CASE("an agent's activity outlives sleep: commanded travel goes on with its time left, and a "
+          "dormant wanderer told to hold holds at once") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-100, -100}, {100, 100}}, {});
+    const Body body;
+    const auto tuning = route_wander();
+    demo::Agent agent(0, body.position);
+    agent.update_visibility(everywhere, body);
+    agent.retarget({50, 0});
+    // Ten of the twenty seconds the command lasts, without moving.
+    for (int tick = 0; tick < 1200; ++tick)
+        agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    agent.update_visibility({{100, 100}, {120, 120}}, body);
+    for (int tick = 0; tick < 2400; ++tick)
+        agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE((!agent.wandering() && agent.goal() == Vec2{50, 0}), "A dormant agent ended its travel");
+    agent.update_visibility(everywhere, body);
+    for (int tick = 0; tick < 1140; ++tick)
+        agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE(!agent.wandering(), "Travel ended before its time was up");
+    for (int tick = 0; tick < 120; ++tick)
+        agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE(agent.wandering(), "Travel outlived its time limit");
+
+    demo::Agent dormant(1, {3, 4});
+    dormant.hold_on_arrival();
+    CHECK_MESSAGE(
+        (!dormant.active() && dormant.holding() && dormant.wandering() && dormant.goal() == Vec2{3, 4}),
+        "A dormant wanderer told to hold must hold at its home");
+}
+
+TEST_CASE("an agent told to hold during commanded travel holds on arrival, and so after every later "
+          "command") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-100, -100}, {100, 100}}, {});
+    Body body;
+    const auto tuning = route_wander();
+    demo::Agent agent(0, body.position);
+    agent.update_visibility(everywhere, body);
+    agent.retarget({10, 0});
+    agent.hold_on_arrival();
+    CHECK_MESSAGE((!agent.wandering() && !agent.holding()), "A hold ended commanded travel");
+    agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    body.position = {10, 0};
+    agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE((agent.holding() && agent.goal() == Vec2{10, 0} && agent.route().empty()),
+                  "Travel told to hold did not hold on arrival");
+    for (const Vec2 next : {Vec2{-10, 0}, Vec2{0, 10}}) {
+        agent.retarget(next);
+        CHECK_MESSAGE((!agent.holding() && !agent.wandering()), "A command did not end the hold");
+        agent.advance_navigation(tick_seconds, body, navigation, tuning);
+        body.position = next;
+        agent.advance_navigation(tick_seconds, body, navigation, tuning);
+        CHECK_MESSAGE((agent.holding() && agent.goal() == next), "A later command did not end in a hold");
+    }
+}
+
+TEST_CASE("a steering wanderer reports steering until its next active tick, also after a command or a "
+          "hold, and not once asleep") {
+    const Navigation navigation;
+    const demo::Tuning tuning;
+    REQUIRE(tuning.wander.mode == demo::WanderMode::steering);
+    const Body body;
+    demo::Agent commanded(0, {}, 1), held(1, {}, 2), asleep(2, {}, 3);
+    for (auto *agent : {&commanded, &held, &asleep}) {
+        agent->update_visibility(everywhere, body);
+        agent->advance_navigation(tick_seconds, body, navigation, tuning);
+        REQUIRE(agent->steers_without_route());
+    }
+    commanded.retarget({5, 0});
+    held.hold_on_arrival();
+    CHECK_MESSAGE((commanded.steers_without_route() && !commanded.wandering()),
+                  "A command changed the record of the last tick");
+    CHECK_MESSAGE((held.steers_without_route() && held.holding()),
+                  "A hold changed the record of the last tick");
+    for (auto *agent : {&commanded, &held}) {
+        agent->advance_navigation(tick_seconds, body, navigation, tuning);
+        CHECK_MESSAGE(!agent->steers_without_route(), "A commanded or holding agent still reports steering");
+    }
+    asleep.update_visibility({{100, 100}, {120, 120}}, body);
+    CHECK_MESSAGE(!asleep.steers_without_route(), "A dormant agent still reports steering");
+}
+
 TEST_CASE("seeded wandering picks new reachable destinations and yields to explicit travel") {
     kinetra::Navigation nav;
     nav.rebuild({{-100, -100}, {100, 100}}, {});
