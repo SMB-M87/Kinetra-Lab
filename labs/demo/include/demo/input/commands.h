@@ -46,10 +46,11 @@ struct FrameCommands {
     kinetra::Vec2 camera_pan{};
     /// Mouse-wheel notches, positive to zoom in.
     float zoom_steps{};
-    /// Each flips its setting once in this frame.
-    bool toggle_pause{}, toggle_vectors{}, toggle_gravity{}, toggle_paths{};
-    /// Debug Mode is on; the ghost camera is on (only in Debug Mode); steering forces show,
-    /// so the scene records them.
+    /// Pauses a running scene or resumes a paused one, once in this frame.
+    bool toggle_pause{};
+    /// Debug Mode is on, which also lets gravity act outside Gravity (Application::gravity);
+    /// the ghost camera is on (only in Debug Mode); steering forces show, so the scene records
+    /// them.
     bool debug{}, ghost{}, forces{};
     /// For which bodies the scene records the motion aids, and whether the trails of those
     /// bodies are kept (the AIDS layer and its parts).
@@ -72,12 +73,6 @@ struct FrameCommands {
     bool single_step{};
     /// The frame's click, if any.
     std::optional<PointerCommand> pointer;
-};
-
-/// What the renderer draws besides the scene, as the commands switched it.
-struct PresentationOptions {
-    /// Velocity arrows, planned routes and steering forces.
-    bool vectors{}, paths{}, forces{};
 };
 
 /// Outcome of the last pointer action, for the status text.

@@ -36,14 +36,14 @@ struct FrameOverlays {
 };
 
 /// Present the latest scene without changing application state: the bodies between their
-/// last two ticks, the debug `layers` that are on, and the `overlays`. Vectors, paths and
-/// forces follow the application's own presentation options, which commands switch. Draws
-/// one complete frame, from Runtime::begin() to Runtime::end(); the runtime's camera is
-/// unchanged afterwards.
-void render(kinetra::Runtime &runtime, const Application &application,
-            const DebugLayers &layers = DebugLayers::none(), const FrameOverlays &overlays = {});
-/// State summary for DemoSession::status(): agents, pause, chunks, camera, paths,
-/// avoidance and the last pointer action.
-std::string status_text(const Application &application);
+/// last two ticks, the debug `layers` that show (DebugPanel::layers), and the `overlays`.
+/// FORCES and AIDS draw what the scene recorded in the last tick, which the frame's commands
+/// asked for. Draws one complete frame, from Runtime::begin() to Runtime::end(); the
+/// runtime's camera is unchanged afterwards.
+void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},
+            const FrameOverlays &overlays = {});
+/// State summary for DemoSession::status(): agents, pause, chunks, camera, whether `layers`
+/// show PATHS, avoidance and the last pointer action.
+std::string status_text(const Application &application, const Layers &layers);
 
 } // namespace demo

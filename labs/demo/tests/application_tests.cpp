@@ -346,10 +346,10 @@ TEST_CASE("a UPS of zero is rejected before the frame changes anything") {
     const Vec2 before = player_position(application);
     FrameCommands commands;
     commands.ups = 0;
-    commands.toggle_pause = commands.toggle_vectors = true;
+    commands.toggle_pause = commands.toggle_lock = true;
     commands.player.direction = {1, 0};
     CHECK_THROWS_AS(application.advance(1.0 / 120, commands, camera), std::invalid_argument);
-    CHECK_MESSAGE((!application.paused() && !application.presentation().vectors &&
+    CHECK_MESSAGE((!application.paused() && !application.camera_locked() &&
                    length(player_position(application) - before) == 0),
                   "A rejected frame changed the application");
 }

@@ -1,5 +1,6 @@
 #include "demo/debug_panel.h"
 
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -16,6 +17,28 @@ const char *wander_name(WanderMode mode) {
     return mode == WanderMode::route ? "ROUTE" : "STEERING";
 }
 
+/// The rows of LAYERS, one per layer in the order of Layer. FORCES and AIDS are drawn in the
+/// colors of their parts and ALL BODIES in none, so their rows show no swatch.
+constexpr kinetra::LayerRow<Layer> layer_rows[]{
+    {"VELOCITY", Layer::velocity, layer_color::vectors},
+    {"FORCES", Layer::forces},
+    {"SEEK", Layer::seek, layer_color::seek_force},
+    {"AVOIDANCE", Layer::avoidance, layer_color::avoidance_force},
+    {"SEPARATION", Layer::separation, layer_color::separation_force},
+    {"RESULT", Layer::result, layer_color::result_force},
+    {"AIDS", Layer::aids},
+    {"ENCOUNTER", Layer::encounter, layer_color::encounter},
+    {"WANTED", Layer::wanted, layer_color::wanted},
+    {"TRAIL", Layer::trail, layer_color::trail},
+    {"SENSING", Layer::sensing, layer_color::sensing},
+    {"ALL BODIES", Layer::all_bodies},
+    {"PATHS", Layer::paths, layer_color::paths},
+    {"COLLISION SHAPES", Layer::collision_shapes, layer_color::collisions},
+    {"ACTIVE AGENTS", Layer::active_agents, layer_color::active_agents},
+    {"HOME RANGE", Layer::home_range, layer_color::home_range},
+};
+static_assert(std::size(layer_rows) == layer_count, "every layer has a row");
+
 } // namespace
 
 void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
@@ -30,38 +53,21 @@ void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
                                             }});
     entries.push_back(kinetra_lab::ups_entry(ups_));
     entries.push_back(frame_rate_.entry());
-    entries.push_back(kinetra::debug_check("GRAVITY", gravity_));
+    entries.push_back({.label = "GRAVITY",
+                       .action = [this] { application_.set_gravity(!application_.gravity()); },
+                       .kind = DebugEntryKind::check,
+                       .active = [this] { return application_.gravity(); },
+                       .depth = 1});
 }
 
 void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
-    entries.push_back(kinetra::debug_layer("VELOCITY", layers_.vectors, layer_color::vectors));
-    // As in i4sim and Dotio, a layer lists its parts only while it is on; FORCES is drawn in
-    // the colors of its parts, so it shows no swatch of its own.
-    entries.push_back(kinetra::debug_check("FORCES", layers_.forces));
-    if (layers_.forces) {
-        entries.push_back(kinetra::debug_layer("SEEK", layers_.seek_force, layer_color::seek_force, 2));
-        entries.push_back(
-            kinetra::debug_layer("AVOIDANCE", layers_.avoidance_force, layer_color::avoidance_force, 2));
-        // Only legacy steering separates; reciprocal avoidance would draw nothing for it.
-        if (!reciprocal_)
-            entries.push_back(kinetra::debug_layer("SEPARATION", layers_.separation_force,
-                                                   layer_color::separation_force, 2));
-        entries.push_back(kinetra::debug_layer("RESULT", layers_.result_force, layer_color::result_force, 2));
-    }
-    // The aids explain one body's motion; ALL BODIES is a part like the others.
-    entries.push_back(kinetra::debug_check("AIDS", layers_.aids));
-    if (layers_.aids) {
-        entries.push_back(kinetra::debug_layer("ENCOUNTER", layers_.encounter, layer_color::encounter, 2));
-        entries.push_back(kinetra::debug_layer("WANTED", layers_.wanted, layer_color::wanted, 2));
-        entries.push_back(kinetra::debug_layer("TRAIL", layers_.trail, layer_color::trail, 2));
-        entries.push_back(kinetra::debug_layer("SENSING", layers_.sensing, layer_color::sensing, 2));
-        entries.push_back(kinetra::debug_check("ALL BODIES", layers_.all_bodies, 2));
-    }
-    entries.push_back(kinetra::debug_layer("PATHS", layers_.paths, layer_color::paths));
-    entries.push_back(kinetra::debug_layer("COLLISION SHAPES", layers_.collisions, layer_color::collisions));
-    entries.push_back(
-        kinetra::debug_layer("ACTIVE AGENTS", layers_.active_agents, layer_color::active_agents));
-    entries.push_back(kinetra::debug_layer("HOME RANGE", layers_.home_range, layer_color::home_range));
+    // As in i4sim and Dotio, a layer lists its parts only while it is on. Only legacy steering
+    // separates; reciprocal avoidance would draw nothing for SEPARATION, so its row is left out.
+    std::vector<kinetra::LayerRow<Layer>> rows;
+    for (const auto &row : layer_rows)
+        if (row.layer != Layer::separation || !reciprocal_)
+            rows.push_back(row);
+    kinetra::add_layer_rows(entries, layers_, rows);
 }
 
 void DebugPanel::add_motion_entries(std::vector<DebugEntry> &entries) {
@@ -130,19 +136,14 @@ void DebugPanel::apply(FrameCommands &commands, bool debug_mode, bool pointer_ca
     // The ghost camera is a debug view; leaving debug mode returns the camera to the player.
     if (!debug_mode)
         ghost_ = false;
-    const auto &shown = application_.presentation();
+    const auto shown = layers(debug_mode);
     commands.debug = debug_mode;
     commands.ghost = ghost_;
-    commands.forces = debug_mode && layers_.forces;
-    commands.aids = !debug_mode || !layers_.aids ? AidedBodies::none
-                    : layers_.all_bodies         ? AidedBodies::all
-                                                 : AidedBodies::selected;
-    commands.trails = commands.aids != AidedBodies::none && layers_.trail;
-    commands.toggle_vectors = (debug_mode && layers_.vectors) != shown.vectors;
-    commands.toggle_paths = (debug_mode && layers_.paths) != shown.paths;
-    const auto &scene = application_.scene();
-    const bool gravity_allowed = debug_mode || scene.scenario() == Scenario::gravity;
-    commands.toggle_gravity = (gravity_allowed && gravity_) != (scene.world().gravity.y != 0);
+    commands.forces = shown.selected(Layer::forces);
+    commands.aids = !shown.selected(Layer::aids)     ? AidedBodies::none
+                    : shown.shows(Layer::all_bodies) ? AidedBodies::all
+                                                     : AidedBodies::selected;
+    commands.trails = shown.shows(Layer::trail);
     commands.reciprocal_avoidance = reciprocal_;
     commands.passing = passing_;
     commands.ups = ups_;

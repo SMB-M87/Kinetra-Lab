@@ -18,25 +18,23 @@ std::vector<Application::Pose> poses(const kinetra::World &world) {
 
 Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
     : scene_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity) {
-    if (gravity_)
-        scene_.set_gravity(falling_gravity);
+    apply_gravity(false);
+}
+
+void Application::apply_gravity(bool debug_mode) {
+    // Debug Mode gates gravity in every scenario but Gravity, whose shapes fall without it.
+    const bool falls = gravity_ && (debug_mode || scene_.scenario() == Scenario::gravity);
+    scene_.set_gravity(falls ? falling_gravity : kinetra::Vec2{});
 }
 
 void Application::apply_actions(const FrameCommands &commands) {
     if (commands.toggle_pause)
         paused_ = !paused_;
-    if (commands.toggle_vectors)
-        presentation_.vectors = !presentation_.vectors;
-    if (commands.toggle_gravity)
-        gravity_ = !gravity_;
-    if (commands.toggle_paths)
-        presentation_.paths = !presentation_.paths;
-    presentation_.forces = commands.forces;
     scene_.record_forces(commands.forces);
     scene_.record_aids(commands.aids);
     if (commands.toggle_lock)
         camera_locked_ = !camera_locked_;
-    scene_.set_gravity(gravity_ ? falling_gravity : kinetra::Vec2{});
+    apply_gravity(commands.debug);
 }
 
 void Application::update_camera(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {

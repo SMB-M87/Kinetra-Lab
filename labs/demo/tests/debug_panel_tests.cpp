@@ -14,6 +14,7 @@ namespace {
 using demo::Application;
 using demo::DebugPanel;
 using demo::FrameCommands;
+using demo::Layer;
 using kinetra::DebugEntryKind;
 
 /// An application with a few agents, its debug panel and a camera at the Demo's zoom.
@@ -102,21 +103,144 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
     CHECK_FALSE(f.row("HOME RANGE").active());
     // FORCES is drawn in the colors of its parts, so its own row has none.
     CHECK((f.row("FORCES").depth == 1 && !f.row("FORCES").active() && !f.row("FORCES").swatch));
-    const auto start = f.panel.layers(true);
-    CHECK((start.vectors && start.paths && !start.forces && !start.collisions && !start.active_agents &&
-           !start.home_range));
+    CHECK(f.panel.layers(true) == demo::starting_layers);
     const auto paths = f.row("PATHS");
     REQUIRE(paths.swatch);
     CHECK(paths.swatch->b == demo::layer_color::paths.b);
     f.row("HOME RANGE").action();
     f.row("VELOCITY").action();
     const auto layers = f.panel.layers(true);
-    CHECK(layers.home_range);
-    CHECK_FALSE(layers.vectors);
-    const auto hidden = f.panel.layers(false);
-    CHECK_MESSAGE((!hidden.home_range && !hidden.paths && !hidden.collisions && !hidden.active_agents &&
-                   !hidden.forces),
-                  "outside debug mode no layer is drawn");
+    CHECK(layers.selected(Layer::home_range));
+    CHECK_FALSE(layers.selected(Layer::velocity));
+    CHECK_MESSAGE(f.panel.layers(false) == demo::Layers{}, "outside debug mode no layer is drawn");
+}
+
+TEST_CASE("the layers section lists every layer and part in its order and depth when all are on") {
+    Fixture f;
+    f.open("MOTION");
+    f.row("AVOIDANCE").action();
+    f.row("LEGACY").action();
+    f.open("LAYERS");
+    f.row("FORCES").action();
+    f.row("AIDS").action();
+    // Label, depth and whether the row shows a swatch, in the menu's order.
+    struct Expected {
+        std::string_view label;
+        int depth;
+        bool swatch;
+    };
+    const Expected expected[]{
+        {"VELOCITY", 1, true},  {"FORCES", 1, false},          {"SEEK", 2, true},
+        {"AVOIDANCE", 2, true}, {"SEPARATION", 2, true},       {"RESULT", 2, true},
+        {"AIDS", 1, false},     {"ENCOUNTER", 2, true},        {"WANTED", 2, true},
+        {"TRAIL", 2, true},     {"SENSING", 2, true},          {"ALL BODIES", 2, false},
+        {"PATHS", 1, true},     {"COLLISION SHAPES", 1, true}, {"ACTIVE AGENTS", 1, true},
+        {"HOME RANGE", 1, true}};
+    const auto layer_rows = [&f] {
+        std::vector<kinetra::DebugEntry> rows;
+        bool in_layers = false;
+        for (auto &row : f.panel.entries()) {
+            if (row.depth == 0 || row.kind == DebugEntryKind::group)
+                in_layers = row.label == "LAYERS";
+            else if (in_layers)
+                rows.push_back(std::move(row));
+        }
+        return rows;
+    };
+    auto rows = layer_rows();
+    REQUIRE(rows.size() == std::size(expected));
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        CAPTURE(expected[i].label);
+        CHECK(rows[i].label == expected[i].label);
+        CHECK(rows[i].kind == DebugEntryKind::check);
+        CHECK(rows[i].depth == expected[i].depth);
+        CHECK(rows[i].swatch.has_value() == expected[i].swatch);
+    }
+    // A click on a row switches that row's layer alone; a second click switches it back.
+    const auto checks = [&] {
+        std::vector<bool> result;
+        for (const auto &row : layer_rows())
+            result.push_back(row.active());
+        return result;
+    };
+    const auto before = checks();
+    // The parents are left out: switching one off hides its parts.
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (expected[i].label == "FORCES" || expected[i].label == "AIDS")
+            continue;
+        CAPTURE(expected[i].label);
+        layer_rows()[i].action();
+        auto changed = before;
+        changed[i] = !changed[i];
+        CHECK(checks() == changed);
+        layer_rows()[i].action();
+        CHECK(checks() == before);
+    }
+}
+
+TEST_CASE("a layer that is switched off keeps the selection of its parts") {
+    Fixture f;
+    f.open("LAYERS");
+    f.row("FORCES").action();
+    f.row("AIDS").action();
+    f.row("RESULT").action();
+    f.row("ALL BODIES").action();
+    f.row("FORCES").action();
+    f.row("AIDS").action();
+    CHECK(applied(f.panel).aids == demo::AidedBodies::none);
+    CHECK_FALSE(applied(f.panel).forces);
+    f.row("FORCES").action();
+    f.row("AIDS").action();
+    CHECK_FALSE(f.row("RESULT").active());
+    CHECK(f.row("SEEK").active());
+    CHECK(f.row("ALL BODIES").active());
+    CHECK(f.row("TRAIL").active());
+    CHECK(applied(f.panel).aids == demo::AidedBodies::all);
+    CHECK(applied(f.panel).forces);
+}
+
+TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode") {
+    // Terrain: the row starts off; on in debug mode, off outside it.
+    Fixture f;
+    CHECK_FALSE(f.row("GRAVITY").active());
+    CHECK(f.application.scene().world().gravity == kinetra::Vec2{});
+    f.row("GRAVITY").action();
+    CHECK(f.row("GRAVITY").active());
+    f.advance();
+    CHECK(f.application.scene().world().gravity == kinetra::Vec2{0, -9.81f});
+    FrameCommands outside;
+    f.panel.apply(outside, false, false, 0);
+    f.application.advance(0, outside, f.camera);
+    CHECK(f.application.scene().world().gravity == kinetra::Vec2{});
+    CHECK_MESSAGE(f.row("GRAVITY").active(), "leaving debug mode keeps the row's choice");
+
+    // Gravity: the row starts on, and its choice holds also outside debug mode.
+    Application application(0, 42, demo::Scenario::gravity);
+    DebugPanel panel(application);
+    kinetra::Camera2D camera;
+    CHECK(application.scene().world().gravity == kinetra::Vec2{0, -9.81f});
+    const auto gravity_row = [&panel] {
+        for (auto &row : panel.entries())
+            if (row.label == "GRAVITY")
+                return row;
+        FAIL("The debug menu has no row GRAVITY");
+        return kinetra::DebugEntry{};
+    };
+    const auto frame = [&](bool debug_mode) {
+        FrameCommands commands;
+        panel.apply(commands, debug_mode, false, 0);
+        application.advance(0, commands, camera);
+        return application.scene().world().gravity;
+    };
+    CHECK(gravity_row().active());
+    CHECK(frame(false) == kinetra::Vec2{0, -9.81f});
+    CHECK(frame(true) == kinetra::Vec2{0, -9.81f});
+    gravity_row().action();
+    CHECK_FALSE(gravity_row().active());
+    CHECK(frame(true) == kinetra::Vec2{});
+    CHECK(frame(false) == kinetra::Vec2{});
+    gravity_row().action();
+    CHECK(frame(false) == kinetra::Vec2{0, -9.81f});
 }
 
 TEST_CASE("FORCES lists its parts while it is on and makes the scene record the forces") {
@@ -143,7 +267,6 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     CHECK(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
     CHECK(f.application.scene().records_forces());
-    CHECK(f.application.presentation().forces);
     // Outside Debug Mode nothing is drawn, so nothing is recorded.
     f.panel.apply(commands, false, false, 0);
     CHECK_FALSE(commands.forces);
@@ -156,12 +279,13 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.open("LAYERS");
     CHECK(f.row("SEPARATION").depth == 2);
     // A part's row switches that part alone.
-    CHECK(f.panel.layers(true).result_force);
+    CHECK(f.panel.layers(true).shows(Layer::result));
     f.row("RESULT").action();
-    CHECK_FALSE(f.panel.layers(true).result_force);
-    CHECK((f.panel.layers(true).forces && f.panel.layers(true).seek_force));
+    CHECK_FALSE(f.panel.layers(true).selected(Layer::result));
+    CHECK(f.panel.layers(true).shows(Layer::seek));
     f.row("FORCES").action();
-    CHECK_FALSE(f.panel.layers(true).forces);
+    CHECK_FALSE(f.panel.layers(true).selected(Layer::forces));
+    CHECK_FALSE(f.panel.layers(true).shows(Layer::seek));
     for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION", "RESULT"})
         for (const auto &row : f.panel.entries())
             CHECK_MESSAGE(row.label != part, "a part is listed while FORCES is off");
@@ -343,7 +467,7 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     f.advance();
     CHECK(f.application.scene().world().gravity.y != 0);
     CHECK_FALSE(f.application.scene().following());
-    CHECK(f.application.presentation().vectors);
+    CHECK(f.panel.layers(true).shows(Layer::velocity));
     // Leaving debug mode: no layers, no gravity, and the camera returns to the player.
     FrameCommands commands;
     f.panel.apply(commands, false, false, 0);
@@ -352,12 +476,12 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.scene().world().gravity.y == 0);
     CHECK(f.application.scene().following());
-    CHECK_FALSE(f.application.presentation().vectors);
-    CHECK_FALSE(f.application.presentation().paths);
+    CHECK_FALSE(f.panel.layers(false).shows(Layer::velocity));
+    CHECK_FALSE(f.panel.layers(false).shows(Layer::paths));
     CHECK_MESSAGE(!f.row("GHOST CAMERA").active(), "the ghost camera is switched off, not only hidden");
     // Back in debug mode the layers and gravity return; the ghost camera stays off.
     f.advance();
-    CHECK(f.application.presentation().vectors);
+    CHECK(f.panel.layers(true).shows(Layer::velocity));
     CHECK(f.application.scene().world().gravity.y != 0);
     CHECK(f.application.scene().following());
 }
@@ -435,12 +559,12 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     CHECK(applied(f.panel).aids == demo::AidedBodies::all);
     f.row("TRAIL").action();
     CHECK_FALSE(applied(f.panel).trails);
-    CHECK_FALSE(f.panel.layers(true).trail);
+    CHECK_FALSE(f.panel.layers(true).selected(Layer::trail));
     // Outside Debug Mode nothing is drawn, so nothing is recorded or kept.
     commands = applied(f.panel, false);
     CHECK(commands.aids == demo::AidedBodies::none);
     CHECK_FALSE(commands.trails);
-    CHECK_FALSE(f.panel.layers(false).aids);
+    CHECK_FALSE(f.panel.layers(false).selected(Layer::aids));
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.scene().aided_bodies() == demo::AidedBodies::none);
 }
