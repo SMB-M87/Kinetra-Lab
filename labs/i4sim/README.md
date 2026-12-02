@@ -219,7 +219,7 @@ Sources and private headers, in [src/](src/) and the `detail/` folders:
 | [controller.cpp](src/controller.cpp) | `FactoryController` |
 | [session.cpp](src/presentation/session.cpp) | `FactorySession`: the frame order, the settings overlay and the debug menu |
 | [blueprint_screen.cpp](src/presentation/blueprint_screen.cpp) | `BlueprintScreen`: the catalog on Kinetra's `LaunchMenu`, with the SHOWCASE page, the error panel over it and the load-error screen |
-| [world_view.cpp](src/presentation/world_view.cpp), [hud.cpp](src/presentation/hud.cpp) | Drawing in the world, and the screen-space text in Kinetra's HUD style (`hud_lines` places it) |
+| [world_view.cpp](src/presentation/world_view.cpp), [hud.cpp](src/presentation/hud.cpp) | Drawing in the world, with the names of movers and producers stacked by Kinetra's `DebugLabels`, and the screen-space text in Kinetra's HUD style (`hud_lines` places it) |
 
 The headers in `detail/` hold the components. A caller reads one only through its view on `Simulation` (`sim.fleet()`, `sim.traffic()`, `sim.production()`, ...), a const reference with the component's own queries, and changes the simulation only through its commands; only the component tests build a component themselves. A query belongs to the component whose state it reads: the waiting counts are `Fleet`'s, a junction's center `FloorPlan`'s, an exit reservation `Traffic`'s.
 
