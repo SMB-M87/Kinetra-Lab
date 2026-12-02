@@ -15,6 +15,7 @@
 #include <kinetra/simulation/steering.h>
 
 #include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -55,7 +56,7 @@ struct TickContext {
     bool reciprocal_avoidance;
     BodyStore &bodies;
     const TerrainStreamer &terrain;
-    std::vector<Agent> &agents;
+    std::span<Agent> agents;
     PlayerWalker &walker;
     /// Where the steering records its forces, aids and limited agents; begun before the tick.
     SteeringRecord &record;

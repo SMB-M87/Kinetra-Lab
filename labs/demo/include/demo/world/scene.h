@@ -7,6 +7,7 @@
 #include "demo/world/motion_aids.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
+#include "demo/world/population.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
@@ -24,7 +25,6 @@
 
 #include <cstdint>
 #include <optional>
-#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -36,8 +36,9 @@ namespace demo {
 /// Distances are world units, times simulated seconds. The world (a BodyStore) holds the
 /// moving bodies first (body ids below moving_body_count(): agents, the player and six
 /// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
-/// a moving body other than the player. The player's walk is a PlayerWalker, the selected
-/// agent a Selection; the scene orders them with the population, passing and the showcase.
+/// a moving body other than the player. The agents are a Population, the player's walk a
+/// PlayerWalker, the selected agent a Selection; the scene orders them with passing and the
+/// showcase.
 /// A tick's showcase, steering, passing and physics run as systems on a kinetra::Pipeline
 /// (tick.h), which record what the steering did in a SteeringRecord. Its first system, a
 /// ShowcaseRunner, holds the showcase; its passing system, a PassingAdapter, holds the
@@ -48,7 +49,7 @@ namespace demo {
 class Scene {
   public:
     /// Largest population; streaming spawns no agent beyond it.
-    static constexpr std::size_t maximum_agents = 1200;
+    static constexpr std::size_t maximum_agents = Population::maximum_agents;
 
     /// Terrain starts with `count` agents (0 to 300) around the player at (0, -18), plus
     /// passive props. Its seeded terrain loads with the first stream(). Authored layouts
@@ -69,7 +70,7 @@ class Scene {
     /// The route planner over the area around the player's active view.
     const kinetra::Navigation &navigation() const { return streamer_.navigation(); }
     /// Read-only population view. Streaming may invalidate references and remap body IDs.
-    std::span<const Agent> agents() const { return agents_; }
+    std::span<const Agent> agents() const { return population_.agents(); }
     /// Number of moving bodies, which occupy world body ids 0 up to this count.
     std::size_t moving_body_count() const { return bodies_.moving_count(); }
     /// World body id of the player.
@@ -240,8 +241,8 @@ class Scene {
     Selection selection_;
     bool following_{true};
     kinetra::Aabb view_{};
-    std::vector<Agent> agents_;
-    std::set<Terrain::Coordinate> populated_;
+    /// The agents and the chunks they spawned in.
+    Population population_;
 
     /// One fixed tick as a kinetra::Pipeline: the showcase, the snapshot, the agents'
     /// navigation, passing, the agents' and the player's steering, and physics. Every system
@@ -262,8 +263,6 @@ class Scene {
     PassingAdapter &passing_adapter() { return tick_.system<passing_system>(); }
     const PassingAdapter &passing_adapter() const { return tick_.system<passing_system>(); }
 
-    /// Places `count` agents at seeded free points around the player's start.
-    void populate_initial(int count, std::uint32_t seed);
     /// Builds the fixed scene selected at construction.
     void arrange_scenario(std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.
@@ -271,18 +270,8 @@ class Scene {
     /// Removes the movers outside `retained`, except the player, and renumbers the rest.
     /// Returns whether any was removed; then the world holds only the movers.
     bool evict_distant(kinetra::Aabb retained);
-    /// Replaces the world's bodies with `movers`, dropping the loaded terrain, and forgets
-    /// the forces and aids recorded for the old body ids.
-    void keep_only(std::span<const kinetra::Body> movers);
-    /// Spawns agents once in each chunk that overlaps `active_view` for the first time.
-    /// `terrain_dropped` says whether the world already holds only `movers`. Returns
-    /// whether a chunk was populated; then the world holds only the movers.
-    bool populate_chunks(kinetra::Aabb active_view, std::span<const kinetra::Body> movers,
-                         bool terrain_dropped);
     /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
     /// the navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
-    /// Reject overlapping spawn candidates, including the reserved player/passive area.
-    bool spawn(kinetra::Vec2 position, const Terrain::Chunks &chunks);
 };
 } // namespace demo

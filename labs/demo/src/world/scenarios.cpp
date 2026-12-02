@@ -376,12 +376,11 @@ void Scene::arrange_scenario(std::uint32_t seed) {
         mover.position = home;
         mover.radius = layout.radius;
         mover.friction = 0;
-        agents_.emplace_back(movers.size(), home, seed);
+        population_.add(movers.size(), home, seed);
         movers.push_back(mover);
     }
     arrange(std::move(movers), 0, std::move(walls), scenario_area);
-    for (auto &agent : agents_)
-        agent.update_visibility(scenario_area, bodies_.body(agent.body_id()));
+    population_.wake(scenario_area, bodies_);
     // The showcase sends the agents on their first legs at once, even before the first
     // camera update.
     if (layout.showcase)
