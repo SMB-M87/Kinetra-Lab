@@ -76,12 +76,9 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
         if (&other == &m || other.held || !other.moving() || other.goal == GoalKind::parking_staging ||
             (other.goal != GoalKind::manual && distance(other.destination, other.parking) < same_point_mm))
             continue;
-        Vec2 from = other.body.position;
-        for (const auto to : other.route) {
-            if (swept_box_overlaps(from, to, other.body.half_extents + clearance, parked))
-                return true;
-            from = to;
-        }
+        if (swept_path_overlaps(other.body.position, other.route, other.body.half_extents + clearance,
+                                parked))
+            return true;
     }
     return false;
 }
