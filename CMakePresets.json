@@ -52,14 +52,15 @@
     },
     {
       "name": "headless",
-      "displayName": "Release, application logic and tests only (no SDL2/OpenGL)",
+      "displayName": "Release, application logic and tests only (no SDL2/OpenGL), Lab warnings",
       "inherits": [
         "base",
         "ccache"
       ],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "KINETRA_LAB_BUILD_RUNTIME": "OFF"
+        "KINETRA_LAB_BUILD_RUNTIME": "OFF",
+        "KINETRA_LAB_WARNINGS": "ON"
       }
     },
     {
