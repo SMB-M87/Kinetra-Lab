@@ -37,8 +37,9 @@ namespace demo {
 /// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
 /// a moving body other than the player. The player's walk is a PlayerWalker, the selected
 /// agent a Selection; the scene orders them with the population, passing and the showcase.
-/// A tick's steering and physics run as systems on a kinetra::Pipeline (tick.h), which
-/// record what the steering did in a SteeringRecord.
+/// A tick's steering, passing and physics run as systems on a kinetra::Pipeline (tick.h),
+/// which record what the steering did in a SteeringRecord; its passing system, a
+/// PassingAdapter, holds the passing plans, which the scene ends before body ids change.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
 /// tick. A value type: a copy is an independent scene.
@@ -105,7 +106,7 @@ class Scene {
     /// Awake agents whose avoidance could not meet every constraint in the last tick.
     std::size_t avoidance_limited() const { return record_.avoidance_limited(); }
     /// Whether agents on commanded travel pass each other head-on in agreed side lanes
-    /// (kinetra::PassingCoordinator). Off by default.
+    /// (a PassingAdapter over kinetra::PassingCoordinator). Off by default.
     bool passing() const { return passing_adapter().on(); }
     /// The active passing plans; mover indices are world body ids.
     std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_adapter().plans(); }
