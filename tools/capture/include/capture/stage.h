@@ -5,10 +5,12 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/session.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,20 +30,19 @@ inline constexpr std::uint32_t capture_seed = 42;
 /// measurement (showcase.h) shares.
 inline constexpr unsigned i4sim_updates_per_second = 200;
 
-/// Where SettingsOverlay::update_debug places the debug menu, in logical window pixels
-/// (Kinetra's settings_view.cpp; the graphics tests use the same point).
-inline constexpr kinetra::Vec2 debug_menu_origin{8, 32};
-
 /// Rows of the Lab settings panel, in the order of kinetra_lab::settings_rows.
 enum class SettingsRow : std::size_t { statistics, debug_mode, frame_times, sim_controls, debug_controls };
 
 /// Drives one session in a Runtime and writes what it draws.
 ///
-/// Every step advances the session by `step_seconds` with a scripted kinetra::Input, the
-/// same call the launcher makes once per frame, so a capture shows the real session. The
-/// pointer stays where the last click or point_at() put it; at the start it rests in the
-/// bottom-right corner, away from every menu. Not copyable; borrows the Runtime, which must
-/// outlive the stage, and switches on its frame read-back, from which it writes the pictures.
+/// Every step advances the session by `step_seconds` with the kinetra::Input of a
+/// kinetra::SyntheticInput the stage holds, the same call the launcher makes once per frame,
+/// so a capture shows the real session and every key or click acts once. The pointer stays
+/// where the last click, point_at() or aim() put it; at the start it rests in the bottom-right
+/// corner, away from every menu. A frame script holds keys and the button with hold() and
+/// hold_button(); every other call releases them first, so it starts with nothing down. Not
+/// copyable; borrows the Runtime, which must outlive the stage, and switches on its frame
+/// read-back, from which it writes the pictures.
 class Stage {
   public:
     /// Time one step advances a session, in seconds: a 60 Hz display, so the rate counters
@@ -51,9 +52,11 @@ class Stage {
     static constexpr int steps_per_frame = 4;
     /// Frames per second a clip plays at: one clip frame per steps_per_frame steps.
     static constexpr int clip_fps = static_cast<int>(1 / (step_seconds * steps_per_frame) + 0.5);
-    /// Scripted input for clip frame `frame` (counted from 0). Its key presses, clicks and
-    /// wheel apply to the frame's first step only; held keys and buttons to all its steps.
-    using FrameInput = std::function<kinetra::Input(int frame)>;
+    /// The script of clip frame `frame` (counted from 0), called before the frame: it says
+    /// where the pointer is (aim()) and what is down (hold(), hold_button()). A key or the
+    /// button that goes down acts on the frame's first step only; what is down stays down
+    /// for all its steps and later frames, until a script changes it.
+    using FrameScript = std::function<void(int frame)>;
 
     /// A stage for scene `scene`, writing into the directory `output`, which must exist.
     Stage(kinetra::Runtime &runtime, std::filesystem::path output, std::string scene);
@@ -76,20 +79,28 @@ class Stage {
     /// i4sim_updates_per_second. `blueprint` is relative to the catalog directory.
     void start_i4sim(std::string_view blueprint);
 
-    /// Advances the session one step with `input`; its pointer is replaced by the stage's.
-    void step(kinetra::Input input = {});
+    /// Releases what a frame script holds and advances the session one step.
+    void step();
     /// Advances `count` steps without input or drawing.
     void steps(int count);
     /// Advances `seconds` of steps without input or drawing.
     void wait(double seconds);
-    /// Advances `frames` clip frames with `input`, without drawing.
-    void play(int frames, const FrameInput &input);
-    /// Advances clip frames with `input`, without drawing, until `done()` holds or `limit`
+    /// Advances `frames` clip frames with `script`, without drawing.
+    void play(int frames, const FrameScript &script);
+    /// Advances clip frames with `script`, without drawing, until `done()` holds or `limit`
     /// frames have passed; `done` is asked before every frame. Returns the frames advanced,
     /// so a recording can continue the count.
-    int play_until(int limit, const FrameInput &input, const std::function<bool()> &done);
-    /// One step with `key` pressed and held.
+    int play_until(int limit, const FrameScript &script, const std::function<bool()> &done);
+    /// For a frame script: holds exactly `keys` down from the next step on, pressing those
+    /// that are up and releasing the others.
+    void hold(std::initializer_list<kinetra::Key> keys);
+    /// For a frame script: holds the left button down from the next step on, or releases it.
+    /// Going down is a click.
+    void hold_button(bool down);
+    /// One step with `key` pressed and held; it is released before the next step.
     void press(kinetra::Key key);
+    /// One step with the wheel turned `notches` notches (negative toward the user).
+    void scroll(float notches);
     /// One step with Shift+Ctrl, the debug shortcut: it shows the debug menu and switches
     /// Debug Mode on when it was off, or hides a showing menu.
     void toggle_debug_menu();
@@ -98,16 +109,18 @@ class Stage {
     /// Moves the pointer to `point` and advances one step with it there.
     void point_at(kinetra::Vec2 point);
     /// Moves the pointer to `point` for the following steps, without advancing; for a
-    /// FrameInput that aims or clicks somewhere else.
+    /// frame script that aims or clicks somewhere else.
     void aim(kinetra::Vec2 point) { pointer_ = point; }
     /// Opens the settings panel with Ctrl, clicks `row`, and closes it again. Requires that
-    /// no help section is expanded, because the clicks use the collapsed layout.
+    /// no help section is expanded: the click takes its point from a panel with the same
+    /// rows, collapsed.
     void toggle_setting(SettingsRow row);
     /// Opens the settings panel with a tap of Ctrl, or closes an open one, and leaves it so.
     void open_settings();
     /// Clicks `row` of the open settings panel; same layout requirement as toggle_setting().
     void click_setting(SettingsRow row);
-    /// Clicks the label of debug-menu row `row` (0 is the first row below the heading).
+    /// Clicks debug-menu row `row` (0 is the first row below the heading) at
+    /// kinetra::DebugMenu::row_point(), with the menu where the settings panel places it.
     void click_debug_row(std::size_t row);
     /// Clicks the first debug-menu row whose label is `label`, as the session lists its rows
     /// now. Throws std::runtime_error when no row has that label.
@@ -115,10 +128,10 @@ class Stage {
 
     /// Draws the session and writes `<output>/<scene>.png`.
     void shot();
-    /// Records a clip: frame `i` advances with `input(i)`, draws and is written as
+    /// Records a clip: frame `i` advances with `script(i)`, draws and is written as
     /// `<output>/<scene>/frame-NNNN.png`, counted from 1. Also writes
     /// `<output>/<scene>/framerate`, holding clip_fps, for the GIF encoder.
-    void record(int frames, const FrameInput &input);
+    void record(int frames, const FrameScript &script);
     /// Writes the frame the Runtime presented last as `<output>/<scene>.png`, for scenes
     /// that draw without a session.
     void write_frame() const;
@@ -132,9 +145,16 @@ class Stage {
 
   private:
     kinetra::Session &session();
-    /// Advances one clip frame: `input` on the first step, its held part on the others.
-    void advance_frame(const kinetra::Input &input);
-    /// Screen position of the middle of settings row `row`, in the collapsed panel.
+    /// Advances the session one step with the device's next frame, the pointer at pointer_.
+    void advance();
+    /// Advances one clip frame: `script(frame)`, then steps_per_frame steps.
+    void advance_frame(const FrameScript &script, int frame);
+    /// Releases every key and the button that a frame script holds.
+    void release();
+    /// What is down now, read from a copy of the device, so no event is consumed.
+    kinetra::Input state() const;
+    /// Where a click acts on settings row `row` of the collapsed panel, in logical window
+    /// pixels.
     kinetra::Vec2 settings_point(SettingsRow row) const;
     void save(const std::filesystem::path &path) const;
 
@@ -144,6 +164,8 @@ class Stage {
     std::unique_ptr<kinetra::Session> session_;
     /// The application inside session_ after start_dotio(); null for every other session.
     dotio::Application *dotio_{};
+    /// The keyboard, button and wheel of every step.
+    kinetra::SyntheticInput input_;
     kinetra::Vec2 pointer_;
 };
 

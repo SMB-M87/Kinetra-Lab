@@ -5,6 +5,8 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/controller.h"
 
+#include <kinetra/view/synthetic_input.h>
+
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -34,7 +36,8 @@ int showcase_cycle_steps(const std::filesystem::path &blueprint) {
                                 {.pointer_captured = false, .debug_mode = true});
     };
     // A scene loads running: no Space. The first step matches the clip's step before it records.
-    advance({});
+    kinetra::SyntheticInput idle;
+    advance(idle.next_frame());
 
     // A restart builds a new simulation whose movers set off at once, so both repeat modes
     // end a cycle with a departure after a standstill.
@@ -42,7 +45,7 @@ int showcase_cycle_steps(const std::filesystem::path &blueprint) {
     int departures = 0;
     const auto longest = static_cast<int>(longest_cycle_seconds / Stage::step_seconds);
     for (int step = 0; step < longest; ++step) {
-        advance({});
+        advance(idle.next_frame());
         const auto &movers = controller.simulation().fleet().movers;
         const bool moving =
             std::any_of(movers.begin(), movers.end(), [](const auto &mover) { return mover.moving(); });

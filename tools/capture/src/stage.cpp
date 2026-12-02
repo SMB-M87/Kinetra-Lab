@@ -25,15 +25,8 @@ namespace capture {
 namespace {
 using kinetra::Input;
 using kinetra::Key;
+using kinetra::MouseButton;
 using kinetra::Vec2;
-
-/// Panel x of a click on a settings row: the middle of the panel, inside its click column.
-constexpr float settings_click_x = kinetra::SettingsOverlay::panel_width / 2;
-/// Panel y of a click below a settings row's text top, inside its click band.
-constexpr float settings_click_below_top = 5;
-/// Panel x of a click on a debug-menu row: on the label of a row at the deepest level, and
-/// left of every row's buttons.
-constexpr float debug_click_x = kinetra::DebugMenu::label_left(2) + 2;
 
 launcher::Options capture_options() {
     return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
@@ -113,9 +106,43 @@ kinetra::Session &Stage::session() {
     return *session_;
 }
 
-void Stage::step(Input input) {
-    input.mouse = pointer_;
-    session().advance(step_seconds, input, runtime_.camera);
+void Stage::advance() {
+    session().advance(step_seconds, input_.move_to(pointer_).next_frame(), runtime_.camera);
+}
+
+Input Stage::state() const {
+    kinetra::SyntheticInput copy = input_;
+    return copy.next_frame();
+}
+
+void Stage::release() {
+    hold({});
+    hold_button(false);
+}
+
+void Stage::hold(std::initializer_list<Key> keys) {
+    const Input now = state();
+    for (std::size_t index = 0; index < now.held.size(); ++index) {
+        const auto key = static_cast<Key>(index);
+        const bool wanted = std::ranges::find(keys, key) != keys.end();
+        if (wanted && !now.held[index])
+            input_.press(key);
+        else if (!wanted && now.held[index])
+            input_.release(key);
+    }
+}
+
+void Stage::hold_button(bool down) {
+    const bool is_down = state().mouse_down;
+    if (down && !is_down)
+        input_.press_button(MouseButton::left);
+    else if (!down && is_down)
+        input_.release_button(MouseButton::left);
+}
+
+void Stage::step() {
+    release();
+    advance();
 }
 
 void Stage::steps(int count) {
@@ -127,42 +154,45 @@ void Stage::wait(double seconds) {
     steps(static_cast<int>(seconds / step_seconds + 0.5));
 }
 
-void Stage::advance_frame(const Input &input) {
-    step(input);
-    // Only what stays held carries over; an edge (press, click, wheel) happens once.
-    Input held = input;
-    held.pressed = {};
-    held.clicked = held.right_clicked = false;
-    held.wheel = 0;
-    for (int i = 1; i < steps_per_frame; ++i)
-        step(held);
+void Stage::advance_frame(const FrameScript &script, int frame) {
+    script(frame);
+    // The device reports an edge (a press, a click) in the first step only; what is down
+    // stays down for the others.
+    for (int i = 0; i < steps_per_frame; ++i)
+        advance();
 }
 
-void Stage::play(int frames, const FrameInput &input) {
+void Stage::play(int frames, const FrameScript &script) {
     for (int frame = 0; frame < frames; ++frame)
-        advance_frame(input(frame));
+        advance_frame(script, frame);
 }
 
-int Stage::play_until(int limit, const FrameInput &input, const std::function<bool()> &done) {
+int Stage::play_until(int limit, const FrameScript &script, const std::function<bool()> &done) {
     int frame = 0;
     while (frame < limit && !done())
-        advance_frame(input(frame++));
+        advance_frame(script, frame++);
     return frame;
 }
 
 void Stage::press(Key key) {
-    Input input;
-    input.pressed[std::size_t(key)] = true;
-    input.held[std::size_t(key)] = true;
-    step(input);
+    release();
+    input_.press(key);
+    advance();
+    input_.release(key);
+}
+
+void Stage::scroll(float notches) {
+    release();
+    input_.scroll(notches);
+    advance();
 }
 
 void Stage::click(Vec2 point) {
+    release();
     pointer_ = point;
-    Input input;
-    input.clicked = true;
-    input.mouse_down = true;
-    step(input);
+    input_.press_button(MouseButton::left);
+    advance();
+    input_.release_button(MouseButton::left);
 }
 
 void Stage::point_at(Vec2 point) {
@@ -174,23 +204,23 @@ Vec2 Stage::settings_point(SettingsRow row) const {
     // A panel with the same Lab rows has the same layout; the flags and help lines do not
     // move collapsed rows.
     bool statistics{}, debug{}, frame_times{};
-    const kinetra::SettingsOverlay mirror(
+    const kinetra::SettingsOverlay panel(
         kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
-    const Vec2 panel{settings_click_x, mirror.row_y(std::size_t(row)) + settings_click_below_top};
-    return viewport() / 2 + (panel - mirror.half_extent()) * kinetra::SettingsOverlay::scale(viewport());
+    return panel.row_point(viewport(), std::size_t(row));
 }
 
 void Stage::toggle_debug_menu() {
-    Input input;
-    input.pressed[std::size_t(Key::shift)] = input.pressed[std::size_t(Key::control)] = true;
-    step(input);
+    // Both keys in one frame and released: the shortcut acts on the press.
+    release();
+    input_.tap(Key::shift).tap(Key::control);
+    advance();
 }
 
 void Stage::open_settings() {
     // A tap: the panel acts when Ctrl is released, and a press that is not held is complete.
-    Input input;
-    input.pressed[std::size_t(Key::control)] = true;
-    step(input);
+    release();
+    input_.tap(Key::control);
+    advance();
 }
 
 void Stage::click_setting(SettingsRow row) {
@@ -206,9 +236,11 @@ void Stage::toggle_setting(SettingsRow row) {
 }
 
 void Stage::click_debug_row(std::size_t row) {
-    const float scale = kinetra::DebugMenu::scale(viewport());
-    click(debug_menu_origin +
-          Vec2{debug_click_x, kinetra::DebugMenu::row_top(row) + kinetra::DebugMenu::row_height / 2} * scale);
+    // Where SettingsOverlay::update_debug() places the session's menu; the row point does not
+    // depend on the rows.
+    kinetra::DebugMenu menu;
+    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+    click(menu.row_point(viewport(), row));
 }
 
 void Stage::click_debug_label(std::string_view label) {
@@ -227,13 +259,13 @@ void Stage::shot() {
     write_frame();
 }
 
-void Stage::record(int frames, const FrameInput &input) {
+void Stage::record(int frames, const FrameScript &script) {
     const auto directory = clip_directory();
     std::filesystem::create_directories(directory);
     // The encoder reads the rate from here, so it cannot disagree with the steps.
     std::ofstream(directory / "framerate") << clip_fps << '\n';
     for (int frame = 0; frame < frames; ++frame) {
-        advance_frame(input(frame));
+        advance_frame(script, frame);
         session().render(runtime_);
         std::array<char, 32> name{};
         std::snprintf(name.data(), name.size(), "frame-%04d.png", frame + 1);

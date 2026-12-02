@@ -8,6 +8,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/synthetic_input.h>
 #include <kinetra_lab/session.h>
 
 #include <array>
@@ -164,12 +165,14 @@ class Tour {
         kinetra::Color color;
     };
     /// A settings panel with the rows of the session's, which takes the same clicks and so
-    /// knows where the rows are.
+    /// lays its rows out as the session's panel does; the tour asks it where they are.
     struct PanelMirror;
 
     static constexpr std::size_t key_count = static_cast<std::size_t>(kinetra::Key::count);
 
     void step(const kinetra::Input &input);
+    /// What is down now, read from a copy of the device, so no event is consumed.
+    kinetra::Input state() const;
     void read_frame();
     void draw_overlays();
     void press_button(bool right);
@@ -182,11 +185,9 @@ class Tour {
     std::mt19937 random_;
     bool finished_{};
 
-    /// What is down now, and what went down or turned since the last frame.
-    std::array<bool, key_count> held_{}, pressed_{};
+    /// The keyboard, the buttons and the wheel; every frame's Input comes from it.
+    kinetra::SyntheticInput input_;
     kinetra::Vec2 pointer_;
-    bool mouse_down_{}, clicked_{}, right_down_{}, right_clicked_{};
-    float wheel_{};
 
     /// The picture as it was read back, and the frame with the overlays on it.
     Canvas scene_, canvas_;

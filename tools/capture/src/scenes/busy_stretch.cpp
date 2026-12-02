@@ -4,6 +4,8 @@
 
 #include "i4sim/controller.h"
 
+#include <kinetra/view/synthetic_input.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <numeric>
@@ -34,14 +36,15 @@ std::vector<int> driving_movers(const std::filesystem::path &blueprint, int step
         controller.handle_input(Stage::step_seconds, input, camera,
                                 {.pointer_captured = false, .debug_mode = true});
     };
-    kinetra::Input space;
-    space.pressed[std::size_t(kinetra::Key::space)] = space.held[std::size_t(kinetra::Key::space)] = true;
-    advance(space);
+    // Space starts the floor, as in the capture: down for one step, up for the next.
+    kinetra::SyntheticInput input;
+    advance(input.press(kinetra::Key::space).next_frame());
+    input.release(kinetra::Key::space);
 
     std::vector<int> driving;
     driving.reserve(std::size_t(steps));
     for (int step = 0; step < steps; ++step) {
-        advance({});
+        advance(input.next_frame());
         const auto &movers = controller.simulation().fleet().movers;
         driving.push_back(static_cast<int>(std::count_if(movers.begin(), movers.end(), [](const auto &mover) {
             return kinetra::length(mover.body.velocity) > driving_speed;
