@@ -307,6 +307,48 @@ TEST_CASE("agent navigation stays frozen while dormant and holds position for un
                   "Dormant navigation advanced a timer or changed goal/home");
 }
 
+TEST_CASE("a dormant agent keeps its goal and replan time and plans its trip again on waking") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-20, -20}, {20, 20}}, {});
+    const Body body;
+    const auto tuning = route_wander();
+    demo::Agent agent(0, body.position);
+    agent.update_visibility(everywhere, body);
+    agent.retarget({12, 0});
+    agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    REQUIRE((!agent.route().empty() && agent.replan_in() == 2.f - tick_seconds));
+    agent.update_visibility({{100, 100}, {120, 120}}, body);
+    CHECK_MESSAGE((agent.route().empty() && agent.replan_in() == 2.f - tick_seconds &&
+                   agent.goal() == Vec2{12, 0} && !agent.wandering()),
+                  "Falling asleep must drop only the route");
+    agent.update_visibility(everywhere, body);
+    CHECK_MESSAGE(agent.replan_in() == 0, "Waking up must plan the route at the next tick");
+    agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE((!agent.route().empty() && agent.route().back() == Vec2{12, 0} && agent.replan_in() == 2 &&
+                   agent.goal() == Vec2{12, 0}),
+                  "A woken agent did not plan its trip again");
+}
+
+TEST_CASE("an agent that found no wander leg tries again after the replan time, or at once when invalidated") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-1, -1}, {1, 1}}, {});
+    const Body body;
+    const auto tuning = free_route_wander();
+    demo::Agent enclosed(1, {});
+    enclosed.update_visibility({{-1, -1}, {1, 1}}, body);
+    enclosed.advance_navigation(tick_seconds, body, navigation, tuning);
+    REQUIRE((enclosed.wandering() && enclosed.route().empty() && enclosed.replan_in() == 2 &&
+             enclosed.goal() == body.position));
+    enclosed.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE(enclosed.replan_in() == 2.f - tick_seconds, "The wait between attempts must count down");
+    enclosed.invalidate_route();
+    CHECK(enclosed.replan_in() == 0);
+    enclosed.advance_navigation(tick_seconds, body, navigation, tuning);
+    CHECK_MESSAGE((enclosed.route().empty() && enclosed.replan_in() == 2),
+                  "An invalidated route must start the next attempt at once");
+}
+
 TEST_CASE("seeded wandering picks new reachable destinations and yields to explicit travel") {
     kinetra::Navigation nav;
     nav.rebuild({{-100, -100}, {100, 100}}, {});
@@ -702,6 +744,23 @@ TEST_CASE("the player follower detours around a wall and keeps a projected click
         scene.update(1.f / 120, {});
     CHECK_MESSAGE(length(scene.world().body(scene.player()).position - endpoint) < 0.45f,
                   "Player did not arrive at projected endpoint");
+}
+
+TEST_CASE("the player's walk keeps its goal through a replan and a click on no point ends it") {
+    demo::Scene scene(0, 42);
+    scene.arrange({follower_player({-12, 0})}, 0, {wall_box(0)}, {{-20, -20}, {20, 20}});
+    REQUIRE(scene.walk_to({12, 0}));
+    // Past the first replan, two seconds into the walk around the wall.
+    for (int tick = 0; tick < 300; ++tick) {
+        scene.update(tick_seconds, {});
+        REQUIRE_MESSAGE((scene.player_goal() && *scene.player_goal() == Vec2{12, 0}),
+                        "The walk ended early or its goal moved");
+    }
+    CHECK_MESSAGE((!scene.player_path().empty() && scene.player_path().back() == Vec2{12, 0}),
+                  "The replanned route must still end at the goal");
+    CHECK_FALSE(scene.walk_to({std::numeric_limits<float>::quiet_NaN(), 0}));
+    CHECK_MESSAGE((!scene.player_goal() && scene.player_path().empty()),
+                  "A walk to no point must end the walk the player had");
 }
 
 // Agents use the same follower through the actual scene/physics integration.
