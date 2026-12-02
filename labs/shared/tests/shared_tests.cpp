@@ -9,6 +9,8 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 
+#include <kinetra/view/synthetic_input.h>
+
 #include <doctest/doctest.h>
 
 #include <cstddef>
@@ -20,11 +22,12 @@
 #include <vector>
 
 namespace {
+/// The frame in which `keys` go down together, and are held.
 kinetra::Input holding(std::initializer_list<kinetra::Key> keys) {
-    kinetra::Input input;
+    kinetra::SyntheticInput input;
     for (auto key : keys)
-        input.held[static_cast<std::size_t>(key)] = true;
-    return input;
+        input.press(key);
+    return input.next_frame();
 }
 } // namespace
 

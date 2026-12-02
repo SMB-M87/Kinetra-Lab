@@ -7,7 +7,9 @@
 
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/debug_arrow.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
@@ -23,29 +25,34 @@
 
 using namespace kinetra;
 
+namespace {
+/// The debug menu where sessions place it (SettingsOverlay::update_debug); its row points do
+/// not depend on its rows.
+DebugMenu placed_menu() {
+    DebugMenu menu;
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
+    return menu;
+}
+} // namespace
+
 TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pause") {
     Runtime runtime("Demo inspector", 1280, 800);
     auto session = demo::create_session(6, 42);
     auto &camera = runtime.camera;
     camera.pixels_per_unit = demo::initial_zoom;
-    session->advance(0, {}, camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
     const auto &application = session->application();
     const auto &scene = application.simulation();
-    Input menu;
-    menu.pressed[std::size_t(Key::shift)] = menu.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, menu, camera);
+    session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), camera);
     const auto click = [&](Vec2 point) {
-        Input input;
-        input.clicked = true;
-        input.mouse = point;
-        session->advance(0, input, camera);
+        session->advance(0, input.move_to(point).click().next_frame(), camera);
     };
     const auto row = [&](std::string_view label) {
         const auto rows = session->debug_rows();
         const auto found = std::ranges::find(rows, label, &kinetra::DebugRowLabel::label);
         REQUIRE(found != rows.end());
-        click(Vec2{8, 32} + Vec2{20, DebugMenu::row_top(std::size_t(found - rows.begin())) + 8} *
-                                DebugMenu::scale(camera.viewport));
+        click(placed_menu().row_point(camera.viewport, std::size_t(found - rows.begin())));
     };
     const auto agents = scene.population().agents();
     const auto active = std::ranges::find_if(agents, [&](const auto &agent) {
@@ -522,21 +529,16 @@ TEST_CASE("the status says whether the paths show, which the PATHS row switches"
     auto session = demo::create_session(4, 42);
     auto &camera = runtime.camera;
     camera.pixels_per_unit = demo::initial_zoom;
-    session->advance(0, {}, camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
     // A session starts in debug mode with PATHS on.
     CHECK(session->status().find("paths ON") != std::string::npos);
-    // A click on the label of debug-menu row `row`, where sessions place the menu.
+    // A click on debug-menu row `row`, where sessions place the menu.
     const auto click_row = [&](std::size_t row) {
-        Input input;
-        input.clicked = input.mouse_down = true;
-        input.mouse = Vec2{8, 32} + Vec2{DebugMenu::label_left(2) + 2,
-                                         DebugMenu::row_top(row) + DebugMenu::row_height / 2} *
-                                        DebugMenu::scale(camera.viewport);
-        session->advance(0, input, camera);
+        session->advance(0, input.move_to(placed_menu().row_point(camera.viewport, row)).click().next_frame(),
+                         camera);
     };
-    Input shortcut;
-    shortcut.pressed[std::size_t(Key::shift)] = shortcut.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, shortcut, camera);
+    session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), camera);
     // SIMULATION is open with five rows; LAYERS on row 6 opens VELOCITY, FORCES, AIDS and PATHS.
     click_row(6);
     click_row(5);

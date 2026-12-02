@@ -5,6 +5,8 @@
 #include "dotio/presentation/session.h"
 #include "launcher/applications.h"
 
+#include <kinetra/view/synthetic_input.h>
+
 #include <doctest/doctest.h>
 
 #include <cstddef>
@@ -19,10 +21,9 @@ kinetra::LaunchMenu lab_menu(std::size_t dotio_difficulty = dotio::default_diffi
         choices.push_back(registration.choice);
     return kinetra::LaunchMenu(choices);
 }
-kinetra::Input key(kinetra::Key k) {
-    kinetra::Input input;
-    input.pressed[std::size_t(k)] = true;
-    return input;
+/// A click at `point` from `input`: the pointer moves there and the button goes down and up.
+kinetra::Input click_at(kinetra::SyntheticInput &input, kinetra::Vec2 point) {
+    return input.move_to(point).click().next_frame();
 }
 constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
@@ -80,7 +81,8 @@ TEST_CASE("Demo offers its eleven scenarios and starts the selected scene") {
     kinetra::Camera2D camera;
     for (std::size_t index = 0; index < registration.choice.configurations.size(); ++index) {
         auto session = registration.create(camera, index);
-        session->advance(0, {}, camera);
+        kinetra::SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
         const auto name = registration.choice.configurations[index];
         CHECK(session->title() == (index == 0 ? "Demo" : "Demo - " + name));
     }
@@ -92,34 +94,34 @@ TEST_CASE("Demo offers its eleven scenarios and starts the selected scene") {
 TEST_CASE("hover preselects and keyboard selection survives a resting pointer") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
-    kinetra::Input input;
-    input.mouse = menu.layout(viewport).row_center(dotio_row);
-    CHECK_MESSAGE((!menu.update(input, viewport) && menu.selected() == dotio_row && !menu.configuring()),
-                  "hover must preselect Dotio without launching");
-    input.pressed[std::size_t(kinetra::Key::up)] = true;
-    CHECK_MESSAGE((!menu.update(input, viewport) && menu.selected() == 0),
+    kinetra::SyntheticInput input;
+    input.move_to(menu.layout(viewport).row_center(dotio_row));
+    CHECK_MESSAGE(
+        (!menu.update(input.next_frame(), viewport) && menu.selected() == dotio_row && !menu.configuring()),
+        "hover must preselect Dotio without launching");
+    CHECK_MESSAGE((!menu.update(input.tap(kinetra::Key::up).next_frame(), viewport) && menu.selected() == 0),
                   "keyboard navigation must override a resting pointer");
-    input.pressed = {};
-    CHECK_MESSAGE((!menu.update(input, viewport) && menu.selected() == 0),
+    CHECK_MESSAGE((!menu.update(input.next_frame(), viewport) && menu.selected() == 0),
                   "a resting pointer must preserve the keyboard selection");
-    input.mouse = menu.layout(viewport).row_center(0);
-    menu.update(input, viewport);
-    input.mouse = menu.layout(viewport).row_center(dotio_row);
-    CHECK_MESSAGE((!menu.update(input, viewport) && menu.selected() == dotio_row),
-                  "moving back over Dotio must restore the hover selection");
+    menu.update(input.move_to(menu.layout(viewport).row_center(0)).next_frame(), viewport);
+    CHECK_MESSAGE(
+        (!menu.update(input.move_to(menu.layout(viewport).row_center(dotio_row)).next_frame(), viewport) &&
+         menu.selected() == dotio_row),
+        "moving back over Dotio must restore the hover selection");
 }
 
 TEST_CASE("dotio opens its difficulty screen at the default and confirms a choice") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
-    menu.update(key(kinetra::Key::down), viewport);
+    kinetra::SyntheticInput input;
+    menu.update(input.tap(kinetra::Key::down).next_frame(), viewport);
     REQUIRE(menu.selected() == dotio_row);
-    CHECK(!menu.update(key(kinetra::Key::enter), viewport));
+    CHECK(!menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport));
     CHECK_MESSAGE((menu.configuring() && menu.configuration() == dotio::default_difficulty),
                   "Dotio did not open its Medium-default difficulty screen");
-    menu.update(key(kinetra::Key::down), viewport);
+    menu.update(input.tap(kinetra::Key::down).next_frame(), viewport);
     CHECK(menu.configuration() == 2);
-    const auto confirmed = menu.update(key(kinetra::Key::enter), viewport);
+    const auto confirmed = menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport);
     REQUIRE(confirmed);
     CHECK(confirmed->application == dotio_row);
     CHECK(confirmed->configuration == 2);
@@ -129,10 +131,11 @@ TEST_CASE("dotio opens its difficulty screen at the default and confirms a choic
 TEST_CASE("cancel leaves the difficulty screen") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
-    menu.update(key(kinetra::Key::down), viewport);
-    menu.update(key(kinetra::Key::enter), viewport);
+    kinetra::SyntheticInput input;
+    menu.update(input.tap(kinetra::Key::down).next_frame(), viewport);
+    menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport);
     REQUIRE(menu.configuring());
-    CHECK(!menu.update(key(kinetra::Key::m), viewport));
+    CHECK(!menu.update(input.tap(kinetra::Key::m).next_frame(), viewport));
     CHECK_FALSE(menu.configuring());
 }
 
@@ -142,39 +145,36 @@ TEST_CASE("picking works at resized viewports") {
         for (std::size_t scenario = 0; scenario < demo::scenario_labels().size(); ++scenario) {
             CAPTURE(scenario);
             auto menu = lab_menu();
-            kinetra::Input input;
-            input.clicked = true;
-            input.mouse = menu.layout(viewport).row_center(demo_row);
-            CHECK((!menu.update(input, viewport) && menu.configuring()));
+            kinetra::SyntheticInput input;
+            CHECK((!menu.update(click_at(input, menu.layout(viewport).row_center(demo_row)), viewport) &&
+                   menu.configuring()));
             // The scenarios fill two pages; NEXT shows the second.
             const auto page_size = kinetra::MenuLayout::page_size;
-            if (scenario >= page_size) {
-                input.mouse =
-                    menu.layout(viewport).footer_center(*menu.footer_x(kinetra::FooterButton::next));
-                CHECK_FALSE(menu.update(input, viewport));
-            }
-            input.mouse = menu.layout(viewport).row_center(scenario % page_size);
-            const auto picked = menu.update(input, viewport);
+            if (scenario >= page_size)
+                CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(
+                                                            *menu.footer_x(kinetra::FooterButton::next))),
+                                        viewport));
+            const auto picked = menu.update(
+                click_at(input, menu.layout(viewport).row_center(scenario % page_size)), viewport);
             CHECK((picked && picked->application == demo_row && picked->configuration == scenario));
         }
         {
             auto menu = lab_menu();
-            kinetra::Input input;
-            input.clicked = true;
-            input.mouse = menu.layout(viewport).row_center(std::size_t(Variant::i4sim));
-            const auto picked = menu.update(input, viewport);
+            kinetra::SyntheticInput input;
+            const auto picked = menu.update(
+                click_at(input, menu.layout(viewport).row_center(std::size_t(Variant::i4sim))), viewport);
             CHECK((picked && picked->application == std::size_t(Variant::i4sim)));
         }
         for (std::size_t difficulty = 0; difficulty < 3; ++difficulty) {
             CAPTURE(difficulty);
             auto menu = lab_menu();
-            kinetra::Input input;
-            input.clicked = true;
-            input.mouse = menu.layout(viewport).row_center(dotio_row);
-            CHECK_MESSAGE((!menu.update(input, viewport) && menu.configuring()),
-                          "Dotio click skipped difficulty");
-            input.mouse = menu.layout(viewport).row_center(difficulty);
-            const auto picked = menu.update(input, viewport);
+            kinetra::SyntheticInput input;
+            CHECK_MESSAGE(
+                (!menu.update(click_at(input, menu.layout(viewport).row_center(dotio_row)), viewport) &&
+                 menu.configuring()),
+                "Dotio click skipped difficulty");
+            const auto picked =
+                menu.update(click_at(input, menu.layout(viewport).row_center(difficulty)), viewport);
             CHECK_MESSAGE((picked && picked->application == dotio_row && picked->configuration == difficulty),
                           "resized difficulty picking missed");
         }

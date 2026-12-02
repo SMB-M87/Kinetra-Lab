@@ -14,6 +14,7 @@
 #include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/steering.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -481,33 +482,29 @@ TEST_CASE("clicking the same agent keeps it selected and closing clears the sele
     const auto agent = std::find_if(scene.population().agents().begin(), scene.population().agents().end(),
                                     [](const auto &candidate) { return candidate.active(); });
     REQUIRE_MESSAGE(agent != scene.population().agents().end(), "Missing active agent for selection test");
-    Input input;
-    input.clicked = true;
-    input.mouse = camera.world_to_screen(scene.bodies().world().body(agent->body()).position);
-    application.advance(0, read_commands(input), camera);
+    SyntheticInput input;
+    input.move_to(camera.world_to_screen(scene.bodies().world().body(agent->body()).position));
+    application.advance(0, read_commands(input.click().next_frame()), camera);
     CHECK_MESSAGE(scene.selection().home().has_value(), "Left click did not select an agent");
-    application.advance(0, read_commands(input), camera);
+    application.advance(0, read_commands(input.click().next_frame()), camera);
     CHECK(scene.selection().home().has_value());
     const auto wandering = inspect_agent(scene);
     REQUIRE(wandering);
     CHECK(wandering->groups.front().rows.front().value == "WANDERING");
-    auto goal_click = input;
-    goal_click.mouse = camera.world_to_screen({10000, 10000});
-    application.advance(0, read_commands(goal_click), camera);
+    application.advance(
+        0, read_commands(input.move_to(camera.world_to_screen({10000, 10000})).click().next_frame()), camera);
     const auto commanded = inspect_agent(scene);
     REQUIRE(commanded);
     CHECK(commanded->title == wandering->title);
     CHECK(commanded->groups.front().rows.front().value == "COMMANDED");
 
     const auto start = player_position(application);
-    input.clicked = false;
-    input.right_clicked = true;
-    input.mouse = camera.world_to_screen({12, 0});
-    auto commands = read_commands(input);
+    const Vec2 ground = camera.world_to_screen({12, 0});
+    auto commands = read_commands(input.move_to(ground).click(MouseButton::right).next_frame());
     commands.debug = commands.ghost = true;
     application.advance(0, commands, camera);
     CHECK(scene.selection().home().has_value());
-    commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
+    commands.pointer = PointerCommand{PointerAction::clear_selection, ground};
     application.advance(0, commands, camera);
     CHECK_MESSAGE((!scene.selection().home() && length(player_position(application) - start) == 0 &&
                    application.last_action() == ActionResult::none),
@@ -576,39 +573,32 @@ TEST_CASE("opposing held rotation cancels navigation without rotating") {
 }
 
 TEST_CASE("the command adapter keeps held controls and maps clicks to walking") {
-    Input input;
-    input.held[static_cast<std::size_t>(Key::w)] = true;
-    input.held[static_cast<std::size_t>(Key::q)] = true;
-    input.held[static_cast<std::size_t>(Key::e)] = true;
-    input.held[static_cast<std::size_t>(Key::right)] = true;
-    input.held[static_cast<std::size_t>(Key::space)] = true;
-    input.wheel = -2;
-    auto commands = demo::read_commands(input);
+    SyntheticInput input;
+    // The frame the keys go down in; the adapter reads the one after, in which they are held.
+    input.press(Key::w).press(Key::q).press(Key::e).press(Key::right).press(Key::space).next_frame();
+    auto commands = demo::read_commands(input.scroll(-2).next_frame());
     CHECK_MESSAGE((commands.player.direction.y == 1 && commands.player.turn_left &&
                    commands.player.turn_right && commands.camera_pan.x == 1 && commands.zoom_steps == -2),
                   "Held controls lost in command adapter");
     CHECK_MESSAGE((!commands.toggle_pause && !commands.pointer),
                   "Held keys became toggles or an unclicked pointer became a command");
-    input.held[static_cast<std::size_t>(Key::shift)] = true;
-    commands = demo::read_commands(input);
+    commands = demo::read_commands(input.press(Key::shift).next_frame());
     CHECK_MESSAGE((commands.player.turn_right && commands.player.direction.x == 0),
                   "Shift+arrow rotation also translated the player");
-    input.clicked = true;
-    input.mouse = {12, 34};
-    commands = demo::read_commands(input);
+    const Vec2 pointer{12, 34};
+    commands = demo::read_commands(input.move_to(pointer).click().next_frame());
     CHECK_MESSAGE((commands.pointer->action == demo::PointerAction::walk_player &&
-                   commands.pointer->screen_position == input.mouse),
+                   commands.pointer->screen_position == pointer),
                   "Shift with a click did not walk the player at logical mouse coordinates");
-    input.held[static_cast<std::size_t>(Key::shift)] = false;
-    commands = demo::read_commands(input);
+    commands = demo::read_commands(input.release(Key::shift).click().next_frame());
     CHECK_MESSAGE((commands.pointer->action == demo::PointerAction::walk &&
-                   commands.pointer->screen_position == input.mouse),
+                   commands.pointer->screen_position == pointer),
                   "Plain click was not mapped to walking at logical mouse coordinates");
-    input.held[static_cast<std::size_t>(Key::c)] = true;
-    CHECK_MESSAGE(demo::read_commands(input).pointer->action == demo::PointerAction::walk,
+    CHECK_MESSAGE(demo::read_commands(input.press(Key::c).click().next_frame()).pointer->action ==
+                      demo::PointerAction::walk,
                   "Agent click mapping changed");
-    input.held[static_cast<std::size_t>(Key::t)] = true;
-    CHECK_MESSAGE(demo::read_commands(input).pointer->action == demo::PointerAction::walk,
+    CHECK_MESSAGE(demo::read_commands(input.press(Key::t).click().next_frame()).pointer->action ==
+                      demo::PointerAction::walk,
                   "T must not change click behavior");
 }
 
@@ -1005,19 +995,16 @@ TEST_CASE("Shift with a click walks the player while an agent is selected and se
     const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
-    Input click;
-    click.clicked = true;
-    click.mouse = camera.world_to_screen(scene.bodies().world().body(awake->body()).position);
-    application.advance(0, read_commands(click), camera);
+    SyntheticInput input;
+    input.move_to(camera.world_to_screen(scene.bodies().world().body(awake->body()).position));
+    application.advance(0, read_commands(input.click().next_frame()), camera);
     const auto selected = scene.selection().home();
     REQUIRE(selected);
     const auto before = inspect_agent(scene);
     REQUIRE(before);
     // Shift with a click on open ground walks the player; the agent is not commanded there.
-    Input shifted = click;
-    shifted.held[std::size_t(Key::shift)] = true;
-    shifted.mouse = camera.world_to_screen(player_position(application) + Vec2{3, 0});
-    application.advance(0, read_commands(shifted), camera);
+    input.press(Key::shift).move_to(camera.world_to_screen(player_position(application) + Vec2{3, 0}));
+    application.advance(0, read_commands(input.click().next_frame()), camera);
     CHECK(application.last_action() == ActionResult::walking);
     CHECK(scene.walker().goal().has_value());
     CHECK(scene.selection().home() == selected);
@@ -1029,8 +1016,8 @@ TEST_CASE("Shift with a click walks the player while an agent is selected and se
         return agent.active() && agent.home() != *selected;
     });
     REQUIRE(other != scene.population().agents().end());
-    shifted.mouse = camera.world_to_screen(scene.bodies().world().body(other->body()).position);
-    application.advance(0, read_commands(shifted), camera);
+    input.move_to(camera.world_to_screen(scene.bodies().world().body(other->body()).position));
+    application.advance(0, read_commands(input.click().next_frame()), camera);
     CHECK(scene.selection().home() == selected);
 }
 

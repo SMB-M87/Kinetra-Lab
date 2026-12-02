@@ -10,6 +10,7 @@
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -52,78 +53,75 @@ std::array<std::uint8_t, 4> pixel(const Runtime &runtime, Vec2 point) {
                        int(point.y * float(frame.height) / runtime.camera.viewport.y));
 }
 
-/// A panel with the same rows as a Lab session's, used to address its rows and buttons and
-/// to mirror which help sections are open.
+/// The frame of a click at `point` from `input`: the pointer moves there and the left button
+/// goes down and up.
+Input click_at(SyntheticInput &input, Vec2 point) {
+    return input.move_to(point).click().next_frame();
+}
+
+/// A panel with the same rows as a Lab session's, used to find its rows and buttons and to
+/// mirror which help sections are open.
 struct PanelLayout {
     bool statistics{}, debug{}, frame_times{};
     SettingsOverlay overlay;
     Camera2D camera;
+    /// The mirror's own input, which takes the clicks the session's panel gets.
+    SyntheticInput mirror_input;
     explicit PanelLayout(std::size_t sim_lines, Vec2 viewport)
         : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times,
                                              std::vector<std::string>(sim_lines, "LINE"), {"LINE"})) {
         camera.viewport = viewport;
-        Input open;
-        open.pressed[std::size_t(Key::control)] = true;
-        overlay.update(open, camera);
+        overlay.update(mirror_input.tap(Key::control).next_frame(), camera);
     }
     PanelLayout(const PanelLayout &) = delete;
     PanelLayout &operator=(const PanelLayout &) = delete;
-    /// The click as the session's panel receives it; the mirror applies it too.
-    Input click(float x, float y) {
-        Input pointer;
-        pointer.clicked = pointer.mouse_down = true;
-        pointer.mouse = camera.viewport / 2 +
-                        (Vec2{x, y} - overlay.half_extent()) * SettingsOverlay::scale(camera.viewport);
-        overlay.update(pointer, camera);
-        return pointer;
+    /// The click at `point` from `input`, as the session's panel receives it; the mirror
+    /// applies it too.
+    Input click(SyntheticInput &input, Vec2 point) {
+        overlay.update(click_at(mirror_input, point), camera);
+        return click_at(input, point);
     }
-    /// A click on the label of row `row`.
-    Input click_row(std::size_t row) {
-        return click(SettingsOverlay::panel_width / 2, overlay.row_y(row) + 3);
+    /// A click on row `row`.
+    Input click_row(SyntheticInput &input, std::size_t row) {
+        return click(input, overlay.row_point(camera.viewport, row));
     }
     /// A click on the action button whose center is at panel x `x`.
-    Input click_action(float x) { return click(x, overlay.actions_y() + 3); }
+    Input click_action(SyntheticInput &input, float x) {
+        return click(input, overlay.screen_point(camera.viewport, {x, overlay.actions_y() + 3}));
+    }
 };
 constexpr std::size_t statistics_row = 0, debug_mode_row = 1, sim_row = 3, debug_controls_row = 4;
 
 /// A tap of Ctrl, which opens or closes the settings panel.
-Input settings_key() {
-    Input input;
-    input.pressed[std::size_t(Key::control)] = true;
-    return input;
+Input settings_key(SyntheticInput &input) {
+    return input.tap(Key::control).next_frame();
 }
 
 /// Shift+Ctrl, which shows or hides the debug menu and switches Debug Mode on.
-Input debug_keys() {
-    Input input;
-    input.pressed[std::size_t(Key::shift)] = input.pressed[std::size_t(Key::control)] = true;
-    return input;
+Input debug_keys(SyntheticInput &input) {
+    return input.tap(Key::shift).tap(Key::control).next_frame();
 }
 
-/// Where sessions place the debug menu (SettingsOverlay::update_debug).
-constexpr Vec2 debug_menu_origin{8, 32};
-
-/// A screen point on debug-menu row `row`, at panel x `x`.
-Vec2 menu_point(const Runtime &runtime, std::size_t row, float x) {
-    return debug_menu_origin + Vec2{x, DebugMenu::row_top(row) + DebugMenu::row_height / 2} *
-                                   DebugMenu::scale(runtime.camera.viewport);
+/// The debug menu where sessions place it (SettingsOverlay::update_debug); its row points do
+/// not depend on its rows.
+DebugMenu placed_menu() {
+    DebugMenu menu;
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
+    return menu;
 }
 
-/// A click on the label of debug-menu row `row`.
-Input menu_click(const Runtime &runtime, std::size_t row) {
-    Input input;
-    input.clicked = input.mouse_down = true;
-    input.mouse = menu_point(runtime, row, DebugMenu::label_left(2) + 2);
-    return input;
+/// A click on debug-menu row `row`, where a click runs its action.
+Input menu_click(SyntheticInput &input, const Runtime &runtime, std::size_t row) {
+    return click_at(input, placed_menu().row_point(runtime.camera.viewport, row));
 }
 
 /// Whether the check box of debug-menu row `row` at nesting level `depth` is drawn as on:
 /// a filled box in the "on" color; a box that is off shows the panel through its middle.
 bool checked(const Runtime &runtime, std::size_t row, int depth) {
-    const auto color =
-        pixel(runtime, debug_menu_origin + Vec2{DebugMenu::label_left(depth) - DebugMenu::mark_width + 2.5f,
-                                                DebugMenu::row_top(row) + DebugMenu::text_top + 3.5f} *
-                                               DebugMenu::scale(runtime.camera.viewport));
+    const auto color = pixel(
+        runtime, placed_menu().screen_point(runtime.camera.viewport,
+                                            {DebugMenu::label_left(depth) - DebugMenu::mark_width + 2.5f,
+                                             DebugMenu::row_top(row) + DebugMenu::text_top + 3.5f}));
     return color[1] > 180 && color[0] < 140;
 }
 } // namespace
@@ -157,20 +155,16 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
     for (auto variant : {Variant::demo, Variant::i4sim}) {
         CAPTURE(static_cast<int>(variant));
         auto session = start(variant, runtime.camera);
+        SyntheticInput input;
         if (variant == Variant::i4sim) {
             // The first row is SHOWCASE; the first blueprint is the next one.
-            Input down, choose;
-            down.pressed[std::size_t(Key::down)] = true;
-            choose.pressed[std::size_t(Key::enter)] = true;
-            session->advance(0, down, runtime.camera);
-            session->advance(0, choose, runtime.camera);
+            session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+            session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
-        session->advance(0, debug_keys(), runtime.camera);
+        session->advance(0, debug_keys(input), runtime.camera);
         // SIMULATION is open with five rows in both; the LAYERS heading on row 6 opens the layers.
-        session->advance(0, menu_click(runtime, 6), runtime.camera);
-        Input away;
-        away.mouse = {600, 780};
-        session->advance(0, away, runtime.camera);
+        session->advance(0, menu_click(input, runtime, 6), runtime.camera);
+        session->advance(0, input.move_to({600, 780}).next_frame(), runtime.camera);
         session->render(runtime);
         if (variant == Variant::demo) {
             // LAYERS heading on row 1, then VELOCITY, FORCES and AIDS (their parts show only while
@@ -220,55 +214,43 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         CAPTURE(static_cast<int>(variant));
         auto session = start(variant, runtime.camera);
         const float initial_zoom = runtime.camera.pixels_per_unit;
-        Input input;
-        input.pressed[std::size_t(Key::space)] = true;
-        session->advance(0, input, runtime.camera);
+        SyntheticInput input;
+        session->advance(0, input.tap(Key::space).next_frame(), runtime.camera);
         CHECK_MESSAGE(!paused(*session), "Space pauses gameplay");
-        input = {};
-        input.wheel = 2;
-        session->advance(0, input, runtime.camera);
+        session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE((variant == Variant::demo ? runtime.camera.pixels_per_unit > initial_zoom
                                                 : runtime.camera.pixels_per_unit == initial_zoom),
                       "Demo debug must start enabled; Dotio debug must remain opt-in");
-        session->advance(0, settings_key(), runtime.camera);
+        session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
         PanelLayout layout(variant == Variant::dotio ? 3 : 4, runtime.camera.viewport);
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
-        input = {};
-        input.wheel = 2;
-        session->advance(0, input, runtime.camera);
+        session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
-        session->advance(0, layout.click_row(statistics_row), runtime.camera);
+        session->advance(0, layout.click_row(input, statistics_row), runtime.camera);
         if (variant == Variant::dotio)
-            session->advance(0, layout.click_row(debug_mode_row), runtime.camera);
-        session->advance(0, layout.click_row(sim_row), runtime.camera);
-        session->advance(0, layout.click_row(debug_controls_row), runtime.camera);
+            session->advance(0, layout.click_row(input, debug_mode_row), runtime.camera);
+        session->advance(0, layout.click_row(input, sim_row), runtime.camera);
+        session->advance(0, layout.click_row(input, debug_controls_row), runtime.camera);
         session->render(runtime);
-        session->advance(0, layout.click_row(debug_controls_row), runtime.camera);
-        session->advance(0, layout.click_row(sim_row), runtime.camera);
+        session->advance(0, layout.click_row(input, debug_controls_row), runtime.camera);
+        session->advance(0, layout.click_row(input, sim_row), runtime.camera);
         session->render(runtime);
-        session->advance(0, layout.click_action(SettingsOverlay::resume_x), runtime.camera);
+        session->advance(0, layout.click_action(input, SettingsOverlay::resume_x), runtime.camera);
         CHECK_MESSAGE(!paused(*session), "resume did not unpause");
-        input = {};
-        input.wheel = 1;
         const float zoom = runtime.camera.pixels_per_unit;
-        session->advance(0, input, runtime.camera);
+        session->advance(0, input.scroll(1).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit > zoom, "debug wheel unavailable");
-        input = {};
-        input.clicked = input.mouse_down = true;
-        input.mouse = {80, 12};
-        session->advance(0, input, runtime.camera);
+        session->advance(0, click_at(input, {80, 12}), runtime.camera);
         session->render(runtime);
-        input = {};
-        input.pressed[std::size_t(Key::m)] = true;
-        session->advance(0, input, runtime.camera);
+        session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
-        session->advance(0, settings_key(), runtime.camera);
+        session->advance(0, settings_key(input), runtime.camera);
         PanelLayout reopened(variant == Variant::dotio ? 3 : 4, runtime.camera.viewport);
-        session->advance(0, reopened.click_action(SettingsOverlay::exit_x), runtime.camera);
+        session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
-        session->advance(0, reopened.click_action(SettingsOverlay::leave_x), runtime.camera);
+        session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::configurations,
                       "the settings panel's first button did not ask for the configuration page");
         CHECK(glGetError() == GL_NO_ERROR);
@@ -279,14 +261,15 @@ TEST_CASE("the FPS row follows the window and switches its pacing") {
     Runtime runtime("Frame rate", 160, 120);
     runtime.poll(false);
     auto session = start(Variant::demo, runtime.camera);
-    session->advance(0, {}, runtime.camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     const auto before = runtime.pacing();
     // SIMULATION is open: RUNNING, SINGLE TICK, UPS, then FPS on row 4. A click on its label
     // moves from VSYNC to the limit and from the limit to UNCAPPED; the session passes the
     // choice on when it draws.
-    session->advance(0, debug_keys(), runtime.camera);
-    session->advance(0, menu_click(runtime, 4), runtime.camera);
+    session->advance(0, debug_keys(input), runtime.camera);
+    session->advance(0, menu_click(input, runtime, 4), runtime.camera);
     session->render(runtime);
     const auto after = runtime.pacing();
     if (before == FramePacing::vsync)
@@ -296,7 +279,7 @@ TEST_CASE("the FPS row follows the window and switches its pacing") {
     // The choice belongs to the window: the next session starts from it.
     session.reset();
     session = start(Variant::dotio, runtime.camera);
-    session->advance(0, {}, runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(runtime.pacing() == after, "a new session changed the pacing");
 }
@@ -306,12 +289,13 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     runtime.poll(false);
     auto session = start(Variant::demo, runtime.camera);
     CHECK(session->title() == "Demo");
-    session->advance(0, settings_key(), runtime.camera);
+    SyntheticInput input;
+    session->advance(0, settings_key(input), runtime.camera);
     CHECK_MESSAGE(paused(*session), "Demo session did not load its bindings");
     session->render(runtime);
     session.reset();
     session = start(Variant::dotio, runtime.camera);
-    session->advance(0, {}, runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
     CHECK_MESSAGE((session->title() == "Dotio" && !paused(*session) && runtime.camera.pixels_per_unit == 25),
                   "variant switch leaked pause or camera state");
     session->render(runtime);
@@ -331,15 +315,13 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     session.reset();
     session = start(Variant::i4sim, runtime.camera);
     CHECK(session->title() == "i4sim");
-    session->advance(0, {}, runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(status(*session).find("Loadscreen") != std::string::npos,
                   "i4sim skipped its blueprint screen");
-    Input past_showcase, blueprint_choice;
-    past_showcase.pressed[std::size_t(Key::down)] = true;
-    blueprint_choice.pressed[std::size_t(Key::enter)] = true;
-    session->advance(0, past_showcase, runtime.camera);
-    session->advance(0, blueprint_choice, runtime.camera);
+    // Past SHOWCASE to the first blueprint, and choose it.
+    session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+    session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(paused(*session), "the factory blueprint did not start paused");
     session.reset();
@@ -352,10 +334,9 @@ TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
     auto session = start(Variant::i4sim, runtime.camera);
-    session->advance(0, {}, runtime.camera);
-    Input escape;
-    escape.pressed[std::size_t(Key::escape)] = true;
-    session->advance(0, escape, runtime.camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, input.tap(Key::escape).next_frame(), runtime.camera);
     CHECK(session->request() == SessionRequest::menu);
 }
 
@@ -363,28 +344,29 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
     Runtime runtime("Debug integration", 640, 480);
     runtime.read_back(true);
     runtime.poll(false);
+    SyntheticInput input;
     {
         auto session = start(Variant::dotio, runtime.camera);
-        session->advance(0, {}, runtime.camera);
+        session->advance(0, input.next_frame(), runtime.camera);
         CHECK_MESSAGE(status(*session).find("DEBUG") == std::string::npos, "Dotio debug must be opt-in");
         // Shift+Ctrl switches Debug Mode on and shows the menu, without the settings panel.
-        session->advance(0, debug_keys(), runtime.camera);
+        session->advance(0, debug_keys(input), runtime.camera);
         CHECK_MESSAGE(status(*session).find("DEBUG") != std::string::npos,
                       "the debug shortcut did not switch Debug Mode on");
         CHECK_MESSAGE(!paused(*session), "the debug shortcut opened the settings panel");
         // SIMULATION is open: RUNNING on row 1 pauses and resumes.
-        session->advance(0, menu_click(runtime, 1), runtime.camera);
+        session->advance(0, menu_click(input, runtime, 1), runtime.camera);
         CHECK_MESSAGE(paused(*session), "RUNNING did not pause Dotio");
-        session->advance(0, menu_click(runtime, 1), runtime.camera);
+        session->advance(0, menu_click(input, runtime, 1), runtime.camera);
         CHECK_MESSAGE(!paused(*session), "RUNNING did not resume Dotio");
         // LAYERS on row 6 opens the layers; click each but AIDS. FORCES on row 3 adds its four
         // parts on rows 4 to 7, which start on and are left so; AIDS, then on row 8, stays off;
         // PATHS on row 9 adds its four parts on rows 10 to 13, which start off. The panel
-        // consumes the held button, so none of these clicks shoots.
-        session->advance(0, menu_click(runtime, 6), runtime.camera);
+        // consumes the click, so none of these clicks shoots.
+        session->advance(0, menu_click(input, runtime, 6), runtime.camera);
         for (std::size_t row = 2; row <= 17; ++row)
             if ((row < 4 || row > 7) && row != 8)
-                session->advance(0, menu_click(runtime, row), runtime.camera);
+                session->advance(0, menu_click(input, runtime, row), runtime.camera);
         session->render(runtime);
         for (std::size_t row = 2; row <= 17; ++row) {
             CAPTURE(row);
@@ -394,43 +376,41 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         }
         // Below the sections: ENEMIES, SPAWNING, then ZOOM on row 20 with its [-] button.
         const float zoom = runtime.camera.pixels_per_unit;
-        Input zoom_out;
-        zoom_out.clicked = true;
-        zoom_out.mouse = menu_point(runtime, 20, DebugMenu::decrease_left + DebugMenu::stepper_width / 2);
-        session->advance(0, zoom_out, runtime.camera);
+        session->advance(
+            0,
+            click_at(input, placed_menu().row_point(runtime.camera.viewport, 20,
+                                                    DebugMenu::decrease_left + DebugMenu::stepper_width / 2)),
+            runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit < zoom, "the ZOOM row did not zoom out");
         // GHOST CAMERA on row 21.
-        session->advance(0, menu_click(runtime, 21), runtime.camera);
+        session->advance(0, menu_click(input, runtime, 21), runtime.camera);
         CHECK_MESSAGE(status(*session).find("GHOST") != std::string::npos, "GHOST CAMERA did not detach");
         session->render(runtime);
         CHECK(glGetError() == GL_NO_ERROR);
     }
     auto session = start(Variant::demo, runtime.camera);
-    session->advance(0, {}, runtime.camera);
-    session->advance(0, debug_keys(), runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, debug_keys(input), runtime.camera);
     // SIMULATION is open: RUNNING on row 1; below the sections ZOOM on row 9 and GHOST CAMERA on 10.
-    session->advance(0, menu_click(runtime, 1), runtime.camera);
+    session->advance(0, menu_click(input, runtime, 1), runtime.camera);
     CHECK_MESSAGE(paused(*session), "RUNNING did not pause the Demo");
-    session->advance(0, menu_click(runtime, 1), runtime.camera);
+    session->advance(0, menu_click(input, runtime, 1), runtime.camera);
     CHECK_MESSAGE(!paused(*session), "RUNNING did not resume the Demo");
     const float zoom = runtime.camera.pixels_per_unit;
-    Input zoom_in;
-    zoom_in.clicked = true;
-    zoom_in.mouse = menu_point(runtime, 9, DebugMenu::increase_left + DebugMenu::stepper_width / 2);
-    session->advance(0, zoom_in, runtime.camera);
+    session->advance(
+        0,
+        click_at(input, placed_menu().row_point(runtime.camera.viewport, 9,
+                                                DebugMenu::increase_left + DebugMenu::stepper_width / 2)),
+        runtime.camera);
     CHECK_MESSAGE(runtime.camera.pixels_per_unit > zoom, "the ZOOM row did not zoom in");
-    session->advance(0, menu_click(runtime, 10), runtime.camera);
-    Input pan;
-    pan.held[std::size_t(Key::right)] = true;
-    session->advance(0.05, pan, runtime.camera);
+    session->advance(0, menu_click(input, runtime, 10), runtime.camera);
+    session->advance(0.05, input.press(Key::right).next_frame(), runtime.camera);
     CHECK_MESSAGE(
         (runtime.camera.position.x > 0 && status(*session).find("camera FREE") != std::string::npos),
         "Demo debug Ghost did not route arrow input to the camera");
-    session->advance(0, debug_keys(), runtime.camera);
-    Input teleport;
-    teleport.clicked = true;
-    teleport.mouse = runtime.camera.viewport / 2;
-    session->advance(0, teleport, runtime.camera);
+    input.release(Key::right);
+    session->advance(0, debug_keys(input), runtime.camera);
+    session->advance(0, click_at(input, runtime.camera.viewport / 2), runtime.camera);
     CHECK_MESSAGE(status(*session).find("teleported") != std::string::npos,
                   "Demo Ghost click failed to teleport into free space");
     session->render(runtime);
@@ -445,28 +425,28 @@ TEST_CASE("SCENARIOS in demo and DIFFICULTY in dotio ask for the launcher's conf
          {std::pair{Variant::demo, "SCENARIOS"}, std::pair{Variant::dotio, "DIFFICULTY"}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);
-        session->advance(0, {}, runtime.camera);
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), runtime.camera);
         const auto rows = dynamic_cast<kinetra_lab::Session &>(*session).debug_rows();
         CHECK_MESSAGE(std::ranges::find(rows, label, &kinetra::DebugRowLabel::label) == rows.end(),
                       "the button is still a row of the debug menu");
         // The button is the settings panel's, so it works with the debug mode off; Demo
         // starts with it on.
-        session->advance(0, settings_key(), runtime.camera);
+        session->advance(0, settings_key(input), runtime.camera);
         PanelLayout layout(variant == Variant::dotio ? 3 : 4, runtime.camera.viewport);
         if (variant == Variant::demo)
-            session->advance(0, layout.click_row(debug_mode_row), runtime.camera);
+            session->advance(0, layout.click_row(input, debug_mode_row), runtime.camera);
         session->render(runtime);
         // The label is drawn on the button: the second row of its first letter's left column
         // is lit in S and D, where the shorter LAUNCHER would leave the button dark.
-        const float scale = SettingsOverlay::scale(runtime.camera.viewport);
-        const Vec2 origin = runtime.camera.viewport / 2 - layout.overlay.half_extent() * scale;
         const float label_left =
             SettingsOverlay::leave_x - (static_cast<float>(std::string_view(label).size()) * 6 - 1) / 2;
-        const auto lit =
-            pixel(runtime, origin + Vec2{label_left + 0.5f, layout.overlay.actions_y() + 1.5f} * scale);
+        const auto lit = pixel(
+            runtime, layout.overlay.screen_point(runtime.camera.viewport,
+                                                 {label_left + 0.5f, layout.overlay.actions_y() + 1.5f}));
         CHECK_MESSAGE(lit[0] > 150, "the button does not show its label");
         CHECK(session->request() == SessionRequest::none);
-        session->advance(0, layout.click_action(SettingsOverlay::leave_x), runtime.camera);
+        session->advance(0, layout.click_action(input, SettingsOverlay::leave_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::configurations,
                       "the button did not ask for the configuration page");
     }
@@ -479,14 +459,12 @@ TEST_CASE("every session reports the rows of its debug menu") {
         CAPTURE(static_cast<int>(variant));
         auto session = start(variant, runtime.camera);
         auto &lab_session = dynamic_cast<kinetra_lab::Session &>(*session);
-        session->advance(0, {}, runtime.camera);
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), runtime.camera);
         if (variant == Variant::i4sim) {
             CHECK_MESSAGE(lab_session.debug_rows().empty(), "the blueprint screen has no debug menu");
-            Input down, choose;
-            down.pressed[std::size_t(Key::down)] = true;
-            choose.pressed[std::size_t(Key::enter)] = true;
-            session->advance(0, down, runtime.camera);
-            session->advance(0, choose, runtime.camera);
+            session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+            session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         // The rows are there whether the menu shows or not, with SIMULATION open at the start.
         auto rows = lab_session.debug_rows();
@@ -496,8 +474,8 @@ TEST_CASE("every session reports the rows of its debug menu") {
         CHECK((rows[3].label == "UPS" && rows[4].label == "FPS"));
         CHECK(rows[6].label == "LAYERS");
         // A click on a heading changes them: LAYERS opens and SIMULATION closes.
-        session->advance(0, debug_keys(), runtime.camera);
-        session->advance(0, menu_click(runtime, 6), runtime.camera);
+        session->advance(0, debug_keys(input), runtime.camera);
+        session->advance(0, menu_click(input, runtime, 6), runtime.camera);
         rows = lab_session.debug_rows();
         REQUIRE(rows.size() > 2);
         CHECK(rows[1].label == "LAYERS");
