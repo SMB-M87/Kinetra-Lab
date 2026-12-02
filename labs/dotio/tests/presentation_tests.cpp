@@ -3,7 +3,8 @@
 // OpenGL context. Those context checks share one Runtime, because only one may exist at a
 // time, so they form one case. The last cases check that enemy paths pass under the player and
 // its forces over it, the player's vector over the enemies, that an enemy's vector and force
-// start over the enemy, and the width of a path. CTest labels the suite `graphics`.
+// start over the enemy, the width of a path, and the color of an enemy's body in and outside
+// Debug Mode. CTest labels the suite `graphics`.
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace {
@@ -984,4 +986,58 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
     application.layers.select(dotio::Layer::aids);
     application.layers.deselect(dotio::Layer::sensing);
     CHECK(counts()[2] <= without[2]);
+}
+
+TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULNERABLE") {
+    Runtime runtime("Dotio state colors", 640, 480);
+    runtime.read_back(true);
+    dotio::Application application(42);
+    REQUIRE_FALSE(application.invulnerable);
+    runtime.camera.pixels_per_unit = 100;
+    auto &world = application.simulation();
+    // An enemy in a state whose color is not ATTACK's red, and no kamikaze, which shows its
+    // color in every mode; clear of every other body and in the middle of the view, as drawn
+    // this frame.
+    dotio::Enemy *found = nullptr;
+    Vec2 shift;
+    for (int frame = 0; frame < 3000 && !found; ++frame) {
+        application.advance(1.0 / 60, {}, runtime.camera);
+        const auto simulated = dotio::to_world(world.get_player().position);
+        const dotio::PresentedPositions presented(application);
+        shift = dotio::to_world(world.get_player().position) - simulated;
+        for (auto &enemy : world.get_enemies()) {
+            const auto state = state_of(enemy);
+            if (!enemy.is_active || state == AiState::attack || state == AiState::kamikaze)
+                continue;
+            const auto center = dotio::to_world(enemy.position);
+            const float radius = enemy.radius / 25;
+            bool clear = length(dotio::to_world(world.get_player().position) - center) > 3 * radius;
+            for (auto &other : world.get_enemies())
+                clear = clear && (&other == &enemy || !other.is_active ||
+                                  length(dotio::to_world(other.position) - center) > 3 * radius);
+            const auto at = runtime.camera.world_to_screen(center - shift);
+            if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
+                found = &enemy;
+                break;
+            }
+        }
+    }
+    REQUIRE_MESSAGE(found, "No enemy outside ATTACK and KAMIKAZE stood clear of the others in view");
+    const std::string state = found->state_traits().label;
+    CAPTURE(state);
+    const auto body = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        auto camera = runtime.camera;
+        camera.position += shift;
+        const auto at = camera.world_to_screen(dotio::to_world(found->position));
+        return runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
+    };
+    const auto is = [](std::array<std::uint8_t, 4> pixel, Color color) {
+        return std::abs(pixel[0] - int(color.r * 255)) < 30 && std::abs(pixel[1] - int(color.g * 255)) < 30 &&
+               std::abs(pixel[2] - int(color.b * 255)) < 30;
+    };
+    // Outside Debug Mode every enemy but a kamikaze is red.
+    CHECK_MESSAGE(is(body(), dotio::state_color::attack), "Outside Debug Mode an enemy is not red");
+    application.debug = true;
+    CHECK_MESSAGE(is(body(), found->state_traits().color), "In Debug Mode an enemy hides its state's color");
 }
