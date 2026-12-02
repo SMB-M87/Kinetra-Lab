@@ -816,7 +816,8 @@ TEST_CASE("a seeded game reproduces its recorded fingerprint") {
 
 // The characterization pins what the fingerprint leaves out, so the class split
 // (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes) can show that passing, routes,
-// projectiles and crates are unchanged too. Recorded at Lab ab1394d; like the fingerprint, it holds on every
+// projectiles and crates are unchanged too. Recorded at Lab ab1394d, and again when separation moved to
+// kinetra::SpatialGrid and tested each neighbor once (#237); like the fingerprint, it holds on every
 // platform CI tests. Plans are rare in an open game: these two Hard seeds form the most of
 // seeds 1 to 12 in 30 seconds, eight passing events each.
 TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {
@@ -832,8 +833,8 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0xdde2ad04e2b5ee1dull);
-    CHECK(second == 0xc1b42e53aed9f5b8ull);
+    CHECK(first == 0x0894aab2f03cb12aull);
+    CHECK(second == 0x4f2c48684a77ed97ull);
 }
 
 TEST_CASE("two worlds keep their own grids") {
@@ -1572,33 +1573,41 @@ TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area,
     CHECK(std::find(after.begin(), after.end(), 0u) == after.end());
 }
 
-TEST_CASE("an enemy is pushed out of the neighbors of a cell in pool order, whatever order they "
-          "registered in") {
+TEST_CASE("an enemy is pushed out of the neighbors it overlaps in pool order") {
     // Each contact moves the enemy before the next is tested, so the order decides where it
-    // ends. A hash table of pointers would list the neighbors in the order they registered in.
-    const auto pushed = [](std::array<std::size_t, 2> registration) {
+    // ends: slot 1 first, then slot 2, wherever they stand.
+    for (const bool swapped : {false, true}) {
+        CAPTURE(swapped);
         auto world = fixture();
         auto &enemies = world->get_enemies();
         auto &enemy = enemies[0];
-        world->add_enemy(enemy.position + kinetra::Vec2{enemy.radius, 0}, enemy.target, 8);
-        world->add_enemy(enemy.position + kinetra::Vec2{0.5f * enemy.radius, enemy.radius}, enemy.target, 8);
-        dotio::math::GridEntry cell;
-        REQUIRE(dotio::math::GridEntry::from_world(enemy.position, dotio::Grid::origin,
-                                                   dotio::Grid::cell_size, dotio::Grid::grid_size, cell));
-        for (int row = cell.row - 1; row <= cell.row + 1; ++row)
-            for (int column = cell.column - 1; column <= cell.column + 1; ++column)
-                for (const auto index : registration)
-                    world->neighbor_index()[{row, column}].insert(&enemies[index]);
-        std::vector<const dotio::PhysicsObject *> order(world->neighbor_index()[cell].begin(),
-                                                        world->neighbor_index()[cell].end());
-        const std::vector<const dotio::PhysicsObject *> pool_order{&enemies[1], &enemies[2]};
-        CHECK_MESSAGE(order == pool_order, "A cell does not list its enemies in pool order");
+        std::array<kinetra::Vec2, 2> offsets{kinetra::Vec2{enemy.radius, 0},
+                                             kinetra::Vec2{0.5f * enemy.radius, enemy.radius}};
+        if (swapped)
+            std::swap(offsets[0], offsets[1]);
+        world->add_enemy(enemy.position + offsets[0], enemy.target, 8);
+        world->add_enemy(enemy.position + offsets[1], enemy.target, 8);
+        const std::array<dotio::Enemy, 2> before{enemies[1], enemies[2]};
+        world->neighbors().index(enemies);
         enemy.update(1);
         REQUIRE(enemy.separation() != kinetra::Vec2{});
-        return enemy.position;
-    };
-    CHECK_MESSAGE(pushed({1, 2}) == pushed({2, 1}),
-                  "The order in which neighbors registered changed where the enemy ended");
+        // Where the enemy stood before the pushes, then the pushes in either order.
+        const auto unpushed = enemy.position - enemy.separation();
+        const auto push = [&](std::array<std::size_t, 2> order) {
+            auto body = dotio::physics_body(enemy);
+            body.position = unpushed;
+            for (const auto index : order) {
+                auto neighbor = dotio::physics_body(before[index]);
+                if (const auto contact = kinetra::collide(body, neighbor))
+                    kinetra::resolve_contact(body, neighbor, *contact);
+            }
+            return body.position;
+        };
+        const auto pool_order = push({0, 1}), reverse = push({1, 0});
+        REQUIRE(kinetra::length(pool_order - reverse) > 0.5f);
+        CHECK(enemy.position.x == doctest::Approx(pool_order.x).epsilon(1e-5));
+        CHECK(enemy.position.y == doctest::Approx(pool_order.y).epsilon(1e-5));
+    }
 }
 
 TEST_CASE("enemies freeze outside the activity window and release their state when evicted") {
@@ -1612,12 +1621,8 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     world->update_enemies(1, false);
     CHECK_MESSAGE((enemy.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
-    enemy.registered_cells[0] = {5, 8};
-    world->neighbor_index()[{5, 8}].insert(&enemy);
     world->stream_enemies({10000, 10000}, {50, 50}, {100, 100}, {1000, 1000});
-    CHECK_MESSAGE(
-        (!enemy.is_active && enemy.path.empty() && !world->neighbor_index()[{5, 8}].contains(&enemy)),
-        "Distant enemy retained active state, route or neighbor cell reference");
+    CHECK_MESSAGE((!enemy.is_active && enemy.path.empty()), "Distant enemy retained active state or route");
     dotio::Application application(42);
     kinetra::Camera2D camera;
     dotio::Commands commands;

@@ -3,6 +3,7 @@
 #include "dotio/ai/state.h"
 #include "dotio/entities/physics_object.h"
 #include "dotio/entities/weapon.h"
+#include "dotio/navigation/cell.h"
 #include "dotio/navigation/route.h"
 
 #include <cstdint>
@@ -116,9 +117,9 @@ class Enemy final : public PhysicsObject {
     /// state pushed in at the speed that push settles at under friction
     /// (settling_speed(steering_limit())). Zero when it did not move or was not aided.
     kinetra::Vec2 wanted() const { return wanted_; }
-    /// The neighbor cells the latest aided update searched for neighbors to push out of, as
-    /// rows and columns of the Simulation's grid: the cell of the enemy's next position and those
-    /// its body reaches into. Empty when it was not aided.
+    /// The cells the latest aided update searched for neighbors to push out of, as rows and
+    /// columns of the Simulation's grid: those the enemy's body covers at its next position,
+    /// inside the grid. Empty when it was not aided.
     std::span<const dotio::math::GridEntry> sensed_cells() const { return sensed_cells_; }
     /// The neighbors the latest aided update touched and pushed out of. Empty when it touched
     /// none or was not aided.
@@ -132,8 +133,9 @@ class Enemy final : public PhysicsObject {
     float steering_limit();
 
     /// Movement of one update: the current state's execute(), or the approach to
-    /// passing_target while that is set, then separation from the enemies in its neighbor
-    /// cells. Does nothing while frozen.
+    /// passing_target while that is set, then separation: a push out of each simulated enemy
+    /// its body overlaps at its next position, one after another in pool order, found through
+    /// Simulation::neighbors(). Does nothing while frozen.
     void update(float delta);
 
     /// The decision tick: counts the cooldown down, handles contact with the player (a

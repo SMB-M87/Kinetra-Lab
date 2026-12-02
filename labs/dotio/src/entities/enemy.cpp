@@ -1,10 +1,13 @@
 #include "dotio/entities/enemy.h"
 #include "dotio/ai/state.h"
 #include "dotio/ai/wander.h"
+#include "dotio/entities/neighbors.h"
 #include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/simulation.h"
 
+#include <kinetra/simulation/collision_grid.h>
+#include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
 
 #include <algorithm>
@@ -115,44 +118,40 @@ void Enemy::separate_from_neighbors(const float delta) {
     velocity = motion.velocity;
 
     kinetra::Vec2 next{position + velocity};
-    uint8_t mask =
-        dotio::math::GridEntry::neighbor_mask(next, radius, dotio::Grid::origin, dotio::Grid::cell_size);
-    dotio::math::GridEntry cells[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
-
-    dotio::math::GridEntry::neighbor_cells(mask, next, dotio::Grid::origin, dotio::Grid::cell_size,
-                                           dotio::Grid::grid_size, cells);
-
-    bool keep[4]{false, false, false, false};
-    if (aided)
-        for (const auto &cell : cells)
-            if (cell.row >= 0 && cell.column >= 0)
-                sensed_cells_.push_back(cell);
+    auto searched_body = dotio::physics_body(*this);
+    searched_body.position = next;
+    const auto searched = kinetra::bounds(searched_body);
+    if (aided) {
+        const auto first = kinetra::grid_cell(searched.min, dotio::Grid::cell_size, dotio::Grid::origin);
+        const auto last = kinetra::grid_cell(searched.max, dotio::Grid::cell_size, dotio::Grid::origin);
+        for (int row = first.row; row <= last.row; ++row)
+            for (int column = first.column; column <= last.column; ++column)
+                if (const dotio::math::GridEntry cell{row, column};
+                    dotio::math::GridEntry::in_bounds(cell, dotio::Grid::grid_size))
+                    sensed_cells_.push_back(cell);
+    }
 
     // Where the enemy would be without its neighbors, to record what they push it by.
     const kinetra::Vec2 unpushed = next;
-    for (int i = 0; i < 4; i++) {
-        dotio::math::GridEntry *np = &cells[i];
+    auto &neighbors = simulation_->neighbors();
+    auto &enemies = simulation_->get_enemies();
+    // Each push moves the enemy before it tests the next neighbor, in pool order.
+    for (const auto slot : neighbors.query(searched)) {
+        dotio::Enemy &other = enemies[slot];
+        if (!other.is_active || other.frozen || &other == this)
+            continue;
 
-        if (simulation_->neighbor_index().contains(*np))
-            for (auto o : simulation_->neighbor_index()[*np]) {
-                dotio::Enemy &other = *(dotio::Enemy *)o;
-                if (!other.is_active || other.frozen)
-                    continue;
-
-                if (&other == this)
-                    continue;
-
-                auto body = dotio::physics_body(*this);
-                body.position = next;
-                auto neighbor = dotio::physics_body(other);
-                if (const auto contact = kinetra::collide(body, neighbor)) {
-                    kinetra::resolve_contact(body, neighbor, *contact);
-                    next = body.position;
-                    dotio::apply_body(other, neighbor);
-                    if (aided)
-                        contacts_.push_back({other.position, other.radius});
-                }
-            }
+        auto body = dotio::physics_body(*this);
+        body.position = next;
+        auto neighbor = dotio::physics_body(other);
+        if (const auto contact = kinetra::collide(body, neighbor)) {
+            kinetra::resolve_contact(body, neighbor, *contact);
+            next = body.position;
+            dotio::apply_body(other, neighbor);
+            neighbors.moved(other);
+            if (aided)
+                contacts_.push_back({other.position, other.radius});
+        }
     }
 
     separation_ = next - unpushed;
@@ -161,61 +160,6 @@ void Enemy::separate_from_neighbors(const float delta) {
     motion = dotio::physics_body(*this);
     kinetra::integrate(motion, delta);
     dotio::apply_body(*this, motion);
-
-    mask =
-        dotio::math::GridEntry::neighbor_mask(position, radius, dotio::Grid::origin, dotio::Grid::cell_size);
-    cells[0] = {-1, -1};
-    cells[1] = {-1, -1};
-    cells[2] = {-1, -1};
-    cells[3] = {-1, -1};
-
-    dotio::math::GridEntry::neighbor_cells(mask, position, dotio::Grid::origin, dotio::Grid::cell_size,
-                                           dotio::Grid::grid_size, cells);
-
-    keep[0] = false;
-    keep[1] = false;
-    keep[2] = false;
-    keep[3] = false;
-
-    for (int i = 0; i < 4; i++) {
-        dotio::math::GridEntry *np = &cells[i];
-
-        if (np->row == -1)
-            continue;
-
-        if (simulation_->neighbor_index()[*np].contains(this))
-            keep[i] = true;
-    }
-
-    for (int i = 0; i < 4; i++) {
-        dotio::math::GridEntry *np = &cells[i];
-        dotio::math::GridEntry *lp = &registered_cells[i];
-
-        if (np->row != lp->row || np->column != lp->column) {
-            if (np->row == -1 || np->column == -1) {
-                if (simulation_->neighbor_index().contains(*lp))
-                    simulation_->neighbor_index()[*lp].erase(this);
-
-                if (simulation_->neighbor_index()[*lp].empty())
-                    simulation_->neighbor_index().erase(*lp);
-
-                *lp = *np;
-                continue;
-            }
-
-            if (!keep[i]) {
-                if (simulation_->neighbor_index().contains(*lp))
-                    simulation_->neighbor_index()[*lp].erase(this);
-
-                simulation_->neighbor_index()[*np].insert(this);
-
-                if (simulation_->neighbor_index()[*lp].empty())
-                    simulation_->neighbor_index().erase(*lp);
-            }
-
-            *lp = *np;
-        }
-    }
 }
 
 void Enemy::initialize() {

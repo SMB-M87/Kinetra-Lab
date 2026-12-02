@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dotio/entities/physics_object.h"
+#include "dotio/navigation/cell.h"
 #include <kinetra/simulation/collision_grid.h>
 #include <kinetra/simulation/occupancy_raster.h>
 #include <kinetra/simulation/weighted_grid.h>

@@ -7,6 +7,7 @@
 #include "dotio/entities/bolt.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/neighbors.h"
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
 #include "dotio/navigation/grid.h"
@@ -20,9 +21,7 @@
 #include <functional>
 #include <optional>
 #include <random>
-#include <set>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
 namespace dotio {
@@ -63,24 +62,19 @@ class Simulation {
     Projectiles projectiles_;
     EnemyPassing passing_;
 
-    /// The enemies registered in each cell, for neighbor separation; each enemy keeps its
-    /// cells in PhysicsObject::registered_cells. A cell lists its enemies in the order of the
-    /// enemy pool, whatever order they registered in.
-    // Separation moves an enemy out of one neighbor before it tests the next, so the order
-    // decides where it ends. Pointers into one array compare in the order of their indices;
-    // a hash set of pointers would follow its buckets and the order of insertion instead.
-    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> neighbor_index_;
+    /// The simulated enemies, indexed for neighbor separation at the start of every
+    /// update_enemies().
+    Neighbors neighbors_;
 
   public:
     /// Throws std::invalid_argument for a difficulty without a preset.
     explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
     Simulation(const Simulation &) = delete;
     Simulation &operator=(const Simulation &) = delete;
-    /// The enemies registered in each cell, in pool order: Enemy::update() registers and looks
-    /// up its neighbors here, and a case may register enemies by hand.
-    std::unordered_map<dotio::math::GridEntry, std::set<dotio::PhysicsObject *>> &neighbor_index() {
-        return neighbor_index_;
-    }
+    /// The neighbor index Enemy::update() pushes an enemy apart with. update_enemies()
+    /// indexes the simulated enemies before it moves them and reports every move; a case that
+    /// calls Enemy::update() itself indexes them first.
+    Neighbors &neighbors() { return neighbors_; }
 
     /// Starts a new world for `seed` at `difficulty`: terrain, player, a dormant enemy pool,
     /// the preset of the difficulty as settings() and a default enemy_tuning(). The seed also
@@ -132,7 +126,7 @@ class Simulation {
     /// Shifts the resident window by whole 16-cell steps when the player leaves cells 48 to
     /// 106 of it on an axis, regenerates the grid, and moves every object by the shift. Returns
     /// the shift in legacy pixels (zero when none), which the caller subtracts from its own
-    /// positions. Routes and neighbor cells are dropped.
+    /// positions. Routes are dropped.
     kinetra::Vec2 stream_around_player();
     /// Legacy position of the window's corner in the unbounded world: adding it turns a
     /// window position into one that streaming does not change.
@@ -185,8 +179,9 @@ class Simulation {
 
     void add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity);
 
-    /// One update of every simulated enemy: target, passing, movement, wall collision.
-    /// `invulnerable` is the invulnerable debug mode.
+    /// One update of every simulated enemy: target, passing, movement, wall collision. The
+    /// simulated enemies are indexed in neighbors() first, so each separates from every other
+    /// it overlaps, in pool order. `invulnerable` is the invulnerable debug mode.
     void update_enemies(const float delta, const bool invulnerable);
 
     /// Whether enemies that follow a route (pursue, recover, path wander) pass each other

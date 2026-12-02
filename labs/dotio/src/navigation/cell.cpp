@@ -2,9 +2,6 @@
 
 #include <kinetra/simulation/collision_grid.h>
 
-#include <cmath>
-#include <cstdint>
-
 namespace dotio::math {
 GridEntry::GridEntry() : GridEntry(0) {
 }
@@ -21,110 +18,6 @@ bool GridEntry::from_world(const kinetra::Vec2 &position, const kinetra::Vec2 &o
     const auto cell = kinetra::grid_cell(position, cell_size, origin);
     output = {cell.row, cell.column};
     return in_bounds(output, grid_size);
-}
-
-kinetra::Vec2 GridEntry::get_cell_position(const kinetra::Vec2 &position, const kinetra::Vec2 &origin,
-                                           const float cell_size) {
-    const kinetra::Vec2 local = position - origin;
-    return {std::fmod(local.x, cell_size), std::fmod(local.y, cell_size)};
-}
-
-uint8_t GridEntry::neighbor_mask(const kinetra::Vec2 &position, const float semi_width,
-                                 const kinetra::Vec2 &origin, float cell_size) {
-    const kinetra::Vec2 cell_position = get_cell_position(position, origin, cell_size);
-    uint8_t result{};
-
-    if (cell_position.x > cell_size - semi_width) {
-        result |= 0b00000001;
-    }
-
-    else if (cell_position.x < semi_width) {
-        result |= 0b00000011;
-    }
-
-    if (cell_position.y > cell_size - semi_width) {
-        result |= 0b0000100;
-
-        if (cell_position.x >= cell_size - semi_width) {
-            result |= 0b00010000;
-        }
-
-        else if (cell_position.x < semi_width) {
-            result |= 0b00110000;
-        }
-    }
-
-    else if (cell_position.y < semi_width) {
-        result |= 0b00001100;
-
-        if (cell_position.x > cell_size - semi_width) {
-            result |= 0b01110000;
-        }
-
-        else if (cell_position.x < semi_width) {
-            result |= 0b01010000;
-        }
-    }
-
-    return result;
-}
-void GridEntry::neighbor_cells(uint8_t mask, const kinetra::Vec2 &position, const kinetra::Vec2 &origin,
-                               const float cell_size, const GridEntry &grid_size, GridEntry output[4]) {
-    GridEntry cell;
-
-    if (!from_world(position, origin, cell_size, grid_size, cell))
-        return;
-
-    output[0] = cell;
-
-    if (mask & 0b00000001) {
-        if ((mask & 0b00000010) == 0b00000010) {
-            if (const GridEntry t{cell.row, cell.column - 1}; in_bounds(t, grid_size))
-                output[1] = t;
-        }
-
-        else {
-            if (const GridEntry t{cell.row, cell.column + 1}; in_bounds(t, grid_size))
-                output[1] = t;
-        }
-    }
-
-    if (mask & 0b00000100) {
-        if ((mask & 0b00001000) == 0b00001000) {
-            if (const GridEntry t{cell.row - 1, cell.column}; in_bounds(t, grid_size))
-                output[2] = t;
-        }
-
-        else {
-            if (const GridEntry t{cell.row + 1, cell.column}; in_bounds(t, grid_size))
-                output[2] = t;
-        }
-    }
-
-    if (mask & 0b00010000) {
-        if ((mask & 0b01100000) == 0b01100000) {
-            if (const GridEntry t{cell.row - 1, cell.column + 1}; in_bounds(t, grid_size)) {
-                output[3] = t;
-            }
-        }
-
-        else if ((mask & 0b01000000) == 0b01000000) {
-            if (const GridEntry t{cell.row - 1, cell.column - 1}; in_bounds(t, grid_size))
-                output[3] = t;
-
-        }
-
-        else if ((mask & 0b00100000) == 0b00100000) {
-            if (const GridEntry t{cell.row + 1, cell.column - 1}; in_bounds(t, grid_size))
-                output[3] = t;
-
-        }
-
-        else {
-            if (const GridEntry t{cell.row + 1, cell.column + 1}; in_bounds(t, grid_size))
-                output[3] = t;
-        }
-    }
 }
 
 bool GridEntry::operator==(const GridEntry &other) const {
