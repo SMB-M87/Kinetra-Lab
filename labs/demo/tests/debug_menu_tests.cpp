@@ -596,3 +596,53 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.simulation().record().aided_bodies() == demo::AidedBodies::none);
 }
+
+TEST_CASE("the choices decide a frame's commands without a menu or an application") {
+    demo::DebugChoices choices;
+    auto commands = applied(choices);
+    CHECK(commands.debug);
+    CHECK_FALSE(commands.ghost);
+    CHECK_FALSE(commands.forces);
+    CHECK(commands.aids == demo::AidedBodies::none);
+    CHECK_FALSE(commands.trails);
+    CHECK(commands.reciprocal_avoidance);
+    CHECK_FALSE(commands.passing);
+    CHECK(commands.ups == demo::real_time_ups);
+    CHECK(commands.zoom_steps == 0);
+    CHECK_FALSE(commands.toggle_pause);
+    CHECK_FALSE(commands.single_step);
+
+    choices.layers = {demo::Layer::forces, demo::Layer::aids, demo::Layer::trail};
+    choices.ghost = true;
+    choices.reciprocal_avoidance = false;
+    choices.passing = true;
+    choices.ups = 30;
+    choices.pause_requested = true;
+    choices.step_requested = true;
+    commands = applied(choices);
+    CHECK(commands.ghost);
+    CHECK(commands.forces);
+    CHECK(commands.aids == demo::AidedBodies::selected);
+    CHECK(commands.trails);
+    CHECK_FALSE(commands.reciprocal_avoidance);
+    CHECK(commands.passing);
+    CHECK(commands.ups == 30);
+    CHECK(commands.toggle_pause);
+    CHECK(commands.single_step);
+    CHECK_MESSAGE((!choices.pause_requested && !choices.step_requested), "a request is used once");
+    commands = applied(choices);
+    CHECK_FALSE(commands.toggle_pause);
+    CHECK_FALSE(commands.single_step);
+
+    commands = applied(choices, false);
+    CHECK_FALSE(commands.ghost);
+    CHECK_FALSE(choices.ghost);
+    CHECK(choices.drawn_layers(false) == demo::Layers{});
+    CHECK(choices.drawn_layers(true) == choices.layers);
+
+    choices.reset_parameters();
+    CHECK(choices.reciprocal_avoidance);
+    CHECK_FALSE(choices.passing);
+    CHECK(choices.ups == demo::real_time_ups);
+    CHECK(choices.layers.selected(demo::Layer::forces));
+}
