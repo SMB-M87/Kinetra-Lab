@@ -1,6 +1,7 @@
 #pragma once
 
 #include "demo/world/agent.h"
+#include "demo/world/showcase_legs.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/random.h>
@@ -68,7 +69,7 @@ class Showcase {
     static Showcase follow(std::vector<Lure> lures, std::vector<Slot> slots, bool rotate);
 
     /// Number of agents the script expects.
-    std::size_t agent_count() const { return agents_.size(); }
+    std::size_t agent_count() const { return legs_.size(); }
     /// Current position of lure `index`. Throws std::out_of_range for another index.
     kinetra::Vec2 lure_position(std::size_t index) const;
     /// The stop that agent `index` of a shuttle heads for or holds at; none in a roam or
@@ -105,16 +106,15 @@ class Showcase {
         /// Shuttle: the stops, and the index of the stop the agent heads for or holds at.
         std::vector<kinetra::Vec2> stops;
         std::size_t stop{};
-        /// Seconds the agent has held since its last command.
-        float held{};
-        /// Whether a command of the user owns the agent until it holds.
-        bool released{};
     };
 
     Kind kind_{};
     Turn turn_{Turn::alone};
     float pause_{};
     std::vector<State> agents_;
+    /// Per agent, the seconds held and the user's release, and the agents commanded by the
+    /// last update().
+    ShowcaseLegs legs_{0, 0};
     /// Together: seconds every agent has held at once.
     float group_held_{};
     /// Together: the shared turns so far; a turn sends its agents to this stop of their lists.
@@ -129,8 +129,6 @@ class Showcase {
     bool rotate_{};
     std::vector<float> travelled_;
     float until_command_{};
-    /// The agents commanded by the last update().
-    std::vector<std::size_t> commanded_;
 
     /// Position and unit direction of `lure` after `distance` units along its loop.
     static std::pair<kinetra::Vec2, kinetra::Vec2> along(const Lure &lure, float distance);

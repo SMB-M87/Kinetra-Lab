@@ -25,7 +25,8 @@ Showcase Showcase::shuttle(std::vector<std::vector<Vec2>> stops, Turn turn, floa
     showcase.pause_ = pause;
     for (auto &agent : stops)
         // Holding at the first stop for the whole pause already: the first update turns.
-        showcase.agents_.push_back({std::move(agent), 0, pause, false});
+        showcase.agents_.push_back({std::move(agent), 0});
+    showcase.legs_ = ShowcaseLegs(showcase.agents_.size(), pause);
     showcase.group_held_ = pause;
     return showcase;
 }
@@ -40,7 +41,8 @@ Showcase Showcase::roam(std::size_t agents, kinetra::Aabb area, float pause, std
     showcase.pause_ = pause;
     showcase.area_ = area;
     showcase.random_.seed(seed);
-    showcase.agents_.assign(agents, State{{}, 0, pause, false});
+    showcase.agents_.assign(agents, State{});
+    showcase.legs_ = ShowcaseLegs(agents, pause);
     return showcase;
 }
 
@@ -56,6 +58,7 @@ Showcase Showcase::follow(std::vector<Lure> lures, std::vector<Slot> slots, bool
     Showcase showcase;
     showcase.kind_ = Kind::follow;
     showcase.agents_.assign(slots.size(), State{});
+    showcase.legs_ = ShowcaseLegs(slots.size(), 0);
     for (const auto &lure : lures)
         showcase.travelled_.push_back(std::fmod(lure.start, kinetra::loop_length(lure.loop)));
     showcase.lures_ = std::move(lures);
@@ -102,28 +105,24 @@ Vec2 Showcase::slot_target(std::size_t index) const {
 }
 
 void Showcase::send(std::size_t index, Agent &agent) {
-    // A dormant agent ignores commands; its leg begins once it is awake again.
-    if (!agent.active())
-        return;
-    commanded_.push_back(index);
-    State &state = agents_[index];
-    state.held = 0;
-    switch (kind_) {
-    case Kind::shuttle:
-        // Together, every agent of a turn heads for the group's stop, so one that missed a
-        // turn rejoins in step with its group; alone, each goes on to its own next stop.
-        state.stop =
-            turn_ == Turn::together ? turns_ % state.stops.size() : (state.stop + 1) % state.stops.size();
-        agent.retarget(state.stops[state.stop]);
-        break;
-    case Kind::roam:
-        agent.retarget({kinetra::uniform_between(random_, area_.min.x, area_.max.x),
-                        kinetra::uniform_between(random_, area_.min.y, area_.max.y)});
-        break;
-    case Kind::follow:
-        agent.retarget(slot_target(index));
-        break;
-    }
+    legs_.send(index, agent, [&]() -> Vec2 {
+        switch (kind_) {
+        case Kind::shuttle: {
+            // Together, every agent of a turn heads for the group's stop, so one that missed a
+            // turn rejoins in step with its group; alone, each goes on to its own next stop.
+            State &state = agents_[index];
+            state.stop =
+                turn_ == Turn::together ? turns_ % state.stops.size() : (state.stop + 1) % state.stops.size();
+            return state.stops[state.stop];
+        }
+        case Kind::roam:
+            return {kinetra::uniform_between(random_, area_.min.x, area_.max.x),
+                    kinetra::uniform_between(random_, area_.min.y, area_.max.y)};
+        case Kind::follow:
+            return slot_target(index);
+        }
+        return {};
+    });
 }
 
 std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents) {
@@ -131,17 +130,7 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents)
         throw std::invalid_argument("A showcase advances by a finite time that is not negative");
     if (agents.size() != agents_.size())
         throw std::invalid_argument("A showcase needs exactly the agents it was made for");
-    commanded_.clear();
-    for (std::size_t i = 0; i < agents.size(); ++i) {
-        State &state = agents_[i];
-        if (agents[i].holding()) {
-            // The user's goal is reached: the script owns the agent again.
-            state.released = false;
-            state.held += dt;
-        } else {
-            state.held = 0;
-        }
-    }
+    legs_.begin(dt, agents);
     switch (kind_) {
     case Kind::shuttle:
         if (turn_ == Turn::together) {
@@ -151,7 +140,7 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents)
             // A turn needs an awake agent to send, so the count of turns stays the group's.
             bool owned = false, awake = false, all_held = true;
             for (std::size_t i = 0; i < agents.size(); ++i)
-                if (!agents_[i].released) {
+                if (!legs_.released(i)) {
                     owned = true;
                     awake = awake || agents[i].active();
                     all_held = all_held && agents[i].holding();
@@ -161,7 +150,7 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents)
             if (turn && group_held_ >= pause_) {
                 ++turns_;
                 for (std::size_t i = 0; i < agents.size(); ++i)
-                    if (!agents_[i].released)
+                    if (!legs_.released(i))
                         send(i, agents[i]);
                 group_held_ = 0;
             }
@@ -170,7 +159,7 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents)
         [[fallthrough]];
     case Kind::roam:
         for (std::size_t i = 0; i < agents.size(); ++i)
-            if (agents[i].holding() && agents_[i].held >= pause_)
+            if (agents[i].holding() && legs_.held(i) >= pause_)
                 send(i, agents[i]);
         break;
     case Kind::follow:
@@ -180,16 +169,16 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents)
         until_command_ -= dt;
         if (until_command_ <= 0) {
             for (std::size_t i = 0; i < agents.size(); ++i)
-                if (!agents_[i].released)
+                if (!legs_.released(i))
                     send(i, agents[i]);
             until_command_ = follow_interval;
         }
         break;
     }
-    return commanded_;
+    return legs_.commanded();
 }
 
 void Showcase::release(std::size_t index) {
-    agents_.at(index).released = true;
+    legs_.release(index);
 }
 } // namespace demo
