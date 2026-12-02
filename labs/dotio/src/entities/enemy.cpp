@@ -112,14 +112,13 @@ void Enemy::player_bumped_into_enemy() {
 }
 
 void Enemy::separate_from_neighbors(const float delta) {
-    auto motion = body;
-    kinetra::integrate(motion, delta, friction_);
-    body.velocity = motion.velocity;
-
-    kinetra::Vec2 next{body.position + body.velocity};
-    auto searched_body = body;
-    searched_body.position = next;
-    const auto searched = kinetra::bounds(searched_body);
+    // Friction, then the move of this update: the held body stands where it would end
+    // without its neighbors.
+    const kinetra::Vec2 start = body.position;
+    kinetra::integrate(body, delta, friction_);
+    const kinetra::Vec2 unpushed = body.position;
+    const kinetra::Vec2 moving = body.velocity;
+    const auto searched = kinetra::bounds(body);
     if (aided) {
         const auto first = kinetra::grid_cell(searched.min, dotio::Grid::cell_size, dotio::Grid::origin);
         const auto last = kinetra::grid_cell(searched.max, dotio::Grid::cell_size, dotio::Grid::origin);
@@ -130,8 +129,6 @@ void Enemy::separate_from_neighbors(const float delta) {
                     sensed_cells_.push_back(cell);
     }
 
-    // Where the enemy would be without its neighbors, to record what they push it by.
-    const kinetra::Vec2 unpushed = next;
     auto &neighbors = simulation_->neighbors();
     auto &enemies = simulation_->get_enemies();
     // Each push moves the enemy before it tests the next neighbor, in pool order.
@@ -140,20 +137,20 @@ void Enemy::separate_from_neighbors(const float delta) {
         if (!other.is_active || other.frozen || &other == this)
             continue;
 
-        auto pushed = body;
-        pushed.position = next;
-        if (const auto contact = kinetra::collide(pushed, other.body)) {
-            kinetra::resolve_contact(pushed, other.body, *contact);
-            next = pushed.position;
+        if (const auto contact = kinetra::collide(body, other.body)) {
+            kinetra::resolve_contact(body, other.body, *contact);
+            // Every neighbor meets the enemy at the velocity of its own move; what the pushes
+            // do to it is its displacement, which becomes its velocity below.
+            body.velocity = moving;
             neighbors.moved(other);
             if (aided)
                 contacts_.push_back({other.body.position, other.body.radius});
         }
     }
 
-    separation_ = next - unpushed;
-    body.velocity = next - body.position;
-    kinetra::integrate(body, delta);
+    separation_ = body.position - unpushed;
+    if (delta > 0)
+        body.velocity = (body.position - start) / delta;
 }
 
 void Enemy::initialize() {

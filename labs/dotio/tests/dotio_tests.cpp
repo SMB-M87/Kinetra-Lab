@@ -816,7 +816,8 @@ TEST_CASE("a seeded game reproduces its recorded fingerprint") {
 // The characterization pins what the fingerprint leaves out, so the class split
 // (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes) can show that passing, routes,
 // projectiles and crates are unchanged too. Recorded at Lab ab1394d, and again when separation moved to
-// kinetra::SpatialGrid and tested each neighbor once (#237); like the fingerprint, it holds on every
+// kinetra::SpatialGrid and tested each neighbor once (#237); it held unchanged when separation came to
+// work on the entities' held kinetra::Body (#237). Like the fingerprint, it holds on every
 // platform CI tests. Plans are rare in an open game: these two Hard seeds form the most of
 // seeds 1 to 12 in 30 seconds, eight passing events each.
 TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {
@@ -1608,6 +1609,54 @@ TEST_CASE("an enemy is pushed out of the neighbors it overlaps in pool order") {
         REQUIRE(kinetra::length(pool_order - reverse) > 0.5f);
         CHECK(enemy.body.position.x == doctest::Approx(pool_order.x).epsilon(1e-5));
         CHECK(enemy.body.position.y == doctest::Approx(pool_order.y).epsilon(1e-5));
+    }
+}
+
+TEST_CASE("each neighbor an enemy pushes meets it at the velocity of its own move") {
+    // Separation works on the held bodies, so a push also changes the neighbor's velocity by
+    // the contact's impulse. Every neighbor meets the enemy at the velocity of its move in this
+    // update, whatever the neighbors before pushed it by; afterwards the enemy's velocity is
+    // its displacement over the update.
+    auto world = fixture();
+    auto &enemies = world->get_enemies();
+    auto &enemy = enemies[0];
+    const float radius = enemy.body.radius;
+    world->add_enemy(enemy.body.position + kinetra::Vec2{radius, 0}, enemy.target, 8);
+    world->add_enemy(enemy.body.position + kinetra::Vec2{0.5f * radius, radius}, enemy.target, 8);
+    // Both neighbors run into the enemy, so each contact exchanges an impulse.
+    enemies[1].body.velocity = {-3, 0};
+    enemies[2].body.velocity = {0, -3};
+    const std::array<dotio::Enemy, 2> before{enemies[1], enemies[2]};
+    const auto start = enemy.body.position;
+    world->neighbors().index(enemies);
+    enemy.update(1);
+    REQUIRE(enemy.separation() != kinetra::Vec2{});
+    CHECK(enemy.body.velocity == enemy.body.position - start);
+    // The pushes again, from where the enemy stood before them, at the velocity of its move.
+    const auto unpushed = enemy.body.position - enemy.separation();
+    const auto moving = unpushed - start;
+    const auto replay = [&](bool velocity_per_neighbor) {
+        auto body = enemy.body;
+        body.position = unpushed;
+        body.velocity = moving;
+        std::array<kinetra::Vec2, 2> velocities{};
+        for (std::size_t index = 0; index < velocities.size(); ++index) {
+            auto neighbor = before[index].body;
+            if (const auto contact = kinetra::collide(body, neighbor)) {
+                kinetra::resolve_contact(body, neighbor, *contact);
+                if (velocity_per_neighbor)
+                    body.velocity = moving;
+            }
+            velocities[index] = neighbor.velocity;
+        }
+        return velocities;
+    };
+    const auto met = replay(true), accumulated = replay(false);
+    REQUIRE(kinetra::length(met[1] - accumulated[1]) > 0.1f);
+    for (std::size_t index = 0; index < met.size(); ++index) {
+        CAPTURE(index);
+        CHECK(enemies[index + 1].body.velocity.x == doctest::Approx(met[index].x).epsilon(1e-4));
+        CHECK(enemies[index + 1].body.velocity.y == doctest::Approx(met[index].y).epsilon(1e-4));
     }
 }
 
