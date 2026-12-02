@@ -7,7 +7,7 @@ namespace demo {
 
 void ShowcaseRunner::start(Showcase showcase, std::span<Agent> agents, PassingAdapter &passing) {
     if (showcase.agent_count() != agents.size())
-        throw std::invalid_argument("A showcase needs exactly one entry per agent of the scene");
+        throw std::invalid_argument("A showcase needs exactly one entry per agent of the simulation");
     showcase_ = std::move(showcase);
     for (auto &agent : agents)
         agent.hold_on_arrival();

@@ -2,8 +2,8 @@
 
 #include <kinetra/view/camera.h>
 
-/// Camera zoom policy of the Demo, in pixels per world unit. Kept apart from the scene
-/// headers so the launcher can start a Demo without compiling the scene.
+/// Camera zoom policy of the Demo, in pixels per world unit. Kept apart from the simulation
+/// headers so the launcher can start a Demo without compiling the simulation.
 namespace demo {
 /// Zoom range outside Debug Mode.
 inline constexpr kinetra::ZoomLimits zoom_limits{17, 100};

@@ -42,8 +42,8 @@ struct TickSnapshot {
     std::vector<kinetra::Circle> terrain_circles;
 };
 
-/// What the systems of one scene tick work on, and what they hand each other: made anew for
-/// every tick by Scene::update(). The references are the scene's parts and must outlive the
+/// What the systems of one simulation tick work on, and what they hand each other: made anew for
+/// every tick by Simulation::update(). The references are the simulation's parts and must outlive the
 /// run; distances are world units, times seconds.
 struct TickContext {
     /// The tick's length.
@@ -73,7 +73,7 @@ struct TickContext {
     std::vector<std::pair<std::size_t, kinetra::Body>> sleeping{};
 };
 
-// The systems of a scene tick that keep no state of their own, in the order Scene's tick
+// The systems of a simulation tick that keep no state of their own, in the order Simulation's tick
 // pipeline runs them. Each is one part of the tick on a TickContext. The pipeline's two
 // systems with state have their own headers: ShowcaseRunner (first) and PassingAdapter
 // (between NavigateAgents and SteerAgents).

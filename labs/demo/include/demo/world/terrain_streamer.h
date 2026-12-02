@@ -13,7 +13,7 @@
 
 namespace demo {
 
-/// The terrain of a scene and the routes over it: the seeded chunks around the player, the
+/// The terrain of a simulation and the routes over it: the seeded chunks around the player, the
 /// terrain bodies loaded into the world with an index of their bounds, the navigation over
 /// the area around the player's view, and a preview of the terrain around a ghost camera
 /// for drawing. Authored layouts arrange() fixed obstacles instead. Distances are world

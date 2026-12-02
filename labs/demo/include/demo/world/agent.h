@@ -12,7 +12,7 @@
 
 namespace demo {
 
-/// Scene patrol entity referencing a scene-owned physics body by a scene-remapped index.
+/// Patrol entity referencing a simulation-owned physics body by a simulation-remapped index.
 /// Seeded wander, commanded travel, route, visibility and replanning share one lifecycle.
 ///
 /// An agent wanders around its home until retarget() commands a goal. Commanded travel
@@ -23,7 +23,7 @@ namespace demo {
 ///
 /// Commanded travel and each wander leg are a trip of a kinetra::RouteFollower: it keeps
 /// the goal, the waypoints ahead, the replan time and the arrival, with the route planned
-/// on the scene's Navigation and followed by kinetra::route_target(). A trip is planned
+/// on the simulation's Navigation and followed by kinetra::route_target(). A trip is planned
 /// again every two seconds, its goal moves to the end of every route found, a plan that
 /// finds none drops the route, and an agent within 0.6 units of its goal arrives before it
 /// steers in that tick. Holding, steering wander and a wander leg that could not be chosen
@@ -31,13 +31,13 @@ namespace demo {
 class Agent {
   public:
     /// An agent for world body `body_id`, wandering around `home`. Its random sequence is
-    /// derived from `seed` and the body id, so agents of one scene wander differently but
+    /// derived from `seed` and the body id, so agents of one simulation wander differently but
     /// repeatably. It starts dormant: update_visibility() wakes it.
     Agent(std::size_t body_id, kinetra::Vec2 home, std::uint32_t seed = 0);
 
-    /// World body id of the agent's body, kept current by the scene.
+    /// World body id of the agent's body, kept current by the simulation.
     std::size_t body_id() const { return body_id_; }
-    /// Points the agent at body `id` after the scene renumbered the world.
+    /// Points the agent at body `id` after the simulation renumbered the world.
     void remap_body(std::size_t id) { body_id_ = id; }
     /// Where the agent was placed; the center of the range it wanders in.
     kinetra::Vec2 home() const { return home_; }

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "demo/input/commands.h"
-#include "demo/world/scene.h"
+#include "demo/simulation.h"
 #include "demo/world/tuning.h"
 #include "demo/zoom.h"
 #include <kinetra/simulation/clock.h>
@@ -23,13 +23,13 @@ class Application {
     /// for `commands.single_step`. Throws std::invalid_argument, before anything changes, for
     /// a UPS of zero.
     void advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
-    /// The scene, for drawing and inspection.
-    const Scene &scene() const { return scene_; }
-    /// The scene's motion and wander values, for a debug menu to change between frames.
+    /// The simulation, for drawing and inspection.
+    const Simulation &simulation() const { return simulation_; }
+    /// The simulation's motion and wander values, for a debug menu to change between frames.
     /// The next tick throws std::invalid_argument for values that validate() rejects.
-    Tuning &tuning() { return scene_.tuning(); }
-    /// Read-only access to the scene's motion and wander values.
-    const Tuning &tuning() const { return scene_.tuning(); }
+    Tuning &tuning() { return simulation_.tuning(); }
+    /// Read-only access to the simulation's motion and wander values.
+    const Tuning &tuning() const { return simulation_.tuning(); }
     /// Whether gravity is chosen: the debug menu's GRAVITY, which starts on in Gravity alone.
     /// The one store of it: advance() gives the world the Demo's falling gravity while it is
     /// chosen, in Gravity always and in every other scenario only in Debug Mode
@@ -37,7 +37,7 @@ class Application {
     bool gravity() const { return gravity_; }
     /// Chooses gravity on or off; the next advance() gives it to the world.
     void set_gravity(bool chosen) { gravity_ = chosen; }
-    /// Whether the scene is paused; a paused scene still streams and follows the camera.
+    /// Whether the simulation is paused; a paused simulation still streams and follows the camera.
     bool paused() const { return paused_; }
     /// Outcome of the most recent pointer action.
     ActionResult last_action() const { return last_action_; }
@@ -63,12 +63,12 @@ class Application {
     /// Pose of world body `id` for drawing: between its states before and after the last
     /// fixed tick, by how much of the next tick has accumulated, so motion stays even when
     /// frames run different numbers of ticks. A body that changed since that tick (teleport,
-    /// streaming that renumbered bodies) or a paused scene shows its exact state. Throws
+    /// streaming that renumbered bodies) or a paused simulation shows its exact state. Throws
     /// std::out_of_range for an invalid id.
     Pose presented_pose(std::size_t id) const;
 
   private:
-    Scene scene_;
+    Simulation simulation_;
     /// The ticks of each frame: the UPS, the pause and a single step.
     kinetra::RunClock run_{double(real_time_ups)};
     bool paused_{}, gravity_{};

@@ -7,7 +7,7 @@ using namespace kinetra;
 
 Body &BodyStore::moving_body(std::size_t id) {
     if (id >= moving_count_)
-        throw std::out_of_range("Scene body id is not a moving body");
+        throw std::out_of_range("Simulation body id is not a moving body");
     return world_.body(id);
 }
 

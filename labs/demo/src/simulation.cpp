@@ -1,4 +1,4 @@
-#include "demo/world/scene.h"
+#include "demo/simulation.h"
 
 #include <cstddef>
 #include <kinetra/simulation/math.h>
@@ -8,7 +8,8 @@
 
 namespace demo {
 using namespace kinetra;
-Scene::Scene(int count, std::uint32_t seed, Scenario scenario) : scenario_(scenario), streamer_(seed) {
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario)
+    : scenario_(scenario), streamer_(seed) {
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
     if (scenario_ != Scenario::terrain) {
@@ -21,7 +22,7 @@ Scene::Scene(int count, std::uint32_t seed, Scenario scenario) : scenario_(scena
     bodies_.load_terrain({});
 }
 
-void Scene::add_player_and_props() {
+void Simulation::add_player_and_props() {
     Body b;
     b.motion = Motion::controlled;
     b.shape = Shape::box;
@@ -44,15 +45,15 @@ void Scene::add_player_and_props() {
     }
 }
 
-void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Body> obstacles,
-                    Aabb navigation_area) {
+void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vector<Body> obstacles,
+                         Aabb navigation_area) {
     if (player >= movers.size())
         throw std::invalid_argument("Arranged player must be one of the movers");
     for (const auto &agent : population_.agents())
         if (agent.body_id() >= movers.size() || agent.body_id() == player)
             throw std::invalid_argument("Every agent needs an arranged mover other than the player");
     // The streamer validates the area before it changes anything, so a rejected area leaves
-    // the scene as it was.
+    // the simulation as it was.
     streamer_.arrange(std::move(obstacles), navigation_area);
     passing_adapter().end(population_.agents());
     bodies_.arrange(movers, player, streamer_.loaded());
@@ -60,7 +61,7 @@ void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Bo
     population_.invalidate_routes();
 }
 
-void Scene::stream(const Camera2D &camera) {
+void Simulation::stream(const Camera2D &camera) {
     camera.validate();
     const Vec2 half_view = camera.viewport / (2 * camera.pixels_per_unit);
     view_ = {camera.position - half_view, camera.position + half_view};
@@ -91,7 +92,7 @@ void Scene::stream(const Camera2D &camera) {
     population_.wake(active_view, bodies_);
 }
 
-bool Scene::evict_distant(Aabb retained) {
+bool Simulation::evict_distant(Aabb retained) {
     bool removed = false;
     std::vector<bool> discard(bodies_.moving_count());
     for (std::size_t id = 0; id < bodies_.moving_count(); ++id)
@@ -109,13 +110,13 @@ bool Scene::evict_distant(Aabb retained) {
     return true;
 }
 
-void Scene::load_terrain(Aabb retained, Aabb active_view) {
+void Simulation::load_terrain(Aabb retained, Aabb active_view) {
     streamer_.load(retained, active_view, bodies_);
     population_.invalidate_routes();
     walker_.invalidate();
 }
 
-bool Scene::teleport(Vec2 destination) {
+bool Simulation::teleport(Vec2 destination) {
     if (!finite(destination) || !view_.overlaps({destination, destination}))
         return false;
     Body candidate = bodies_.body(bodies_.player());
@@ -139,11 +140,11 @@ bool Scene::teleport(Vec2 destination) {
     return true;
 }
 
-bool Scene::walk_to(Vec2 destination) {
+bool Simulation::walk_to(Vec2 destination) {
     return walker_.walk_to(bodies_.body(bodies_.player()).position, destination, streamer_.navigation());
 }
 
-bool Scene::select_or_target(Vec2 destination) {
+bool Simulation::select_or_target(Vec2 destination) {
     if (selection_.pick(population_.agents(), bodies_, destination))
         return true;
     if (selection_.home()) {
@@ -156,42 +157,42 @@ bool Scene::select_or_target(Vec2 destination) {
     return false;
 }
 
-void Scene::target_agents(Vec2 destination) {
+void Simulation::target_agents(Vec2 destination) {
     population_.command_all(destination, passing_adapter(), showcase_runner());
 }
 
-void Scene::command_agent(std::size_t index, Vec2 destination) {
+void Simulation::command_agent(std::size_t index, Vec2 destination) {
     population_.command(index, destination, passing_adapter(), showcase_runner());
 }
 
-void Scene::set_showcase(Showcase showcase) {
+void Simulation::set_showcase(Showcase showcase) {
     if (scenario_ == Scenario::terrain)
         throw std::invalid_argument("Terrain's streaming changes its agents, so it cannot run a showcase");
     showcase_runner().start(std::move(showcase), population_.agents(), passing_adapter());
 }
 
-void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed) {
+void Simulation::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed) {
     population_.place(bodies, seed, bodies_, passing_adapter());
     showcase_runner().stop();
     selection_.clear();
 }
 
-void Scene::set_passing(bool passing) {
+void Simulation::set_passing(bool passing) {
     passing_adapter().set(passing, population_.agents());
 }
 
-void Scene::follow(Camera2D &camera) const {
+void Simulation::follow(Camera2D &camera) const {
     if (following_)
         camera.position = scenario_ == Scenario::terrain ? bodies_.body(bodies_.player()).position : Vec2{};
 }
 
-std::optional<std::size_t> Scene::selected_body() const {
+std::optional<std::size_t> Simulation::selected_body() const {
     if (const auto index = selection_.index(population_.agents()))
         return population_.agents()[*index].body_id();
     return std::nullopt;
 }
 
-void Scene::update(float dt, const PlayerControl &control) {
+void Simulation::update(float dt, const PlayerControl &control) {
     validate(tuning_);
     record_.begin_tick(bodies_.moving_count(),
                        record_.aided_bodies() == AidedBodies::selected ? selected_body() : std::nullopt);

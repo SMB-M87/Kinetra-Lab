@@ -203,22 +203,22 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
     // Terrain: the row starts off; on in debug mode, off outside it.
     Fixture f;
     CHECK_FALSE(f.row("GRAVITY").active());
-    CHECK(f.application.scene().world().gravity == kinetra::Vec2{});
+    CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{});
     f.row("GRAVITY").action();
     CHECK(f.row("GRAVITY").active());
     f.advance();
-    CHECK(f.application.scene().world().gravity == kinetra::Vec2{0, -9.81f});
+    CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{0, -9.81f});
     FrameCommands outside;
     f.panel.apply(outside, false, false, 0);
     f.application.advance(0, outside, f.camera);
-    CHECK(f.application.scene().world().gravity == kinetra::Vec2{});
+    CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{});
     CHECK_MESSAGE(f.row("GRAVITY").active(), "leaving debug mode keeps the row's choice");
 
     // Gravity: the row starts on, and its choice holds also outside debug mode.
     Application application(0, 42, demo::Scenario::gravity);
     DebugPanel panel(application);
     kinetra::Camera2D camera;
-    CHECK(application.scene().world().gravity == kinetra::Vec2{0, -9.81f});
+    CHECK(application.simulation().bodies().world().gravity == kinetra::Vec2{0, -9.81f});
     const auto gravity_row = [&panel] {
         for (auto &row : panel.entries())
             if (row.label == "GRAVITY")
@@ -230,7 +230,7 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
         FrameCommands commands;
         panel.apply(commands, debug_mode, false, 0);
         application.advance(0, commands, camera);
-        return application.scene().world().gravity;
+        return application.simulation().bodies().world().gravity;
     };
     CHECK(gravity_row().active());
     CHECK(frame(false) == kinetra::Vec2{0, -9.81f});
@@ -246,7 +246,7 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
 TEST_CASE("FORCES lists its parts while it is on and makes the scene record the forces") {
     Fixture f;
     f.open("LAYERS");
-    CHECK_FALSE(f.application.scene().records_forces());
+    CHECK_FALSE(f.application.simulation().record().records_forces());
     f.row("FORCES").action();
     // Reciprocal avoidance, the default, has no separation to show.
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK",
@@ -266,12 +266,12 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.panel.apply(commands, true, false, 0);
     CHECK(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
-    CHECK(f.application.scene().records_forces());
+    CHECK(f.application.simulation().record().records_forces());
     // Outside Debug Mode nothing is drawn, so nothing is recorded.
     f.panel.apply(commands, false, false, 0);
     CHECK_FALSE(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
-    CHECK_FALSE(f.application.scene().records_forces());
+    CHECK_FALSE(f.application.simulation().record().records_forces());
 
     f.open("MOTION");
     f.row("AVOIDANCE").action();
@@ -342,7 +342,7 @@ TEST_CASE("PASSING starts off, reaches the scene through the commands and is res
     CHECK(commands.passing);
     kinetra::Camera2D camera;
     f.application.advance(0, commands, camera);
-    CHECK(f.application.scene().passing());
+    CHECK(f.application.simulation().passing().on());
     f.row("RESET PARAMETERS").action();
     CHECK_FALSE(f.panel.passing());
     CHECK_FALSE(applied(f.panel).passing);
@@ -418,7 +418,8 @@ TEST_CASE("running pauses and resumes the scene and a single tick runs exactly o
     // A single tick pauses a running scene and moves it by one tick, whatever time passes.
     FrameCommands walk;
     walk.player.direction = {1, 0};
-    const auto &player = f.application.scene().world().body(f.application.scene().player());
+    const auto &player =
+        f.application.simulation().bodies().world().body(f.application.simulation().bodies().player());
     f.row("SINGLE TICK").action();
     const float before = player.position.x;
     f.advance(walk, 1.0);
@@ -465,8 +466,8 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     f.row("GRAVITY").action();
     f.row("GHOST CAMERA").action();
     f.advance();
-    CHECK(f.application.scene().world().gravity.y != 0);
-    CHECK_FALSE(f.application.scene().following());
+    CHECK(f.application.simulation().bodies().world().gravity.y != 0);
+    CHECK_FALSE(f.application.simulation().following());
     CHECK(f.panel.layers(true).shows(Layer::velocity));
     // Leaving debug mode: no layers, no gravity, and the camera returns to the player.
     FrameCommands commands;
@@ -474,16 +475,16 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     CHECK_FALSE(commands.ghost);
     CHECK_FALSE(commands.forces);
     f.application.advance(0, commands, f.camera);
-    CHECK(f.application.scene().world().gravity.y == 0);
-    CHECK(f.application.scene().following());
+    CHECK(f.application.simulation().bodies().world().gravity.y == 0);
+    CHECK(f.application.simulation().following());
     CHECK_FALSE(f.panel.layers(false).shows(Layer::velocity));
     CHECK_FALSE(f.panel.layers(false).shows(Layer::paths));
     CHECK_MESSAGE(!f.row("GHOST CAMERA").active(), "the ghost camera is switched off, not only hidden");
     // Back in debug mode the layers and gravity return; the ghost camera stays off.
     f.advance();
     CHECK(f.panel.layers(true).shows(Layer::velocity));
-    CHECK(f.application.scene().world().gravity.y != 0);
-    CHECK(f.application.scene().following());
+    CHECK(f.application.simulation().bodies().world().gravity.y != 0);
+    CHECK(f.application.simulation().following());
 }
 
 TEST_CASE("the wheel and the zoom row zoom in debug mode and not over a panel") {
@@ -566,5 +567,5 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     CHECK_FALSE(commands.trails);
     CHECK_FALSE(f.panel.layers(false).selected(Layer::aids));
     f.application.advance(0, commands, f.camera);
-    CHECK(f.application.scene().aided_bodies() == demo::AidedBodies::none);
+    CHECK(f.application.simulation().record().aided_bodies() == demo::AidedBodies::none);
 }

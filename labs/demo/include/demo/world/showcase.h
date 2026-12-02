@@ -44,7 +44,7 @@ struct Slot {
 /// The script of a Demo showcase: it tells the agents of an authored scenario where to go
 /// next, so its motion repeats without input. It commands agents only through
 /// Agent::retarget(), and each agent must hold on arrival (Agent::hold_on_arrival()), which
-/// is how the script sees that a leg has ended. Agent i of the scene is agent i here.
+/// is how the script sees that a leg has ended. Agent i of the simulation is agent i here.
 ///
 /// Distances are world units, times simulated seconds. A value type: a copy is an
 /// independent script.
@@ -82,7 +82,7 @@ class Showcase {
     /// A dormant agent waits until it wakes. In a shared turn the group does not wait for a
     /// dormant agent that holds, and the agent joins the first turn after it wakes, at the
     /// group's stop; one that fell asleep during its leg holds the group until it wakes (the
-    /// authored scenes keep every agent awake). An agent released to a user's command misses
+    /// authored scenarios keep every agent awake). An agent released to a user's command misses
     /// the shared turns until it holds, then joins the next one at the group's stop.
     /// Returns the indices of the agents it commanded, valid until the next update(), so
     /// the caller can end what their old goal started (a passing plan). Throws

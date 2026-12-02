@@ -16,7 +16,7 @@
 namespace demo {
 namespace {
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
-/// holds and decides is the DebugPanel's; the scene is drawn by the renderer.
+/// holds and decides is the DebugPanel's; the simulation is drawn by the renderer.
 class DemoSession final : public Session {
     demo::Application application_;
     // Declared after the application it borrows.
@@ -41,7 +41,7 @@ class DemoSession final : public Session {
     }
     /// The selected agent's inspector, with the check LOCKED.
     std::optional<kinetra::InspectorSnapshot> inspection() const {
-        auto snapshot = inspect_agent(application_.scene());
+        auto snapshot = inspect_agent(application_.simulation());
         if (snapshot)
             snapshot->lock = application_.camera_locked();
         return snapshot;
@@ -60,7 +60,7 @@ class DemoSession final : public Session {
         const bool modal = settings_.update(input, camera);
         const auto entries = menu_rows();
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        const auto before = application_.scene().selected_agent();
+        const auto before = application_.simulation().selection().home();
         kinetra::InspectorInput examination;
         if (before && !modal && !captured)
             if (const auto snapshot = inspection())
@@ -82,7 +82,7 @@ class DemoSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         })));
-        const auto after = application_.scene().selected_agent();
+        const auto after = application_.simulation().selection().home();
         if (before != after)
             inspector_.reset();
         panel_.observe(camera);
@@ -107,7 +107,7 @@ class DemoSession final : public Session {
     /// EXIT.
     kinetra::SessionRequest request() const override { return settings_.request(); }
     std::string title() override {
-        const auto scenario = application_.scene().scenario();
+        const auto scenario = application_.simulation().scenario();
         return scenario == Scenario::terrain ? "Demo" : "Demo - " + std::string(scenario_label(scenario));
     }
     std::string status() override { return demo::status_text(application_, panel_.layers(debug_)); }

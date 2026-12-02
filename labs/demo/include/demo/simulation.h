@@ -34,53 +34,57 @@ namespace demo {
 /// Application-owned population, routes and terrain. Eviction remaps body indices.
 ///
 /// Distances are world units, times simulated seconds. The world (a BodyStore) holds the
-/// moving bodies first (body ids below moving_body_count(): agents, the player and six
+/// moving bodies first (body ids below bodies().moving_count(): agents, the player and six
 /// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
 /// a moving body other than the player. The agents are a Population, the player's walk a
-/// PlayerWalker, the selected agent a Selection; the scene orders them with passing and the
+/// PlayerWalker, the selected agent a Selection; the simulation orders them with passing and the
 /// showcase.
 /// A tick's showcase, steering, passing and physics run as systems on a kinetra::Pipeline
 /// (tick.h), which record what the steering did in a SteeringRecord. Its first system, a
 /// ShowcaseRunner, holds the showcase; its passing system, a PassingAdapter, holds the
-/// passing plans, which the scene ends before body ids change.
+/// passing plans, which the simulation ends before body ids change.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
-/// tick. A value type: a copy is an independent scene.
-class Scene {
+/// tick. Callers read the parts through const views (bodies(), population(), ...) and change
+/// them only through the commands, which keep their order. A value type: a copy is an
+/// independent simulation.
+class Simulation {
   public:
-    /// Largest population; streaming spawns no agent beyond it.
-    static constexpr std::size_t maximum_agents = Population::maximum_agents;
-
     /// Terrain starts with `count` agents (0 to 300) around the player at (0, -18), plus
     /// passive props. Its seeded terrain loads with the first stream(). Authored layouts
     /// start with their own bodies. Throws std::invalid_argument for a count outside the
     /// range or an unknown scenario, and std::runtime_error when an agent cannot spawn.
-    explicit Scene(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
+    explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
+
+    // Views of the parts, each with the part's own queries. Streaming may renumber the
+    // bodies; a reference stays valid as long as the simulation, what it returns until the
+    // next stream(), arrange() or update().
+
+    /// The world: the moving bodies first (agents, the player and the props), then the
+    /// loaded terrain; the player's body id.
+    const BodyStore &bodies() const { return bodies_; }
+    /// The terrain chunks that physics uses around the player, the terrain sampled around a
+    /// ghost camera for drawing, and the route planner over the area around the player's
+    /// active view.
+    const TerrainStreamer &streamer() const { return streamer_; }
+    /// The agents, at most Population::maximum_agents, and the chunks they spawned in.
+    const Population &population() const { return population_; }
+    /// The player's walk: its route and its goal.
+    const PlayerWalker &walker() const { return walker_; }
+    /// The selected agent, by its home, which identifies it across renumbering.
+    const Selection &selection() const { return selection_; }
+    /// What the steering recorded in the last tick: the forces while record_forces() is on,
+    /// the motion aids of the bodies record_aids() chose, and the agents whose avoidance met
+    /// its limit.
+    const SteeringRecord &record() const { return record_; }
+    /// Passing: whether it is on (off by default), the active plans and the events of the
+    /// last tick; mover indices are world body ids.
+    const PassingAdapter &passing() const { return passing_adapter(); }
+    /// The script that moves the agents of a showcase scenario; none in Terrain and Gravity.
+    const ShowcaseRunner &showcase() const { return showcase_runner(); }
 
     /// The layout selected at construction. Authored layouts keep their original bodies.
     Scenario scenario() const { return scenario_; }
-
-    /// The physics world: the moving bodies first (agents, player, props), then the loaded
-    /// terrain. Streaming may renumber bodies.
-    const kinetra::World &world() const { return bodies_.world(); }
-    /// The terrain chunks that physics uses, around the player.
-    const Terrain &terrain() const { return streamer_.terrain(); }
-    /// Terrain sampled around a ghost camera, for drawing only.
-    const Terrain &preview() const { return streamer_.preview(); }
-    /// The route planner over the area around the player's active view.
-    const kinetra::Navigation &navigation() const { return streamer_.navigation(); }
-    /// Read-only population view. Streaming may invalidate references and remap body IDs.
-    std::span<const Agent> agents() const { return population_.agents(); }
-    /// Number of moving bodies, which occupy world body ids 0 up to this count.
-    std::size_t moving_body_count() const { return bodies_.moving_count(); }
-    /// World body id of the player.
-    std::size_t player() const { return bodies_.player(); }
-    /// Waypoints of the player's route; empty while the player has no goal.
-    std::span<const kinetra::Vec2> player_path() const { return walker_.route(); }
-    /// Where the player walks to, if anywhere.
-    std::optional<kinetra::Vec2> player_goal() const { return walker_.goal(); }
-    /// Home of the selected agent, which identifies it across renumbering.
-    std::optional<kinetra::Vec2> selected_agent() const { return selection_.home(); }
     /// World body id of the selected agent, if one is selected.
     std::optional<std::size_t> selected_body() const;
     /// Whether the camera follows the player: false for a ghost camera and for a camera locked
@@ -90,34 +94,6 @@ class Scene {
     kinetra::Aabb view() const { return view_; }
     /// Whether agents use reciprocal avoidance (the default) rather than legacy steering.
     bool reciprocal_avoidance() const { return reciprocal_avoidance_; }
-    /// Whether ticks record the steering forces of every steered body (record_forces()).
-    bool records_forces() const { return record_.records_forces(); }
-    /// The parts of the steering that set body `id`'s acceleration in the last tick, while
-    /// forces are recorded. Legacy steering: kinetra::steer_forces(). Reciprocal avoidance:
-    /// `seek` is the acceleration avoid_collisions() chooses with no neighbor, `avoidance` the
-    /// result less `seek`, `separation` zero. Null for a body that was not steered (asleep, a
-    /// prop, the player under manual control), while nothing is recorded, and until the next
-    /// tick after the bodies were renumbered.
-    const kinetra::SteerForces *forces(std::size_t id) const { return record_.forces(id); }
-    /// For which bodies ticks record the motion aids (record_aids()).
-    AidedBodies aided_bodies() const { return record_.aided_bodies(); }
-    /// What body `id`'s steering took into account in the last tick, while it is aided: the
-    /// selected agent, or every steered body. Null for a body that was not steered or not
-    /// aided, while nothing is recorded, and until the next tick after the bodies were
-    /// renumbered.
-    const MotionAids *aids(std::size_t id) const { return record_.aids(id); }
-    /// Awake agents whose avoidance could not meet every constraint in the last tick.
-    std::size_t avoidance_limited() const { return record_.avoidance_limited(); }
-    /// Whether agents on commanded travel pass each other head-on in agreed side lanes
-    /// (a PassingAdapter over kinetra::PassingCoordinator). Off by default.
-    bool passing() const { return passing_adapter().on(); }
-    /// The active passing plans; mover indices are world body ids.
-    std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_adapter().plans(); }
-    /// What happened to passing plans in the last tick, in order; mover indices are world
-    /// body ids of that tick.
-    std::span<const kinetra::PassingEvent> passing_events() const { return passing_adapter().events(); }
-    /// The script that moves the agents of a showcase scenario; none in Terrain and Gravity.
-    const std::optional<Showcase> &showcase() const { return showcase_runner().showcase(); }
     /// Motion and wander values that update() reads on every tick; a debug menu may change
     /// them between ticks. update() throws for values that validate() rejects.
     Tuning &tuning() { return tuning_; }
@@ -127,10 +103,10 @@ class Scene {
     /// Makes the camera follow the player, or leaves it free for a ghost camera.
     void set_following(bool following) { following_ = following; }
     /// Records the steering forces from the next tick on, for a view that draws them; off, a
-    /// tick computes none and forces() returns null.
+    /// tick computes none and record().forces() returns null.
     void record_forces(bool record) { record_.record_forces(record); }
     /// Records the motion aids of `bodies` from the next tick on, for a view that draws them;
-    /// AidedBodies::none computes none and aids() returns null. Recording changes no motion.
+    /// AidedBodies::none computes none and record().aids() returns null. Recording changes no motion.
     void record_aids(AidedBodies bodies) { record_.record_aids(bodies); }
     /// Chooses reciprocal avoidance or legacy steering for the next ticks.
     void set_reciprocal_avoidance(bool reciprocal) { reciprocal_avoidance_ = reciprocal; }
@@ -143,7 +119,7 @@ class Scene {
     void clear_selection() { selection_.clear(); }
 
     /// A moving body, to place it: the player, a prop or an agent's body. Ids at or above
-    /// moving_body_count() name terrain and throw std::out_of_range. The reference is valid
+    /// bodies().moving_count() name terrain and throw std::out_of_range. The reference is valid
     /// until the next stream() or arrange().
     kinetra::Body &moving_body(std::size_t id) { return bodies_.moving_body(id); }
 
@@ -164,9 +140,9 @@ class Scene {
     /// after arrange(). Removes the showcase. Throws std::invalid_argument, before changing anything, when an
     /// id is not a moving body, is the player or repeats.
     void place_agents(std::span<const std::size_t> bodies, std::uint32_t seed);
-    /// Commands agent `index` (an index into agents()) to `destination`, as a click with the
+    /// Commands agent `index` (an index into population().agents()) to `destination`, as a click with the
     /// agent selected does. A showcase leaves an awake agent to the command until it holds
-    /// there. Throws std::out_of_range for an index beyond agents().
+    /// there. Throws std::out_of_range for an index beyond population().agents().
     void command_agent(std::size_t index, kinetra::Vec2 destination);
     /// Lets `showcase` move the agents from the next tick on, for tests and tools after
     /// place_agents(); every agent then holds on arrival, and the first legs start at once.
@@ -211,7 +187,7 @@ class Scene {
     /// stays available.
     void target_agents(kinetra::Vec2 destination);
 
-    /// Place the active camera on the player in Terrain and at the center in authored scenes.
+    /// Place the active camera on the player in Terrain and at the center in authored scenarios.
     void follow(kinetra::Camera2D &camera) const;
 
     /// Run the tick pipeline: advance the showcase, then apply active-agent steering and
@@ -223,7 +199,7 @@ class Scene {
     void update(float dt, const PlayerControl &control);
 
   private:
-    /// Navigation and teleport limits for all authored scenes, in world units.
+    /// Navigation and teleport limits for all authored scenarios, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
     /// The world: the movers first, then the loaded terrain.
@@ -263,7 +239,7 @@ class Scene {
     PassingAdapter &passing_adapter() { return tick_.system<passing_system>(); }
     const PassingAdapter &passing_adapter() const { return tick_.system<passing_system>(); }
 
-    /// Builds the fixed scene selected at construction.
+    /// Builds the fixed layout selected at construction.
     void arrange_scenario(std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.
     void add_player_and_props();

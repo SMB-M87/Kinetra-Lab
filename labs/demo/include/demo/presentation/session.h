@@ -12,7 +12,7 @@ class Application;
 /// A Demo session that also shows the application it runs.
 ///
 /// Input alone cannot tell a tool where an agent is. A tool that clicks on one, such as the
-/// capture tool's tour, reads the scene here and answers with ordinary input.
+/// capture tool's tour, reads the simulation here and answers with ordinary input.
 class Session : public kinetra_lab::Session {
   public:
     /// The application this session advances and draws; it lives as long as the session.

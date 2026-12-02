@@ -21,8 +21,8 @@
 namespace {
 using demo::Agent;
 using demo::Scenario;
-using demo::Scene;
 using demo::Showcase;
+using demo::Simulation;
 using demo::Turn;
 using demo::testing::arena;
 using demo::testing::deepest_overlap;
@@ -42,7 +42,7 @@ constexpr float at_stop = 0.7f;
 TEST_CASE("an agent that holds on arrival stays at its goal until it is commanded again") {
     auto scene = arena({{-10, 0}});
     scene.set_showcase(Showcase::shuttle({{{-10, 0}, {10, 0}}}, Turn::alone, 1000));
-    const auto &agent = scene.agents().front();
+    const auto &agent = scene.population().agents().front();
     CHECK_FALSE(agent.holding());
     CHECK(agent.goal() == Vec2{10, 0});
     for (int t = 0; t < 120 * 8 && !agent.holding(); ++t)
@@ -64,12 +64,12 @@ TEST_CASE("an agent that holds on arrival stays at its goal until it is commande
 TEST_CASE("a holding agent whose leg runs out of time holds where it stands") {
     // A wall closes the arena's right half, so the goal cannot be reached.
     auto scene = arena({{-10, 0}});
-    scene.arrange({scene.world().body(0), scene.world().body(1)}, 0,
+    scene.arrange({scene.bodies().world().body(0), scene.bodies().world().body(1)}, 0,
                   {wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}), wall({-22.5f, 0}, {0.5f, 14}),
                    wall({22.5f, 0}, {0.5f, 14}), wall({0, 0}, {0.5f, 14})},
                   {{-22, -14}, {22, 14}});
     scene.set_showcase(Showcase::shuttle({{{-10, 0}, {10, 0}}}, Turn::alone, 1000));
-    const auto &agent = scene.agents().front();
+    const auto &agent = scene.population().agents().front();
     for (int t = 0; t < 120 * 21 && !agent.holding(); ++t)
         scene.update(tick, {});
     REQUIRE(agent.holding());
@@ -81,7 +81,7 @@ TEST_CASE("agents that turn together wait for the last one and turn in the same 
     // The first agent's leg is half as long as the second's.
     auto scene = arena({{-5, 4}, {-10, -4}});
     scene.set_showcase(Showcase::shuttle({{{-5, 4}, {5, 4}}, {{-10, -4}, {10, -4}}}, Turn::together, 2));
-    const auto agents = scene.agents();
+    const auto agents = scene.population().agents();
     int first_held = -1, second_held = -1, turned = -1;
     for (int t = 0; t < 120 * 20 && turned < 0; ++t) {
         scene.update(tick, {});
@@ -107,7 +107,7 @@ TEST_CASE("agents that turn together wait for the last one and turn in the same 
 TEST_CASE("agents that turn alone each turn after their own pause") {
     auto scene = arena({{-5, 4}, {-10, -4}});
     scene.set_showcase(Showcase::shuttle({{{-5, 4}, {5, 4}}, {{-10, -4}, {10, -4}}}, Turn::alone, 1));
-    const auto agents = scene.agents();
+    const auto agents = scene.population().agents();
     std::vector<int> held(2, -1), left(2, -1);
     for (int t = 0; t < 120 * 12 && (left[0] < 0 || left[1] < 0); ++t) {
         scene.update(tick, {});
@@ -130,7 +130,7 @@ TEST_CASE("a group that turns together turns without the agent a user sent away,
     auto scene = arena({{-10, 4}, {-10, 0}, {-10, -4}});
     scene.set_showcase(Showcase::shuttle({{{-10, 4}, {10, 4}}, {{-10, 0}, {10, 0}}, {{-10, -4}, {10, -4}}},
                                          Turn::together, 1));
-    const auto agents = scene.agents();
+    const auto agents = scene.population().agents();
     for (int t = 0; t < 120 * 2; ++t)
         scene.update(tick, {});
     // Sent back across the field, the third agent is still travelling when the others turn.
@@ -151,17 +151,17 @@ TEST_CASE("a group that turns together turns without the agent a user sent away,
     // Back in the script, it joins the next turn and heads for the same end as its group.
     for (int t = 0; t < 120 * 20 && agents[2].goal() == Vec2{-18, -12}; ++t)
         scene.update(tick, {});
-    const auto stop = scene.showcase()->stop(2);
+    const auto stop = scene.showcase().showcase()->stop(2);
     REQUIRE(stop);
     CHECK(agents[2].goal() == *stop);
-    CHECK(stop->x == scene.showcase()->stop(0)->x);
-    CHECK(stop->x == scene.showcase()->stop(1)->x);
+    CHECK(stop->x == scene.showcase().showcase()->stop(0)->x);
+    CHECK(stop->x == scene.showcase().showcase()->stop(1)->x);
 }
 
 TEST_CASE("after CLICK SETS GOAL a shuttle takes its agents back as they hold, and they turn in step") {
     auto scene = arena({{-10, 4}, {-10, -4}});
     scene.set_showcase(Showcase::shuttle({{{-10, 4}, {10, 4}}, {{-10, -4}, {10, -4}}}, Turn::together, 0.5f));
-    const auto agents = scene.agents();
+    const auto agents = scene.population().agents();
     scene.target_agents({0, -10});
     // Every agent follows the click; none is sent to a stop while it travels.
     for (int t = 0; t < 120 * 3; ++t) {
@@ -173,15 +173,15 @@ TEST_CASE("after CLICK SETS GOAL a shuttle takes its agents back as they hold, a
     for (int t = 0; t < 120 * 40 && (agents[0].goal() == Vec2{0, -10} || agents[1].goal() == Vec2{0, -10});
          ++t)
         scene.update(tick, {});
-    REQUIRE(agents[0].goal() == *scene.showcase()->stop(0));
-    REQUIRE(agents[1].goal() == *scene.showcase()->stop(1));
-    CHECK(scene.showcase()->stop(0)->x == scene.showcase()->stop(1)->x);
+    REQUIRE(agents[0].goal() == *scene.showcase().showcase()->stop(0));
+    REQUIRE(agents[1].goal() == *scene.showcase().showcase()->stop(1));
+    CHECK(scene.showcase().showcase()->stop(0)->x == scene.showcase().showcase()->stop(1)->x);
 }
 
 TEST_CASE("an agent that turns alone keeps its rhythm while a user sends another away") {
     auto scene = arena({{-5, 4}, {-10, -4}});
     scene.set_showcase(Showcase::shuttle({{{-5, 4}, {5, 4}}, {{-10, -4}, {10, -4}}}, Turn::alone, 1));
-    const auto agents = scene.agents();
+    const auto agents = scene.population().agents();
     scene.command_agent(1, {-18, -12});
     int held = -1, left = -1;
     for (int t = 0; t < 120 * 10 && left < 0; ++t) {
@@ -203,7 +203,7 @@ TEST_CASE("roaming agents travel to seeded points inside the area, the same ones
         std::vector<Vec2> seen;
         for (int t = 0; t < 120 * 20; ++t) {
             scene.update(tick, {});
-            for (const auto &agent : scene.agents())
+            for (const auto &agent : scene.population().agents())
                 if (!agent.holding() && (seen.empty() || !(seen.back() == agent.goal())) &&
                     std::ranges::find(seen, agent.goal()) == seen.end())
                     seen.push_back(agent.goal());
@@ -237,16 +237,16 @@ TEST_CASE("following agents keep near their slots, and a commanded one is left a
         scene.update(tick, {});
         if (t > 120 * 2) {
             for (std::size_t i = 0; i < 3; ++i)
-                error += kinetra::length(position(scene, i) - scene.showcase()->slot_target(i));
+                error += kinetra::length(position(scene, i) - scene.showcase().showcase()->slot_target(i));
             ++samples;
         }
     }
     CHECK(error / float(3 * samples) < 2);
     // In 16 seconds the lure has travelled 32 units around the square.
-    CHECK(kinetra::length(scene.showcase()->lure_position(0) - Vec2{4, 6}) < 0.05f);
+    CHECK(kinetra::length(scene.showcase().showcase()->lure_position(0) - Vec2{4, 6}) < 0.05f);
 
     scene.command_agent(1, {-18, 10});
-    const auto &agent = scene.agents()[1];
+    const auto &agent = scene.population().agents()[1];
     for (int t = 0; t < 120 * 2; ++t)
         scene.update(tick, {});
     CHECK(agent.goal() == Vec2{-18, 10});
@@ -269,27 +269,27 @@ TEST_CASE("a showcase command ends the passing plan agreed for the old goal") {
     auto scene = arena({{-15, 0}, {15, 0}});
     scene.set_passing(true);
     scene.set_showcase(std::move(showcase));
-    std::vector<Vec2> goals{scene.agents()[0].goal(), scene.agents()[1].goal()};
+    std::vector<Vec2> goals{scene.population().agents()[0].goal(), scene.population().agents()[1].goal()};
     int formed = 0, stale = 0;
     for (int t = 0; t < 120 * 12; ++t) {
         scene.update(tick, {});
-        const bool commanded =
-            !(scene.agents()[0].goal() == goals[0]) || !(scene.agents()[1].goal() == goals[1]);
-        goals = {scene.agents()[0].goal(), scene.agents()[1].goal()};
-        const auto events = scene.passing_events();
+        const bool commanded = !(scene.population().agents()[0].goal() == goals[0]) ||
+                               !(scene.population().agents()[1].goal() == goals[1]);
+        goals = {scene.population().agents()[0].goal(), scene.population().agents()[1].goal()};
+        const auto events = scene.passing().events();
         const bool formed_now = std::ranges::any_of(events, [](const kinetra::PassingEvent &event) {
             return event.kind == kinetra::PassingEventKind::formed;
         });
         formed += formed_now;
         // A plan that survives a new goal must have been agreed after it, in this tick.
-        stale += commanded && !scene.passing_plans().empty() && !formed_now;
+        stale += commanded && !scene.passing().plans().empty() && !formed_now;
     }
     CHECK(formed > 0);
     CHECK(stale == 0);
 }
 
 TEST_CASE("a scene in Terrain refuses a showcase, and a dormant agent waits for its leg") {
-    Scene terrain(1, 7);
+    Simulation terrain(1, 7);
     CHECK_THROWS_AS(terrain.set_showcase(Showcase::roam(1, {{-1, -1}, {1, 1}}, 1, 0)), std::invalid_argument);
 
     auto showcase = Showcase::shuttle({{{-10, 0}, {10, 0}}}, Turn::together, 0);
@@ -316,12 +316,12 @@ TEST_CASE("showcase scripts reject what they cannot run") {
     CHECK_THROWS_AS(Showcase::follow({{{{0, 0}, {1, 0}}, 1, 0}}, {{1, {}}}, false), std::invalid_argument);
     auto scene = arena({{-10, 0}});
     CHECK_THROWS_AS(scene.set_showcase(Showcase::roam(2, {{-1, -1}, {1, 1}}, 1, 0)), std::invalid_argument);
-    CHECK_FALSE(scene.showcase());
+    CHECK_FALSE(scene.showcase().showcase());
     scene.set_showcase(Showcase::roam(1, {{-1, -1}, {1, 1}}, 1, 0));
-    CHECK(scene.showcase());
-    const std::size_t body = scene.agents().front().body_id();
+    CHECK(scene.showcase().showcase());
+    const std::size_t body = scene.population().agents().front().body_id();
     scene.place_agents(std::vector{body}, 7);
-    CHECK_FALSE(scene.showcase());
+    CHECK_FALSE(scene.showcase().showcase());
 }
 
 TEST_CASE("every showcase scenario repeats without contact") {
@@ -345,9 +345,9 @@ TEST_CASE("every showcase scenario repeats without contact") {
           Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 2, 2},
           Expectation{Scenario::swarm, 30, 2, 3}}) {
         CAPTURE(demo::scenario_label(scenario));
-        Scene scene(0, 42, scenario);
-        REQUIRE(scene.agents().size() == agents);
-        REQUIRE(scene.showcase());
+        Simulation scene(0, 42, scenario);
+        REQUIRE(scene.population().agents().size() == agents);
+        REQUIRE(scene.showcase().showcase());
         std::vector<int> holds(agents);
         std::vector<bool> holding(agents);
         float deepest = 0, farthest_from_stop = 0, from_slots = 0;
@@ -356,18 +356,19 @@ TEST_CASE("every showcase scenario repeats without contact") {
         for (int t = 0; t < 120 * 40; ++t) {
             scene.update(tick, {});
             for (std::size_t i = 0; i < agents; ++i) {
-                const auto &agent = scene.agents()[i];
+                const auto &agent = scene.population().agents()[i];
                 active = active && agent.active();
                 if (agent.holding() && !holding[i]) {
                     ++holds[i];
                     // A shuttle's leg ends at its stop, not where its time ran out.
-                    if (const auto stop = scene.showcase()->stop(i))
+                    if (const auto stop = scene.showcase().showcase()->stop(i))
                         farthest_from_stop =
                             std::max(farthest_from_stop, kinetra::length(position(scene, i) - *stop));
                 }
                 holding[i] = agent.holding();
                 if (slot_distance > 0 && t >= 120 * 5) {
-                    from_slots += kinetra::length(position(scene, i) - scene.showcase()->slot_target(i));
+                    from_slots +=
+                        kinetra::length(position(scene, i) - scene.showcase().showcase()->slot_target(i));
                     ++slot_samples;
                 }
             }

@@ -30,7 +30,7 @@ using demo::testing::frame_seconds;
 using demo::testing::session_camera;
 
 Vec2 player_position(const Application &application) {
-    return demo::testing::player_position(application.scene());
+    return demo::testing::player_position(application.simulation());
 }
 
 /// Summed path length in world units that the active agents cover in `frames` frames.
@@ -38,24 +38,25 @@ float distance_covered(Application &application, Camera2D &camera, int frames) {
     float covered = 0;
     for (int frame = 0; frame < frames; ++frame) {
         std::vector<Vec2> before;
-        for (const auto &agent : application.scene().agents())
-            before.push_back(application.scene().world().body(agent.body_id()).position);
+        for (const auto &agent : application.simulation().population().agents())
+            before.push_back(application.simulation().bodies().world().body(agent.body_id()).position);
         application.advance(frame_seconds, {}, camera);
         // A standing player streams nothing in or out, so the agents keep their order.
-        const auto agents = application.scene().agents();
+        const auto agents = application.simulation().population().agents();
         REQUIRE(agents.size() == before.size());
         for (std::size_t i = 0; i < agents.size(); ++i)
-            covered += distance(application.scene().world().body(agents[i].body_id()).position, before[i]);
+            covered += distance(application.simulation().bodies().world().body(agents[i].body_id()).position,
+                                before[i]);
     }
     return covered;
 }
 
 /// The loaded terrain body of `shape` that lies nearest to the player of `scene`.
-Body nearest_terrain(const Scene &scene, Shape shape) {
-    const auto bodies = scene.world().bodies();
-    const Vec2 player = bodies[scene.player()].position;
+Body nearest_terrain(const Simulation &scene, Shape shape) {
+    const auto bodies = scene.bodies().world().bodies();
+    const Vec2 player = bodies[scene.bodies().player()].position;
     std::optional<Body> nearest;
-    for (std::size_t id = scene.moving_body_count(); id < bodies.size(); ++id)
+    for (std::size_t id = scene.bodies().moving_count(); id < bodies.size(); ++id)
         if (bodies[id].shape == shape &&
             (!nearest || distance(bodies[id].position, player) < distance(nearest->position, player)))
             nearest = bodies[id];
@@ -75,7 +76,7 @@ TEST_CASE("a steering wanderer heading for terrain gets away from it without tou
         for (const Shape shape : {Shape::circle, Shape::box}) {
             CAPTURE(reciprocal);
             CAPTURE(static_cast<int>(shape));
-            Scene scene(1, 42);
+            Simulation scene(1, 42);
             scene.set_reciprocal_avoidance(reciprocal);
             // The agent walks a straight line unless avoidance turns it, and its home
             // range does not pull it away from the obstacle.
@@ -90,32 +91,32 @@ TEST_CASE("a steering wanderer heading for terrain gets away from it without tou
                             ? Vec2{0, -1}
                             : Vec2{-1, 0},
                         obstacle.angle);
-            const auto id = scene.agents().front().body_id();
+            const auto id = scene.population().agents().front().body_id();
             const float start_distance = bounding_radius(obstacle) + start_gap;
             scene.moving_body(id).position = obstacle.position - approach * start_distance;
             scene.moving_body(id).velocity = approach * scene.tuning().motion.max_speed;
-            REQUIRE_MESSAGE(!scene.terrain().blocked(scene.world().body(id)),
+            REQUIRE_MESSAGE(!scene.streamer().terrain().blocked(scene.bodies().world().body(id)),
                             "The agent starts inside terrain");
             float covered = 0;
             for (int tick = 0; tick < ticks; ++tick) {
                 INFO("tick " << tick);
-                const Vec2 before = scene.world().body(id).position;
+                const Vec2 before = scene.bodies().world().body(id).position;
                 scene.stream(camera);
                 scene.update(float(frame_seconds), {});
-                const Body &agent = scene.world().body(id);
-                REQUIRE_MESSAGE(scene.agents().front().steers_without_route(),
+                const Body &agent = scene.bodies().world().body(id);
+                REQUIRE_MESSAGE(scene.population().agents().front().steers_without_route(),
                                 "The agent stopped wandering by steering");
                 covered += distance(agent.position, before);
                 // Without avoidance of terrain the agent runs into the obstacle and physics
                 // has to push it out again. Avoidance keeps its clearance, so the shapes
                 // never even touch, which also rules out any deeper overlap.
-                const auto terrain = scene.world().bodies().subspan(scene.moving_body_count());
+                const auto terrain = scene.bodies().world().bodies().subspan(scene.bodies().moving_count());
                 const bool touching = std::any_of(terrain.begin(), terrain.end(), [&](const Body &body) {
                     return collide(agent, body).has_value();
                 });
                 REQUIRE_MESSAGE(!touching, "A steering wanderer touched terrain");
             }
-            const Vec2 end = scene.world().body(id).position;
+            const Vec2 end = scene.bodies().world().body(id).position;
             INFO("covered " << covered << ", ended " << distance(end, obstacle.position)
                             << " from the obstacle, started " << start_distance);
             // Stopped in front of the obstacle it would have covered the start gap only.
@@ -302,7 +303,7 @@ TEST_CASE("a single step while paused runs exactly one fixed tick") {
     reference.advance(1.0 / 120, commands, reference_camera);
     const auto positions = [](const Application &application) {
         std::vector<Vec2> result;
-        for (const auto &body : application.scene().world().bodies())
+        for (const auto &body : application.simulation().bodies().world().bodies())
             result.push_back(body.position);
         return result;
     };
@@ -321,7 +322,7 @@ TEST_CASE("a single step while paused runs exactly one fixed tick") {
     CHECK_MESSAGE(stepped.paused(), "A single step ended the pause");
     CHECK_MESSAGE(same(positions(stepped), positions(reference)),
                   "A single step did not move every body by exactly one tick");
-    const auto player = stepped.scene().player();
+    const auto player = stepped.simulation().bodies().player();
     CHECK_MESSAGE(length(stepped.presented_pose(player).position - player_position(stepped)) == 0,
                   "A stepped scene is not drawn at its exact state");
     commands.single_step = false;
@@ -359,18 +360,19 @@ TEST_CASE("switching avoidance mode neither resets nor advances the scene") {
     Camera2D camera;
     FrameCommands commands;
     application.advance(1.0 / 120, commands, camera);
-    CHECK_MESSAGE(application.scene().reciprocal_avoidance(), "Reciprocal avoidance did not start enabled");
-    const auto count = application.scene().agents().size();
+    CHECK_MESSAGE(application.simulation().reciprocal_avoidance(),
+                  "Reciprocal avoidance did not start enabled");
+    const auto count = application.simulation().population().agents().size();
     const auto before = player_position(application);
     commands.reciprocal_avoidance = false;
     application.advance(0, commands, camera);
-    CHECK_MESSAGE((!application.scene().reciprocal_avoidance() &&
-                   application.scene().agents().size() == count &&
+    CHECK_MESSAGE((!application.simulation().reciprocal_avoidance() &&
+                   application.simulation().population().agents().size() == count &&
                    length(before - player_position(application)) == 0),
                   "Switching avoidance mode reset or advanced the scene");
     commands.reciprocal_avoidance = true;
     application.advance(0, commands, camera);
-    CHECK_MESSAGE(application.scene().reciprocal_avoidance(), "Could not restore reciprocal avoidance");
+    CHECK_MESSAGE(application.simulation().reciprocal_avoidance(), "Could not restore reciprocal avoidance");
 }
 
 TEST_CASE("pause stops fixed updates without replaying paused time") {
@@ -429,11 +431,12 @@ TEST_CASE("pointer commands report walking teleport route and agent results") {
     commands.toggle_pause = true;
     commands.pointer = PointerCommand{PointerAction::walk, camera.world_to_screen({12, 0})};
     application.advance(0, commands, camera);
-    CHECK_MESSAGE((application.last_action() == ActionResult::walking && application.scene().player_goal()),
-                  "Walk command lost its route");
-    const auto original_path = application.scene().player_path();
+    CHECK_MESSAGE(
+        (application.last_action() == ActionResult::walking && application.simulation().walker().goal()),
+        "Walk command lost its route");
+    const auto original_path = application.simulation().walker().route();
     std::vector<Vec2> original_homes;
-    for (const auto &agent : application.scene().agents())
+    for (const auto &agent : application.simulation().population().agents())
         original_homes.push_back(agent.home());
     const Vec2 original_position = player_position(application);
     commands = {};
@@ -442,20 +445,21 @@ TEST_CASE("pointer commands report walking teleport route and agent results") {
     application.advance(0, commands, camera);
     CHECK_MESSAGE((application.last_action() == ActionResult::teleport_blocked &&
                    length(player_position(application) - original_position) == 0 &&
-                   application.scene().player_path().size() == original_path.size() &&
-                   application.scene().player_goal()),
+                   application.simulation().walker().route().size() == original_path.size() &&
+                   application.simulation().walker().goal()),
                   "Rejected teleport changed the player or route");
     commands.debug = commands.ghost = false;
     commands.pointer->action = PointerAction::walk;
     application.advance(0, commands, camera);
     CHECK_MESSAGE((application.last_action() == ActionResult::no_route &&
-                   !application.scene().player_goal() && application.scene().player_path().empty()),
+                   !application.simulation().walker().goal() &&
+                   application.simulation().walker().route().empty()),
                   "Failed walk retained the previous route");
     commands.pointer = PointerCommand{PointerAction::target_agents, camera.world_to_screen({3, 4})};
     application.advance(0, commands, camera);
     CHECK_MESSAGE(application.last_action() == ActionResult::agent_goals_set, "Agent command result lost");
-    CHECK_MESSAGE(!application.scene().agents().empty(), "Missing agents for command test");
-    for (const auto &agent : application.scene().agents())
+    CHECK_MESSAGE(!application.simulation().population().agents().empty(), "Missing agents for command test");
+    for (const auto &agent : application.simulation().population().agents())
         CHECK_MESSAGE((!agent.active() || length(agent.goal() - Vec2{3, 4}) == 0),
                       "Active agent missed command");
 
@@ -471,17 +475,17 @@ TEST_CASE("clicking the same agent keeps it selected and closing clears the sele
     Application application(6, 42);
     Camera2D camera;
     application.advance(0, {}, camera);
-    const auto &scene = application.scene();
-    const auto agent = std::find_if(scene.agents().begin(), scene.agents().end(),
+    const auto &scene = application.simulation();
+    const auto agent = std::find_if(scene.population().agents().begin(), scene.population().agents().end(),
                                     [](const auto &candidate) { return candidate.active(); });
-    REQUIRE_MESSAGE(agent != scene.agents().end(), "Missing active agent for selection test");
+    REQUIRE_MESSAGE(agent != scene.population().agents().end(), "Missing active agent for selection test");
     Input input;
     input.clicked = true;
-    input.mouse = camera.world_to_screen(scene.world().body(agent->body_id()).position);
+    input.mouse = camera.world_to_screen(scene.bodies().world().body(agent->body_id()).position);
     application.advance(0, read_commands(input), camera);
-    CHECK_MESSAGE(scene.selected_agent().has_value(), "Left click did not select an agent");
+    CHECK_MESSAGE(scene.selection().home().has_value(), "Left click did not select an agent");
     application.advance(0, read_commands(input), camera);
-    CHECK(scene.selected_agent().has_value());
+    CHECK(scene.selection().home().has_value());
     const auto wandering = inspect_agent(scene);
     REQUIRE(wandering);
     CHECK(wandering->groups.front().rows.front().value == "WANDERING");
@@ -500,10 +504,10 @@ TEST_CASE("clicking the same agent keeps it selected and closing clears the sele
     auto commands = read_commands(input);
     commands.debug = commands.ghost = true;
     application.advance(0, commands, camera);
-    CHECK(scene.selected_agent().has_value());
+    CHECK(scene.selection().home().has_value());
     commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
     application.advance(0, commands, camera);
-    CHECK_MESSAGE((!scene.selected_agent() && length(player_position(application) - start) == 0 &&
+    CHECK_MESSAGE((!scene.selection().home() && length(player_position(application) - start) == 0 &&
                    application.last_action() == ActionResult::none),
                   "Closing the inspector must clear the selection without teleporting the player");
 }
@@ -514,16 +518,16 @@ void print_trace_oracle(demo::Scenario scenario) {
     Camera2D camera;
     camera.pixels_per_unit = initial_zoom;
     application.advance(0, {}, camera);
-    REQUIRE_FALSE(application.scene().agents().empty());
-    const auto home = application.scene().agents().front().home();
-    const auto initial = inspect_agent(application.scene(), home);
+    REQUIRE_FALSE(application.simulation().population().agents().empty());
+    const auto home = application.simulation().population().agents().front().home();
+    const auto initial = inspect_agent(application.simulation(), home);
     REQUIRE(initial);
     const auto &selector = initial->groups.front().rows.back().value;
     CHECK(initial->title == "AGENT " + selector);
     std::cout << "TRACE_SELECTOR " << selector << '\n';
     for (std::uint64_t tick = 1; tick <= 3; ++tick) {
         application.advance(demo::tick_seconds, {}, camera);
-        const auto snapshot = inspect_agent(application.scene(), home);
+        const auto snapshot = inspect_agent(application.simulation(), home);
         REQUIRE(snapshot);
         std::cout << "TRACE_RECORD ";
         kinetra_lab::write_inspector_tick(std::cout, tick, snapshot->title, &*snapshot);
@@ -540,13 +544,13 @@ TEST_CASE("seeded Doorway snapshots for the inspector trace") {
 }
 
 TEST_CASE("the Demo inspector shows a dormant agent until it is evicted") {
-    Scene scene(1, 42);
+    Simulation scene(1, 42);
     Camera2D camera;
     scene.stream(camera);
-    const auto &agent = scene.agents().front();
+    const auto &agent = scene.population().agents().front();
     const auto home = agent.home();
     const auto body = agent.body_id();
-    const auto player = scene.world().body(scene.player()).position;
+    const auto player = scene.bodies().world().body(scene.bodies().player()).position;
     scene.moving_body(body).position = player + Vec2{100, 0};
     scene.stream(camera);
     const auto dormant = inspect_agent(scene, home);
@@ -558,14 +562,14 @@ TEST_CASE("the Demo inspector shows a dormant agent until it is evicted") {
 }
 
 TEST_CASE("opposing held rotation cancels navigation without rotating") {
-    Scene scene(0, 42);
+    Simulation scene(0, 42);
     scene.stream(Camera2D{});
     CHECK_MESSAGE(scene.walk_to({12, 0}), "Missing initial route");
     PlayerControl control;
     control.turn_left = control.turn_right = true;
     scene.update(1.f / 120, control);
-    CHECK_MESSAGE((!scene.player_goal() && scene.player_path().empty() &&
-                   scene.world().body(scene.player()).angular_velocity == 0),
+    CHECK_MESSAGE((!scene.walker().goal() && scene.walker().route().empty() &&
+                   scene.bodies().world().body(scene.bodies().player()).angular_velocity == 0),
                   "Opposing held rotation controls must cancel navigation without rotating");
 }
 
@@ -613,7 +617,7 @@ TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport 
     commands.player.direction = {1, 0};
     // Ten whole ticks and half of the next one.
     application.advance(10.5 / 120, commands, camera);
-    const auto player = application.scene().player();
+    const auto player = application.simulation().bodies().player();
     const auto exact = player_position(application);
     const auto drawn = application.presented_pose(player).position;
     CHECK_MESSAGE(length(exact - drawn) > 0, "A moving player was drawn at its simulated position");
@@ -640,8 +644,8 @@ TEST_CASE("recorded steering forces explain the acceleration and change no motio
     // the other is, and each steered agent's parts add up to its acceleration.
     for (const bool reciprocal : {true, false}) {
         CAPTURE(reciprocal);
-        Scene plain(24, 42), recording(24, 42);
-        for (Scene *scene : {&plain, &recording}) {
+        Simulation plain(24, 42), recording(24, 42);
+        for (Simulation *scene : {&plain, &recording}) {
             scene->set_reciprocal_avoidance(reciprocal);
             scene->stream(session_camera());
         }
@@ -651,14 +655,15 @@ TEST_CASE("recorded steering forces explain the acceleration and change no motio
             INFO("tick " << tick);
             plain.update(1.f / 60, {});
             recording.update(1.f / 60, {});
-            REQUIRE(plain.world().bodies().size() == recording.world().bodies().size());
-            for (std::size_t id = 0; id < plain.world().bodies().size(); ++id)
-                REQUIRE(plain.world().body(id).position == recording.world().body(id).position);
-            CHECK(plain.forces(0) == nullptr);
+            REQUIRE(plain.bodies().world().bodies().size() == recording.bodies().world().bodies().size());
+            for (std::size_t id = 0; id < plain.bodies().world().bodies().size(); ++id)
+                REQUIRE(plain.bodies().world().body(id).position ==
+                        recording.bodies().world().body(id).position);
+            CHECK(plain.record().forces(0) == nullptr);
             // The player walks under manual control, which is no steering.
-            CHECK(recording.forces(recording.player()) == nullptr);
-            for (const auto &agent : recording.agents()) {
-                const auto *forces = recording.forces(agent.body_id());
+            CHECK(recording.record().forces(recording.bodies().player()) == nullptr);
+            for (const auto &agent : recording.population().agents()) {
+                const auto *forces = recording.record().forces(agent.body_id());
                 if (!agent.active()) {
                     CHECK(forces == nullptr);
                     continue;
@@ -680,13 +685,13 @@ TEST_CASE("recorded steering forces explain the acceleration and change no motio
         CHECK_MESSAGE(avoided, "no agent avoided anything, so the test proves little");
     }
     // Turned off, nothing is left to draw.
-    Scene scene(4, 42);
+    Simulation scene(4, 42);
     scene.stream(session_camera());
     scene.record_forces(true);
     scene.update(1.f / 60, {});
     scene.record_forces(false);
-    for (std::size_t id = 0; id < scene.world().bodies().size(); ++id)
-        CHECK(scene.forces(id) == nullptr);
+    for (std::size_t id = 0; id < scene.bodies().world().bodies().size(); ++id)
+        CHECK(scene.record().forces(id) == nullptr);
 }
 
 TEST_CASE("recorded motion aids change no motion and name what each body's steering answers") {
@@ -696,8 +701,8 @@ TEST_CASE("recorded motion aids change no motion and name what each body's steer
     // legacy steering an encounter is named exactly when avoidance replaced seek.
     for (const bool reciprocal : {true, false}) {
         CAPTURE(reciprocal);
-        Scene plain(24, 42), aided(24, 42);
-        for (Scene *scene : {&plain, &aided}) {
+        Simulation plain(24, 42), aided(24, 42);
+        for (Simulation *scene : {&plain, &aided}) {
             scene->set_reciprocal_avoidance(reciprocal);
             scene->stream(session_camera());
         }
@@ -708,18 +713,18 @@ TEST_CASE("recorded motion aids change no motion and name what each body's steer
             INFO("tick " << tick);
             plain.update(1.f / 60, {});
             aided.update(1.f / 60, {});
-            REQUIRE(plain.world().bodies().size() == aided.world().bodies().size());
-            for (std::size_t id = 0; id < plain.world().bodies().size(); ++id)
-                REQUIRE(plain.world().body(id).position == aided.world().body(id).position);
-            CHECK(plain.aids(0) == nullptr);
-            for (const auto &agent : aided.agents()) {
-                const auto *aids = aided.aids(agent.body_id());
+            REQUIRE(plain.bodies().world().bodies().size() == aided.bodies().world().bodies().size());
+            for (std::size_t id = 0; id < plain.bodies().world().bodies().size(); ++id)
+                REQUIRE(plain.bodies().world().body(id).position == aided.bodies().world().body(id).position);
+            CHECK(plain.record().aids(0) == nullptr);
+            for (const auto &agent : aided.population().agents()) {
+                const auto *aids = aided.record().aids(agent.body_id());
                 if (!agent.active()) {
                     CHECK(aids == nullptr);
                     continue;
                 }
                 REQUIRE(aids != nullptr);
-                const auto *forces = aided.forces(agent.body_id());
+                const auto *forces = aided.record().forces(agent.body_id());
                 REQUIRE(forces != nullptr);
                 CHECK(aids->wanted == forces->desired);
                 CHECK(length(aids->wanted) <= aided.tuning().motion.max_speed + 1e-3f);
@@ -747,32 +752,32 @@ TEST_CASE("motion aids are recorded for the selected agent alone unless every bo
     Application application(24, 42);
     Camera2D camera = session_camera();
     application.advance(0, {}, camera);
-    const auto &scene = application.scene();
-    const auto agents = scene.agents();
+    const auto &scene = application.simulation();
+    const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
     FrameCommands commands;
-    commands.pointer = PointerCommand{PointerAction::walk,
-                                      camera.world_to_screen(scene.world().body(awake->body_id()).position)};
+    commands.pointer = PointerCommand{
+        PointerAction::walk, camera.world_to_screen(scene.bodies().world().body(awake->body_id()).position)};
     application.advance(0, commands, camera);
     const auto selected = scene.selected_body();
     REQUIRE(selected);
     const auto aided_count = [&] {
         std::size_t count = 0;
-        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id)
-            count += scene.aids(id) != nullptr;
+        for (std::size_t id = 0; id < scene.bodies().world().bodies().size(); ++id)
+            count += scene.record().aids(id) != nullptr;
         return count;
     };
     commands = {};
     commands.aids = AidedBodies::selected;
     application.advance(frame_seconds, commands, camera);
-    CHECK(scene.aided_bodies() == AidedBodies::selected);
+    CHECK(scene.record().aided_bodies() == AidedBodies::selected);
     CHECK(aided_count() == 1);
-    CHECK(scene.aids(*scene.selected_body()) != nullptr);
+    CHECK(scene.record().aids(*scene.selected_body()) != nullptr);
     commands.aids = AidedBodies::all;
     application.advance(frame_seconds, commands, camera);
-    const auto awake_count =
-        std::size_t(std::ranges::count_if(scene.agents(), [](const auto &agent) { return agent.active(); }));
+    const auto awake_count = std::size_t(
+        std::ranges::count_if(scene.population().agents(), [](const auto &agent) { return agent.active(); }));
     CHECK(aided_count() >= awake_count);
     commands.aids = AidedBodies::none;
     application.advance(frame_seconds, commands, camera);
@@ -783,13 +788,13 @@ TEST_CASE("the trail of an aided body holds where it was drawn in the last secon
     Application application(24, 42);
     Camera2D camera = session_camera();
     application.advance(0, {}, camera);
-    const auto &scene = application.scene();
-    const auto agents = scene.agents();
+    const auto &scene = application.simulation();
+    const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
     FrameCommands commands;
-    commands.pointer = PointerCommand{PointerAction::walk,
-                                      camera.world_to_screen(scene.world().body(awake->body_id()).position)};
+    commands.pointer = PointerCommand{
+        PointerAction::walk, camera.world_to_screen(scene.bodies().world().body(awake->body_id()).position)};
     application.advance(0, commands, camera);
     REQUIRE(scene.selected_body());
     commands = {};
@@ -804,7 +809,7 @@ TEST_CASE("the trail of an aided body holds where it was drawn in the last secon
     CHECK(trail->times().back() - trail->times().front() <= Application::trail_seconds);
     CHECK(trail->times().back() - trail->times().front() >= Application::trail_seconds - 0.05);
     CHECK(trail->points().back() == application.presented_pose(id).position);
-    CHECK(application.trail(scene.player()) == nullptr);
+    CHECK(application.trail(scene.bodies().player()) == nullptr);
     // A pause neither restarts the trail nor grows it: its time stands still.
     const auto size = trail->points().size();
     commands.toggle_pause = true;
@@ -815,14 +820,14 @@ TEST_CASE("the trail of an aided body holds where it was drawn in the last secon
     REQUIRE(application.paused());
     CHECK(application.trail(id)->points().size() >= size - 1);
     CHECK(application.trail(id)->points().size() <= size + 1);
-    CHECK(application.trail(id)->points().back() == scene.world().body(id).position);
+    CHECK(application.trail(id)->points().back() == scene.bodies().world().body(id).position);
     commands.toggle_pause = true;
     application.advance(frame_seconds, commands, camera);
     commands.toggle_pause = false;
     // With every body aided the player keeps one too; without trails none is kept.
     commands.aids = AidedBodies::all;
     application.advance(frame_seconds, commands, camera);
-    CHECK(application.trail(scene.player()) != nullptr);
+    CHECK(application.trail(scene.bodies().player()) != nullptr);
     CHECK(application.trail(*scene.selected_body())->points().size() > 1);
     commands.trails = false;
     application.advance(frame_seconds, commands, camera);
@@ -833,11 +838,11 @@ TEST_CASE("LOCKED keeps the camera on the selected agent until the ghost camera 
     Application application(24, 42);
     Camera2D camera = session_camera();
     application.advance(0, {}, camera);
-    const auto &scene = application.scene();
-    const auto agents = scene.agents();
+    const auto &scene = application.simulation();
+    const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [&](const auto &agent) {
-        return agent.active() &&
-               distance(scene.world().body(agent.body_id()).position, player_position(application)) > 2;
+        return agent.active() && distance(scene.bodies().world().body(agent.body_id()).position,
+                                          player_position(application)) > 2;
     });
     REQUIRE(awake != agents.end());
     FrameCommands commands;
@@ -847,14 +852,14 @@ TEST_CASE("LOCKED keeps the camera on the selected agent until the ghost camera 
     // Locked without a selection, the camera still follows the player.
     CHECK(camera.position == player_position(application));
     commands = {};
-    commands.pointer = PointerCommand{PointerAction::walk,
-                                      camera.world_to_screen(scene.world().body(awake->body_id()).position)};
+    commands.pointer = PointerCommand{
+        PointerAction::walk, camera.world_to_screen(scene.bodies().world().body(awake->body_id()).position)};
     application.advance(0, commands, camera);
     REQUIRE(scene.selected_body());
     for (int frame = 0; frame < 60; ++frame) {
         application.advance(frame_seconds, {}, camera);
         REQUIRE(application.camera_target() == scene.selected_body());
-        CHECK(camera.position == scene.world().body(*scene.selected_body()).position);
+        CHECK(camera.position == scene.bodies().world().body(*scene.selected_body()).position);
         CHECK_FALSE(scene.following());
     }
     // The ghost camera wins: the camera pans from where it is, and the lock stays on.
@@ -868,7 +873,7 @@ TEST_CASE("LOCKED keeps the camera on the selected agent until the ghost camera 
     CHECK(application.camera_locked());
     // Without the ghost the agent is followed again; when the selection ends, the player.
     application.advance(frame_seconds, {}, camera);
-    CHECK(camera.position == scene.world().body(*scene.selected_body()).position);
+    CHECK(camera.position == scene.bodies().world().body(*scene.selected_body()).position);
     commands = {};
     commands.pointer = PointerCommand{PointerAction::clear_selection, {}};
     application.advance(frame_seconds, commands, camera);
@@ -886,15 +891,15 @@ TEST_CASE("Shift with a click walks the player while an agent is selected and se
     Application application(24, 42);
     Camera2D camera = session_camera();
     application.advance(0, {}, camera);
-    const auto &scene = application.scene();
-    const auto agents = scene.agents();
+    const auto &scene = application.simulation();
+    const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
     Input click;
     click.clicked = true;
-    click.mouse = camera.world_to_screen(scene.world().body(awake->body_id()).position);
+    click.mouse = camera.world_to_screen(scene.bodies().world().body(awake->body_id()).position);
     application.advance(0, read_commands(click), camera);
-    const auto selected = scene.selected_agent();
+    const auto selected = scene.selection().home();
     REQUIRE(selected);
     const auto before = inspect_agent(scene);
     REQUIRE(before);
@@ -904,16 +909,17 @@ TEST_CASE("Shift with a click walks the player while an agent is selected and se
     shifted.mouse = camera.world_to_screen(player_position(application) + Vec2{3, 0});
     application.advance(0, read_commands(shifted), camera);
     CHECK(application.last_action() == ActionResult::walking);
-    CHECK(scene.player_goal().has_value());
-    CHECK(scene.selected_agent() == selected);
+    CHECK(scene.walker().goal().has_value());
+    CHECK(scene.selection().home() == selected);
     const auto after = inspect_agent(scene);
     REQUIRE(after);
     CHECK(after->groups.front().rows.front().value == before->groups.front().rows.front().value);
     // Shift with a click on another agent walks there too and keeps the selection.
-    const auto other = std::ranges::find_if(
-        scene.agents(), [&](const auto &agent) { return agent.active() && agent.home() != *selected; });
-    REQUIRE(other != scene.agents().end());
-    shifted.mouse = camera.world_to_screen(scene.world().body(other->body_id()).position);
+    const auto other = std::ranges::find_if(scene.population().agents(), [&](const auto &agent) {
+        return agent.active() && agent.home() != *selected;
+    });
+    REQUIRE(other != scene.population().agents().end());
+    shifted.mouse = camera.world_to_screen(scene.bodies().world().body(other->body_id()).position);
     application.advance(0, read_commands(shifted), camera);
-    CHECK(scene.selected_agent() == selected);
+    CHECK(scene.selection().home() == selected);
 }

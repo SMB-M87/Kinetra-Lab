@@ -109,7 +109,7 @@ std::string_view action_text(ActionResult result) {
 
 void render(Runtime &runtime, const Application &application, const Layers &layers,
             const FrameOverlays &overlays) {
-    const auto &scene = application.scene();
+    const auto &simulation = application.simulation();
     // A moving body as drawn: its interpolated pose; fixed terrain never moves.
     const auto presented = [&](std::size_t id, const Body &body) {
         if (body.motion == Motion::fixed)
@@ -124,37 +124,38 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     // The camera follows the drawn player, or the drawn agent it is locked on, not the
     // simulated one, or that body would jitter on screen. Only for this frame's drawing: the
     // session keeps its camera.
-    const bool streamed = scene.scenario() == Scenario::terrain;
-    const auto followed = application.camera_target()     ? application.camera_target()
-                          : streamed && scene.following() ? std::optional(scene.player())
-                                                          : std::nullopt;
+    const bool streamed = simulation.scenario() == Scenario::terrain;
+    const auto followed = application.camera_target()          ? application.camera_target()
+                          : streamed && simulation.following() ? std::optional(simulation.bodies().player())
+                                                               : std::nullopt;
     const kinetra::ScopedCameraShift follow_drawn_body(
-        runtime.camera, followed ? position(*followed) - scene.world().body(*followed).position : Vec2{});
+        runtime.camera,
+        followed ? position(*followed) - simulation.bodies().world().body(*followed).position : Vec2{});
     runtime.begin();
     // Distant Ghost terrain is sampled for presentation only; it owns no physics or agents.
-    if (streamed && !scene.following()) {
-        const auto center = scene.world().body(scene.player()).position;
+    if (streamed && !simulation.following()) {
+        const auto center = simulation.bodies().world().body(simulation.bodies().player()).position;
         const auto half = runtime.camera.viewport * (1.25f / 10.f);
         const Aabb resident{center - half, center + half};
-        if (scene.view().min.x < resident.min.x || scene.view().min.y < resident.min.y ||
-            scene.view().max.x > resident.max.x || scene.view().max.y > resident.max.y) {
-            for (const auto &[coordinate, bodies] : scene.preview().chunks())
+        if (simulation.view().min.x < resident.min.x || simulation.view().min.y < resident.min.y ||
+            simulation.view().max.x > resident.max.x || simulation.view().max.y > resident.max.y) {
+            for (const auto &[coordinate, bodies] : simulation.streamer().preview().chunks())
                 for (const auto &body : bodies)
-                    if (scene.view().overlaps(bounds(body)) && !resident.overlaps(bounds(body)))
+                    if (simulation.view().overlaps(bounds(body)) && !resident.overlaps(bounds(body)))
                         draw_body(runtime, body, false);
         }
     }
     // Each route the PATHS layer shows, by the id of the body that follows it.
     std::vector<std::span<const Vec2>> routes;
     if (layers.shows(Layer::paths)) {
-        routes.resize(scene.world().bodies().size());
-        routes[scene.player()] = scene.player_path();
-        for (const auto &agent : scene.agents())
+        routes.resize(simulation.bodies().world().bodies().size());
+        routes[simulation.bodies().player()] = simulation.walker().route();
+        for (const auto &agent : simulation.population().agents())
             if (agent.active())
                 routes[agent.body_id()] = agent.route();
     }
     const auto route_color = [&](std::size_t body) {
-        return body == scene.player() ? player_route_color : layer_color::paths;
+        return body == simulation.bodies().player() ? player_route_color : layer_color::paths;
     };
     const auto &motion = application.tuning().motion;
     // A body's velocity as its share of MAX SPEED.
@@ -172,7 +173,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     // and a part that decides the result alone shows in its own color with a white edge.
     const auto forces_of = [&](std::size_t id) {
         std::vector<ForceArrow> arrows;
-        const auto *forces = layers.shows(Layer::forces) ? scene.forces(id) : nullptr;
+        const auto *forces = layers.shows(Layer::forces) ? simulation.record().forces(id) : nullptr;
         if (!forces)
             return arrows;
         const auto add = [&](Vec2 force, Color color, const kinetra::ArrowStyle &style) {
@@ -185,22 +186,25 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
             add(forces->seek, layer_color::seek_force, kinetra::force_arrow);
         if (layers.shows(Layer::avoidance))
             add(forces->avoidance, layer_color::avoidance_force, kinetra::force_arrow);
-        if (layers.shows(Layer::separation) && !scene.reciprocal_avoidance())
+        if (layers.shows(Layer::separation) && !simulation.reciprocal_avoidance())
             add(forces->separation, layer_color::separation_force, kinetra::force_arrow);
         return arrows;
     };
-    // The bodies whose motion aids show: what the scene recorded in the last tick, or for a
+    // The bodies whose motion aids show: what the simulation recorded in the last tick, or for a
     // trail what the application kept.
-    const auto aided = [&](std::size_t id) { return layers.shows(Layer::aids) ? scene.aids(id) : nullptr; };
+    const auto aided = [&](std::size_t id) {
+        return layers.shows(Layer::aids) ? simulation.record().aids(id) : nullptr;
+    };
     const auto wanted_arrow_of = [&](const MotionAids &aids) { return velocity_arrow_of(aids.wanted); };
     const auto draw_bodies = [&](Bodies which) {
         const bool moving = which == Bodies::moving;
-        for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
-            const auto &simulated = scene.world().body(id);
-            if ((simulated.motion != Motion::fixed) != moving || !scene.view().overlaps(bounds(simulated)))
+        for (std::size_t id = 0; id < simulation.bodies().world().bodies().size(); ++id) {
+            const auto &simulated = simulation.bodies().world().body(id);
+            if ((simulated.motion != Motion::fixed) != moving ||
+                !simulation.view().overlaps(bounds(simulated)))
                 continue;
             const Body body = presented(id, simulated);
-            draw_body(runtime, body, id == scene.player());
+            draw_body(runtime, body, id == simulation.bodies().player());
             if (layers.shows(Layer::collision_shapes))
                 draw_collision_shape(runtime, body);
             // The start of the body's own route, over this body only, up to its inner radius so
@@ -226,7 +230,8 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     // The aids under the bodies: what steering sensed, where the body was and the line to the
     // neighbor it answers.
     const float aid_width = runtime.camera.world_length(aid_line_pixels);
-    for (std::size_t id = 0; layers.shows(Layer::aids) && id < scene.world().bodies().size(); ++id) {
+    for (std::size_t id = 0; layers.shows(Layer::aids) && id < simulation.bodies().world().bodies().size();
+         ++id) {
         if (layers.shows(Layer::trail))
             if (const auto *trail = application.trail(id))
                 kinetra::draw_debug_trail(runtime, *trail, layer_color::trail, aid_line_pixels,
@@ -247,9 +252,9 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     draw_bodies(Bodies::moving);
     // Over the bodies: each moving body's velocity, the parts of its steering and the velocity
     // its steering wants.
-    for (std::size_t id = 0; id < scene.world().bodies().size(); ++id) {
-        const auto &simulated = scene.world().body(id);
-        if (simulated.motion == Motion::fixed || !scene.view().overlaps(bounds(simulated)))
+    for (std::size_t id = 0; id < simulation.bodies().world().bodies().size(); ++id) {
+        const auto &simulated = simulation.bodies().world().body(id);
+        if (simulated.motion == Motion::fixed || !simulation.view().overlaps(bounds(simulated)))
             continue;
         if (layers.shows(Layer::velocity))
             kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
@@ -262,10 +267,11 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                                       layer_color::wanted, kinetra::velocity_arrow);
     }
     // Over the bodies: where the body and its neighbor are predicted to touch, and when.
-    for (std::size_t id = 0; layers.shows(Layer::encounter) && id < scene.world().bodies().size(); ++id)
+    for (std::size_t id = 0;
+         layers.shows(Layer::encounter) && id < simulation.bodies().world().bodies().size(); ++id)
         if (const auto *aids = aided(id); aids && aids->encounter) {
             const auto &encounter = *aids->encounter;
-            Body agent = scene.world().body(id);
+            Body agent = simulation.bodies().world().body(id);
             agent.position = encounter.agent;
             draw_outline(runtime, agent, layer_color::encounter);
             draw_outline(runtime, encounter.other, layer_color::encounter);
@@ -279,19 +285,20 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         // Every awake agent is tied to its home; the range itself would clutter the view for
         // a whole crowd, so only the selected agent shows it.
         const float width = runtime.camera.world_length(1);
-        for (const auto &agent : scene.agents()) {
+        for (const auto &agent : simulation.population().agents()) {
             if (!agent.active())
                 continue;
             runtime.line(position(agent.body_id()), agent.home(), width, layer_color::home_range);
             runtime.circle(agent.home(), 3 * width, layer_color::home_range);
-            if (scene.selected_agent() && length(agent.home() - *scene.selected_agent()) < 0.001f)
+            if (simulation.selection().home() &&
+                length(agent.home() - *simulation.selection().home()) < 0.001f)
                 draw_debug_circle(runtime, agent.home(), application.tuning().wander.range,
                                   layer_color::home_range);
         }
     }
-    if (scene.selected_agent())
-        for (const auto &agent : scene.agents())
-            if (length(agent.home() - *scene.selected_agent()) < 0.001f) {
+    if (simulation.selection().home())
+        for (const auto &agent : simulation.population().agents())
+            if (length(agent.home() - *simulation.selection().home()) < 0.001f) {
                 draw_debug_circle(runtime, position(agent.body_id()), 0.8f, {1, 1, 0});
                 // Where an arrow of the selected agent ends at its limit, while one shows.
                 if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) ||
@@ -299,21 +306,23 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                     draw_debug_circle(runtime, position(agent.body_id()), arrow_reference, limit_ring_color);
             }
     if (layers.shows(Layer::active_agents))
-        for (const auto &agent : scene.agents())
+        for (const auto &agent : simulation.population().agents())
             if (agent.active())
                 runtime.circle(position(agent.body_id()), 0.18f, layer_color::active_agents);
 
     if (overlays.statistics) {
-        const auto active = std::count_if(scene.agents().begin(), scene.agents().end(),
-                                          [](const auto &agent) { return agent.active(); });
-        const auto layout = streamed ? "CHUNKS " + std::to_string(scene.terrain().chunks().size())
-                                     : std::string(scenario_label(scene.scenario()));
-        auto text =
-            "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
-            std::to_string(scene.agents().size()) + " " + layout +
-            (scene.reciprocal_avoidance() ? " AVOID LIMIT " + std::to_string(scene.avoidance_limited())
-                                          : " AVOID LEGACY");
-        // What the debug menu's SIMULATION rows did to time is not visible in the scene itself.
+        const auto active =
+            std::count_if(simulation.population().agents().begin(), simulation.population().agents().end(),
+                          [](const auto &agent) { return agent.active(); });
+        const auto layout = streamed
+                                ? "CHUNKS " + std::to_string(simulation.streamer().terrain().chunks().size())
+                                : std::string(scenario_label(simulation.scenario()));
+        auto text = "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
+                    std::to_string(simulation.population().agents().size()) + " " + layout +
+                    (simulation.reciprocal_avoidance()
+                         ? " AVOID LIMIT " + std::to_string(simulation.record().avoidance_limited())
+                         : " AVOID LEGACY");
+        // What the debug menu's SIMULATION rows did to time is not visible in the simulation itself.
         if (application.paused())
             text += " PAUSED";
         else if (overlays.target_ups != real_time_ups)
@@ -338,15 +347,16 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
 }
 
 std::string status_text(const Application &application, const Layers &layers) {
-    const auto &scene = application.scene();
-    const bool streamed = scene.scenario() == Scenario::terrain;
-    const auto layout = streamed ? std::to_string(scene.terrain().chunks().size()) + " chunks"
-                                 : std::string(scenario_label(scene.scenario()));
-    const auto camera = scene.following() ? (streamed ? "camera FOLLOW" : "camera FIXED") : "camera FREE";
-    return std::to_string(scene.agents().size()) + " agents | " +
+    const auto &simulation = application.simulation();
+    const bool streamed = simulation.scenario() == Scenario::terrain;
+    const auto layout = streamed ? std::to_string(simulation.streamer().terrain().chunks().size()) + " chunks"
+                                 : std::string(scenario_label(simulation.scenario()));
+    const auto camera =
+        simulation.following() ? (streamed ? "camera FOLLOW" : "camera FIXED") : "camera FREE";
+    return std::to_string(simulation.population().agents().size()) + " agents | " +
            (application.paused() ? "PAUSED" : "running") + " | " + layout + " | " + camera + " | paths " +
            (layers.shows(Layer::paths) ? "ON" : "OFF") +
-           (scene.reciprocal_avoidance() ? " | avoidance RECIPROCAL | " : " | avoidance LEGACY | ") +
+           (simulation.reciprocal_avoidance() ? " | avoidance RECIPROCAL | " : " | avoidance LEGACY | ") +
            std::string(action_text(application.last_action()));
 }
 
