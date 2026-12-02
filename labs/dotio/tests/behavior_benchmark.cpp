@@ -48,7 +48,7 @@ bool sight_blocked(dotio::Application &application, kinetra::Vec2 from, kinetra:
 }
 
 bool route_empty(const dotio::Enemy &enemy) {
-    return enemy.path.empty();
+    return !enemy.route.following();
 }
 
 // --- Scripted player. -----------------------------------------------------------------

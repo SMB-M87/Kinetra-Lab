@@ -59,14 +59,14 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     const auto steering = enemy->steering();
     kinetra::InspectorGroup route{
         "ROUTE",
-        {{"GOAL", enemy->path.empty() ? "NONE" : location(enemy->path.destination())},
-         {"WAYPOINTS LEFT", std::to_string(enemy->path.size())}}};
+        {{"GOAL", enemy->route.following() ? location(*enemy->route.goal()) : "NONE"},
+         {"WAYPOINTS LEFT", std::to_string(enemy->route.route().size())}}};
     if (live.is<Attack>() || live.is<Pursue>() || live.is<Kamikaze>())
         route.rows.push_back({"PLAYER TARGET", location(enemy->target)});
     if (live.is<Wander>() && tuning.wander == WanderMode::steering)
         route.rows.push_back({"HEADING", inspector_number(enemy->wander_heading) + " RAD"});
     std::size_t i = 0;
-    for (const auto point : enemy->path.remaining())
+    for (const auto point : enemy->route.route())
         route.rows.push_back({std::to_string(++i), location(point)});
     return kinetra::InspectorSnapshot{
         "ENEMY " + std::to_string(slot) + "-" + std::to_string(generation),

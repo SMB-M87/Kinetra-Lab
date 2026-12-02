@@ -21,19 +21,18 @@ constexpr float waypoint_reach_cells = 0.666f;
 /// grid cells: it hides at the shelter's center.
 constexpr float shelter_reach_cells = 0.1f;
 
-/// The point `enemy` steers toward on its route, or nothing for an empty route. A waypoint
-/// closer than `reach` legacy pixels is passed and the next one taken; after the last one
-/// is passed, the enemy still steers toward it for this update.
-std::optional<kinetra::Vec2> steering_point(Enemy &enemy, float reach) {
-    auto &route = enemy.path;
-    if (route.empty())
+/// The point `enemy` steers toward on its route `delta` updates after the last one, or
+/// nothing while it follows no trip. A waypoint closer than `reach` legacy pixels is passed
+/// and the next one taken (PassWithin); after the last one is passed, the trip ends and the
+/// enemy still steers toward that waypoint for this update. An enemy at a nonfinite position
+/// steers nowhere, so it cannot stop the game.
+std::optional<kinetra::Vec2> steering_point(Enemy &enemy, float reach, float delta) {
+    auto &route = enemy.route;
+    if (!route.following() || !kinetra::finite(enemy.body.position))
         return std::nullopt;
-    auto point = route.next();
-    if (kinetra::length(point - enemy.body.position) < reach) {
-        route.advance();
-        if (!route.empty())
-            point = route.next();
-    }
+    const auto point = route.advance(enemy.body.position, delta, PassWithin{reach});
+    if (route.route().empty())
+        route.stop();
     return point;
 }
 
@@ -62,10 +61,10 @@ kinetra::Vec2 aimed_arrow(const Enemy &enemy, float arrow_speed, float predictio
 /// cell than the target's: the target moved since the route was planned. A failed plan keeps
 /// the old route, as the original game did.
 void follow_target(Enemy &enemy) {
-    if (!enemy.path.empty() && Grid::cell_of(enemy.path.destination()) == Grid::cell_of(enemy.target))
+    if (enemy.route.following() && Grid::cell_of(*enemy.route.goal()) == Grid::cell_of(enemy.target))
         return;
     if (auto route = plan_route(enemy.simulation().grid(), enemy.body.position, enemy.target); !route.empty())
-        enemy.path = std::move(route);
+        enemy.route.follow(std::move(route));
 }
 } // namespace
 
@@ -74,7 +73,7 @@ void Wander::execute(Enemy &enemy, const float delta) const {
         steer_wander(enemy, delta);
         return;
     }
-    const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells);
+    const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells, delta);
     if (!point)
         return;
     // The original game aims at a random point around the waypoint, wider than tall, every
@@ -91,7 +90,7 @@ void Wander::execute(Enemy &enemy, const float delta) const {
 
 void Wander::decide(Enemy &enemy) {
     if (enemy.line_of_sight) {
-        enemy.path.clear();
+        enemy.route.stop();
         enemy.enter<Attack>();
         return;
     }
@@ -101,11 +100,11 @@ void Wander::decide(Enemy &enemy) {
         return;
     }
 
-    if (enemy.path.empty()) {
+    if (!enemy.route.following()) {
         if (const auto cell = Grid::cell_of(enemy.body.position); cell.row >= 0) {
             auto &world = enemy.simulation();
             const auto goal = world.grid().generate_grid_entry(cell, world.behavior_random());
-            enemy.path = plan_route(world.grid(), enemy.body.position, Grid::center_of(goal));
+            enemy.route.follow(plan_route(world.grid(), enemy.body.position, Grid::center_of(goal)));
         }
     }
 }
@@ -151,18 +150,18 @@ void Attack::decide(Enemy &enemy) {
 }
 
 void Pursue::execute(Enemy &enemy, const float delta) const {
-    if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells))
+    if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells, delta))
         accelerate_toward(enemy, *point, enemy.simulation().enemy_tuning().pursue_force, delta);
 }
 
 void Pursue::decide(Enemy &enemy) {
     if (enemy.line_of_sight) {
-        enemy.path.clear();
+        enemy.route.stop();
         enemy.enter<Attack>();
         return;
     }
     if (exhausted(enemy.simulation().difficulty_settings())) {
-        enemy.path.clear();
+        enemy.route.stop();
         enemy.enter<Wander>();
         return;
     }
@@ -179,8 +178,8 @@ void Pursue::decide(Enemy &enemy) {
 void Recover::execute(Enemy &enemy, const float delta) const {
     // The last waypoint is the shelter itself: the enemy goes all the way to its center.
     const float reach =
-        (enemy.path.size() > 1 ? waypoint_reach_cells : shelter_reach_cells) * Grid::cell_size;
-    if (const auto point = steering_point(enemy, reach))
+        (enemy.route.route().size() > 1 ? waypoint_reach_cells : shelter_reach_cells) * Grid::cell_size;
+    if (const auto point = steering_point(enemy, reach, delta))
         accelerate_toward(enemy, *point, enemy.simulation().enemy_tuning().recover_force, delta);
 }
 
@@ -188,7 +187,7 @@ void Recover::decide(Enemy &enemy) {
     if (enemy.weapon().reloaded()) {
         enemy.fear = kinetra::uniform_between(enemy.simulation().behavior_random(), Enemy::spawn_fear_min,
                                               Enemy::reloaded_fear_max);
-        enemy.path.clear();
+        enemy.route.stop();
         enemy.enter<Pursue>();
         return;
     }
@@ -199,7 +198,7 @@ void Recover::decide(Enemy &enemy) {
     }
 
     // Seen without a shelter to go to, or caught near the player: look for a (new) shelter.
-    const bool seen_without_route = enemy.line_of_sight && enemy.path.empty();
+    const bool seen_without_route = enemy.line_of_sight && !enemy.route.following();
     const bool player_close = std::abs(enemy.body.position.x - enemy.target.x) <= Grid::cell_size * 2.5f &&
                               std::abs(enemy.body.position.y - enemy.target.y) <= Grid::cell_size * 2.5f;
     if (!seen_without_route && !player_close)
@@ -218,7 +217,7 @@ void Recover::decide(Enemy &enemy) {
     if (memory.failed_shelter != search) {
         if (auto shelter = plan_shelter(grid, enemy.body.position, enemy.target, enemy.fear);
             !shelter.empty()) {
-            enemy.path = std::move(shelter);
+            enemy.route.follow(std::move(shelter));
             memory.failed_shelter.reset();
             return;
         }
@@ -232,10 +231,10 @@ void Kamikaze::execute(Enemy &enemy, const float delta) const {
     const float force = enemy.simulation().enemy_tuning().kamikaze_force;
     if (enemy.line_of_sight) {
         accelerate_toward(enemy, enemy.target, force, delta);
-        enemy.path.clear();
+        enemy.route.stop();
         return;
     }
-    if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells))
+    if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells, delta))
         accelerate_toward(enemy, *point, force, delta);
 }
 

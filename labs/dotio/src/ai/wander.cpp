@@ -70,7 +70,7 @@ void drift_wander_heading(Enemy &enemy) {
 
 void steer_wander(Enemy &enemy, const float delta) {
     // A path planned while WanderMode::path was selected must not be drawn or followed later.
-    enemy.path.clear();
+    enemy.route.stop();
     const auto feelers = wander_feelers(enemy);
     const auto &grid = enemy.simulation().grid();
     if (blocked(grid, feelers[wander_forward_feeler])) {

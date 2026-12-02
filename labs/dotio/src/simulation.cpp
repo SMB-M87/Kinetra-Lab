@@ -86,12 +86,12 @@ kinetra::Vec2 Simulation::stream_around_player() {
     for (auto &enemy : get_enemies()) {
         enemy.body.position -= shift;
         enemy.target -= shift;
-        enemy.path.clear();
+        enemy.route.stop();
         if (enemy.body.position.x < Grid::cell_size * 3 || enemy.body.position.y < Grid::cell_size * 3 ||
             enemy.body.position.x > Grid::cell_size * (Grid::columns - 3) ||
             enemy.body.position.y > Grid::cell_size * (Grid::rows - 3)) {
             enemy.is_active = false;
-            enemy.path.clear();
+            enemy.route.stop();
         }
     }
     projectiles_.shift(shift);
@@ -130,7 +130,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
             }
         resident_cells_ = region;
         for (auto &enemy : get_enemies())
-            enemy.path.clear();
+            enemy.route.stop();
     }
     crates_.erase_if([&](const Crates::Crate &crate) { return outside(crate.body.position, retained_half); });
     // Distance memberships count nearby threats smoothly, independent of player resources.
@@ -160,7 +160,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active && outside(enemy.body.position, retained_half)) {
             enemy.is_active = false;
-            enemy.path.clear();
+            enemy.route.stop();
             enemy.frozen = true;
             continue;
         }
@@ -198,7 +198,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
         }
         enemy.frozen = outside(enemy.body.position, active_half);
         if (enemy.frozen) {
-            enemy.path.clear();
+            enemy.route.stop();
             enemy.body.velocity = {};
         }
     }
@@ -232,7 +232,7 @@ void Simulation::reset() {
             enemy.reset();
         enemy.is_active = false;
         enemy.frozen = true;
-        enemy.path.clear();
+        enemy.route.stop();
         enemy.body.velocity = {};
     }
 }

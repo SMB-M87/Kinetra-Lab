@@ -59,6 +59,6 @@ void drift_wander_heading(Enemy &enemy);
 /// direction is blocked the heading stays. Otherwise one blocked side feeler turns the
 /// heading away from it and prefers that side; two blocked side feelers change nothing.
 /// The enemy then gains speed along its heading: EnemyTuning::wander_force scaled by `delta`
-/// and DifficultySettings::movement_multiplier. Clears Enemy::path.
+/// and DifficultySettings::movement_multiplier. Stops Enemy::route.
 void steer_wander(Enemy &enemy, float delta);
 } // namespace dotio

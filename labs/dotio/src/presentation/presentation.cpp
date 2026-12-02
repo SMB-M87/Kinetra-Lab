@@ -237,7 +237,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     };
     for (auto &enemy : world.get_enemies())
         if (shows_path(enemy))
-            draw_path(enemy.body.position, enemy.path.remaining(), color_of_state(enemy));
+            draw_path(enemy.body.position, enemy.route.route(), color_of_state(enemy));
     // The aids under the bodies: the trail, the cells searched and the neighbors touched, the
     // line to the partner of a planned pass and the velocity wanted. Only the enemies whose
     // updates recorded them (Enemy::aided) have any.
@@ -299,7 +299,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         if (shows_path(enemy)) {
             // Less half the line's width, in legacy pixels, so the line's edge stays on the enemy.
             const auto start =
-                kinetra::polyline_within(enemy.body.position, enemy.path.remaining(),
+                kinetra::polyline_within(enemy.body.position, enemy.route.route(),
                                          enemy.body.radius - from_world({path_width / 2, 0}).x);
             draw_path(start.front(), std::span(start).subspan(1), color_of_state(enemy));
         }

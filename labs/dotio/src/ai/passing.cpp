@@ -58,8 +58,8 @@ void EnemyPassing::end(Tracker<Enemy> &enemies, const Grid &grid, bool replan) {
         enemy.passing_target.reset();
         if (replan)
             for (const auto &event : events)
-                if ((event.movers[0] == slot || event.movers[1] == slot) && !enemy.path.empty())
-                    enemy.path = plan_route(grid, enemy.body.position, enemy.path.destination());
+                if ((event.movers[0] == slot || event.movers[1] == slot) && enemy.route.following())
+                    enemy.route.follow(plan_route(grid, enemy.body.position, *enemy.route.goal()));
         ++slot;
     }
 }
@@ -109,10 +109,10 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
         }
         mover.body = enemy.body;
         mover.state = enemy.frozen ? kinetra::PassingMoverState::standing : kinetra::PassingMoverState::busy;
-        if (!enemy.frozen && !enemy.path.empty() && follows_route(enemy, tuning.wander)) {
+        if (!enemy.frozen && enemy.route.following() && follows_route(enemy, tuning.wander)) {
             mover.state = kinetra::PassingMoverState::free;
-            mover.heading = kinetra::normalized(enemy.path.next() - enemy.body.position);
-            mover.destination = enemy.path.destination();
+            mover.heading = kinetra::normalized(enemy.route.route().front() - enemy.body.position);
+            mover.destination = *enemy.route.goal();
         }
     }
     auto &mover = movers[slots];
@@ -128,11 +128,12 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
     record(events);
     slot = 0;
     for (auto &enemy : enemies) {
-        // An enemy whose plan ended resumes its trip on a route from where it stands.
+        // An enemy whose plan ended resumes its trip on a route from where it stands; without
+        // one its trip ends.
         for (const auto &event : events)
             if (event.kind == kinetra::PassingEventKind::ended &&
-                (event.movers[0] == slot || event.movers[1] == slot) && !enemy.path.empty())
-                enemy.path = plan_route(grid, enemy.body.position, enemy.path.destination());
+                (event.movers[0] == slot || event.movers[1] == slot) && enemy.route.following())
+                enemy.route.follow(plan_route(grid, enemy.body.position, *enemy.route.goal()));
         const auto target = coordinator_.target(slot);
         enemy.passing_target = target ? std::optional{target->point} : std::nullopt;
         ++slot;
