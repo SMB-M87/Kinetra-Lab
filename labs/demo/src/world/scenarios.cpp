@@ -370,16 +370,19 @@ void Simulation::arrange_scenario(std::uint32_t seed) {
     std::vector movers{player_at(layout.player)};
     if (scenario_ == Scenario::gravity)
         add_gravity_props(movers, walls);
+    const std::size_t first_agent = movers.size();
     for (const auto home : layout.homes) {
         Body mover;
         mover.motion = Motion::controlled;
         mover.position = home;
         mover.radius = layout.radius;
         mover.friction = 0;
-        population_.add(movers.size(), home, seed);
         movers.push_back(mover);
     }
     arrange(std::move(movers), 0, std::move(walls), scenario_area);
+    // The agents join the arranged movers, each on the body built for its home.
+    for (std::size_t i = 0; i < layout.homes.size(); ++i)
+        population_.add(first_agent + i, layout.homes[i], seed);
     population_.wake(scenario_area, bodies_);
     // The showcase sends the agents on their first legs at once, even before the first
     // camera update.
