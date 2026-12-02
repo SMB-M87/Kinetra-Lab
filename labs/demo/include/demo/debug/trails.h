@@ -26,12 +26,12 @@ class AidTrails {
     explicit AidTrails(double seconds) : seconds_(seconds) {}
 
     /// Adds where each body that `aids` names is drawn at simulated `time` to its trail,
-    /// keeping the trail it had, and forgets every other trail; with AidedBodies::none it
-    /// forgets them all. AidedBodies::all names every awake agent of `simulation` and the
-    /// player, AidedBodies::selected the selected agent. `drawn` gives where a body is drawn
+    /// keeping the trail it had, and forgets every other trail; with kinetra::AidedBodies::none it
+    /// forgets them all. kinetra::AidedBodies::all names every awake agent of `simulation` and the
+    /// player, kinetra::AidedBodies::selected the selected agent. `drawn` gives where a body is drawn
     /// in this frame. A trail's time never goes back: a `time` before its last point
     /// adds the point at that last time.
-    void update(AidedBodies aids, const Simulation &simulation, double time,
+    void update(kinetra::AidedBodies aids, const Simulation &simulation, double time,
                 const std::function<kinetra::Vec2(kinetra::BodyHandle)> &drawn);
     /// The trail of body `body` as of the last update(), or null when it has none. Valid until
     /// the next update().

@@ -1,21 +1,13 @@
 #pragma once
 
+#include <kinetra/simulation/diagnostic_record.h>
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/steering.h>
 
 #include <optional>
 #include <vector>
 
 namespace demo {
-
-/// For which bodies a tick records the motion aids (Simulation::record_aids()).
-enum class AidedBodies {
-    /// None: a tick computes no aid, as in a headless run.
-    none,
-    /// The selected agent only.
-    selected,
-    /// Every steered body: the awake agents and the player while it walks to a goal.
-    all,
-};
 
 /// A neighbor that a body's steering took into account: a circle around it, in world units.
 struct SensedBody {
@@ -56,5 +48,20 @@ struct MotionAids {
     /// The neighbors it took, moving bodies and terrain, in the order it took them.
     std::vector<SensedBody> sensed;
 };
+
+/// What the steering of the last tick recorded per body, for the views that draw it: the
+/// steering forces of every steered body while forces are recorded, and the motion aids of the
+/// aided bodies, by handle (Kinetra's [diagnostic record](kinetra/simulation/diagnostic_record.h)).
+///
+/// Under kinetra::AidedBodies::selected the aided body is the selected agent's; under
+/// kinetra::AidedBodies::all every steered body: the awake agents and the player while it walks
+/// to a goal. The forces of a body are the parts of the steering that set its acceleration.
+/// Legacy steering: kinetra::steer_forces(). Reciprocal avoidance: `seek` is the acceleration
+/// avoid_collisions() chooses with no neighbor, `avoidance` the result less `seek`,
+/// `separation` zero. A body that was not steered (asleep, a prop, the player under manual
+/// control, terrain) has neither. Simulation::update() begins it for the tick's movers and
+/// keeps their inputs; streaming forgets it when it changes the movers. Recording changes no
+/// motion.
+using SteeringRecord = kinetra::DiagnosticRecord<MotionAids, kinetra::SteerForces>;
 
 } // namespace demo

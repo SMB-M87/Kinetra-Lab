@@ -491,7 +491,7 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     // Run until the selected agent's steering answers a neighbor, keeping its trail; the lock
     // keeps it in view.
     demo::FrameCommands aid;
-    aid.aids = demo::AidedBodies::selected;
+    aid.aids = kinetra::AidedBodies::selected;
     aid.trails = true;
     const demo::MotionAids *aids = nullptr;
     for (int frame = 0; frame < 2400 && !(aids && aids->encounter && frame > 240); ++frame) {

@@ -144,8 +144,8 @@ void add_population(Recording &recording, const demo::Simulation &scene) {
             state.add(waypoint);
         recording.waypoints += agent.route().size();
     }
-    add(state, scene.record().avoidance_limited());
-    recording.limited += scene.record().avoidance_limited();
+    add(state, scene.avoidance_limited());
+    recording.limited += scene.avoidance_limited();
     add(state, scene.walker().route().size());
     for (const auto waypoint : scene.walker().route())
         state.add(waypoint);
@@ -306,7 +306,7 @@ Recording check_authored(Scenario scenario, const std::string &expected) {
 void legacy(int, const Application &, const Camera2D &, FrameCommands &commands) {
     commands.reciprocal_avoidance = false;
     commands.forces = true;
-    commands.aids = demo::AidedBodies::all;
+    commands.aids = kinetra::AidedBodies::all;
 }
 
 /// `scenario` under legacy steering; requires that forces and aids were recorded.
@@ -333,7 +333,7 @@ void legacy_terrain(int frame, const Application &application, const Camera2D &c
 void passing(int, const Application &, const Camera2D &, FrameCommands &commands) {
     commands.passing = true;
     commands.forces = true;
-    commands.aids = demo::AidedBodies::all;
+    commands.aids = kinetra::AidedBodies::all;
 }
 
 /// `scenario` with PASSING on, under legacy steering too with `also_legacy`; requires that
