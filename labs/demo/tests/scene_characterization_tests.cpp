@@ -471,8 +471,8 @@ TEST_CASE("Gravity reproduces its recorded characterization") {
 
 TEST_CASE("Maze reproduces its recorded characterization") {
     check_authored(Scenario::maze,
-                   "agents=6 bodies=54 renumbered=0 waypoints=97339 limited=320 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=9d385681986f913f");
+                   "agents=6 bodies=54 renumbered=0 waypoints=96189 limited=187 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=251fa982ade1d02d");
 }
 
 TEST_CASE("Doorway reproduces its recorded characterization") {
@@ -483,20 +483,20 @@ TEST_CASE("Doorway reproduces its recorded characterization") {
 
 TEST_CASE("Corridor reproduces its recorded characterization") {
     check_authored(Scenario::corridor,
-                   "agents=12 bodies=19 renumbered=0 waypoints=25444 limited=724 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=3fcbfbfea31a9bd2");
+                   "agents=12 bodies=19 renumbered=0 waypoints=25388 limited=197 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=f996d0482abace73");
 }
 
 TEST_CASE("Crossing reproduces its recorded characterization") {
     check_authored(Scenario::crossing,
-                   "agents=12 bodies=21 renumbered=0 waypoints=20218 limited=1432 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=a03921c64006fffa");
+                   "agents=12 bodies=21 renumbered=0 waypoints=20302 limited=127 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=dc4b89b4e3ec02b1");
 }
 
 TEST_CASE("Circle reproduces its recorded characterization") {
     check_authored(Scenario::circle,
-                   "agents=16 bodies=21 renumbered=0 waypoints=30686 limited=228 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=ad05db3a2f722b2d");
+                   "agents=16 bodies=21 renumbered=0 waypoints=30688 limited=20 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=c391d9799fa26ad1");
 }
 
 TEST_CASE("Bottleneck reproduces its recorded characterization") {
@@ -507,20 +507,20 @@ TEST_CASE("Bottleneck reproduces its recorded characterization") {
 
 TEST_CASE("Chaos reproduces its recorded characterization") {
     check_authored(Scenario::chaos,
-                   "agents=40 bodies=50 renumbered=0 waypoints=119758 limited=2096 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=2c8f0518a9ddee97");
+                   "agents=40 bodies=50 renumbered=0 waypoints=112597 limited=1225 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=a3e58423da2e8b1a");
 }
 
 TEST_CASE("Fleet reproduces its recorded characterization") {
     check_authored(Scenario::fleet,
-                   "agents=12 bodies=19 renumbered=0 waypoints=24049 limited=655 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=5177485c9c4db033");
+                   "agents=12 bodies=19 renumbered=0 waypoints=24087 limited=208 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=ff822da213d5c07b");
 }
 
 TEST_CASE("Swarm reproduces its recorded characterization") {
     check_authored(Scenario::swarm,
-                   "agents=30 bodies=36 renumbered=0 waypoints=61673 limited=8014 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=bfa2c47e3e2b750e");
+                   "agents=30 bodies=36 renumbered=0 waypoints=61861 limited=5514 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=b94f2cb770fa53ef");
 }
 
 // Legacy steering, with every steering force and motion aid recorded and mixed.
@@ -570,8 +570,8 @@ TEST_CASE("Fleet under legacy steering reproduces its recorded characterization"
 
 TEST_CASE("Corridor with passing reproduces its recorded characterization") {
     check_passing(Scenario::corridor, false,
-                  "agents=12 bodies=19 renumbered=0 waypoints=25462 limited=608 formed=10 ended=10 plans=28 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=df71f3958e7cd3a9");
+                  "agents=12 bodies=19 renumbered=0 waypoints=25290 limited=985 formed=10 ended=10 plans=34 "
+                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=ec8cfe0deba66124");
 }
 
 TEST_CASE("Doorway with passing reproduces its recorded characterization") {
@@ -582,15 +582,15 @@ TEST_CASE("Doorway with passing reproduces its recorded characterization") {
 
 TEST_CASE("Circle with passing reproduces its recorded characterization") {
     check_passing(Scenario::circle, false,
-                  "agents=16 bodies=21 renumbered=0 waypoints=27455 limited=2094 formed=14 ended=14 plans=30 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=38400 aids=38400 state=edbeb93e6993e593");
+                  "agents=16 bodies=21 renumbered=0 waypoints=28097 limited=1965 formed=21 ended=21 plans=44 "
+                  "walked=0 teleports=0 selected=0 locked=0 forces=38400 aids=38400 state=5716c9ef1fd92224");
 }
 
 TEST_CASE("Terrain with passing reproduces its recorded characterization") {
     const auto recording = check(
         "Terrain, passing", {.agent_count = 48, .script = terrain_passing},
-        "agents=332 bodies=705 renumbered=69 waypoints=19177 limited=807 formed=5 ended=1 plans=338 "
-        "walked=598 teleports=0 selected=2396 locked=0 forces=187313 aids=187313 state=d499bce5be52d236");
+        "agents=332 bodies=705 renumbered=68 waypoints=17507 limited=1515 formed=2 ended=1 plans=141 "
+        "walked=598 teleports=0 selected=2396 locked=0 forces=187677 aids=187677 state=c726f1c2663c935d");
     CHECK_MESSAGE((recording.formed > 0 && recording.ended > 0 && recording.plans > 0),
                   "The run must form and end the passing plans its line mixes");
     CHECK_MESSAGE(recording.renumbered > 1, "The run must stream terrain");
@@ -608,8 +608,8 @@ TEST_CASE("the player's route through streamed Terrain with teleports reproduces
           "characterization") {
     const auto recording =
         check("Terrain, the player's route", {.agent_count = 48, .frames = 2400, .script = terrain_route},
-              "agents=228 bodies=601 renumbered=11 waypoints=67272 limited=564 formed=0 ended=0 plans=0 "
-              "walked=1334 teleports=5 selected=340 locked=330 forces=0 aids=0 state=2381437b5911d90f");
+              "agents=228 bodies=601 renumbered=11 waypoints=68151 limited=834 formed=0 ended=0 plans=0 "
+              "walked=1334 teleports=5 selected=340 locked=330 forces=0 aids=0 state=4246cf022015540e");
     CHECK_MESSAGE((recording.walked > 0 && recording.teleports >= 2 && recording.renumbered > 0),
                   "The player must walk a route, teleport twice and stream terrain");
     CHECK_MESSAGE((recording.selected > 0 && recording.locked > 0),
@@ -619,8 +619,8 @@ TEST_CASE("the player's route through streamed Terrain with teleports reproduces
 TEST_CASE("the player's route through the Maze with a teleport reproduces its recorded characterization") {
     const auto recording =
         check("Maze, the player's route", {.scenario = Scenario::maze, .script = maze_route},
-              "agents=6 bodies=54 renumbered=0 waypoints=97355 limited=334 formed=0 ended=0 plans=0 "
-              "walked=2022 teleports=9 selected=0 locked=0 forces=0 aids=0 state=f1239ba692a50206");
+              "agents=6 bodies=54 renumbered=0 waypoints=96211 limited=187 formed=0 ended=0 plans=0 "
+              "walked=2022 teleports=9 selected=0 locked=0 forces=0 aids=0 state=62deadcf17aaf86f");
     CHECK_MESSAGE((recording.walked > 0 && recording.teleports > 0),
                   "The player must walk a route and teleport");
 }

@@ -90,7 +90,7 @@ void check_scenario(std::string_view name, const Scenario &scenario, const std::
 TEST_CASE("a dense idle crowd that wanders by steering reproduces its recorded summary") {
     check_scenario(
         "dense idle crowd, steering wander", {240, 123, 480, idle, demo::WanderMode::steering},
-        "agents=312 moving_bodies=319 bodies=681 avoidance_limited=3048 trajectory=0cdbaf3c319f966b");
+        "agents=312 moving_bodies=319 bodies=681 avoidance_limited=3017 trajectory=28c52d12ebc2cce2");
 }
 
 TEST_CASE("a dense idle crowd that wanders by route reproduces its recorded summary") {
@@ -103,7 +103,7 @@ TEST_CASE("a player walking through streamed chunks of steering wanderers reprod
     check_scenario(
         "player walks through streamed chunks, steering wander",
         {40, 456, 1200, walk_through_chunks, demo::WanderMode::steering},
-        "agents=208 moving_bodies=215 bodies=591 avoidance_limited=2623 trajectory=888426bc1732966f");
+        "agents=208 moving_bodies=215 bodies=591 avoidance_limited=3793 trajectory=ec415f26cf3f06c8");
 }
 
 TEST_CASE("a player walking through streamed chunks of route wanderers reproduces its recorded summary") {
