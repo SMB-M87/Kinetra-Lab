@@ -1,7 +1,5 @@
 #include "demo/world/scene.h"
 
-#include "demo/world/route.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -153,7 +151,7 @@ void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Bo
         obstacle_bounds.push_back(bounds(body));
     terrain_index_.rebuild(obstacle_bounds);
     loaded_terrain_ = std::move(obstacles);
-    player_walk_.stop();
+    walker_.stop();
     for (auto &agent : agents_)
         agent.invalidate_route();
 }
@@ -268,7 +266,7 @@ void Scene::load_terrain(Aabb retained, Aabb active_view) {
     navigation_.rebuild(active_view.expanded(route_margin), loaded_terrain_);
     for (auto &agent : agents_)
         agent.invalidate_route();
-    player_walk_.invalidate();
+    walker_.invalidate();
 }
 
 bool Scene::teleport(Vec2 destination) {
@@ -291,17 +289,12 @@ bool Scene::teleport(Vec2 destination) {
     candidate.velocity = candidate.acceleration = {};
     candidate.angular_velocity = 0;
     bodies_.body(bodies_.player()) = candidate;
-    player_walk_.stop();
+    walker_.stop();
     return true;
 }
 
 bool Scene::walk_to(Vec2 destination) {
-    if (!finite(destination)) {
-        player_walk_.stop();
-        return false;
-    }
-    return player_walk_.follow(bodies_.body(bodies_.player()).position, destination,
-                               route_planner(navigation_));
+    return walker_.walk_to(bodies_.body(bodies_.player()).position, destination, navigation_);
 }
 
 bool Scene::select_or_target(Vec2 destination) {
@@ -656,19 +649,16 @@ std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &ti
 
 void Scene::steer_player(float dt, const PlayerControl &control, Tick &tick) {
     auto &p = bodies_.body(bodies_.player());
-    const Vec2 direction = control.direction;
-    if (length(direction) > 0 || control.turn_left || control.turn_right)
-        player_walk_.stop();
-    if (player_walk_.following()) {
-        const Vec2 target = player_walk_.advance(p.position, dt, route_planner(navigation_),
-                                                 visible_route_target(navigation_));
+    walker_.yield_to(control);
+    if (walker_.walking()) {
+        const Vec2 target = walker_.advance(p.position, dt, navigation_);
         p.acceleration = local_acceleration(bodies_.player(), target, AvoidTerrain::no, dt, tick);
-        player_walk_.arrive(p.position);
+        walker_.arrive(p.position);
     } else {
-        p.acceleration = limited((normalized(direction) * 7 - p.velocity) / 0.15f, 25);
+        p.acceleration = limited((normalized(control.direction) * 7 - p.velocity) / 0.15f, 25);
     }
     p.angular_velocity = (float(control.turn_left) - float(control.turn_right)) * 2;
-    if (player_walk_.following() && length(p.velocity) > 0.1f)
+    if (walker_.walking() && length(p.velocity) > 0.1f)
         p.angular_velocity = heading_turn_rate(p);
 }
 

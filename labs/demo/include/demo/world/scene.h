@@ -5,13 +5,13 @@
 #include "demo/world/agent.h"
 #include "demo/world/body_store.h"
 #include "demo/world/motion_aids.h"
+#include "demo/world/player_walker.h"
 #include "demo/world/showcase.h"
 #include "demo/world/terrain.h"
 #include "demo/world/tuning.h"
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/passing_coordinator.h>
 #include <kinetra/simulation/physics.h>
-#include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
@@ -63,9 +63,9 @@ class Scene {
     /// World body id of the player.
     std::size_t player() const { return bodies_.player(); }
     /// Waypoints of the player's route; empty while the player has no goal.
-    std::span<const kinetra::Vec2> player_path() const { return player_walk_.route(); }
+    std::span<const kinetra::Vec2> player_path() const { return walker_.route(); }
     /// Where the player walks to, if anywhere.
-    std::optional<kinetra::Vec2> player_goal() const { return player_walk_.goal(); }
+    std::optional<kinetra::Vec2> player_goal() const { return walker_.goal(); }
     /// Home of the selected agent, which identifies it across renumbering.
     std::optional<kinetra::Vec2> selected_agent() const { return selected_agent_; }
     /// World body id of the selected agent, if one is selected.
@@ -187,10 +187,10 @@ class Scene {
     /// when it is occupied. Returns false, leaving the player without a goal, when no route
     /// exists or `destination` is not finite. Player input and a teleport cancel the walk.
     ///
-    /// The walk is a kinetra::RouteFollower: its goal is the end of this first route and
-    /// stays there, the route is planned again every two seconds and after streaming, a
-    /// plan that finds none drops the route, and the player arrives within 0.4 units of the
-    /// goal after it steered in that tick.
+    /// The walk is a PlayerWalker: its goal is the end of this first route and stays there,
+    /// the route is planned again every two seconds and after streaming, a plan that finds
+    /// none drops the route, and the player arrives within 0.4 units of the goal after it
+    /// steered in that tick.
     bool walk_to(kinetra::Vec2 destination);
 
     /// A click at `destination`: on an awake agent (within one unit) it selects it, or
@@ -246,11 +246,8 @@ class Scene {
     bool passing_{};
     kinetra::PassingCoordinator passing_coordinator_;
     std::vector<kinetra::PassingEvent> passing_events_;
-    /// The settings of the player's walk, as walk_to() describes them.
-    static constexpr kinetra::RouteFollowerSettings player_walk_settings{2, 0.4f, kinetra::ReplanGoal::kept,
-                                                                         kinetra::FailedReplan::drops_route};
-    /// The player's walk to a clicked point; follows nothing otherwise.
-    kinetra::RouteFollower player_walk_{player_walk_settings};
+    /// The player's walk to a clicked point.
+    PlayerWalker walker_;
     std::optional<kinetra::Vec2> selected_agent_;
     bool following_{true};
     kinetra::Aabb view_{};

@@ -1,14 +1,19 @@
 // The classes that hold a part of the scene's state: their contracts on their own, without
 // a scene around them. The scene's suites and characterizations cover them in use.
 #include "demo/world/body_store.h"
+#include "demo/world/player_walker.h"
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
 namespace {
 using demo::BodyStore;
+using demo::PlayerControl;
+using demo::PlayerWalker;
 using kinetra::Body;
 using kinetra::Vec2;
 
@@ -90,4 +95,32 @@ TEST_CASE("a body store's arrange replaces every body") {
     CHECK(store.moving_count() == 3);
     CHECK(store.player() == 2);
     CHECK(xs(store) == std::vector<float>{1, 2, 3, 10, 11});
+}
+
+TEST_CASE("the player's walk ends on input and at its goal, and refuses a point that is not finite") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-10, -10}, {10, 10}}, {});
+    PlayerWalker walker;
+    CHECK_FALSE(walker.walking());
+    REQUIRE(walker.walk_to({-5, 0}, {5, 0}, navigation));
+    CHECK(walker.walking());
+    CHECK(walker.goal() == Vec2{5, 0});
+    CHECK_FALSE(walker.route().empty());
+
+    // Standing still keeps the walk; any move or turn takes over.
+    walker.yield_to(PlayerControl{});
+    CHECK(walker.walking());
+    walker.yield_to(PlayerControl{.turn_left = true});
+    CHECK_FALSE(walker.walking());
+    CHECK_FALSE(walker.goal());
+
+    REQUIRE(walker.walk_to({-5, 0}, {5, 0}, navigation));
+    const Vec2 target = walker.advance({-5, 0}, 0.1f, navigation);
+    CHECK(target.x > -5);
+    walker.arrive({4.8f, 0});
+    CHECK_FALSE(walker.walking());
+
+    REQUIRE(walker.walk_to({-5, 0}, {5, 0}, navigation));
+    CHECK_FALSE(walker.walk_to({-5, 0}, {std::numeric_limits<float>::quiet_NaN(), 0}, navigation));
+    CHECK_FALSE(walker.walking());
 }
