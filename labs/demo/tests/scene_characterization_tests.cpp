@@ -51,7 +51,8 @@ constexpr int authored_frames = 2400;
 struct Recording {
     /// Agents and world bodies at the end.
     std::size_t agents{}, bodies{};
-    /// Frames after which the world held another number of bodies: streaming renumbered them.
+    /// Frames after which the world held another number of bodies: streaming changed them. The
+    /// name in the line is older than the world's handles, from when streaming renumbered.
     std::size_t renumbered{};
     /// Waypoints ahead of the agents, and agents whose avoidance met its limit.
     std::size_t waypoints{}, limited{};
@@ -97,20 +98,16 @@ void add_mover(Fingerprint &state, const demo::Simulation &scene, std::optional<
     add(state, body ? scene.bodies().mover_index(*body) : none);
 }
 
-/// Adds every body of the world, the terrain included, so a change of the content of the
-/// bodies shows: the movers in mover order, then the terrain in loaded order.
+/// Adds every body of the world in the world's order, the terrain included, so a change of the
+/// content of the bodies or of their order shows: physics visits the bodies in that order, and
+/// a change of the order of the world's calls (add, insert, evict, remove) changes it.
 void add_world(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    const auto size = scene.bodies().world().bodies().size();
-    add(state, size);
+    const auto bodies = scene.bodies().world().bodies();
+    add(state, bodies.size());
     add(state, scene.bodies().moving_count());
-    add_mover(state, scene, scene.bodies().player(), size);
+    add_mover(state, scene, scene.bodies().player(), bodies.size());
     state.add(scene.bodies().world().gravity);
-    std::vector<kinetra::Body> bodies;
-    for (const auto mover : scene.bodies().movers())
-        bodies.push_back(scene.bodies().body(mover));
-    for (const auto terrain : scene.streamer().handles())
-        bodies.push_back(scene.bodies().body(terrain));
     for (const auto &body : bodies) {
         add(state, std::size_t(body.shape));
         add(state, std::size_t(body.motion));
@@ -322,7 +319,7 @@ Recording check_legacy(Scenario scenario, const std::string &expected) {
 }
 
 /// Terrain under legacy steering: the player walks east and then north, so chunks stream in
-/// and the bodies are renumbered, and twice every awake agent is commanded to a point, so
+/// and streaming evicts movers and swaps terrain, and twice every awake agent is commanded to a point, so
 /// agents travel along routes as well as wander.
 void legacy_terrain(int frame, const Application &application, const Camera2D &camera,
                     FrameCommands &commands) {
@@ -378,8 +375,8 @@ std::vector<std::size_t> awake_agents(const demo::Simulation &scene) {
 /// Passing in streamed Terrain. Every two seconds a pair of awake agents is sent to each
 /// other's place with four clicks, as a user would: select the one, command it beside the
 /// other, select the other, command it beside the first. They meet head-on on commanded
-/// travel. The player walks north meanwhile, so terrain streams and the bodies are
-/// renumbered while plans are active.
+/// travel. The player walks north meanwhile, so terrain streams and movers are evicted while
+/// plans are active.
 void terrain_passing(int frame, const Application &application, const Camera2D &camera,
                      FrameCommands &commands) {
     passing(frame, application, camera, commands);
@@ -532,7 +529,7 @@ TEST_CASE("Terrain under legacy steering reproduces its recorded characterizatio
     const auto recording =
         check("Terrain, legacy steering", {.agent_count = 48, .script = legacy_terrain},
               "agents=339 bodies=712 renumbered=39 waypoints=139870 limited=0 formed=0 ended=0 plans=0 "
-              "walked=0 teleports=0 selected=0 locked=0 forces=212731 aids=212731 state=e81b24384c64436c");
+              "walked=0 teleports=0 selected=0 locked=0 forces=212731 aids=212731 state=ec52ffd642cab6a4");
     CHECK_MESSAGE(
         (recording.forces > 0 && recording.aids > 0 && recording.waypoints > 0 && recording.renumbered > 1),
         "The run must record forces and aids, follow routes and stream terrain");
@@ -593,7 +590,7 @@ TEST_CASE("Terrain with passing reproduces its recorded characterization") {
     const auto recording = check(
         "Terrain, passing", {.agent_count = 48, .script = terrain_passing},
         "agents=332 bodies=705 renumbered=69 waypoints=19177 limited=807 formed=5 ended=1 plans=338 "
-        "walked=598 teleports=0 selected=2396 locked=0 forces=187313 aids=187313 state=41ff61aba4c1cf2a");
+        "walked=598 teleports=0 selected=2396 locked=0 forces=187313 aids=187313 state=d499bce5be52d236");
     CHECK_MESSAGE((recording.formed > 0 && recording.ended > 0 && recording.plans > 0),
                   "The run must form and end the passing plans its line mixes");
     CHECK_MESSAGE(recording.renumbered > 1, "The run must stream terrain");
@@ -612,7 +609,7 @@ TEST_CASE("the player's route through streamed Terrain with teleports reproduces
     const auto recording =
         check("Terrain, the player's route", {.agent_count = 48, .frames = 2400, .script = terrain_route},
               "agents=228 bodies=601 renumbered=11 waypoints=67272 limited=564 formed=0 ended=0 plans=0 "
-              "walked=1334 teleports=5 selected=340 locked=330 forces=0 aids=0 state=8fa28f666250064f");
+              "walked=1334 teleports=5 selected=340 locked=330 forces=0 aids=0 state=2381437b5911d90f");
     CHECK_MESSAGE((recording.walked > 0 && recording.teleports >= 2 && recording.renumbered > 0),
                   "The player must walk a route, teleport twice and stream terrain");
     CHECK_MESSAGE((recording.selected > 0 && recording.locked > 0),
