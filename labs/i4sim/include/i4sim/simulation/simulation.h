@@ -4,22 +4,32 @@
 // See docs/factory-simulation-architecture.md for the policies and labs/i4sim/README.md
 // for the structure behind this facade.
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/event_log.h"
+#include "i4sim/simulation/detail/fleet.h"
+#include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/motion_step.h"
+#include "i4sim/simulation/detail/predictive_passing.h"
+#include "i4sim/simulation/detail/production.h"
+#include "i4sim/simulation/detail/shuttle.h"
+#include "i4sim/simulation/detail/stall_detector.h"
+#include "i4sim/simulation/detail/step_motion.h"
+#include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/model.h"
 #include "i4sim/simulation/motion_aids.h"
-#include <cstdint>
-#include <filesystem>
+#include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/simulation/weighted_grid.h>
-#include <memory>
+
+#include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <vector>
 
 namespace i4sim {
-namespace detail {
-class SimulationCore;
-}
 /// Most ticks per second Simulation::updates_per_second accepts.
 inline constexpr unsigned most_updates_per_second = 1000000;
 /// Most ticks one Simulation::advance runs unless it is given another limit: the backlog cap
@@ -42,8 +52,8 @@ inline constexpr double shuttle_pause_seconds = 2;
 /// every rule are in millimeters and seconds, so a shorter step simulates the same factory
 /// more finely. Elapsed wall-clock seconds select how many ticks run.
 ///
-/// A facade: every call forwards to a private implementation that composes the floor plan,
-/// traffic, predictive passing, production and motion components. With the same blueprint,
+/// Holds the floor plan, traffic, predictive passing, production and motion components as
+/// values and runs the tick over them; a copy is deep. With the same blueprint,
 /// seed, settings and commands, two simulations run identically, tick for tick. Indices
 /// of movers, producers, junctions and corridors are positions in the respective lists.
 /// Not thread-safe.
@@ -250,7 +260,45 @@ class Simulation {
     ~Simulation();
 
   private:
-    // Copies are deep: tests copy a running simulation to branch off a replay.
-    std::unique_ptr<detail::SimulationCore> core_;
+    /// The goal view over this simulation's components at the current tick.
+    detail::Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, ticks_}; }
+    /// The tick at which the blueprint's time cap ends the run at the current step.
+    std::uint64_t finishing_tick() const;
+    /// Aligns every mover's previous position with its current one.
+    void settle_previous_positions();
+    /// Gives mover `index` the manual goal `target`, moved to where its footprint fits, when
+    /// move_to's conditions allow it; leaves shuttle membership alone. Returns the reason,
+    /// changing nothing, otherwise.
+    GoalResult send_manual(std::size_t index, Vec2 target);
+    /// Sends the legs the shuttle asks for after this tick; a mover whose leg is
+    /// rejected leaves the shuttle.
+    void turn_shuttle();
+
+    RunState state_{RunState::paused};
+    bool workload_{true};
+    MotionSettings motion_;
+    /// `motion_` at its step.
+    detail::StepMotion step_{detail::step_motion(motion_)};
+    // Declared before the components that are built from it.
+    Blueprint blueprint_;
+    detail::FloorPlan floor_;
+    detail::Traffic traffic_;
+    detail::PredictivePassing passing_;
+    detail::EventLog log_;
+    detail::Fleet fleet_;
+    detail::Production production_;
+    detail::MotionStep motion_step_;
+    detail::Shuttle shuttle_;
+    detail::StallDetector stalls_;
+    detail::MakeWay make_way_;
+    std::uint32_t seed_;
+    /// The ticks of each advance() at the update rate; no time passes while not running.
+    kinetra::RunClock run_{200};
+    unsigned ups_{200};
+    std::uint64_t ticks_{};
+    /// Simulated seconds and ticks at the last change of the step: `time()` adds the ticks
+    /// since at the current step.
+    double time_at_step_change_{};
+    std::uint64_t ticks_at_step_change_{};
 };
 } // namespace i4sim

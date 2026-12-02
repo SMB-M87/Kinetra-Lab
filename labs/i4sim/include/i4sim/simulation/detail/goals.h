@@ -14,7 +14,7 @@ namespace i4sim::detail {
 /// Goal changes and goal choices for movers: the one place that gives a mover a new goal,
 /// so everything that depended on the old goal ends with it.
 ///
-/// A short-lived view of references that `SimulationCore` builds for each call; it stores
+/// A short-lived view of references that `Simulation` builds for each call; it stores
 /// no state and must not outlive the call. Every `Mover &` argument must be an element of
 /// `fleet.movers`.
 struct Goals {
