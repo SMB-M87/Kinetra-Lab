@@ -30,8 +30,13 @@ class Application {
     Tuning &tuning() { return scene_.tuning(); }
     /// Read-only access to the scene's motion and wander values.
     const Tuning &tuning() const { return scene_.tuning(); }
-    /// What the renderer shows besides the scene.
-    const PresentationOptions &presentation() const { return presentation_; }
+    /// Whether gravity is chosen: the debug menu's GRAVITY, which starts on in Gravity alone.
+    /// The one store of it: advance() gives the world the Demo's falling gravity while it is
+    /// chosen, in Gravity always and in every other scenario only in Debug Mode
+    /// (FrameCommands::debug), and no gravity otherwise.
+    bool gravity() const { return gravity_; }
+    /// Chooses gravity on or off; the next advance() gives it to the world.
+    void set_gravity(bool chosen) { gravity_ = chosen; }
     /// Whether the scene is paused; a paused scene still streams and follows the camera.
     bool paused() const { return paused_; }
     /// Outcome of the most recent pointer action.
@@ -66,7 +71,6 @@ class Application {
     Scene scene_;
     /// The ticks of each frame: the UPS, the pause and a single step.
     kinetra::RunClock run_{double(real_time_ups)};
-    PresentationOptions presentation_;
     bool paused_{}, gravity_{};
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
@@ -90,6 +94,8 @@ class Application {
     void place_camera(kinetra::Camera2D &camera) const;
 
     void apply_actions(const FrameCommands &commands);
+    /// Gives the world the gravity that gravity_ and `debug_mode` decide (gravity()).
+    void apply_gravity(bool debug_mode);
     /// Runs one fixed tick. `snapshot` records every body's pose before and after it, for
     /// presented_pose().
     void tick(const FrameCommands &commands, bool snapshot);

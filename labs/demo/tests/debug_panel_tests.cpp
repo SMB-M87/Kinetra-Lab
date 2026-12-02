@@ -14,6 +14,7 @@ namespace {
 using demo::Application;
 using demo::DebugPanel;
 using demo::FrameCommands;
+using demo::Layer;
 using kinetra::DebugEntryKind;
 
 /// An application with a few agents, its debug panel and a camera at the Demo's zoom.
@@ -102,21 +103,16 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
     CHECK_FALSE(f.row("HOME RANGE").active());
     // FORCES is drawn in the colors of its parts, so its own row has none.
     CHECK((f.row("FORCES").depth == 1 && !f.row("FORCES").active() && !f.row("FORCES").swatch));
-    const auto start = f.panel.layers(true);
-    CHECK((start.vectors && start.paths && !start.forces && !start.collisions && !start.active_agents &&
-           !start.home_range));
+    CHECK(f.panel.layers(true) == demo::starting_layers);
     const auto paths = f.row("PATHS");
     REQUIRE(paths.swatch);
     CHECK(paths.swatch->b == demo::layer_color::paths.b);
     f.row("HOME RANGE").action();
     f.row("VELOCITY").action();
     const auto layers = f.panel.layers(true);
-    CHECK(layers.home_range);
-    CHECK_FALSE(layers.vectors);
-    const auto hidden = f.panel.layers(false);
-    CHECK_MESSAGE((!hidden.home_range && !hidden.paths && !hidden.collisions && !hidden.active_agents &&
-                   !hidden.forces),
-                  "outside debug mode no layer is drawn");
+    CHECK(layers.selected(Layer::home_range));
+    CHECK_FALSE(layers.selected(Layer::velocity));
+    CHECK_MESSAGE(f.panel.layers(false) == demo::Layers{}, "outside debug mode no layer is drawn");
 }
 
 TEST_CASE("the layers section lists every layer and part in its order and depth when all are on") {
@@ -271,7 +267,6 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     CHECK(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
     CHECK(f.application.scene().records_forces());
-    CHECK(f.application.presentation().forces);
     // Outside Debug Mode nothing is drawn, so nothing is recorded.
     f.panel.apply(commands, false, false, 0);
     CHECK_FALSE(commands.forces);
@@ -284,12 +279,13 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.open("LAYERS");
     CHECK(f.row("SEPARATION").depth == 2);
     // A part's row switches that part alone.
-    CHECK(f.panel.layers(true).result_force);
+    CHECK(f.panel.layers(true).shows(Layer::result));
     f.row("RESULT").action();
-    CHECK_FALSE(f.panel.layers(true).result_force);
-    CHECK((f.panel.layers(true).forces && f.panel.layers(true).seek_force));
+    CHECK_FALSE(f.panel.layers(true).selected(Layer::result));
+    CHECK(f.panel.layers(true).shows(Layer::seek));
     f.row("FORCES").action();
-    CHECK_FALSE(f.panel.layers(true).forces);
+    CHECK_FALSE(f.panel.layers(true).selected(Layer::forces));
+    CHECK_FALSE(f.panel.layers(true).shows(Layer::seek));
     for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION", "RESULT"})
         for (const auto &row : f.panel.entries())
             CHECK_MESSAGE(row.label != part, "a part is listed while FORCES is off");
@@ -471,7 +467,7 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     f.advance();
     CHECK(f.application.scene().world().gravity.y != 0);
     CHECK_FALSE(f.application.scene().following());
-    CHECK(f.application.presentation().vectors);
+    CHECK(f.panel.layers(true).shows(Layer::velocity));
     // Leaving debug mode: no layers, no gravity, and the camera returns to the player.
     FrameCommands commands;
     f.panel.apply(commands, false, false, 0);
@@ -480,12 +476,12 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.scene().world().gravity.y == 0);
     CHECK(f.application.scene().following());
-    CHECK_FALSE(f.application.presentation().vectors);
-    CHECK_FALSE(f.application.presentation().paths);
+    CHECK_FALSE(f.panel.layers(false).shows(Layer::velocity));
+    CHECK_FALSE(f.panel.layers(false).shows(Layer::paths));
     CHECK_MESSAGE(!f.row("GHOST CAMERA").active(), "the ghost camera is switched off, not only hidden");
     // Back in debug mode the layers and gravity return; the ghost camera stays off.
     f.advance();
-    CHECK(f.application.presentation().vectors);
+    CHECK(f.panel.layers(true).shows(Layer::velocity));
     CHECK(f.application.scene().world().gravity.y != 0);
     CHECK(f.application.scene().following());
 }
@@ -563,12 +559,12 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     CHECK(applied(f.panel).aids == demo::AidedBodies::all);
     f.row("TRAIL").action();
     CHECK_FALSE(applied(f.panel).trails);
-    CHECK_FALSE(f.panel.layers(true).trail);
+    CHECK_FALSE(f.panel.layers(true).selected(Layer::trail));
     // Outside Debug Mode nothing is drawn, so nothing is recorded or kept.
     commands = applied(f.panel, false);
     CHECK(commands.aids == demo::AidedBodies::none);
     CHECK_FALSE(commands.trails);
-    CHECK_FALSE(f.panel.layers(false).aids);
+    CHECK_FALSE(f.panel.layers(false).selected(Layer::aids));
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.scene().aided_bodies() == demo::AidedBodies::none);
 }

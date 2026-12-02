@@ -110,7 +110,7 @@ class DemoSession final : public Session {
         const auto scenario = application_.scene().scenario();
         return scenario == Scenario::terrain ? "Demo" : "Demo - " + std::string(scenario_label(scenario));
     }
-    std::string status() override { return demo::status_text(application_); }
+    std::string status() override { return demo::status_text(application_, panel_.layers(debug_)); }
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
         return kinetra::debug_row_labels(panel_.entries());
     }
