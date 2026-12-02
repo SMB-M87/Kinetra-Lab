@@ -30,27 +30,68 @@ void ChooseTarget::run(MoverStep &step) const {
     step.controlled = make_way_stop || control.has_value();
 }
 
-void MoverSteering::begin_tick(std::size_t movers) {
+void MoverSteering::begin_tick(std::size_t movers, const StepMotion &motion) {
     avoidance_limited_ = 0;
     if (aided_ != AidedMovers::none)
         aids_.assign(movers, std::nullopt);
+    filled_diagnosis_ = diagnose_forces_;
+    filled_aids_ = aided_;
+    filled_mover_ = aided_ == AidedMovers::selected ? aided_mover_ : std::nullopt;
+    // What the last tick read; nothing while no inputs are kept.
+    kept_.clear();
+    if (keep_inputs_) {
+        motion_ = motion;
+        kept_.resize(movers);
+    }
     valid_agents_.resize(movers);
 }
 
 void MoverSteering::run(MoverStep &step) {
-    const auto &goals = step.tick.goals;
     const std::size_t index = step.mover;
+    const auto &goals = step.tick.goals;
     auto &m = goals.fleet.movers[index];
     // The mover as the snapshot holds it, which is how its neighbors see it.
     const Body &start = step.tick.snapshot[index];
-    const auto &around = *step.around;
-    const Vec2 target = step.target;
-    const bool arrival = step.arrival;
-    const auto &motion = goals.motion;
+    if (keep_inputs_)
+        kept_[index] = {
+            .steered = true, .body = m.body, .start = start, .target = step.target, .arrival = step.arrival};
+    // Validated once for the steering calls, as the neighbors are.
+    assign_valid(valid_agents_[index], m.body);
+    if (steer(index, m, {m.body, start, step.target, step.arrival, *step.around, goals.motion}))
+        ++avoidance_limited_;
+}
+
+void MoverSteering::refill(std::vector<Mover> &movers, std::span<const Surroundings> around) {
+    // Without kept inputs the record stays the last tick's.
+    if (!keep_inputs_)
+        return;
+    const auto selected = aided_ == AidedMovers::selected ? aided_mover_ : std::nullopt;
+    // Diagnosis switched off leaves the diagnostic parts, which no view then reads.
+    if ((filled_diagnosis_ || !diagnose_forces_) && filled_aids_ == aided_ && filled_mover_ == selected)
+        return;
+    filled_diagnosis_ = diagnose_forces_;
+    filled_aids_ = aided_;
+    filled_mover_ = selected;
+    if (aided_ != AidedMovers::none)
+        aids_.assign(movers.size(), std::nullopt);
+    for (std::size_t i = 0; i < kept_.size() && i < movers.size() && i < around.size(); ++i)
+        if (kept_[i].steered && (diagnose_forces_ || aided(i))) {
+            const auto &kept = kept_[i];
+            assign_valid(valid_agents_[i], kept.body);
+            steer(i, movers[i], {kept.body, kept.start, kept.target, kept.arrival, around[i], motion_});
+        }
+}
+
+bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
+    const Body &start = read.start;
+    const Vec2 target = read.target;
+    const bool arrival = read.arrival;
+    const auto &around = read.around;
+    const auto &motion = read.motion;
     const PrioritySteering settings{
         .max_speed = motion.speed,
         .max_acceleration = motion.force,
-        .arrival_radius = length(m.body.half_extents * 2) * 0.45f,
+        .arrival_radius = length(read.body.half_extents * 2) * 0.45f,
         .border_distance = border_distance_mm,
         .border_strength = motion.border_strength,
         .border_lookahead = motion.border_lookahead,
@@ -60,13 +101,11 @@ void MoverSteering::run(MoverStep &step) {
         .response_time = motion.response_time,
         .push_acceleration = motion.push_acceleration,
     };
-    // Validated once for the three steering calls below, as the neighbors are.
-    auto &agent = valid_agents_[index];
-    assign_valid(agent, m.body);
+    const auto &agent = valid_agents_[index];
     MoverAids *aids = nullptr;
-    if (aided_ == AidedMovers::all || (aided_ == AidedMovers::selected && aided_mover_ == index)) {
+    if (aided(index)) {
         aids = &aids_[index].emplace();
-        aids->position = m.body.position;
+        aids->position = read.body.position;
         aids->range = around.reach;
         aids->border_range = around.border_limit;
         aids->movers = around.neighbor_ids;
@@ -91,7 +130,7 @@ void MoverSteering::run(MoverStep &step) {
                 encounter(*m.forces.encounter, around.neighbor_ids[m.forces.encounter->neighbor]);
     }
     if (motion.settings.profile == SteeringProfile::original)
-        return;
+        return false;
     Steering recovery;
     recovery.max_speed = motion.speed;
     recovery.max_acceleration = motion.force;
@@ -132,7 +171,7 @@ void MoverSteering::run(MoverStep &step) {
         m.forces.predictive = result.acceleration - m.forces.seek;
         avoidance_limited = !result.feasible;
     } else if (motion.settings.profile == SteeringProfile::experimental_rvo) {
-        m.forces.acceleration = tangent_steer(m.body, target, plain_neighbors(around), motion.speed,
+        m.forces.acceleration = tangent_steer(read.body, target, plain_neighbors(around), motion.speed,
                                               motion.force, motion.horizon, arrival, motion.response_time);
     } else if (aids) {
         // The same acceleration as steer(), with the encounter and the wanted velocity.
@@ -149,9 +188,8 @@ void MoverSteering::run(MoverStep &step) {
     const auto acceleration = m.forces.acceleration;
     m.forces.acceleration = constrain_borders(agent, acceleration, around.edges, settings);
     m.forces.border = m.forces.acceleration - acceleration;
-    if (motion.settings.profile == SteeringProfile::reciprocal &&
-        (avoidance_limited || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f))
-        ++avoidance_limited_;
+    return motion.settings.profile == SteeringProfile::reciprocal &&
+           (avoidance_limited || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f);
 }
 
 const std::vector<Body> &MoverSteering::plain_neighbors(const Surroundings &around) {

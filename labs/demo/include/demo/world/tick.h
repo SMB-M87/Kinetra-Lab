@@ -38,8 +38,34 @@ struct TickSnapshot {
     /// speed), which bound how far away a neighbor can still matter.
     float largest_radius{};
     float largest_speed{};
+    /// The separation of the agents under legacy steering, from the tuning; the player keeps
+    /// none.
+    float separation_radius{}, separation_weight{};
     /// Scratch space for the circles of one terrain body.
     std::vector<kinetra::Circle> terrain_circles;
+};
+
+/// One body that the steering of a tick steered, with what it read beyond the snapshot.
+struct SteeredBody {
+    /// The body's mover index (BodyStore::movers()).
+    std::size_t mover{};
+    /// The point the steering headed for.
+    kinetra::Vec2 target{};
+    /// Whether its local avoidance also looked at the terrain near it.
+    bool avoids_terrain{};
+};
+
+/// What the steering of one tick read: kept after the tick, so that record_steering() can
+/// fill the SteeringRecord again, for other bodies or layers, while no tick runs.
+struct SteeringInputs {
+    /// The tick's length.
+    float dt{};
+    /// Whether agents used reciprocal avoidance rather than legacy steering.
+    bool reciprocal_avoidance{};
+    /// The settings and the snapshot of the moving bodies.
+    TickSnapshot snapshot;
+    /// Every body the tick steered: the awake agents, and the player while it walked.
+    std::vector<SteeredBody> steered;
 };
 
 /// What the systems of one simulation tick work on, and what they hand each other: made anew for
@@ -68,6 +94,9 @@ struct TickContext {
     /// Per agent (an index into `agents`): the point its steering heads for in this tick.
     /// NavigateAgents fills it, passing may replace some, SteerAgents reads it.
     std::vector<kinetra::Vec2> targets{};
+    /// Every body SteerAgents and SteerPlayer steered, with its target; with the snapshot
+    /// what the steering read.
+    std::vector<SteeredBody> steered{};
 };
 
 // The systems of a simulation tick that keep no state of their own, in the order Simulation's tick
@@ -100,5 +129,13 @@ struct SteerPlayer {
 struct StepWorld {
     void run(TickContext &tick);
 };
+
+/// Fills `record`, begun again for the same movers (SteeringRecord::restart()), with what the
+/// steering recorded in the tick that read `inputs`, for the forces and aided bodies that
+/// `record` chooses now: bit for bit what that tick would have recorded under that choice.
+/// `bodies` and `terrain` are as in that tick but for the bodies' motion; streaming changes
+/// them and so ends the inputs. Changes no body and counts no limited agent.
+void record_steering(SteeringInputs &inputs, const BodyStore &bodies, const TerrainStreamer &terrain,
+                     SteeringRecord &record);
 
 } // namespace demo

@@ -66,6 +66,9 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
     population_.rebind(agent_movers, bodies_);
     walker_.stop();
     population_.invalidate_routes();
+    // What the last tick recorded and read belongs to the movers before the arrangement.
+    record_.forget();
+    steering_inputs_ = {};
 }
 
 void Simulation::stream(const Camera2D &camera) {
@@ -87,8 +90,9 @@ void Simulation::stream(const Camera2D &camera) {
     const bool changed = streamer_.update(retained) || removed;
     const bool added = population_.populate_chunks(active_view, streamer_.terrain(), bodies_);
     if (changed || added) {
-        // What the last tick recorded belongs to the movers before streaming.
+        // What the last tick recorded and read belongs to the movers before streaming.
         record_.forget();
+        steering_inputs_ = {};
         load_terrain(retained, active_view);
     }
     population_.wake(active_view, bodies_);
@@ -104,8 +108,9 @@ bool Simulation::evict_distant(Aabb retained) {
     // The plans name movers by their mover index, which eviction changes.
     passing_adapter().end(population_.agents());
     bodies_.evict(evicted);
-    // What the last tick recorded belongs to the movers before eviction.
+    // What the last tick recorded and read belongs to the movers before eviction.
     record_.forget();
+    steering_inputs_ = {};
     population_.evict(bodies_, selection_);
     return true;
 }
@@ -208,5 +213,17 @@ void Simulation::update(float dt, const PlayerControl &control) {
                         .record = record_,
                         .passing = passing_adapter()};
     tick_.run(context);
+    steering_inputs_ = {.dt = dt,
+                        .reciprocal_avoidance = reciprocal_avoidance_,
+                        .snapshot = std::move(context.snapshot),
+                        .steered = std::move(context.steered)};
+}
+
+void Simulation::refresh_record() {
+    const auto selected = selected_body();
+    if (record_.current(selected))
+        return;
+    record_.restart(bodies_.movers(), selected);
+    record_steering(steering_inputs_, bodies_, streamer_, record_);
 }
 } // namespace demo

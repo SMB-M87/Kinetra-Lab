@@ -110,6 +110,13 @@ class Simulation {
     /// Records the motion aids of `bodies` from the next tick on, for a view that draws them;
     /// AidedBodies::none computes none and record().aids() returns null. Recording changes no motion.
     void record_aids(AidedBodies bodies) { record_.record_aids(bodies); }
+    /// Fills record() again from what the steering of the last tick read, when the forces,
+    /// the aided bodies or the selected agent chosen now differ from those it was filled
+    /// for: the same values that tick would have recorded under this choice. So a paused
+    /// simulation, which runs no tick, shows the aids of a newly selected agent and the
+    /// layers turned on. Changes no motion. After streaming changed the movers, until the next
+    /// tick, nothing is recorded.
+    void refresh_record();
     /// Chooses reciprocal avoidance or legacy steering for the next ticks.
     void set_reciprocal_avoidance(bool reciprocal) { reciprocal_avoidance_ = reciprocal; }
     /// Turns passing on or off for the next ticks. Turning it off ends every plan, and its
@@ -215,6 +222,9 @@ class Simulation {
     bool reciprocal_avoidance_{true};
     /// The forces, aids and limited agents that the steering recorded in the last tick.
     SteeringRecord record_;
+    /// What the steering of the last tick read, for refresh_record(); empty after streaming or
+    /// an arrangement changed the movers.
+    SteeringInputs steering_inputs_;
     /// The player's walk to a clicked point.
     PlayerWalker walker_;
     /// The selected agent, by its home.

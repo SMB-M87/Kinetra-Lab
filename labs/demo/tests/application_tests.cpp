@@ -778,6 +778,112 @@ TEST_CASE("motion aids are recorded for the selected agent alone unless every bo
     CHECK(aided_count() == 0);
 }
 
+namespace {
+/// Whether `a` and `b` are the same recorded motion aids.
+bool same_aids(const MotionAids &a, const MotionAids &b) {
+    if (a.position != b.position || a.wanted != b.wanted || a.range != b.range ||
+        a.terrain_range != b.terrain_range || a.sensed.size() != b.sensed.size() ||
+        a.encounter.has_value() != b.encounter.has_value())
+        return false;
+    for (std::size_t i = 0; i < a.sensed.size(); ++i)
+        if (a.sensed[i].center != b.sensed[i].center || a.sensed[i].radius != b.sensed[i].radius)
+            return false;
+    return !a.encounter ||
+           (a.encounter->time == b.encounter->time && a.encounter->agent == b.encounter->agent &&
+            a.encounter->neighbor == b.encounter->neighbor);
+}
+
+/// Whether `a` and `b` are the same recorded steering forces.
+bool same_forces(const SteerForces &a, const SteerForces &b) {
+    return a.seek == b.seek && a.separation == b.separation && a.avoidance == b.avoidance &&
+           a.acceleration == b.acceleration && a.desired == b.desired;
+}
+} // namespace
+
+TEST_CASE("while paused, AIDS and FORCES show the last tick for the agent and the layers chosen now") {
+    for (const bool reciprocal : {true, false}) {
+        CAPTURE(reciprocal);
+        Application application(24, 42);
+        Camera2D camera = session_camera();
+        FrameCommands commands;
+        commands.reciprocal_avoidance = reciprocal;
+        commands.aids = AidedBodies::selected;
+        application.advance(0, commands, camera);
+        application.advance(frame_seconds, commands, camera);
+        commands.toggle_pause = true;
+        application.advance(frame_seconds, commands, camera);
+        commands.toggle_pause = false;
+        REQUIRE(application.paused());
+        // The same tick, once with nothing selected and once recording every aid and force.
+        Application reference = application;
+        commands.single_step = true;
+        application.advance(frame_seconds, commands, camera);
+        auto recording = commands;
+        recording.aids = AidedBodies::all;
+        recording.forces = true;
+        Camera2D reference_camera = camera;
+        reference.advance(frame_seconds, recording, reference_camera);
+        commands.single_step = false;
+
+        const auto &scene = application.simulation();
+        const auto &recorded = reference.simulation().record();
+        std::vector<BodyHandle> awake;
+        for (const auto &agent : scene.population().agents())
+            if (agent.active())
+                awake.push_back(agent.body());
+        REQUIRE(awake.size() >= 2);
+        const auto aided_count = [&] {
+            std::size_t count = 0;
+            for (const auto id : scene.bodies().world().handles())
+                count += scene.record().aids(id) != nullptr;
+            return count;
+        };
+        const auto select = [&](BodyHandle body) {
+            auto click = commands;
+            click.pointer = PointerCommand{
+                PointerAction::walk, camera.world_to_screen(scene.bodies().world().body(body).position)};
+            application.advance(frame_seconds, click, camera);
+            REQUIRE(scene.selected_body() == body);
+        };
+        const auto shows_recorded_aids = [&](BodyHandle body) {
+            const auto *aids = scene.record().aids(body);
+            REQUIRE(aids != nullptr);
+            REQUIRE(recorded.aids(body) != nullptr);
+            CHECK(same_aids(*aids, *recorded.aids(body)));
+        };
+
+        select(awake[0]);
+        CHECK(aided_count() == 1);
+        shows_recorded_aids(awake[0]);
+        select(awake[1]);
+        CHECK(aided_count() == 1);
+        CHECK(scene.record().aids(awake[0]) == nullptr);
+        shows_recorded_aids(awake[1]);
+
+        CHECK(scene.record().forces(awake[1]) == nullptr);
+        commands.forces = true;
+        application.advance(frame_seconds, commands, camera);
+        for (const auto body : awake) {
+            REQUIRE(scene.record().forces(body) != nullptr);
+            CHECK(same_forces(*scene.record().forces(body), *recorded.forces(body)));
+        }
+
+        commands.aids = AidedBodies::all;
+        application.advance(frame_seconds, commands, camera);
+        for (const auto body : awake)
+            shows_recorded_aids(body);
+        commands.aids = AidedBodies::selected;
+        application.advance(frame_seconds, commands, camera);
+        CHECK(aided_count() == 1);
+
+        auto clear = commands;
+        clear.pointer = PointerCommand{PointerAction::clear_selection, {}};
+        application.advance(frame_seconds, clear, camera);
+        CHECK(aided_count() == 0);
+        CHECK(application.paused());
+    }
+}
+
 TEST_CASE("the trail of an aided body holds where it was drawn in the last seconds") {
     Application application(24, 42);
     Camera2D camera = session_camera();

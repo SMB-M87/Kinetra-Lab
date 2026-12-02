@@ -549,6 +549,51 @@ TEST_CASE("the forces are diagnosed in debug mode and while a mover is selected"
     CHECK_FALSE(controller.simulation().motion().diagnosing_forces());
 }
 
+TEST_CASE("while paused, the aids follow the layers and the selected mover at once") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    frame(controller, camera, key(Key::space));
+    // On until several movers steer.
+    const auto moving = [&] {
+        return std::ranges::count_if(controller.simulation().fleet().movers,
+                                     [](const auto &m) { return m.moving() && !m.held; });
+    };
+    for (int f = 0; f < 2000 && moving() < 3; ++f)
+        frame(controller, camera, {}, 0.1);
+    REQUIRE(moving() >= 3);
+    frame(controller, camera, key(Key::p));
+    REQUIRE(controller.simulation().state() == RunState::paused);
+    const auto ticks = controller.simulation().ticks();
+    const auto &motion = controller.simulation().motion();
+    const auto aided = [&] {
+        std::vector<std::size_t> movers;
+        for (std::size_t i = 0; i < controller.simulation().fleet().movers.size(); ++i)
+            if (motion.aids(i))
+                movers.push_back(i);
+        return movers;
+    };
+    open_section(controller, "LAYERS");
+    choose(controller, "AIDS");
+    if (!entry(controller, "ALL BODIES").active())
+        choose(controller, "ALL BODIES");
+    frame(controller, camera);
+    const auto steered = aided();
+    REQUIRE_MESSAGE(steered.size() >= 2, "turning AIDS on while paused shows the last tick's aids");
+
+    choose(controller, "ALL BODIES");
+    frame(controller, camera, click(camera, mover_position(controller, steered[0])));
+    REQUIRE(controller.selected_mover() == steered[0]);
+    CHECK(aided() == std::vector{steered[0]});
+    frame(controller, camera, click(camera, mover_position(controller, steered[1])));
+    REQUIRE(controller.selected_mover() == steered[1]);
+    CHECK(aided() == std::vector{steered[1]});
+    controller.clear_selected_mover();
+    frame(controller, camera);
+    CHECK(aided().empty());
+    CHECK(controller.simulation().ticks() == ticks);
+}
+
 TEST_CASE("a right click holds a mover or blocks a producer and keeps the selection on empty floor") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
