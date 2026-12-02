@@ -76,7 +76,8 @@ class Agent {
     /// Commands an awake agent to travel to `destination` for at most 20 active simulated
     /// seconds; a dormant agent ignores it, and so does every agent for a `destination`
     /// that is not finite. Keeps the displayed route until the next active tick computes a
-    /// replacement. Ends a hold.
+    /// replacement. Ends a hold; travel commanded to a holding agent, or after
+    /// hold_on_arrival(), ends in a hold again.
     void retarget(kinetra::Vec2 destination);
     /// From now on, commanded travel that ends, by arrival or by its time limit, leaves the
     /// agent holding: it steers at the point where the travel ended, without a route, until
@@ -87,12 +88,13 @@ class Agent {
     /// an agent that found no wander leg tries again then.
     void invalidate_route();
     /// Wakes the agent when `body`, its own body, overlaps `view`, and puts it to sleep
-    /// otherwise. Falling asleep drops the route and keeps the goal and the replan time;
-    /// waking up replans it.
+    /// otherwise. Falling asleep drops the route and keeps the activity, the goal and the
+    /// replan time; waking up replans the route.
     void update_visibility(kinetra::Aabb view, const kinetra::Body &body);
 
     /// Advance active patrol/replanning state and consume reached waypoints.
-    /// Dormant agents preserve goals and timers but discard routes; failed plans target the current pose.
+    /// Dormant agents preserve their activity, goals and timers but discard routes; failed
+    /// plans target the current pose.
     ///
     /// Returns the point to steer `body` toward during this tick of `dt` seconds. `tuning`
     /// must pass validate(); it may change between ticks, and a change of wander mode takes
