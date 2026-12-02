@@ -9,55 +9,12 @@
 
 namespace i4sim::detail {
 using namespace kinetra;
-
-void MotionStep::run(Goals &goals, Production &production) {
-    auto &fleet = goals.fleet;
-    const auto &motion = goals.motion;
-    // With coordination on, every route is prepared before coordination reads them.
-    const bool prepare_together = (motion.settings.junction_traffic && goals.floor.junction_count() > 0) ||
-                                  (motion.settings.corridor_traffic && goals.floor.corridor_count() > 0) ||
-                                  (PredictivePassing::enabled(motion.settings) && fleet.movers.size() > 1);
-    MotionTick tick{goals, production};
-    // Decided from the state the last tick left, before any route preparation of this tick.
-    right_of_way_.run(tick);
-    if (prepare_together)
-        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-            follow_route(goals, i);
-    snapshot_.run(tick);
-    // Corridor recovery and passing claim movers first; admission then skips their zones.
-    Traffic::begin_tick(fleet);
-    // begin_tick() cleared every mover's flag, which only a grant sets again.
-    if (tick.right_of_way)
-        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-            fleet.movers[i].coordination.right_of_way = tick.right_of_way->granted(i);
-    if (motion.settings.corridor_traffic)
-        goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, *tick.index);
-    goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
-    goals.traffic.admit(goals.floor, fleet, motion, *tick.index, tick.boxes);
-    neighbors_.begin_tick(fleet.movers.size());
-    steering_.begin_tick(fleet.movers.size());
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
-        auto &m = fleet.movers[i];
-        if (!m.product)
-            ++m.idle_ticks;
-        if (m.held || !m.moving())
-            continue;
-        if (!prepare_together && !follow_route(goals, i))
-            continue;
-        MoverStep step{tick, i};
-        neighbors_.run(step);
-        ChooseTarget{}.run(step);
-        steering_.run(step);
-        Accelerate{}.run(step);
-        safety_stop_.run(step);
-        Advance{}.run(step);
-        TrackProgress{}.run(step);
-        Arrive{}.run(step);
-    }
-    contacts_.run(tick);
-}
-
-bool MotionStep::follow_route(Goals &goals, std::size_t i) {
+namespace {
+/// Brings mover `i`'s route up to date for this tick: replans it after sustained lack of
+/// progress, plans one when it has none, recovers it from a stall and drops the waypoints
+/// the mover has reached. Returns whether the mover moves in this tick: not when it is held,
+/// stands, or found no route.
+bool follow_route(Goals &goals, std::size_t i) {
     auto &m = goals.fleet.movers[i];
     auto &tracking = goals.fleet.progress[i];
     if (m.held || !m.moving())
@@ -92,5 +49,54 @@ bool MotionStep::follow_route(Goals &goals, std::size_t i) {
         m.route.erase(m.route.begin());
     return true;
 }
+} // namespace
 
+void PrepareRoutes::run(MotionTick &tick) const {
+    auto &goals = tick.goals;
+    const auto &fleet = goals.fleet;
+    const auto &motion = goals.motion;
+    // With coordination on, every route is prepared before coordination reads them.
+    tick.routes_prepared = (motion.settings.junction_traffic && goals.floor.junction_count() > 0) ||
+                           (motion.settings.corridor_traffic && goals.floor.corridor_count() > 0) ||
+                           (PredictivePassing::enabled(motion.settings) && fleet.movers.size() > 1);
+    if (tick.routes_prepared)
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+            follow_route(goals, i);
+}
+
+void CoordinateTraffic::run(MotionTick &tick) const {
+    auto &goals = tick.goals;
+    auto &fleet = goals.fleet;
+    const auto &motion = goals.motion;
+    // Corridor recovery and passing claim movers first; admission then skips their zones.
+    Traffic::begin_tick(fleet);
+    // begin_tick() cleared every mover's flag, which only a grant sets again.
+    if (tick.right_of_way)
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+            fleet.movers[i].coordination.right_of_way = tick.right_of_way->granted(i);
+    if (motion.settings.corridor_traffic)
+        goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, *tick.index);
+    goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
+    goals.traffic.admit(goals.floor, fleet, motion, *tick.index, tick.boxes);
+}
+
+void MoveMovers::run(MotionTick &tick) {
+    auto &goals = tick.goals;
+    auto &fleet = goals.fleet;
+    NeighborQuery &neighbors = steps_.system<mover_step::neighbors>();
+    MoverSteering &steering = steps_.system<mover_step::steering>();
+    neighbors.begin_tick(fleet.movers.size());
+    steering.begin_tick(fleet.movers.size());
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+        auto &m = fleet.movers[i];
+        if (!m.product)
+            ++m.idle_ticks;
+        if (m.held || !m.moving())
+            continue;
+        if (!tick.routes_prepared && !follow_route(goals, i))
+            continue;
+        MoverStep step{tick, i};
+        steps_.run(step);
+    }
+}
 } // namespace i4sim::detail

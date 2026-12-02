@@ -27,6 +27,9 @@ struct MotionTick {
     /// Production, which takes each product's travelled distance.
     Production &production;
 
+    /// From `PrepareRoutes`: whether every mover's route was followed before coordination, so
+    /// that no mover follows its route again in its own step.
+    bool routes_prepared{};
     /// From `RightOfWayAdapter`: RIGHT OF WAY while it may hold a grant, null otherwise, as
     /// with the setting off.
     const kinetra::RightOfWay *right_of_way{};
