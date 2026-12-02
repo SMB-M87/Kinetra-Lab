@@ -1,9 +1,12 @@
 #include "demo/world/agent.h"
 
+#include "demo/world/route.h"
+
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace demo {
 Agent::Agent(std::size_t body_id, kinetra::Vec2 home, std::uint32_t seed)
@@ -12,20 +15,26 @@ Agent::Agent(std::size_t body_id, kinetra::Vec2 home, std::uint32_t seed)
 }
 
 void Agent::retarget(kinetra::Vec2 destination) {
-    if (!active_)
+    if (!active_ || !kinetra::finite(destination))
         return;
-    goal_ = destination;
+    // The route of an earlier trip stays until the next active tick plans this one.
+    trip_.head_for(destination);
     wandering_ = holding_ = false;
     command_remaining_ = 20;
-    invalidate_route();
 }
 
 void Agent::hold_on_arrival() {
     holds_on_arrival_ = true;
     if (wandering_) {
         holding_ = true;
-        route_.clear();
+        leave_trip(goal(), replan_in());
     }
+}
+
+void Agent::leave_trip(kinetra::Vec2 goal, float replan_in) {
+    goal_ = goal;
+    idle_replan_in_ = replan_in;
+    trip_.stop();
 }
 
 void Agent::end_travel() {
@@ -38,7 +47,7 @@ void Agent::update_visibility(kinetra::Aabb view, const kinetra::Body &body) {
     const bool was_active = active_;
     active_ = view.overlaps(kinetra::bounds(body));
     if (!active_) {
-        route_.clear();
+        trip_.drop_route();
         steers_without_route_ = false;
     } else if (!was_active)
         invalidate_route();
@@ -57,35 +66,45 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body,
                 goal_ = body.position;
         }
     }
-    replan_in_ -= dt;
+    // The replan time counts down in every active tick: advance() counts a trip's, and
+    // this the time outside a trip.
+    const float replan_left = replan_in() - dt;
+    if (!trip_.following())
+        idle_replan_in_ = replan_left;
     wander_remaining_ -= dt;
-    if (!holding_ && (!wandering_ || !route_.empty()) && kinetra::length(goal_ - body.position) < 0.6f)
-        end_travel();
+    // Commanded travel arrives, and so does a wander leg that still has a route.
+    if (!holding_ && (!wandering_ || !trip_.route().empty())) {
+        const std::optional<kinetra::Vec2> trip_goal = trip_.goal();
+        if (trip_.arrive(body.position)) {
+            leave_trip(*trip_goal, replan_left);
+            end_travel();
+        }
+    }
     if (holding_) {
-        route_.clear();
+        // A hold that the time limit started holds where the agent stands.
+        if (trip_.following())
+            leave_trip(goal_, replan_left);
         steers_without_route_ = false;
         return goal_;
     }
     steers_without_route_ = wandering_ && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(dt, body, tuning);
-    if (wandering_ && (wander_remaining_ <= 0 || (route_.empty() && replan_in_ <= 0))) {
+    const auto target = visible_route_target(navigation);
+    if (wandering_ && (wander_remaining_ <= 0 || (trip_.route().empty() && replan_left <= 0))) {
         choose_wander_goal(body, navigation, tuning.wander);
-    } else if (replan_in_ <= 0) {
-        route_ = navigation.path(body.position, goal_);
-        if (!route_.empty())
-            goal_ = route_.back();
-        replan_in_ = replan_interval;
+        // The new leg's replan time has just started, so no time passes on it in this tick.
+        return trip_.advance(body.position, 0, target);
     }
-    return route_target(body.position, route_, navigation);
+    return trip_.advance(body.position, dt, route_planner(navigation), target);
 }
 
 kinetra::Vec2 Agent::steer_wander(float dt, const kinetra::Body &body, const Tuning &tuning) {
     using namespace kinetra;
     const WanderTuning &wander = tuning.wander;
-    route_.clear();
     // Idle timers: a switch to route wander plans its first leg at once.
-    replan_in_ = wander_remaining_ = 0;
+    leave_trip(goal(), 0);
+    wander_remaining_ = 0;
     wander_angle_ = wrapped_angle(wander_angle_ + kinetra::uniform_signed_unit(random_) * wander.jitter * dt);
     if (length(body.velocity) > tuning.motion.max_speed * stall_speed_fraction) {
         heading_ = kinetra::atan2(body.velocity.y, body.velocity.x);
@@ -120,7 +139,6 @@ kinetra::Vec2 Agent::steer_wander(float dt, const kinetra::Body &body, const Tun
 
 void Agent::choose_wander_goal(const kinetra::Body &body, const kinetra::Navigation &navigation,
                                const WanderTuning &wander) {
-    route_.clear();
     const kinetra::Vec2 to_home = home_ - body.position;
     const float heading =
         kinetra::length(to_home) > wander.range ? kinetra::atan2(to_home.y, to_home.x) : heading_;
@@ -131,16 +149,12 @@ void Agent::choose_wander_goal(const kinetra::Body &body, const kinetra::Navigat
         auto path = navigation.path(body.position, candidate);
         if (path.empty() || kinetra::length(path.back() - body.position) < 2)
             continue;
-        goal_ = path.back();
-        route_ = std::move(path);
+        trip_.follow(std::move(path));
         heading_ = heading + turn;
         wander_remaining_ = 0.8f + unit() * 0.8f;
-        break;
+        return;
     }
-    if (route_.empty()) {
-        goal_ = body.position;
-        wander_remaining_ = replan_interval;
-    }
-    replan_in_ = replan_interval;
+    leave_trip(body.position, replan_interval);
+    wander_remaining_ = replan_interval;
 }
 } // namespace demo
