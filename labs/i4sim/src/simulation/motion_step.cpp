@@ -3,7 +3,6 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
-#include "i4sim/simulation/detail/stall_detector.h"
 
 #include <kinetra/simulation/steering.h>
 
@@ -85,21 +84,6 @@ Vec2 clear_move(Vec2 offset, Vec2 move, Vec2 extent, float gap) {
     (entering == 0 ? move.x : move.y) *= enter;
     return move;
 }
-/// What a mover is to RIGHT OF WAY at the start of a tick, from the coordination of the last
-/// tick: on its own route, standing, or under another control (a traffic control, a wait at a
-/// junction or corridor, a corridor retreat, a passing plan, a make-way trip). The first tick
-/// has no controls yet.
-StallMoverState right_of_way_state(const Fleet &fleet, std::size_t id) {
-    const auto &m = fleet.movers[id];
-    if (!m.moving() || m.held)
-        return StallMoverState::standing;
-    const auto &coord = m.coordination;
-    if (m.goal == GoalKind::making_way || (id < fleet.controls.size() && fleet.controls[id]) ||
-        m.route.empty() || coord.junction_waiting || coord.exit_waiting || coord.corridor_waiting ||
-        coord.corridor_retreating || coord.passing)
-        return StallMoverState::busy;
-    return StallMoverState::observed;
-}
 
 /// Whether two unrotated boxes lie apart or only touch, so that collide() finds no
 /// penetration. For such boxes collide() computes each axis's overlap as below, and its
@@ -115,57 +99,6 @@ bool apart(const Body &a, const Body &b) {
 }
 } // namespace
 
-void MotionStep::end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
-    clearing_.clear();
-    if (!right_of_way_stepped_)
-        return;
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-        if (right_of_way_.granted(i)) {
-            fleet.movers[i].coordination.right_of_way = false;
-            if (log.recording())
-                log.add({.tick = tick, .kind = EventKind::right_of_way_ended, .movers = {i, 0}});
-        }
-    right_of_way_.clear();
-    right_of_way_stepped_ = false;
-}
-
-void MotionStep::update_right_of_way(Goals &goals) {
-    const auto &fleet = goals.fleet;
-    auto record = [&](EventKind kind, std::size_t mover, std::size_t pusher) {
-        if (goals.log.recording())
-            goals.log.add({.tick = goals.tick, .kind = kind, .movers = {mover, pusher}});
-    };
-    if (!goals.motion.settings.right_of_way || !supports_right_of_way(goals.motion.settings.profile)) {
-        end_right_of_way(goals.fleet, goals.tick, goals.log);
-        return;
-    }
-    auto &movers = stall_movers_;
-    // Assigned into last tick's entries, so assign_valid() moves each body.
-    movers.resize(fleet.movers.size());
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
-        const auto &m = fleet.movers[i];
-        auto &observed = movers[i];
-        assign_valid(observed.body, m.body);
-        observed.target = m.route.empty() ? m.body.position : m.route.front();
-        observed.destination = m.destination;
-        observed.no_progress = fleet.progress[i].no_progress;
-        observed.state = right_of_way_state(fleet, i);
-    }
-    right_of_way_stepped_ = true;
-    for (const auto &event :
-         right_of_way_.step(movers, stall_observation(goals.motion), {goals.motion.right_of_way}, goals.tick))
-        record(event.kind == RightOfWayEvent::Kind::granted ? EventKind::right_of_way_granted
-                                                            : EventKind::right_of_way_ended,
-               event.mover, event.neighbor.value_or(0));
-    // The neighbor of a head-on holder steps aside and back until it clears the holder's leg:
-    // avoiding a fixed body alone, as the others do, only stops it, nose to nose.
-    clearing_.assign(fleet.movers.size(), std::nullopt);
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-        if (const auto grant = right_of_way_.grant(i); grant && grant->reason == StallReason::opposing_mover)
-            clearing_[grant->neighbor] =
-                clearing_direction(movers, i, grant->neighbor, stall_observation(goals.motion));
-}
-
 void MotionStep::run(Goals &goals, Production &production) {
     auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
@@ -173,8 +106,9 @@ void MotionStep::run(Goals &goals, Production &production) {
     const bool prepare_together = (motion.settings.junction_traffic && goals.floor.junction_count() > 0) ||
                                   (motion.settings.corridor_traffic && goals.floor.corridor_count() > 0) ||
                                   (PredictivePassing::enabled(motion.settings) && fleet.movers.size() > 1);
+    MotionTick tick{goals, production};
     // Decided from the state the last tick left, before any route preparation of this tick.
-    update_right_of_way(goals);
+    right_of_way_.run(tick);
     if (prepare_together)
         for (std::size_t i = 0; i < fleet.movers.size(); ++i)
             follow_route(goals, i);
@@ -192,7 +126,7 @@ void MotionStep::run(Goals &goals, Production &production) {
         if (m.held || !m.moving()) {
             body.motion = Motion::fixed;
             body.velocity = {};
-        } else if (right_of_way_.granted(i)) {
+        } else if (tick.holds_right_of_way(i)) {
             // The others stop counting on it to make room: Reciprocal's agents take the whole
             // avoidance instead of half, and Improved's steering avoids it as a standing body.
             // It still avoids them itself.
@@ -217,9 +151,9 @@ void MotionStep::run(Goals &goals, Production &production) {
     // Corridor recovery and passing claim movers first; admission then skips their zones.
     Traffic::begin_tick(fleet);
     // begin_tick() cleared every mover's flag, which only a grant sets again.
-    if (right_of_way_stepped_)
+    if (tick.right_of_way)
         for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-            fleet.movers[i].coordination.right_of_way = right_of_way_.granted(i);
+            fleet.movers[i].coordination.right_of_way = tick.right_of_way->granted(i);
     if (motion.settings.corridor_traffic)
         goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, index);
     goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
@@ -239,7 +173,7 @@ void MotionStep::run(Goals &goals, Production &production) {
         const bool make_way_stop =
             m.goal == GoalKind::making_way && !MakeWay::traffic_clear(goals, m, m.route);
         const auto clearing =
-            i < clearing_.size() && !control && !make_way_stop ? clearing_[i] : std::nullopt;
+            i < tick.clearing.size() && !control && !make_way_stop ? tick.clearing[i] : std::nullopt;
         const auto target = make_way_stop ? m.body.position
                             : control     ? control->target
                             : clearing    ? m.body.position + *clearing * (motion.speed * motion.horizon)

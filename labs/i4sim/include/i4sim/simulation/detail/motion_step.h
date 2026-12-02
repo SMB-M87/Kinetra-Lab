@@ -1,14 +1,14 @@
 #pragma once
 #include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/motion_tick.h"
 #include "i4sim/simulation/detail/production.h"
+#include "i4sim/simulation/detail/right_of_way_adapter.h"
 #include "i4sim/simulation/motion_aids.h"
 
 #include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
-#include <kinetra/simulation/right_of_way.h>
 #include <kinetra/simulation/spatial_grid.h>
-#include <kinetra/simulation/stall_detector.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -59,7 +59,9 @@ class MotionStep {
     }
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
-    void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log);
+    void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
+        right_of_way_.end(fleet, tick, log);
+    }
 
   private:
     /// What one mover steers around: nearby movers from the snapshot and their indices, the
@@ -88,17 +90,8 @@ class MotionStep {
     /// Per mover, the last tick in which the safety stop shortened its move, plus one; zero
     /// before the first.
     std::vector<std::uint64_t> stopped_until_;
-    /// RIGHT OF WAY: which pushed-back movers the others do not count on to make room.
-    kinetra::RightOfWay right_of_way_;
-    /// Whether right_of_way_ may hold a grant: it has stepped since it was last cleared. With
-    /// RIGHT OF WAY off, as by default, it never does, and the tick skips asking per mover.
-    bool right_of_way_stepped_{};
-    /// Per mover, the direction in which it clears the leg of a head-on holder that RIGHT OF
-    /// WAY names it for, decided at the start of the tick; empty when it yields to none.
-    std::vector<std::optional<kinetra::Vec2>> clearing_;
-
-    /// Grants and ends rights of way from the state at the end of the last tick, and logs it.
-    void update_right_of_way(Goals &goals);
+    /// RIGHT OF WAY: its grants, kept from tick to tick.
+    RightOfWayAdapter right_of_way_;
 
     static bool follow_route(Goals &goals, std::size_t mover);
     /// Fills `around` with mover `mover`'s neighbors and nearby borders, reusing its storage
@@ -156,8 +149,6 @@ class MotionStep {
     std::optional<kinetra::SpatialGrid> index_;
     float index_cell_{};
     std::vector<std::pair<std::size_t, std::size_t>> current_;
-    /// The movers as RIGHT OF WAY sees them, refilled every tick.
-    std::vector<kinetra::StallMover> stall_movers_;
     void choose_acceleration(const Goals &goals, Mover &mover, const kinetra::Body &start,
                              const Surroundings &around, Vec2 target, bool arrival);
     /// `around.neighbors` as plain bodies, in plain_neighbors_.
