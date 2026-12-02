@@ -6,6 +6,8 @@
 #include "dotio/ai/fuzzy.h"
 #include "dotio/ai/wander.h"
 #include "dotio/application.h"
+#include "dotio/entities/neighbors.h"
+#include "dotio/entities/physics_adapter.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/inspector_trace.h"
 
@@ -1511,6 +1513,63 @@ TEST_CASE("agent statistics count resident enemies and Medium is the default dif
     CHECK_MESSAGE((application.agent_counts().loaded == 0 &&
                    application.simulation().difficulty_settings().name == "MEDIUM"),
                   "Death/reset spawned the whole pool or lost difficulty");
+}
+
+TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area, in pool order") {
+    // Enemies move after they are indexed, some by more than a cell, which rebuilds the
+    // index. Every query must still hold each indexed enemy whose body overlaps its area
+    // where it stands now, and list the pool slots ascending, each once.
+    auto world = walled_world();
+    auto &enemies = world->get_enemies();
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> coordinate(1000, 1600), step(-30, 30), side(0, 120);
+    constexpr std::size_t count = 60;
+    for (std::size_t slot = 0; slot < count; ++slot)
+        wake(*world, slot, {coordinate(random), coordinate(random)});
+    // A frozen and an inactive enemy stay out of the index, and so does a nonfinite one.
+    enemies[3].frozen = true;
+    enemies[4].is_active = false;
+    enemies[5].position = {std::numeric_limits<float>::quiet_NaN(), 1200};
+    dotio::Neighbors neighbors;
+    for (int round = 0; round < 20; ++round) {
+        CAPTURE(round);
+        neighbors.index(enemies);
+        for (int move = 0; move < 40; ++move) {
+            const auto slot = std::size_t(random() % count);
+            if (slot >= 3 && slot <= 5)
+                continue;
+            // One move in ten jumps by more than a cell.
+            const float scale = random() % 10 == 0 ? 4.f : 1.f;
+            enemies[slot].position += kinetra::Vec2{step(random), step(random)} * scale;
+            neighbors.moved(enemies[slot]);
+            const kinetra::Vec2 corner{coordinate(random), coordinate(random)};
+            const kinetra::Aabb area{corner, corner + kinetra::Vec2{side(random), side(random)}};
+            const auto found = neighbors.query(area);
+            CHECK(std::is_sorted(found.begin(), found.end()));
+            CHECK(std::adjacent_find(found.begin(), found.end()) == found.end());
+            for (std::size_t other = 0; other < count; ++other) {
+                const bool listed = std::find(found.begin(), found.end(), other) != found.end();
+                if (other >= 3 && other <= 5) {
+                    CHECK_FALSE(listed);
+                    continue;
+                }
+                if (kinetra::bounds(dotio::physics_body(enemies[other])).overlaps(area))
+                    CHECK_MESSAGE(listed, "Slot " << other << " overlaps the area but was not found");
+            }
+        }
+    }
+    // A nonfinite area finds nothing, and a nonfinite move leaves the enemy out.
+    CHECK(neighbors.query({{std::numeric_limits<float>::infinity(), 0}, {0, 0}}).empty());
+    neighbors.index(enemies);
+    const kinetra::Aabb around_first = kinetra::bounds(dotio::physics_body(enemies[0]));
+    REQUIRE(std::find(neighbors.query(around_first).begin(), neighbors.query(around_first).end(), 0u) !=
+            neighbors.query(around_first).end());
+    const auto first = enemies[0].position;
+    enemies[0].position.x = std::numeric_limits<float>::quiet_NaN();
+    neighbors.moved(enemies[0]);
+    enemies[0].position = first;
+    const auto &after = neighbors.query(around_first);
+    CHECK(std::find(after.begin(), after.end(), 0u) == after.end());
 }
 
 TEST_CASE("an enemy is pushed out of the neighbors of a cell in pool order, whatever order they "
