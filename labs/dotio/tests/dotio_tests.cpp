@@ -791,6 +791,57 @@ TEST_CASE("a pursuer without sight counts a cycle per cooldown and gives up afte
     CHECK(state_of(enemy) == AiState::wander);
 }
 
+TEST_CASE("an enemy passes each waypoint within its reach and its trip ends with the last one") {
+    // The pursuer keeps its route while a waypoint is left and ends it with the last one,
+    // steering toward that one in the update it passes it.
+    auto world = fixture();
+    auto &enemy = world->get_enemies()[0];
+    enemy.line_of_sight = false;
+    enter(enemy, AiState::pursue);
+    const auto start = enemy.body.position;
+    const kinetra::Vec2 near = start + kinetra::Vec2{5, 0}, far = cell_center(5, 2);
+    enemy.path = dotio::Route({near, far});
+    move_by_state(enemy);
+    REQUIRE(!enemy.path.empty());
+    CHECK(enemy.path.size() == 1);
+    CHECK(enemy.path.destination() == far);
+    CHECK_MESSAGE(enemy.body.velocity.x < 0,
+                  "The pursuer did not steer toward the waypoint after the one passed");
+    enemy.body.velocity = {};
+    enemy.path = dotio::Route({near});
+    move_by_state(enemy);
+    CHECK_MESSAGE(enemy.path.empty(), "Passing the last waypoint did not end the trip");
+    CHECK_MESSAGE(enemy.body.velocity.x > 0,
+                  "The pursuer did not steer toward the last waypoint as it passed it");
+    // Without a route a state steers by none.
+    enemy.body.velocity = {};
+    move_by_state(enemy);
+    CHECK(enemy.body.velocity == kinetra::Vec2{});
+}
+
+TEST_CASE("a pursuer whose target moved where no route leads keeps the route it had") {
+    auto world = fixture();
+    auto &enemy = world->get_enemies()[0];
+    enemy.line_of_sight = false;
+    enter(enemy, AiState::pursue);
+    enemy.target = cell_center(5, 12);
+    decide_by_state(enemy);
+    REQUIRE(!enemy.path.empty());
+    const std::vector<kinetra::Vec2> planned(enemy.path.remaining().begin(), enemy.path.remaining().end());
+    CHECK(planned.back() == enemy.target);
+    // The border is wall: the plan to it fails, and the route stays as it was.
+    enemy.target = cell_center(0, 12);
+    decide_by_state(enemy);
+    REQUIRE_MESSAGE(!enemy.path.empty(), "A failed plan dropped the pursuer's route");
+    CHECK(std::ranges::equal(enemy.path.remaining(), planned));
+    // Because the route still ends in another cell than the target's, the next decision plans
+    // again, and follows the route it finds once the target is reachable.
+    enemy.target = cell_center(6, 13);
+    decide_by_state(enemy);
+    REQUIRE(!enemy.path.empty());
+    CHECK(enemy.path.destination() == enemy.target);
+}
+
 TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
     dotio::GameTick tick;
     CHECK(tick.all_enabled());
