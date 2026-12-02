@@ -121,18 +121,18 @@ LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody
             aids->sensed.push_back({obstacle.position, bounding_radius(obstacle)});
     }
     if (reciprocal) {
-        // steer_forces() returns steer()'s acceleration bit for bit, and with it the velocity
-        // the body wants, for the aids and the recorded forces.
-        const auto seek =
-            aided || record.records_forces() ? steer_forces(body, target, {}, steering) : SteerForces{};
-        const auto preferred =
-            body.velocity +
-            (aided || record.records_forces() ? seek.acceleration : steer(body, target, {}, steering)) *
-                steering.response_time;
         const AvoidanceAgent self{id, body.position, body.velocity, bounding_radius(body)};
-        const auto result = avoid_collisions(self, preferred, agents, dt, avoidance);
+        // reciprocal_steer_forces() returns reciprocal_steer()'s result bit for bit, and with it
+        // the velocity the body wants and what it would do alone, for the aids and the recorded
+        // forces.
+        ReciprocalSteerForces parts;
+        if (aided || record.records_forces())
+            parts = reciprocal_steer_forces(self, target, agents, dt, steering, avoidance);
+        else
+            parts.result = reciprocal_steer(self, target, agents, dt, steering, avoidance);
+        const auto &result = parts.result;
         if (aids) {
-            aids->wanted = seek.desired;
+            aids->wanted = parts.desired;
             if (const auto contact = first_contact(self, agents, avoidance)) {
                 const auto &neighbor = agents[contact->neighbor];
                 Body outline;
@@ -148,12 +148,11 @@ LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody
         }
         if (record.records_forces()) {
             // Seek is what the agent would do alone, avoidance what its neighbors changed.
-            const auto alone = avoid_collisions(self, preferred, {}, dt, avoidance).acceleration;
-            record.set_forces(handle, SteerForces{.seek = alone,
+            record.set_forces(handle, SteerForces{.seek = parts.alone,
                                                   .separation = {},
-                                                  .avoidance = result.acceleration - alone,
+                                                  .avoidance = result.acceleration - parts.alone,
                                                   .acceleration = result.acceleration,
-                                                  .desired = seek.desired,
+                                                  .desired = parts.desired,
                                                   .encounter = std::nullopt});
         }
         return {result.acceleration, !result.feasible};
