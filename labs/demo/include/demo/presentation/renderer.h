@@ -1,7 +1,7 @@
 #pragma once
 
 #include "demo/application.h"
-#include "demo/debug_panel.h"
+#include "demo/debug/layers.h"
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/inspector_view.h>
 #include <kinetra/runtime/settings_view.h>
@@ -36,7 +36,7 @@ struct FrameOverlays {
 };
 
 /// Present the latest simulation without changing application state: the bodies between their
-/// last two ticks, the debug `layers` that show (DebugPanel::layers), and the `overlays`.
+/// last two ticks, the debug `layers` that show (DebugChoices::drawn_layers), and the `overlays`.
 /// FORCES and AIDS draw what the simulation recorded in the last tick, which the frame's commands
 /// asked for. Draws one complete frame, from Runtime::begin() to Runtime::end(); the
 /// runtime's camera is unchanged afterwards.

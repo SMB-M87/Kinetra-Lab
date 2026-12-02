@@ -1,7 +1,7 @@
-// Window-free tests for the Demo's debug menu (labs/demo/include/debug_panel.h): which rows
-// it lists, what they change in the application's tuning, and which commands a frame gets
-// from them.
-#include "demo/debug_panel.h"
+// Window-free tests for the Demo's debug menu (demo/debug/menu.h, demo/debug/choices.h):
+// which rows it lists, what they change in the application's tuning and in the choices, and
+// which commands a frame gets from them.
+#include "demo/debug/menu.h"
 
 #include <doctest/doctest.h>
 
@@ -12,15 +12,14 @@
 
 namespace {
 using demo::Application;
-using demo::DebugPanel;
 using demo::FrameCommands;
 using demo::Layer;
 using kinetra::DebugEntryKind;
 
-/// An application with a few agents, its debug panel and a camera at the Demo's zoom.
+/// An application with a few agents, the debug menu's choices and a camera at the Demo's zoom.
 struct Fixture {
     Application application{8, 42};
-    DebugPanel panel{application};
+    demo::DebugChoices choices;
     kinetra::Camera2D camera;
 
     Fixture() {
@@ -29,19 +28,19 @@ struct Fixture {
     }
     /// One frame as the session runs it, in debug mode, with `commands` as the frame's input.
     void advance(FrameCommands commands = {}, double elapsed = 0) {
-        panel.apply(commands, true, false, 0);
+        choices.apply(commands, true, false, 0);
         application.advance(elapsed, commands, camera);
-        panel.observe(camera);
+        choices.zoom.observe(camera);
     }
     std::vector<std::string> labels() {
         std::vector<std::string> result;
-        for (const auto &row : panel.entries())
+        for (const auto &row : demo::debug_menu(application, choices))
             result.push_back(row.label);
         return result;
     }
     /// The row `label` of the menu as it stands.
     kinetra::DebugEntry row(std::string_view label) {
-        for (auto &candidate : panel.entries())
+        for (auto &candidate : demo::debug_menu(application, choices))
             if (candidate.label == label)
                 return candidate;
         FAIL("The debug menu has no row " << label);
@@ -56,11 +55,11 @@ struct Fixture {
     }
 };
 
-/// The commands the panel makes of a frame without input.
-FrameCommands applied(DebugPanel &panel, bool debug_mode = true, bool pointer_captured = false,
+/// The commands the choices make of a frame without input.
+FrameCommands applied(demo::DebugChoices &choices, bool debug_mode = true, bool pointer_captured = false,
                       float wheel = 0) {
     FrameCommands commands;
-    panel.apply(commands, debug_mode, pointer_captured, wheel);
+    choices.apply(commands, debug_mode, pointer_captured, wheel);
     return commands;
 }
 } // namespace
@@ -70,7 +69,7 @@ TEST_CASE("the menu starts with the simulation section open and ends with zoom g
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS", "FPS",
                                                  "GRAVITY", "LAYERS", "MOTION", "AGENTS", "ZOOM",
                                                  "GHOST CAMERA", "RESET PARAMETERS"});
-    const auto menu = f.panel.entries();
+    const auto menu = demo::debug_menu(f.application, f.choices);
     CHECK((menu[0].kind == DebugEntryKind::group && menu[0].active() && menu[0].depth == 0));
     CHECK(menu[1].depth == 1);
     CHECK_MESSAGE((menu[9].rule_above && menu[9].depth == 0), "a rule sets the commands apart");
@@ -103,16 +102,16 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
     CHECK_FALSE(f.row("HOME RANGE").active());
     // FORCES is drawn in the colors of its parts, so its own row has none.
     CHECK((f.row("FORCES").depth == 1 && !f.row("FORCES").active() && !f.row("FORCES").swatch));
-    CHECK(f.panel.layers(true) == demo::starting_layers);
+    CHECK(f.choices.drawn_layers(true) == demo::starting_layers);
     const auto paths = f.row("PATHS");
     REQUIRE(paths.swatch);
     CHECK(paths.swatch->b == demo::layer_color::paths.b);
     f.row("HOME RANGE").action();
     f.row("VELOCITY").action();
-    const auto layers = f.panel.layers(true);
+    const auto layers = f.choices.drawn_layers(true);
     CHECK(layers.selected(Layer::home_range));
     CHECK_FALSE(layers.selected(Layer::velocity));
-    CHECK_MESSAGE(f.panel.layers(false) == demo::Layers{}, "outside debug mode no layer is drawn");
+    CHECK_MESSAGE(f.choices.drawn_layers(false) == demo::Layers{}, "outside debug mode no layer is drawn");
 }
 
 TEST_CASE("the layers section lists every layer and part in its order and depth when all are on") {
@@ -139,7 +138,7 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
     const auto layer_rows = [&f] {
         std::vector<kinetra::DebugEntry> rows;
         bool in_layers = false;
-        for (auto &row : f.panel.entries()) {
+        for (auto &row : demo::debug_menu(f.application, f.choices)) {
             if (row.depth == 0 || row.kind == DebugEntryKind::group)
                 in_layers = row.label == "LAYERS";
             else if (in_layers)
@@ -187,16 +186,16 @@ TEST_CASE("a layer that is switched off keeps the selection of its parts") {
     f.row("ALL BODIES").action();
     f.row("FORCES").action();
     f.row("AIDS").action();
-    CHECK(applied(f.panel).aids == demo::AidedBodies::none);
-    CHECK_FALSE(applied(f.panel).forces);
+    CHECK(applied(f.choices).aids == demo::AidedBodies::none);
+    CHECK_FALSE(applied(f.choices).forces);
     f.row("FORCES").action();
     f.row("AIDS").action();
     CHECK_FALSE(f.row("RESULT").active());
     CHECK(f.row("SEEK").active());
     CHECK(f.row("ALL BODIES").active());
     CHECK(f.row("TRAIL").active());
-    CHECK(applied(f.panel).aids == demo::AidedBodies::all);
-    CHECK(applied(f.panel).forces);
+    CHECK(applied(f.choices).aids == demo::AidedBodies::all);
+    CHECK(applied(f.choices).forces);
 }
 
 TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode") {
@@ -209,18 +208,18 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
     f.advance();
     CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{0, -9.81f});
     FrameCommands outside;
-    f.panel.apply(outside, false, false, 0);
+    f.choices.apply(outside, false, false, 0);
     f.application.advance(0, outside, f.camera);
     CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{});
     CHECK_MESSAGE(f.row("GRAVITY").active(), "leaving debug mode keeps the row's choice");
 
     // Gravity: the row starts on, and its choice holds also outside debug mode.
     Application application(0, 42, demo::Scenario::gravity);
-    DebugPanel panel(application);
+    demo::DebugChoices choices;
     kinetra::Camera2D camera;
     CHECK(application.simulation().bodies().world().gravity == kinetra::Vec2{0, -9.81f});
-    const auto gravity_row = [&panel] {
-        for (auto &row : panel.entries())
+    const auto gravity_row = [&application, &choices] {
+        for (auto &row : demo::debug_menu(application, choices))
             if (row.label == "GRAVITY")
                 return row;
         FAIL("The debug menu has no row GRAVITY");
@@ -228,7 +227,7 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
     };
     const auto frame = [&](bool debug_mode) {
         FrameCommands commands;
-        panel.apply(commands, debug_mode, false, 0);
+        choices.apply(commands, debug_mode, false, 0);
         application.advance(0, commands, camera);
         return application.simulation().bodies().world().gravity;
     };
@@ -263,12 +262,12 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
                row.swatch->g == color.g && row.swatch->b == color.b));
     }
     FrameCommands commands;
-    f.panel.apply(commands, true, false, 0);
+    f.choices.apply(commands, true, false, 0);
     CHECK(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
     CHECK(f.application.simulation().record().records_forces());
     // Outside Debug Mode nothing is drawn, so nothing is recorded.
-    f.panel.apply(commands, false, false, 0);
+    f.choices.apply(commands, false, false, 0);
     CHECK_FALSE(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
     CHECK_FALSE(f.application.simulation().record().records_forces());
@@ -279,15 +278,15 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.open("LAYERS");
     CHECK(f.row("SEPARATION").depth == 2);
     // A part's row switches that part alone.
-    CHECK(f.panel.layers(true).shows(Layer::result));
+    CHECK(f.choices.drawn_layers(true).shows(Layer::result));
     f.row("RESULT").action();
-    CHECK_FALSE(f.panel.layers(true).selected(Layer::result));
-    CHECK(f.panel.layers(true).shows(Layer::seek));
+    CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::result));
+    CHECK(f.choices.drawn_layers(true).shows(Layer::seek));
     f.row("FORCES").action();
-    CHECK_FALSE(f.panel.layers(true).selected(Layer::forces));
-    CHECK_FALSE(f.panel.layers(true).shows(Layer::seek));
+    CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::forces));
+    CHECK_FALSE(f.choices.drawn_layers(true).shows(Layer::seek));
     for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION", "RESULT"})
-        for (const auto &row : f.panel.entries())
+        for (const auto &row : demo::debug_menu(f.application, f.choices))
             CHECK_MESSAGE(row.label != part, "a part is listed while FORCES is off");
 }
 
@@ -299,14 +298,14 @@ TEST_CASE("the motion section lists the rows of the chosen avoidance model") {
                                                  "PASSING BIAS", "AGENTS", "ZOOM", "GHOST CAMERA",
                                                  "RESET PARAMETERS"});
     CHECK(f.row("AVOIDANCE").value() == "RECIPROCAL");
-    CHECK(applied(f.panel).reciprocal_avoidance);
+    CHECK(applied(f.choices).reciprocal_avoidance);
     f.row("AVOIDANCE").action();
     const auto legacy = f.row("LEGACY");
     CHECK((legacy.kind == DebugEntryKind::choice && legacy.depth == 2 && !legacy.active()));
     CHECK(f.row("RECIPROCAL").active());
     legacy.action();
     CHECK(f.row("AVOIDANCE").value() == "LEGACY");
-    CHECK_FALSE(applied(f.panel).reciprocal_avoidance);
+    CHECK_FALSE(applied(f.choices).reciprocal_avoidance);
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AVOIDANCE", "MAX SPEED",
                                                  "ACCELERATION", "RESPONSE", "CLEARANCE", "LOOKAHEAD",
                                                  "SEPARATION", "SEP WEIGHT", "AGENTS", "ZOOM", "GHOST CAMERA",
@@ -335,17 +334,17 @@ TEST_CASE("PASSING starts off, reaches the scene through the commands and is res
     f.open("AGENTS");
     const auto passing = f.row("PASSING");
     CHECK((passing.kind == DebugEntryKind::check && passing.depth == 1 && !passing.active()));
-    CHECK_FALSE(applied(f.panel).passing);
+    CHECK_FALSE(applied(f.choices).passing);
     passing.action();
-    CHECK(f.panel.passing());
-    const auto commands = applied(f.panel);
+    CHECK(f.choices.passing);
+    const auto commands = applied(f.choices);
     CHECK(commands.passing);
     kinetra::Camera2D camera;
     f.application.advance(0, commands, camera);
     CHECK(f.application.simulation().passing().on());
     f.row("RESET PARAMETERS").action();
-    CHECK_FALSE(f.panel.passing());
-    CHECK_FALSE(applied(f.panel).passing);
+    CHECK_FALSE(f.choices.passing);
+    CHECK_FALSE(applied(f.choices).passing);
 }
 
 TEST_CASE("every tuning row changes its value and stops at a value the scene can run with") {
@@ -389,16 +388,44 @@ TEST_CASE("reset parameters restores the tuning, the avoidance model and the tim
     f.row("ROUTE").action();
     f.open("SIMULATION");
     f.row("UPS").increase();
-    REQUIRE(f.panel.ups() == 2 * demo::real_time_ups);
+    REQUIRE(f.choices.ups == 2 * demo::real_time_ups);
     f.row("RESET PARAMETERS").action();
     const demo::Tuning defaults;
     const auto &tuning = f.application.tuning();
     CHECK(tuning.motion.max_speed == defaults.motion.max_speed);
     CHECK(tuning.wander.range == defaults.wander.range);
     CHECK(tuning.wander.mode == defaults.wander.mode);
-    CHECK(f.panel.reciprocal_avoidance());
-    CHECK(f.panel.ups() == demo::real_time_ups);
-    CHECK(applied(f.panel).ups == demo::real_time_ups);
+    CHECK(f.choices.reciprocal_avoidance);
+    CHECK(f.choices.ups == demo::real_time_ups);
+    CHECK(applied(f.choices).ups == demo::real_time_ups);
+}
+
+TEST_CASE(
+    "reset parameters keeps the layers, the ghost camera, click sets goal, gravity and the open section") {
+    Fixture f;
+    f.open("LAYERS");
+    f.row("FORCES").action();
+    f.row("VELOCITY").action();
+    f.row("GHOST CAMERA").action();
+    f.open("AGENTS");
+    f.row("CLICK SETS GOAL").action();
+    f.open("SIMULATION");
+    f.row("GRAVITY").action();
+    const auto layers = f.choices.drawn_layers(true);
+    REQUIRE(layers != demo::starting_layers);
+    f.row("RESET PARAMETERS").action();
+    CHECK(f.choices.drawn_layers(true) == layers);
+    CHECK(f.row("GHOST CAMERA").active());
+    CHECK(f.row("GRAVITY").active());
+    CHECK_MESSAGE(f.row("SIMULATION").active(), "the open section stays open");
+    f.open("AGENTS");
+    CHECK(f.row("CLICK SETS GOAL").active());
+    FrameCommands click;
+    click.pointer = demo::PointerCommand{demo::PointerAction::walk, {100, 100}};
+    f.choices.apply(click, true, false, 0);
+    REQUIRE(click.pointer);
+    CHECK(click.pointer->action == demo::PointerAction::target_agents);
+    CHECK(click.ghost);
 }
 
 TEST_CASE("running pauses and resumes the scene and a single tick runs exactly one") {
@@ -436,29 +463,29 @@ TEST_CASE("running pauses and resumes the scene and a single tick runs exactly o
 
 TEST_CASE("the UPS row sets the ticks per second of the frame's commands") {
     Fixture f;
-    CHECK(applied(f.panel).ups == demo::real_time_ups);
+    CHECK(applied(f.choices).ups == demo::real_time_ups);
     f.row("UPS").decrease();
     f.row("UPS").decrease();
-    CHECK(applied(f.panel).ups == 30);
+    CHECK(applied(f.choices).ups == 30);
     CHECK(f.row("UPS").value() == "30");
     f.row("UPS").set(250000);
-    CHECK(applied(f.panel).ups == 250000);
-    CHECK_MESSAGE(applied(f.panel, false).ups == 250000, "the UPS holds outside debug mode");
+    CHECK(applied(f.choices).ups == 250000);
+    CHECK_MESSAGE(applied(f.choices, false).ups == 250000, "the UPS holds outside debug mode");
 }
 
 TEST_CASE("the FPS row follows the UPS row and changes only the frame-rate setting") {
     Fixture f;
-    const auto entries = f.panel.entries();
+    const auto entries = demo::debug_menu(f.application, f.choices);
     const auto ups =
         std::find_if(entries.begin(), entries.end(), [](const auto &e) { return e.label == "UPS"; });
     REQUIRE(ups != entries.end());
     REQUIRE(ups + 1 != entries.end());
     CHECK((ups + 1)->label == "FPS");
     f.row("FPS").set(30);
-    CHECK(f.panel.frame_rate().mode() == kinetra::FrameRateMode::limit);
-    CHECK(f.panel.frame_rate().limit() == 30);
+    CHECK(f.choices.frame_rate.mode() == kinetra::FrameRateMode::limit);
+    CHECK(f.choices.frame_rate.limit() == 30);
     f.row("RESET PARAMETERS").action();
-    CHECK_MESSAGE(f.panel.frame_rate().limit() == 30, "the frame rate is a view setting, not a parameter");
+    CHECK_MESSAGE(f.choices.frame_rate.limit() == 30, "the frame rate is a view setting, not a parameter");
 }
 
 TEST_CASE("layers gravity and the ghost camera reach the commands only in debug mode") {
@@ -468,35 +495,35 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     f.advance();
     CHECK(f.application.simulation().bodies().world().gravity.y != 0);
     CHECK_FALSE(f.application.simulation().following());
-    CHECK(f.panel.layers(true).shows(Layer::velocity));
+    CHECK(f.choices.drawn_layers(true).shows(Layer::velocity));
     // Leaving debug mode: no layers, no gravity, and the camera returns to the player.
     FrameCommands commands;
-    f.panel.apply(commands, false, false, 0);
+    f.choices.apply(commands, false, false, 0);
     CHECK_FALSE(commands.ghost);
     CHECK_FALSE(commands.forces);
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.simulation().bodies().world().gravity.y == 0);
     CHECK(f.application.simulation().following());
-    CHECK_FALSE(f.panel.layers(false).shows(Layer::velocity));
-    CHECK_FALSE(f.panel.layers(false).shows(Layer::paths));
+    CHECK_FALSE(f.choices.drawn_layers(false).shows(Layer::velocity));
+    CHECK_FALSE(f.choices.drawn_layers(false).shows(Layer::paths));
     CHECK_MESSAGE(!f.row("GHOST CAMERA").active(), "the ghost camera is switched off, not only hidden");
     // Back in debug mode the layers and gravity return; the ghost camera stays off.
     f.advance();
-    CHECK(f.panel.layers(true).shows(Layer::velocity));
+    CHECK(f.choices.drawn_layers(true).shows(Layer::velocity));
     CHECK(f.application.simulation().bodies().world().gravity.y != 0);
     CHECK(f.application.simulation().following());
 }
 
 TEST_CASE("the wheel and the zoom row zoom in debug mode and not over a panel") {
     Fixture f;
-    CHECK(applied(f.panel, true, false, 2).zoom_steps == 2);
-    CHECK_MESSAGE(applied(f.panel, false, false, 2).zoom_steps == 0, "the wheel zooms only in debug mode");
-    CHECK_MESSAGE(applied(f.panel, true, true, 2).zoom_steps == 0, "the wheel does not zoom over a panel");
+    CHECK(applied(f.choices, true, false, 2).zoom_steps == 2);
+    CHECK_MESSAGE(applied(f.choices, false, false, 2).zoom_steps == 0, "the wheel zooms only in debug mode");
+    CHECK_MESSAGE(applied(f.choices, true, true, 2).zoom_steps == 0, "the wheel does not zoom over a panel");
     CHECK(f.row("ZOOM").value() == "17");
     f.row("ZOOM").increase();
     f.row("ZOOM").increase();
-    CHECK_MESSAGE(applied(f.panel, true, true, 1).zoom_steps == 2, "the row's steps count over the panel");
-    CHECK_MESSAGE(applied(f.panel).zoom_steps == 0, "steps are used once");
+    CHECK_MESSAGE(applied(f.choices, true, true, 1).zoom_steps == 2, "the row's steps count over the panel");
+    CHECK_MESSAGE(applied(f.choices).zoom_steps == 0, "steps are used once");
     f.row("ZOOM").decrease();
     f.advance();
     CHECK(f.camera.pixels_per_unit == doctest::Approx(demo::initial_zoom / kinetra::zoom_factor));
@@ -508,26 +535,26 @@ TEST_CASE("a captured pointer is dropped and click sets goal turns a walk into g
     FrameCommands click;
     click.pointer = demo::PointerCommand{demo::PointerAction::walk, {100, 100}};
     FrameCommands captured = click;
-    f.panel.apply(captured, true, true, 0);
+    f.choices.apply(captured, true, true, 0);
     CHECK_FALSE(captured.pointer);
     FrameCommands walk = click;
-    f.panel.apply(walk, true, false, 0);
+    f.choices.apply(walk, true, false, 0);
     REQUIRE(walk.pointer);
     CHECK(walk.pointer->action == demo::PointerAction::walk);
     f.open("AGENTS");
     f.row("CLICK SETS GOAL").action();
     FrameCommands goal = click;
-    f.panel.apply(goal, true, false, 0);
+    f.choices.apply(goal, true, false, 0);
     REQUIRE(goal.pointer);
     CHECK(goal.pointer->action == demo::PointerAction::target_agents);
     FrameCommands outside = click;
-    f.panel.apply(outside, false, false, 0);
+    f.choices.apply(outside, false, false, 0);
     REQUIRE(outside.pointer);
     CHECK_MESSAGE(outside.pointer->action == demo::PointerAction::walk,
                   "outside debug mode a click walks the player");
     FrameCommands clear;
     clear.pointer = demo::PointerCommand{demo::PointerAction::clear_selection, {100, 100}};
-    f.panel.apply(clear, true, false, 0);
+    f.choices.apply(clear, true, false, 0);
     CHECK_MESSAGE(clear.pointer->action == demo::PointerAction::clear_selection,
                   "a right click still clears the selection");
 }
@@ -535,7 +562,7 @@ TEST_CASE("a captured pointer is dropped and click sets goal turns a walk into g
 TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the selected agent or every body") {
     Fixture f;
     f.open("LAYERS");
-    CHECK(applied(f.panel).aids == demo::AidedBodies::none);
+    CHECK(applied(f.choices).aids == demo::AidedBodies::none);
     f.row("AIDS").action();
     CHECK(f.labels() == std::vector<std::string>{
                             "SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "ENCOUNTER", "WANTED",
@@ -553,19 +580,69 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     }
     const auto all = f.row("ALL BODIES");
     CHECK((all.depth == 2 && !all.active() && !all.swatch));
-    auto commands = applied(f.panel);
+    auto commands = applied(f.choices);
     CHECK(commands.aids == demo::AidedBodies::selected);
     CHECK(commands.trails);
     all.action();
-    CHECK(applied(f.panel).aids == demo::AidedBodies::all);
+    CHECK(applied(f.choices).aids == demo::AidedBodies::all);
     f.row("TRAIL").action();
-    CHECK_FALSE(applied(f.panel).trails);
-    CHECK_FALSE(f.panel.layers(true).selected(Layer::trail));
+    CHECK_FALSE(applied(f.choices).trails);
+    CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::trail));
     // Outside Debug Mode nothing is drawn, so nothing is recorded or kept.
-    commands = applied(f.panel, false);
+    commands = applied(f.choices, false);
     CHECK(commands.aids == demo::AidedBodies::none);
     CHECK_FALSE(commands.trails);
-    CHECK_FALSE(f.panel.layers(false).selected(Layer::aids));
+    CHECK_FALSE(f.choices.drawn_layers(false).selected(Layer::aids));
     f.application.advance(0, commands, f.camera);
     CHECK(f.application.simulation().record().aided_bodies() == demo::AidedBodies::none);
+}
+
+TEST_CASE("the choices decide a frame's commands without a menu or an application") {
+    demo::DebugChoices choices;
+    auto commands = applied(choices);
+    CHECK(commands.debug);
+    CHECK_FALSE(commands.ghost);
+    CHECK_FALSE(commands.forces);
+    CHECK(commands.aids == demo::AidedBodies::none);
+    CHECK_FALSE(commands.trails);
+    CHECK(commands.reciprocal_avoidance);
+    CHECK_FALSE(commands.passing);
+    CHECK(commands.ups == demo::real_time_ups);
+    CHECK(commands.zoom_steps == 0);
+    CHECK_FALSE(commands.toggle_pause);
+    CHECK_FALSE(commands.single_step);
+
+    choices.layers = {demo::Layer::forces, demo::Layer::aids, demo::Layer::trail};
+    choices.ghost = true;
+    choices.reciprocal_avoidance = false;
+    choices.passing = true;
+    choices.ups = 30;
+    choices.pause_requested = true;
+    choices.step_requested = true;
+    commands = applied(choices);
+    CHECK(commands.ghost);
+    CHECK(commands.forces);
+    CHECK(commands.aids == demo::AidedBodies::selected);
+    CHECK(commands.trails);
+    CHECK_FALSE(commands.reciprocal_avoidance);
+    CHECK(commands.passing);
+    CHECK(commands.ups == 30);
+    CHECK(commands.toggle_pause);
+    CHECK(commands.single_step);
+    CHECK_MESSAGE((!choices.pause_requested && !choices.step_requested), "a request is used once");
+    commands = applied(choices);
+    CHECK_FALSE(commands.toggle_pause);
+    CHECK_FALSE(commands.single_step);
+
+    commands = applied(choices, false);
+    CHECK_FALSE(commands.ghost);
+    CHECK_FALSE(choices.ghost);
+    CHECK(choices.drawn_layers(false) == demo::Layers{});
+    CHECK(choices.drawn_layers(true) == choices.layers);
+
+    choices.reset_parameters();
+    CHECK(choices.reciprocal_avoidance);
+    CHECK_FALSE(choices.passing);
+    CHECK(choices.ups == demo::real_time_ups);
+    CHECK(choices.layers.selected(demo::Layer::forces));
 }
