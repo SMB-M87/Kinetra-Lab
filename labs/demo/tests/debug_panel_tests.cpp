@@ -401,6 +401,33 @@ TEST_CASE("reset parameters restores the tuning, the avoidance model and the tim
     CHECK(applied(f.panel).ups == demo::real_time_ups);
 }
 
+TEST_CASE("reset parameters keeps the layers, the ghost camera, click sets goal, gravity and the open section") {
+    Fixture f;
+    f.open("LAYERS");
+    f.row("FORCES").action();
+    f.row("VELOCITY").action();
+    f.row("GHOST CAMERA").action();
+    f.open("AGENTS");
+    f.row("CLICK SETS GOAL").action();
+    f.open("SIMULATION");
+    f.row("GRAVITY").action();
+    const auto layers = f.panel.layers(true);
+    REQUIRE(layers != demo::starting_layers);
+    f.row("RESET PARAMETERS").action();
+    CHECK(f.panel.layers(true) == layers);
+    CHECK(f.row("GHOST CAMERA").active());
+    CHECK(f.row("GRAVITY").active());
+    CHECK_MESSAGE(f.row("SIMULATION").active(), "the open section stays open");
+    f.open("AGENTS");
+    CHECK(f.row("CLICK SETS GOAL").active());
+    FrameCommands click;
+    click.pointer = demo::PointerCommand{demo::PointerAction::walk, {100, 100}};
+    f.panel.apply(click, true, false, 0);
+    REQUIRE(click.pointer);
+    CHECK(click.pointer->action == demo::PointerAction::target_agents);
+    CHECK(click.ghost);
+}
+
 TEST_CASE("running pauses and resumes the scene and a single tick runs exactly one") {
     Fixture f;
     CHECK(f.row("RUNNING").active());
