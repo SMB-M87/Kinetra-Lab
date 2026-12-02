@@ -3,15 +3,17 @@
 #include "demo/input/player_control.h"
 #include "demo/scenario.h"
 #include "demo/world/agent.h"
+#include "demo/world/body_store.h"
 #include "demo/world/motion_aids.h"
+#include "demo/world/player_walker.h"
+#include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/terrain.h"
+#include "demo/world/terrain_streamer.h"
 #include "demo/world/tuning.h"
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/passing_coordinator.h>
 #include <kinetra/simulation/physics.h>
-#include <kinetra/simulation/route_follower.h>
-#include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
 
@@ -26,9 +28,12 @@ namespace demo {
 
 /// Application-owned population, routes and terrain. Eviction remaps body indices.
 ///
-/// Distances are world units, times simulated seconds. The world holds the moving bodies
-/// first (body ids below moving_body_count(): agents, the player and six passive props),
-/// then the loaded terrain; every agent's body id is a moving body other than the player.
+/// Distances are world units, times simulated seconds. The world (a BodyStore) holds the
+/// moving bodies first (body ids below moving_body_count(): agents, the player and six
+/// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
+/// a moving body other than the player. The player's walk is a PlayerWalker, the selected
+/// agent a Selection; the scene orders them with the population, the steering, passing and
+/// the showcase.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
 /// tick. A value type: a copy is an independent scene.
@@ -48,25 +53,25 @@ class Scene {
 
     /// The physics world: the moving bodies first (agents, player, props), then the loaded
     /// terrain. Streaming may renumber bodies.
-    const kinetra::World &world() const { return world_; }
+    const kinetra::World &world() const { return bodies_.world(); }
     /// The terrain chunks that physics uses, around the player.
-    const Terrain &terrain() const { return terrain_; }
+    const Terrain &terrain() const { return streamer_.terrain(); }
     /// Terrain sampled around a ghost camera, for drawing only.
-    const Terrain &preview() const { return preview_; }
+    const Terrain &preview() const { return streamer_.preview(); }
     /// The route planner over the area around the player's active view.
-    const kinetra::Navigation &navigation() const { return navigation_; }
+    const kinetra::Navigation &navigation() const { return streamer_.navigation(); }
     /// Read-only population view. Streaming may invalidate references and remap body IDs.
     std::span<const Agent> agents() const { return agents_; }
     /// Number of moving bodies, which occupy world body ids 0 up to this count.
-    std::size_t moving_body_count() const { return moving_body_count_; }
+    std::size_t moving_body_count() const { return bodies_.moving_count(); }
     /// World body id of the player.
-    std::size_t player() const { return player_; }
+    std::size_t player() const { return bodies_.player(); }
     /// Waypoints of the player's route; empty while the player has no goal.
-    std::span<const kinetra::Vec2> player_path() const { return player_walk_.route(); }
+    std::span<const kinetra::Vec2> player_path() const { return walker_.route(); }
     /// Where the player walks to, if anywhere.
-    std::optional<kinetra::Vec2> player_goal() const { return player_walk_.goal(); }
+    std::optional<kinetra::Vec2> player_goal() const { return walker_.goal(); }
     /// Home of the selected agent, which identifies it across renumbering.
-    std::optional<kinetra::Vec2> selected_agent() const { return selected_agent_; }
+    std::optional<kinetra::Vec2> selected_agent() const { return selection_.home(); }
     /// World body id of the selected agent, if one is selected.
     std::optional<std::size_t> selected_body() const;
     /// Whether the camera follows the player: false for a ghost camera and for a camera locked
@@ -128,14 +133,14 @@ class Scene {
     /// participants plan their routes again.
     void set_passing(bool passing);
     /// Sets the world's gravity in world units per second squared; streaming keeps it.
-    void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
+    void set_gravity(kinetra::Vec2 gravity) { bodies_.set_gravity(gravity); }
     /// Forgets the selected agent.
-    void clear_selection() { selected_agent_.reset(); }
+    void clear_selection() { selection_.clear(); }
 
     /// A moving body, to place it: the player, a prop or an agent's body. Ids at or above
     /// moving_body_count() name terrain and throw std::out_of_range. The reference is valid
     /// until the next stream() or arrange().
-    kinetra::Body &moving_body(std::size_t id);
+    kinetra::Body &moving_body(std::size_t id) { return bodies_.moving_body(id); }
 
     /// Replaces the world with a hand-built layout, for tests and tools that need exact
     /// geometry: `movers` become body ids 0 to `movers.size()`, `player` is one of them, and
@@ -186,10 +191,10 @@ class Scene {
     /// when it is occupied. Returns false, leaving the player without a goal, when no route
     /// exists or `destination` is not finite. Player input and a teleport cancel the walk.
     ///
-    /// The walk is a kinetra::RouteFollower: its goal is the end of this first route and
-    /// stays there, the route is planned again every two seconds and after streaming, a
-    /// plan that finds none drops the route, and the player arrives within 0.4 units of the
-    /// goal after it steered in that tick.
+    /// The walk is a PlayerWalker: its goal is the end of this first route and stays there,
+    /// the route is planned again every two seconds and after streaming, a plan that finds
+    /// none drops the route, and the player arrives within 0.4 units of the goal after it
+    /// steered in that tick.
     bool walk_to(kinetra::Vec2 destination);
 
     /// A click at `destination`: on an awake agent (within one unit) it selects it, or
@@ -224,13 +229,11 @@ class Scene {
     /// Navigation and teleport limits for all authored scenes, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
-    kinetra::World world_;
+    /// The world: the movers first, then the loaded terrain.
+    BodyStore bodies_;
     Scenario scenario_;
-    Terrain terrain_;
-    Terrain preview_;
-    kinetra::Navigation navigation_;
-    std::size_t moving_body_count_{};
-    std::size_t player_{};
+    /// The terrain, the terrain bodies loaded into the world and the navigation over them.
+    TerrainStreamer streamer_;
     Tuning tuning_;
     bool reciprocal_avoidance_{true};
     bool records_forces_{};
@@ -246,21 +249,15 @@ class Scene {
     bool passing_{};
     kinetra::PassingCoordinator passing_coordinator_;
     std::vector<kinetra::PassingEvent> passing_events_;
-    /// The settings of the player's walk, as walk_to() describes them.
-    static constexpr kinetra::RouteFollowerSettings player_walk_settings{2, 0.4f, kinetra::ReplanGoal::kept,
-                                                                         kinetra::FailedReplan::drops_route};
-    /// The player's walk to a clicked point; follows nothing otherwise.
-    kinetra::RouteFollower player_walk_{player_walk_settings};
-    std::optional<kinetra::Vec2> selected_agent_;
+    /// The player's walk to a clicked point.
+    PlayerWalker walker_;
+    /// The selected agent, by its home.
+    Selection selection_;
     bool following_{true};
     kinetra::Aabb view_{};
     std::vector<Agent> agents_;
     std::optional<Showcase> showcase_;
     std::set<Terrain::Coordinate> populated_;
-    /// The terrain bodies that stream() last put into the world, and an index of their
-    /// bounds for the agents that avoid terrain without a route. Index i is loaded_terrain_[i].
-    std::vector<kinetra::Body> loaded_terrain_;
-    kinetra::SpatialGrid terrain_index_{4};
 
     /// What every mover's steering in one tick shares; defined in scene.cpp.
     struct Tick;
@@ -274,7 +271,8 @@ class Scene {
     /// Removes the movers outside `retained`, except the player, and renumbers the rest.
     /// Returns whether any was removed; then the world holds only the movers.
     bool evict_distant(kinetra::Aabb retained);
-    /// Replaces the world's bodies with `movers`, dropping the loaded terrain.
+    /// Replaces the world's bodies with `movers`, dropping the loaded terrain, and forgets
+    /// the forces and aids recorded for the old body ids.
     void keep_only(std::span<const kinetra::Body> movers);
     /// Spawns agents once in each chunk that overlaps `active_view` for the first time.
     /// `terrain_dropped` says whether the world already holds only `movers`. Returns
@@ -282,7 +280,7 @@ class Scene {
     bool populate_chunks(kinetra::Aabb active_view, std::span<const kinetra::Body> movers,
                          bool terrain_dropped);
     /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
-    /// the terrain index and the navigation around `active_view`, and invalidates routes.
+    /// the navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
     /// The steering settings and the snapshot of the moving bodies for one tick.
     Tick prepare_tick() const;

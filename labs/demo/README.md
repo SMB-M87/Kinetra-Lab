@@ -135,14 +135,20 @@ classDiagram
     DebugPanel ..> Application : borrows
     Application *-- Scene
     Application *-- RunClock
-    Scene *-- World
-    Scene *-- Terrain : terrain and preview
-    Scene *-- Navigation
+    Scene *-- BodyStore
+    Scene *-- TerrainStreamer
+    Scene *-- PlayerWalker
+    Scene *-- Selection
     Scene *-- "0..1200" Agent
-    Agent ..> World : body id
+    BodyStore *-- World : movers, then terrain
+    TerrainStreamer *-- Terrain : terrain and preview
+    TerrainStreamer *-- Navigation
+    PlayerWalker *-- RouteFollower
+    Agent ..> BodyStore : body id
+    Selection ..> Agent : home
 ```
 
-*Takeaway:* ownership runs one way, from the session down to the scene; agents refer to their bodies by id, which the scene renumbers when it evicts movers. Only `DemoSession` and the renderer need a window.
+*Takeaway:* ownership runs one way, from the session down to the scene and its parts; agents refer to their bodies by id, which the body store renumbers when the scene evicts movers. `Scene` orders its parts: streaming, the tick, the population, passing and the showcase; the steering, passing, showcase and population still live in it and move into their own classes in the next steps of the [split](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#demo). Only `DemoSession` and the renderer need a window.
 
 The logic library `kinetra_demo_logic` builds without the runtime and holds everything that decides something; `kinetra_demo_presentation` adds the session and the drawing; `kinetra_demo` is the direct executable. Headers are included by their path below `include/`, for example `"demo/world/agent.h"`; they are Lab interfaces, not part of the Kinetra API.
 
@@ -152,7 +158,11 @@ The logic library `kinetra_demo_logic` builds without the runtime and holds ever
 | [debug_panel.h](include/demo/debug_panel.h) | logic | The debug menu's rows and what they set; the layers (`Layer`, `Layers`, `starting_layers`), their colors and the `tuning_step` limits |
 | [zoom.h](include/demo/zoom.h) | logic | Zoom limits in and outside Debug Mode, apart from the scene so the launcher can start a Demo without compiling it |
 | [scenario.h](include/demo/scenario.h) | logic | The scenario catalog and its CLI names |
-| [world/scene.h](include/demo/world/scene.h) | logic | World, terrain residency, population, the tick, body renumbering |
+| [world/scene.h](include/demo/world/scene.h) | logic | Orders the parts below: streaming, population, the tick with its steering, passing and the showcase |
+| [world/body_store.h](include/demo/world/body_store.h) | logic | The `World` with the movers first and the terrain after them, the player's body id, and the rebuild that removes movers and returns the remap |
+| [world/terrain_streamer.h](include/demo/world/terrain_streamer.h) | logic | The streamed terrain and its preview, the terrain bodies loaded into the world with their index, and the navigation over them |
+| [world/player_walker.h](include/demo/world/player_walker.h) | logic | The player's walk to a clicked point on a `RouteFollower`, which player input ends |
+| [world/selection.h](include/demo/world/selection.h) | logic | The selected agent, by its home: the pick near a click and the lookup across renumbering |
 | [world/agent.h](include/demo/world/agent.h) | logic | One agent's lifecycle, wander, commands, holding and trip |
 | [world/route.h](include/demo/world/route.h) | logic | The planner and target policy that the player's walk and the agents' trips give their `RouteFollower`: `Navigation::path` and `route_target` |
 | [world/showcase.h](include/demo/world/showcase.h) | logic | The scripts that move a showcase's agents: shuttle, roam and follow |
@@ -200,11 +210,11 @@ Drawing runs between ticks: `Application` keeps every body's pose before and aft
 
 `Scene::stream(camera)` runs every frame, and again after a pointer action. Its areas are centered on the player and scale with the viewport, not with zoom or ghost position, so zooming or a ghost camera never wakes distant simulation:
 
-1. **Evict.** Movers outside the resident area, except the player, are removed. The rest are compacted, and every agent's body id and the player's id are remapped in one step.
+1. **Evict.** Movers outside the resident area, except the player, are removed. `BodyStore::remove` compacts the rest and remaps the player's id; the scene applies the remap it returns to every agent's body id in the same step, and drops an evicted selected agent.
 2. **Forget chunks.** Chunks that left the resident area are forgotten as populated, so a revisit can populate them afresh.
 3. **Load terrain.** `Terrain::update` loads the chunks in the resident area and drops the others. If terrain or movers changed, the world is rebuilt as movers followed by the resident terrain.
 4. **Populate.** Each chunk that overlaps the active area for the first time gets up to 12 agents from 160 seeded attempts; the seed is the terrain seed plus the chunk coordinate, so the result does not depend on the order of exploration.
-5. **Rebuild indexes.** After a change: the terrain index for agents that avoid terrain, and the navigation over the active area plus a 24-unit margin for wander goals. Every route is replanned.
+5. **Rebuild indexes.** After a change, `TerrainStreamer::load` puts the resident terrain behind the movers and rebuilds the terrain index for agents that avoid terrain and the navigation over the active area plus a 24-unit margin for wander goals. Every route is replanned.
 6. **Wake and sleep.** Agents whose body overlaps the active area wake up; the others sleep.
 
 | Region / bound | Policy |
@@ -267,7 +277,7 @@ Commanded travel always plans a route, because its goal can lie behind obstacles
 
 ## Invariants and contracts
 
-- **Mover-first layout.** World body ids `0` to `moving_body_count() - 1` are movers, the rest is loaded terrain. Every agent's body id is a mover other than the player. `stream` and `arrange` keep this, and `moving_body` refuses terrain ids.
+- **Mover-first layout.** World body ids `0` to `moving_body_count() - 1` are movers, the rest is loaded terrain. Every agent's body id is a mover other than the player. `BodyStore` holds the layout: only its rebuild (`keep_only`, `remove`, `load_terrain`, `arrange`) changes the world's bodies, `stream` and `arrange` call it, and `moving_body` refuses terrain ids. The terrain in the world is `TerrainStreamer::loaded()`, in its order.
 - **Renumbering.** Eviction renumbers movers. Hold an agent by its `Agent` value or its home (as the selection does), never by a stored body id across frames.
 - **Determinism.** A seed fixes the terrain, the initial population, each chunk's population and each agent's random sequence. A run with the same seed, viewport and commands repeats exactly; the characterization tests rely on that. Nothing uses `std::rand` or global state.
 - **Units.** World units, simulated seconds and radians in the logic. Logical window pixels for pointer positions and the zoom (pixels per unit).
@@ -297,6 +307,7 @@ Every test program is a doctest suite: each `TEST_CASE` is one behavior, named a
 | [crowd_stability_tests.cpp](tests/crowd_stability_tests.cpp) | `kinetra_demo_crowd` (5) | Three 60-second dense crowds check the swept-event budget, finite motion and the spinning tangent-contact freeze with 240 initial agents. The steering cases use seeds 123 and 456 and the route case uses seed 123. Two 100,000-tick cases follow 48 initial agents around a standing player, one per wander mode, with the clock configured for 1,000,000 UPS. At least 80% of the initial active count must remain at the 60-second and 100,000-tick checkpoints. All five cases have the `soak` label and a 900-second timeout |
 | [terrain_tests.cpp](tests/terrain_tests.cpp) | `kinetra_demo_terrain` (31) | Deterministic terrain streaming and compaction, crowded polygon population near the initial camera, sleep/wake (the goal and replan time kept, the trip planned again on waking), wandering by steering and by route, a failed leg choice and its retry, the home range, commands and a command to no point, detours, clearance, recovery and arrival, the player's walk through a replan and a walk to no point, navigation and Ghost preview isolation |
 | [application_tests.cpp](tests/application_tests.cpp), [debug_panel_tests.cpp](tests/debug_panel_tests.cpp) | `kinetra_demo` (44) | Pause/resume, UPS, tick limit and single tick, input commands and bindings, Shift with a click, camera/pointer ordering, avoidance-mode switching and reset behavior; tuning defaults, limits and effect; steering wanderers around terrain in both avoidance models; recorded steering forces that add up to the acceleration and change no motion; recorded motion aids that change no motion and name what steering answers, for the selected agent or every body; the trail over a pause; LOCKED with Ghost and the end of a selection; the debug menu's rows, limits and commands, PASSING and the FORCES and AIDS parts among them; every layer row in its order and depth, a layer's parts keeping their selection while it is off, and GRAVITY per scenario in and outside Debug Mode |
+| [world_classes_tests.cpp](tests/world_classes_tests.cpp) | `kinetra_demo` (8 cases) | The parts of the scene on their own: the body store's mover-first layout, its removal that keeps the order and remaps the player, `keep_only` and `arrange`; the player's walk ending on input, at its goal and for a point that is not finite; the selection's pick of an awake agent, its lookup with a tolerance and eviction's exact comparison; the streamer loading the retained terrain behind the movers and rejecting an invalid area before it changes anything |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_demo_graphics` (9) | Inspector interactions, routes, and the seek force at different zoom levels; a velocity arrow and RESULT as long as their share of MAX SPEED and ACCELERATION at two zooms, and half as long at twice the limit; the ring at the limit around the selected agent; the four aids of the selected agent, and none with a part or AIDS off; routes pass under the agents they cross and start over their own body, and forces and velocity arrows go over them; the status's PATHS through the menu row (label `graphics`) |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_demo_passing` (6) | Passing with PASSING on. A new goal, PASSING off and `place_agents` end a plan; the menu's extreme tuning (MAX SPEED 16, ACCELERATION 1, every HORIZON) runs. Four pressure cases, each under reciprocal avoidance and legacy steering: a head-on pair in the open arena completes its plan, one agent against two in a column, the player stopping on a lane exit (the plan ends as obstructed) and two streams of three through the doorway. Each case checks that its situation occurs, then that every agent reaches its goal and no two moving bodies overlap by more than 0.01 units. They assert outcomes, not recorded lines, so they hold on every toolchain |
 | [scenario_tests.cpp](tests/scenario_tests.cpp) | `kinetra_demo` (4 scenario cases) | The catalog's eleven labels and CLI names; Gravity, the player's route through the maze and fixed layout lifetime, and Doorway's groups crossing and coming home |
