@@ -1,6 +1,6 @@
 #pragma once
 // What the Demo's debug menu has chosen, and the part of a frame's commands that follows from
-// it. The menu's rows (demo/debug_panel.h) change these choices; the session reads them.
+// it. The menu's rows (demo/debug/menu.h) change these choices; the session reads them.
 
 #include "demo/debug/layers.h"
 #include "demo/input/commands.h"

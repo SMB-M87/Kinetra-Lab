@@ -1,7 +1,7 @@
-// Window-free tests for the Demo's debug menu (labs/demo/include/debug_panel.h): which rows
-// it lists, what they change in the application's tuning, and which commands a frame gets
-// from them.
-#include "demo/debug_panel.h"
+// Window-free tests for the Demo's debug menu (demo/debug/menu.h, demo/debug/choices.h):
+// which rows it lists, what they change in the application's tuning and in the choices, and
+// which commands a frame gets from them.
+#include "demo/debug/menu.h"
 
 #include <doctest/doctest.h>
 
@@ -12,17 +12,14 @@
 
 namespace {
 using demo::Application;
-using demo::DebugPanel;
 using demo::FrameCommands;
 using demo::Layer;
 using kinetra::DebugEntryKind;
 
-/// An application with a few agents, the debug menu's choices and rows, and a camera at the
-/// Demo's zoom.
+/// An application with a few agents, the debug menu's choices and a camera at the Demo's zoom.
 struct Fixture {
     Application application{8, 42};
     demo::DebugChoices choices;
-    DebugPanel panel{application, choices};
     kinetra::Camera2D camera;
 
     Fixture() {
@@ -37,13 +34,13 @@ struct Fixture {
     }
     std::vector<std::string> labels() {
         std::vector<std::string> result;
-        for (const auto &row : panel.entries())
+        for (const auto &row : demo::debug_menu(application, choices))
             result.push_back(row.label);
         return result;
     }
     /// The row `label` of the menu as it stands.
     kinetra::DebugEntry row(std::string_view label) {
-        for (auto &candidate : panel.entries())
+        for (auto &candidate : demo::debug_menu(application, choices))
             if (candidate.label == label)
                 return candidate;
         FAIL("The debug menu has no row " << label);
@@ -72,7 +69,7 @@ TEST_CASE("the menu starts with the simulation section open and ends with zoom g
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS", "FPS",
                                                  "GRAVITY", "LAYERS", "MOTION", "AGENTS", "ZOOM",
                                                  "GHOST CAMERA", "RESET PARAMETERS"});
-    const auto menu = f.panel.entries();
+    const auto menu = demo::debug_menu(f.application, f.choices);
     CHECK((menu[0].kind == DebugEntryKind::group && menu[0].active() && menu[0].depth == 0));
     CHECK(menu[1].depth == 1);
     CHECK_MESSAGE((menu[9].rule_above && menu[9].depth == 0), "a rule sets the commands apart");
@@ -141,7 +138,7 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
     const auto layer_rows = [&f] {
         std::vector<kinetra::DebugEntry> rows;
         bool in_layers = false;
-        for (auto &row : f.panel.entries()) {
+        for (auto &row : demo::debug_menu(f.application, f.choices)) {
             if (row.depth == 0 || row.kind == DebugEntryKind::group)
                 in_layers = row.label == "LAYERS";
             else if (in_layers)
@@ -219,11 +216,10 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
     // Gravity: the row starts on, and its choice holds also outside debug mode.
     Application application(0, 42, demo::Scenario::gravity);
     demo::DebugChoices choices;
-    DebugPanel panel(application, choices);
     kinetra::Camera2D camera;
     CHECK(application.simulation().bodies().world().gravity == kinetra::Vec2{0, -9.81f});
-    const auto gravity_row = [&panel] {
-        for (auto &row : panel.entries())
+    const auto gravity_row = [&application, &choices] {
+        for (auto &row : demo::debug_menu(application, choices))
             if (row.label == "GRAVITY")
                 return row;
         FAIL("The debug menu has no row GRAVITY");
@@ -290,7 +286,7 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::forces));
     CHECK_FALSE(f.choices.drawn_layers(true).shows(Layer::seek));
     for (const char *part : {"SEEK", "AVOIDANCE", "SEPARATION", "RESULT"})
-        for (const auto &row : f.panel.entries())
+        for (const auto &row : demo::debug_menu(f.application, f.choices))
             CHECK_MESSAGE(row.label != part, "a part is listed while FORCES is off");
 }
 
@@ -404,7 +400,8 @@ TEST_CASE("reset parameters restores the tuning, the avoidance model and the tim
     CHECK(applied(f.choices).ups == demo::real_time_ups);
 }
 
-TEST_CASE("reset parameters keeps the layers, the ghost camera, click sets goal, gravity and the open section") {
+TEST_CASE(
+    "reset parameters keeps the layers, the ghost camera, click sets goal, gravity and the open section") {
     Fixture f;
     f.open("LAYERS");
     f.row("FORCES").action();
@@ -478,7 +475,7 @@ TEST_CASE("the UPS row sets the ticks per second of the frame's commands") {
 
 TEST_CASE("the FPS row follows the UPS row and changes only the frame-rate setting") {
     Fixture f;
-    const auto entries = f.panel.entries();
+    const auto entries = demo::debug_menu(f.application, f.choices);
     const auto ups =
         std::find_if(entries.begin(), entries.end(), [](const auto &e) { return e.label == "UPS"; });
     REQUIRE(ups != entries.end());

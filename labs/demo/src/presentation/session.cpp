@@ -1,6 +1,7 @@
 #include "demo/presentation/session.h"
 #include "demo/application.h"
-#include "demo/debug_panel.h"
+#include "demo/debug/choices.h"
+#include "demo/debug/menu.h"
 #include "demo/input/mapping.h"
 #include "demo/presentation/renderer.h"
 #include "demo/world/inspector.h"
@@ -16,13 +17,12 @@
 namespace demo {
 namespace {
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
-/// has chosen and decides is the DebugChoices'; its rows are the DebugPanel's; the simulation
-/// is drawn by the renderer.
+/// has chosen and decides is the DebugChoices'; its rows are debug_menu()'s; the simulation is
+/// drawn by the renderer.
 class DemoSession final : public Session {
     demo::Application application_;
+    // The debug menu's rows borrow it and the application.
     demo::DebugChoices choices_;
-    // Declared after the application and the choices it borrows.
-    demo::DebugPanel panel_{application_, choices_};
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
     bool debug_{true}, statistics_{true}, frame_times_{};
@@ -39,7 +39,8 @@ class DemoSession final : public Session {
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
     std::vector<kinetra::DebugEntry> menu_rows() {
-        return kinetra::entries_while_visible(menu_, [this] { return panel_.entries(); });
+        return kinetra::entries_while_visible(menu_,
+                                              [this] { return demo::debug_menu(application_, choices_); });
     }
     /// The selected agent's inspector, with the check LOCKED.
     std::optional<kinetra::InspectorSnapshot> inspection() const {
@@ -114,7 +115,7 @@ class DemoSession final : public Session {
     }
     std::string status() override { return demo::status_text(application_, choices_.drawn_layers(debug_)); }
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
-        return kinetra::debug_row_labels(panel_.entries());
+        return kinetra::debug_row_labels(demo::debug_menu(application_, choices_));
     }
     const Application &application() const override { return application_; }
 };

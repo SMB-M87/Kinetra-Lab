@@ -1,6 +1,6 @@
 #pragma once
 // The Demo's debug layers: which exist, which is a part of which, what a session starts with,
-// and their colors. The debug menu's rows switch them (demo/debug_panel.h); the renderer and
+// and their colors. The debug menu's rows switch them (demo/debug/menu.h); the renderer and
 // the status line read them.
 
 #include <kinetra/view/input.h>

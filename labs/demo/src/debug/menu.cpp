@@ -1,4 +1,6 @@
-#include "demo/debug_panel.h"
+#include "demo/debug/menu.h"
+
+#include "kinetra_lab/debug.h"
 
 #include <iterator>
 #include <string>
@@ -39,51 +41,51 @@ constexpr kinetra::LayerRow<Layer> layer_rows[]{
 };
 static_assert(std::size(layer_rows) == layer_count, "every layer has a row");
 
-} // namespace
-
-void DebugPanel::add_simulation_entries(std::vector<DebugEntry> &entries) {
-    kinetra_lab::add_run_rows(entries, {.running = [this] { return !application_.paused(); },
-                                        .toggle = [this] { choices_.pause_requested = true; },
+void add_simulation_entries(Application &application, DebugChoices &choices,
+                            std::vector<DebugEntry> &entries) {
+    kinetra_lab::add_run_rows(entries, {.running = [&application] { return !application.paused(); },
+                                        .toggle = [&choices] { choices.pause_requested = true; },
                                         .single_tick =
-                                            [this] {
+                                            [&application, &choices] {
                                                 // A tick is only single in a simulation that stands still.
-                                                if (!application_.paused())
-                                                    choices_.pause_requested = true;
-                                                choices_.step_requested = true;
+                                                if (!application.paused())
+                                                    choices.pause_requested = true;
+                                                choices.step_requested = true;
                                             }});
-    entries.push_back(kinetra_lab::ups_entry(choices_.ups));
-    entries.push_back(choices_.frame_rate.entry());
+    entries.push_back(kinetra_lab::ups_entry(choices.ups));
+    entries.push_back(choices.frame_rate.entry());
     entries.push_back({.label = "GRAVITY",
-                       .action = [this] { application_.set_gravity(!application_.gravity()); },
+                       .action = [&application] { application.set_gravity(!application.gravity()); },
                        .kind = DebugEntryKind::check,
-                       .active = [this] { return application_.gravity(); },
+                       .active = [&application] { return application.gravity(); },
                        .depth = 1});
 }
 
-void DebugPanel::add_layer_entries(std::vector<DebugEntry> &entries) {
+void add_layer_entries(DebugChoices &choices, std::vector<DebugEntry> &entries) {
     // As in i4sim and Dotio, a layer lists its parts only while it is on. Only legacy steering
     // separates; reciprocal avoidance would draw nothing for SEPARATION, so its row is left out.
     std::vector<kinetra::LayerRow<Layer>> rows;
     for (const auto &row : layer_rows)
-        if (row.layer != Layer::separation || !choices_.reciprocal_avoidance)
+        if (row.layer != Layer::separation || !choices.reciprocal_avoidance)
             rows.push_back(row);
-    kinetra::add_layer_rows(entries, choices_.layers, rows);
+    kinetra::add_layer_rows(entries, choices.layers, rows);
 }
 
-void DebugPanel::add_motion_entries(std::vector<DebugEntry> &entries) {
-    auto &motion = application_.tuning().motion;
-    choices_.folds.choices<bool>(entries, {.label = "AVOIDANCE",
-                                   .values = {true, false},
-                                   .name = avoidance_name,
-                                   .current = [this] { return choices_.reciprocal_avoidance; },
-                                   .choose = [this](bool reciprocal) { choices_.reciprocal_avoidance = reciprocal; }});
+void add_motion_entries(Application &application, DebugChoices &choices, std::vector<DebugEntry> &entries) {
+    auto &motion = application.tuning().motion;
+    choices.folds.choices<bool>(
+        entries, {.label = "AVOIDANCE",
+                  .values = {true, false},
+                  .name = avoidance_name,
+                  .current = [&choices] { return choices.reciprocal_avoidance; },
+                  .choose = [&choices](bool reciprocal) { choices.reciprocal_avoidance = reciprocal; }});
     entries.push_back(kinetra::debug_number("MAX SPEED", motion.max_speed, tuning_step::max_speed));
     entries.push_back(
         kinetra::debug_number("ACCELERATION", motion.max_acceleration, tuning_step::max_acceleration));
     entries.push_back(kinetra::debug_number("RESPONSE", motion.response_time, tuning_step::response_time));
     entries.push_back(kinetra::debug_number("CLEARANCE", motion.clearance, tuning_step::clearance));
     // Each model reads its own values; the other model's rows would change nothing.
-    if (choices_.reciprocal_avoidance) {
+    if (choices.reciprocal_avoidance) {
         entries.push_back(kinetra::debug_number("HORIZON", motion.horizon, tuning_step::horizon));
         entries.push_back(
             kinetra::debug_number("PASSING BIAS", motion.passing_bias, tuning_step::passing_bias));
@@ -96,37 +98,44 @@ void DebugPanel::add_motion_entries(std::vector<DebugEntry> &entries) {
     }
 }
 
-void DebugPanel::add_agent_entries(std::vector<DebugEntry> &entries) {
-    auto &wander = application_.tuning().wander;
-    choices_.folds.choices<WanderMode>(entries, {.label = "WANDER",
-                                         .values = {WanderMode::steering, WanderMode::route},
-                                         .name = wander_name,
-                                         .current = [&wander] { return wander.mode; },
-                                         .choose = [&wander](WanderMode mode) { wander.mode = mode; }});
+void add_agent_entries(Application &application, DebugChoices &choices, std::vector<DebugEntry> &entries) {
+    auto &wander = application.tuning().wander;
+    choices.folds.choices<WanderMode>(entries,
+                                      {.label = "WANDER",
+                                       .values = {WanderMode::steering, WanderMode::route},
+                                       .name = wander_name,
+                                       .current = [&wander] { return wander.mode; },
+                                       .choose = [&wander](WanderMode mode) { wander.mode = mode; }});
     entries.push_back(kinetra::debug_number("HOME RANGE", wander.range, tuning_step::home_range));
     if (wander.mode == WanderMode::steering) {
         entries.push_back(kinetra::debug_number("WANDER REACH", wander.reach, tuning_step::wander_reach));
         entries.push_back(kinetra::debug_number("WANDER JITTER", wander.jitter, tuning_step::wander_jitter));
     }
-    entries.push_back(kinetra::debug_check("CLICK SETS GOAL", choices_.click_sets_goal));
-    entries.push_back(kinetra::debug_check("PASSING", choices_.passing));
+    entries.push_back(kinetra::debug_check("CLICK SETS GOAL", choices.click_sets_goal));
+    entries.push_back(kinetra::debug_check("PASSING", choices.passing));
 }
 
-void DebugPanel::reset_parameters() {
-    application_.tuning() = Tuning{};
-    choices_.reset_parameters();
+void reset_parameters(Application &application, DebugChoices &choices) {
+    application.tuning() = Tuning{};
+    choices.reset_parameters();
 }
+} // namespace
 
-std::vector<DebugEntry> DebugPanel::entries() {
+std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choices) {
     std::vector<DebugEntry> entries;
-    choices_.folds.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                              {"LAYERS", [this](auto &rows) { add_layer_entries(rows); }},
-                              {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
-                              {"AGENTS", [this](auto &rows) { add_agent_entries(rows); }}});
-    entries.push_back(kinetra_lab::zoom_entry(choices_.zoom));
-    auto ghost = kinetra::debug_check("GHOST CAMERA", choices_.ghost, 0);
+    choices.folds.sections(
+        entries,
+        {{"SIMULATION",
+          [&application, &choices](auto &rows) { add_simulation_entries(application, choices, rows); }},
+         {"LAYERS", [&choices](auto &rows) { add_layer_entries(choices, rows); }},
+         {"MOTION", [&application, &choices](auto &rows) { add_motion_entries(application, choices, rows); }},
+         {"AGENTS",
+          [&application, &choices](auto &rows) { add_agent_entries(application, choices, rows); }}});
+    entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
+    auto ghost = kinetra::debug_check("GHOST CAMERA", choices.ghost, 0);
     entries.push_back(std::move(ghost));
-    entries.push_back({.label = "RESET PARAMETERS", .action = [this] { reset_parameters(); }});
+    entries.push_back({.label = "RESET PARAMETERS",
+                       .action = [&application, &choices] { reset_parameters(application, choices); }});
     return entries;
 }
 } // namespace demo

@@ -17,7 +17,7 @@
 #include "capture/tour/tour.h"
 
 #include "demo/application.h"
-#include "demo/debug_panel.h"
+#include "demo/debug/menu.h"
 #include "demo/input/commands.h"
 #include "demo/presentation/session.h"
 #include "dotio/application.h"
@@ -413,10 +413,9 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
 TEST_CASE("the Demo debug click opens the motion section of a new session's menu") {
     demo::Application application(demo::default_agent_count, capture::capture_seed);
     demo::DebugChoices choices;
-    demo::DebugPanel panel(application, choices);
-    const auto closed = panel.entries();
+    const auto closed = demo::debug_menu(application, choices);
     REQUIRE_NOTHROW(capture::apply_menu_click(closed, capture::demo_motion_click, "Demo"));
-    const auto open = panel.entries();
+    const auto open = demo::debug_menu(application, choices);
     REQUIRE(open.size() > 4);
     CHECK(open[2].label == "MOTION");
     CHECK(open[2].active());
