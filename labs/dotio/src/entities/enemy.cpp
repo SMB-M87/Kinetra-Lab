@@ -2,7 +2,6 @@
 #include "dotio/ai/state.h"
 #include "dotio/ai/wander.h"
 #include "dotio/entities/neighbors.h"
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/simulation.h"
 
@@ -29,16 +28,16 @@ void Enemy::update(const float delta) {
     sensed_cells_.clear();
     contacts_.clear();
     steered_passing_ = false;
-    if (frozen || target == position)
+    if (frozen || target == body.position)
         return;
 
-    const auto initial_velocity = velocity;
+    const auto initial_velocity = body.velocity;
     steered_passing_ = passing_target.has_value();
     if (passing_target)
         steer_passing(delta);
     else
         states_.visit([&](const auto &state) { state.execute(*this, delta); });
-    steering_ = velocity - initial_velocity;
+    steering_ = body.velocity - initial_velocity;
     // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
     if (aided && !steered_passing_)
         wanted_ = kinetra::normalized(steering_) * settling_speed(steering_limit());
@@ -59,20 +58,20 @@ void Enemy::steer_passing(const float delta) {
                          : is<Pursue>() ? tuning.pursue_force
                                         : tuning.wander_force) *
                         simulation_->difficulty_settings().movement_multiplier * delta;
-    const kinetra::Vec2 offset = *passing_target - position;
+    const kinetra::Vec2 offset = *passing_target - body.position;
     // Friction takes a fifth of the speed every update, so a constant push settles at four
     // times its size. Within that reach the wanted speed shrinks with the distance, a fifth
     // of it per update, so the enemy comes to rest at the target instead of circling it.
     const float wanted = std::min(4 * force, kinetra::length(offset) / 5);
     if (aided)
         wanted_ = kinetra::normalized(offset) * wanted;
-    const kinetra::Vec2 change = kinetra::normalized(offset) * wanted - velocity;
+    const kinetra::Vec2 change = kinetra::normalized(offset) * wanted - body.velocity;
     apply_force(kinetra::length(change) > force ? kinetra::normalized(change) * force : change,
                 0.5f * get_mass());
 }
 
 void Enemy::tick() {
-    if (frozen || target == position)
+    if (frozen || target == body.position)
         return;
 
     weapon_.count_down(simulation_->get_tick_rate());
@@ -86,8 +85,8 @@ void Enemy::tick() {
 }
 
 void Enemy::player_bumped_into_enemy() {
-    if (sqrt(pow(position.x - simulation_->get_player().position.x, 2) +
-             pow(position.y - simulation_->get_player().position.y, 2)) < (radius * 2)) {
+    if (sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
+             pow(body.position.y - simulation_->get_player().body.position.y, 2)) < (body.radius * 2)) {
         if (is<Kamikaze>()) {
             if (!invulnerable)
                 simulation_->get_player().health -= 30.0f;
@@ -108,17 +107,17 @@ void Enemy::player_bumped_into_enemy() {
         // All replacements go through timed offscreen spawning, including contact kills.
         frozen = true;
         path.clear();
-        velocity = {};
+        body.velocity = {};
     }
 }
 
 void Enemy::separate_from_neighbors(const float delta) {
-    auto motion = dotio::physics_body(*this);
+    auto motion = body;
     kinetra::integrate(motion, delta, friction_);
-    velocity = motion.velocity;
+    body.velocity = motion.velocity;
 
-    kinetra::Vec2 next{position + velocity};
-    auto searched_body = dotio::physics_body(*this);
+    kinetra::Vec2 next{body.position + body.velocity};
+    auto searched_body = body;
     searched_body.position = next;
     const auto searched = kinetra::bounds(searched_body);
     if (aided) {
@@ -141,25 +140,20 @@ void Enemy::separate_from_neighbors(const float delta) {
         if (!other.is_active || other.frozen || &other == this)
             continue;
 
-        auto body = dotio::physics_body(*this);
-        body.position = next;
-        auto neighbor = dotio::physics_body(other);
-        if (const auto contact = kinetra::collide(body, neighbor)) {
-            kinetra::resolve_contact(body, neighbor, *contact);
-            next = body.position;
-            dotio::apply_body(other, neighbor);
+        auto pushed = body;
+        pushed.position = next;
+        if (const auto contact = kinetra::collide(pushed, other.body)) {
+            kinetra::resolve_contact(pushed, other.body, *contact);
+            next = pushed.position;
             neighbors.moved(other);
             if (aided)
-                contacts_.push_back({other.position, other.radius});
+                contacts_.push_back({other.body.position, other.body.radius});
         }
     }
 
     separation_ = next - unpushed;
-    velocity = next - position;
-
-    motion = dotio::physics_body(*this);
-    kinetra::integrate(motion, delta);
-    dotio::apply_body(*this, motion);
+    body.velocity = next - body.position;
+    kinetra::integrate(body, delta);
 }
 
 void Enemy::initialize() {
@@ -172,15 +166,15 @@ Simulation &Enemy::simulation() {
 }
 
 bool Enemy::is_in_line_of_sight() {
-    if (kinetra::Vec2 _;
-        simulation_->grid().is_intersecting_any_cell({position, simulation_->get_player().position}, _))
+    if (kinetra::Vec2 _; simulation_->grid().is_intersecting_any_cell(
+            {body.position, simulation_->get_player().body.position}, _))
         return false;
     else {
         return true;
     }
 }
 float Enemy::distance() const {
-    return std::max(std::abs(position.x - target.x), std::abs(position.y - target.y));
+    return std::max(std::abs(body.position.x - target.x), std::abs(body.position.y - target.y));
 }
 
 void Enemy::reset_cooldown() {

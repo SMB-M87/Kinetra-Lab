@@ -23,7 +23,7 @@ void AidTrails::update(bool shown, Simulation &simulation, double time,
                     trail.trail = std::move(old.trail);
             // The enemy's object follows the player in moving_objects().
             const std::size_t object = slot + 1;
-            auto drawn = enemy.position + offset;
+            auto drawn = enemy.body.position + offset;
             if (object < before.size() && object < after.size() && before[object] && after[object] &&
                 *after[object] == drawn)
                 drawn = *before[object] + (*after[object] - *before[object]) * float(interpolation);

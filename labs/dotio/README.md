@@ -108,7 +108,7 @@ flowchart LR
     Simulation --> Crates["Crates"]
     Simulation --> Passing["EnemyPassing: kinetra::PassingCoordinator"]
     Enemy --> Grid
-    Simulation --> Physics["physics_adapter: Kinetra bodies, contacts, sweeps"]
+    Simulation --> Physics["Kinetra physics: held bodies, contacts, sweeps"]
     Presentation["Presentation: camera, drawing"] --> App
     Presentation --> Runtime["Kinetra Runtime"]
 ```
@@ -126,7 +126,7 @@ labs/dotio/
   include/dotio/
     application.h simulation.h difficulty.h zoom.h
     entities/      arrow.h bolt.h crates.h enemy.h player.h projectiles.h weapon.h
-                   moving_object.h physics_object.h static_object.h physics_adapter.h
+                   moving_object.h physics_object.h static_object.h neighbors.h
     ai/            state.h wander.h fuzzy.h passing.h tracker.h
     navigation/    grid.h route.h cell.h
     frame/         tick.h snapshots.h
@@ -160,9 +160,9 @@ labs/dotio/
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
-| [physics_object.h](include/dotio/entities/physics_object.h) | [physics_object.cpp](src/entities/physics_object.cpp) | Circular body with mass and friction (player, enemies) |
-| [moving_object.h](include/dotio/entities/moving_object.h) | [moving_object.cpp](src/entities/moving_object.cpp) | Object with a velocity, integrated every update |
-| [static_object.h](include/dotio/entities/static_object.h) | [static_object.cpp](src/entities/static_object.cpp) | Base of every placed object: position, direction, active flag |
+| [physics_object.h](include/dotio/entities/physics_object.h) | [physics_object.cpp](src/entities/physics_object.cpp) | Circular controlled body with mass and friction (player, enemies) |
+| [moving_object.h](include/dotio/entities/moving_object.h) | [moving_object.cpp](src/entities/moving_object.cpp) | Object integrated along its body's velocity every update |
+| [static_object.h](include/dotio/entities/static_object.h) | [static_object.cpp](src/entities/static_object.cpp) | Base of every placed object: its held `kinetra::Body` and active flag |
 | [player.h](include/dotio/entities/player.h) | [player.cpp](src/entities/player.cpp) | Player movement, shooting, abilities and resources |
 | [enemy.h](include/dotio/entities/enemy.h) | [enemy.cpp](src/entities/enemy.cpp) | Enemy state, updates and AI integration |
 | [neighbors.h](include/dotio/entities/neighbors.h) | [neighbors.cpp](src/entities/neighbors.cpp) | `Neighbors`: the broad phase of enemy separation, a `kinetra::SpatialGrid` over the simulated enemies' bodies that finds them in pool order |
@@ -171,7 +171,6 @@ labs/dotio/
 | [bolt.h](include/dotio/entities/bolt.h) | [bolt.cpp](src/entities/bolt.cpp) | Player projectiles |
 | [projectiles.h](include/dotio/entities/projectiles.h) | [projectiles.cpp](src/entities/projectiles.cpp) | The arrow and bolt pools and what each projectile hits: walls, crates, the player, enemies, and the rewards of a kill |
 | [crates.h](include/dotio/entities/crates.h) | [crates.cpp](src/entities/crates.cpp) | The crates: one per loaded room, their contacts, shifting with the window, the first one a projectile meets |
-| [physics_adapter.h](include/dotio/entities/physics_adapter.h) | header only | Conversion between legacy bodies and Kinetra bodies and simulation |
 
 ### ai/
 
@@ -396,6 +395,7 @@ Separate streams keep one feature from shifting another's sequence. The executab
 - **One seed, one run.** The same seed, difficulty and command sequence give the same world, enemies and outcome on one platform; the golden fingerprint pins it. Nothing in the logic reads `std::rand`, `std::random_device` or the clock, and nothing depends on an address: separation pushes an enemy out of every simulated enemy it overlaps once each, in pool order (`Simulation::neighbors()`, a `kinetra::SpatialGrid` whose answer depends neither on its cell size nor on when it was rebuilt), so two processes give the same run too.
 - **The grid owns the walls.** Raster and route planner change only together (`Grid::set_cell`, `Grid::fill`, `Grid::generate`); collision, sight, sweeps and routes read the same cells.
 - **Stable addresses.** The world lives behind a `unique_ptr` in `Application` and is not copyable; pool slots never move. Enemies and the neighbor index keep raw pointers into them; the index is rebuilt at every `update_enemies()`, so it holds no state across updates.
+- **Held bodies.** Every entity holds its `kinetra::Body` (`StaticObject::body`), as each crate does; the player's and an enemy's is a controlled circle without contact friction or restitution (`PhysicsObject`). Kinetra's integration, contacts and wall collision change it in place, and nothing copies an entity's state into a body and back.
 - **Units.** Logic positions are legacy pixels of the resident window; anything kept across streaming adds `world_offset()`. `Commands` and the camera are in world units. Both are `kinetra::Vec2`, so a vector crosses between them only through `to_world` and `from_world`. Times are updates (movement) or seconds (cooldowns, spawning).
 - **Tuning within limits.** `Simulation::settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside what `dotio::validate` accepts (`tuning_step` in [application.h](include/dotio/application.h)).
 - **Headless logic.** Nothing in `kinetra_dotio_logic` includes a runtime-only header; the debug panel lives in the session.

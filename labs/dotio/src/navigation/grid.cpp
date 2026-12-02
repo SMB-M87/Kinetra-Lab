@@ -1,5 +1,4 @@
 #include "dotio/navigation/grid.h"
-#include "dotio/entities/physics_adapter.h"
 
 #include <kinetra/simulation/random.h>
 
@@ -172,9 +171,7 @@ void Grid::generate(std::uint32_t seed, int offset_row, int offset_column) {
 }
 
 void Grid::handle_grid_collision(dotio::PhysicsObject &object) const {
-    auto body = dotio::physics_body(object);
-    kinetra::collide_grid(body, collision_view());
-    dotio::apply_body(object, body);
+    kinetra::collide_grid(object.body, collision_view());
 }
 
 bool Grid::segment_intersects_circle(const kinetra::Segment &segment, const kinetra::Vec2 center,

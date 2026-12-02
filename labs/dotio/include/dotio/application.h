@@ -2,7 +2,6 @@
 
 #include "dotio/debug/layers.h"
 #include "dotio/debug/trails.h"
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/frame/snapshots.h"
 #include "dotio/frame/tick.h"
 #include "dotio/simulation.h"

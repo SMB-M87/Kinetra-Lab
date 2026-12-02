@@ -7,7 +7,6 @@
 #include "dotio/ai/wander.h"
 #include "dotio/application.h"
 #include "dotio/entities/neighbors.h"
-#include "dotio/entities/physics_adapter.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/inspector_trace.h"
 
@@ -46,7 +45,7 @@ std::vector<kinetra::Vec2> population(float dt, float resources, kinetra::Vec2 a
     auto world = std::make_unique<dotio::Simulation>();
     world->initialize(42, difficulty);
     auto &player = world->get_player();
-    const auto center = player.position;
+    const auto center = player.body.position;
     const kinetra::Vec2 retained{8000, 8000};
     world->stream_enemies(center, active / 1.75f, active * (9.f / 1.75f), retained);
     open_map(world->grid());
@@ -56,15 +55,15 @@ std::vector<kinetra::Vec2> population(float dt, float resources, kinetra::Vec2 a
     std::vector<kinetra::Vec2> positions;
     for (const auto &enemy : world->get_enemies())
         if (enemy.is_active) {
-            const auto delta = enemy.position - center;
-            CHECK_MESSAGE((std::abs(delta.x) - enemy.radius > active.x / 1.75f * 1.1f ||
-                           std::abs(delta.y) - enemy.radius > active.y / 1.75f * 1.1f),
+            const auto delta = enemy.body.position - center;
+            CHECK_MESSAGE((std::abs(delta.x) - enemy.body.radius > active.x / 1.75f * 1.1f ||
+                           std::abs(delta.y) - enemy.body.radius > active.y / 1.75f * 1.1f),
                           "Spawned enemy body overlaps 1.1x maximum normal player view");
             for (const auto position : positions)
-                CHECK_MESSAGE(kinetra::length(enemy.position - position) >=
+                CHECK_MESSAGE(kinetra::length(enemy.body.position - position) >=
                                   dotio::settings_for(difficulty).spawn_spacing,
                               "Spawn spacing allowed a dense enemy cluster");
-            positions.push_back(enemy.position);
+            positions.push_back(enemy.body.position);
         }
     int local_count = 0;
     bool expanded = false;
@@ -97,8 +96,8 @@ Encounter encounter(dotio::Difficulty difficulty) {
     world->initialize(42, difficulty);
     open_map(world->grid());
     auto &enemy = world->get_enemies()[0];
-    enemy.position = world->get_player().position + kinetra::Vec2{700, 0};
-    enemy.target = world->get_player().position;
+    enemy.body.position = world->get_player().body.position + kinetra::Vec2{700, 0};
+    enemy.target = world->get_player().body.position;
     enemy.fear = 9;
     enemy.is_active = true;
     enemy.frozen = false;
@@ -106,7 +105,7 @@ Encounter encounter(dotio::Difficulty difficulty) {
     enemy.reset_cooldown();
     const float cooldown = enemy.weapon().cooldown();
     move_by_state(enemy);
-    const float acceleration = kinetra::length(enemy.velocity);
+    const float acceleration = kinetra::length(enemy.body.velocity);
     for (int tick = 0; tick < 60; ++tick)
         enemy.tick();
     int shots = 0;
@@ -114,7 +113,7 @@ Encounter encounter(dotio::Difficulty difficulty) {
     for (const auto &arrow : world->get_arrows())
         if (arrow.is_active) {
             ++shots;
-            speed = kinetra::length(arrow.velocity);
+            speed = kinetra::length(arrow.body.velocity);
         }
     enter(enemy, AiState::pursue);
     count_pursuit_cycles(enemy, 10);
@@ -148,12 +147,12 @@ float wander_speed(const dotio::Simulation &world) {
 /// The enemy gets a waypoint far along its row and sight of the player, so every state
 /// that needs a path or a target has one.
 float acceleration(dotio::Enemy &enemy, AiState state) {
-    enemy.velocity = {};
+    enemy.body.velocity = {};
     enemy.path = dotio::Route({cell_center(5, 60)});
     enemy.line_of_sight = true;
     enter(enemy, state);
     move_by_state(enemy);
-    return kinetra::length(enemy.velocity);
+    return kinetra::length(enemy.body.velocity);
 }
 
 /// Distance the fixture's enemy covers in one second on the open arena at a movement
@@ -162,7 +161,7 @@ float travelled(float movement_multiplier, bool pursuing) {
     auto world = fixture();
     world->settings().movement_multiplier = movement_multiplier;
     auto &enemy = world->get_enemies()[0];
-    const auto start = enemy.position;
+    const auto start = enemy.body.position;
     enemy.wander_heading = 0;
     if (pursuing) {
         enter(enemy, AiState::pursue);
@@ -170,7 +169,7 @@ float travelled(float movement_multiplier, bool pursuing) {
     }
     for (int update = 0; update < 60; ++update)
         world->update_enemies(1, false);
-    return kinetra::length(enemy.position - start);
+    return kinetra::length(enemy.body.position - start);
 }
 } // namespace
 
@@ -199,7 +198,7 @@ TEST_CASE("incremental residency matches the terrain of a full rebuild and keeps
                                     (world->grid().cell(row, col) != 0),
                                 "The route planner disagrees with the raster after residency changed");
         if (step == 5) {
-            world->get_player().position = {11250, 11250};
+            world->get_player().body.position = {11250, 11250};
             world->stream_around_player();
         }
     }
@@ -341,8 +340,8 @@ TEST_CASE("combat rewards hits behind no wall and reset restores resources and A
         CHECK_MESSAGE(!bolt.is_active, "Reset retained live bolts");
     enemy.is_active = true;
     enemy.frozen = false;
-    enemy.position = player.position + kinetra::Vec2{10, 0};
-    enemy.target = player.position;
+    enemy.body.position = player.body.position + kinetra::Vec2{10, 0};
+    enemy.target = player.body.position;
     player.mana = 50;
     enemy.tick();
     CHECK_MESSAGE(player.mana >= 70, "Contact kill must restore mana");
@@ -350,8 +349,8 @@ TEST_CASE("combat rewards hits behind no wall and reset restores resources and A
                   "Contact kill bypassed the timed offscreen spawn controller");
     enemy.is_active = true;
     enemy.frozen = false;
-    enemy.position = player.position + kinetra::Vec2{10, 0};
-    enemy.target = player.position;
+    enemy.body.position = player.body.position + kinetra::Vec2{10, 0};
+    enemy.target = player.body.position;
     enter(enemy, AiState::kamikaze);
     enemy.invulnerable = true;
     enemy.tick();
@@ -458,16 +457,16 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage =
         application->advance(1.0 / 60, commands, camera);
         auto &world = application->simulation();
         const auto &player = world.get_player();
-        mix(player.position.x);
-        mix(player.position.y);
+        mix(player.body.position.x);
+        mix(player.body.position.y);
         mix(player.health);
         mix(player.kills);
         mix(double(world.reset_count()));
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active)
                 continue;
-            mix(enemy.position.x);
-            mix(enemy.position.y);
+            mix(enemy.body.position.x);
+            mix(enemy.body.position.y);
             mix(enemy.fear);
             mix(fingerprint_code(state_of(enemy)));
             if (!coverage)
@@ -497,14 +496,14 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage =
         }
         for (const auto &arrow : world.get_arrows())
             if (arrow.is_active) {
-                mix(arrow.position.x);
-                mix(arrow.position.y);
+                mix(arrow.body.position.x);
+                mix(arrow.body.position.y);
                 ++coverage->arrows;
             }
         for (const auto &bolt : world.get_bolts())
             if (bolt.is_active) {
-                mix(bolt.position.x);
-                mix(bolt.position.y);
+                mix(bolt.body.position.x);
+                mix(bolt.body.position.y);
                 ++coverage->bolts;
             }
         for (const auto &prop : world.get_objects()) {
@@ -577,8 +576,8 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
         for (int attempt = 0; attempt < 400 && length <= 50; ++attempt) {
             start = free_cell(*world, random);
             kinetra::Vec2 hit{};
-            if (world->grid().is_intersecting_any_cell({start, player.position}, hit))
-                length = dotio::plan_route(world->grid(), start, player.position).size();
+            if (world->grid().is_intersecting_any_cell({start, player.body.position}, hit))
+                length = dotio::plan_route(world->grid(), start, player.body.position).size();
         }
         REQUIRE_MESSAGE(length > 50, "The maze has no hidden cell more than 50 cells from the player");
         CAPTURE(length);
@@ -622,8 +621,8 @@ TEST_CASE("no enemy stands still in a moving state around a standing player for 
                 const bool holds = state_of(enemy) == AiState::attack ||
                                    (state_of(enemy) == AiState::recover && enemy.path.empty());
                 if (!enemy.is_active || enemy.frozen || holds ||
-                    kinetra::length(enemy.position - anchor.position) > 25) {
-                    anchor = {enemy.position, tick};
+                    kinetra::length(enemy.body.position - anchor.position) > 25) {
+                    anchor = {enemy.body.position, tick};
                     continue;
                 }
                 ++moving;
@@ -643,7 +642,7 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     for (int column = 7; column <= 13; ++column)
         grid.set_cell(4, column, 1);
     auto &enemy = world->get_enemies()[0];
-    enemy.position = cell_center(12, 10);
+    enemy.body.position = cell_center(12, 10);
     enemy.target = cell_center(10, 10);
     enemy.line_of_sight = true;
     enemy.fear = 2;
@@ -652,7 +651,7 @@ TEST_CASE("a shelter search that found nothing is repeated only after a cell or 
     enemy.hits_remaining = 2;
     enemy.path.clear();
     enter(enemy, AiState::recover);
-    REQUIRE_MESSAGE(dotio::plan_shelter(grid, enemy.position, enemy.target, enemy.fear).empty(),
+    REQUIRE_MESSAGE(dotio::plan_shelter(grid, enemy.body.position, enemy.target, enemy.fear).empty(),
                     "The fixture must have no shelter on the enemy's side");
     decide_by_state(enemy);
     CHECK_MESSAGE((state_of(enemy) == AiState::recover && enemy.path.empty()),
@@ -695,7 +694,7 @@ TEST_CASE("a failed shelter search outlives a visit to another state and a pursu
     for (int column = 7; column <= 13; ++column)
         grid.set_cell(4, column, 1);
     auto &enemy = world->get_enemies()[0];
-    enemy.position = cell_center(12, 10);
+    enemy.body.position = cell_center(12, 10);
     enemy.target = cell_center(10, 10);
     enemy.line_of_sight = true;
     enemy.fear = 2;
@@ -779,21 +778,21 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
     world->initialize(42);
     // One enemy awake, far from the player and behind a long cooldown, so that the only thing
     // a decision changes in its bow is the cooldown's count by one decision period.
-    auto &enemy = wake(*world, 0, world->get_player().position + kinetra::Vec2{300, 0});
+    auto &enemy = wake(*world, 0, world->get_player().body.position + kinetra::Vec2{300, 0});
     enemy.weapon().start_cooldown(100);
     const dotio::TickInput input;
-    kinetra::Vec2 aim = world->get_player().position;
+    kinetra::Vec2 aim = world->get_player().body.position;
     int decisions = 0;
     for (int update = 1; update <= 9; ++update) {
         CAPTURE(update);
-        const kinetra::Vec2 before = enemy.position;
+        const kinetra::Vec2 before = enemy.body.position;
         dotio::TickContext context{*world, input, aim};
         tick.run(context);
         CHECK(context.decided == (update % 3 == 0));
         decisions += context.decided;
         CHECK(enemy.weapon().cooldown() == doctest::Approx(100 - float(decisions) * world->get_tick_rate()));
         // The movement runs in every tick, decided or not.
-        CHECK(enemy.position != before);
+        CHECK(enemy.body.position != before);
     }
     CHECK(decisions == 3);
     // Another GameTick counts from its own start.
@@ -866,42 +865,43 @@ TEST_CASE("crates interact with actors and streaming keeps geometry continuous a
     const auto crate = world.get_objects().front().body;
     for (auto &enemy : world.get_enemies())
         enemy.is_active = false;
-    player.position = {crate.position.x - crate.radius - player.radius + 2, crate.position.y};
-    player.velocity = {4, 0};
+    player.body.position = {crate.position.x - crate.radius - player.body.radius + 2, crate.position.y};
+    player.body.velocity = {4, 0};
     world.update_objects(1);
     CHECK_MESSAGE(world.get_objects().front().body.velocity.x > 0, "Player cannot push crate");
     // Projectiles hit the crate before an actor behind it and transfer momentum.
     auto &enemy = world.get_enemies()[0];
     enemy.is_active = true;
-    enemy.position = {crate.position.x + 60, crate.position.y};
+    enemy.body.position = {crate.position.x + 60, crate.position.y};
     world.add_bolt({crate.position.x - 80, crate.position.y}, {160, 0});
     world.update_bolts(1);
     CHECK_MESSAGE((enemy.is_active && !world.get_bolts()[0].is_active),
                   "Crate failed to intercept projectile");
     enemy.is_active = false;
-    player.position = {crate.position.x + 60, crate.position.y};
+    player.body.position = {crate.position.x + 60, crate.position.y};
     player.health = 100;
     world.add_arrow({crate.position.x - 80, crate.position.y}, {160, 0});
     world.update_arrows(1, false);
     CHECK_MESSAGE((player.health == 100 && !world.get_arrows()[0].is_active),
                   "Crate failed to shield player");
     const auto moving = world.get_objects().front().body.position;
-    player.position = {8050, 8050};
-    player.velocity = {};
+    player.body.position = {8050, 8050};
+    player.body.velocity = {};
     world.update_objects(1);
     CHECK_MESSAGE(world.get_objects().front().body.position.x > moving.x, "Released crate did not move");
     // Cross both axes repeatedly, including negative world cells, and verify geometry continuity.
     for (const float coordinate : {11250.f, 11250.f, 3250.f, 3250.f, 3250.f, 3250.f}) {
-        player.position = {coordinate, coordinate};
-        const auto absolute = player.position + world.world_offset();
-        const auto old_position = player.position;
-        const auto old_ghost = world.get_ghost().position;
+        player.body.position = {coordinate, coordinate};
+        const auto absolute = player.body.position + world.world_offset();
+        const auto old_position = player.body.position;
+        const auto old_ghost = world.get_ghost().body.position;
         const auto shift = world.stream_around_player();
         CHECK_MESSAGE(shift != kinetra::Vec2{}, "Streaming window did not advance");
-        CHECK_MESSAGE(player.position + world.world_offset() == absolute,
+        CHECK_MESSAGE(player.body.position + world.world_offset() == absolute,
                       "Streaming changed absolute player position");
-        CHECK_MESSAGE(world.get_ghost().position == old_ghost - shift, "Streaming failed to rebase camera");
-        CHECK_MESSAGE(player.position != old_position, "Local origin was not rebased");
+        CHECK_MESSAGE(world.get_ghost().body.position == old_ghost - shift,
+                      "Streaming failed to rebase camera");
+        CHECK_MESSAGE(player.body.position != old_position, "Local origin was not rebased");
         for (const auto &resident : world.get_enemies())
             CHECK_MESSAGE(resident.path.empty(), "Streaming retained stale navigation path");
         for (int row = 0; row < dotio::Grid::rows; ++row)
@@ -910,7 +910,7 @@ TEST_CASE("crates interact with actors and streaming keeps geometry continuous a
                               "Streamed collision and terrain geometry diverged");
     }
     CHECK_MESSAGE(world.world_offset().x < initial_offset.x, "Negative world exploration did not stream");
-    player.position = kinetra::Vec2{8050, 8050} - world.world_offset();
+    player.body.position = kinetra::Vec2{8050, 8050} - world.world_offset();
     world.stream_around_player();
     CHECK_MESSAGE(world.world_offset() == initial_offset, "Return trip did not recover original window");
     CHECK_MESSAGE(cells_of(world.grid()) == first, "Revisited world geometry changed");
@@ -943,27 +943,27 @@ TEST_CASE("bolts hit enemies within their combined radii including moving target
     {
         auto matching = fixture();
         auto &target = matching->get_enemies()[0];
-        target.position = {575.0001f, 550};
+        target.body.position = {575.0001f, 550};
         matching->update_enemies(0, false);
-        target.position += kinetra::Vec2{599.9998f, 0};
+        target.body.position += kinetra::Vec2{599.9998f, 0};
         matching->add_bolt({550, 550}, {600, 0});
         matching->update_bolts(1);
         CHECK_MESSAGE(!target.is_active, "Co-moving bullet tunneled through enemy at tiny relative speed");
     }
     auto world = fixture();
     auto &enemy = world->get_enemies()[0];
-    enemy.position = {850, 574};
+    enemy.body.position = {850, 574};
     world->add_bolt({550, 550}, {600, 0});
     world->update_bolts(1);
     CHECK_MESSAGE(!enemy.is_active, "Visible bullet edge passed through enemy");
     enemy.reset();
-    enemy.position = {850, 576};
+    enemy.body.position = {850, 576};
     world->add_bolt({550, 550}, {600, 0});
     world->update_bolts(1);
     CHECK_MESSAGE(enemy.is_active, "Bullet outside combined radii caused a hit");
-    enemy.position = {850, 450};
+    enemy.body.position = {850, 450};
     world->update_enemies(0, false); // Snapshot start poses for this physics step.
-    enemy.position = {850, 650};
+    enemy.body.position = {850, 650};
     world->add_bolt({550, 550}, {600, 0});
     world->update_bolts(1);
     CHECK_MESSAGE(!enemy.is_active, "Enemy crossing bullet trajectory was missed");
@@ -998,29 +998,30 @@ TEST_CASE("debug teleport accepts only free targets in range and keeps absolute 
     for (auto &enemy : application.simulation().get_enemies())
         enemy.is_active = false;
     open_map(application.simulation().grid());
-    const auto original = player.position;
+    const auto original = player.body.position;
     dotio::Commands commands;
     commands.teleport = true;
     commands.teleport_target = dotio::to_world({8150, 8050});
     application.advance(0, commands, camera);
-    CHECK_MESSAGE(player.position == original, "Teleport accepted outside debug mode");
+    CHECK_MESSAGE(player.body.position == original, "Teleport accepted outside debug mode");
     open_map(application.simulation().grid());
     application.debug = true;
     application.ghost = true;
-    application.simulation().get_ghost().position = player.position;
+    application.simulation().get_ghost().body.position = player.body.position;
     application.paused = true;
-    player.velocity = {4, 5};
+    player.body.velocity = {4, 5};
     application.advance(0, commands, camera);
-    CHECK_MESSAGE((player.position == kinetra::Vec2{8150, 8050} && player.velocity == kinetra::Vec2{}),
-                  "Paused debug teleport failed");
+    CHECK_MESSAGE(
+        (player.body.position == kinetra::Vec2{8150, 8050} && player.body.velocity == kinetra::Vec2{}),
+        "Paused debug teleport failed");
     application.simulation().grid().set_cell(80, 82, 1);
     commands.teleport_target = dotio::to_world({8190, 8050});
     application.advance(0, commands, camera);
-    CHECK_MESSAGE((player.position == kinetra::Vec2{8150, 8050}),
+    CHECK_MESSAGE((player.body.position == kinetra::Vec2{8150, 8050}),
                   "Teleport accepted circle overlapping wall");
     commands.teleport_target = dotio::to_world({100000000, 550});
     application.advance(0, commands, camera);
-    CHECK_MESSAGE((player.position == kinetra::Vec2{8150, 8050}),
+    CHECK_MESSAGE((player.body.position == kinetra::Vec2{8150, 8050}),
                   "Teleport accepted outside supported coordinate range");
     // A distant Ghost click can cross the current local raster while paused.
     bool teleported = false;
@@ -1028,12 +1029,12 @@ TEST_CASE("debug teleport accepts only free targets in range and keeps absolute 
     for (int row = 75; row < 85 && !teleported; ++row)
         for (int col = -20; col < -1 && !teleported; ++col) {
             const kinetra::Vec2 target{(float(col) + 0.5f) * 100, (float(row) + 0.5f) * 100};
-            if (!application.teleport_clear(target, player.radius))
+            if (!application.teleport_clear(target, player.body.radius))
                 continue;
             commands.teleport_target = dotio::to_world(target);
-            application.simulation().get_ghost().position = target;
+            application.simulation().get_ghost().body.position = target;
             application.advance(0, commands, camera);
-            CHECK_MESSAGE(player.position + application.simulation().world_offset() == target + offset,
+            CHECK_MESSAGE(player.body.position + application.simulation().world_offset() == target + offset,
                           "Distant paused teleport lost absolute coordinates");
             teleported = true;
         }
@@ -1263,18 +1264,18 @@ TEST_CASE("the UPS, the tick limit and a single tick decide how many updates a f
     auto &player = application.simulation().get_player();
     dotio::Commands right;
     right.direction = {1, 0};
-    const auto origin = player.position;
+    const auto origin = player.body.position;
     // How far the player gets in a fifth of a second of frames at the given UPS. It
     // starts from the same open spot every time and stays within its cell, so neither a wall
     // nor the streaming of the world around the player can come in between.
     const auto travelled = [&](std::uint64_t ups) {
         open_map(application.simulation().grid());
         application.ups = ups;
-        player.position = origin;
-        player.velocity = {};
+        player.body.position = origin;
+        player.body.velocity = {};
         for (int frame = 0; frame < 12; ++frame)
             application.advance(1.0 / 60, right, camera);
-        return player.position.x - origin.x;
+        return player.body.position.x - origin.x;
     };
     const float normal = travelled(60);
     REQUIRE(normal > 0);
@@ -1290,21 +1291,21 @@ TEST_CASE("the UPS, the tick limit and a single tick decide how many updates a f
     CHECK_THROWS_AS(application.advance(1.0 / 60, right, camera), std::invalid_argument);
 
     open_map(application.simulation().grid());
-    player.position = origin;
+    player.body.position = origin;
     application.ups = dotio::Application::real_time_ups;
     application.paused = true;
-    player.velocity = {};
-    const auto standing = player.position;
+    player.body.velocity = {};
+    const auto standing = player.body.position;
     application.advance(1.0, right, camera);
-    CHECK_MESSAGE(player.position == standing, "a paused world moved");
+    CHECK_MESSAGE(player.body.position == standing, "a paused world moved");
     application.paused = false;
     menu_row(application, "SINGLE TICK").action();
     CHECK_MESSAGE(application.paused, "a single tick pauses a running world");
     application.advance(1.0, right, camera);
-    const auto after_tick = player.position;
+    const auto after_tick = player.body.position;
     CHECK_MESSAGE(after_tick != standing, "the single tick did not run");
     application.advance(1.0, right, camera);
-    CHECK_MESSAGE(player.position == after_tick, "more than one tick ran");
+    CHECK_MESSAGE(player.body.position == after_tick, "more than one tick ran");
     CHECK_FALSE(menu_row(application, "RUNNING").active());
     menu_row(application, "RUNNING").action();
     CHECK_FALSE(application.paused);
@@ -1333,29 +1334,29 @@ TEST_CASE("the debug camera detaches from the player while WASD keeps moving the
         enemy.is_active = false;
     kinetra::Camera2D camera;
     auto &player = application.simulation().get_player();
-    const auto start = player.position;
+    const auto start = player.body.position;
     dotio::Commands commands;
     commands.camera_pan = {1, 0};
     application.advance(1.0 / 60, commands, camera);
-    CHECK_MESSAGE((player.position == start && !application.ghost), "Arrows moved player outside debug");
+    CHECK_MESSAGE((player.body.position == start && !application.ghost), "Arrows moved player outside debug");
     application.debug = true;
     application.ghost = true;
-    application.simulation().get_ghost().position = player.position;
+    application.simulation().get_ghost().body.position = player.body.position;
     application.paused = true;
     application.advance(1.0 / 60, commands, camera);
     CHECK_MESSAGE(
-        (application.ghost && camera.position.x > dotio::to_world(start).x && player.position == start),
+        (application.ghost && camera.position.x > dotio::to_world(start).x && player.body.position == start),
         "Debug arrows did not detach camera while paused");
     const auto detached = camera.position;
     commands = {};
     commands.direction = {1, 0};
     application.paused = false;
     application.advance(1.0 / 60, commands, camera);
-    CHECK_MESSAGE((player.position == start && camera.position.x > detached.x),
+    CHECK_MESSAGE((player.body.position == start && camera.position.x > detached.x),
                   "WASD stopped controlling player with detached camera");
     application.debug = false;
     application.advance(0, {}, camera);
-    CHECK_MESSAGE((!application.ghost && camera.position.x == dotio::to_world(player.position).x),
+    CHECK_MESSAGE((!application.ghost && camera.position.x == dotio::to_world(player.body.position).x),
                   "Disabling debug did not restore player camera");
 }
 
@@ -1363,35 +1364,35 @@ TEST_CASE("pause and Ghost work and long play keeps finite state") {
     dotio::Application application{42};
     kinetra::Camera2D camera;
     auto &player = application.simulation().get_player();
-    const auto start = player.position;
+    const auto start = player.body.position;
     dotio::Commands commands;
     // The session pauses through the RUNNING row or an open settings panel: both set paused.
     application.paused = true;
     commands.direction = {1, 0};
     application.advance(1, commands, camera);
-    CHECK_MESSAGE(player.position == start, "Pause advanced game");
+    CHECK_MESSAGE(player.body.position == start, "Pause advanced game");
     commands = {};
     // The GHOST CAMERA row sets ghost; the session starts the ghost at the player.
     application.debug = application.ghost = true;
-    application.simulation().get_ghost().position = start;
+    application.simulation().get_ghost().body.position = start;
     commands.camera_pan = {1, 0};
     application.advance(0.1, commands, camera);
-    CHECK_MESSAGE((application.ghost && player.position == start &&
-                   application.simulation().get_ghost().position != start),
+    CHECK_MESSAGE((application.ghost && player.body.position == start &&
+                   application.simulation().get_ghost().body.position != start),
                   "Ghost must move while player is paused");
     application.paused = application.ghost = false;
     for (int frame = 0; frame < 180; ++frame) {
         commands = {};
         commands.direction = {frame % 60 < 30 ? 1.f : -1.f, 0};
         commands.shoot = true;
-        commands.aim = dotio::to_world(player.position + kinetra::Vec2{500, 0});
+        commands.aim = dotio::to_world(player.body.position + kinetra::Vec2{500, 0});
         application.advance(1.0 / 60, commands, camera);
-        CHECK_MESSAGE((std::isfinite(player.position.x) && std::isfinite(player.position.y)),
+        CHECK_MESSAGE((std::isfinite(player.body.position.x) && std::isfinite(player.body.position.y)),
                       "Nonfinite player pose");
         for (auto &enemy : application.simulation().get_enemies())
             if (enemy.is_active)
-                CHECK_MESSAGE((std::isfinite(enemy.position.x) && std::isfinite(enemy.position.y) &&
-                               std::isfinite(enemy.velocity.x) && std::isfinite(enemy.velocity.y)),
+                CHECK_MESSAGE((std::isfinite(enemy.body.position.x) && std::isfinite(enemy.body.position.y) &&
+                               std::isfinite(enemy.body.velocity.x) && std::isfinite(enemy.body.velocity.y)),
                               "Nonfinite enemy state");
     }
 }
@@ -1425,14 +1426,14 @@ TEST_CASE("spawned enemies stay outside the view and spaced and only difficulty 
 TEST_CASE("paused frames and a crowded player area spawn no new enemies") {
     auto world = std::make_unique<dotio::Simulation>();
     world->initialize(42, dotio::Difficulty::easy);
-    const auto center = world->get_player().position;
+    const auto center = world->get_player().body.position;
     for (int frame = 0; frame < 1000; ++frame)
         world->stream_enemies(center, {640, 400}, {5760, 3600}, {8000, 5000}, 0);
     for (const auto &enemy : world->get_enemies())
         CHECK_MESSAGE(!enemy.is_active, "Paused/render-only frames created enemies");
     for (int i = 0; i < 5; ++i) {
         auto &enemy = world->get_enemies()[static_cast<std::size_t>(i)];
-        enemy.position = center + kinetra::Vec2{float(100 + i * 50), 0};
+        enemy.body.position = center + kinetra::Vec2{float(100 + i * 50), 0};
         enemy.is_active = true;
     }
     for (int second = 0; second < 120; ++second)
@@ -1450,8 +1451,8 @@ TEST_CASE("difficulty sets enemy hit points and the spawn range grows with survi
         open_map(world->grid());
         auto &enemy = world->get_enemies()[0];
         enemy.reset();
-        enemy.position = {850, 550};
-        world->get_player().position = {550, 550};
+        enemy.body.position = {850, 550};
+        world->get_player().body.position = {550, 550};
         world->get_player().health = 50;
         const int kills = world->get_player().kills;
         const int hits = dotio::settings_for(difficulty).enemy_hits;
@@ -1468,15 +1469,15 @@ TEST_CASE("difficulty sets enemy hit points and the spawn range grows with survi
         const kinetra::Vec2 normal{640, 400}, active{5760, 3600}, retained{8000, 5000};
         const auto initial = world->spawn_half(normal, active);
         CHECK_MESSAGE(initial == normal * 1.75f, "Initial spawn range changed");
-        world->stream_enemies(world->get_player().position, normal, active, retained, 150);
+        world->stream_enemies(world->get_player().body.position, normal, active, retained, 150);
         const auto middle = world->spawn_half(normal, active);
         CHECK_MESSAGE(middle == (initial + active) * 0.5f, "Spawn range did not grow linearly");
-        world->stream_enemies(world->get_player().position, normal, active, retained, 0);
+        world->stream_enemies(world->get_player().body.position, normal, active, retained, 0);
         CHECK_MESSAGE(world->spawn_half(normal, active) == middle, "Paused time expands spawn range");
-        world->stream_enemies(world->get_player().position, normal, active, retained, 150);
+        world->stream_enemies(world->get_player().body.position, normal, active, retained, 150);
         CHECK_MESSAGE(world->spawn_half(normal, active) == active,
                       "Five minutes did not reach active debug range");
-        world->stream_enemies(world->get_player().position, normal, active, retained, 1000);
+        world->stream_enemies(world->get_player().body.position, normal, active, retained, 1000);
         CHECK_MESSAGE(world->spawn_half(normal, active) == active,
                       "Spawn range exceeded debug activity bounds");
         world->reset();
@@ -1530,7 +1531,7 @@ TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area,
     // A frozen and an inactive enemy stay out of the index, and so does a nonfinite one.
     enemies[3].frozen = true;
     enemies[4].is_active = false;
-    enemies[5].position = {std::numeric_limits<float>::quiet_NaN(), 1200};
+    enemies[5].body.position = {std::numeric_limits<float>::quiet_NaN(), 1200};
     dotio::Neighbors neighbors;
     for (int round = 0; round < 20; ++round) {
         CAPTURE(round);
@@ -1541,7 +1542,7 @@ TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area,
                 continue;
             // One move in ten jumps by more than a cell.
             const float scale = random() % 10 == 0 ? 4.f : 1.f;
-            enemies[slot].position += kinetra::Vec2{step(random), step(random)} * scale;
+            enemies[slot].body.position += kinetra::Vec2{step(random), step(random)} * scale;
             neighbors.moved(enemies[slot]);
             const kinetra::Vec2 corner{coordinate(random), coordinate(random)};
             const kinetra::Aabb area{corner, corner + kinetra::Vec2{side(random), side(random)}};
@@ -1554,7 +1555,7 @@ TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area,
                     CHECK_FALSE(listed);
                     continue;
                 }
-                if (kinetra::bounds(dotio::physics_body(enemies[other])).overlaps(area))
+                if (kinetra::bounds(enemies[other].body).overlaps(area))
                     CHECK_MESSAGE(listed, "Slot " << other << " overlaps the area but was not found");
             }
         }
@@ -1562,13 +1563,13 @@ TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area,
     // A nonfinite area finds nothing, and a nonfinite move leaves the enemy out.
     CHECK(neighbors.query({{std::numeric_limits<float>::infinity(), 0}, {0, 0}}).empty());
     neighbors.index(enemies);
-    const kinetra::Aabb around_first = kinetra::bounds(dotio::physics_body(enemies[0]));
+    const kinetra::Aabb around_first = kinetra::bounds(enemies[0].body);
     REQUIRE(std::find(neighbors.query(around_first).begin(), neighbors.query(around_first).end(), 0u) !=
             neighbors.query(around_first).end());
-    const auto first = enemies[0].position;
-    enemies[0].position.x = std::numeric_limits<float>::quiet_NaN();
+    const auto first = enemies[0].body.position;
+    enemies[0].body.position.x = std::numeric_limits<float>::quiet_NaN();
     neighbors.moved(enemies[0]);
-    enemies[0].position = first;
+    enemies[0].body.position = first;
     const auto &after = neighbors.query(around_first);
     CHECK(std::find(after.begin(), after.end(), 0u) == after.end());
 }
@@ -1581,23 +1582,23 @@ TEST_CASE("an enemy is pushed out of the neighbors it overlaps in pool order") {
         auto world = fixture();
         auto &enemies = world->get_enemies();
         auto &enemy = enemies[0];
-        std::array<kinetra::Vec2, 2> offsets{kinetra::Vec2{enemy.radius, 0},
-                                             kinetra::Vec2{0.5f * enemy.radius, enemy.radius}};
+        std::array<kinetra::Vec2, 2> offsets{kinetra::Vec2{enemy.body.radius, 0},
+                                             kinetra::Vec2{0.5f * enemy.body.radius, enemy.body.radius}};
         if (swapped)
             std::swap(offsets[0], offsets[1]);
-        world->add_enemy(enemy.position + offsets[0], enemy.target, 8);
-        world->add_enemy(enemy.position + offsets[1], enemy.target, 8);
+        world->add_enemy(enemy.body.position + offsets[0], enemy.target, 8);
+        world->add_enemy(enemy.body.position + offsets[1], enemy.target, 8);
         const std::array<dotio::Enemy, 2> before{enemies[1], enemies[2]};
         world->neighbors().index(enemies);
         enemy.update(1);
         REQUIRE(enemy.separation() != kinetra::Vec2{});
         // Where the enemy stood before the pushes, then the pushes in either order.
-        const auto unpushed = enemy.position - enemy.separation();
+        const auto unpushed = enemy.body.position - enemy.separation();
         const auto push = [&](std::array<std::size_t, 2> order) {
-            auto body = dotio::physics_body(enemy);
+            auto body = enemy.body;
             body.position = unpushed;
             for (const auto index : order) {
-                auto neighbor = dotio::physics_body(before[index]);
+                auto neighbor = before[index].body;
                 if (const auto contact = kinetra::collide(body, neighbor))
                     kinetra::resolve_contact(body, neighbor, *contact);
             }
@@ -1605,21 +1606,21 @@ TEST_CASE("an enemy is pushed out of the neighbors it overlaps in pool order") {
         };
         const auto pool_order = push({0, 1}), reverse = push({1, 0});
         REQUIRE(kinetra::length(pool_order - reverse) > 0.5f);
-        CHECK(enemy.position.x == doctest::Approx(pool_order.x).epsilon(1e-5));
-        CHECK(enemy.position.y == doctest::Approx(pool_order.y).epsilon(1e-5));
+        CHECK(enemy.body.position.x == doctest::Approx(pool_order.x).epsilon(1e-5));
+        CHECK(enemy.body.position.y == doctest::Approx(pool_order.y).epsilon(1e-5));
     }
 }
 
 TEST_CASE("enemies freeze outside the activity window and release their state when evicted") {
     auto world = fixture();
     auto &enemy = world->get_enemies()[0];
-    const auto before = enemy.position;
+    const auto before = enemy.body.position;
     world->stream_enemies({550, 550}, {50, 50}, {100, 100}, {1000, 1000});
     CHECK_MESSAGE((enemy.is_active && enemy.frozen), "Enemy beyond normal view did not freeze");
     const auto cooldown = enemy.weapon().cooldown();
     enemy.tick();
     world->update_enemies(1, false);
-    CHECK_MESSAGE((enemy.position == before && enemy.weapon().cooldown() == cooldown),
+    CHECK_MESSAGE((enemy.body.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
     world->stream_enemies({10000, 10000}, {50, 50}, {100, 100}, {1000, 1000});
     CHECK_MESSAGE((!enemy.is_active && enemy.path.empty()), "Distant enemy retained active state or route");
@@ -1629,12 +1630,12 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     commands.zoom_steps = -100;
     application.advance(0, commands, camera);
     CHECK_MESSAGE(camera.pixels_per_unit == 25, "Normal Dotio zoom escaped limit");
-    const auto player_center = application.simulation().get_player().position;
+    const auto player_center = application.simulation().get_player().body.position;
     auto &population = application.simulation().get_enemies();
     for (std::size_t i = 0; i < 3; ++i) {
         population[i].is_active = true;
         population[i].frozen = true;
-        population[i].position =
+        population[i].body.position =
             player_center +
             kinetra::Vec2{i == 0 ? 2000.f : camera.viewport.x * 4.5f + (i == 1 ? -1.f : 1.f), 0};
     }
@@ -1644,12 +1645,12 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     population[2].path = dotio::Route({cell_center(80, 80)});
     application.debug = true;
     application.ghost = true;
-    application.simulation().get_ghost().position =
-        application.simulation().get_player().position + kinetra::Vec2{5000, 5000};
+    application.simulation().get_ghost().body.position =
+        application.simulation().get_player().body.position + kinetra::Vec2{5000, 5000};
     application.advance(0, commands, camera);
     for (const auto &agent : application.simulation().get_enemies())
         if (agent.is_active) {
-            const auto delta = agent.position - application.simulation().get_player().position;
+            const auto delta = agent.body.position - application.simulation().get_player().body.position;
             CHECK_MESSAGE(agent.frozen == (std::abs(delta.x) > camera.viewport.x * 4.5f ||
                                            std::abs(delta.y) > camera.viewport.y * 4.5f),
                           "Ghost changed the player-centered activity window");
@@ -1807,7 +1808,7 @@ TEST_CASE("the largest accepted speed does not carry an enemy through a wall") {
     world->enemy_tuning().attack_force = dotio::max_state_force;
     REQUIRE_NOTHROW(dotio::validate(world->settings()));
     REQUIRE_NOTHROW(dotio::validate(world->enemy_tuning()));
-    world->get_player().position = cell_center(10, 29);
+    world->get_player().body.position = cell_center(10, 29);
     auto &enemy = wanderer(*world, cell_center(10, 11), 0);
     enemy.fear = 0; // Without fear an attacker charges the player instead of keeping its distance.
     enter(enemy, AiState::attack);
@@ -1815,13 +1816,13 @@ TEST_CASE("the largest accepted speed does not carry an enemy through a wall") {
     float fastest = 0, deepest = 0;
     // Different starts make the last and longest step meet the wall at different depths.
     for (int start = 0; start < 50; start += 5) {
-        enemy.position = cell_center(10, 11) + kinetra::Vec2{float(start), 0};
-        enemy.velocity = {};
+        enemy.body.position = cell_center(10, 11) + kinetra::Vec2{float(start), 0};
+        enemy.body.velocity = {};
         for (int update = 0; update < 120; ++update) {
-            const auto before = enemy.position;
+            const auto before = enemy.body.position;
             world->update_enemies(1, false);
-            fastest = std::max(fastest, kinetra::length(enemy.position - before));
-            deepest = std::max(deepest, enemy.position.x + enemy.radius - wall);
+            fastest = std::max(fastest, kinetra::length(enemy.body.position - before));
+            deepest = std::max(deepest, enemy.body.position.x + enemy.body.radius - wall);
         }
     }
     CHECK_MESSAGE(fastest > 0.4f * dotio::Grid::cell_size, "The enemy did not reach the speed under test");
@@ -1871,13 +1872,14 @@ TEST_CASE("a steering wanderer moves down a corridor without a path and stays of
     for (int update = 0; update < 300; ++update) {
         run(*world, 1, update);
         path_free = path_free && enemy.path.empty();
-        off_middle = std::max(off_middle, std::abs(enemy.position.y - middle));
+        off_middle = std::max(off_middle, std::abs(enemy.body.position.y - middle));
     }
     CHECK_MESSAGE(state_of(enemy) == AiState::wander,
                   "The enemy left its wander state without seeing the player");
     CHECK_MESSAGE(path_free, "Steering wander planned a path");
-    CHECK_MESSAGE(enemy.position.x > cell_center(10, 18).x, "The wanderer did not advance down the corridor");
-    CHECK_MESSAGE(off_middle + enemy.radius < dotio::Grid::cell_size / 2,
+    CHECK_MESSAGE(enemy.body.position.x > cell_center(10, 18).x,
+                  "The wanderer did not advance down the corridor");
+    CHECK_MESSAGE(off_middle + enemy.body.radius < dotio::Grid::cell_size / 2,
                   "The wanderer's body touched a corridor wall");
 }
 
@@ -1886,24 +1888,25 @@ TEST_CASE("a steering wanderer turns away from a wall ahead before touching it a
     carve(world->grid(), 10, 10, 30, 30);
     const float wall = 10 * dotio::Grid::cell_size; // The room's west face.
     auto &enemy = wanderer(*world, cell_center(20, 12), std::numbers::pi_v<float>);
-    float nearest = enemy.position.x, slowest_second = std::numeric_limits<float>::infinity();
+    float nearest = enemy.body.position.x, slowest_second = std::numeric_limits<float>::infinity();
     float retreat = 0; // Furthest the enemy got from the wall again after its nearest approach.
     for (int second = 0; second < 5; ++second) {
         float walked = 0;
         for (int update = second * 60; update < second * 60 + 60; ++update) {
-            const auto before = enemy.position;
+            const auto before = enemy.body.position;
             run(*world, 1, update);
-            walked += kinetra::length(enemy.position - before);
-            if (enemy.position.x < nearest) {
-                nearest = enemy.position.x;
+            walked += kinetra::length(enemy.body.position - before);
+            if (enemy.body.position.x < nearest) {
+                nearest = enemy.body.position.x;
                 retreat = 0;
             }
-            retreat = std::max(retreat, enemy.position.x - nearest);
+            retreat = std::max(retreat, enemy.body.position.x - nearest);
         }
         slowest_second = std::min(slowest_second, walked);
     }
     CHECK_MESSAGE(nearest < cell_center(20, 11).x, "The wanderer never approached the wall");
-    CHECK_MESSAGE(nearest - enemy.radius > wall, "The wanderer's body reached the wall it was heading for");
+    CHECK_MESSAGE(nearest - enemy.body.radius > wall,
+                  "The wanderer's body reached the wall it was heading for");
     CHECK_MESSAGE(slowest_second > 0.5f * 60 * wander_speed(*world), "The wanderer stalled at the wall");
     CHECK_MESSAGE(retreat > dotio::Grid::cell_size, "The wanderer stayed at the wall");
 }
@@ -1912,14 +1915,15 @@ TEST_CASE("a steering wanderer turns around in a dead end and leaves it") {
     auto world = walled_world();
     carve(world->grid(), 10, 10, 10, 20);
     auto &enemy = wanderer(*world, cell_center(10, 18), 0);
-    float deepest = enemy.position.x;
+    float deepest = enemy.body.position.x;
     int updates = 0;
-    for (; updates < 600 && enemy.position.x > cell_center(10, 14).x; ++updates) {
+    for (; updates < 600 && enemy.body.position.x > cell_center(10, 14).x; ++updates) {
         run(*world, 1, updates);
-        deepest = std::max(deepest, enemy.position.x);
+        deepest = std::max(deepest, enemy.body.position.x);
     }
     CHECK_MESSAGE(deepest > cell_center(10, 19).x, "The wanderer never walked into the dead end");
-    CHECK_MESSAGE(deepest + enemy.radius < 21 * dotio::Grid::cell_size, "The wanderer ran into the end wall");
+    CHECK_MESSAGE(deepest + enemy.body.radius < 21 * dotio::Grid::cell_size,
+                  "The wanderer ran into the end wall");
     CHECK_MESSAGE(updates < 600, "The wanderer did not leave the dead end within ten seconds");
     CHECK_MESSAGE(enemy.path.empty(), "Leaving a dead end planned a path");
 }
@@ -1940,11 +1944,11 @@ TEST_CASE("a steering wanderer heading into a corner keeps walking and gets out 
         for (int window = 0; window < 6; ++window) {
             float walked = 0;
             for (int update = window * 30; update < window * 30 + 30; ++update) {
-                const auto before = enemy.position;
+                const auto before = enemy.body.position;
                 const float facing = enemy.wander_heading;
                 run(*world, 1, update);
-                walked += kinetra::length(enemy.position - before);
-                const float distance = kinetra::length(enemy.position - corner);
+                walked += kinetra::length(enemy.body.position - before);
+                const float distance = kinetra::length(enemy.body.position - corner);
                 if (distance < closest) {
                     closest = distance;
                     retreat = 0;
@@ -1976,7 +1980,7 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
                                       0.5f - dotio::wander_side_feeler_angle_rad};
     for (std::size_t i = 0; i < feelers.size(); ++i) {
         const auto reach = feelers[i].end - feelers[i].start;
-        CHECK_MESSAGE(feelers[i].start == enemy.position, "A feeler does not start at the enemy");
+        CHECK_MESSAGE(feelers[i].start == enemy.body.position, "A feeler does not start at the enemy");
         CHECK_MESSAGE(std::abs(kinetra::length(reach) - lengths[i]) < 0.001f,
                       "A feeler has the wrong length");
         CHECK_MESSAGE(std::abs(kinetra::atan2(reach.y, reach.x) - angles[i]) < 0.0001f,
@@ -2001,7 +2005,7 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
                   "Steering changed the heading although no feeler was blocked");
     // Along the east wall, close enough for the side feeler toward it only.
     const float east_wall = 31 * cell;
-    enemy.position = {east_wall - 30, cell_center(20, 30).y};
+    enemy.body.position = {east_wall - 30, cell_center(20, 30).y};
     enemy.wander_heading = std::numbers::pi_v<float> / 2;
     enemy.wander_side = -1;
     CHECK_MESSAGE((blocked_feelers(enemy) == std::array{false, false, true}),
@@ -2012,8 +2016,8 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
                   "A blocked side feeler did not nudge the heading away from its side");
     CHECK_MESSAGE(enemy.wander_side == 1, "The side away from the wall did not become the preferred one");
     // Straight at the east wall: the forward feeler is blocked and the heading turns until it is free.
-    enemy.position = {east_wall - 50, cell_center(20, 30).y};
-    enemy.velocity = {};
+    enemy.body.position = {east_wall - 50, cell_center(20, 30).y};
+    enemy.body.velocity = {};
     enemy.wander_heading = 0;
     CHECK_MESSAGE(blocked_feelers(enemy)[dotio::wander_forward_feeler], "The forward feeler misses the wall");
     move_by_state(enemy);
@@ -2023,10 +2027,10 @@ TEST_CASE("the wander feelers follow the heading and steering reacts to exactly 
     CHECK_MESSAGE(std::abs(enemy.wander_heading - dotio::wander_fan_rad[1]) < 0.0001f,
                   "The heading did not turn to the first free direction on the preferred side");
     CHECK_MESSAGE(enemy.wander_side == 1, "A turn to the preferred side changed the preference");
-    CHECK_MESSAGE(enemy.velocity.x < 0, "The enemy still accelerates toward the wall");
+    CHECK_MESSAGE(enemy.body.velocity.x < 0, "The enemy still accelerates toward the wall");
     // In the room's top right corner the preferred side is walled in, so the other side wins and
     // becomes the preferred one.
-    enemy.position = cell_center(10, 30);
+    enemy.body.position = cell_center(10, 30);
     enemy.wander_heading = 0;
     enemy.wander_side = -1;
     move_by_state(enemy);
@@ -2051,7 +2055,7 @@ TEST_CASE("steering wander repeats for a world seed and differs between seeds") 
         std::vector<Pose> poses;
         for (int update = 0; update < 600; ++update) {
             run(*world, 1, update);
-            poses.push_back({enemy.wander_heading, enemy.position.x, enemy.position.y});
+            poses.push_back({enemy.wander_heading, enemy.body.position.x, enemy.body.position.y});
         }
         return std::pair{initial, poses};
     };
@@ -2092,10 +2096,10 @@ TEST_CASE("the inspector selection expires when a live enemy is replaced in its 
     auto &first = enemies[0];
     auto &second = enemies[1];
     first.reset();
-    first.position = {100, 200};
+    first.body.position = {100, 200};
     second.reset();
-    second.position = {200, 200};
-    application.select_enemy(dotio::to_world(first.position));
+    second.body.position = {200, 200};
+    application.select_enemy(dotio::to_world(first.body.position));
     REQUIRE(application.selected_enemy() == &first);
     const auto wandering = application.inspect_enemy();
     REQUIRE(wandering);
@@ -2105,13 +2109,13 @@ TEST_CASE("the inspector selection expires when a live enemy is replaced in its 
     REQUIRE(attacking);
     CHECK(attacking->title == wandering->title);
     CHECK(attacking->groups.front().rows.front().value == "ATTACK");
-    application.select_enemy(dotio::to_world(second.position));
+    application.select_enemy(dotio::to_world(second.body.position));
     REQUIRE(application.selected_enemy() == &second);
     second.is_active = false;
     CHECK_FALSE(application.inspect_enemy());
     second.reset();
     CHECK_FALSE(application.inspect_enemy());
-    application.select_enemy(dotio::to_world(second.position));
+    application.select_enemy(dotio::to_world(second.body.position));
     CHECK(application.selected_enemy() == &second);
     application.clear_selected_enemy();
     CHECK_FALSE(application.inspect_enemy());
@@ -2155,7 +2159,7 @@ std::size_t select_first(dotio::Application &application) {
     auto &enemies = application.simulation().get_enemies();
     for (std::size_t slot = 0; slot < enemies.get_size(); ++slot)
         if (enemies[slot].is_active && !enemies[slot].frozen) {
-            application.select_enemy(dotio::to_world(enemies[slot].position));
+            application.select_enemy(dotio::to_world(enemies[slot].body.position));
             REQUIRE(application.selected_enemy() == &enemies[slot]);
             return slot;
         }
@@ -2218,7 +2222,7 @@ TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless
         application->advance(dotio::Application::tick_seconds, {}, camera);
         REQUIRE(application->selected_enemy() == &enemy);
         REQUIRE(application->camera_target() == &enemy);
-        CHECK(camera.position == dotio::to_world(enemy.position));
+        CHECK(camera.position == dotio::to_world(enemy.body.position));
     }
     const auto *trail = application->trail(slot);
     REQUIRE(trail);
@@ -2226,17 +2230,17 @@ TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless
     CHECK(trail->times().back() - trail->times().front() >= dotio::Application::trail_seconds - 0.05);
     // Drawn between the last two updates, within one update's move of where it is.
     CHECK(kinetra::distance(trail->points().back(),
-                            enemy.position + application->simulation().world_offset()) <=
-          kinetra::length(enemy.velocity) * 2 + 0.01f);
+                            enemy.body.position + application->simulation().world_offset()) <=
+          kinetra::length(enemy.body.velocity) * 2 + 0.01f);
     CHECK(application->inspect_enemy()->lock == std::optional<bool>(true));
     // The ghost camera wins, and the camera returns to the player when the selection ends.
     application->ghost = true;
     application->advance(dotio::Application::tick_seconds, {}, camera);
     CHECK(application->camera_target() == nullptr);
-    CHECK(camera.position == dotio::to_world(application->simulation().get_ghost().position));
+    CHECK(camera.position == dotio::to_world(application->simulation().get_ghost().body.position));
     application->ghost = false;
     application->clear_selected_enemy();
     application->advance(dotio::Application::tick_seconds, {}, camera);
-    CHECK(camera.position == dotio::to_world(application->simulation().get_player().position));
+    CHECK(camera.position == dotio::to_world(application->simulation().get_player().body.position));
     CHECK(application->trail(slot) == nullptr);
 }
