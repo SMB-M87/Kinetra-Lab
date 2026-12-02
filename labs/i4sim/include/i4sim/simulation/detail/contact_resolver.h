@@ -10,7 +10,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
 namespace i4sim::detail {
@@ -49,6 +48,9 @@ class ContactResolver {
     std::vector<kinetra::ContactPair> touching_;
     /// The movers' bounds after they moved, by mover index.
     kinetra::BoundsCache boxes_of_;
+    /// The pairs of movers whose bounds overlap; it keeps their order by left edge from tick
+    /// to tick.
+    kinetra::OverlapSweep sweep_;
     /// Per mover, the candidates of the borders it may touch.
     std::vector<BorderCandidates> borders_;
     /// The buffer of the border queries: one mover's list replaces the last one's.
@@ -72,12 +74,5 @@ class ContactResolver {
     std::vector<NearBorders> near_;
     /// Fills `near.borders` for mover `mover`, which stands at `near.position`.
     void list_borders(const FloorPlan &floor, std::size_t mover, NearBorders &near);
-    /// The pairs `(i, j > i)` of `boxes` that overlap, ascending, found by sweeping the boxes
-    /// sorted by their left edge, or by testing every pair when `finite_boxes` is false.
-    /// `sweep_order_` keeps that order from tick to tick; `pairs_` is the result's storage.
-    const std::vector<std::pair<std::size_t, std::size_t>> &
-    overlapping_pairs(const std::vector<kinetra::Aabb> &boxes, bool finite_boxes);
-    std::vector<std::size_t> sweep_order_;
-    std::vector<std::pair<std::size_t, std::size_t>> pairs_;
 };
 } // namespace i4sim::detail
