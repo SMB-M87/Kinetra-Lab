@@ -28,9 +28,11 @@ int main(int argc, char **argv) {
         auto directory = i4sim::default_blueprint_directory();
         std::uint64_t ticks = 0;
         std::uint32_t seed = 42;
-        int frames = 0;
+        // Only the windowed session reads --frames and --run; a headless build still accepts
+        // them, so one command line works with either build.
+        [[maybe_unused]] int frames = 0;
         unsigned ups = 200;
-        bool running = false;
+        [[maybe_unused]] bool running = false;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--run") {
