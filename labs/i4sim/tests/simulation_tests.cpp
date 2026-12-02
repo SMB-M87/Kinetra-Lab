@@ -44,6 +44,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace i4sim;
@@ -2360,6 +2361,164 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
         REQUIRE(stop != events.end());
         CHECK_FALSE(stop->border);
         CHECK(stop->movers[0] + stop->movers[1] == 1);
+    }
+}
+
+namespace {
+/// The motion tick alone, on the components of a scene whose movers have their goals: a
+/// `detail::MotionPipeline` that a case runs tick by tick and can switch a system off in,
+/// which a `Simulation` offers no way to do. Production, the shuttle, the stall observation
+/// and MAKE WAY do not run, so two benches compare with each other, not with a simulation.
+struct MotionBench {
+    detail::FloorPlan floor;
+    detail::Traffic traffic;
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    detail::Fleet fleet;
+    detail::Production production;
+    detail::StepMotion motion;
+    detail::MotionPipeline pipeline;
+    std::uint64_t ticks{};
+
+    explicit MotionBench(const Simulation &scene)
+        : floor(scene.blueprint()), traffic(floor), fleet(scene.fleet()),
+          production(scene.blueprint(), scene.seed()), motion(step_motion(scene.motion_settings())) {
+        traffic.configure(floor, motion);
+    }
+    void tick() {
+        detail::Goals goals{floor, fleet, traffic, passing, log, motion, ++ticks};
+        detail::MotionTick tick{goals, production};
+        pipeline.run(tick);
+    }
+    /// The steps of a mover's move, in the pipeline's system of the movers.
+    detail::MoverPipeline &steps() { return pipeline.system<detail::motion_system::movers>().steps(); }
+    std::uint64_t collisions() const {
+        return pipeline.system<detail::motion_system::contacts>().collisions();
+    }
+    std::uint64_t safety_stops() {
+        const detail::SafetyStop &stop = steps().system<detail::mover_step::safety_stop>();
+        return stop.stops();
+    }
+};
+
+/// Whether two benches hold the same movers, bit for bit in what a tick moves: position,
+/// velocity, acceleration and what the moves left over, and the same routes and coordination.
+bool same_movers(const MotionBench &a, const MotionBench &b) {
+    const auto bits = [](Vec2 value) {
+        return std::pair{std::bit_cast<std::uint32_t>(value.x), std::bit_cast<std::uint32_t>(value.y)};
+    };
+    if (a.fleet.movers.size() != b.fleet.movers.size())
+        return false;
+    for (std::size_t i = 0; i < a.fleet.movers.size(); ++i) {
+        const auto &m = a.fleet.movers[i], &other = b.fleet.movers[i];
+        if (bits(m.body.position) != bits(other.body.position) ||
+            bits(m.body.velocity) != bits(other.body.velocity) ||
+            bits(m.body.acceleration) != bits(other.body.acceleration) ||
+            bits(a.fleet.progress[i].carry) != bits(b.fleet.progress[i].carry) ||
+            a.fleet.progress[i].no_progress != b.fleet.progress[i].no_progress ||
+            m.lifecycle != other.lifecycle || m.route != other.route || m.contacting != other.contacting ||
+            m.coordination.right_of_way != other.coordination.right_of_way)
+            return false;
+    }
+    return true;
+}
+} // namespace
+
+TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of eight steps, all on") {
+    static_assert(detail::MotionPipeline::size == 6);
+    static_assert(detail::MoverPipeline::size == 8);
+    detail::MotionPipeline pipeline;
+    CHECK(pipeline.all_enabled());
+    CHECK(pipeline.system<detail::motion_system::movers>().steps().all_enabled());
+    // A motion step is that pipeline: on the same scene, a tick of each moves the fleet alike.
+    Simulation scene(corridor_fixture());
+    start_corridor(scene, false, {1900, 700}, {300, 700});
+    MotionBench bench(scene), by_step(scene);
+    detail::MotionStep step;
+    for (int tick = 0; tick < 400; ++tick) {
+        bench.tick();
+        detail::Goals goals{by_step.floor, by_step.fleet,  by_step.traffic, by_step.passing,
+                            by_step.log,   by_step.motion, ++by_step.ticks};
+        step.run(goals, by_step.production);
+        REQUIRE(same_movers(bench, by_step));
+    }
+    CHECK(bench.fleet.movers[0].distance > 100);
+    CHECK(step.collisions() == bench.collisions());
+}
+
+TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
+    // The head-on swap of the case above, which touches without SAFETY STOP: the setting is
+    // the switch of the behavior, and the step switched off under the setting does the same.
+    auto b = fixture();
+    b.producers.clear();
+    b.movers = {{"west", Model::APM4220, {600, 700}}, {"east", Model::APM4220, {1600, 700}}};
+    const auto scene = [&](bool safety_stop) {
+        Simulation s(b);
+        s.set_workload(false);
+        auto motion = s.motion_settings();
+        motion.profile = SteeringProfile::original;
+        motion.speed = 6 * 200;
+        motion.force = 6 * 200 * 200;
+        motion.horizon = 4.0 / 200;
+        motion.safety_stop = safety_stop;
+        s.configure_motion(motion);
+        REQUIRE(s.move_to(0, {1800, 700}));
+        REQUIRE(s.move_to(1, {400, 700}));
+        return s;
+    };
+    MotionBench setting_off(scene(false)), step_off(scene(true)), guarded(scene(true));
+    step_off.steps().disable(detail::mover_step::safety_stop);
+    REQUIRE_FALSE(step_off.steps().all_enabled());
+    bool guarded_differs = false;
+    for (int tick = 0; tick < 3000; ++tick) {
+        CAPTURE(tick);
+        setting_off.tick();
+        step_off.tick();
+        guarded.tick();
+        REQUIRE(same_movers(setting_off, step_off));
+        guarded_differs = guarded_differs || !same_movers(setting_off, guarded);
+    }
+    // The scene shows the behavior: it touches without the stop, and the stop keeps it apart.
+    CHECK(setting_off.collisions() > 0);
+    CHECK(step_off.collisions() == setting_off.collisions());
+    CHECK(step_off.safety_stops() == 0);
+    CHECK(guarded.safety_stops() > 0);
+    CHECK(guarded.collisions() == 0);
+    CHECK(guarded_differs);
+    CHECK(i4sim::test::count(step_off.log.events(), EventKind::safety_stop) == 0);
+    CHECK(i4sim::test::count(step_off.log.events(), EventKind::contact) == setting_off.collisions());
+}
+
+TEST_CASE("RIGHT OF WAY off and its system switched off give the same run") {
+    // The corridor fixture's head-on standstill, which RIGHT OF WAY unlocks: with the setting
+    // off no mover ever holds one, and with the system switched off under the setting neither.
+    const auto scene = [](bool right_of_way) {
+        Simulation corridor(corridor_fixture());
+        corridor.set_workload(false);
+        auto config = corridor.motion_settings();
+        config.profile = SteeringProfile::reciprocal;
+        config.right_of_way = right_of_way;
+        corridor.configure_motion(config);
+        REQUIRE((corridor.move_to(0, {1900, 700}) && corridor.move_to(1, {300, 700})));
+        return corridor;
+    };
+    MotionBench setting_off(scene(false)), system_off(scene(true)), granting(scene(true));
+    system_off.pipeline.disable(detail::motion_system::right_of_way);
+    REQUIRE_FALSE(system_off.pipeline.all_enabled());
+    bool granting_differs = false;
+    for (int tick = 0; tick < 5000; ++tick) {
+        CAPTURE(tick);
+        setting_off.tick();
+        system_off.tick();
+        granting.tick();
+        REQUIRE(same_movers(setting_off, system_off));
+        granting_differs = granting_differs || !same_movers(setting_off, granting);
+    }
+    CHECK(i4sim::test::count(granting.log.events(), EventKind::right_of_way_granted) > 0);
+    CHECK(granting_differs);
+    for (const auto *bench : {&setting_off, &system_off}) {
+        CHECK(i4sim::test::count(bench->log.events(), EventKind::right_of_way_granted) == 0);
+        CHECK(i4sim::test::count(bench->log.events(), EventKind::right_of_way_ended) == 0);
     }
 }
 
