@@ -183,6 +183,9 @@ void Simulation::advance(double elapsed, std::uint64_t tick_limit) {
         settle_previous_positions();
     for (std::uint64_t i = 0; i < count && running(); ++i)
         tick();
+    // A frame without a tick, above all a paused one, may have chosen another mover or a
+    // layer: the forces and aids then follow from the last tick's steering.
+    motion_step_.refill_steering(fleet_.movers);
 }
 std::uint64_t Simulation::add_product(ProductKind kind) {
     return production_.add_product(kind, fleet_.movers.size(), ticks_);
@@ -339,6 +342,9 @@ void Simulation::record_events(bool enabled) {
         log_.start();
     else
         log_.stop();
+}
+void Simulation::keep_steering(bool keep) {
+    motion_step_.keep_steering(keep);
 }
 void Simulation::diagnose_forces(bool enabled) {
     motion_step_.diagnose_forces(enabled);

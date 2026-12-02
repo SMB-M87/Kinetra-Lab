@@ -409,7 +409,9 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     camera.position += pan * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
     if (!panels.pointer_captured)
         handle_pointer(input, camera);
-    // The forces are drawn in debug mode and listed by the inspector of a selected mover.
+    // The forces are drawn in debug mode and listed by the inspector of a selected mover. The
+    // kept steering shows another choice at once, also while paused.
+    simulation_->keep_steering(true);
     simulation_->diagnose_forces(panels.debug_mode || selected_mover_.has_value());
     simulation_->record_aids(aided_movers(panels.debug_mode), selected_mover_);
     simulation_->advance(elapsed, tick_limit_);

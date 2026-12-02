@@ -353,9 +353,10 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
     CHECK_FALSE(enemy.steered_passing());
 }
 
-TEST_CASE("an aided enemy records what it wanted, the cells it searched and the neighbors it touched") {
-    // The head-on pair, with and without PASSING, run twice: once aided and once not. Recording
-    // changes no motion, so both runs keep every enemy bit for bit in the same place.
+TEST_CASE("every enemy records what it wanted, the cells it searched and the neighbors it touched") {
+    // The head-on pair, with and without PASSING, run twice: once aided and once not. Every
+    // enemy records its aids, aided or not, so a view can show them for any enemy it chooses
+    // later; being aided changes neither motion nor record, bit for bit.
     for (const bool passing : {false, true}) {
         CAPTURE(passing);
         Arena plain({{23, 14, 23, 46}, {23, 46, 23, 14}}, passing),
@@ -366,21 +367,28 @@ TEST_CASE("an aided enemy records what it wanted, the cells it searched and the 
         }
         for (std::size_t i = 0; i < 2; ++i)
             aided.world->get_enemies()[i].aided = true;
-        std::vector<std::array<Vec2, 2>> positions;
+        struct Seen {
+            Vec2 position, wanted;
+            std::size_t cells{}, contacts{};
+        };
+        std::vector<std::array<Seen, 2>> seen;
         plain.run(2400, [&](dotio::Simulation &world, const Run &) {
-            positions.push_back({world.get_enemies()[0].body.position, world.get_enemies()[1].body.position});
+            auto &update = seen.emplace_back();
             for (std::size_t i = 0; i < 2; ++i) {
                 const auto &enemy = world.get_enemies()[i];
-                CHECK(enemy.wanted() == Vec2{});
-                CHECK(enemy.sensed_cells().empty());
-                CHECK(enemy.contacts().empty());
+                update[i] = {enemy.body.position, enemy.wanted(), enemy.sensed_cells().size(),
+                             enemy.contacts().size()};
             }
         });
         int update = 0, touched = 0, wanting = 0;
         aided.run(2400, [&](dotio::Simulation &world, const Run &) {
             for (std::size_t i = 0; i < 2; ++i) {
                 auto &enemy = world.get_enemies()[i];
-                REQUIRE(enemy.body.position == positions[std::size_t(update)][i]);
+                const auto &plain_enemy = seen[std::size_t(update)][i];
+                REQUIRE(enemy.body.position == plain_enemy.position);
+                CHECK(enemy.wanted() == plain_enemy.wanted);
+                CHECK(enemy.sensed_cells().size() == plain_enemy.cells);
+                CHECK(enemy.contacts().size() == plain_enemy.contacts);
                 // The cells searched hold the one the enemy moved into, or lie next to it.
                 REQUIRE_FALSE(enemy.sensed_cells().empty());
                 for (const auto &cell : enemy.sensed_cells()) {

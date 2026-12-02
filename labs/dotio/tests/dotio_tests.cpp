@@ -2304,6 +2304,46 @@ std::size_t select_first(dotio::Application &application) {
 }
 } // namespace
 
+TEST_CASE("while paused, AIDS shows the last update of the enemy and the bodies chosen now") {
+    kinetra::Camera2D camera;
+    auto application = started(camera);
+    application->paused = true;
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    auto &enemies = application->simulation().get_enemies();
+    std::vector<std::size_t> awake;
+    for (std::size_t slot = 0; slot < enemies.get_size(); ++slot)
+        if (enemies[slot].is_active && !enemies[slot].frozen)
+            awake.push_back(slot);
+    REQUIRE(awake.size() >= 2);
+    const auto positions = [&] {
+        std::vector<kinetra::Vec2> result;
+        for (const auto slot : awake)
+            result.push_back(enemies[slot].body.position);
+        return result;
+    };
+    const auto before = positions();
+    menu_row(*application, "LAYERS").action();
+    menu_row(*application, "AIDS").action();
+    const auto shows_aids = [&](std::size_t slot) {
+        const auto &enemy = enemies[slot];
+        CHECK(enemy.aided);
+        CHECK_FALSE(enemy.sensed_cells().empty());
+        CHECK((enemy.steering() == kinetra::Vec2{} || enemy.wanted() != kinetra::Vec2{}));
+    };
+    for (const auto slot : {awake[0], awake[1]}) {
+        CAPTURE(slot);
+        application->select_enemy(dotio::to_world(enemies[slot].body.position));
+        REQUIRE(application->selected_enemy() == &enemies[slot]);
+        application->advance(dotio::Application::tick_seconds, {}, camera);
+        shows_aids(slot);
+    }
+    menu_row(*application, "ALL BODIES").action();
+    application->advance(dotio::Application::tick_seconds, {}, camera);
+    for (const auto slot : awake)
+        shows_aids(slot);
+    CHECK_MESSAGE(positions() == before, "a paused world moved");
+}
+
 TEST_CASE("AIDS lists its parts while it is on and aids the selected enemy or every one") {
     kinetra::Camera2D camera;
     auto application = started(camera);

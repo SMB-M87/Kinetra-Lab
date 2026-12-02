@@ -1632,6 +1632,99 @@ TEST_CASE("motion aids only observe and name what each profile's steering answer
     }
 }
 
+TEST_CASE("while paused, the aids and forces follow the movers and the layers chosen now") {
+    // The last tick runs with nothing recorded; a copy runs the same tick recording every aid
+    // and force. Paused, every later choice shows what that tick recorded, bit for bit.
+    const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const auto same_aids = [](const i4sim::MoverAids &a, const i4sim::MoverAids &b) {
+        return a.position == b.position && a.wanted == b.wanted && a.range == b.range &&
+               a.border_range == b.border_range && a.movers == b.movers && a.borders == b.borders &&
+               a.encounter.has_value() == b.encounter.has_value() &&
+               (!a.encounter ||
+                (a.encounter->neighbor == b.encounter->neighbor && a.encounter->steps == b.encounter->steps &&
+                 a.encounter->mover == b.encounter->mover));
+    };
+    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
+                               SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
+        CAPTURE(int(profile));
+        Simulation paused(environment, 42);
+        auto motion = paused.motion_settings();
+        motion.profile = profile;
+        motion.safety_stop = false;
+        paused.configure_motion(motion);
+        paused.keep_steering(true);
+        paused.run();
+        // On until several movers steer.
+        const auto moving = [&] {
+            return std::ranges::count_if(paused.fleet().movers,
+                                         [](const auto &m) { return m.moving() && !m.held; });
+        };
+        for (int tick = 0; tick < 4000 && (tick < 400 || moving() < 3); ++tick)
+            paused.tick();
+        REQUIRE(moving() >= 3);
+        paused.pause();
+        Simulation recorded = paused;
+        recorded.record_aids(i4sim::AidedMovers::all);
+        recorded.diagnose_forces(true);
+        paused.single_step();
+        recorded.single_step();
+        REQUIRE(paused.state() == RunState::paused);
+
+        std::vector<std::size_t> steered;
+        for (std::size_t i = 0; i < recorded.fleet().movers.size(); ++i)
+            if (recorded.motion().aids(i))
+                steered.push_back(i);
+        REQUIRE(steered.size() >= 2);
+        const auto aided_count = [&] {
+            std::size_t count = 0;
+            for (std::size_t i = 0; i < paused.fleet().movers.size(); ++i)
+                count += paused.motion().aids(i) != nullptr;
+            return count;
+        };
+        const auto shows_recorded_aids = [&](std::size_t mover) {
+            REQUIRE(paused.motion().aids(mover) != nullptr);
+            CHECK(same_aids(*paused.motion().aids(mover), *recorded.motion().aids(mover)));
+        };
+        const auto choose = [&](i4sim::AidedMovers movers, std::optional<std::size_t> selected) {
+            paused.record_aids(movers, selected);
+            paused.advance(0.02);
+        };
+
+        choose(i4sim::AidedMovers::selected, steered[0]);
+        CHECK(aided_count() == 1);
+        shows_recorded_aids(steered[0]);
+        choose(i4sim::AidedMovers::selected, steered[1]);
+        CHECK(aided_count() == 1);
+        shows_recorded_aids(steered[1]);
+        choose(i4sim::AidedMovers::selected, std::nullopt);
+        CHECK(aided_count() == 0);
+        choose(i4sim::AidedMovers::all, std::nullopt);
+        for (const auto mover : steered)
+            shows_recorded_aids(mover);
+        CHECK(aided_count() == steered.size());
+        choose(i4sim::AidedMovers::selected, steered[0]);
+        CHECK(aided_count() == 1);
+
+        paused.diagnose_forces(true);
+        paused.advance(0.02);
+        for (std::size_t i = 0; i < paused.fleet().movers.size(); ++i) {
+            const auto &a = paused.fleet().movers[i].forces, &b = recorded.fleet().movers[i].forces;
+            CHECK((a.seek == b.seek && a.predictive == b.predictive && a.collision == b.collision &&
+                   a.border == b.border && a.acceleration == b.acceleration));
+        }
+        CHECK(paused.motion().avoidance_limited() == recorded.motion().avoidance_limited());
+        // Nothing moved: the paused simulation runs on as the recorded one.
+        paused.run();
+        recorded.run();
+        for (int tick = 0; tick < 50; ++tick) {
+            paused.tick();
+            recorded.tick();
+        }
+        for (std::size_t i = 0; i < paused.fleet().movers.size(); ++i)
+            CHECK(paused.fleet().movers[i].body.position == recorded.fleet().movers[i].body.position);
+    }
+}
+
 TEST_CASE("steering diagnostics only observe, under every steering profile") {
     // The test environment's workload, and a moving mover that starts inside a parked one, so
     // that every profile's collision force acts. SAFETY STOP is off, so movers may touch.

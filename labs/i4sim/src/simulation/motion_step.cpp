@@ -86,7 +86,7 @@ void MoveMovers::run(MotionTick &tick) {
     NeighborQuery &neighbors = steps_.system<mover_step::neighbors>();
     MoverSteering &steering = steps_.system<mover_step::steering>();
     neighbors.begin_tick(fleet.movers.size());
-    steering.begin_tick(fleet.movers.size());
+    steering.begin_tick(fleet.movers.size(), goals.motion);
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         auto &m = fleet.movers[i];
         if (!m.product)
