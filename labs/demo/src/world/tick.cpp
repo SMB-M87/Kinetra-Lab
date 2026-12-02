@@ -55,13 +55,35 @@ float heading_turn_rate(const Body &body) {
                       -5.f, 5.f);
 }
 
-/// Whether local avoidance of one mover also looks at the terrain near it.
-enum class AvoidTerrain { no, yes };
+/// What the local steering of one tick reads and where it records: the parts of a
+/// TickContext, or of kept SteeringInputs when record_steering() fills the record again.
+struct SteeringScope {
+    float dt;
+    bool reciprocal_avoidance;
+    TickSnapshot &snapshot;
+    const BodyStore &bodies;
+    const TerrainStreamer &terrain;
+    SteeringRecord &record;
+};
 
-/// The acceleration that steers the mover at mover index `id` toward `target` among the
-/// snapshot's neighbors, and around nearby terrain when `terrain_avoidance` says so; records
-/// its forces and aids.
-Vec2 local_acceleration(TickContext &context, std::size_t id, Vec2 target, AvoidTerrain terrain_avoidance) {
+SteeringScope scope_of(TickContext &context) {
+    return {context.dt,    context.reciprocal_avoidance, context.snapshot, context.bodies, context.terrain,
+            context.record};
+}
+
+/// The acceleration of one body's local steering, and whether its avoidance could not meet
+/// every constraint.
+struct LocalSteering {
+    Vec2 acceleration;
+    bool limited{};
+};
+
+/// The steering of the mover at mover index `body.mover` toward `body.target` among the
+/// snapshot's neighbors, and around nearby terrain when `body.avoids_terrain`; records its
+/// forces and aids.
+LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody &steered) {
+    const std::size_t id = steered.mover;
+    const Vec2 target = steered.target;
     const float dt = context.dt;
     TickSnapshot &tick = context.snapshot;
     SteeringRecord &record = context.record;
@@ -93,12 +115,12 @@ Vec2 local_acceleration(TickContext &context, std::size_t id, Vec2 target, Avoid
         }
     // Terrain stands still, so only the body's own travel within the time that its avoidance
     // model looks ahead decides which terrain can matter.
-    const float terrain_range = terrain_avoidance == AvoidTerrain::yes
+    const float terrain_range = steered.avoids_terrain
                                     ? bounding_radius(body) + steering.clearance +
                                           std::max(steering.max_speed, length(body.velocity)) *
                                               (reciprocal ? avoidance.horizon : steering.lookahead)
                                     : 0.f;
-    if (terrain_avoidance == AvoidTerrain::yes) {
+    if (steered.avoids_terrain) {
         const Vec2 terrain_reach{terrain_range, terrain_range};
         for (auto index :
              streamer.loaded_near({body.position - terrain_reach, body.position + terrain_reach})) {
@@ -150,8 +172,6 @@ Vec2 local_acceleration(TickContext &context, std::size_t id, Vec2 target, Avoid
                 aids->encounter = EncounterAid{contact->time, contact->agent, neighbor.position, outline};
             }
         }
-        if (!result.feasible)
-            record.count_limited();
         if (record.records_forces()) {
             // Seek is what the agent would do alone, avoidance what its neighbors changed.
             const auto alone = avoid_collisions(self, preferred, {}, dt, avoidance).acceleration;
@@ -162,15 +182,15 @@ Vec2 local_acceleration(TickContext &context, std::size_t id, Vec2 target, Avoid
                                                   .desired = seek.desired,
                                                   .encounter = std::nullopt});
         }
-        return result.acceleration;
+        return {result.acceleration, !result.feasible};
     }
     auto settings = steering;
     if (!player) {
-        settings.separation_radius = context.tuning.motion.separation_radius;
-        settings.separation_weight = context.tuning.motion.separation_weight;
+        settings.separation_radius = tick.separation_radius;
+        settings.separation_weight = tick.separation_weight;
     }
     if (!record.records_forces() && !aids)
-        return steer(body, target, obstacles, settings);
+        return {steer(body, target, obstacles, settings)};
     // The same acceleration as steer(), with its parts for the FORCES layer and the aids.
     const auto forces = steer_forces(body, target, obstacles, settings);
     if (record.records_forces())
@@ -184,7 +204,7 @@ Vec2 local_acceleration(TickContext &context, std::size_t id, Vec2 target, Avoid
                                            obstacles[forces.encounter->neighbor].position, outline};
         }
     }
-    return forces.acceleration;
+    return {forces.acceleration};
 }
 } // namespace
 
@@ -199,6 +219,8 @@ void PrepareTick::run(TickContext &context) {
     steering.slow_radius = slow_radius;
     steering.stop_radius = stop_radius;
     steering.clearance = motion.clearance;
+    tick.separation_radius = motion.separation_radius;
+    tick.separation_weight = motion.separation_weight;
     const BodyStore &store = context.bodies;
     tick.bodies.clear();
     for (const auto mover : store.movers())
@@ -258,11 +280,15 @@ void SteerAgents::run(TickContext &tick) {
             continue;
         auto &body = tick.bodies.body(agent.body());
         // A route keeps its own clearance from terrain; an agent without one relies on
-        // local avoidance to stay clear of it.
-        body.acceleration = local_acceleration(
-            tick, tick.bodies.mover_index(agent.body()), tick.targets[i],
-            // A holding agent also has no route back if a neighbor pushes it.
-            agent.steers_without_route() || agent.holding() ? AvoidTerrain::yes : AvoidTerrain::no);
+        // local avoidance to stay clear of it. A holding agent also has no route back if a
+        // neighbor pushes it.
+        const auto &steered =
+            tick.steered.emplace_back(SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
+                                                  agent.steers_without_route() || agent.holding()});
+        const auto steering = local_acceleration(scope_of(tick), steered);
+        if (steering.limited)
+            tick.record.count_limited();
+        body.acceleration = steering.acceleration;
         body.angular_velocity = 0;
         if (length(body.velocity) > 0.1f)
             body.angular_velocity = heading_turn_rate(body);
@@ -275,8 +301,9 @@ void SteerPlayer::run(TickContext &tick) {
     tick.walker.yield_to(control);
     if (tick.walker.walking()) {
         const Vec2 target = tick.walker.advance(p.position, tick.dt, tick.terrain.navigation());
-        p.acceleration =
-            local_acceleration(tick, tick.bodies.mover_index(tick.bodies.player()), target, AvoidTerrain::no);
+        const auto &steered = tick.steered.emplace_back(
+            SteeredBody{tick.bodies.mover_index(tick.bodies.player()), target, false});
+        p.acceleration = local_acceleration(scope_of(tick), steered).acceleration;
         tick.walker.arrive(p.position);
     } else {
         p.acceleration = limited((normalized(control.direction) * 7 - p.velocity) / 0.15f, 25);
@@ -288,6 +315,15 @@ void SteerPlayer::run(TickContext &tick) {
 
 void StepWorld::run(TickContext &tick) {
     tick.bodies.step(tick.dt);
+}
+
+void record_steering(SteeringInputs &inputs, const BodyStore &bodies, const TerrainStreamer &terrain,
+                     SteeringRecord &record) {
+    const SteeringScope scope{inputs.dt, inputs.reciprocal_avoidance, inputs.snapshot, bodies, terrain,
+                              record};
+    for (const auto &steered : inputs.steered)
+        if (record.records_forces() || record.aided(bodies.movers()[steered.mover]))
+            local_acceleration(scope, steered);
 }
 
 } // namespace demo

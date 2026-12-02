@@ -334,6 +334,36 @@ TEST_CASE("a steering record keeps one tick's forces and aids by handle and forg
     CHECK_FALSE(record.aided(tick[0]));
 }
 
+TEST_CASE("a steering record knows when another choice of layers or selection needs it filled again") {
+    using kinetra::BodyHandle;
+    const std::vector<BodyHandle> tick{{0, 1}, {1, 1}};
+    SteeringRecord record;
+    record.record_aids(demo::AidedBodies::selected);
+    record.begin_tick(tick, tick[0]);
+    record.count_limited();
+    CHECK(record.current(tick[0]));
+    // Another selection, none, the forces or every body need the record filled again.
+    CHECK_FALSE(record.current(tick[1]));
+    CHECK_FALSE(record.current(std::nullopt));
+    record.record_forces(true);
+    CHECK_FALSE(record.current(tick[0]));
+    record.restart(tick, tick[1]);
+    CHECK(record.current(tick[1]));
+    CHECK(record.aided(tick[1]));
+    CHECK_FALSE(record.aided(tick[0]));
+    // A restart keeps the limited agents, which only a tick counts.
+    CHECK(record.avoidance_limited() == 1);
+    record.record_aids(demo::AidedBodies::all);
+    CHECK_FALSE(record.current(tick[1]));
+    record.restart(tick, tick[1]);
+    // Under AidedBodies::all the selection does not matter.
+    CHECK(record.current(std::nullopt));
+    // Switching recording off is current at once: it drops what was recorded.
+    record.record_forces(false);
+    record.record_aids(demo::AidedBodies::none);
+    CHECK(record.current(tick[0]));
+}
+
 TEST_CASE("the tick's systems hold the sleeping agents still through physics and steer the awake ones") {
     // Mover 0 is the player, mover 1 a sleeping agent that falls under gravity unless it is
     // held, mover 2 an awake agent.
