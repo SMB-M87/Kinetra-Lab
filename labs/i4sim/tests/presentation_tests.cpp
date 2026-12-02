@@ -20,6 +20,7 @@
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <SDL2/SDL.h>
 #include <doctest/doctest.h>
@@ -86,33 +87,48 @@ constexpr unsigned plain_a_star = 6;
 constexpr unsigned corridor = 4, junction = 5, parking = 6, predictive = 7;
 } // namespace menu_row
 
-/// Window position of a point given in the panel pixels of a Lab settings panel with its
-/// help collapsed, located through a panel with the same Lab rows, so the tests follow the
-/// shared layout.
-Vec2 settings_point(Vec2 viewport, float x, float y) {
-    bool statistics{}, debug{}, frame_times{};
-    const SettingsOverlay mirror(
+/// A settings panel with the same Lab rows as a session's, its help collapsed as the
+/// session's panel opens: the tests find the session's rows and buttons through it, so they
+/// follow the shared layout.
+const SettingsOverlay &settings_mirror() {
+    static bool statistics{}, debug{}, frame_times{};
+    static const SettingsOverlay mirror(
         kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
-    return viewport / 2 + (Vec2{x, y} - mirror.half_extent()) * SettingsOverlay::scale(viewport);
+    return mirror;
 }
 
-/// The settings panel's action row, at the button centered on `x`.
+/// The settings panel's action row, at the button centered on panel x `x`.
 Vec2 settings_action(Vec2 viewport, float x) {
-    bool statistics{}, debug{}, frame_times{};
-    const SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
-    return settings_point(viewport, x, mirror.actions_y() + 3);
+    const auto &mirror = settings_mirror();
+    return mirror.screen_point(viewport, {x, mirror.actions_y() + 3});
+}
+
+/// The debug menu where sessions place it (SettingsOverlay::update_debug); its row points do
+/// not depend on its rows.
+DebugMenu placed_menu() {
+    DebugMenu menu;
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
+    return menu;
+}
+
+/// The frame of a click at `point` from `input`: the pointer moves there and the left button
+/// goes down and up.
+Input click_at(SyntheticInput &input, Vec2 point) {
+    return input.move_to(point).click().next_frame();
+}
+
+/// The frame of a Shift-click at `point` from `input`, the gesture that sends the selected
+/// mover there; Shift goes down before the click and up after it.
+Input shift_click_at(SyntheticInput &input, Vec2 point) {
+    const auto frame = input.press(Key::shift).move_to(point).click().next_frame();
+    input.release(Key::shift);
+    return frame;
 }
 
 /// Opens the settings panel with Ctrl and clicks `point` in it.
-void click_in_settings(kinetra_lab::Session &session, Camera2D &camera, Vec2 point) {
-    Input open;
-    open.pressed[std::size_t(Key::control)] = true;
-    session.advance(0, open, camera);
-    Input click;
-    click.clicked = true;
-    click.mouse = point;
-    session.advance(0, click, camera);
+void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 point) {
+    session.advance(0, input.tap(Key::control).next_frame(), camera);
+    session.advance(0, click_at(input, point), camera);
 }
 
 /// Window position of `button` in the footer of the blueprint screen for the default
@@ -157,7 +173,8 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
     auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(), broken);
     Camera2D camera;
     camera.viewport = {1280, 720};
-    session->advance(0, {}, camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
     const std::string prefix = "Loadscreen | ";
     REQUIRE(session->status().starts_with(prefix));
     const auto message = session->status().substr(prefix.size());
@@ -170,17 +187,12 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
     CHECK_MESSAGE(panel.max.y <= footer.min.y, "a load error leaves LAUNCHER and EXIT free");
     // Only a click off the X: no control lies below the panel's center, so this checks that
     // the message stays. Kinetra's launcher tests cover the panel's capture.
-    Input on_panel;
-    on_panel.clicked = true;
-    on_panel.mouse = {(panel.min.x + panel.max.x) / 2, (panel.min.y + panel.max.y) / 2};
-    session->advance(0, on_panel, camera);
+    session->advance(0, click_at(input, {(panel.min.x + panel.max.x) / 2, (panel.min.y + panel.max.y) / 2}),
+                     camera);
     CHECK_MESSAGE(session->status() == prefix + message, "a click on the text keeps the message");
 
     const auto close = error_panel::close_bounds(message, camera.viewport, footer);
-    Input on_close;
-    on_close.clicked = true;
-    on_close.mouse = (close.min + close.max) / 2;
-    session->advance(0, on_close, camera);
+    session->advance(0, click_at(input, (close.min + close.max) / 2), camera);
     CHECK(session->status() == "Loadscreen");
     std::filesystem::remove_all(directory);
 }
@@ -190,25 +202,20 @@ TEST_CASE("a rejected goal expires on the blueprint screen") {
                                          i4sim::test::showcase_blueprint("corridor-passing"));
     Camera2D camera;
     camera.viewport = {1280, 800};
-    session->advance(0, {}, camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
 
-    Input hold;
-    hold.right_clicked = true;
-    hold.mouse = camera.world_to_screen({300, -700});
-    session->advance(0, hold, camera);
-    Input goal;
-    goal.clicked = true;
-    goal.held[std::size_t(Key::shift)] = true;
-    goal.mouse = camera.world_to_screen({1300, -700});
-    session->advance(0, goal, camera);
+    input.move_to(camera.world_to_screen({300, -700}));
+    session->advance(0, input.click(MouseButton::right).next_frame(), camera);
+    session->advance(0, shift_click_at(input, camera.world_to_screen({1300, -700})), camera);
 
-    click_in_settings(*session, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
-    session->advance(0, {}, camera);
+    click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
+    session->advance(0, input.next_frame(), camera);
     REQUIRE(session->status().starts_with("Loadscreen | GOAL REJECTED"));
 
-    session->advance(3.9, {}, camera);
+    session->advance(3.9, input.next_frame(), camera);
     CHECK(session->status().starts_with("Loadscreen | GOAL REJECTED"));
-    session->advance(0.2, {}, camera);
+    session->advance(0.2, input.next_frame(), camera);
     CHECK(session->status() == "Loadscreen");
 }
 
@@ -217,32 +224,25 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
                                          i4sim::test::showcase_blueprint("corridor-passing"));
     Camera2D camera;
     camera.viewport = {1280, 800};
-    session->advance(0, {}, camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
     REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
     // The button is the settings panel's, so it works with the debug mode off: STATISTICS is
     // row 0 and DEBUG MODE row 1 of the Lab rows.
-    bool statistics{}, debug{}, frame_times{};
-    const SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
-    click_in_settings(*session, camera, settings_point(camera.viewport, 60, mirror.row_y(1) + 3));
-    Input resume;
-    resume.clicked = true;
-    resume.mouse = settings_action(camera.viewport, SettingsOverlay::resume_x);
-    session->advance(0, resume, camera);
-    click_in_settings(*session, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
+    click_in_settings(*session, input, camera, settings_mirror().row_point(camera.viewport, 1));
+    session->advance(0, click_at(input, settings_action(camera.viewport, SettingsOverlay::resume_x)), camera);
+    click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
     CHECK_MESSAGE(session->request() == SessionRequest::none, "BLUEPRINTS stays in i4sim");
     CHECK_FALSE_MESSAGE(session->status().starts_with("Loadscreen"),
                         "the frame of the click keeps its blueprint");
-    session->advance(0, {}, camera);
+    session->advance(0, input.next_frame(), camera);
     CHECK(session->status() == "Loadscreen");
     CHECK(session->request() == SessionRequest::none);
 
-    Input choose;
-    choose.pressed[std::size_t(Key::enter)] = true;
-    session->advance(0, choose, camera); // the SHOWCASE page
-    session->advance(0, choose, camera); // its first scene
-    session->advance(0, {}, camera);
-    session->advance(0, {}, camera);
+    session->advance(0, input.tap(Key::enter).next_frame(), camera); // the SHOWCASE page
+    session->advance(0, input.tap(Key::enter).next_frame(), camera); // its first scene
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
     CHECK_MESSAGE(!session->status().starts_with("Loadscreen"), "the request closed the next blueprint too");
     CHECK(session->request() == SessionRequest::none);
 }
@@ -253,27 +253,23 @@ TEST_CASE("LAUNCHER on both pages of the blueprint screen leaves for the launche
     for (const bool showcase_page : {false, true}) {
         CAPTURE(showcase_page);
         auto session = i4sim::create_session(42, i4sim::default_blueprint_directory());
-        session->advance(0, {}, camera);
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
         REQUIRE(session->status() == "Loadscreen");
-        if (showcase_page) {
-            Input choose;
-            choose.pressed[std::size_t(Key::enter)] = true;
-            session->advance(0, choose, camera);
-        }
-        Input click;
-        click.clicked = true;
-        click.mouse = blueprint_footer(camera.viewport, FooterButton::launcher, showcase_page);
-        session->advance(0, click, camera);
+        if (showcase_page)
+            session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(
+            0, click_at(input, blueprint_footer(camera.viewport, FooterButton::launcher, showcase_page)),
+            camera);
         CHECK(session->request() == SessionRequest::menu);
         auto exit = i4sim::create_session(42, i4sim::default_blueprint_directory());
-        exit->advance(0, {}, camera);
-        if (showcase_page) {
-            Input choose;
-            choose.pressed[std::size_t(Key::enter)] = true;
-            exit->advance(0, choose, camera);
-        }
-        click.mouse = blueprint_footer(camera.viewport, FooterButton::exit, showcase_page);
-        exit->advance(0, click, camera);
+        SyntheticInput exit_input;
+        exit->advance(0, exit_input.next_frame(), camera);
+        if (showcase_page)
+            exit->advance(0, exit_input.tap(Key::enter).next_frame(), camera);
+        exit->advance(
+            0, click_at(exit_input, blueprint_footer(camera.viewport, FooterButton::exit, showcase_page)),
+            camera);
         CHECK(exit->request() == SessionRequest::exit);
     }
 }
@@ -284,15 +280,10 @@ TEST_CASE("the mover inspector and debug pause work together") {
     auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
                                          i4sim::test::showcase_blueprint("corridor-passing"));
     session->render(runtime);
-    Input debug_menu;
-    debug_menu.pressed[std::size_t(Key::shift)] = debug_menu.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, debug_menu, runtime.camera);
+    SyntheticInput input;
+    session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), runtime.camera);
     const auto click = [&](Vec2 point, bool shift = false) {
-        Input input;
-        input.clicked = true;
-        input.mouse = point;
-        input.held[std::size_t(Key::shift)] = shift;
-        session->advance(0, input, runtime.camera);
+        session->advance(0, shift ? shift_click_at(input, point) : click_at(input, point), runtime.camera);
     };
     const auto title_visible = [&] {
         session->render(runtime);
@@ -304,17 +295,14 @@ TEST_CASE("the mover inspector and debug pause work together") {
     click(runtime.camera.world_to_screen({300, -700}));
     CHECK(title_visible());
     const float zoom_before_scroll = runtime.camera.pixels_per_unit;
-    Input scroll;
-    scroll.mouse = {1220, 70};
-    scroll.wheel = -3;
-    session->advance(0, scroll, runtime.camera);
+    session->advance(0, input.move_to({1220, 70}).scroll(-3).next_frame(), runtime.camera);
     CHECK(runtime.camera.pixels_per_unit == zoom_before_scroll);
     click(runtime.camera.world_to_screen({1900, -700}));
     CHECK(title_visible());
     click(runtime.camera.world_to_screen({1300, -700}), true);
     CHECK(title_visible());
-    const auto running =
-        Vec2{8, 32} + Vec2{12, DebugMenu::row_top(1) + 8} * DebugMenu::scale(runtime.camera.viewport);
+    // RUNNING, the first row below SIMULATION.
+    const auto running = placed_menu().row_point(runtime.camera.viewport, 1);
     // A showcase scene loads running.
     click(running);
     CHECK(session->status().ends_with("PAUSED"));
@@ -331,7 +319,7 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     runtime.read_back(true);
     DebugMenu menu;
     menu.visible = true;
-    menu.screen_origin = {8, 32};
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
     bool running = true;
     const auto entries = std::array{debug_check("RUNNING", running)};
     InspectorView view;
@@ -353,29 +341,30 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     const float green_y = box.max.y + 12 + (FrameTimeGraph::height - 4) * scale;
     const auto pixel = runtime.frame().pixel(295, static_cast<int>(std::ceil(green_y)));
     CHECK((pixel[0] < 120 && pixel[1] > 180 && pixel[2] < 140));
-    Input click;
-    click.clicked = true;
-    click.mouse = menu.screen_origin + Vec2{16, DebugMenu::row_top(0) + 8} * DebugMenu::scale(viewport);
+    SyntheticInput input;
+    const auto click = click_at(input, menu.row_point(viewport, 0));
     CHECK_FALSE(view.update(click, snapshot, area).captured);
     CHECK(menu.update(click, viewport, entries));
     CHECK_FALSE(running);
-    click.mouse = {box.max.x - 12, box.min.y + 12};
-    CHECK(view.update(click, snapshot, area).close);
+    CHECK(view.update(click_at(input, {box.max.x - 12, box.min.y + 12}), snapshot, area).close);
 }
 
 TEST_CASE("the session renders its overlays and handles input and catalog recovery") {
     Runtime runtime("i4sim presentation", 640, 480);
     runtime.read_back(true);
     auto session = i4sim::create_session();
-    session->advance(0, {}, runtime.camera);
+    // Each session gets its own device, which starts with the pointer at the origin and
+    // nothing down: a pointer left on the blueprint screen would hover a row.
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("Loadscreen") != std::string::npos, "Missing loadscreen");
-    Input choose;
-    choose.pressed[std::size_t(Key::enter)] = true;
-    Input down;
-    down.pressed[std::size_t(Key::down)] = true;
-    session->advance(0, down, runtime.camera); // past SHOWCASE to the first blueprint
-    session->advance(0, choose, runtime.camera);
+    const auto tap = [&](Key key) { return input.tap(key).next_frame(); };
+    const auto choose = [&] { return tap(Key::enter); };
+    const auto run = [&] { return tap(Key::space); };
+    const auto debug_menu = [&] { return input.tap(Key::shift).tap(Key::control).next_frame(); };
+    session->advance(0, tap(Key::down), runtime.camera); // past SHOWCASE to the first blueprint
+    session->advance(0, choose(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Loadscreen did not load paused blueprint");
@@ -390,48 +379,40 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                std::abs(pixel[2] - accent.b * 255) < 2;
     };
     CHECK_MESSAGE(button_outline(), "A paused blueprint did not show its RUN button");
-    Input start;
-    start.clicked = true;
-    start.mouse = (button.min + button.max) / 2;
-    session->advance(0, start, runtime.camera);
+    session->advance(0, click_at(input, (button.min + button.max) / 2), runtime.camera);
     CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos, "The RUN button did not start");
     CHECK_MESSAGE(!button_outline(), "The RUN button stayed after the start");
-    Input run;
-    run.pressed[std::size_t(Key::space)] = true;
-    for (Key key : {Key::one, Key::two, Key::three, Key::four, Key::five, Key::six}) {
-        Input toggle;
-        toggle.pressed[std::size_t(key)] = true;
-        session->advance(1.0 / 60, toggle, runtime.camera);
-    }
+    for (Key key : {Key::one, Key::two, Key::three, Key::four, Key::five, Key::six})
+        session->advance(1.0 / 60, tap(key), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos, "Pause control failed");
     // Shift+Ctrl opens and closes the debug menu.
-    Input debug_menu;
-    debug_menu.pressed[std::size_t(Key::shift)] = debug_menu.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, debug_menu, runtime.camera);
-    // A click on the label of menu row `row`, or at panel x `x` on it.
-    auto click_row = [&](unsigned row, float x = 12) {
-        Input click;
-        click.clicked = true;
-        click.mouse = Vec2{8, 32} + Vec2{x, DebugMenu::row_top(row) + DebugMenu::row_height / 2} *
-                                        DebugMenu::scale(runtime.camera.viewport);
-        session->advance(0, click, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
+    // A click on menu row `row`, where it runs the row's action.
+    auto click_row = [&](unsigned row) {
+        session->advance(0, click_at(input, placed_menu().row_point(runtime.camera.viewport, row)),
+                         runtime.camera);
     };
     // A click on the [+] button of menu row `row`, or with `up` false on its [-] button.
     auto click_step = [&](unsigned row, bool up = true) {
-        click_row(row,
-                  (up ? DebugMenu::increase_left : DebugMenu::decrease_left) + DebugMenu::stepper_width / 2);
+        const float x =
+            (up ? DebugMenu::increase_left : DebugMenu::decrease_left) + DebugMenu::stepper_width / 2;
+        session->advance(0, click_at(input, placed_menu().row_point(runtime.camera.viewport, row, x)),
+                         runtime.camera);
     };
     // Pixels inside the debug menu panel that match `color`, in the 16 rows below its heading.
     auto menu_pixels = [&](auto color) {
         session->render(runtime);
         const auto &frame = runtime.frame();
-        const float scale = DebugMenu::scale(runtime.camera.viewport);
-        const int right = int(8 + DebugMenu::panel_width * scale),
-                  bottom = int(32 + DebugMenu::row_top(16) * scale);
+        const auto menu = placed_menu();
+        const auto top_left = menu.screen_point(runtime.camera.viewport, {0, 0});
+        const auto bottom_right =
+            menu.screen_point(runtime.camera.viewport, {DebugMenu::panel_width, DebugMenu::row_top(16)});
+        const int left = int(top_left.x), top = int(top_left.y), right = int(bottom_right.x),
+                  bottom = int(bottom_right.y);
         unsigned count = 0;
-        for (int y = 32; y < bottom; ++y)
-            for (int x = 8; x < right; ++x) {
+        for (int y = top; y < bottom; ++y)
+            for (int x = left; x < right; ++x) {
                 const auto pixel = frame.pixel(x, y);
                 count += color(pixel[0], pixel[1], pixel[2]);
             }
@@ -497,13 +478,13 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos,
                       "Motion edit did not preserve running state");
     }
-    session->advance(0, run, runtime.camera);
+    session->advance(0, run(), runtime.camera);
     click_row(menu_row::profile);
     click_row(menu_row::original);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Motion edit resumed a paused simulation");
-    session->advance(0, run, runtime.camera);
-    session->advance(0, debug_menu, runtime.camera);
+    session->advance(0, run(), runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
     SDL_Event event{};
     event.type = SDL_MOUSEBUTTONDOWN;
     event.button.button = SDL_BUTTON_RIGHT;
@@ -523,39 +504,31 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
             file.write(reinterpret_cast<const char *>(frame.rgba.data() + pixel), 3);
     }
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "i4sim rendering produced OpenGL error");
-    Input panel;
-    panel.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, panel, runtime.camera);
+    session->advance(0, tap(Key::control), runtime.camera);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Settings did not suspend simulation");
-    Input suppressed;
-    suppressed.pressed[std::size_t(Key::space)] = true;
-    suppressed.clicked = true;
-    suppressed.mouse = {1, 479};
-    session->advance(1, suppressed, runtime.camera);
+    session->advance(1, input.tap(Key::space).move_to({1, 479}).click().next_frame(), runtime.camera);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Modal settings leaked simulation input");
-    session->advance(0, panel, runtime.camera);
+    session->advance(0, tap(Key::control), runtime.camera);
     CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos,
                   "Settings did not restore running state");
-    Input back;
-    back.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, back, runtime.camera);
+    session->advance(0, tap(Key::control), runtime.camera);
     session->render(runtime);
-    back = {};
     // Centered modal settings, default collapsed help: BLUEPRINTS, then the blueprint
     // screen's LAUNCHER.
-    back.mouse = settings_action(runtime.camera.viewport, SettingsOverlay::leave_x);
-    back.clicked = true;
-    session->advance(0, back, runtime.camera);
-    session->advance(0, {}, runtime.camera);
+    session->advance(0, click_at(input, settings_action(runtime.camera.viewport, SettingsOverlay::leave_x)),
+                     runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "BLUEPRINTS did not return to the blueprint screen");
     session->render(runtime);
-    back.mouse = blueprint_footer(runtime.camera.viewport, FooterButton::launcher, false);
-    session->advance(0, back, runtime.camera);
+    session->advance(
+        0, click_at(input, blueprint_footer(runtime.camera.viewport, FooterButton::launcher, false)),
+        runtime.camera);
     CHECK_MESSAGE(session->request() == SessionRequest::menu, "Cannot return to launcher");
     session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
                                     i4sim::default_blueprint_directory() / "missing.json");
+    input = SyntheticInput{};
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("Loadscreen") != std::string::npos,
                   "Failed load left a partial simulation");
@@ -564,44 +537,44 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         ("i4sim-catalog-recovery-" +
          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     session = i4sim::create_session(42, repaired_catalog);
+    input = SyntheticInput{};
     CHECK_MESSAGE(session->status().find(repaired_catalog.string()) != std::string::npos,
                   "Missing catalog error does not identify its directory");
     session->render(runtime);
     std::filesystem::create_directories(repaired_catalog);
     std::filesystem::copy_file(i4sim::test::fixture_blueprint("test-environment"),
                                repaired_catalog / "factory.json");
-    session->advance(0, choose, runtime.camera);
+    session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "Enter did not rediscover a repaired catalog");
-    session->advance(0, choose, runtime.camera);
+    session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Repaired catalog did not load its blueprint");
     session->render(runtime);
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Catalog recovery rendering produced an OpenGL error");
     const auto crossing_file = without_scenario("junction-crossing", repaired_catalog / "manual");
     session = i4sim::create_session(42, repaired_catalog, crossing_file);
+    input = SyntheticInput{};
     session->render(runtime);
-    session->advance(0, debug_menu, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
     click_row(menu_row::motion_below_simulation);
     click_row(menu_row::profile);
     click_row(menu_row::reciprocal);
     click_row(menu_row::traffic_below_motion);
     click_row(menu_row::junction);
-    session->advance(0, debug_menu, runtime.camera);
-    Input no_workload;
-    no_workload.pressed[std::size_t(Key::g)] = true;
-    session->advance(0, no_workload, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
+    session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
-        Input select;
-        select.clicked = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{300, -700} : Vec2{700, -300});
-        session->advance(0, select, runtime.camera);
-        select.held[std::size_t(Key::shift)] = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{1100, -700} : Vec2{700, -1100});
-        session->advance(0, select, runtime.camera);
+        session->advance(
+            0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{300, -700} : Vec2{700, -300})),
+            runtime.camera);
+        session->advance(0,
+                         shift_click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{1100, -700}
+                                                                                     : Vec2{700, -1100})),
+                         runtime.camera);
     }
-    session->advance(0, run, runtime.camera);
+    session->advance(0, run(), runtime.camera);
     for (int frame = 0; frame < 60; ++frame) {
-        session->advance(0.02, {}, runtime.camera);
+        session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
     auto crossing_pixels = runtime.frame().rgba;
@@ -618,27 +591,28 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                   "Actual crossing/zone rendering failed");
     const auto corridor_file = without_scenario("corridor-passing", repaired_catalog / "manual");
     session = i4sim::create_session(42, repaired_catalog, corridor_file);
+    input = SyntheticInput{};
     session->render(runtime);
-    session->advance(0, debug_menu, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
     click_row(menu_row::motion_below_simulation);
     click_row(menu_row::profile);
     click_row(menu_row::reciprocal);
     click_row(menu_row::traffic_below_motion);
     click_row(menu_row::corridor);
-    session->advance(0, debug_menu, runtime.camera);
-    session->advance(0, no_workload, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
+    session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
-        Input select;
-        select.clicked = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{300, -700} : Vec2{1900, -700});
-        session->advance(0, select, runtime.camera);
-        select.held[std::size_t(Key::shift)] = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{1900, -700} : Vec2{300, -700});
-        session->advance(0, select, runtime.camera);
+        session->advance(
+            0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{300, -700} : Vec2{1900, -700})),
+            runtime.camera);
+        session->advance(0,
+                         shift_click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{1900, -700}
+                                                                                     : Vec2{300, -700})),
+                         runtime.camera);
     }
-    session->advance(0, run, runtime.camera);
+    session->advance(0, run(), runtime.camera);
     for (int frame = 0; frame < 60; ++frame) {
-        session->advance(0.02, {}, runtime.camera);
+        session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
     crossing_pixels = runtime.frame().rgba;
@@ -656,27 +630,28 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                   "Actual corridor admission/exit rendering failed");
     const auto recovery_file = without_scenario("corridor-recovery", repaired_catalog / "manual");
     session = i4sim::create_session(42, repaired_catalog, recovery_file);
+    input = SyntheticInput{};
     session->render(runtime);
-    session->advance(0, debug_menu, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
     click_row(menu_row::motion_below_simulation);
     click_row(menu_row::profile);
     click_row(menu_row::reciprocal);
     click_row(menu_row::traffic_below_motion);
     click_row(menu_row::corridor);
-    session->advance(0, debug_menu, runtime.camera);
-    session->advance(0, no_workload, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
+    session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
-        Input select;
-        select.clicked = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{1000, -700} : Vec2{1200, -700});
-        session->advance(0, select, runtime.camera);
-        select.held[std::size_t(Key::shift)] = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{1900, -700} : Vec2{300, -700});
-        session->advance(0, select, runtime.camera);
+        session->advance(
+            0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{1000, -700} : Vec2{1200, -700})),
+            runtime.camera);
+        session->advance(0,
+                         shift_click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{1900, -700}
+                                                                                     : Vec2{300, -700})),
+                         runtime.camera);
     }
-    session->advance(0, run, runtime.camera);
+    session->advance(0, run(), runtime.camera);
     for (int frame = 0; frame < 110; ++frame) {
-        session->advance(0.02, {}, runtime.camera);
+        session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
     crossing_pixels = runtime.frame().rgba;
@@ -691,8 +666,9 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                   "Actual corridor retreat rendering failed");
     const auto passing_file = without_scenario("predictive-passing", repaired_catalog / "manual");
     session = i4sim::create_session(42, repaired_catalog, passing_file);
+    input = SyntheticInput{};
     session->render(runtime);
-    session->advance(0, debug_menu, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
     click_row(menu_row::motion_below_simulation);
     click_row(menu_row::profile);
     click_row(menu_row::reciprocal);
@@ -700,21 +676,21 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row(menu_row::plain_a_star);
     click_row(menu_row::traffic_below_motion);
     click_row(menu_row::predictive);
-    session->advance(0, debug_menu, runtime.camera);
-    session->advance(0, no_workload, runtime.camera);
+    session->advance(0, debug_menu(), runtime.camera);
+    session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
-        Input select;
-        select.clicked = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{500, -800} : Vec2{1900, -800});
-        session->advance(0, select, runtime.camera);
-        select.held[std::size_t(Key::shift)] = true;
-        select.mouse = runtime.camera.world_to_screen(i == 0 ? Vec2{1900, -800} : Vec2{500, -800});
-        session->advance(0, select, runtime.camera);
+        session->advance(
+            0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{500, -800} : Vec2{1900, -800})),
+            runtime.camera);
+        session->advance(0,
+                         shift_click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{1900, -800}
+                                                                                     : Vec2{500, -800})),
+                         runtime.camera);
     }
-    session->advance(0, run, runtime.camera);
+    session->advance(0, run(), runtime.camera);
     unsigned passing_pixels = 0;
     for (int frame = 0; frame < 180 && passing_pixels <= 20; ++frame) {
-        session->advance(0.02, {}, runtime.camera);
+        session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
         crossing_pixels = runtime.frame().rgba;
         passing_pixels = 0;
@@ -727,16 +703,15 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                   "Actual predictive passing rendering failed");
     // Showcase: the first loadscreen row opens a page of scenes that load with their setup.
     session = i4sim::create_session();
-    session->advance(0, choose, runtime.camera);
+    input = SyntheticInput{};
+    session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "SHOWCASE loaded a blueprint instead of its scenes");
-    Input escape;
-    escape.pressed[std::size_t(Key::escape)] = true;
-    session->advance(0, escape, runtime.camera);
+    session->advance(0, tap(Key::escape), runtime.camera);
     CHECK_MESSAGE((session->status() == "Loadscreen" && session->request() == SessionRequest::none),
                   "Escape on the SHOWCASE page left i4sim instead of returning to the list");
-    session->advance(0, choose, runtime.camera); // SHOWCASE is still highlighted
+    session->advance(0, choose(), runtime.camera); // SHOWCASE is still highlighted
     session->render(runtime);
-    session->advance(0, choose, runtime.camera); // first scene, alphabetically corridor-passing
+    session->advance(0, choose(), runtime.camera); // first scene, alphabetically corridor-passing
     CHECK_MESSAGE(session->status() == "Single-lane corridor | RUNNING",
                   "Showcase scene did not load running");
     // The world area between the toolbar and the statistics lines; without a workload, only
@@ -748,7 +723,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     };
     auto run_frames = [&](int frames) {
         for (int frame = 0; frame < frames; ++frame) {
-            session->advance(0.02, {}, runtime.camera);
+            session->advance(0.02, input.next_frame(), runtime.camera);
             session->render(runtime);
         }
     };
@@ -766,9 +741,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // The scene's corridor traffic draws the same admission overlay as the clicked setup above.
     CHECK_MESSAGE((blue > 50 && session->status() == "Single-lane corridor | RUNNING"),
                   "Showcase scene did not run with its corridor traffic");
-    Input reset;
-    reset.pressed[std::size_t(Key::r)] = true;
-    session->advance(0, reset, runtime.camera);
+    session->advance(0, tap(Key::r), runtime.camera);
     before = world_pixels();
     CHECK_MESSAGE(before == at_load, "R did not restart the scene");
     CHECK_MESSAGE(session->status() == "Single-lane corridor | RUNNING", "R paused the scene");
@@ -779,15 +752,16 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // movers have stood still for the pause. They settle near tick 2200 and the scene restarts
     // at tick 2600, so around tick 3000 they move again; without a restart they stand still.
     session = i4sim::create_session();
-    session->advance(0, choose, runtime.camera);
-    session->advance(0, down, runtime.camera);
-    session->advance(0, choose, runtime.camera);
+    input = SyntheticInput{};
+    session->advance(0, choose(), runtime.camera);
+    session->advance(0, tap(Key::down), runtime.camera);
+    session->advance(0, choose(), runtime.camera);
     REQUIRE_MESSAGE(session->status() == "Corridor retreat recovery | RUNNING",
                     "Restarting scene did not load");
     const auto run_ticks = [&](int ticks) {
         // 0.25 s holds exactly 50 ticks at the default 200 ticks per second.
         for (int frame = 0; frame < ticks / 50; ++frame)
-            session->advance(0.25, {}, runtime.camera);
+            session->advance(0.25, input.next_frame(), runtime.camera);
     };
     run_ticks(3000);
     before = world_pixels();
