@@ -12,6 +12,7 @@
 
 // The header-only panel, to click the rows the way the session does; it needs no window.
 #include <kinetra/runtime/debug_view.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -1061,20 +1062,18 @@ TEST_CASE("the debug menu toggles a row once per click at every size") {
     bool enabled = false;
     const std::vector<kinetra::DebugEntry> entries{kinetra::debug_check("TEST", enabled, 0)};
     for (const auto viewport : {kinetra::Vec2{1280, 800}, kinetra::Vec2{200, 150}}) {
-        kinetra::Input input;
+        kinetra::SyntheticInput input;
         menu.visible = true;
-        const float scale = menu.scale(viewport);
-        input.mouse =
-            menu.origin(viewport) +
-            kinetra::Vec2{kinetra::DebugMenu::label_left(0), kinetra::DebugMenu::row_top(0) + 6} * scale;
-        input.clicked = true;
+        input.move_to(menu.row_point(viewport, 0));
         const bool before = enabled;
-        CHECK_MESSAGE((menu.update(input, viewport, entries) && enabled != before),
-                      "Debug menu resize/picking failed");
-        input.clicked = false;
-        input.mouse_down = true;
-        CHECK_MESSAGE((menu.update(input, viewport, entries) && enabled != before),
+        CHECK_MESSAGE(
+            (menu.update(input.press_button(kinetra::MouseButton::left).next_frame(), viewport, entries) &&
+             enabled != before),
+            "Debug menu resize/picking failed");
+        // The button stays down: the next frame holds it without a click.
+        CHECK_MESSAGE((menu.update(input.next_frame(), viewport, entries) && enabled != before),
                       "Held click toggled option repeatedly");
+        input.release_button(kinetra::MouseButton::left);
     }
 }
 

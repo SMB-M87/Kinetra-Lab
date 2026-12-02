@@ -13,6 +13,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/debug_arrow.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
@@ -68,32 +69,28 @@ void select_force_parts(dotio::Application &application, std::initializer_list<d
 TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays usable") {
     Runtime runtime("Dotio inspector", 1280, 800);
     auto session = dotio::create_session(42, dotio::default_difficulty);
-    session->advance(0, {}, runtime.camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
     auto &application = session->application();
     auto &enemy = application.simulation().get_enemies()[0];
     enemy.reset();
     enemy.body.position = application.simulation().get_player().body.position + kinetra::Vec2{80, 0};
-    Input pick;
-    pick.mouse = runtime.camera.world_to_screen(dotio::to_world(enemy.body.position));
-    pick.right_clicked = true;
-    session->advance(0, pick, runtime.camera);
+    input.move_to(runtime.camera.world_to_screen(dotio::to_world(enemy.body.position)));
+    session->advance(0, input.click(MouseButton::right).next_frame(), runtime.camera);
     CHECK_FALSE(application.selected_enemy());
-    pick.held[std::size_t(Key::shift)] = true;
-    session->advance(0, pick, runtime.camera);
+    session->advance(0, input.press(Key::shift).click(MouseButton::right).next_frame(), runtime.camera);
     REQUIRE(application.selected_enemy() == &enemy);
 
-    Input debug_menu;
-    debug_menu.pressed[std::size_t(Key::shift)] = debug_menu.pressed[std::size_t(Key::control)] = true;
-    session->advance(0, debug_menu, runtime.camera);
-    Input click;
-    click.clicked = true;
-    click.mouse =
-        Vec2{8, 32} + Vec2{12, DebugMenu::row_top(1) + 8} * DebugMenu::scale(runtime.camera.viewport);
-    session->advance(0, click, runtime.camera);
+    input.release(Key::shift);
+    session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), runtime.camera);
+    // RUNNING, the first row below SIMULATION, in the menu where the session places it.
+    DebugMenu menu;
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
+    session->advance(0, input.move_to(menu.row_point(runtime.camera.viewport, 1)).click().next_frame(),
+                     runtime.camera);
     CHECK(application.paused);
     CHECK(application.selected_enemy() == &enemy);
-    click.mouse = {1260, 20};
-    session->advance(0, click, runtime.camera);
+    session->advance(0, input.move_to({1260, 20}).click().next_frame(), runtime.camera);
     CHECK_FALSE(application.selected_enemy());
 }
 
@@ -101,26 +98,23 @@ TEST_CASE("Dotio inspector allows world fire and Ghost teleport and consumes clo
     Runtime runtime("Dotio inspector pointer", 1280, 800);
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &camera = runtime.camera;
-    session->advance(0, {}, camera);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
     auto &application = session->application();
     auto &world = application.simulation();
     auto &enemy = world.get_enemies()[0];
     auto &player = world.get_player();
     enemy.reset();
     enemy.body.position = player.body.position + kinetra::Vec2{80, 0};
+    // Shift and a right click on the enemy.
     const auto pick = [&] {
-        Input input;
-        input.right_clicked = true;
-        input.held[std::size_t(Key::shift)] = true;
-        input.mouse = camera.world_to_screen(dotio::to_world(enemy.body.position));
-        session->advance(0, input, camera);
+        input.press(Key::shift).move_to(camera.world_to_screen(dotio::to_world(enemy.body.position)));
+        session->advance(0, input.click(MouseButton::right).next_frame(), camera);
+        input.release(Key::shift);
         REQUIRE(application.selected_enemy() == &enemy);
     };
     const auto click = [&](Vec2 point, double seconds = 0) {
-        Input input;
-        input.mouse = point;
-        input.clicked = true;
-        session->advance(seconds, input, camera);
+        session->advance(seconds, input.move_to(point).click().next_frame(), camera);
     };
     const Vec2 close{1260, 20};
     pick();
@@ -308,15 +302,10 @@ TEST_CASE("wall colors vary across the map without seams or low contrast") {
 TEST_CASE("input culling statistics AI labels and the Ghost marker render as specified") {
     Runtime reopened("Dotio presentation", 320, 240);
     reopened.read_back(true);
-    Input controls;
-    controls.pressed[std::size_t(Key::space)] = true;
-    controls.held[std::size_t(Key::shift)] = true;
-    controls.clicked = controls.mouse_down = true;
-    controls.mouse = {150, 200};
-    controls.wheel = 2;
-    controls.held[std::size_t(Key::right)] = true;
-    controls.held[std::size_t(Key::w)] = true;
-    const auto mapped = dotio::read_commands(controls, reopened.camera);
+    SyntheticInput controls;
+    controls.tap(Key::space).press(Key::shift).press(Key::right).press(Key::w);
+    controls.move_to({150, 200}).press_button(MouseButton::left).scroll(2);
+    const auto mapped = dotio::read_commands(controls.next_frame(), reopened.camera);
     CHECK_MESSAGE((mapped.teleport && mapped.shoot && mapped.zoom_steps == 2),
                   "Dotio teleport/shoot/wheel mapping failed");
     CHECK_MESSAGE((mapped.direction.x == 1 && mapped.direction.y == 1 && mapped.camera_pan.x == 1),
