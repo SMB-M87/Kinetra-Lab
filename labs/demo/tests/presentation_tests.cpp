@@ -5,6 +5,7 @@
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
 
+#include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/debug_arrow.h>
 
@@ -529,4 +530,32 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     for (const auto color : {demo::layer_color::encounter, demo::layer_color::wanted,
                              demo::layer_color::trail, demo::layer_color::sensing})
         CHECK(pixels_of(runtime, color) == 0);
+}
+
+TEST_CASE("the status says whether the paths show, which the PATHS row switches") {
+    Runtime runtime("Demo status", 1280, 800);
+    auto session = demo::create_session(4, 42);
+    auto &camera = runtime.camera;
+    camera.pixels_per_unit = demo::initial_zoom;
+    session->advance(0, {}, camera);
+    // A session starts in debug mode with PATHS on.
+    CHECK(session->status().find("paths ON") != std::string::npos);
+    // A click on the label of debug-menu row `row`, where sessions place the menu.
+    const auto click_row = [&](std::size_t row) {
+        Input input;
+        input.clicked = input.mouse_down = true;
+        input.mouse = Vec2{8, 32} + Vec2{DebugMenu::label_left(2) + 2,
+                                         DebugMenu::row_top(row) + DebugMenu::row_height / 2} *
+                                        DebugMenu::scale(camera.viewport);
+        session->advance(0, input, camera);
+    };
+    Input shortcut;
+    shortcut.pressed[std::size_t(Key::shift)] = shortcut.pressed[std::size_t(Key::control)] = true;
+    session->advance(0, shortcut, camera);
+    // SIMULATION is open with five rows; LAYERS on row 6 opens VELOCITY, FORCES, AIDS and PATHS.
+    click_row(6);
+    click_row(5);
+    CHECK(session->status().find("paths OFF") != std::string::npos);
+    click_row(5);
+    CHECK(session->status().find("paths ON") != std::string::npos);
 }
