@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/contact_resolver.h"
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
@@ -31,9 +32,9 @@ class MotionStep {
 
     /// Contacts that started, over the whole run: a mover pair or mover-border pair that keeps
     /// touching counts once.
-    std::uint64_t collisions() const { return collisions_; }
+    std::uint64_t collisions() const { return contacts_.collisions(); }
     /// Ticks summed over all touching mover and mover-border pairs.
-    std::uint64_t contact_ticks() const { return contact_ticks_; }
+    std::uint64_t contact_ticks() const { return contacts_.contact_ticks(); }
     /// Movers whose reciprocal avoidance was infeasible or overridden in the last tick.
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     /// SAFETY STOP: stops that started, over the whole run, and ticks summed over every
@@ -78,9 +79,8 @@ class MotionStep {
         /// which borders were.
         float reach{}, border_limit{};
     };
-    /// Touching pairs of the last tick, ascending; a border is `movers + border index`.
-    std::vector<std::pair<std::size_t, std::size_t>> contacts_;
-    std::uint64_t contact_ticks_{}, collisions_{};
+    /// The contacts: the touching pairs, kept from tick to tick, and their counters.
+    ContactResolver contacts_;
     std::size_t avoidance_limited_{};
     bool diagnose_forces_{};
     AidedMovers aided_{AidedMovers::none};
@@ -99,19 +99,16 @@ class MotionStep {
     /// and `ids`, the buffer of spatial queries: one mover's lists replace the last one's.
     void surroundings(const Goals &goals, std::size_t mover, const std::vector<kinetra::Body> &snapshot,
                       const kinetra::SpatialGrid &index, Surroundings &around, std::vector<std::size_t> &ids);
-    /// Per mover, the candidates of its steering borders in surroundings() and of the borders
-    /// it may touch in resolve_contacts().
-    std::vector<BorderCandidates> steering_borders_, contact_borders_;
+    /// Per mover, the candidates of its steering borders in surroundings().
+    std::vector<BorderCandidates> steering_borders_;
     /// Storage that surroundings() reuses from mover to mover and tick to tick, so a tick
     /// allocates no lists per mover.
     Surroundings around_;
     std::vector<std::size_t> ids_;
-    /// Storage that run() and resolve_contacts() refill every tick, so a tick allocates no
-    /// snapshot, bounds, mover index or contact list: the bodies and their bounds before the
-    /// movers move, the index over those bounds (made for the floor's cell size), and the
-    /// bounds and touching pairs after they moved, with the bodies as they moved once the
-    /// tick resolves a contact.
-    std::vector<kinetra::Body> snapshot_, integrated_;
+    /// Storage that run() refills every tick, so a tick allocates no snapshot, bounds or
+    /// mover index: the bodies and their bounds before the movers move, and the index over
+    /// those bounds (made for the floor's cell size).
+    std::vector<kinetra::Body> snapshot_;
     /// The snapshot's bodies as valid bodies, kept from tick to tick: each is assigned once in
     /// a tick, when it first becomes a neighbor, with assign_valid(), which checks only what
     /// changed since the tick it was last read in. `valid_in_` holds the run() of that tick,
@@ -123,10 +120,9 @@ class MotionStep {
     std::vector<kinetra::ValidBody> valid_agents_;
     /// The neighbors as plain bodies, for the experimental RVO profile's tangent steering.
     std::vector<kinetra::Body> plain_neighbors_;
-    std::vector<kinetra::Aabb> boxes_, contact_boxes_;
+    std::vector<kinetra::Aabb> boxes_;
     std::optional<kinetra::SpatialGrid> index_;
     float index_cell_{};
-    std::vector<std::pair<std::size_t, std::size_t>> current_;
     void choose_acceleration(const Goals &goals, Mover &mover, const kinetra::Body &start,
                              const Surroundings &around, Vec2 target, bool arrival);
     /// `around.neighbors` as plain bodies, in plain_neighbors_.
@@ -138,32 +134,7 @@ class MotionStep {
     /// `blocker` to the neighbor, or `movers + border index` for a border, that shortened it.
     Vec2 safe_move(const Goals &goals, std::size_t mover, Vec2 move, const Surroundings &around,
                    std::optional<std::size_t> &blocker) const;
-    /// The movers' bounds, for the snapshot and for the contacts.
+    /// The movers' bounds, for the snapshot.
     MoverBoxes boxes_of_;
-    /// Where contact resolution last saw a mover, as its body was before the tick's contacts,
-    /// and what follows from it: how near a border's segment must be to touch the body
-    /// (`reach`, in millimeters) and how far around the body the border index is asked for
-    /// such borders (`limit`), both from `half_extents`. Once the mover stood there for a
-    /// second tick (`listed`), `borders` are the borders of its area whose segment lies
-    /// within reach, ascending.
-    struct NearBorders {
-        bool valid{}, listed{};
-        Vec2 position, half_extents;
-        float reach{}, limit{};
-        std::vector<std::size_t> borders;
-        /// The square in which a border within `reach` has its bounding box.
-        kinetra::Aabb area() const { return {position - Vec2{limit, limit}, position + Vec2{limit, limit}}; }
-    };
-    std::vector<NearBorders> near_;
-    /// Fills `near.borders` for mover `mover`, which stands at `near.position`.
-    void list_borders(const FloorPlan &floor, std::size_t mover, NearBorders &near);
-    /// The pairs `(i, j > i)` of `boxes` that overlap, ascending, found by sweeping the boxes
-    /// sorted by their left edge, or by testing every pair when `finite_boxes` is false.
-    /// `sweep_order_` keeps that order from tick to tick; `pairs_` is the result's storage.
-    const std::vector<std::pair<std::size_t, std::size_t>> &
-    overlapping_pairs(const std::vector<kinetra::Aabb> &boxes, bool finite_boxes);
-    std::vector<std::size_t> sweep_order_;
-    std::vector<std::pair<std::size_t, std::size_t>> pairs_;
-    void resolve_contacts(Goals &goals);
 };
 } // namespace i4sim::detail
