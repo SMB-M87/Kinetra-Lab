@@ -1,5 +1,6 @@
 #pragma once
 
+#include "demo/frame/snapshots.h"
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/world/tuning.h"
@@ -41,11 +42,6 @@ class Application {
     bool paused() const { return paused_; }
     /// Outcome of the most recent pointer action.
     ActionResult last_action() const { return last_action_; }
-    /// Position and angle of a body as drawn.
-    struct Pose {
-        kinetra::Vec2 position;
-        float angle{};
-    };
     /// How long a trail of the AIDS layer is, in simulated seconds.
     static constexpr double trail_seconds = 3;
     /// Whether the camera lock is on: the inspector's check LOCKED, which lasts for the
@@ -74,7 +70,7 @@ class Application {
     bool paused_{}, gravity_{};
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
-    std::vector<Pose> before_tick_, after_tick_;
+    TickSnapshots snapshots_;
     /// Ticks run since the start, for the trails' simulated time.
     std::uint64_t ticks_total_{};
     bool camera_locked_{};

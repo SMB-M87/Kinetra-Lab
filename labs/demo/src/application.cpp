@@ -6,14 +6,6 @@
 namespace demo {
 namespace {
 constexpr kinetra::Vec2 falling_gravity{0, -9.81f};
-
-std::vector<Application::Pose> poses(const kinetra::World &world) {
-    std::vector<Application::Pose> result;
-    result.reserve(world.bodies().size());
-    for (const auto &body : world.bodies())
-        result.push_back({body.position, body.angle});
-    return result;
-}
 } // namespace
 
 Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
@@ -120,12 +112,12 @@ void Application::update_trails(const FrameCommands &commands) {
 
 void Application::tick(const FrameCommands &commands, bool snapshot) {
     if (snapshot)
-        before_tick_ = poses(simulation_.bodies().world());
+        snapshots_.take_before(simulation_.bodies().world());
     simulation_.update(float(tick_seconds),
                        commands.debug && commands.ghost ? PlayerControl{} : commands.player);
     ++ticks_total_;
     if (snapshot)
-        after_tick_ = poses(simulation_.bodies().world());
+        snapshots_.take_after(simulation_.bodies().world());
 }
 
 void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {
@@ -163,7 +155,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused; start from the current state instead.
     if (run_.resumed())
-        before_tick_ = after_tick_ = poses(simulation_.bodies().world());
+        snapshots_.restart(simulation_.bodies().world());
     // Only the last tick is drawn between, so only it needs snapshots.
     for (std::uint64_t i = 0; i < steps; ++i)
         tick(commands, i == steps - 1);
@@ -174,19 +166,14 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     update_trails(commands);
 }
 
-Application::Pose Application::presented_pose(std::size_t id) const {
-    const auto &body = simulation_.bodies().world().body(id);
-    const Pose exact{body.position, body.angle};
-    if (paused_ || id >= after_tick_.size() || id >= before_tick_.size())
-        return exact;
-    // Anything but the last tick moved this body, or the id now names another body.
-    const auto &after = after_tick_[id];
-    if (after.position != body.position || after.angle != body.angle)
-        return exact;
-    const auto blend = float(run_.interpolation());
-    const auto &before = before_tick_[id];
-    return {kinetra::lerp(before.position, body.position, blend),
-            kinetra::lerp_angle(before.angle, body.angle, blend)};
+Pose Application::presented_pose(std::size_t id) const {
+    const auto &world = simulation_.bodies().world();
+    // A paused simulation shows the exact state of every body.
+    if (paused_) {
+        const auto &body = world.body(id);
+        return {body.position, body.angle};
+    }
+    return snapshots_.presented(world, id, float(run_.interpolation()));
 }
 
 } // namespace demo
