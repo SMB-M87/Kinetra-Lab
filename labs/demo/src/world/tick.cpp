@@ -232,22 +232,22 @@ void PrepareTick::run(TickContext &context) {
 }
 
 void NavigateAgents::run(TickContext &tick) {
-    // Sleeping agents take part as fixed collision obstacles; StepWorld restores their
-    // complete state after physics, so gravity, impulses and timers cannot advance them.
+    // A sleeping agent's body sleeps in the world: StepWorld's step takes it as a fixed
+    // collision obstacle and leaves every field of it as it was, so gravity, impulses and
+    // timers cannot advance it. The flag follows the agent's activity here, at every tick,
+    // because streaming wakes, puts to sleep and adds agents between ticks.
     // Navigation reads only the agent's own body and steering only the tick's snapshot, so
     // all targets can be known before passing replaces some of them.
     tick.targets.assign(tick.agents.size(), Vec2{});
     for (std::size_t i = 0; i < tick.agents.size(); ++i) {
         auto &agent = tick.agents[i];
-        auto &body = tick.bodies.body(agent.body());
         if (!agent.active()) {
-            tick.sleeping.emplace_back(agent.body(), body);
-            body.motion = Motion::fixed;
-            body.velocity = {};
-            body.angular_velocity = 0;
+            tick.bodies.sleep(agent.body());
             continue;
         }
-        tick.targets[i] = agent.advance_navigation(tick.dt, body, tick.terrain.navigation(), tick.tuning);
+        tick.bodies.wake(agent.body());
+        tick.targets[i] = agent.advance_navigation(tick.dt, tick.bodies.body(agent.body()),
+                                                   tick.terrain.navigation(), tick.tuning);
     }
 }
 
@@ -288,8 +288,6 @@ void SteerPlayer::run(TickContext &tick) {
 
 void StepWorld::run(TickContext &tick) {
     tick.bodies.step(tick.dt);
-    for (const auto &[id, body] : tick.sleeping)
-        tick.bodies.body(id) = body;
 }
 
 } // namespace demo

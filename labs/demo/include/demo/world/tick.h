@@ -16,7 +16,6 @@
 
 #include <cstddef>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace demo {
@@ -69,9 +68,6 @@ struct TickContext {
     /// Per agent (an index into `agents`): the point its steering heads for in this tick.
     /// NavigateAgents fills it, passing may replace some, SteerAgents reads it.
     std::vector<kinetra::Vec2> targets{};
-    /// The sleeping agents' bodies as they were before the tick: NavigateAgents fixes them
-    /// for the tick, StepWorld restores them after physics.
-    std::vector<std::pair<kinetra::BodyHandle, kinetra::Body>> sleeping{};
 };
 
 // The systems of a simulation tick that keep no state of their own, in the order Simulation's tick
@@ -84,8 +80,8 @@ struct TickContext {
 struct PrepareTick {
     void run(TickContext &tick);
 };
-/// Each awake agent advances along its navigation and sets its target; each sleeping agent
-/// is fixed for the tick and remembered as it was.
+/// Each awake agent advances along its navigation and sets its target, and its body is awake
+/// in the world; each sleeping agent's body sleeps in the world (kinetra::World::sleep).
 struct NavigateAgents {
     void run(TickContext &tick);
 };
@@ -99,8 +95,8 @@ struct SteerAgents {
 struct SteerPlayer {
     void run(TickContext &tick);
 };
-/// Physics advances one tick, and the sleeping agents regain their exact state, so gravity,
-/// impulses and timers cannot advance them.
+/// Physics advances one tick. The world takes the sleeping agents' bodies as fixed ones and
+/// leaves every field of them as it was, so gravity, impulses and timers cannot advance them.
 struct StepWorld {
     void run(TickContext &tick);
 };
