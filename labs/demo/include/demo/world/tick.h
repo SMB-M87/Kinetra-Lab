@@ -19,6 +19,7 @@
 #include <vector>
 
 namespace demo {
+class PassingAdapter;
 
 /// What every mover's steering in one tick shares: the settings and the snapshot of the
 /// moving bodies that all of them read, so the order in which agents steer cannot matter.
@@ -58,6 +59,9 @@ struct TickContext {
     PlayerWalker &walker;
     /// Where the steering records its forces, aids and limited agents; begun before the tick.
     SteeringRecord &record;
+    /// The pipeline's passing system, whose plans the showcase's new goals end before the
+    /// agents' navigation, and whose events of the last tick the ShowcaseRunner clears.
+    PassingAdapter &passing;
     /// The settings and the snapshot of the moving bodies; PrepareTick fills it.
     TickSnapshot snapshot{};
     /// Per agent (an index into `agents`): the point its steering heads for in this tick.
@@ -68,8 +72,10 @@ struct TickContext {
     std::vector<std::pair<std::size_t, kinetra::Body>> sleeping{};
 };
 
-// The systems of a scene tick, in the order Scene's tick pipeline runs them. Each is one
-// part of the tick on a TickContext and keeps no state of its own.
+// The systems of a scene tick that keep no state of their own, in the order Scene's tick
+// pipeline runs them. Each is one part of the tick on a TickContext. The pipeline's two
+// systems with state have their own headers: ShowcaseRunner (first) and PassingAdapter
+// (between NavigateAgents and SteerAgents).
 
 /// The steering settings from the tuning, and the snapshot of the moving bodies with their
 /// neighbor index; sleeping agents enter it as fixed, still bodies.

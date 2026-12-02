@@ -5,6 +5,8 @@
 #include "demo/world/player_walker.h"
 #include "demo/world/scene.h"
 #include "demo/world/selection.h"
+#include "demo/world/showcase.h"
+#include "demo/world/showcase_runner.h"
 #include "demo/world/steering_record.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
@@ -278,6 +280,7 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     REQUIRE(agents[1].active());
     PlayerWalker walker;
     SteeringRecord record;
+    demo::PassingAdapter passing;
     record.record_forces(true);
     record.begin_tick(bodies.moving_count(), std::nullopt);
     const demo::Tuning tuning;
@@ -290,7 +293,8 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
                            .terrain = terrain,
                            .agents = agents,
                            .walker = walker,
-                           .record = record};
+                           .record = record,
+                           .passing = passing};
     const Body asleep = bodies.body(1);
 
     demo::PrepareTick{}.run(tick);
@@ -362,7 +366,8 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
                                .terrain = terrain,
                                .agents = agents,
                                .walker = walker,
-                               .record = record};
+                               .record = record,
+                               .passing = passing};
         demo::PrepareTick{}.run(tick);
         demo::NavigateAgents{}.run(tick);
         const auto navigated = tick.targets;
@@ -422,4 +427,120 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
     const auto [navigated, passed] = tick_once();
     CHECK(passed == navigated);
     CHECK(passing.events().empty());
+}
+
+TEST_CASE("a showcase runner clears the passing events, sends the agents on and ends the passing plans "
+          "of the agents it sends") {
+    // Body 0 is the player, bodies 1 and 2 two awake agents commanded head-on, with passing on.
+    BodyStore bodies;
+    for (const Vec2 position : {Vec2{0, -10}, Vec2{-5, 0}, Vec2{5, 0}}) {
+        Body body;
+        body.motion = kinetra::Motion::controlled;
+        body.shape = kinetra::Shape::circle;
+        body.position = position;
+        body.radius = 0.32f;
+        body.friction = 0;
+        bodies.add(body);
+    }
+    bodies.set_player(0);
+    bodies.load_terrain({});
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    std::vector<demo::Agent> agents{{1, {-5, 0}, 3}, {2, {5, 0}, 3}};
+    for (auto &agent : agents) {
+        const auto &body = bodies.body(agent.body_id());
+        agent.update_visibility(kinetra::bounds(body), body);
+    }
+    agents[0].retarget({8, 0});
+    agents[1].retarget({-8, 0});
+    PlayerWalker walker;
+    SteeringRecord record;
+    const demo::Tuning tuning;
+    const PlayerControl control;
+    demo::PassingAdapter passing;
+    passing.set(true, agents);
+    demo::ShowcaseRunner runner;
+    const auto context = [&] {
+        return demo::TickContext{.dt = 1.f / 120,
+                                 .control = control,
+                                 .tuning = tuning,
+                                 .reciprocal_avoidance = true,
+                                 .bodies = bodies,
+                                 .terrain = terrain,
+                                 .agents = agents,
+                                 .walker = walker,
+                                 .record = record,
+                                 .passing = passing};
+    };
+    // Runs one tick with the runner first, as the scene's pipeline does.
+    const auto tick_once = [&] {
+        record.begin_tick(bodies.moving_count(), std::nullopt);
+        auto tick = context();
+        runner.run(tick);
+        demo::PrepareTick{}.run(tick);
+        demo::NavigateAgents{}.run(tick);
+        passing.run(tick);
+        demo::SteerAgents{}.run(tick);
+        demo::StepWorld{}.run(tick);
+    };
+
+    // Without a script the runner only clears the last tick's passing events, and a release
+    // does nothing.
+    CHECK_FALSE(runner.showcase().has_value());
+    CHECK_NOTHROW(runner.release(7));
+    bool formed = false;
+    for (int i = 0; i < 240 && !formed; ++i) {
+        tick_once();
+        for (const auto &event : passing.events())
+            formed = formed || event.kind == kinetra::PassingEventKind::formed;
+    }
+    REQUIRE(formed);
+    REQUIRE(passing.plans().size() == 1);
+    auto tick = context();
+    runner.run(tick);
+    CHECK(passing.events().empty());
+    CHECK(passing.plans().size() == 1);
+
+    // A script for another number of agents changes nothing.
+    const auto script = [](std::size_t agent_count) {
+        // Two lures that stand still at (-5, 6) and (5, 6); agent i follows lure i.
+        std::vector<demo::Lure> lures{{{{-5, 6}, {5, 6}}, 0, 0}, {{{5, 6}, {-5, 6}}, 0, 0}};
+        std::vector<demo::Slot> slots;
+        for (std::size_t i = 0; i < agent_count; ++i)
+            slots.push_back({i, {}});
+        return demo::Showcase::follow(std::move(lures), std::move(slots), false);
+    };
+    CHECK_THROWS_AS(runner.start(script(1), agents, passing), std::invalid_argument);
+    CHECK_FALSE(runner.showcase().has_value());
+    CHECK(passing.plans().size() == 1);
+
+    // Started, the script sends both agents to their lures at once: their plan ends without
+    // an event and both plan their routes again.
+    runner.start(script(2), agents, passing);
+    REQUIRE(runner.showcase().has_value());
+    CHECK(agents[0].goal() == Vec2{-5, 6});
+    CHECK(agents[1].goal() == Vec2{5, 6});
+    CHECK(passing.plans().empty());
+    CHECK(passing.events().empty());
+    CHECK(agents[0].replan_in() == 0);
+    CHECK(agents[1].replan_in() == 0);
+    CHECK_THROWS_AS(runner.release(2), std::out_of_range);
+
+    // The script sends its agents again every quarter second as the ticks advance it, except
+    // one released to a user's command.
+    runner.release(0);
+    agents[0].retarget({0, -5});
+    agents[1].retarget({0, 5});
+    for (int i = 0; i < 40; ++i)
+        tick_once();
+    CHECK(agents[0].goal() == Vec2{0, -5});
+    CHECK(agents[1].goal() == Vec2{5, 6});
+
+    // Stopped, it sends nobody; the agents keep their goals.
+    runner.stop();
+    CHECK_FALSE(runner.showcase().has_value());
+    agents[1].retarget({0, 5});
+    for (int i = 0; i < 40; ++i)
+        tick_once();
+    CHECK(agents[1].goal() == Vec2{0, 5});
 }
