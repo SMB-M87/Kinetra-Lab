@@ -92,7 +92,7 @@ Ctrl or the SETTINGS button opens the modal settings panel, which pauses the sim
 | Wheel (in Debug Mode) / F | Zoom / fit the floor in the window; F ends LOCKED |
 | Left click / plain right click | Inspect a mover or producer / also hold the mover or block the producer |
 | Shift + right click | Inspect only, as in Dotio: it holds and blocks nothing |
-| Shift + left click | Send the selected mover there as a manual goal; near a wall or a blocked cell it stops where it fits |
+| Shift + left click | Send the selected mover there as a manual goal; near a wall or a blocked cell it stops where it fits, at the nearest such point of the clicked cell |
 | Inspector X | Close the inspector and clear the mover selection |
 | Inspector LOCKED | Keep the camera on the selected mover, for the session, until panning, F or FRAME SCENE |
 
@@ -322,7 +322,7 @@ Three rules, always on:
 - **Outer movers first.** A new product takes the nearest free mover that can depart, as before, but a mover at an enclosed place counts one mover length (`mover_max_extent`) farther, so an outer mover goes first unless an inner one stands clearly nearer.
 - **Holding places.** A mover whose product waits for its turn holds at its own parking place, unless that place is enclosed: then it waits at the reachable free cell that is nearest the producer and clear of other movers, their goals, processing cells and, by two mover lengths beyond touching, the producer's processing goal, so that the mover whose turn it is can drive in.
 
-When its product heads the queue, a waiting mover leaves along a route refined around the movers that stand still, as a newly allocated mover does, when there is one; otherwise along the plain grid route. On the plain route a mover in a parking row steered into the corner of the neighbor beside it, where SAFETY STOP held it. DEPARTURE CHECK adds the wait for such a route ([departure check](#departure-check)).
+When its product heads the queue, a waiting mover leaves along a route refined around the movers that stand still (Kinetra's `route_around_boxes`), as a newly allocated mover does, when there is one; otherwise along the plain grid route. On the plain route a mover in a parking row steered into the corner of the neighbor beside it, where SAFETY STOP held it. DEPARTURE CHECK adds the wait for such a route ([departure check](#departure-check)).
 
 ### Steering profiles
 

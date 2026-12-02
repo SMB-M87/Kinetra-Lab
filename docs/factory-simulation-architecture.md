@@ -242,7 +242,9 @@ speed below 10 mm/s and a clear snap to the reserved destination.
 
 Parking routes whose cell-center approach crosses a stationary mover are refined
 with a bounded visibility graph using the original grid waypoints and expanded
-rectangular mover corners. The same refinement runs after sustained lack of
+rectangular mover corners: Kinetra's `route_around_boxes`
+([box_route.h](../external/Kinetra/include/kinetra/simulation/box_route.h)) with
+i4sim's 2 mm clearance, corners 3 mm beyond touching and at most 256 nodes. The same refinement runs after sustained lack of
 progress, including movers that have stalled for at least 0.5 s. This supplies
 safe aisle approaches without a circular envelope excluding a tight parking slot.
 Initial transport allocation requires a clear departure route around stationary or
@@ -329,4 +331,4 @@ The [regression and benchmark guide](../labs/i4sim/tests/README.md) describes co
 
 See [i4sim tests](../labs/i4sim/tests/README.md), [Lab integration commands](../README.md#tests-and-resources) and [independent engine checks](../external/Kinetra/docs/development.md). Validation must include all original blueprints, complete recipes, a loaded factory under local workload, existing applications, graphics input, and the public engine consumer.
 
-Contact episodes are counted per unordered mover pair or mover-boundary segment before physical correction. Pair/segment duration is tracked separately in ticks. The 0.001 mm artificial thickness of wall collision proxies is excluded; touching a wall without physical penetration is not a contact. Forces use a shared pre-step snapshot; contacts use the integrated snapshot and are resolved once per pair. Manual goals reserve free movers until arrival without interrupting other assignments.
+Contact episodes are counted per unordered mover pair or mover-boundary segment before physical correction. Pair/segment duration is tracked separately in ticks. The 0.001 mm artificial thickness of wall collision proxies is excluded; touching a wall without physical penetration is not a contact. Forces use a shared pre-step snapshot; contacts use the integrated snapshot and are resolved once per pair. Manual goals reserve free movers until arrival without interrupting other assignments; a manual goal near a wall or a blocked cell moves to the nearest point of its cell where the mover fits (Kinetra's `fitting_point`).

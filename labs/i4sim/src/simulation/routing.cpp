@@ -2,99 +2,33 @@
 #include "i4sim/simulation/detail/geometry.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
+#include <kinetra/simulation/box_route.h>
 #include <kinetra/simulation/navigation.h>
 
 #include <algorithm>
-#include <limits>
+#include <cstddef>
 
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// Shortest path from `nodes[0]` to `nodes[1]` through the other nodes, along straight edges
-/// that `clear(from, to)` accepts: Dijkstra on the dense graph, which stays small because
-/// the caller bounds the node count. The path leaves out `nodes[0]`; empty when none exists.
-template <class Clear> std::vector<Vec2> shortest_clear_path(const std::vector<Vec2> &nodes, Clear clear) {
-    const float infinity = std::numeric_limits<float>::infinity();
-    std::vector<float> costs(nodes.size(), infinity);
-    std::vector<std::size_t> parent(nodes.size(), nodes.size());
-    std::vector<bool> visited(nodes.size());
-    costs[0] = 0;
-    for (std::size_t count = 0; count < nodes.size(); ++count) {
-        std::size_t current = nodes.size();
-        float nearest = infinity;
-        for (std::size_t i = 0; i < nodes.size(); ++i)
-            if (!visited[i] && costs[i] < nearest) {
-                current = i;
-                nearest = costs[i];
-            }
-        if (current == nodes.size())
-            break;
-        if (current == 1) {
-            std::vector<Vec2> refined;
-            for (std::size_t i = 1; i != 0; i = parent[i])
-                refined.push_back(nodes[i]);
-            std::reverse(refined.begin(), refined.end());
-            return refined;
-        }
-        visited[current] = true;
-        for (std::size_t next = 1; next < nodes.size(); ++next) {
-            const float candidate = nearest + distance(nodes[current], nodes[next]);
-            if (!visited[next] && candidate < costs[next] && clear(nodes[current], nodes[next])) {
-                costs[next] = candidate;
-                parent[next] = current;
-            }
-        }
-    }
-    return {};
-}
-/// Refines a route around rectangular footprints, or returns an empty route.
-std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, const std::vector<Vec2> &route,
+/// How far beyond touching a stationary mover, in millimeters per axis, a refined route
+/// passes its corners.
+constexpr float corner_margin_mm = 3;
+/// The most nodes a refined route's search may hold: dense blueprints fail the refinement
+/// instead of creating an unbounded graph.
+constexpr std::size_t refine_node_budget = 256;
+
+/// `route` of mover `m`, refined around the rectangular footprints `obstacles` through their
+/// corners where one is in the way (kinetra::route_around_boxes), or an empty route. Grid
+/// waypoints keep the route's topology; the corners allow tight aisle entries that a cell
+/// center or a conservative circular recovery envelope cannot fit.
+std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span<const Vec2> route,
                                std::span<const Body *const> obstacles) {
-    auto clear = [&](Vec2 from, Vec2 to) {
-        if (!floor.grid().clear(from, to, m.body.half_extents))
-            return false;
-        for (const auto *other : obstacles)
-            if (swept_box_overlaps(from, to, m.body.half_extents + clearance, *other))
-                return false;
-        return true;
-    };
-    Vec2 previous = m.body.position;
-    bool obstructed = false;
-    for (const auto point : route) {
-        obstructed = obstructed || !clear(previous, point);
-        previous = point;
-    }
-    if (!obstructed)
-        return route;
-    // Refine parking/stalled routes around rectangular stationary footprints.
-    // Grid waypoints retain topology; obstacle corners allow tight aisle entries
-    // that a cell center or a conservative circular recovery envelope cannot fit.
-    std::vector<Vec2> nodes{m.body.position, route.back()};
-    nodes.insert(nodes.end(), route.begin(), route.end());
-    for (const auto *other : obstacles) {
-        const Vec2 extent = m.body.half_extents + other->half_extents + Vec2{3, 3};
-        bool nearby = false;
-        Vec2 from = m.body.position;
-        for (const auto to : route) {
-            nearby = nearby || distance_to_segment(other->position, from, to) <
-                                   length(extent) + std::max(floor.cell_size().x, floor.cell_size().y);
-            from = to;
-        }
-        if (!nearby)
-            continue;
-        for (float x : {-extent.x, extent.x})
-            for (float y : {-extent.y, extent.y}) {
-                const Vec2 corner = other->position + Vec2{x, y};
-                if (clear(corner, corner))
-                    nodes.push_back(corner);
-            }
-        // Keep pathological dense blueprints from creating an unbounded graph.
-        if (nodes.size() > 256)
-            return {};
-    }
-    if (auto refined = shortest_clear_path(nodes, clear); !refined.empty())
-        return refined;
-    return {};
+    return route_around_boxes(floor.grid(), m.body.position, route, obstacles,
+                              {.half_extents = m.body.half_extents,
+                               .clearance = clearance,
+                               .corner_margin = {corner_margin_mm, corner_margin_mm},
+                               .max_nodes = refine_node_budget});
 }
 
 /// The grid route of plan_route, refined around stationary movers where needed.
