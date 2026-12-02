@@ -1,7 +1,7 @@
 #pragma once
 
 #include "demo/application.h"
-#include "demo/debug_panel.h"
+#include "demo/debug/layers.h"
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/runtime/inspector_view.h>
 #include <kinetra/runtime/settings_view.h>
