@@ -65,8 +65,8 @@ inline kinetra::Body mover(kinetra::Vec2 position, float radius = 0.45f) {
 }
 
 /// A scene in the authored arena: the frame walls of the fixed scenarios with `inner`
-/// walls inside them, the player of `player_radius` in a corner as body 0, and one awake
-/// agent at each of `starts`, agent i on body i + 1. It starts from Gravity, the one
+/// walls inside them, the player of `player_radius` in a corner as mover 0, and one awake
+/// agent at each of `starts`, agent i on mover i + 1. It starts from Gravity, the one
 /// authored scenario without agents; the agents hold no showcase and wander until commanded.
 inline Simulation arena(const std::vector<kinetra::Vec2> &starts, std::vector<kinetra::Body> inner = {},
                         float player_radius = 0.45f) {
@@ -75,19 +75,16 @@ inline Simulation arena(const std::vector<kinetra::Vec2> &starts, std::vector<ki
                       wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
     walls.insert(walls.end(), inner.begin(), inner.end());
     std::vector movers{mover({-20, -12}, player_radius)};
-    std::vector<std::size_t> agents;
-    for (const auto start : starts) {
-        agents.push_back(movers.size());
+    for (const auto start : starts)
         movers.push_back(mover(start));
-    }
     scene.arrange(std::move(movers), 0, std::move(walls), arena_area);
-    scene.place_agents(agents, 7);
+    scene.place_agents(scene.bodies().movers().subspan(1), 7);
     return scene;
 }
 
 /// Where the body of agent `agent` (an index into the population's agents) is.
 inline kinetra::Vec2 position(const Simulation &scene, std::size_t agent) {
-    return scene.bodies().world().body(scene.population().agents()[agent].body_id()).position;
+    return scene.bodies().world().body(scene.population().agents()[agent].body()).position;
 }
 
 /// Where the player's body is.
@@ -98,11 +95,12 @@ inline kinetra::Vec2 player_position(const Simulation &scene) {
 /// Largest overlap between two moving bodies of the scene right now, in world units; zero
 /// when none touch.
 inline float deepest_overlap(const Simulation &scene) {
-    const auto bodies = scene.bodies().world().bodies();
+    const auto movers = scene.bodies().movers();
     float deepest = 0;
-    for (std::size_t a = 0; a < scene.bodies().moving_count(); ++a)
-        for (std::size_t b = a + 1; b < scene.bodies().moving_count(); ++b)
-            if (const auto hit = kinetra::collide(bodies[a], bodies[b]))
+    for (std::size_t a = 0; a < movers.size(); ++a)
+        for (std::size_t b = a + 1; b < movers.size(); ++b)
+            if (const auto hit =
+                    kinetra::collide(scene.bodies().body(movers[a]), scene.bodies().body(movers[b])))
                 deepest = std::max(deepest, hit->penetration);
     return deepest;
 }
@@ -128,25 +126,25 @@ inline void require_crowd_invariants(const Simulation &scene, int frame) {
                     "Population exceeded its cap");
     std::set<std::size_t> agent_bodies;
     for (const auto &agent : scene.population().agents()) {
-        REQUIRE_MESSAGE(agent.body_id() < scene.bodies().moving_count(),
-                        "Agent refers to a body outside the movers");
-        REQUIRE_MESSAGE(agent_bodies.insert(agent.body_id()).second, "Two agents share one body");
+        REQUIRE_MESSAGE(scene.bodies().moves(agent.body()), "Agent refers to a body outside the movers");
+        REQUIRE_MESSAGE(agent_bodies.insert(scene.bodies().mover_index(agent.body())).second,
+                        "Two agents share one body");
     }
-    REQUIRE_MESSAGE((scene.bodies().player() < scene.bodies().moving_count() &&
-                     !agent_bodies.contains(scene.bodies().player())),
+    REQUIRE_MESSAGE((scene.bodies().moves(scene.bodies().player()) &&
+                     !agent_bodies.contains(scene.bodies().mover_index(scene.bodies().player()))),
                     "Player body is not a separate mover");
     if (frame % overlap_interval_frames == 0)
         REQUIRE_MESSAGE(deepest_overlap(scene) <= max_penetration, "Moving bodies overlap too deeply");
 }
 
-/// Adds the motion of every moving body of `scene` to `fingerprint`, in body order.
+/// Adds the motion of every moving body of `scene` to `fingerprint`, in mover order.
 inline void add_motion(kinetra_lab::testing::Fingerprint &fingerprint, const Simulation &scene) {
-    const auto bodies = scene.bodies().world().bodies();
-    for (std::size_t i = 0; i < scene.bodies().moving_count(); ++i) {
-        fingerprint.add(bodies[i].position);
-        fingerprint.add(bodies[i].velocity);
-        fingerprint.add(bodies[i].angle);
-        fingerprint.add(bodies[i].angular_velocity);
+    for (const auto mover : scene.bodies().movers()) {
+        const auto &body = scene.bodies().body(mover);
+        fingerprint.add(body.position);
+        fingerprint.add(body.velocity);
+        fingerprint.add(body.angle);
+        fingerprint.add(body.angular_velocity);
     }
 }
 

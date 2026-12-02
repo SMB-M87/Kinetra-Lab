@@ -49,11 +49,11 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     };
     const auto agents = scene.population().agents();
     const auto active = std::ranges::find_if(agents, [&](const auto &agent) {
-        const auto position = camera.world_to_screen(scene.bodies().world().body(agent.body_id()).position);
+        const auto position = camera.world_to_screen(scene.bodies().world().body(agent.body()).position);
         return agent.active() && position.x > 350 && position.x < 900 && position.y > 300 && position.y < 700;
     });
     REQUIRE(active != agents.end());
-    click(camera.world_to_screen(scene.bodies().world().body(active->body_id()).position));
+    click(camera.world_to_screen(scene.bodies().world().body(active->body()).position));
     REQUIRE(scene.selection().home());
     row("AGENTS");
     row("CLICK SETS GOAL");
@@ -136,7 +136,7 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     std::optional<Vec2> crossing;
     const auto player = application.presented_pose(scene.bodies().player()).position;
     for (const auto &target_agent : scene.population().agents()) {
-        const auto beyond = application.presented_pose(target_agent.body_id()).position;
+        const auto beyond = application.presented_pose(target_agent.body()).position;
         // The scenario places the camera; click through the camera it left.
         application.advance(0, {}, runtime.camera);
         demo::FrameCommands walk;
@@ -149,8 +149,8 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
         Vec2 from = player;
         for (const auto waypoint : scene.walker().route()) {
             for (const auto &agent : scene.population().agents()) {
-                const auto &body = world.body(agent.body_id());
-                const auto pose = application.presented_pose(agent.body_id());
+                const auto &body = world.body(agent.body());
+                const auto pose = application.presented_pose(agent.body());
                 const auto segment = waypoint - from;
                 const float t =
                     std::clamp(dot(pose.position - from, segment) / dot(segment, segment), 0.f, 1.f);
@@ -208,7 +208,7 @@ TEST_CASE("steering forces go over the agents they cross") {
         return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
     };
     // The shaft of a body's seek arrow in the force style: its share of ACCELERATION.
-    const auto shaft = [&](std::size_t id) {
+    const auto shaft = [&](kinetra::BodyHandle id) {
         const auto start = application.presented_pose(id).position;
         const auto *steering = scene.record().forces(id);
         const auto arrow =
@@ -225,20 +225,20 @@ TEST_CASE("steering forces go over the agents they cross") {
     for (int frame = 0; frame < 1200 && crossings.empty(); ++frame) {
         application.advance(1.0 / 60, forces, runtime.camera);
         for (const auto &steered : scene.population().agents()) {
-            const auto id = steered.body_id();
+            const auto id = steered.body();
             const auto [start, end] = shaft(id);
             if (start == end || !scene.view().overlaps(bounds(world.body(id))))
                 continue;
             for (const auto &agent : scene.population().agents()) {
-                if (agent.body_id() == id)
+                if (agent.body() == id)
                     continue;
-                const auto center = application.presented_pose(agent.body_id()).position;
-                const float radius = world.body(agent.body_id()).radius;
+                const auto center = application.presented_pose(agent.body()).position;
+                const float radius = world.body(agent.body()).radius;
                 const auto segment = end - start;
                 const auto point =
                     start +
                     segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
-                const auto [own_start, own_end] = shaft(agent.body_id());
+                const auto [own_start, own_end] = shaft(agent.body());
                 const auto screen = runtime.camera.world_to_screen(point);
                 if (length(point - center) < 0.6f * radius &&
                     distance_to_segment(point, own_start, own_end) > 0.25f * radius && screen.x > 0 &&
@@ -275,7 +275,7 @@ TEST_CASE("velocity vectors go over the agents they cross") {
                std::abs(pixel[2] - 102) < 20;
     };
     // The shaft of a body's velocity arrow: its share of MAX SPEED.
-    const auto shaft = [&](std::size_t id) {
+    const auto shaft = [&](kinetra::BodyHandle id) {
         const auto start = application.presented_pose(id).position;
         return std::pair{start,
                          start + arrow_vector(world.body(id).velocity, application.tuning().motion.max_speed,
@@ -284,21 +284,21 @@ TEST_CASE("velocity vectors go over the agents they cross") {
     // Points (world space) where the vector of one moving body crosses the middle of an agent,
     // clear of that agent's own vector, which starts over it.
     std::vector<Vec2> crossings;
-    for (std::size_t id = 0; id < world.bodies().size(); ++id) {
+    for (const auto id : world.handles()) {
         const auto &body = world.body(id);
         if (body.motion == Motion::fixed || !scene.view().overlaps(bounds(body)) ||
             length(body.velocity) == 0)
             continue;
         const auto [start, end] = shaft(id);
         for (const auto &agent : scene.population().agents()) {
-            if (agent.body_id() == id)
+            if (agent.body() == id)
                 continue;
-            const auto center = application.presented_pose(agent.body_id()).position;
-            const float radius = world.body(agent.body_id()).radius;
+            const auto center = application.presented_pose(agent.body()).position;
+            const float radius = world.body(agent.body()).radius;
             const auto segment = end - start;
             const auto point =
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
-            const auto [own_start, own_end] = shaft(agent.body_id());
+            const auto [own_start, own_end] = shaft(agent.body());
             const auto screen = runtime.camera.world_to_screen(point);
             if (length(point - center) < 0.6f * radius &&
                 distance_to_segment(point, own_start, own_end) > 0.25f * radius && screen.x > 0 &&
@@ -402,7 +402,7 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     const auto agents = scene.population().agents();
     const auto awake = std::ranges::find_if(agents, [](const auto &agent) { return agent.active(); });
     REQUIRE(awake != agents.end());
-    const auto center = scene.bodies().world().body(awake->body_id()).position;
+    const auto center = scene.bodies().world().body(awake->body()).position;
     runtime.camera.position = center;
     // Brightness of the frame at 16 points on a circle of the reference length around the agent.
     const auto ring = [&](const demo::Layers &layers) {
@@ -477,7 +477,7 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     demo::FrameCommands select;
     select.pointer = demo::PointerCommand{
         demo::PointerAction::walk,
-        runtime.camera.world_to_screen(scene.bodies().world().body(awake->body_id()).position)};
+        runtime.camera.world_to_screen(scene.bodies().world().body(awake->body()).position)};
     select.toggle_lock = true;
     application.advance(0, select, runtime.camera);
     REQUIRE(scene.selected_body());

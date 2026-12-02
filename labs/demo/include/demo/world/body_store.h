@@ -8,66 +8,78 @@
 
 namespace demo {
 
-/// The bodies of a Demo simulation, in one kinetra::World: the moving bodies first, then the
-/// loaded terrain. Body ids below moving_count() are movers (agents, the player and the
-/// props); the terrain follows them.
+/// The bodies of a Demo simulation, in one kinetra::World, named by its stable
+/// kinetra::BodyHandle: the movers (agents, the player and the props) and the loaded terrain.
 ///
-/// The world cannot remove a body, so every change of the movers rebuilds it: keep_only()
-/// and remove() leave only movers, add() appends new ones, and load_terrain() makes every
-/// body so far a mover and appends the terrain. Between keep_only() or remove() and the
-/// next load_terrain(), moving_count() counts the movers that stayed, not the ones add()
-/// appended. remove() renumbers the movers after a removed one and returns the remap, which
-/// every holder of a body id applies; the store remaps the player itself. Stable handles
-/// replace the rebuild in a later step, with a new recording
-/// (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#demo).
-/// Distances are world units, times seconds. A value type: a copy is an independent store.
+/// The store keeps the movers' handles in mover order, the order they were added in, which
+/// a removal keeps for the others: a mover's index in movers() is its **mover index**, which
+/// the tick's snapshot, passing and avoidance number the movers by. A body's index in the
+/// world is something else: add_mover() and insert_terrain() append, and every removal
+/// (evict(), remove_terrain()) is the world's swap-remove, which moves the world's last body,
+/// a mover or terrain, into the removed one's index. That order is the order physics visits
+/// the bodies in, so it decides the results of later steps; it follows only from the order of
+/// the calls. No handle changes but a removed body's, so no holder of a handle needs a remap.
+/// Distances are world units, times seconds. A value type: a copy is an independent store,
+/// and the handles name the same bodies in both.
 class BodyStore {
   public:
-    /// The physics world: the moving bodies first, then the loaded terrain.
+    /// The physics world: the movers and the loaded terrain, in the order physics visits them.
     const kinetra::World &world() const { return world_; }
-    /// Number of moving bodies, which occupy body ids 0 up to this count.
-    std::size_t moving_count() const { return moving_count_; }
-    /// Body id of the player, a mover.
-    std::size_t player() const { return player_; }
-    /// The moving bodies, in id order. Valid until the store changes.
-    std::span<const kinetra::Body> movers() const { return world_.bodies().first(moving_count_); }
+    /// The movers' handles in mover order. Valid until the movers change.
+    std::span<const kinetra::BodyHandle> movers() const { return movers_; }
+    /// Number of movers.
+    std::size_t moving_count() const { return movers_.size(); }
+    /// Handle of the player, a mover.
+    kinetra::BodyHandle player() const { return player_; }
+    /// Whether `body` names a mover of this store.
+    bool moves(kinetra::BodyHandle body) const noexcept;
+    /// Index in movers() of mover `body`. Throws std::out_of_range for a handle that names
+    /// no mover: terrain, or no body. Valid until the movers change.
+    std::size_t mover_index(kinetra::BodyHandle body) const;
 
-    /// Body `id`, a mover or terrain. The reference is valid until the store changes its
-    /// bodies.
-    kinetra::Body &body(std::size_t id) { return world_.body(id); }
-    /// Read-only body `id`, a mover or terrain.
-    const kinetra::Body &body(std::size_t id) const { return world_.body(id); }
-    /// Mover `id`. Throws std::out_of_range for an id at or above moving_count(), which
-    /// names terrain.
-    kinetra::Body &moving_body(std::size_t id);
+    /// Body `body`, a mover or terrain. Throws std::out_of_range when it names no body. The
+    /// reference is valid until the store changes its bodies.
+    kinetra::Body &body(kinetra::BodyHandle body) { return world_.body(body); }
+    /// Read-only body `body`, a mover or terrain.
+    const kinetra::Body &body(kinetra::BodyHandle body) const { return world_.body(body); }
+    /// Mover `body`. Throws std::out_of_range for a handle that names no mover.
+    kinetra::Body &moving_body(kinetra::BodyHandle body);
 
-    /// Appends `body` and returns its id; it becomes a mover at the next load_terrain(), so
-    /// call it only while the world holds no terrain.
-    std::size_t add(const kinetra::Body &body) { return world_.add(body); }
-    /// Makes mover `id` the player.
-    void set_player(std::size_t id) { player_ = id; }
-    /// Sets the world's gravity in world units per second squared; rebuilds keep it.
+    /// Appends `body` to the world and to the movers; returns its handle.
+    kinetra::BodyHandle add_mover(const kinetra::Body &body);
+    /// Makes mover `body` the player. Throws std::invalid_argument for a handle that names
+    /// no mover.
+    void set_player(kinetra::BodyHandle body);
+    /// Removes the movers `evicted`, never the player, from the world one by one in the
+    /// given order, and from movers(), which keeps the order of the others. Throws
+    /// std::invalid_argument, before changing anything, for a handle that names no mover,
+    /// names the player or repeats.
+    void evict(std::span<const kinetra::BodyHandle> evicted);
+    /// Appends terrain `body` to the world; returns its handle.
+    kinetra::BodyHandle insert_terrain(const kinetra::Body &body) { return world_.insert(body); }
+    /// Removes terrain `body` from the world. Throws std::invalid_argument for a mover and
+    /// std::out_of_range when it names no body, before changing anything.
+    void remove_terrain(kinetra::BodyHandle body);
+    /// Replaces every body: `movers` become the movers in this order, the one at index
+    /// `player` the player; the world holds nothing else. Every earlier handle names no body
+    /// from then on. Throws std::invalid_argument, before changing anything, when `player`
+    /// is not an index into `movers`.
+    void arrange(std::span<const kinetra::Body> movers, std::size_t player);
+
+    /// Sets the world's gravity in world units per second squared.
     void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
     /// Advances the physics by `dt` seconds.
     void step(float dt) { world_.step(dt); }
 
-    /// Replaces the world's bodies with `movers`, dropping the terrain. `movers` must not
-    /// view this store's own bodies.
-    void keep_only(std::span<const kinetra::Body> movers);
-    /// Every body the world holds now becomes a mover, and `terrain` follows them.
-    void load_terrain(std::span<const kinetra::Body> terrain);
-    /// Removes the movers marked in `discard` (one entry per mover; never the player) and
-    /// the terrain, keeping the order of the rest. Returns the new id of every old mover id;
-    /// entries of removed movers are unspecified. Remaps the player.
-    std::vector<std::size_t> remove(const std::vector<bool> &discard);
-    /// Replaces every body: `movers` become ids 0 to `movers.size()`, `player` one of them,
-    /// and `terrain` follows. The caller checks that `player` is a mover.
-    void arrange(std::span<const kinetra::Body> movers, std::size_t player,
-                 std::span<const kinetra::Body> terrain);
-
   private:
     kinetra::World world_;
-    std::size_t moving_count_{};
-    std::size_t player_{};
+    std::vector<kinetra::BodyHandle> movers_;
+    /// Per handle slot: the mover index of the mover in that slot; stale for a slot that
+    /// holds no mover, which moves() tells by comparing the handle in movers_.
+    std::vector<std::size_t> mover_of_slot_;
+    kinetra::BodyHandle player_{};
+
+    /// Sets mover_of_slot_ for the movers from index `first` on.
+    void index_movers(std::size_t first);
 };
 } // namespace demo

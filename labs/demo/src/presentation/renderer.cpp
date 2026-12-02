@@ -110,31 +110,37 @@ std::string_view action_text(ActionResult result) {
 void render(Runtime &runtime, const Application &application, const Layers &layers,
             const FrameOverlays &overlays) {
     const auto &simulation = application.simulation();
+    const auto &world = simulation.bodies().world();
+    const auto player = simulation.bodies().player();
+    // The bodies in the order they are drawn: the movers in mover order, then the terrain in
+    // loaded order. Not the world's order, which removals shuffle, so that bodies that overlap
+    // on screen stack the same way whatever streaming did.
+    std::vector<BodyHandle> drawn(simulation.bodies().movers().begin(), simulation.bodies().movers().end());
+    drawn.insert(drawn.end(), simulation.streamer().handles().begin(), simulation.streamer().handles().end());
     // A moving body as drawn: its interpolated pose; fixed terrain never moves.
-    const auto presented = [&](std::size_t id, const Body &body) {
+    const auto presented = [&](BodyHandle handle, const Body &body) {
         if (body.motion == Motion::fixed)
             return body;
         Body shown = body;
-        const auto pose = application.presented_pose(id);
+        const auto pose = application.presented_pose(handle);
         shown.position = pose.position;
         shown.angle = pose.angle;
         return shown;
     };
-    const auto position = [&](std::size_t id) { return application.presented_pose(id).position; };
+    const auto position = [&](BodyHandle handle) { return application.presented_pose(handle).position; };
     // The camera follows the drawn player, or the drawn agent it is locked on, not the
     // simulated one, or that body would jitter on screen. Only for this frame's drawing: the
     // session keeps its camera.
     const bool streamed = simulation.scenario() == Scenario::terrain;
     const auto followed = application.camera_target()          ? application.camera_target()
-                          : streamed && simulation.following() ? std::optional(simulation.bodies().player())
+                          : streamed && simulation.following() ? std::optional(player)
                                                                : std::nullopt;
     const kinetra::ScopedCameraShift follow_drawn_body(
-        runtime.camera,
-        followed ? position(*followed) - simulation.bodies().world().body(*followed).position : Vec2{});
+        runtime.camera, followed ? position(*followed) - world.body(*followed).position : Vec2{});
     runtime.begin();
     // Distant Ghost terrain is sampled for presentation only; it owns no physics or agents.
     if (streamed && !simulation.following()) {
-        const auto center = simulation.bodies().world().body(simulation.bodies().player()).position;
+        const auto center = world.body(player).position;
         const auto half = runtime.camera.viewport * (1.25f / 10.f);
         const Aabb resident{center - half, center + half};
         if (simulation.view().min.x < resident.min.x || simulation.view().min.y < resident.min.y ||
@@ -145,17 +151,18 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                         draw_body(runtime, body, false);
         }
     }
-    // Each route the PATHS layer shows, by the id of the body that follows it.
+    // Each route the PATHS layer shows, by the mover index of the body that follows it, which
+    // is its index in `drawn`.
     std::vector<std::span<const Vec2>> routes;
     if (layers.shows(Layer::paths)) {
-        routes.resize(simulation.bodies().world().bodies().size());
-        routes[simulation.bodies().player()] = simulation.walker().route();
+        routes.resize(simulation.bodies().moving_count());
+        routes[simulation.bodies().mover_index(player)] = simulation.walker().route();
         for (const auto &agent : simulation.population().agents())
             if (agent.active())
-                routes[agent.body_id()] = agent.route();
+                routes[simulation.bodies().mover_index(agent.body())] = agent.route();
     }
-    const auto route_color = [&](std::size_t body) {
-        return body == simulation.bodies().player() ? player_route_color : layer_color::paths;
+    const auto route_color = [&](BodyHandle body) {
+        return body == player ? player_route_color : layer_color::paths;
     };
     const auto &motion = application.tuning().motion;
     // A body's velocity as its share of MAX SPEED.
@@ -168,12 +175,12 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         Color color;
         const kinetra::ArrowStyle *style;
     };
-    // The parts of FORCES that are on, for body `id`; none for a body that was not steered in
-    // the last tick. RESULT comes first and is the widest, so the parts are drawn inside it
+    // The parts of FORCES that are on, for body `body`; none for a body that was not steered
+    // in the last tick. RESULT comes first and is the widest, so the parts are drawn inside it
     // and a part that decides the result alone shows in its own color with a white edge.
-    const auto forces_of = [&](std::size_t id) {
+    const auto forces_of = [&](BodyHandle body) {
         std::vector<ForceArrow> arrows;
-        const auto *forces = layers.shows(Layer::forces) ? simulation.record().forces(id) : nullptr;
+        const auto *forces = layers.shows(Layer::forces) ? simulation.record().forces(body) : nullptr;
         if (!forces)
             return arrows;
         const auto add = [&](Vec2 force, Color color, const kinetra::ArrowStyle &style) {
@@ -192,19 +199,20 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     };
     // The bodies whose motion aids show: what the simulation recorded in the last tick, or for a
     // trail what the application kept.
-    const auto aided = [&](std::size_t id) {
-        return layers.shows(Layer::aids) ? simulation.record().aids(id) : nullptr;
+    const auto aided = [&](BodyHandle body) {
+        return layers.shows(Layer::aids) ? simulation.record().aids(body) : nullptr;
     };
     const auto wanted_arrow_of = [&](const MotionAids &aids) { return velocity_arrow_of(aids.wanted); };
     const auto draw_bodies = [&](Bodies which) {
         const bool moving = which == Bodies::moving;
-        for (std::size_t id = 0; id < simulation.bodies().world().bodies().size(); ++id) {
-            const auto &simulated = simulation.bodies().world().body(id);
+        for (std::size_t id = 0; id < drawn.size(); ++id) {
+            const auto handle = drawn[id];
+            const auto &simulated = world.body(handle);
             if ((simulated.motion != Motion::fixed) != moving ||
                 !simulation.view().overlaps(bounds(simulated)))
                 continue;
-            const Body body = presented(id, simulated);
-            draw_body(runtime, body, id == simulation.bodies().player());
+            const Body body = presented(handle, simulated);
+            draw_body(runtime, body, handle == player);
             if (layers.shows(Layer::collision_shapes))
                 draw_collision_shape(runtime, body);
             // The start of the body's own route, over this body only, up to its inner radius so
@@ -216,7 +224,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                     kinetra::polyline_within(body.position, routes[id],
                                              inner_radius(body) - kinetra_lab::route_line_pixels / 2 /
                                                                       runtime.camera.pixels_per_unit),
-                    route_color(id));
+                    route_color(handle));
         }
     };
     // Terrain first, then every route, then whatever moves, so no route hides a player or an
@@ -224,19 +232,19 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     // and the steering forces follow over the bodies: they are short, and one that ends under a
     // neighbor would not say how it ends.
     draw_bodies(Bodies::fixed);
-    for (std::size_t body = 0; body < routes.size(); ++body)
-        if (!routes[body].empty())
-            draw_route(runtime, position(body), routes[body], route_color(body));
+    for (std::size_t id = 0; id < routes.size(); ++id)
+        if (!routes[id].empty())
+            draw_route(runtime, position(drawn[id]), routes[id], route_color(drawn[id]));
     // The aids under the bodies: what steering sensed, where the body was and the line to the
     // neighbor it answers.
     const float aid_width = runtime.camera.world_length(aid_line_pixels);
-    for (std::size_t id = 0; layers.shows(Layer::aids) && id < simulation.bodies().world().bodies().size();
-         ++id) {
+    for (std::size_t id = 0; layers.shows(Layer::aids) && id < drawn.size(); ++id) {
+        const auto handle = drawn[id];
         if (layers.shows(Layer::trail))
-            if (const auto *trail = application.trail(id))
+            if (const auto *trail = application.trail(handle))
                 kinetra::draw_debug_trail(runtime, *trail, layer_color::trail, aid_line_pixels,
                                           std::identity{});
-        const auto *aids = aided(id);
+        const auto *aids = aided(handle);
         if (!aids)
             continue;
         if (layers.shows(Layer::sensing)) {
@@ -247,31 +255,30 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                 draw_debug_circle(runtime, sensed.center, sensed.radius, layer_color::sensing);
         }
         if (layers.shows(Layer::encounter) && aids->encounter)
-            runtime.line(position(id), aids->encounter->neighbor, aid_width, layer_color::encounter);
+            runtime.line(position(handle), aids->encounter->neighbor, aid_width, layer_color::encounter);
     }
     draw_bodies(Bodies::moving);
     // Over the bodies: each moving body's velocity, the parts of its steering and the velocity
     // its steering wants.
-    for (std::size_t id = 0; id < simulation.bodies().world().bodies().size(); ++id) {
-        const auto &simulated = simulation.bodies().world().body(id);
+    for (const auto handle : drawn) {
+        const auto &simulated = world.body(handle);
         if (simulated.motion == Motion::fixed || !simulation.view().overlaps(bounds(simulated)))
             continue;
         if (layers.shows(Layer::velocity))
-            kinetra::draw_debug_arrow(runtime, position(id), velocity_arrow_of(simulated.velocity),
+            kinetra::draw_debug_arrow(runtime, position(handle), velocity_arrow_of(simulated.velocity),
                                       arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
-        for (const auto &force : forces_of(id))
-            kinetra::draw_debug_arrow(runtime, position(id), force.vector, arrow_reference, force.color,
+        for (const auto &force : forces_of(handle))
+            kinetra::draw_debug_arrow(runtime, position(handle), force.vector, arrow_reference, force.color,
                                       *force.style);
-        if (const auto *aids = layers.shows(Layer::wanted) ? aided(id) : nullptr)
-            kinetra::draw_debug_arrow(runtime, position(id), wanted_arrow_of(*aids), arrow_reference,
+        if (const auto *aids = layers.shows(Layer::wanted) ? aided(handle) : nullptr)
+            kinetra::draw_debug_arrow(runtime, position(handle), wanted_arrow_of(*aids), arrow_reference,
                                       layer_color::wanted, kinetra::velocity_arrow);
     }
     // Over the bodies: where the body and its neighbor are predicted to touch, and when.
-    for (std::size_t id = 0;
-         layers.shows(Layer::encounter) && id < simulation.bodies().world().bodies().size(); ++id)
-        if (const auto *aids = aided(id); aids && aids->encounter) {
+    for (std::size_t id = 0; layers.shows(Layer::encounter) && id < drawn.size(); ++id)
+        if (const auto *aids = aided(drawn[id]); aids && aids->encounter) {
             const auto &encounter = *aids->encounter;
-            Body agent = simulation.bodies().world().body(id);
+            Body agent = world.body(drawn[id]);
             agent.position = encounter.agent;
             draw_outline(runtime, agent, layer_color::encounter);
             draw_outline(runtime, encounter.other, layer_color::encounter);
@@ -288,7 +295,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         for (const auto &agent : simulation.population().agents()) {
             if (!agent.active())
                 continue;
-            runtime.line(position(agent.body_id()), agent.home(), width, layer_color::home_range);
+            runtime.line(position(agent.body()), agent.home(), width, layer_color::home_range);
             runtime.circle(agent.home(), 3 * width, layer_color::home_range);
             if (simulation.selection().home() &&
                 length(agent.home() - *simulation.selection().home()) < 0.001f)
@@ -299,16 +306,16 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     if (simulation.selection().home())
         for (const auto &agent : simulation.population().agents())
             if (length(agent.home() - *simulation.selection().home()) < 0.001f) {
-                draw_debug_circle(runtime, position(agent.body_id()), 0.8f, {1, 1, 0});
+                draw_debug_circle(runtime, position(agent.body()), 0.8f, {1, 1, 0});
                 // Where an arrow of the selected agent ends at its limit, while one shows.
                 if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) ||
                     layers.shows(Layer::wanted))
-                    draw_debug_circle(runtime, position(agent.body_id()), arrow_reference, limit_ring_color);
+                    draw_debug_circle(runtime, position(agent.body()), arrow_reference, limit_ring_color);
             }
     if (layers.shows(Layer::active_agents))
         for (const auto &agent : simulation.population().agents())
             if (agent.active())
-                runtime.circle(position(agent.body_id()), 0.18f, layer_color::active_agents);
+                runtime.circle(position(agent.body()), 0.18f, layer_color::active_agents);
 
     if (overlays.statistics) {
         const auto active =

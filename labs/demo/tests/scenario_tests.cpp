@@ -59,13 +59,13 @@ TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
     CHECK(kinetra::length(*scene.walker().goal() - goal) < 1);
     const auto bodies = scene.bodies().world().bodies().size();
     std::vector<kinetra::Aabb> walls;
-    for (auto id = scene.bodies().moving_count(); id < bodies; ++id)
-        walls.push_back(kinetra::bounds(scene.bodies().world().body(id)));
+    for (const auto wall : scene.streamer().handles())
+        walls.push_back(kinetra::bounds(scene.bodies().world().body(wall)));
     const auto check_walls = [&] {
         REQUIRE(scene.bodies().world().bodies().size() == bodies);
+        REQUIRE(scene.streamer().handles().size() == walls.size());
         for (std::size_t index = 0; index < walls.size(); ++index) {
-            const auto wall =
-                kinetra::bounds(scene.bodies().world().body(scene.bodies().moving_count() + index));
+            const auto wall = kinetra::bounds(scene.bodies().world().body(scene.streamer().handles()[index]));
             CHECK(kinetra::length(wall.min - walls[index].min) == 0);
             CHECK(kinetra::length(wall.max - walls[index].max) == 0);
         }
@@ -110,7 +110,7 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
         CHECK(agent.goal().x * agent.home().x < 0);
         CHECK(agent.goal().y == agent.home().y);
     }
-    const auto id = scene.population().agents().front().body_id();
+    const auto id = scene.population().agents().front().body();
     const auto start = scene.bodies().world().body(id).position;
     kinetra::Camera2D camera;
     for (int frame = 0; frame < 120; ++frame)
@@ -119,7 +119,7 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
     CHECK(scene.bodies().world().body(id).position.x > start.x + 1);
     const auto crossed = [&] {
         return std::ranges::any_of(scene.population().agents(), [&](const demo::Agent &agent) {
-            return agent.home().x < 0 && scene.bodies().world().body(agent.body_id()).position.x > 1;
+            return agent.home().x < 0 && scene.bodies().world().body(agent.body()).position.x > 1;
         });
     };
     for (int frame = 0; frame < 1200 && !crossed(); ++frame)
@@ -128,8 +128,8 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
     // After both groups arrived and paused, they turn and every agent comes home.
     const auto home = [&] {
         return std::ranges::all_of(scene.population().agents(), [&](const demo::Agent &agent) {
-            return agent.holding() && kinetra::length(scene.bodies().world().body(agent.body_id()).position -
-                                                      agent.home()) < 0.7f;
+            return agent.holding() &&
+                   kinetra::length(scene.bodies().world().body(agent.body()).position - agent.home()) < 0.7f;
         });
     };
     for (int frame = 0; frame < 120 * 20 && !home(); ++frame)

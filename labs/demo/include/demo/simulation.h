@@ -31,18 +31,21 @@
 
 namespace demo {
 
-/// Application-owned population, routes and terrain. Eviction remaps body indices.
+/// Application-owned population, routes and terrain, on a world whose bodies are named by
+/// stable handles.
 ///
 /// Distances are world units, times simulated seconds. The world (a BodyStore) holds the
-/// moving bodies first (body ids below bodies().moving_count(): agents, the player and six
-/// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
-/// a moving body other than the player. The agents are a Population, the player's walk a
-/// PlayerWalker, the selected agent a Selection; the simulation orders them with passing and the
-/// showcase.
+/// movers (agents, the player and six passive props) and the loaded terrain (a
+/// TerrainStreamer's), each named by its kinetra::BodyHandle; every agent's body is a mover
+/// other than the player. Streaming removes evicted movers and terrain from the world and
+/// inserts new ones, so no handle but a removed body's changes. The agents are a Population,
+/// the player's walk a PlayerWalker, the selected agent a Selection; the simulation orders
+/// them with passing and the showcase.
 /// A tick's showcase, steering, passing and physics run as systems on a kinetra::Pipeline
 /// (tick.h), which record what the steering did in a SteeringRecord. Its first system, a
 /// ShowcaseRunner, holds the showcase; its passing system, a PassingAdapter, holds the
-/// passing plans, which the simulation ends before body ids change.
+/// passing plans, which name movers by mover index and which the simulation ends before
+/// eviction changes those.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
 /// tick. Callers read the parts through const views (bodies(), population(), ...) and change
@@ -56,12 +59,11 @@ class Simulation {
     /// range or an unknown scenario, and std::runtime_error when an agent cannot spawn.
     explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
 
-    // Views of the parts, each with the part's own queries. Streaming may renumber the
-    // bodies; a reference stays valid as long as the simulation, what it returns until the
-    // next stream(), arrange() or update().
+    // Views of the parts, each with the part's own queries. A reference stays valid as long
+    // as the simulation, what it returns until the next stream(), arrange() or update().
 
-    /// The world: the moving bodies first (agents, the player and the props), then the
-    /// loaded terrain; the player's body id.
+    /// The world: the movers (agents, the player and the props) and the loaded terrain; the
+    /// movers in mover order and the player's handle.
     const BodyStore &bodies() const { return bodies_; }
     /// The terrain chunks that physics uses around the player, the terrain sampled around a
     /// ghost camera for drawing, and the route planner over the area around the player's
@@ -71,22 +73,22 @@ class Simulation {
     const Population &population() const { return population_; }
     /// The player's walk: its route and its goal.
     const PlayerWalker &walker() const { return walker_; }
-    /// The selected agent, by its home, which identifies it across renumbering.
+    /// The selected agent, by its home.
     const Selection &selection() const { return selection_; }
     /// What the steering recorded in the last tick: the forces while record_forces() is on,
     /// the motion aids of the bodies record_aids() chose, and the agents whose avoidance met
     /// its limit.
     const SteeringRecord &record() const { return record_; }
     /// Passing: whether it is on (off by default), the active plans and the events of the
-    /// last tick; mover indices are world body ids.
+    /// last tick; mover indices are indices into bodies().movers().
     const PassingAdapter &passing() const { return passing_adapter(); }
     /// The script that moves the agents of a showcase scenario; none in Terrain and Gravity.
     const ShowcaseRunner &showcase() const { return showcase_runner(); }
 
     /// The layout selected at construction. Authored layouts keep their original bodies.
     Scenario scenario() const { return scenario_; }
-    /// World body id of the selected agent, if one is selected.
-    std::optional<std::size_t> selected_body() const;
+    /// Handle of the selected agent's body, if one is selected.
+    std::optional<kinetra::BodyHandle> selected_body() const;
     /// Whether the camera follows the player: false for a ghost camera and for a camera locked
     /// on an agent, while terrain beyond the player's is sampled for drawing.
     bool following() const { return following_; }
@@ -118,28 +120,30 @@ class Simulation {
     /// Forgets the selected agent.
     void clear_selection() { selection_.clear(); }
 
-    /// A moving body, to place it: the player, a prop or an agent's body. Ids at or above
-    /// bodies().moving_count() name terrain and throw std::out_of_range. The reference is valid
-    /// until the next stream() or arrange().
-    kinetra::Body &moving_body(std::size_t id) { return bodies_.moving_body(id); }
+    /// A moving body, to place it: the player, a prop or an agent's body. A handle that names
+    /// terrain or no body throws std::out_of_range. The reference is valid until the next
+    /// stream() or arrange().
+    kinetra::Body &moving_body(kinetra::BodyHandle body) { return bodies_.moving_body(body); }
 
     /// Replaces the world with a hand-built layout, for tests and tools that need exact
-    /// geometry: `movers` become body ids 0 to `movers.size()`, `player` is one of them, and
-    /// `obstacles` follow as the loaded terrain, which the navigation over
-    /// `navigation_area` plans around and agents without a route avoid. Gravity, agents and
-    /// tuning stay; the player's goal and route are dropped and agent routes replanned.
+    /// geometry: `movers` become the movers in this order (bodies().movers() holds their new
+    /// handles), the one at index `player` the player, and `obstacles` follow them in the
+    /// world as the loaded terrain, which the navigation over `navigation_area` plans around
+    /// and agents without a route avoid. Every earlier handle names no body from then on; each
+    /// agent drives the new mover at its old body's mover index. Gravity, agents and tuning
+    /// stay; the player's goal and route are dropped and agent routes replanned.
     ///
     /// Throws std::invalid_argument, before changing anything, when `player` is not an
-    /// index into `movers`, or an agent's body id is not an index into `movers` or is the
-    /// player. Throws what Navigation::rebuild throws for an invalid `navigation_area`. A
+    /// index into `movers`, or an agent's mover index is not an index into `movers` or is the
+    /// player's. Throws what Navigation::rebuild throws for an invalid `navigation_area`. A
     /// later stream() that loads terrain replaces the layout with streamed terrain.
     void arrange(std::vector<kinetra::Body> movers, std::size_t player, std::vector<kinetra::Body> obstacles,
                  kinetra::Aabb navigation_area);
-    /// Replaces the agents with new awake ones on the moving bodies `bodies`, each with its
-    /// home at its body's position and its random sequence from `seed`, for tests and tools
-    /// after arrange(). Removes the showcase. Throws std::invalid_argument, before changing anything, when an
-    /// id is not a moving body, is the player or repeats.
-    void place_agents(std::span<const std::size_t> bodies, std::uint32_t seed);
+    /// Replaces the agents with new awake ones on the movers `bodies`, each with its home at
+    /// its body's position and its random sequence from `seed`, for tests and tools after
+    /// arrange(). Removes the showcase. Throws std::invalid_argument, before changing
+    /// anything, when a handle names no mover, names the player or repeats.
+    void place_agents(std::span<const kinetra::BodyHandle> bodies, std::uint32_t seed);
     /// Commands agent `index` (an index into population().agents()) to `destination`, as a click with the
     /// agent selected does. A showcase leaves an awake agent to the command until it holds
     /// there. Throws std::out_of_range for an index beyond population().agents().
@@ -202,7 +206,7 @@ class Simulation {
     /// Navigation and teleport limits for all authored scenarios, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
-    /// The world: the movers first, then the loaded terrain.
+    /// The world: the movers and the loaded terrain.
     BodyStore bodies_;
     Scenario scenario_;
     /// The terrain, the terrain bodies loaded into the world and the navigation over them.
@@ -243,11 +247,11 @@ class Simulation {
     void arrange_scenario(std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.
     void add_player_and_props();
-    /// Removes the movers outside `retained`, except the player, and renumbers the rest.
-    /// Returns whether any was removed; then the world holds only the movers.
+    /// Removes the movers outside `retained`, except the player, and their agents, after
+    /// ending every passing plan. Returns whether any was removed.
     bool evict_distant(kinetra::Aabb retained);
-    /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
-    /// the navigation around `active_view`, and invalidates routes.
+    /// Brings the terrain in the world to the chunks' bodies within `retained`, rebuilds the
+    /// navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
 };
 } // namespace demo

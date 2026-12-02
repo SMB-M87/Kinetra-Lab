@@ -117,7 +117,7 @@ TEST_CASE("the demo population includes triangle pentagon and hexagon agents") {
     demo::Simulation shape_scene(10, 42);
     std::set<std::size_t> polygon_sides;
     for (const auto &agent : shape_scene.population().agents()) {
-        const auto &body = shape_scene.bodies().world().body(agent.body_id());
+        const auto &body = shape_scene.bodies().world().body(agent.body());
         validate(body);
         if (body.shape == Shape::polygon)
             polygon_sides.insert(body.vertices.size());
@@ -248,7 +248,7 @@ TEST_CASE("agents wander on from reached goals and distant patrols are evicted")
     demo::Simulation scene(12, 42);
     // The assertions below are about wander routes; steering wander plans none.
     scene.tuning() = route_wander();
-    const auto id = scene.population().agents().front().body_id();
+    const auto id = scene.population().agents().front().body();
     const Vec2 home = scene.population().agents().front().home();
     CHECK_MESSAGE((length(scene.population().agents().front().goal() - home) == 0 &&
                    scene.population().agents().front().wandering() &&
@@ -288,8 +288,10 @@ TEST_CASE("agent navigation stays frozen while dormant and holds position for un
     kinetra::Navigation navigation;
     navigation.rebuild({{-20, -20}, {20, 20}}, {});
     Body body;
-    demo::Agent agent(7, body.position);
-    CHECK_MESSAGE((agent.body_id() == 7 && !agent.active()), "Agent identity or initial visibility changed");
+    const kinetra::BodyHandle handle{3, 2};
+    demo::Agent agent(handle, 7, body.position);
+    CHECK_MESSAGE((agent.body() == handle && !agent.active()),
+                  "Agent identity or initial visibility changed");
     const auto tuning = route_wander();
     CHECK_MESSAGE((length(agent.advance_navigation(0.1f, body, navigation, tuning) - body.position) == 0 &&
                    !agent.replan_in() && agent.route().empty()),
@@ -320,7 +322,7 @@ TEST_CASE("a dormant agent keeps its goal and replan time and plans its trip aga
     navigation.rebuild({{-20, -20}, {20, 20}}, {});
     const Body body;
     const auto tuning = route_wander();
-    demo::Agent agent(0, body.position);
+    demo::Agent agent({}, 0, body.position);
     agent.update_visibility(everywhere, body);
     agent.retarget({12, 0});
     agent.advance_navigation(tick_seconds, body, navigation, tuning);
@@ -343,7 +345,7 @@ TEST_CASE("an agent ignores a command to a point that is not finite") {
     navigation.rebuild({{-20, -20}, {20, 20}}, {});
     const Body body;
     const auto tuning = route_wander();
-    demo::Agent agent(0, body.position);
+    demo::Agent agent({}, 0, body.position);
     agent.update_visibility(everywhere, body);
     agent.retarget({12, 0});
     agent.advance_navigation(tick_seconds, body, navigation, tuning);
@@ -364,7 +366,7 @@ TEST_CASE("an agent that found no wander leg takes one once the way opens: after
     navigation.rebuild({{-1, -1}, {1, 1}}, {});
     const Body body;
     const auto tuning = free_route_wander();
-    demo::Agent waits(1, {}), invalidated(2, {});
+    demo::Agent waits({}, 1, {}), invalidated({}, 2, {});
     for (auto *agent : {&waits, &invalidated}) {
         agent->update_visibility(everywhere, body);
         agent->advance_navigation(tick_seconds, body, navigation, tuning);
@@ -389,7 +391,7 @@ TEST_CASE("an agent's activity outlives sleep: commanded travel goes on with its
     navigation.rebuild({{-100, -100}, {100, 100}}, {});
     const Body body;
     const auto tuning = route_wander();
-    demo::Agent agent(0, body.position);
+    demo::Agent agent({}, 0, body.position);
     agent.update_visibility(everywhere, body);
     agent.retarget({50, 0});
     // Ten of the twenty seconds the command lasts, without moving.
@@ -407,7 +409,7 @@ TEST_CASE("an agent's activity outlives sleep: commanded travel goes on with its
         agent.advance_navigation(tick_seconds, body, navigation, tuning);
     CHECK_MESSAGE(agent.wandering(), "Travel outlived its time limit");
 
-    demo::Agent dormant(1, {3, 4});
+    demo::Agent dormant({}, 1, {3, 4});
     dormant.hold_on_arrival();
     CHECK_MESSAGE(
         (!dormant.active() && dormant.holding() && dormant.wandering() && dormant.goal() == Vec2{3, 4}),
@@ -420,7 +422,7 @@ TEST_CASE("an agent told to hold during commanded travel holds on arrival, and s
     navigation.rebuild({{-100, -100}, {100, 100}}, {});
     Body body;
     const auto tuning = route_wander();
-    demo::Agent agent(0, body.position);
+    demo::Agent agent({}, 0, body.position);
     agent.update_visibility(everywhere, body);
     agent.retarget({10, 0});
     agent.hold_on_arrival();
@@ -446,7 +448,7 @@ TEST_CASE("a steering wanderer reports steering until its next active tick, also
     const demo::Tuning tuning;
     REQUIRE(tuning.wander.mode == demo::WanderMode::steering);
     const Body body;
-    demo::Agent commanded(0, {}, 1), held(1, {}, 2), asleep(2, {}, 3);
+    demo::Agent commanded({}, 0, {}, 1), held({}, 1, {}, 2), asleep({}, 2, {}, 3);
     for (auto *agent : {&commanded, &held, &asleep}) {
         agent->update_visibility(everywhere, body);
         agent->advance_navigation(tick_seconds, body, navigation, tuning);
@@ -470,7 +472,7 @@ TEST_CASE("seeded wandering picks new reachable destinations and yields to expli
     kinetra::Navigation nav;
     nav.rebuild({{-100, -100}, {100, 100}}, {});
     Body body;
-    demo::Agent a(0, {}, 123), repeat(0, {}, 123), other(0, {}, 456);
+    demo::Agent a({}, 0, {}, 123), repeat({}, 0, {}, 123), other({}, 0, {}, 456);
     for (auto *agent : {&a, &repeat, &other})
         agent->update_visibility({{-100, -100}, {100, 100}}, body);
     // The twelve legs below leave the default home range, so the agent roams freely.
@@ -500,7 +502,7 @@ TEST_CASE("seeded wandering picks new reachable destinations and yields to expli
                   "Arrival must resume wandering around the new location");
     nav.rebuild({{-1, -1}, {1, 1}}, {});
     body.position = {};
-    demo::Agent enclosed(1, {});
+    demo::Agent enclosed({}, 1, {});
     enclosed.update_visibility({{-1, -1}, {1, 1}}, body);
     enclosed.advance_navigation(1.f / 120, body, nav, tuning);
     CHECK_MESSAGE((enclosed.wandering() && enclosed.route().empty() && !enclosed.replan_in()),
@@ -510,7 +512,7 @@ TEST_CASE("seeded wandering picks new reachable destinations and yields to expli
 TEST_CASE("wandering curves before arrival and short timers do not interrupt commanded travel") {
     Navigation navigation;
     navigation.rebuild({{-100, -100}, {100, 100}}, {});
-    demo::Agent agent(0, {}, 123);
+    demo::Agent agent({}, 0, {}, 123);
     Body body;
     body.motion = Motion::controlled;
     agent.update_visibility({{-100, -100}, {100, 100}}, body);
@@ -549,7 +551,7 @@ TEST_CASE("steering wander moves an agent on a curved course without planning a 
     const Navigation navigation;
     const demo::Tuning tuning;
     REQUIRE_MESSAGE(tuning.wander.mode == demo::WanderMode::steering, "Steering is not the default");
-    demo::Agent agent(0, {}, 123);
+    demo::Agent agent({}, 0, {}, 123);
     Body body;
     body.motion = Motion::controlled;
     agent.update_visibility(everywhere, body);
@@ -580,7 +582,7 @@ TEST_CASE("steering wander moves an agent on a curved course without planning a 
 TEST_CASE("steering wander is repeatable for a seed and differs between seeds") {
     const Navigation navigation;
     const demo::Tuning tuning;
-    demo::Agent agent(0, {}, 123), repeat(0, {}, 123), other(0, {}, 456);
+    demo::Agent agent({}, 0, {}, 123), repeat({}, 0, {}, 123), other({}, 0, {}, 456);
     Body body;
     body.motion = Motion::controlled;
     for (auto *each : {&agent, &repeat, &other})
@@ -602,7 +604,7 @@ TEST_CASE("steering wander returns an agent to its home range and keeps it there
     const Navigation navigation;
     const demo::Tuning tuning;
     const Vec2 home{3, -2};
-    demo::Agent agent(0, home, 123);
+    demo::Agent agent({}, 0, home, 123);
     Body body;
     body.motion = Motion::controlled;
     // Well beyond the home range of 12 units.
@@ -627,7 +629,7 @@ TEST_CASE("commanded travel plans a route for a steering wanderer and steering r
     Navigation navigation;
     navigation.rebuild({{-20, -20}, {20, 20}}, {});
     const demo::Tuning tuning;
-    demo::Agent agent(0, {}, 123);
+    demo::Agent agent({}, 0, {}, 123);
     Body body;
     agent.update_visibility(everywhere, body);
     agent.advance_navigation(tick_seconds, body, navigation, tuning);
@@ -650,7 +652,7 @@ TEST_CASE("route wander starts its legs toward home beyond the home range") {
     navigation.rebuild({{-100, -100}, {100, 100}}, {});
     const auto tuning = route_wander();
     const Vec2 home{};
-    demo::Agent agent(0, home, 123);
+    demo::Agent agent({}, 0, home, 123);
     Body body;
     body.position = {40, 0};
     agent.update_visibility(everywhere, body);
@@ -680,7 +682,7 @@ TEST_CASE("a crowded population spawns visible near the initial camera without o
     scene.stream(camera);
     std::size_t visible = 0;
     for (const auto &agent : scene.population().agents()) {
-        const auto &body = scene.bodies().world().body(agent.body_id());
+        const auto &body = scene.bodies().world().body(agent.body());
         if (scene.view().overlaps(bounds(body)))
             ++visible;
         CHECK_MESSAGE(!collide(body, scene.bodies().world().body(scene.bodies().player())),
@@ -742,7 +744,9 @@ TEST_CASE("teleport walking and camera follow respect free space and manual inpu
     CHECK_MESSAGE(scene.teleport({0, 0}), "Free teleport rejected");
     CHECK_MESSAGE(!scene.teleport({999, 999}), "Offscreen teleport accepted");
     const auto saved_player = scene.bodies().world().body(scene.bodies().player());
-    CHECK_MESSAGE((!scene.teleport(scene.bodies().world().body(scene.bodies().player() + 1).position) &&
+    // The first prop follows the player among the movers.
+    const auto prop = scene.bodies().movers()[scene.bodies().mover_index(scene.bodies().player()) + 1];
+    CHECK_MESSAGE((!scene.teleport(scene.bodies().world().body(prop).position) &&
                    same(saved_player, scene.bodies().world().body(scene.bodies().player()))),
                   "Teleport overlap accepted or rejection mutated player");
     CHECK_MESSAGE(scene.walk_to({12, 0}), "Player walk route missing");
@@ -801,7 +805,7 @@ TEST_CASE("the player and agents depart from static geometry they touch") {
             CHECK_MESSAGE(length(scene.bodies().world().body(scene.bodies().player()).position - goal) <
                               0.45f,
                           "Player stayed stuck at static geometry");
-            demo::Agent agent(0, player.position, 42);
+            demo::Agent agent({}, 0, player.position, 42);
             Body walker = player;
             walker.shape = Shape::circle;
             walker.radius = 0.32f;
@@ -941,7 +945,7 @@ TEST_CASE("circle obstacles keep swept route clearance and occupied goals resolv
         CHECK_MESSAGE(nav.clear(previous, point), "Smoothed circle route lacks swept clearance");
         previous = point;
     }
-    demo::Agent agent(0, {-8, 0});
+    demo::Agent agent({}, 0, {-8, 0});
     Body body;
     body.position = {-8, 0};
     agent.update_visibility({{-20, -20}, {20, 20}}, body);
@@ -991,16 +995,15 @@ TEST_CASE("the population is seeded and dispersed and streams without duplicates
     demo::Simulation scene(100, 42), repeat(100, 42), different(100, 43);
     bool spread = false, changed = false;
     for (std::size_t i = 0; i < scene.population().agents().size(); ++i) {
-        const auto &body = scene.bodies().world().body(scene.population().agents()[i].body_id());
-        CHECK_MESSAGE(same(body, repeat.bodies().world().body(repeat.population().agents()[i].body_id())),
+        const auto &body = scene.bodies().world().body(scene.population().agents()[i].body());
+        CHECK_MESSAGE(same(body, repeat.bodies().world().body(repeat.population().agents()[i].body())),
                       "Population seed not repeatable");
         changed = changed ||
-                  !same(body, different.bodies().world().body(different.population().agents()[i].body_id()));
+                  !same(body, different.bodies().world().body(different.population().agents()[i].body()));
         spread = spread || length(body.position - Vec2{0, -18}) > 25;
         for (std::size_t j = 0; j < i; ++j)
-            CHECK_MESSAGE(
-                !collide(body, scene.bodies().world().body(scene.population().agents()[j].body_id())),
-                "Spawned agents overlap");
+            CHECK_MESSAGE(!collide(body, scene.bodies().world().body(scene.population().agents()[j].body())),
+                          "Spawned agents overlap");
     }
     CHECK_MESSAGE((spread && changed), "Population not dispersed or seed independent");
     Camera2D camera;
@@ -1015,9 +1018,8 @@ TEST_CASE("the population is seeded and dispersed and streams without duplicates
                   "Stationary camera duplicated agents");
     for (const auto &agent : scene.population().agents()) {
         CHECK_MESSAGE(agent.home().x > 400, "Distant agent was retained");
-        CHECK_MESSAGE(
-            (agent.body_id() < scene.bodies().moving_count() && agent.body_id() != scene.bodies().player()),
-            "Compaction left an invalid agent handle");
+        CHECK_MESSAGE((scene.bodies().moves(agent.body()) && agent.body() != scene.bodies().player()),
+                      "Eviction left an agent without its body");
     }
     const auto player_before = scene.bodies().world().body(scene.bodies().player());
     camera.position = {};
@@ -1045,7 +1047,7 @@ TEST_CASE("orders reach only their agents and stalled commands resume wandering"
     kinetra::Navigation navigation;
     navigation.rebuild({{-30, -30}, {30, 30}}, {});
     Body body;
-    demo::Agent agent(0, {});
+    demo::Agent agent({}, 0, {});
     agent.update_visibility({{-30, -30}, {30, 30}}, body);
     agent.retarget({500, 500});
     for (int elapsed = 0; elapsed < 21; ++elapsed)
@@ -1053,7 +1055,7 @@ TEST_CASE("orders reach only their agents and stalled commands resume wandering"
     CHECK_MESSAGE((agent.wandering() && !agent.route().empty()), "Stalled command never resumed wandering");
 }
 
-TEST_CASE("an arranged scene holds the movers then the obstacles and plans around them") {
+TEST_CASE("an arranged scene holds the movers, then the obstacles, and plans around them") {
     demo::Simulation scene(1, 42);
     scene.set_gravity({0, -1});
     const Body obstacle = wall_box(0);
@@ -1063,12 +1065,18 @@ TEST_CASE("an arranged scene holds the movers then the obstacles and plans aroun
     walker.position = {-12, 0};
     scene.arrange({walker, follower_player({-12, -15})}, 1, {obstacle}, {{-20, -20}, {20, 20}});
     REQUIRE(scene.bodies().world().bodies().size() == 3);
-    CHECK(scene.bodies().moving_count() == 2);
-    CHECK(scene.bodies().player() == 1);
+    REQUIRE(scene.bodies().moving_count() == 2);
+    CHECK(scene.bodies().player() == scene.bodies().movers()[1]);
+    // The world holds them in this order too, which physics visits.
     CHECK(same(scene.bodies().world().body(0), walker));
     CHECK(same(scene.bodies().world().body(2), obstacle));
+    CHECK(scene.bodies().world().handle(0) == scene.bodies().movers()[0]);
+    CHECK(scene.streamer().handles().size() == 1);
+    CHECK(scene.bodies().world().handle(2) == scene.streamer().handles()[0]);
     CHECK(scene.bodies().world().gravity.y == -1);
-    CHECK(scene.population().agents().size() == 1);
+    REQUIRE(scene.population().agents().size() == 1);
+    // The agent drives the new mover at its old body's mover index.
+    CHECK(scene.population().agents()[0].body() == scene.bodies().movers()[0]);
     CHECK_FALSE(scene.walker().goal());
     CHECK_FALSE(scene.streamer().navigation().clear({-12, 0}, {12, 0}));
     CHECK_FALSE(scene.streamer().navigation().path({-12, 0}, {12, 0}).empty());
@@ -1084,7 +1092,7 @@ TEST_CASE("arranging a player or agent outside the movers is rejected before any
                     std::invalid_argument);
     CHECK_THROWS_AS(scene.arrange({Body{}, follower_player({0, 0})}, 2, {}, {{-20, -20}, {20, 20}}),
                     std::invalid_argument);
-    // The agent's body id 0 may not be the player.
+    // The agent's mover index 0 may not be the player's.
     CHECK_THROWS_AS(scene.arrange({follower_player({0, 0}), Body{}}, 0, {}, {{-20, -20}, {20, 20}}),
                     std::invalid_argument);
     REQUIRE(scene.bodies().world().bodies().size() == before.size());
@@ -1100,5 +1108,9 @@ TEST_CASE("only moving bodies can be placed through the scene") {
     REQUIRE(scene.bodies().world().bodies().size() > scene.bodies().moving_count());
     scene.moving_body(scene.bodies().player()).position = {1, 2};
     CHECK(scene.bodies().world().body(scene.bodies().player()).position.y == 2);
-    CHECK_THROWS_AS(scene.moving_body(scene.bodies().moving_count()), std::out_of_range);
+    // Terrain and a handle that names no body are no movers.
+    CHECK_THROWS_AS(
+        scene.moving_body(scene.bodies().world().handle(scene.bodies().world().bodies().size() - 1)),
+        std::out_of_range);
+    CHECK_THROWS_AS(scene.moving_body(kinetra::BodyHandle{}), std::out_of_range);
 }

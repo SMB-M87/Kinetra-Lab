@@ -30,17 +30,16 @@ constexpr int passing_sample_ticks = 4;
 /// wait and the longest stretch without progress; and the pause before a pair whose plan
 /// failed may plan again.
 constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
+} // namespace
 
-/// Plans the routes of the agents in `events`' ended plans again, from where they are.
-void replan_after(std::span<const PassingEvent> events, std::span<Agent> agents) {
+void PassingAdapter::replan_after(std::span<const PassingEvent> events, std::span<Agent> agents) const {
     for (const auto &event : events)
         if (event.kind == PassingEventKind::ended)
-            for (auto id : event.movers)
+            for (auto mover : event.movers)
                 for (auto &agent : agents)
-                    if (agent.body_id() == id)
+                    if (mover < movers_.size() && agent.body() == movers_[mover])
                         agent.invalidate_route();
 }
-} // namespace
 
 void PassingAdapter::set(bool on, std::span<Agent> agents) {
     if (on_ && !on)
@@ -48,12 +47,18 @@ void PassingAdapter::set(bool on, std::span<Agent> agents) {
     on_ = on;
 }
 
-void PassingAdapter::cancel(std::size_t body, std::span<Agent> agents) {
-    replan_after(coordinator_.cancel(body), agents);
+void PassingAdapter::cancel(BodyHandle body, std::span<Agent> agents) {
+    // A mover that was not in the last step is in no plan.
+    for (std::size_t mover = 0; mover < movers_.size(); ++mover)
+        if (movers_[mover] == body) {
+            replan_after(coordinator_.cancel(mover), agents);
+            return;
+        }
 }
 
 void PassingAdapter::end(std::span<Agent> agents) {
     replan_after(coordinator_.clear(), agents);
+    movers_.clear();
 }
 
 void PassingAdapter::run(TickContext &tick) {
@@ -79,8 +84,10 @@ void PassingAdapter::run(TickContext &tick) {
                                        .progress_distance = speed * passing_progress_fraction};
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
-    std::vector<PassingMover> movers(tick.bodies.moving_count());
-    for (std::size_t id = 0; id < tick.bodies.moving_count(); ++id) {
+    const BodyStore &store = tick.bodies;
+    movers_.assign(store.movers().begin(), store.movers().end());
+    std::vector<PassingMover> movers(store.moving_count());
+    for (std::size_t id = 0; id < store.moving_count(); ++id) {
         auto &mover = movers[id];
         mover.body = tick.snapshot.bodies[id];
         mover.body.velocity = mover.body.velocity * dt;
@@ -89,7 +96,7 @@ void PassingAdapter::run(TickContext &tick) {
     }
     for (std::size_t i = 0; i < agents.size(); ++i) {
         const auto &agent = agents[i];
-        auto &mover = movers[agent.body_id()];
+        auto &mover = movers[store.mover_index(agent.body())];
         mover.destination = agent.goal();
         if (!agent.active()) {
             mover.state = PassingMoverState::standing;
@@ -115,7 +122,7 @@ void PassingAdapter::run(TickContext &tick) {
     events_ = coordinator_.step(movers, settings, lanes_clear);
     replan_after(events_, tick.agents);
     for (std::size_t i = 0; i < agents.size(); ++i)
-        if (const auto target = coordinator_.target(agents[i].body_id()))
+        if (const auto target = coordinator_.target(store.mover_index(agents[i].body())))
             targets[i] = target->point;
 }
 } // namespace demo
