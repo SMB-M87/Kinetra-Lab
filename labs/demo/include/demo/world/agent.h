@@ -4,11 +4,11 @@
 
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/random.h>
+#include <kinetra/simulation/route_follower.h>
 
 #include <cstdint>
 #include <random>
 #include <span>
-#include <vector>
 
 namespace demo {
 
@@ -20,6 +20,14 @@ namespace demo {
 /// routes, as WanderTuning::mode says; both turn back beyond the home range. An agent that
 /// holds on arrival stays where its commanded travel ends instead of wandering, until the
 /// next retarget(); a Showcase uses it to send agents from stop to stop.
+///
+/// Commanded travel and each wander leg are a trip of a kinetra::RouteFollower: it keeps
+/// the goal, the waypoints ahead, the replan time and the arrival, with the route planned
+/// on the scene's Navigation and followed by kinetra::route_target(). A trip is planned
+/// again every two seconds, its goal moves to the end of every route found, a plan that
+/// finds none drops the route, and an agent within 0.6 units of its goal arrives before it
+/// steers in that tick. Holding, steering wander and a wander leg that could not be chosen
+/// are no trip.
 class Agent {
   public:
     /// An agent for world body `body_id`, wandering around `home`. Its random sequence is
@@ -33,17 +41,19 @@ class Agent {
     void remap_body(std::size_t id) { body_id_ = id; }
     /// Where the agent was placed; the center of the range it wanders in.
     kinetra::Vec2 home() const { return home_; }
-    /// The point the agent heads for: a commanded goal, the end of its wander route, or the
-    /// point it steers at while it wanders without a route.
-    kinetra::Vec2 goal() const { return goal_; }
-    /// Waypoints still ahead; empty while the agent steers without a route.
-    std::span<const kinetra::Vec2> route() const { return route_; }
+    /// The point the agent heads for: the goal of its trip (a commanded goal or the end of
+    /// its wander route), the point it holds at, the point it steers at while it wanders
+    /// without a route, or where it stood when it found no wander leg.
+    kinetra::Vec2 goal() const { return trip_.following() ? *trip_.goal() : goal_; }
+    /// Waypoints still ahead; empty outside a trip and while a trip has no route.
+    std::span<const kinetra::Vec2> route() const { return trip_.route(); }
     /// Whether the agent is awake: its body overlapped the active view at the last
     /// update_visibility(). Dormant agents neither steer nor take commands.
     bool active() const { return active_; }
-    /// Simulated seconds until the route is planned again; zero or less means at the next
-    /// active tick.
-    float replan_in() const { return replan_in_; }
+    /// Simulated seconds until the route is planned again, or the next wander leg chosen
+    /// when the agent found none; zero or less means at the next active tick. Outside a
+    /// trip it keeps counting down in every active tick from where the trip left it.
+    float replan_in() const { return trip_.following() ? trip_.replan_in() : idle_replan_in_; }
     /// Whether the agent wanders or holds, rather than travelling to a commanded goal.
     bool wandering() const { return wandering_; }
     /// Whether the agent stands at the end of its commanded travel (hold_on_arrival()). A
@@ -55,18 +65,24 @@ class Agent {
     bool steers_without_route() const { return steers_without_route_; }
 
     /// Commands an awake agent to travel to `destination` for at most 20 active simulated
-    /// seconds; a dormant agent ignores it. Keeps the displayed route until the next active
-    /// tick computes a replacement. Ends a hold.
+    /// seconds; a dormant agent ignores it, and so does every agent for a `destination`
+    /// that is not finite. Keeps the displayed route until the next active tick computes a
+    /// replacement. Ends a hold.
     void retarget(kinetra::Vec2 destination);
     /// From now on, commanded travel that ends, by arrival or by its time limit, leaves the
     /// agent holding: it steers at the point where the travel ended, without a route, until
     /// the next retarget(). An agent that wanders holds at once, at its goal(), which for a
     /// new agent is its home.
     void hold_on_arrival();
-    /// Plans the route again at the next active tick, for example after terrain changed.
-    void invalidate_route() { replan_in_ = 0; }
+    /// Plans the route again at the next active tick, for example after terrain changed;
+    /// an agent that found no wander leg tries again then.
+    void invalidate_route() {
+        trip_.invalidate();
+        idle_replan_in_ = 0;
+    }
     /// Wakes the agent when `body`, its own body, overlaps `view`, and puts it to sleep
-    /// otherwise. Falling asleep drops the route; waking up replans it.
+    /// otherwise. Falling asleep drops the route and keeps the goal and the replan time;
+    /// waking up replans it.
     void update_visibility(kinetra::Aabb view, const kinetra::Body &body);
 
     /// Advance active patrol/replanning state and consume reached waypoints.
@@ -99,8 +115,17 @@ class Agent {
     /// Ends commanded travel: the agent holds at its goal when it holds on arrival, and
     /// wanders otherwise.
     void end_travel();
+    /// Ends the trip, if any, for an agent that holds, steers or found no wander leg:
+    /// goal() becomes `goal` and replan_in() goes on from `replan_in`.
+    void leave_trip(kinetra::Vec2 goal, float replan_in);
     /// Simulated seconds between two plans of the same route.
     static constexpr float replan_interval = 2;
+    /// Distance in world units to the goal of a trip below which the agent arrives.
+    static constexpr float arrival_distance = 0.6f;
+    /// The settings of every trip, as the class comment describes them.
+    static constexpr kinetra::RouteFollowerSettings trip_settings{replan_interval, arrival_distance,
+                                                                  kinetra::ReplanGoal::route_end,
+                                                                  kinetra::FailedReplan::drops_route};
     /// One full turn in radians.
     static constexpr float full_turn = 6.283185307f;
     /// Share of the home range inside which steering wander is free; beyond it the agent
@@ -118,10 +143,15 @@ class Agent {
     /// returns over the same time once the body travels again.
     static constexpr float stall_release = 1;
     std::size_t body_id_;
+    /// `goal_`: the point goal() reports outside a trip.
     kinetra::Vec2 home_, goal_;
-    std::vector<kinetra::Vec2> route_;
+    /// Commanded travel or the current wander leg; follows nothing otherwise.
+    kinetra::RouteFollower trip_{trip_settings};
     bool active_{};
-    float replan_in_{};
+    /// What replan_in() reports outside a trip, as it counted before trips were followed by
+    /// a kinetra::RouteFollower. It also starts the next attempt of an agent that found no
+    /// wander leg.
+    float idle_replan_in_{};
     bool wandering_{true};
     bool holding_{}, holds_on_arrival_{};
     bool steers_without_route_{};

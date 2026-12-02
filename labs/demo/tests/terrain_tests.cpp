@@ -8,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -330,7 +331,28 @@ TEST_CASE("a dormant agent keeps its goal and replan time and plans its trip aga
                   "A woken agent did not plan its trip again");
 }
 
-TEST_CASE("an agent that found no wander leg tries again after the replan time, or at once when invalidated") {
+TEST_CASE("an agent ignores a command to a point that is not finite") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-20, -20}, {20, 20}}, {});
+    const Body body;
+    const auto tuning = route_wander();
+    demo::Agent agent(0, body.position);
+    agent.update_visibility(everywhere, body);
+    agent.retarget({12, 0});
+    agent.advance_navigation(tick_seconds, body, navigation, tuning);
+    const auto route = std::vector<Vec2>(agent.route().begin(), agent.route().end());
+    const float replan_in = agent.replan_in();
+    for (const float bad :
+         {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        agent.retarget({bad, 0});
+        CHECK_MESSAGE((!agent.wandering() && agent.goal() == Vec2{12, 0} && agent.replan_in() == replan_in &&
+                       std::ranges::equal(agent.route(), route)),
+                      "A command to no point changed the agent");
+    }
+}
+
+TEST_CASE(
+    "an agent that found no wander leg tries again after the replan time, or at once when invalidated") {
     kinetra::Navigation navigation;
     navigation.rebuild({{-1, -1}, {1, 1}}, {});
     const Body body;
