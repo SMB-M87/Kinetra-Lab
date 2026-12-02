@@ -3,10 +3,12 @@
 #include "demo/world/tuning.h"
 
 #include <kinetra/simulation/navigation.h>
+#include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/state_machine.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -14,8 +16,9 @@
 
 namespace demo {
 
-/// Patrol entity referencing a simulation-owned physics body by a simulation-remapped index.
-/// Seeded wander, commanded travel, route, visibility and replanning share one lifecycle.
+/// Patrol entity driving a simulation-owned physics body, which it names by its stable
+/// kinetra::BodyHandle. Seeded wander, commanded travel, route, visibility and replanning
+/// share one lifecycle.
 ///
 /// An agent wanders around its home until retarget() commands a goal. Commanded travel
 /// always follows a planned route. Wandering either steers without a route or plans short
@@ -36,15 +39,18 @@ namespace demo {
 /// sleeps and goes on with it when it wakes.
 class Agent {
   public:
-    /// An agent for world body `body_id`, wandering around `home`. Its random sequence is
-    /// derived from `seed` and the body id, so agents of one simulation wander differently but
-    /// repeatably. It starts dormant: update_visibility() wakes it.
-    Agent(std::size_t body_id, kinetra::Vec2 home, std::uint32_t seed = 0);
+    /// An agent driving world body `body`, wandering around `home`. Its random sequence is
+    /// derived from `seed` and `mover`, its body's mover index when it was added
+    /// (BodyStore::movers()), so agents of one simulation wander differently but repeatably.
+    /// It starts dormant: update_visibility() wakes it.
+    Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed = 0);
 
-    /// World body id of the agent's body, kept current by the simulation.
-    std::size_t body_id() const { return body_id_; }
-    /// Points the agent at body `id` after the simulation renumbered the world.
-    void remap_body(std::size_t id) { body_id_ = id; }
+    /// Handle of the agent's body in the simulation's world; it names the body for the
+    /// agent's whole life.
+    kinetra::BodyHandle body() const { return body_; }
+    /// Drives body `body` from now on: Simulation::arrange() replaces every body of the world,
+    /// and each agent takes the new body at its old body's mover index.
+    void rebind(kinetra::BodyHandle body) { body_ = body; }
     /// Where the agent was placed; the center of the range it wanders in.
     kinetra::Vec2 home() const { return home_; }
     /// The point the agent heads for: the goal of its trip (a commanded goal or the end of
@@ -173,7 +179,7 @@ class Agent {
     /// Seconds of being stalled after which the pull toward home has faded completely; it
     /// returns over the same time once the body travels again.
     static constexpr float stall_release = 1;
-    std::size_t body_id_;
+    kinetra::BodyHandle body_;
     /// `goal_`: the point goal() reports outside a trip.
     kinetra::Vec2 home_, goal_;
     /// Commanded travel or the current wander leg; follows nothing otherwise.

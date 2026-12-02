@@ -32,8 +32,7 @@ void Population::populate_initial(int count, std::uint32_t seed, BodyStore &bodi
             populated_.emplace(x, y);
 }
 
-bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyStore &bodies,
-                                 bool terrain_dropped) {
+bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyStore &bodies) {
     bool added = false;
     for (const auto &[coordinate, obstacles] : terrain.chunks()) {
         const Vec2 corner{float(coordinate.first) * Terrain::chunk_size,
@@ -44,12 +43,6 @@ bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyS
         std::seed_seq sequence{terrain.seed(), std::uint32_t(coordinate.first),
                                std::uint32_t(coordinate.second), 12345u};
         std::mt19937 random(sequence);
-        // Remove disposable obstacles before inserting movers to retain stable indices.
-        if (!terrain_dropped && !added) {
-            const auto moving = bodies.movers();
-            const std::vector<Body> movers(moving.begin(), moving.end());
-            bodies.keep_only(movers);
-        }
         added = true;
         for (int attempt = 0, made = 0; attempt < 160 && made < 12 && agents_.size() < maximum_agents;
              ++attempt) {
@@ -69,41 +62,43 @@ void Population::forget_chunks(Aabb retained) {
     });
 }
 
-void Population::place(std::span<const std::size_t> ids, std::uint32_t seed, const BodyStore &bodies,
+void Population::place(std::span<const BodyHandle> movers, std::uint32_t seed, const BodyStore &bodies,
                        PassingAdapter &passing) {
     std::vector<bool> taken(bodies.moving_count());
-    for (auto id : ids) {
-        if (id >= bodies.moving_count() || id == bodies.player() || taken[id])
+    for (const auto mover : movers) {
+        if (!bodies.moves(mover) || mover == bodies.player() || taken[bodies.mover_index(mover)])
             throw std::invalid_argument("Placed agents need distinct moving bodies other than the player");
-        taken[id] = true;
+        taken[bodies.mover_index(mover)] = true;
     }
     passing.end(agents_);
     agents_.clear();
-    for (auto id : ids) {
-        const auto &body = bodies.body(id);
-        auto &agent = agents_.emplace_back(id, body.position, seed);
+    for (const auto mover : movers) {
+        const auto &body = bodies.body(mover);
+        auto &agent = agents_.emplace_back(mover, bodies.mover_index(mover), body.position, seed);
         agent.update_visibility(bounds(body), body);
     }
 }
 
-void Population::evict(const std::vector<bool> &discard, std::span<const std::size_t> remap,
-                       Selection &selection) {
+void Population::evict(const BodyStore &bodies, Selection &selection) {
     std::erase_if(agents_, [&](const Agent &a) {
-        if (!discard[a.body_id()])
+        if (bodies.world().contains(a.body()))
             return false;
         if (selection.holds(a))
             selection.clear();
         return true;
     });
-    for (auto &agent : agents_)
-        agent.remap_body(remap[agent.body_id()]);
+}
+
+void Population::rebind(std::span<const std::size_t> movers, const BodyStore &bodies) {
+    for (std::size_t i = 0; i < agents_.size(); ++i)
+        agents_[i].rebind(bodies.movers()[movers[i]]);
 }
 
 void Population::command(std::size_t index, Vec2 destination, PassingAdapter &passing,
                          ShowcaseRunner &showcase) {
     auto &agent = agents_.at(index);
     if (agent.active())
-        passing.cancel(agent.body_id(), agents_);
+        passing.cancel(agent.body(), agents_);
     agent.retarget(destination);
     // A dormant agent ignores the command, so the showcase keeps it.
     if (agent.active())
@@ -117,7 +112,7 @@ void Population::command_all(Vec2 destination, PassingAdapter &passing, Showcase
 
 void Population::wake(Aabb area, const BodyStore &bodies) {
     for (auto &agent : agents_)
-        agent.update_visibility(area, bodies.body(agent.body_id()));
+        agent.update_visibility(area, bodies.body(agent.body()));
 }
 
 void Population::invalidate_routes() {
@@ -141,14 +136,16 @@ bool Population::spawn(Vec2 position, const Terrain::Chunks &chunks, BodyStore &
     b.half_extents = {0.4f, 0.25f};
     b.radius = 0.32f;
     b.friction = 0;
-    for (const auto &other : bodies.world().bodies())
-        if (length(other.position - position) < 1.5f)
+    // Movers keep their distance; terrain only must not overlap the new body (below).
+    for (const auto mover : bodies.movers())
+        if (length(bodies.body(mover).position - position) < 1.5f)
             return false;
     for (const auto &[coordinate, obstacles] : chunks)
         for (const auto &obstacle : obstacles)
             if (collide(b, obstacle))
                 return false;
-    agents_.emplace_back(bodies.add(b), position, seed);
+    const std::size_t mover = bodies.moving_count();
+    agents_.emplace_back(bodies.add_mover(b), mover, position, seed);
     return true;
 }
 } // namespace demo

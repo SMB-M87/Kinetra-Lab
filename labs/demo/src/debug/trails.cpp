@@ -8,17 +8,17 @@
 namespace demo {
 
 void AidTrails::update(AidedBodies aids, const Simulation &simulation, double time,
-                       const std::function<kinetra::Vec2(std::size_t)> &drawn) {
+                       const std::function<kinetra::Vec2(kinetra::BodyHandle)> &drawn) {
     if (aids == AidedBodies::none) {
         trails_.clear();
         return;
     }
-    // The bodies aided in this frame, by the key that survives renumbering.
+    // The bodies aided in this frame, by the key that survives a new arrangement.
     std::vector<Kept> aided;
     const auto selected = simulation.selected_body();
     for (const auto &agent : simulation.population().agents())
-        if (aids == AidedBodies::all ? agent.active() : selected && agent.body_id() == *selected)
-            aided.push_back({agent.home(), agent.body_id(), kinetra::Trail{seconds_}});
+        if (aids == AidedBodies::all ? agent.active() : selected && agent.body() == *selected)
+            aided.push_back({agent.home(), agent.body(), kinetra::Trail{seconds_}});
     if (aids == AidedBodies::all)
         aided.push_back({std::nullopt, simulation.bodies().player(), kinetra::Trail{seconds_}});
     for (auto &kept : aided) {
@@ -36,9 +36,9 @@ void AidTrails::update(AidedBodies aids, const Simulation &simulation, double ti
     trails_ = std::move(aided);
 }
 
-const kinetra::Trail *AidTrails::find(std::size_t id) const {
+const kinetra::Trail *AidTrails::find(kinetra::BodyHandle body) const {
     for (const auto &kept : trails_)
-        if (kept.body == id)
+        if (kept.body == body)
             return &kept.trail;
     return nullptr;
 }

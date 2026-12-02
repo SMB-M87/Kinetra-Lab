@@ -489,8 +489,7 @@ Vec2 nearest_demo_agent(Tour &tour, Vec2 near) {
     for (const auto &agent : scene.population().agents()) {
         if (!agent.active())
             continue;
-        const Vec2 point =
-            tour.camera().world_to_screen(scene.bodies().world().body(agent.body_id()).position);
+        const Vec2 point = tour.camera().world_to_screen(scene.bodies().world().body(agent.body()).position);
         if (!best || kinetra::length(point - near) < kinetra::length(*best - near))
             best = point;
     }

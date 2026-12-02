@@ -1,50 +1,89 @@
 #include "demo/world/body_store.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace demo {
 using namespace kinetra;
 
-Body &BodyStore::moving_body(std::size_t id) {
-    if (id >= moving_count_)
-        throw std::out_of_range("Simulation body id is not a moving body");
-    return world_.body(id);
+bool BodyStore::moves(BodyHandle body) const noexcept {
+    // A stale entry of mover_of_slot_ never matches: movers_ holds the handle with its
+    // generation, and an index past the end names nothing.
+    if (body.slot >= mover_of_slot_.size())
+        return false;
+    const std::size_t index = mover_of_slot_[body.slot];
+    return index < movers_.size() && movers_[index] == body;
 }
 
-void BodyStore::keep_only(std::span<const Body> movers) {
+std::size_t BodyStore::mover_index(BodyHandle body) const {
+    if (!moves(body))
+        throw std::out_of_range("Simulation body handle names no mover");
+    return mover_of_slot_[body.slot];
+}
+
+Body &BodyStore::moving_body(BodyHandle body) {
+    if (!moves(body))
+        throw std::out_of_range("Simulation body handle names no mover");
+    return world_.body(body);
+}
+
+BodyHandle BodyStore::add_mover(const Body &body) {
+    movers_.reserve(movers_.size() + 1); // Before the world changes.
+    const auto handle = world_.insert(body);
+    movers_.push_back(handle);
+    index_movers(movers_.size() - 1);
+    return handle;
+}
+
+void BodyStore::set_player(BodyHandle body) {
+    if (!moves(body))
+        throw std::invalid_argument("The player must be a mover");
+    player_ = body;
+}
+
+void BodyStore::evict(std::span<const BodyHandle> evicted) {
+    std::vector<bool> leaving(movers_.size());
+    for (const auto body : evicted) {
+        if (!moves(body) || body == player_ || leaving[mover_index(body)])
+            throw std::invalid_argument("Only distinct movers other than the player can be evicted");
+        leaving[mover_index(body)] = true;
+    }
+    for (const auto body : evicted)
+        world_.remove(body);
+    // The others keep their order, so only the movers after the first evicted one change
+    // their mover index.
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < movers_.size(); ++i)
+        if (!leaving[i])
+            movers_[kept++] = movers_[i];
+    movers_.resize(kept);
+    const auto first = std::find(leaving.begin(), leaving.end(), true);
+    index_movers(static_cast<std::size_t>(first - leaving.begin()));
+}
+
+void BodyStore::remove_terrain(BodyHandle body) {
+    if (moves(body))
+        throw std::invalid_argument("A mover is no terrain");
+    world_.remove(body);
+}
+
+void BodyStore::arrange(std::span<const Body> movers, std::size_t player) {
+    if (player >= movers.size())
+        throw std::invalid_argument("Arranged player must be one of the movers");
     world_.clear();
+    movers_.clear();
     for (const auto &body : movers)
-        world_.add(body);
+        movers_.push_back(world_.insert(body));
+    index_movers(0);
+    player_ = movers_[player];
 }
 
-void BodyStore::load_terrain(std::span<const Body> terrain) {
-    moving_count_ = world_.bodies().size();
-    for (const auto &body : terrain)
-        world_.add(body);
-}
-
-std::vector<std::size_t> BodyStore::remove(const std::vector<bool> &discard) {
-    // Compact the movers and remap every handle at once; the terrain is loaded again later.
-    std::vector<std::size_t> remap(moving_count_);
-    std::vector<Body> retained;
-    for (std::size_t i = 0; i < moving_count_; ++i)
-        if (!discard[i]) {
-            remap[i] = retained.size();
-            retained.push_back(world_.body(i));
-        }
-    player_ = remap[player_];
-    keep_only(retained);
-    moving_count_ = retained.size();
-    return remap;
-}
-
-void BodyStore::arrange(std::span<const Body> movers, std::size_t player, std::span<const Body> terrain) {
-    world_.clear();
-    for (const auto &body : movers)
-        world_.add(body);
-    for (const auto &body : terrain)
-        world_.add(body);
-    moving_count_ = movers.size();
-    player_ = player;
+void BodyStore::index_movers(std::size_t first) {
+    for (std::size_t i = first; i < movers_.size(); ++i) {
+        const auto slot = movers_[i].slot;
+        if (slot >= mover_of_slot_.size())
+            mover_of_slot_.resize(slot + 1);
+        mover_of_slot_[slot] = i;
+    }
 }
 } // namespace demo

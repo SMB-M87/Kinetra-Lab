@@ -23,9 +23,9 @@ namespace demo {
 /// Distances are world units.
 ///
 /// The population remembers which terrain chunks it populated, so a chunk spawns agents only
-/// on its first activation while it stays resident. Body ids change when the store is
-/// rebuilt: evict() applies the store's remap. A value type: a copy is an independent
-/// population.
+/// on its first activation while it stays resident. Every agent names its body by its
+/// handle, which no other body's removal changes; evict() drops the agents whose body the
+/// store no longer holds. A value type: a copy is an independent population.
 class Population {
   public:
     /// Largest population; populate_chunks() spawns no agent beyond it.
@@ -40,39 +40,38 @@ class Population {
 
     /// Terrain's start: spawns `count` agents at points drawn from `seed` in the 72 by 48
     /// unit region around the player's start at (0, -18), clear of the seed's terrain, of
-    /// the bodies in `bodies` and of the spot reserved for the player and the props, and
-    /// adds their bodies to `bodies`. With any agent, the twelve chunks around the start
+    /// the movers in `bodies` and of the spot reserved for the player and the props, and
+    /// adds their bodies to `bodies` as movers. With any agent, the twelve chunks around the start
     /// count as populated. Throws std::runtime_error when an agent finds no free point in
     /// 1000 attempts.
     void populate_initial(int count, std::uint32_t seed, BodyStore &bodies);
     /// Spawns up to 12 agents in 160 attempts, drawn from the chunk's coordinate and
     /// `terrain`'s seed, in each chunk of `terrain` that overlaps `active_view` and was not
-    /// populated, until the population reaches maximum_agents. New agents start dormant.
-    /// `terrain_dropped` says whether `bodies` already holds only its movers; otherwise the
-    /// first spawn drops the terrain first, so the new agents' bodies follow the movers.
-    /// Returns whether a chunk was populated; then `bodies` holds only movers.
-    bool populate_chunks(kinetra::Aabb active_view, const Terrain &terrain, BodyStore &bodies,
-                         bool terrain_dropped);
+    /// populated, until the population reaches maximum_agents. New agents start dormant;
+    /// their bodies join `bodies` as movers. Returns whether a chunk was populated.
+    bool populate_chunks(kinetra::Aabb active_view, const Terrain &terrain, BodyStore &bodies);
     /// Forgets the populated chunks that no longer overlap `retained`, so a chunk that comes
     /// back is populated afresh.
     void forget_chunks(kinetra::Aabb retained);
 
-    /// Adds an agent on body `body`, with its home at `home` and its random sequence from
-    /// `seed`, for an authored layout that builds its bodies itself. It starts dormant:
-    /// wake() wakes it.
-    void add(std::size_t body, kinetra::Vec2 home, std::uint32_t seed) {
-        agents_.emplace_back(body, home, seed);
+    /// Adds an agent on the mover at index `mover` of `bodies`, with its home at `home` and
+    /// its random sequence from `seed`, for an authored layout that builds its bodies itself.
+    /// It starts dormant: wake() wakes it.
+    void add(std::size_t mover, kinetra::Vec2 home, std::uint32_t seed, const BodyStore &bodies) {
+        agents_.emplace_back(bodies.movers()[mover], mover, home, seed);
     }
-    /// Replaces the agents with new awake ones on the moving bodies `ids` of `bodies`, each
-    /// with its home at its body's position and its random sequence from `seed`, ending the
-    /// old agents' plans in `passing` first. Throws std::invalid_argument, before changing
-    /// anything, when an id is not a moving body, is the player or repeats.
-    void place(std::span<const std::size_t> ids, std::uint32_t seed, const BodyStore &bodies,
+    /// Replaces the agents with new awake ones on the movers `movers` of `bodies`, each with
+    /// its home at its body's position and its random sequence from `seed`, ending the old
+    /// agents' plans in `passing` first. Throws std::invalid_argument, before changing
+    /// anything, when a handle names no mover, names the player or repeats.
+    void place(std::span<const kinetra::BodyHandle> movers, std::uint32_t seed, const BodyStore &bodies,
                PassingAdapter &passing);
-    /// Removes the agents whose body `discard` marks, forgetting the selection in
-    /// `selection` when it holds one of them, and moves the others to their new body ids
-    /// in `remap` (BodyStore::remove()).
-    void evict(const std::vector<bool> &discard, std::span<const std::size_t> remap, Selection &selection);
+    /// Removes the agents whose body `bodies` no longer holds, after BodyStore::evict(),
+    /// forgetting the selection in `selection` when it holds one of them.
+    void evict(const BodyStore &bodies, Selection &selection);
+    /// Moves every agent to the new body at the mover index its body had: `movers` holds that
+    /// index per agent, and `bodies` was arranged since (Simulation::arrange()).
+    void rebind(std::span<const std::size_t> movers, const BodyStore &bodies);
 
     /// Commands agent `index` to `destination`. An awake agent first ends its plan in
     /// `passing`, and `showcase` leaves it to the command until it holds there; a dormant

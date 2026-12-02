@@ -83,8 +83,8 @@ void Application::place_camera(kinetra::Camera2D &camera) const {
         camera.position = simulation_.bodies().world().body(*camera_target_).position;
 }
 
-const kinetra::Trail *Application::trail(std::size_t id) const {
-    return trails_.find(id);
+const kinetra::Trail *Application::trail(kinetra::BodyHandle body) const {
+    return trails_.find(body);
 }
 
 void Application::update_trails(const FrameCommands &commands) {
@@ -93,7 +93,7 @@ void Application::update_trails(const FrameCommands &commands) {
     const double time =
         (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
     trails_.update(commands.trails ? commands.aids : AidedBodies::none, simulation_, time,
-                   [this](std::size_t id) { return presented_pose(id).position; });
+                   [this](kinetra::BodyHandle body) { return presented_pose(body).position; });
 }
 
 void Application::choose_camera_target(bool ghost) {
@@ -146,20 +146,20 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     if (run_.resumed())
         snapshots_.restart(simulation_.bodies().world());
     run_ticks(steps, commands);
-    // A tick can renumber the bodies or let the selected agent go.
+    // A tick can let the selected agent go.
     choose_camera_target(ghost);
     place_camera(camera);
     update_trails(commands);
 }
 
-Pose Application::presented_pose(std::size_t id) const {
+Pose Application::presented_pose(kinetra::BodyHandle body) const {
     const auto &world = simulation_.bodies().world();
     // A paused simulation shows the exact state of every body.
     if (paused_) {
-        const auto &body = world.body(id);
-        return {body.position, body.angle};
+        const auto &simulated = world.body(body);
+        return {simulated.position, simulated.angle};
     }
-    return snapshots_.presented(world, id, float(run_.interpolation()));
+    return snapshots_.presented(world, body, float(run_.interpolation()));
 }
 
 } // namespace demo

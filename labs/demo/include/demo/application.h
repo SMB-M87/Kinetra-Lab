@@ -54,19 +54,19 @@ class Application {
     bool camera_locked() const { return camera_locked_; }
     /// The body the camera is centered on in this frame: the selected agent while the lock is
     /// on and the ghost camera off; empty otherwise, when the camera follows the player.
-    std::optional<std::size_t> camera_target() const { return camera_target_; }
-    /// Where body `id` was drawn in the last `trail_seconds` of simulated time, while the
+    std::optional<kinetra::BodyHandle> camera_target() const { return camera_target_; }
+    /// Where body `body` was drawn in the last `trail_seconds` of simulated time, while the
     /// AIDS layer keeps trails for it: the selected agent, or every steered body. Null for
     /// another body. Valid until the next advance().
-    const kinetra::Trail *trail(std::size_t id) const;
+    const kinetra::Trail *trail(kinetra::BodyHandle body) const;
     /// Ticks the last advance() ran, for the session's tick budget and UPS counter.
     std::uint64_t ticks_run() const { return run_.ticks(); }
-    /// Pose of world body `id` for drawing: between its states before and after the last
+    /// Pose of world body `body` for drawing: between its states before and after the last
     /// fixed tick, by how much of the next tick has accumulated, so motion stays even when
-    /// frames run different numbers of ticks. A body that changed since that tick (teleport,
-    /// streaming that renumbered bodies) or a paused simulation shows its exact state. Throws
-    /// std::out_of_range for an invalid id.
-    Pose presented_pose(std::size_t id) const;
+    /// frames run different numbers of ticks. A body that changed since that tick (a
+    /// teleport, or a removal that moved it to another index) or a paused simulation shows its
+    /// exact state. Throws std::out_of_range for a handle that names no body.
+    Pose presented_pose(kinetra::BodyHandle body) const;
 
   private:
     Simulation simulation_;
@@ -79,7 +79,7 @@ class Application {
     /// Ticks run since the start, for the trails' simulated time.
     std::uint64_t ticks_total_{};
     bool camera_locked_{};
-    std::optional<std::size_t> camera_target_;
+    std::optional<kinetra::BodyHandle> camera_target_;
     /// The trails of the AIDS layer.
     AidTrails trails_{trail_seconds};
     /// Adds this frame's drawn positions to the trails of the bodies that `commands` aids,
