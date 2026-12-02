@@ -162,7 +162,7 @@ class Simulation {
     /// from the last tick's steering, so a paused simulation shows the choice too. Like
     /// recording, they only observe: a run is the same tick for tick either way. A `selected`
     /// outside the fleet aids no mover.
-    void record_aids(AidedMovers movers, std::optional<std::size_t> selected = std::nullopt);
+    void record_aids(kinetra::AidedBodies movers, std::optional<std::size_t> selected = std::nullopt);
     /// Runs one tick when `paused` and stays `paused`, or ends `finished` at the time cap.
     /// Does nothing in any other state.
     void single_step();
@@ -175,9 +175,10 @@ class Simulation {
     /// Runs as many ticks as `elapsed` seconds hold at the current update rate, at most
     /// `tick_limit`, while `running`. A longer backlog is dropped, so a rate the processor
     /// cannot reach slows the simulation down; the fraction of the next tick carries over.
-    /// Then, under keep_steering(), when diagnose_forces() or record_aids() chose otherwise
-    /// since the last tick, it fills the forces and aids again from that tick's steering, bit
-    /// for bit what it would have recorded under the choice, and moves nothing.
+    /// Then it runs the refill step (kinetra::RefillDiagnostics): under keep_steering(), when
+    /// diagnose_forces() or record_aids() chose otherwise since the last tick, it fills the
+    /// forces and aids again from that tick's steering, bit for bit what it would have
+    /// recorded under the choice, and moves nothing.
     /// Throws std::invalid_argument for a negative or non-finite `elapsed`.
     void advance(double elapsed, std::uint64_t tick_limit = default_tick_limit);
     /// Runs one tick while `running`, and does nothing otherwise. The tick whose step reaches

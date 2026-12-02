@@ -1182,7 +1182,7 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     motion.safety_stop = false;
     simulation.configure_motion(motion);
     simulation.run();
-    simulation.record_aids(i4sim::AidedMovers::all);
+    simulation.record_aids(kinetra::AidedBodies::all);
     // Run until a mover's steering answers a neighbor; keep that mover's trail meanwhile.
     std::optional<std::size_t> aided;
     kinetra::Trail trail;

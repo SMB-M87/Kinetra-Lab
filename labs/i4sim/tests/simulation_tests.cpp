@@ -1594,7 +1594,7 @@ TEST_CASE("motion aids only observe and name what each profile's steering answer
             simulation->configure_motion(motion);
             simulation->run();
         }
-        aided.record_aids(i4sim::AidedMovers::all);
+        aided.record_aids(kinetra::AidedBodies::all);
         const auto &motion = aided.motion_settings();
         const double horizon = motion.horizon * motion.steps_per_second;
         bool same = true;
@@ -1629,12 +1629,12 @@ TEST_CASE("motion aids only observe and name what each profile's steering answer
         else
             CHECK_MESSAGE(encounters > 0, "no mover met another, so the case proves little");
         // Only the selected mover, and none once turned off.
-        aided.record_aids(i4sim::AidedMovers::selected, 1);
+        aided.record_aids(kinetra::AidedBodies::selected, 1);
         aided.tick();
         for (std::size_t i = 0; i < aided.fleet().movers.size(); ++i)
             if (i != 1)
                 CHECK(aided.motion().aids(i) == nullptr);
-        aided.record_aids(i4sim::AidedMovers::none);
+        aided.record_aids(kinetra::AidedBodies::none);
         aided.tick();
         CHECK(aided.motion().aids(1) == nullptr);
     }
@@ -1672,7 +1672,7 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
         REQUIRE(moving() >= 3);
         paused.pause();
         Simulation recorded = paused;
-        recorded.record_aids(i4sim::AidedMovers::all);
+        recorded.record_aids(kinetra::AidedBodies::all);
         recorded.diagnose_forces(true);
         paused.single_step();
         recorded.single_step();
@@ -1693,24 +1693,24 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
             REQUIRE(paused.motion().aids(mover) != nullptr);
             CHECK(same_aids(*paused.motion().aids(mover), *recorded.motion().aids(mover)));
         };
-        const auto choose = [&](i4sim::AidedMovers movers, std::optional<std::size_t> selected) {
+        const auto choose = [&](kinetra::AidedBodies movers, std::optional<std::size_t> selected) {
             paused.record_aids(movers, selected);
             paused.advance(0.02);
         };
 
-        choose(i4sim::AidedMovers::selected, steered[0]);
+        choose(kinetra::AidedBodies::selected, steered[0]);
         CHECK(aided_count() == 1);
         shows_recorded_aids(steered[0]);
-        choose(i4sim::AidedMovers::selected, steered[1]);
+        choose(kinetra::AidedBodies::selected, steered[1]);
         CHECK(aided_count() == 1);
         shows_recorded_aids(steered[1]);
-        choose(i4sim::AidedMovers::selected, std::nullopt);
+        choose(kinetra::AidedBodies::selected, std::nullopt);
         CHECK(aided_count() == 0);
-        choose(i4sim::AidedMovers::all, std::nullopt);
+        choose(kinetra::AidedBodies::all, std::nullopt);
         for (const auto mover : steered)
             shows_recorded_aids(mover);
         CHECK(aided_count() == steered.size());
-        choose(i4sim::AidedMovers::selected, steered[0]);
+        choose(kinetra::AidedBodies::selected, steered[0]);
         CHECK(aided_count() == 1);
 
         paused.diagnose_forces(true);

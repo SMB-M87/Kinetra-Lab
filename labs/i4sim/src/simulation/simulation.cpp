@@ -349,7 +349,7 @@ void Simulation::keep_steering(bool keep) {
 void Simulation::diagnose_forces(bool enabled) {
     motion_step_.diagnose_forces(enabled);
 }
-void Simulation::record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
+void Simulation::record_aids(kinetra::AidedBodies movers, std::optional<std::size_t> selected) {
     motion_step_.record_aids(movers, selected);
 }
 double Simulation::interpolation() const {

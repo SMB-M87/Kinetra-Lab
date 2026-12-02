@@ -424,16 +424,16 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     }
 }
 
-AidedMovers FactoryController::aided_movers(bool debug_mode) const {
+kinetra::AidedBodies FactoryController::aided_movers(bool debug_mode) const {
     if (!debug_mode || !layers_.selected(Layer::aids))
-        return AidedMovers::none;
-    return layers_.selected(Layer::all_movers) ? AidedMovers::all : AidedMovers::selected;
+        return kinetra::AidedBodies::none;
+    return layers_.selected(Layer::all_movers) ? kinetra::AidedBodies::all : kinetra::AidedBodies::selected;
 }
 
 void FactoryController::update_trails(bool debug_mode) {
     const auto aided = aided_movers(debug_mode);
     const auto &movers = simulation_->fleet().movers;
-    if (aided == AidedMovers::none || !layers_.selected(Layer::trail)) {
+    if (aided == kinetra::AidedBodies::none || !layers_.selected(Layer::trail)) {
         trails_.clear();
         return;
     }
@@ -443,7 +443,7 @@ void FactoryController::update_trails(bool debug_mode) {
     const double time = (double(simulation_->ticks()) - 1 + simulation_->interpolation()) /
                         simulation_->motion_settings().steps_per_second;
     for (std::size_t i = 0; i < movers.size(); ++i) {
-        if (aided == AidedMovers::selected && selected_mover_ != i) {
+        if (aided == kinetra::AidedBodies::selected && selected_mover_ != i) {
             trails_[i].reset();
             continue;
         }

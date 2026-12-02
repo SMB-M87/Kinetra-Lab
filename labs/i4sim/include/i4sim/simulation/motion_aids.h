@@ -1,5 +1,6 @@
 #pragma once
 
+#include <kinetra/simulation/diagnostic_record.h>
 #include <kinetra/simulation/math.h>
 
 #include <cstddef>
@@ -7,16 +8,6 @@
 #include <vector>
 
 namespace i4sim {
-
-/// For which movers a tick records the motion aids (Simulation::record_aids()).
-enum class AidedMovers {
-    /// None: a tick computes no aid, as in a headless run.
-    none,
-    /// The one mover the caller names.
-    selected,
-    /// Every mover that steers in a tick.
-    all,
-};
 
 /// The predicted first contact that a mover's steering answers, in millimeters and steps.
 struct MoverEncounter {
