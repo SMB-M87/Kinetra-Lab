@@ -61,7 +61,7 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 - `tools/release/` and `release.yml` are Docs, plus the local cross build and `package_windows.sh` ([release tool](../tools/release/README.md#build-the-zip-locally)).
 - Suites register cases as `<suite>:<case>`: select one with `-R '^<suite>:'`, skip the long ones with `-LE soak`. For a quick targeted run of i4sim's large factories, use the `release` preset.
 - **Docs-only pull requests** in Lab also cover a pointer whose Kinetra range holds only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`. CI's `changes` job (`tools/release/needs_build.sh`) then runs only the docs check, except when the change touches `README.md`, `docs/media/` or `labs/i4sim/blueprints/`, or the range changes Kinetra's `README.md` or `docs/media/`: tests read those, so they build in full.
-- **Warnings.** `KINETRA_LAB_WARNINGS` (on in `dev` and `ci`) reports the shared set for `labs/` and `launcher/`. New or changed Lab code adds none. Engine warnings and warnings in warning-free Lab modules are errors in CI. A module that becomes warning-free gets `kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/<module> RECURSE ${warning_free_mode})` in the root `CMakeLists.txt`.
+- **Warnings.** `KINETRA_LAB_WARNINGS` (on in `dev`, `headless` and `ci`) reports the shared set for `labs/` and `launcher/`. New or changed Lab code adds none. Engine warnings and warnings in warning-free Lab modules are errors in CI. A module that becomes warning-free gets `kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/<module> RECURSE ${warning_free_mode})` in the root `CMakeLists.txt`.
 
 ## Git with the engine submodule
 
