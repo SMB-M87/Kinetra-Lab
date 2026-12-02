@@ -36,7 +36,7 @@ current labs/dotio/src/simulation.cpp raster 1
 current labs/i4sim/src/controller.cpp raster 3
 current labs/i4sim/src/main.cpp raster 1
 current labs/i4sim/src/presentation/hud.cpp raster 1
-current labs/i4sim/src/simulation/motion_step.cpp raster 1
+current labs/i4sim/src/simulation/mover_steering.cpp raster 1
 current labs/i4sim/src/simulation/predictive_passing.cpp raster 1
 current labs/i4sim/src/simulation/production.cpp random 1
 current labs/i4sim/src/simulation/simulation.cpp raster 1

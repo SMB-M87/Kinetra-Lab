@@ -12,6 +12,7 @@ A local C++20 factory simulation, ported from the C# Industry 4.0 reference. Mov
 - [How it works](#how-it-works)
   - [A frame of the session](#a-frame-of-the-session)
   - [A tick of the simulation](#a-tick-of-the-simulation)
+  - [A motion tick](#a-motion-tick)
   - [Waiting for a producer](#waiting-for-a-producer)
   - [Steering profiles](#steering-profiles)
   - [Safety stop](#safety-stop)
@@ -210,7 +211,8 @@ Sources and private headers, in [src/](src/) and the `detail/` folders:
 | [blueprint.cpp](src/blueprint/blueprint.cpp), [scenario.cpp](src/blueprint/scenario.cpp), [json_fields.h](include/i4sim/blueprint/detail/json_fields.h) | The loaders and the case-insensitive JSON field readers they share |
 | [simulation.cpp](src/simulation/simulation.cpp), [model.cpp](src/simulation/model.cpp) | The commands and the tick over the components; the free functions of the data model |
 | [floor_plan.cpp](src/simulation/floor_plan.cpp), [routing.cpp](src/simulation/routing.cpp), [goals.cpp](src/simulation/goals.cpp), [traffic.cpp](src/simulation/traffic.cpp), [predictive_passing.cpp](src/simulation/predictive_passing.cpp), [production.cpp](src/simulation/production.cpp), [motion_step.cpp](src/simulation/motion_step.cpp), [shuttle.cpp](src/simulation/shuttle.cpp) | The components of the simulation; their ownership and dependencies are in the [simulation structure](../../docs/factory-simulation-architecture.md#simulation-structure) |
-| [fleet.h](include/i4sim/simulation/detail/fleet.h), [event_log.h](include/i4sim/simulation/detail/event_log.h), [geometry.cpp](src/simulation/geometry.cpp), [simulation_constants.h](include/i4sim/simulation/detail/simulation_constants.h) | Shared mover data, the event log, geometry helpers and the named tuning values |
+| [motion_step.h](include/i4sim/simulation/detail/motion_step.h), [motion_tick.h](include/i4sim/simulation/detail/motion_tick.h), [right_of_way_adapter.cpp](src/simulation/right_of_way_adapter.cpp), [neighbor_query.cpp](src/simulation/neighbor_query.cpp), [mover_steering.cpp](src/simulation/mover_steering.cpp), [mover_motion.cpp](src/simulation/mover_motion.cpp), [safety_stop.cpp](src/simulation/safety_stop.cpp), [contact_resolver.cpp](src/simulation/contact_resolver.cpp), [motion_geometry.cpp](src/simulation/motion_geometry.cpp) | The motion tick: its two pipelines and their contexts, one file per system or group of steps, and the mover bounds and border candidates two of them share ([a motion tick](#a-motion-tick)) |
+| [fleet.h](include/i4sim/simulation/detail/fleet.h), [event_log.h](include/i4sim/simulation/detail/event_log.h), [geometry.cpp](src/simulation/geometry.cpp), [simulation_constants.h](include/i4sim/simulation/detail/simulation_constants.h) | Shared mover data, the event log (Kinetra's `EventLog` over i4sim's events), geometry helpers and the named tuning values |
 | [stall_detector.cpp](src/simulation/stall_detector.cpp) | Feeds Kinetra's `StallDetector` the movers' states and route progress after the tick and records its episodes |
 | [make_way.cpp](src/simulation/make_way.cpp) | Optional parking relief for active stall episodes |
 | [flow_metrics.cpp](src/simulation/flow_metrics.cpp) | `FlowMetrics` |
@@ -261,12 +263,54 @@ sequenceDiagram
 
 ### A tick of the simulation
 
-`Simulation` holds the components and runs the tick over them. Each tick opens a product when the workload allows it, refreshes the heatmap every ten ticks, runs the parking interlock, moves, advances production and turns shuttling movers whose pause has ended. It then observes stalls, advances any MAKE WAY trips and updates waiting counters. During movement, the simulation prepares routes, takes one snapshot of all bodies, runs corridor recovery, predictive passing and zone admission against that snapshot, steers every mover, cuts its move short where SAFETY STOP requires it and integrates it, and counts and resolves contacts. See the [simulation structure](../../docs/factory-simulation-architecture.md#simulation-structure) for the component diagram, tick order and mover state.
+`Simulation` holds the components and runs the tick over them. Each tick opens a product when the workload allows it, refreshes the heatmap every ten ticks, runs the parking interlock, moves, advances production and turns shuttling movers whose pause has ended. It then observes stalls, advances any MAKE WAY trips and updates waiting counters. During movement, the simulation grants and ends rights of way, prepares routes, takes one snapshot of all bodies, runs corridor recovery, predictive passing and zone admission against that snapshot, steers every mover, cuts its move short where SAFETY STOP requires it and integrates it, and counts and resolves contacts; [a motion tick](#a-motion-tick) names the system for each. See the [simulation structure](../../docs/factory-simulation-architecture.md#simulation-structure) for the component diagram, tick order and mover state.
 
 Two design choices explain most of the code:
 
 - **One snapshot per tick.** Every decision of a tick reads the same positions, and movers are handled in a stable order. That makes a run reproducible: the same blueprint, seed, settings and commands give the same run, tick for tick.
 - **Policy targets.** A traffic policy can put up a stop line or select a temporary target that the existing steering follows. A stop line only brakes: a mover that already reaches past it gets the line at its own front face, so the border constraint never pushes it out sideways into a neighbor. MAKE WAY assigns a temporary goal and retains the parking reservation and any product. The mover returns to its reserved parking place on a checked route.
+
+### A motion tick
+
+`MotionStep` ([motion_step.h](include/i4sim/simulation/detail/motion_step.h)) runs the movement of a tick as two of Kinetra's [pipelines](../../external/Kinetra/include/kinetra/simulation/pipeline.h): the systems of the tick, each once over the fleet, and inside the system that moves the movers, the steps of one mover's move, once for every mover that moves.
+
+```mermaid
+flowchart LR
+    subgraph T["MotionPipeline = kinetra::Pipeline#lt;MotionTick, ...#gt;, once a tick"]
+        direction LR
+        R[RightOfWayAdapter] --> P[PrepareRoutes] --> S[SnapshotBodies] --> C[CoordinateTraffic] --> M[MoveMovers] --> X[ContactResolver]
+    end
+    subgraph V["MoverPipeline = kinetra::Pipeline#lt;MoverStep, ...#gt;, once a moving mover"]
+        direction LR
+        N[NeighborQuery] --> G[ChooseTarget] --> St[MoverSteering] --> A[Accelerate] --> Ss[SafetyStop] --> Ad[Advance] --> Tp[TrackProgress] --> Ar[Arrive]
+    end
+    M -- "for each mover that moves, in fleet order" --> V
+```
+
+*Takeaway:* the order of a motion tick is the two type lists. Each system keeps its own state and buffers, and what one hands the next goes through the context.
+
+| System or step | What it does | What it keeps from tick to tick |
+| --- | --- | --- |
+| `RightOfWayAdapter` | Grants and ends rights of way from the state the last tick left, logs them, and finds the direction in which a head-on holder's neighbor clears its leg ([right of way](#right-of-way)) | The grants |
+| `PrepareRoutes` | With coordination on, follows every mover's route before coordination reads the routes: a replan after sustained lack of progress, a recovery after a stall, the waypoints it reached | Nothing |
+| `SnapshotBodies` | Copies every body before anyone moves, with its bounds and a spatial index over them. A held or standing mover is a fixed body in it, and so is the holder of a right of way | Its storage |
+| `CoordinateTraffic` | Clears the last tick's stop lines, controls and flags, marks the holders of the right of way again, then runs corridor recovery, predictive passing and zone admission against the snapshot | Nothing: the gates and plans are `Traffic`'s and `PredictivePassing`'s |
+| `MoveMovers` | Counts idle ticks, follows the route of a mover whose route was not prepared, and runs the steps below for every mover that moves, one mover after the other | The steps |
+| `ContactResolver` | Finds the touching pairs on the bodies as they moved, counts a contact for each pair that Kinetra's `ContactTracker` reports as started, logs it, and pushes the bodies apart | The tracker, the counters, each mover's near borders |
+| `NeighborQuery` | What the mover steers around: the movers of the snapshot in a square around it, and the borders within reach followed by its stop lines | Validated bodies, each mover's border candidates |
+| `ChooseTarget` | Where it steers: its next waypoint, a traffic control's target, where it stands for a make-way stop, or along its clearing direction | Nothing |
+| `MoverSteering` | The acceleration under the selected [profile](#steering-profiles), and what AIDS and the diagnostic forces show of it | The aids of the last tick, the count of limited movers |
+| `Accelerate` | The new velocity, limited to the top speed | Nothing |
+| `SafetyStop` | Cuts the move short where it would touch a neighbor where that one stands now, or cross a border ([safety stop](#safety-stop)) | The stop counters, and when it last stopped each mover |
+| `Advance` | Moves the mover, with what earlier moves left over, and adds the distance to the mover's and its product's | Nothing |
+| `TrackProgress` | Resets the steps without route progress when the remaining route shrank, and counts a transport tick | Nothing |
+| `Arrive` | Stops a make-way mover that braked to a standstill, or snaps a mover at its destination onto it when that touches nothing | Nothing |
+
+The two contexts are in [motion_tick.h](include/i4sim/simulation/detail/motion_tick.h). `MotionTick` holds the tick's `Goals` view and `Production`, and what the systems hand each other: RIGHT OF WAY's grants and clearing directions, whether the routes were prepared, and the snapshot with its bounds and index. `MoverStep` holds the tick and the mover, and what the steps hand each other: the surroundings, the target, and whether SAFETY STOP guarded the move, which decides whether the arrival checks the neighbors where they stand now or as the snapshot holds them. Both are made anew, per tick and per mover; everything that outlives a tick is in a system, which the pipeline holds by value, so a copied simulation carries it along.
+
+The movers move in turn, each through all its steps, and not step by step across the fleet: SAFETY STOP keeps a mover clear of its neighbors where they stand now, those before it in the fleet having moved already, and a mover that follows its route in its own step replans around the fleet as it stands then. Splitting the loop into passes over the fleet would change both.
+
+Every system and step is on, and nothing in i4sim switches one off: no setting, command, blueprint or menu row reaches the pipelines' switches, which Kinetra offers as a debug function. Where a setting switches a behavior, the setting stays the switch, and a test shows that the system switched off under the setting gives the same run as the setting off: SAFETY STOP and RIGHT OF WAY.
 
 ### Waiting for a producer
 
@@ -406,6 +450,7 @@ With the head-on rule, over 300,000 ticks of Reciprocal with every policy (`swee
 - **Small moves count.** A mover's position is a float, which near the far corner of the largest floor holds steps of a thousandth of a millimeter, and a slow approach moves less than that in a fine step. Each mover keeps what its moves leave over and adds it to the next one (`kinetra::advance`), so a mover reaches its goal at every step; a safety stop, a contact and an arrival clear what is left over.
 - **Observation.** Kinetra's [stall detector](../../external/Kinetra/docs/engine/navigation.md#stall-detection) observes the movers after each tick; i4sim tells it which movers follow their own route and how long each went without route progress. Its onset diagnosis (`stationary_blocker`, `opposing_mover`, `pushed_back`, `oscillating` or `unknown`) is exposed through `Simulation::stalls().details`. MAKE WAY uses the active episode and checks present geometry before intervening. The event log records `stall_started`, `stall_ended` and make-way events when enabled. Log recording, `FlowMetrics` and rendering are independent of simulation decisions.
 - **Views read, commands change.** A component's view (`fleet()`, `floor_plan()`, `production()`, `traffic()`, `passing()`, `motion()`, `stalls()`, `event_log()`, `shuttle()`) is a const reference; only the commands of `Simulation` change it, so a tick and a goal change always run in their order. A view lives as long as its simulation.
+- **Motion tick order.** The order of a motion tick is the type lists `MotionPipeline` and `MoverPipeline` in [motion_step.h](include/i4sim/simulation/detail/motion_step.h); a system reads what an earlier one handed it through the context and holds no reference to another system. State that outlives a tick lives in a system, never in a context. Every recorded result is of a run with every system and step on.
 - **Copies are deep.** Copying a `Simulation` copies its whole state, including the event log. Components store no references to each other, so a copy cannot point into the original.
 - **Only goals move goals.** A mover's destination changes only through the `Goals` view, which also cancels the corridor recovery and passing plan that depended on the old goal.
 - **Only two functions change a queue.** A producer's queue changes only through `Production::enqueue()` and `dequeue()`, which count the change, as `toggle_producer()` counts a blocked or unblocked producer. A product that found every producer of its step blocked or full is scheduled again only when that count moved, so a queue changed elsewhere would leave it waiting.
@@ -424,6 +469,7 @@ With the head-on rule, over 300,000 ticks of Reciprocal with every policy (`swee
 | Change what the HUD shows | `hud.cpp`; its scale, line height and colors are Kinetra's `hud_text.h` | The graphics suite compares the statistics lines and checks `hud_lines` |
 | Change simulation behavior | The component that owns it ([simulation structure](../../docs/factory-simulation-architecture.md#simulation-structure)) | The golden and pressure lines change: print them with `KINETRA_PRINT_GOLDEN=1`, update them, and explain the change in the commit |
 | Restructure without changing behavior | Anything | The golden and pressure lines must stay identical after every commit, and the standard sweep must equal its recording, `--recorded sweeps/standard.recording.csv` ([sweeps](tests/README.md#sweeps)) |
+| Add a step to a motion tick | A type with `run(MotionTick &)`, or `run(MoverStep &)` for a step of one mover's move, in the file of its topic, at its place in the type list in `motion_step.h`. What it hands a later system is a field of the context, with the name of the system that writes it; what it keeps from tick to tick is its own member. Update the table in [a motion tick](#a-motion-tick) | The golden and pressure lines and the standard sweep's recording; a case on the `MotionBench` of `simulation_tests.cpp`, which runs the pipeline alone and can switch a system off |
 | Add a rule or tuning value with a time in it (a speed, an acceleration, a duration, anything per step) | Name it in millimeters and seconds in [simulation_constants.h](include/i4sim/simulation/detail/simulation_constants.h) and convert it in `step_motion()`; a new setting of a Kinetra function that counts in the caller's time unit is converted the same way, its default included | The two step cases (`the default step converts …`, `a finer step keeps …`), and a case that shows the value in use at a finer step; then both convergence sweeps ([sweeps](tests/README.md#sweeps)) |
 | Add a motion setting or policy | `MotionSettings` in `model.h`, its component, `configure_motion`, a menu entry, the scenario reader in `scenario.cpp` and the [format table](blueprints/README.md#scenario-section-format) | Simulation cases. When a test sets up a small scene that shows the policy at work, also turn that scene into a [showcase scene](blueprints/README.md#showcase-scenes): its file in `blueprints/showcase/`, its setup in the showcase cases of `simulation_tests.cpp`, and its clip in the capture tool, the root README and the [media guide](../../docs/media/README.md) |
 | Add a blueprint or scenario field | `blueprint.cpp` or `scenario.cpp`, and the [blueprint guide](blueprints/README.md). A blueprint field is a contract change; the five originals in the catalog and the `test-environment` test fixture stay unchanged | The loader cases in `simulation_tests.cpp` |
@@ -487,4 +533,6 @@ These differences rule out bit-for-bit parity with the reference. Both recipes a
 - Under SAFETY STOP, Improved locks more often on the tight floors, because it got past parked neighbors by touching them; Reciprocal with every policy does not lose products. [Design, open points](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-28-i4sim-no-contacts#open-points)
 - From 200 to 1600 steps per second every profile completes the same products per run on the five floors of the convergence sweeps, to within 4%, and RVO to within 6%, and the pressure scenarios agree run by run. Three things still move with the step. The sweep's waiting measure reads the speed of one step, so under Original, whose velocity alternates while a mover stands still, it misses six sevenths of the waiting at the default step. Reciprocal waits half as long at the default step as at finer ones, for a reason only partly known. And the contacts of Improved without SAFETY STOP vary several-fold between steps. The pressure scenarios do not reach the stall time, a plan's retry and progress distance, the lane check's sample time or the reaction time of traffic. [Convergence checks, open points](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#open-points), [step independence, open points](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#open-points)
 - The HUD does not show SAFETY STOP's count; the event log, `summary.json` and the benchmark do.
+- The pipelines of [a motion tick](#a-motion-tick) have no switch in the debug menu: every system and step is on, and nothing in i4sim reaches the switches Kinetra's `Pipeline` offers. The [refactor program](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#the-pipeline) allows a debug row per system, with a run that switched one off saying so in its summary and its `--inspect` trace; neither is built. Predictive passing is no system of its own: `CoordinateTraffic` calls it, and its setting is its switch.
+- Three orders in a motion tick are pinned by no recorded result and no case: RIGHT OF WAY's decision before route preparation (no recorded run has RIGHT OF WAY with junction traffic, corridor traffic or predictive passing, which is when routes are prepared together), route preparation before the snapshot, and the progress measurement before the arrival. Swapping each pair passes the golden and pressure lines, the standard sweep's recording and every case. The type lists keep the order the tick had as one function.
 - Desktop playtests and performance checks stay manual.

@@ -1,11 +1,15 @@
 # Headless: the simulation, its loaders and the session's controller.
 add_library(kinetra_i4sim_logic src/controller.cpp
     src/blueprint/blueprint.cpp src/blueprint/scenario.cpp
-    src/simulation/flow_metrics.cpp src/simulation/floor_plan.cpp src/simulation/geometry.cpp
-    src/simulation/goals.cpp src/simulation/inspector.cpp src/simulation/make_way.cpp src/simulation/motion_step.cpp src/simulation/predictive_passing.cpp
-    src/simulation/production.cpp src/simulation/routing.cpp src/simulation/shuttle.cpp
-    src/simulation/model.cpp src/simulation/simulation.cpp src/simulation/stall_detector.cpp src/simulation/step_motion.cpp
-    src/simulation/traffic.cpp)
+    src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
+    src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
+    src/simulation/inspector.cpp src/simulation/make_way.cpp src/simulation/model.cpp
+    src/simulation/motion_geometry.cpp src/simulation/motion_step.cpp
+    src/simulation/mover_motion.cpp src/simulation/mover_steering.cpp
+    src/simulation/neighbor_query.cpp src/simulation/predictive_passing.cpp
+    src/simulation/production.cpp src/simulation/right_of_way_adapter.cpp src/simulation/routing.cpp
+    src/simulation/safety_stop.cpp src/simulation/shuttle.cpp src/simulation/simulation.cpp
+    src/simulation/stall_detector.cpp src/simulation/step_motion.cpp src/simulation/traffic.cpp)
 target_include_directories(kinetra_i4sim_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab: the controller uses the headless input policy in kinetra_lab/input.h.
 target_link_libraries(kinetra_i4sim_logic PUBLIC Kinetra::Simulation kinetra_lab
