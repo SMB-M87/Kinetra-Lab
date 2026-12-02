@@ -1,14 +1,11 @@
 #include "i4sim/presentation/detail/world_view.h"
 #include "kinetra_lab/route.h"
 
-#include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_view.h>
 #include <kinetra/view/inspector.h>
 
 #include <algorithm>
 #include <span>
-#include <string_view>
-#include <vector>
 
 namespace i4sim {
 namespace {
@@ -305,43 +302,6 @@ void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
                 draw_zone(runtime, *exit, exit_reservation_color);
         }
 }
-
-/// Places name labels in screen space above their anchors and moves a label up until it
-/// is clear of the earlier ones, so dense parking rows stay readable.
-class LabelStack {
-  public:
-    explicit LabelStack(Runtime &runtime) : runtime_(runtime) {}
-
-    /// Draws `name` above `position` (factory space), with a line to its anchor.
-    void add(std::string_view name, Vec2 position) {
-        const auto &camera = runtime_.camera;
-        const Vec2 anchor = camera.world_to_screen(flip_y(position));
-        const float width = float(name.size()) * 6;
-        Vec2 label = anchor + Vec2{-width / 2, -16};
-        Aabb box = bounds(label, width);
-        for (std::size_t attempt = 0; attempt <= placed_.size() && overlaps_placed(box); ++attempt) {
-            label.y -= 14;
-            box = bounds(label, width);
-        }
-        placed_.push_back(box);
-        runtime_.line(camera.screen_to_world(anchor), camera.screen_to_world(label + Vec2{width / 2, 7}),
-                      runtime_.camera.world_length(1), {.7f, .7f, .7f});
-        runtime_.box(camera.screen_to_world(label + Vec2{width / 2, 4}),
-                     Vec2{width / 2 + 3, 7} / camera.pixels_per_unit, 0, {.025f, .035f, .06f});
-        draw_text(runtime_, name, label, 1, {1, 1, 1});
-    }
-
-  private:
-    /// Screen box of a label's text plus a three-pixel margin.
-    static Aabb bounds(Vec2 label, float width) { return {label - Vec2{3, 3}, label + Vec2{width + 3, 10}}; }
-    bool overlaps_placed(const Aabb &box) const {
-        return std::any_of(placed_.begin(), placed_.end(),
-                           [&](const Aabb &other) { return box.overlaps(other); });
-    }
-
-    Runtime &runtime_;
-    std::vector<Aabb> placed_;
-};
 } // namespace
 
 std::optional<Color> layer_color(Layer layer) {
@@ -398,10 +358,12 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
         for (const auto &segment : simulation.floor_plan().borders())
             runtime.line(flip_y(segment.start), flip_y(segment.end), runtime.camera.world_length(2),
                          border_color);
-    LabelStack labels(runtime);
+    // Names in screen space above their bodies, each moved up until it is clear of the
+    // earlier ones, so dense parking rows stay readable. Kinetra's defaults are i4sim's look.
+    DebugLabels labels(runtime);
     for (const auto &mover : simulation.fleet().movers)
-        labels.add(mover.definition.id, shown_position(mover, blend));
+        labels.add(mover.definition.id, flip_y(shown_position(mover, blend)));
     for (const auto &producer : simulation.production().producers())
-        labels.add(producer.definition.id, producer.definition.position);
+        labels.add(producer.definition.id, flip_y(producer.definition.position));
 }
 } // namespace i4sim
