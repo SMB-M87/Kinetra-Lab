@@ -7,9 +7,9 @@
 
 namespace demo {
 
-void AidTrails::update(AidedBodies aids, const Simulation &simulation, double time,
+void AidTrails::update(kinetra::AidedBodies aids, const Simulation &simulation, double time,
                        const std::function<kinetra::Vec2(kinetra::BodyHandle)> &drawn) {
-    if (aids == AidedBodies::none) {
+    if (aids == kinetra::AidedBodies::none) {
         trails_.clear();
         return;
     }
@@ -17,9 +17,9 @@ void AidTrails::update(AidedBodies aids, const Simulation &simulation, double ti
     std::vector<Kept> aided;
     const auto selected = simulation.selected_body();
     for (const auto &agent : simulation.population().agents())
-        if (aids == AidedBodies::all ? agent.active() : selected && agent.body() == *selected)
+        if (aids == kinetra::AidedBodies::all ? agent.active() : selected && agent.body() == *selected)
             aided.push_back({agent.home(), agent.body(), kinetra::Trail{seconds_}});
-    if (aids == AidedBodies::all)
+    if (aids == kinetra::AidedBodies::all)
         aided.push_back({std::nullopt, simulation.bodies().player(), kinetra::Trail{seconds_}});
     for (auto &kept : aided) {
         const auto same = std::find_if(trails_.begin(), trails_.end(), [&](const Kept &old) {

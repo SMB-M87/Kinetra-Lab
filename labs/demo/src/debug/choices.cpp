@@ -11,9 +11,9 @@ void DebugChoices::apply(FrameCommands &commands, bool debug_mode, bool pointer_
     commands.debug = debug_mode;
     commands.ghost = ghost;
     commands.forces = shown.selected(Layer::forces);
-    commands.aids = !shown.selected(Layer::aids)     ? AidedBodies::none
-                    : shown.shows(Layer::all_bodies) ? AidedBodies::all
-                                                     : AidedBodies::selected;
+    commands.aids = !shown.selected(Layer::aids)     ? kinetra::AidedBodies::none
+                    : shown.shows(Layer::all_bodies) ? kinetra::AidedBodies::all
+                                                     : kinetra::AidedBodies::selected;
     commands.trails = shown.shows(Layer::trail);
     commands.reciprocal_avoidance = reciprocal_avoidance;
     commands.passing = passing;

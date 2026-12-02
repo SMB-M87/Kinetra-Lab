@@ -22,22 +22,6 @@ float heading_turn_rate(const Body &body) {
                       -5.f, 5.f);
 }
 
-/// What the local steering of one tick reads and where it records: the parts of a
-/// TickContext, or of kept SteeringInputs when record_steering() fills the record again.
-struct SteeringScope {
-    float dt;
-    bool reciprocal_avoidance;
-    TickSnapshot &snapshot;
-    const BodyStore &bodies;
-    const TerrainStreamer &terrain;
-    SteeringRecord &record;
-};
-
-SteeringScope scope_of(TickContext &context) {
-    return {context.dt,    context.reciprocal_avoidance, context.snapshot, context.bodies, context.terrain,
-            context.record};
-}
-
 /// The acceleration of one body's local steering, and whether its avoidance could not meet
 /// every constraint.
 struct LocalSteering {
@@ -45,10 +29,11 @@ struct LocalSteering {
     bool limited{};
 };
 
-/// The steering of the mover at mover index `body.mover` toward `body.target` among the
-/// snapshot's neighbors, and around nearby terrain when `body.avoids_terrain`; records its
-/// forces and aids.
-LocalSteering local_acceleration(const SteeringScope &context, const SteeredBody &steered) {
+/// The steering of the mover at mover index `steered.mover` toward `steered.target` among the
+/// snapshot's neighbors of `context`, and around nearby terrain when `steered.avoids_terrain`;
+/// records its forces and aids. It reads only the context's length, avoidance model,
+/// snapshot, bodies and terrain, so a replay on a context of kept inputs steers as the tick did.
+LocalSteering local_acceleration(TickContext &context, const SteeredBody &steered) {
     const std::size_t id = steered.mover;
     const Vec2 target = steered.target;
     const float dt = context.dt;
@@ -260,9 +245,9 @@ void SteerAgents::run(TickContext &tick) {
         const auto &steered =
             tick.steered.emplace_back(SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
                                                   agent.steers_without_route() || agent.holding()});
-        const auto steering = local_acceleration(scope_of(tick), steered);
+        const auto steering = local_acceleration(tick, steered);
         if (steering.limited)
-            tick.record.count_limited();
+            ++tick.avoidance_limited;
         body.acceleration = steering.acceleration;
         body.angular_velocity = 0;
         if (length(body.velocity) > 0.1f)
@@ -278,7 +263,7 @@ void SteerPlayer::run(TickContext &tick) {
         const Vec2 target = tick.walker.advance(p.position, tick.dt, tick.terrain.navigation());
         const auto &steered = tick.steered.emplace_back(
             SteeredBody{tick.bodies.mover_index(tick.bodies.player()), target, false});
-        p.acceleration = local_acceleration(scope_of(tick), steered).acceleration;
+        p.acceleration = local_acceleration(tick, steered).acceleration;
         tick.walker.arrive(p.position);
     } else {
         p.acceleration = limited((normalized(control.direction) * 7 - p.velocity) / 0.15f, 25);
@@ -292,13 +277,10 @@ void StepWorld::run(TickContext &tick) {
     tick.bodies.step(tick.dt);
 }
 
-void record_steering(SteeringInputs &inputs, const BodyStore &bodies, const TerrainStreamer &terrain,
-                     SteeringRecord &record) {
-    const SteeringScope scope{inputs.dt, inputs.reciprocal_avoidance, inputs.snapshot, bodies, terrain,
-                              record};
-    for (const auto &steered : inputs.steered)
-        if (record.records_forces() || record.aided(bodies.movers()[steered.mover]))
-            local_acceleration(scope, steered);
+void ReplaySteering::run(TickContext &tick) const {
+    for (const auto &steered : tick.steered)
+        if (tick.record.diagnosed(tick.bodies.movers()[steered.mover]))
+            local_acceleration(tick, steered);
 }
 
 } // namespace demo
