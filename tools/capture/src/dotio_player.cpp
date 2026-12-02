@@ -1,7 +1,8 @@
 #include "capture/dotio_player.h"
 
+#include <kinetra/simulation/math.h>
+
 #include <algorithm>
-#include <cmath>
 #include <limits>
 
 namespace capture {
@@ -51,23 +52,13 @@ dotio::Enemy *dotio_target(dotio::Application &application, const kinetra::Camer
 }
 
 kinetra::Vec2 lead_offset(kinetra::Vec2 offset, kinetra::Vec2 velocity, float bolt_speed) {
-    // |offset + velocity t| = bolt_speed t, solved for the earliest t > 0.
-    const float a = velocity.x * velocity.x + velocity.y * velocity.y - bolt_speed * bolt_speed;
-    const float b = 2 * (offset.x * velocity.x + offset.y * velocity.y);
-    const float c = offset.x * offset.x + offset.y * offset.y;
-    float time = -1;
-    if (std::abs(a) < 1e-4f) {
-        // Equal speeds: the quadratic term vanishes and the equation is linear.
-        if (b < 0)
-            time = -c / b;
-    } else if (const float discriminant = b * b - 4 * a * c; discriminant >= 0) {
-        const float root = std::sqrt(discriminant);
-        const float first = (-b - root) / (2 * a), second = (-b + root) / (2 * a);
-        time = std::min(first, second) > 0 ? std::min(first, second) : std::max(first, second);
-    }
-    if (!(time > 0) || time > longest_lead_ticks)
+    // Speeds within 1e-4 px²/tick² of each other count as equal: Dotio's bolts fly at 6 px per
+    // tick and more, so the margin only keeps the quadratic formula off a vanishing divisor.
+    constexpr float equal_speed_tolerance = 1e-4f;
+    const auto time = kinetra::intercept_time(offset, velocity, bolt_speed, equal_speed_tolerance);
+    if (!time || *time > longest_lead_ticks)
         return offset;
-    return offset + velocity * time;
+    return offset + velocity * *time;
 }
 
 std::optional<kinetra::Vec2> dotio_aim(dotio::Application &application, const kinetra::Camera2D &camera) {
