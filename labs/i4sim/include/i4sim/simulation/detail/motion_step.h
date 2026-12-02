@@ -5,6 +5,7 @@
 #include "i4sim/simulation/detail/motion_tick.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/right_of_way_adapter.h"
+#include "i4sim/simulation/detail/safety_stop.h"
 #include "i4sim/simulation/motion_aids.h"
 
 #include <kinetra/simulation/avoidance.h>
@@ -40,8 +41,8 @@ class MotionStep {
     /// SAFETY STOP: stops that started, over the whole run, and ticks summed over every
     /// mover that the safety stop shortened. A mover stopped in consecutive ticks counts once;
     /// each stop is a tick in which steering would have let it touch.
-    std::uint64_t safety_stops() const { return safety_stops_; }
-    std::uint64_t safety_stop_ticks() const { return safety_stop_ticks_; }
+    std::uint64_t safety_stops() const { return safety_stop_.stops(); }
+    std::uint64_t safety_stop_ticks() const { return safety_stop_.stop_ticks(); }
     /// Whether steering fills the diagnostic parts of each mover's forces
     /// (Simulation::diagnose_forces()).
     void diagnose_forces(bool enabled) { diagnose_forces_ = enabled; }
@@ -66,19 +67,6 @@ class MotionStep {
     }
 
   private:
-    /// What one mover steers around: nearby movers from the snapshot and their indices, the
-    /// same movers as avoidance agents (Reciprocal only), and nearby borders followed by its
-    /// stop lines; `border_ids` index `Simulation::floor_plan().borders()` for the first entries of `edges`.
-    struct Surroundings {
-        std::vector<kinetra::ValidBody> neighbors;
-        std::vector<std::size_t> neighbor_ids;
-        std::vector<kinetra::AvoidanceAgent> agents;
-        std::vector<kinetra::Segment> edges;
-        std::vector<std::size_t> border_ids;
-        /// Half the side of the square in which movers were taken, and the distance within
-        /// which borders were.
-        float reach{}, border_limit{};
-    };
     /// The contacts: the touching pairs, kept from tick to tick, and their counters.
     ContactResolver contacts_;
     std::size_t avoidance_limited_{};
@@ -87,10 +75,8 @@ class MotionStep {
     std::optional<std::size_t> aided_mover_;
     /// Per mover, while aided_ is not none: the aids of the last tick.
     std::vector<std::optional<MoverAids>> aids_;
-    std::uint64_t safety_stops_{}, safety_stop_ticks_{};
-    /// Per mover, the last tick in which the safety stop shortened its move, plus one; zero
-    /// before the first.
-    std::vector<std::uint64_t> stopped_until_;
+    /// SAFETY STOP: its counters, and per mover when it last stopped it.
+    SafetyStop safety_stop_;
     /// RIGHT OF WAY: its grants, kept from tick to tick.
     RightOfWayAdapter right_of_way_;
 
@@ -127,13 +113,9 @@ class MotionStep {
                              const Surroundings &around, Vec2 target, bool arrival);
     /// `around.neighbors` as plain bodies, in plain_neighbors_.
     const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);
-    void integrate(Goals &goals, Production &production, std::size_t mover, const Surroundings &around,
-                   bool controlled);
-    /// SAFETY STOP: the part of `move` that mover `mover` can travel this tick without coming
-    /// closer than `safety_gap_mm` to a neighbor, as it stands now, or a border. Sets
-    /// `blocker` to the neighbor, or `movers + border index` for a border, that shortened it.
-    Vec2 safe_move(const Goals &goals, std::size_t mover, Vec2 move, const Surroundings &around,
-                   std::optional<std::size_t> &blocker) const;
+    /// Moves the mover of `step` by its tick: its new velocity, SAFETY STOP, the move, its
+    /// route progress and its arrival.
+    void integrate(MoverStep &step);
     /// The movers' bounds, for the snapshot.
     MoverBoxes boxes_of_;
 };

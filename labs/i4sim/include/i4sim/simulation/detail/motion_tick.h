@@ -1,15 +1,18 @@
 #pragma once
-// The context of a motion tick's pipeline: what its systems read and what they hand each
-// other. Private to the i4sim library.
+// The contexts of a motion tick: what its systems, and the steps of one mover in it, read and
+// hand each other. Private to the i4sim library.
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/production.h"
 
+#include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/right_of_way.h>
 
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace i4sim::detail {
 /// The context of one motion tick, which the systems of `MotionStep`'s pipeline run on: the
@@ -33,5 +36,41 @@ struct MotionTick {
 
     /// Whether mover `mover` holds the right of way in this tick.
     bool holds_right_of_way(std::size_t mover) const { return right_of_way && right_of_way->granted(mover); }
+};
+
+/// What one mover steers around: nearby movers from the snapshot and their indices, the same
+/// movers as avoidance agents (Reciprocal only), and nearby borders followed by its stop lines;
+/// `border_ids` index `Simulation::floor_plan().borders()` for the first entries of `edges`.
+struct Surroundings {
+    std::vector<kinetra::ValidBody> neighbors;
+    std::vector<std::size_t> neighbor_ids;
+    std::vector<kinetra::AvoidanceAgent> agents;
+    std::vector<kinetra::Segment> edges;
+    std::vector<std::size_t> border_ids;
+    /// Half the side of the square in which movers were taken, and the distance within
+    /// which borders were.
+    float reach{}, border_limit{};
+};
+
+/// The context of one mover's step in a motion tick: the tick, the mover, and what a step
+/// hands the steps after it. Made anew for every mover that moves in a tick.
+struct MoverStep {
+    /// The tick the mover moves in.
+    MotionTick &tick;
+    /// The mover, by its index in the fleet.
+    std::size_t mover;
+
+    /// What the mover steers around, and what its move must keep clear of. Valid until the
+    /// next mover's step.
+    const Surroundings *around{};
+    /// Where the mover steers in this tick, in millimeters, and whether it slows down to stop
+    /// there.
+    Vec2 target{};
+    bool arrival{};
+    /// Whether something other than its route chose the target: a traffic control or a
+    /// make-way stop. Such a mover does not arrive at its destination in this tick.
+    bool controlled{};
+    /// From `SafetyStop`: whether SAFETY STOP guarded the move of this step.
+    bool safety_stopped{};
 };
 } // namespace i4sim::detail
