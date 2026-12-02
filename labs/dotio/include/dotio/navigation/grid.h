@@ -66,7 +66,9 @@ class Grid {
     /// (0, 0) of the window.
     void generate(std::uint32_t seed, int offset_row = 0, int offset_column = 0);
     /// Terrain of the absolute cell (row, column) for `seed`: 1 for a wall, 0 for floor.
-    /// Independent of the raster; remembers recently generated districts.
+    /// Independent of the raster; remembers recently generated districts. Draws only raw
+    /// std::mt19937 bits and kinetra::uniform_index, so a seed gives the same terrain with every
+    /// standard library.
     int terrain_cell(std::uint32_t seed, int row, int column) const;
 
     /// Pushes `object` out of every wall cell it overlaps.

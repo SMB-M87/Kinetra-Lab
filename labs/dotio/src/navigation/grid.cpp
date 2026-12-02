@@ -23,32 +23,14 @@ std::size_t slot(int index) {
     return static_cast<std::size_t>(index);
 }
 
-/// A value in [0, `range`), drawn as libstdc++'s std::uniform_int_distribution draws it from a
-/// 32-bit generator: the high half of `draw * range`, drawing again while the low half falls
-/// below the threshold that keeps every value equally likely (Lemire's method).
-std::uint32_t bounded(std::mt19937 &random, std::uint32_t range) {
-    std::uint64_t product = std::uint64_t{random()} * range;
-    auto low = static_cast<std::uint32_t>(product);
-    if (low < range) {
-        const std::uint32_t threshold = (0u - range) % range;
-        while (low < threshold) {
-            product = std::uint64_t{random()} * range;
-            low = static_cast<std::uint32_t>(product);
-        }
-    }
-    return static_cast<std::uint32_t>(product >> 32);
-}
-
-/// Shuffles four values exactly as libstdc++'s std::shuffle does with std::mt19937. The
-/// standard leaves std::shuffle's use of the generator open, and libc++ shuffles otherwise, so
-/// the districts it carves would differ with Clang's standard library (CI's CLANG64 job,
-/// 2026-11-30). libstdc++ swaps the second value with one of the first two, then draws one
-/// value in [0, 12) for the last two swaps.
+/// Shuffles four values uniformly from raw generator bits through kinetra::uniform_index, so
+/// one seed carves the same districts with every standard library (std::shuffle's use of the
+/// generator differs between them). A forward Fisher-Yates shuffle: the value at index i is
+/// swapped with one at an index drawn from [0, i], for i from 1 to 3, so it always takes
+/// exactly three draws.
 void shuffle_four(std::array<int, 4> &values, std::mt19937 &random) {
-    std::swap(values[1], values[bounded(random, 2)]);
-    const std::uint32_t pair = bounded(random, 3 * 4);
-    std::swap(values[2], values[pair / 4]);
-    std::swap(values[3], values[pair % 4]);
+    for (int i = 1; i < 4; ++i)
+        std::swap(values[slot(i)], values[slot(kinetra::uniform_index(random, i + 1))]);
 }
 } // namespace
 

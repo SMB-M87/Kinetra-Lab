@@ -398,6 +398,28 @@ TEST_CASE("the generated arena is reproducible per seed and its floor is connect
 }
 
 namespace {
+/// FNV-1a over the terrain of the 5×5 districts of the resident window at the start, row by row.
+std::uint64_t terrain_hash(std::uint32_t seed) {
+    const dotio::Grid grid;
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    for (int row = 0; row < 160; ++row)
+        for (int column = 0; column < 160; ++column) {
+            hash ^= static_cast<std::uint64_t>(grid.terrain_cell(seed, row, column));
+            hash *= 0x100000001b3ull;
+        }
+    return hash;
+}
+} // namespace
+
+// Pins the maze itself, which the fingerprints only reach through the run: a change to how a
+// district is carved, or to the draws it takes, shows here first. Record a new value only
+// with the change that means to move it, and say why in the commit.
+TEST_CASE("a seed carves its recorded terrain") {
+    CHECK(terrain_hash(42) == 0x147bf0c5182a4869ull);
+    CHECK(terrain_hash(7) == 0x2b222c83e697421bull);
+}
+
+namespace {
 /// Plays `seconds` of a Medium game from `seed` with a scripted player that walks in a
 /// turning circle and shoots ahead, and returns a hash of the player's and every enemy's
 /// position, state and resources, sampled every tick.
@@ -810,20 +832,21 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
 // atan2 and asin from kinetra/simulation/math.h, which round the same on every C library in
 // practice (the rare double-rounding exception is described there).
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
-    CHECK(scripted_run(42, 30) == 0x9d126f5dc5068339ull);
+    CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
 }
 
 // The characterization pins what the fingerprint leaves out, so the class split
 // (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes) can show that passing, routes,
 // projectiles and crates are unchanged too. Recorded at Lab ab1394d, and again when separation moved to
 // kinetra::SpatialGrid and tested each neighbor once (#237); it held unchanged when separation came to
-// work on the entities' held kinetra::Body (#237). Like the fingerprint, it holds on every
+// work on the entities' held kinetra::Body (#237). Recorded again, with seeds 7 and 8 instead of 5 and
+// 11, when the maze shuffled through kinetra::uniform_index (#237). Like the fingerprint, it holds on every
 // platform CI tests. Plans are rare in an open game: these two Hard seeds form the most of
-// seeds 1 to 12 in 30 seconds, eight passing events each.
+// seeds 1 to 12 in 30 seconds, six passing events each.
 TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {
     Coverage coverage;
-    const auto first = scripted_run(5, 30, &coverage, dotio::Difficulty::hard);
-    const auto second = scripted_run(11, 30, &coverage, dotio::Difficulty::hard);
+    const auto first = scripted_run(7, 30, &coverage, dotio::Difficulty::hard);
+    const auto second = scripted_run(8, 30, &coverage, dotio::Difficulty::hard);
     CAPTURE(coverage.waypoints);
     CAPTURE(coverage.passing_targets);
     CAPTURE(coverage.passing_events);
@@ -833,8 +856,8 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0x0894aab2f03cb12aull);
-    CHECK(second == 0x4f2c48684a77ed97ull);
+    CHECK(first == 0x6ba8cd83429dc836ull);
+    CHECK(second == 0x8e16f4c83013cf2aull);
 }
 
 TEST_CASE("two worlds keep their own grids") {

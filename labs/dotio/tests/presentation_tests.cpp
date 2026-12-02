@@ -1002,8 +1002,8 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULN
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     // An enemy in a state whose color is not ATTACK's red, and no kamikaze, which shows its
-    // color in every mode; clear of every other body and in the middle of the view, as drawn
-    // this frame.
+    // color in every mode; clear of every other body as drawn this frame. The camera then looks
+    // at it: whether one passes the standing player depends on the maze of the seed.
     dotio::Enemy *found = nullptr;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !found; ++frame) {
@@ -1021,14 +1021,14 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULN
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
                                   length(dotio::to_world(other.body.position) - center) > 3 * radius);
-            const auto at = runtime.camera.world_to_screen(center - shift);
-            if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
+            if (clear) {
                 found = &enemy;
                 break;
             }
         }
     }
-    REQUIRE_MESSAGE(found, "No enemy outside ATTACK and KAMIKAZE stood clear of the others in view");
+    REQUIRE_MESSAGE(found, "No enemy outside ATTACK and KAMIKAZE stood clear of the others");
+    runtime.camera.position = dotio::to_world(found->body.position);
     const std::string state = found->state_traits().label;
     CAPTURE(state);
     const auto body = [&] {
