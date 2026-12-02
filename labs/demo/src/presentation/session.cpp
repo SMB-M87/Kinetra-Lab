@@ -16,11 +16,13 @@
 namespace demo {
 namespace {
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
-/// holds and decides is the DebugPanel's; the simulation is drawn by the renderer.
+/// has chosen and decides is the DebugChoices'; its rows are the DebugPanel's; the simulation
+/// is drawn by the renderer.
 class DemoSession final : public Session {
     demo::Application application_;
-    // Declared after the application it borrows.
-    demo::DebugPanel panel_{application_};
+    demo::DebugChoices choices_;
+    // Declared after the application and the choices it borrows.
+    demo::DebugPanel panel_{application_, choices_};
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
     bool debug_{true}, statistics_{true}, frame_times_{};
@@ -73,11 +75,11 @@ class DemoSession final : public Session {
                                                                     : input);
         commands.toggle_pause =
             pause_.update(settings_.visible(), application_.paused()) != application_.paused();
-        panel_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
+        choices_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
         commands.toggle_lock = examination.toggle_lock;
-        commands.tick_limit = frame_tick_limit(budget_, panel_.frame_rate().interval());
+        commands.tick_limit = frame_tick_limit(budget_, choices_.frame_rate.interval());
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
@@ -85,19 +87,19 @@ class DemoSession final : public Session {
         const auto after = application_.simulation().selection().home();
         if (before != after)
             inspector_.reset();
-        panel_.observe(camera);
+        choices_.zoom.observe(camera);
     }
     void render(kinetra::Runtime &runtime) override {
-        panel_.frame_rate().apply(runtime);
+        choices_.frame_rate.apply(runtime);
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
-        demo::render(runtime, application_, panel_.layers(debug_),
+        demo::render(runtime, application_, choices_.drawn_layers(debug_),
                      {.menu = &menu_,
                       .entries = entries,
                       .statistics = statistics_,
                       .fps = fps_.rate(),
                       .ups = ups_.rate(),
-                      .target_ups = panel_.ups(),
+                      .target_ups = choices_.ups,
                       .settings = &settings_,
                       .frame_times = frame_times_ ? &runtime.frame_times() : nullptr,
                       .inspector = &inspector_,
@@ -110,7 +112,7 @@ class DemoSession final : public Session {
         const auto scenario = application_.simulation().scenario();
         return scenario == Scenario::terrain ? "Demo" : "Demo - " + std::string(scenario_label(scenario));
     }
-    std::string status() override { return demo::status_text(application_, panel_.layers(debug_)); }
+    std::string status() override { return demo::status_text(application_, choices_.drawn_layers(debug_)); }
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
         return kinetra::debug_row_labels(panel_.entries());
     }

@@ -1,5 +1,5 @@
 #include "demo/application.h"
-#include "demo/debug_panel.h"
+#include "demo/debug/choices.h"
 #include "demo/testing/scenes.h"
 
 #include <doctest/doctest.h>
@@ -34,7 +34,7 @@ TEST_CASE("the catalog lists eleven scenarios in launcher order with their CLI n
 
 TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
     demo::Application application(48, 42, demo::Scenario::gravity);
-    demo::DebugPanel panel(application);
+    demo::DebugChoices choices;
     const auto &scene = application.simulation();
     REQUIRE(scene.bodies().moving_count() == 7);
     CHECK(scene.population().agents().empty());
@@ -42,7 +42,7 @@ TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
     kinetra::Camera2D camera;
     for (int frame = 0; frame < 60; ++frame) {
         demo::FrameCommands commands;
-        panel.apply(commands, false, false, 0);
+        choices.apply(commands, false, false, 0);
         application.advance(tick, commands, camera);
     }
     CHECK(scene.bodies().world().gravity.y < 0);
