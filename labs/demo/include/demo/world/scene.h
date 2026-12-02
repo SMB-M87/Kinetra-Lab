@@ -28,9 +28,12 @@ namespace demo {
 
 /// Application-owned population, routes and terrain. Eviction remaps body indices.
 ///
-/// Distances are world units, times simulated seconds. The world holds the moving bodies
-/// first (body ids below moving_body_count(): agents, the player and six passive props),
-/// then the loaded terrain; every agent's body id is a moving body other than the player.
+/// Distances are world units, times simulated seconds. The world (a BodyStore) holds the
+/// moving bodies first (body ids below moving_body_count(): agents, the player and six
+/// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
+/// a moving body other than the player. The player's walk is a PlayerWalker, the selected
+/// agent a Selection; the scene orders them with the population, the steering, passing and
+/// the showcase.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
 /// tick. A value type: a copy is an independent scene.
