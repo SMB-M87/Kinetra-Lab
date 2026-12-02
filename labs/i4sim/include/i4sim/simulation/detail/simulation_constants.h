@@ -26,6 +26,16 @@ inline constexpr float arrival_distance_mm = 0.1f;
 /// Distance in millimeters at which a route waypoint counts as reached, so the mover can
 /// head for the next one when the straight line there is clear.
 inline constexpr float waypoint_reach_mm = 3;
+/// Margin in millimeters beyond a mover's reach within which its borders are searched: beyond
+/// the steering reach for the borders it steers around, beyond its own corner for the borders
+/// it may touch.
+inline constexpr float border_search_margin_mm = 10;
+/// How much wider, in millimeters on each side, a mover's border query is than the area it
+/// needs (the slack of its `kinetra::WideQuery`): the borders it finds serve until the
+/// mover's area leaves the wider square, which at the default 2 mm per step is at least 16
+/// steps later. It changes only how often the border index is asked, never which borders a
+/// mover finds.
+inline constexpr float border_slack_mm = 32;
 
 /// Seconds without route progress after which a mover counts as an obstacle for others'
 /// route refinement, and after which its own route may be replanned.

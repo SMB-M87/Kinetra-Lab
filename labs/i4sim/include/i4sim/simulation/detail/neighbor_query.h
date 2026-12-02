@@ -1,5 +1,4 @@
 #pragma once
-#include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
 #include <kinetra/simulation/broad_phase.h>
@@ -57,8 +56,9 @@ class NeighborQuery {
     Surroundings around_;
     /// The buffer of the spatial queries.
     std::vector<std::size_t> ids_;
-    /// Per mover, the candidates of its steering borders.
-    std::vector<BorderCandidates> borders_;
+    /// Per mover, the candidates of its steering borders: the floor's border index asked over a
+    /// square `border_slack_mm` wider than the mover's area.
+    std::vector<kinetra::WideQuery> borders_;
     /// The snapshot's bodies as valid bodies, kept from tick to tick: each is assigned once in
     /// a tick, when it first becomes a neighbor, with assign_valid(), which checks only what
     /// changed since the tick it was last read in. `valid_in_` holds the tick of that

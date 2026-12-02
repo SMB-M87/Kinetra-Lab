@@ -1,6 +1,5 @@
 #pragma once
 #include "i4sim/simulation/detail/floor_plan.h"
-#include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
 #include <kinetra/simulation/broad_phase.h>
@@ -51,8 +50,9 @@ class ContactResolver {
     /// The pairs of movers whose bounds overlap; it keeps their order by left edge from tick
     /// to tick.
     kinetra::OverlapSweep sweep_;
-    /// Per mover, the candidates of the borders it may touch.
-    std::vector<BorderCandidates> borders_;
+    /// Per mover, the candidates of the borders it may touch: the floor's border index asked
+    /// over a square `border_slack_mm` wider than the mover's area.
+    std::vector<kinetra::WideQuery> borders_;
     /// The buffer of the border queries: one mover's list replaces the last one's.
     std::vector<std::size_t> ids_;
     /// Where contact resolution last saw a mover, as its body was before the tick's contacts,

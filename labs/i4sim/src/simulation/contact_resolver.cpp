@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/contact_resolver.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <cmath>
 
@@ -23,7 +24,7 @@ void ContactResolver::list_borders(const FloorPlan &floor, std::size_t mover, Ne
     near.borders.clear();
     const auto borders = floor.borders();
     // The index returns the borders in ascending order, as a loop over every border would.
-    borders_in(floor, borders_[mover], near.area(), ids_);
+    borders_[mover].query(floor.border_index(), near.area(), border_slack_mm, ids_);
     for (const std::size_t j : ids_)
         if (distance_to_segment(near.position, borders[j].start, borders[j].end) <= near.reach)
             near.borders.push_back(j);
@@ -145,7 +146,8 @@ void ContactResolver::run(MotionTick &tick) {
         // and the call of candidates() costs more than the walk over the few borders it finds.
         auto &known = borders_[i];
         const auto &near_candidates =
-            known.covers(area) ? known.ids : candidates(goals.floor, known, area, ids_);
+            known.covers(area) ? known.ids()
+                               : known.candidates(goals.floor.border_index(), area, border_slack_mm, ids_);
         for (const std::size_t j : near_candidates)
             if (!apart(body(i), walls[j]) && border_boxes[j].overlaps(area) &&
                 distance_to_segment(position, borders[j].start, borders[j].end) <= near.reach)
