@@ -5,6 +5,7 @@
 #include "demo/world/motion_aids.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 #include <kinetra/view/trail.h>
 
 #include <cstddef>
@@ -17,8 +18,8 @@ class Simulation;
 
 /// The trails of the AIDS layer: where each aided body was drawn in the last few simulated
 /// seconds, in world units. A trail is kept by the home of its agent, or as the player's,
-/// which identifies the body across renumbering; find() looks it up by the body id it had in
-/// the last update().
+/// which identifies the body also across Simulation::arrange(), which gives every body a new
+/// handle; find() looks it up by the handle it had in the last update().
 class AidTrails {
   public:
     /// Trails that keep `seconds` of simulated time.
@@ -27,21 +28,21 @@ class AidTrails {
     /// Adds where each body that `aids` names is drawn at simulated `time` to its trail,
     /// keeping the trail it had, and forgets every other trail; with AidedBodies::none it
     /// forgets them all. AidedBodies::all names every awake agent of `simulation` and the
-    /// player, AidedBodies::selected the selected agent. `drawn` gives where a body id is
-    /// drawn in this frame. A trail's time never goes back: a `time` before its last point
+    /// player, AidedBodies::selected the selected agent. `drawn` gives where a body is drawn
+    /// in this frame. A trail's time never goes back: a `time` before its last point
     /// adds the point at that last time.
     void update(AidedBodies aids, const Simulation &simulation, double time,
-                const std::function<kinetra::Vec2(std::size_t)> &drawn);
-    /// The trail of body `id` as of the last update(), or null when it has none. Valid until
+                const std::function<kinetra::Vec2(kinetra::BodyHandle)> &drawn);
+    /// The trail of body `body` as of the last update(), or null when it has none. Valid until
     /// the next update().
-    const kinetra::Trail *find(std::size_t id) const;
+    const kinetra::Trail *find(kinetra::BodyHandle body) const;
 
   private:
-    /// A trail with the home of its agent, or none for the player, and the body id it had in
-    /// the last update().
+    /// A trail with the home of its agent, or none for the player, and the handle its body had
+    /// in the last update().
     struct Kept {
         std::optional<kinetra::Vec2> home;
-        std::size_t body{};
+        kinetra::BodyHandle body{};
         kinetra::Trail trail;
     };
     double seconds_;

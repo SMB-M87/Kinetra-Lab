@@ -294,7 +294,7 @@ TEST_CASE("a scene in Terrain refuses a showcase, and a dormant agent waits for 
     CHECK_THROWS_AS(terrain.set_showcase(Showcase::roam(1, {{-1, -1}, {1, 1}}, 1, 0)), std::invalid_argument);
 
     auto showcase = Showcase::shuttle({{{-10, 0}, {10, 0}}}, Turn::together, 0);
-    std::vector<Agent> agents{Agent(0, {-10, 0})};
+    std::vector<Agent> agents{Agent({}, 0, {-10, 0})};
     // The agent never saw the view, so it is dormant.
     agents.front().hold_on_arrival();
     CHECK(showcase.update(tick, agents).empty());
@@ -320,7 +320,7 @@ TEST_CASE("showcase scripts reject what they cannot run") {
     CHECK_FALSE(scene.showcase().showcase());
     scene.set_showcase(Showcase::roam(1, {{-1, -1}, {1, 1}}, 1, 0));
     CHECK(scene.showcase().showcase());
-    const std::size_t body = scene.population().agents().front().body_id();
+    const auto body = scene.population().agents().front().body();
     scene.place_agents(std::vector{body}, 7);
     CHECK_FALSE(scene.showcase().showcase());
 }
@@ -329,7 +329,7 @@ TEST_CASE("showcase scripts reject what they cannot run") {
 std::vector<Agent> holding_agents(const std::vector<Vec2> &homes) {
     std::vector<Agent> agents;
     for (std::size_t i = 0; i < homes.size(); ++i) {
-        agents.emplace_back(i, homes[i]);
+        agents.emplace_back(kinetra::BodyHandle{}, i, homes[i]);
         agents.back().update_visibility({{-50, -50}, {50, 50}}, mover(homes[i]));
         agents.back().hold_on_arrival();
     }
@@ -357,7 +357,7 @@ TEST_CASE("showcase legs count the time held, give a held agent back and skip a 
     CHECK(legs.held(0) == 0);
     CHECK(legs.held(1) == 1);
 
-    std::vector<Agent> dormant{Agent(0, {0, 0})};
+    std::vector<Agent> dormant{Agent({}, 0, {0, 0})};
     demo::ShowcaseLegs one(1, 2);
     bool asked = false;
     one.send(0, dormant[0], [&] {

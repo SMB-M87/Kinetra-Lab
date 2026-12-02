@@ -20,7 +20,7 @@ std::optional<kinetra::InspectorSnapshot> inspect_agent(const Simulation &simula
                                     [&](const Agent &candidate) { return candidate.home() == home; });
     if (agent == agents.end())
         return std::nullopt;
-    const auto &body = simulation.bodies().world().body(agent->body_id());
+    const auto &body = simulation.bodies().world().body(agent->body());
     const auto &tuning = simulation.tuning().motion;
     const auto &wander = simulation.tuning().wander;
     kinetra::InspectorGroup route{"ROUTE",

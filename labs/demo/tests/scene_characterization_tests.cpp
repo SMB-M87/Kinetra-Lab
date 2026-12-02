@@ -90,15 +90,27 @@ void add(Fingerprint &state, const std::optional<float> &value) {
         state.add(*value);
 }
 
-/// Adds every body of the world, the terrain included, so a rebuild that changes the order
-/// or the content of the bodies shows.
+/// Adds the mover index of body `body`, or `none` for no body: how the recording names a
+/// body, the same number for as long as no mover is evicted.
+void add_mover(Fingerprint &state, const demo::Simulation &scene, std::optional<kinetra::BodyHandle> body,
+               std::size_t none) {
+    add(state, body ? scene.bodies().mover_index(*body) : none);
+}
+
+/// Adds every body of the world, the terrain included, so a change of the content of the
+/// bodies shows: the movers in mover order, then the terrain in loaded order.
 void add_world(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
-    const auto bodies = scene.bodies().world().bodies();
-    add(state, bodies.size());
+    const auto size = scene.bodies().world().bodies().size();
+    add(state, size);
     add(state, scene.bodies().moving_count());
-    add(state, scene.bodies().player());
+    add_mover(state, scene, scene.bodies().player(), size);
     state.add(scene.bodies().world().gravity);
+    std::vector<kinetra::Body> bodies;
+    for (const auto mover : scene.bodies().movers())
+        bodies.push_back(scene.bodies().body(mover));
+    for (const auto terrain : scene.streamer().handles())
+        bodies.push_back(scene.bodies().body(terrain));
     for (const auto &body : bodies) {
         add(state, std::size_t(body.shape));
         add(state, std::size_t(body.motion));
@@ -122,7 +134,7 @@ void add_population(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.population().agents().size());
     for (const auto &agent : scene.population().agents()) {
-        add(state, agent.body_id());
+        add_mover(state, scene, agent.body(), 0);
         state.add(agent.home());
         state.add(agent.goal());
         add(state, agent.active());
@@ -143,7 +155,7 @@ void add_population(Recording &recording, const demo::Simulation &scene) {
     add(state, scene.walker().goal());
     recording.walked += !scene.walker().route().empty();
     add(state, scene.selection().home());
-    add(state, scene.selected_body().value_or(scene.bodies().world().bodies().size()));
+    add_mover(state, scene, scene.selected_body(), scene.bodies().world().bodies().size());
     recording.selected += scene.selection().home().has_value();
 }
 
@@ -198,7 +210,7 @@ void add_recorded(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.record().records_forces());
     add(state, std::size_t(scene.record().aided_bodies()));
-    for (std::size_t id = 0; id < scene.bodies().moving_count(); ++id) {
+    for (const auto id : scene.bodies().movers()) {
         const auto *forces = scene.record().forces(id);
         add(state, forces != nullptr);
         if (forces) {
@@ -269,7 +281,7 @@ Recording record(const Run &run) {
         state.add(camera.pixels_per_unit);
         add(state, std::size_t(application.last_action()));
         add(state, std::size_t(application.ticks_run()));
-        add(state, application.camera_target().value_or(scene.bodies().world().bodies().size()));
+        add_mover(state, scene, application.camera_target(), scene.bodies().world().bodies().size());
         recording.teleports += teleports && application.last_action() == demo::ActionResult::teleported;
         recording.locked += application.camera_target().has_value();
         recording.renumbered += scene.bodies().world().bodies().size() != bodies;

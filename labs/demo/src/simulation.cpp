@@ -17,9 +17,8 @@ Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario)
         return;
     }
     population_.populate_initial(count, seed, bodies_);
-    add_player_and_props();
     // No terrain yet: the first stream() loads it.
-    bodies_.load_terrain({});
+    add_player_and_props();
 }
 
 void Simulation::add_player_and_props() {
@@ -29,7 +28,7 @@ void Simulation::add_player_and_props() {
     b.position = {0, -18};
     b.half_extents = {0.65f, 0.4f};
     b.friction = 0;
-    bodies_.set_player(bodies_.add(b));
+    bodies_.set_player(bodies_.add_mover(b));
     for (int i = 0; i < 6; ++i) {
         Body ball;
         if (i >= 2)
@@ -41,7 +40,7 @@ void Simulation::add_player_and_props() {
         ball.angle = 0.35f * float(i);
         ball.angular_velocity = 0.7f;
         ball.restitution = 0.9f;
-        bodies_.add(ball);
+        bodies_.add_mover(ball);
     }
 }
 
@@ -49,14 +48,22 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
                          Aabb navigation_area) {
     if (player >= movers.size())
         throw std::invalid_argument("Arranged player must be one of the movers");
-    for (const auto &agent : population_.agents())
-        if (agent.body_id() >= movers.size() || agent.body_id() == player)
+    // Each agent keeps its body's mover index, which names its new body.
+    std::vector<std::size_t> agent_movers;
+    for (const auto &agent : population_.agents()) {
+        const auto mover = bodies_.mover_index(agent.body());
+        if (mover >= movers.size() || mover == player)
             throw std::invalid_argument("Every agent needs an arranged mover other than the player");
+        agent_movers.push_back(mover);
+    }
     // The streamer validates the area before it changes anything, so a rejected area leaves
     // the simulation as it was.
     streamer_.arrange(std::move(obstacles), navigation_area);
     passing_adapter().end(population_.agents());
-    bodies_.arrange(movers, player, streamer_.loaded());
+    bodies_.arrange(movers, player);
+    // The obstacles follow the movers in the world.
+    streamer_.place(bodies_);
+    population_.rebind(agent_movers, bodies_);
     walker_.stop();
     population_.invalidate_routes();
 }
@@ -78,14 +85,9 @@ void Simulation::stream(const Camera2D &camera) {
     const bool removed = evict_distant(retained);
     population_.forget_chunks(retained);
     const bool changed = streamer_.update(retained) || removed;
-    if (changed) {
-        const auto moving = bodies_.movers();
-        const std::vector<Body> movers(moving.begin(), moving.end());
-        bodies_.keep_only(movers);
-    }
-    const bool added = population_.populate_chunks(active_view, streamer_.terrain(), bodies_, changed);
+    const bool added = population_.populate_chunks(active_view, streamer_.terrain(), bodies_);
     if (changed || added) {
-        // The recorded forces and aids belong to the old body ids.
+        // What the last tick recorded belongs to the movers before streaming.
         record_.forget();
         load_terrain(retained, active_view);
     }
@@ -93,20 +95,18 @@ void Simulation::stream(const Camera2D &camera) {
 }
 
 bool Simulation::evict_distant(Aabb retained) {
-    bool removed = false;
-    std::vector<bool> discard(bodies_.moving_count());
-    for (std::size_t id = 0; id < bodies_.moving_count(); ++id)
-        if (id != bodies_.player() && !retained.overlaps(bounds(bodies_.body(id)))) {
-            discard[id] = true;
-            removed = true;
-        }
-    if (!removed)
+    std::vector<BodyHandle> evicted;
+    for (const auto mover : bodies_.movers())
+        if (mover != bodies_.player() && !retained.overlaps(bounds(bodies_.body(mover))))
+            evicted.push_back(mover);
+    if (evicted.empty())
         return false;
+    // The plans name movers by their mover index, which eviction changes.
     passing_adapter().end(population_.agents());
-    const auto remap = bodies_.remove(discard);
-    // The recorded forces and aids belong to the old body ids.
+    bodies_.evict(evicted);
+    // What the last tick recorded belongs to the movers before eviction.
     record_.forget();
-    population_.evict(discard, remap, selection_);
+    population_.evict(bodies_, selection_);
     return true;
 }
 
@@ -130,8 +130,9 @@ bool Simulation::teleport(Vec2 destination) {
             extent.max.x > scenario_area.max.x || extent.max.y > scenario_area.max.y)
             return false;
     }
-    for (std::size_t i = 0; i < bodies_.world().bodies().size(); ++i)
-        if (i != bodies_.player() && collide(candidate, bodies_.body(i)))
+    const auto &world = bodies_.world();
+    for (std::size_t i = 0; i < world.bodies().size(); ++i)
+        if (world.handle(i) != bodies_.player() && collide(candidate, world.body(i)))
             return false;
     candidate.velocity = candidate.acceleration = {};
     candidate.angular_velocity = 0;
@@ -171,7 +172,7 @@ void Simulation::set_showcase(Showcase showcase) {
     showcase_runner().start(std::move(showcase), population_.agents(), passing_adapter());
 }
 
-void Simulation::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed) {
+void Simulation::place_agents(std::span<const BodyHandle> bodies, std::uint32_t seed) {
     population_.place(bodies, seed, bodies_, passing_adapter());
     showcase_runner().stop();
     selection_.clear();
@@ -186,15 +187,15 @@ void Simulation::follow(Camera2D &camera) const {
         camera.position = scenario_ == Scenario::terrain ? bodies_.body(bodies_.player()).position : Vec2{};
 }
 
-std::optional<std::size_t> Simulation::selected_body() const {
+std::optional<BodyHandle> Simulation::selected_body() const {
     if (const auto index = selection_.index(population_.agents()))
-        return population_.agents()[*index].body_id();
+        return population_.agents()[*index].body();
     return std::nullopt;
 }
 
 void Simulation::update(float dt, const PlayerControl &control) {
     validate(tuning_);
-    record_.begin_tick(bodies_.moving_count(),
+    record_.begin_tick(bodies_.movers(),
                        record_.aided_bodies() == AidedBodies::selected ? selected_body() : std::nullopt);
     TickContext context{.dt = dt,
                         .control = control,

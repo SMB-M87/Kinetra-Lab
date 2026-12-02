@@ -9,8 +9,8 @@
 #include <optional>
 
 namespace demo {
-Agent::Agent(std::size_t body_id, kinetra::Vec2 home, std::uint32_t seed)
-    : body_id_(body_id), home_(home), goal_(home), random_(seed ^ (std::uint32_t(body_id) * 2654435761u)) {
+Agent::Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed)
+    : body_(body), home_(home), goal_(home), random_(seed ^ (std::uint32_t(mover) * 2654435761u)) {
     heading_ = unit() * full_turn;
 }
 

@@ -382,7 +382,7 @@ void Simulation::arrange_scenario(std::uint32_t seed) {
     arrange(std::move(movers), 0, std::move(walls), scenario_area);
     // The agents join the arranged movers, each on the body built for its home.
     for (std::size_t i = 0; i < layout.homes.size(); ++i)
-        population_.add(first_agent + i, layout.homes[i], seed);
+        population_.add(first_agent + i, layout.homes[i], seed, bodies_);
     population_.wake(scenario_area, bodies_);
     // The showcase sends the agents on their first legs at once, even before the first
     // camera update.

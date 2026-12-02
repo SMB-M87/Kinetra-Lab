@@ -11,8 +11,8 @@
 
 namespace demo {
 
-/// The agent the user selected, kept by its home, which identifies it across renumbering.
-/// Distances are world units. A value type.
+/// The agent the user selected, kept by its home, which also names it on the command line
+/// (the inspector's selector). Distances are world units. A value type.
 class Selection {
   public:
     /// Home of the selected agent, if one is selected.

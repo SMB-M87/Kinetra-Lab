@@ -29,6 +29,6 @@ void ShowcaseRunner::run(TickContext &tick) {
 void ShowcaseRunner::advance(float dt, std::span<Agent> agents, PassingAdapter &passing) {
     // A new goal ends the passing plan agreed for the old one, as a user's command does.
     for (const auto index : showcase_->update(dt, agents))
-        passing.cancel(agents[index].body_id(), agents);
+        passing.cancel(agents[index].body(), agents);
 }
 } // namespace demo

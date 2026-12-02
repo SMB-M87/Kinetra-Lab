@@ -24,11 +24,12 @@ class PassingAdapter;
 
 /// What every mover's steering in one tick shares: the settings and the snapshot of the
 /// moving bodies that all of them read, so the order in which agents steer cannot matter.
-/// PrepareTick fills it.
+/// PrepareTick fills it. Its movers are numbered by mover index (BodyStore::movers()).
 struct TickSnapshot {
     kinetra::Steering steering;
     kinetra::AvoidanceSettings avoidance;
-    /// The moving bodies at the start of the tick; sleeping agents as fixed, still bodies.
+    /// The moving bodies at the start of the tick, by mover index; sleeping agents as fixed,
+    /// still bodies.
     std::vector<kinetra::Body> bodies;
     /// Per moving body: whether it shares the avoidance effort (an awake agent).
     std::vector<bool> cooperative;
@@ -70,7 +71,7 @@ struct TickContext {
     std::vector<kinetra::Vec2> targets{};
     /// The sleeping agents' bodies as they were before the tick: NavigateAgents fixes them
     /// for the tick, StepWorld restores them after physics.
-    std::vector<std::pair<std::size_t, kinetra::Body>> sleeping{};
+    std::vector<std::pair<kinetra::BodyHandle, kinetra::Body>> sleeping{};
 };
 
 // The systems of a simulation tick that keep no state of their own, in the order Simulation's tick

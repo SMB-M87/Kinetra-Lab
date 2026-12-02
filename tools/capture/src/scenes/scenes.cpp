@@ -207,12 +207,12 @@ void demo_aids(Stage &stage) {
     stage.click_debug_label("AIDS");
     const auto &camera = stage.runtime().camera;
     const auto &scene = stage.demo().simulation();
-    std::optional<std::size_t> nearest;
+    std::optional<kinetra::BodyHandle> nearest;
     for (const auto &agent : scene.population().agents())
         if (agent.active() &&
-            (!nearest || distance(scene.bodies().world().body(agent.body_id()).position, camera.position) <
+            (!nearest || distance(scene.bodies().world().body(agent.body()).position, camera.position) <
                              distance(scene.bodies().world().body(*nearest).position, camera.position)))
-            nearest = agent.body_id();
+            nearest = agent.body();
     if (!nearest)
         throw std::runtime_error("Scene demo-aids found no awake agent");
     stage.click(camera.world_to_screen(scene.bodies().world().body(*nearest).position));

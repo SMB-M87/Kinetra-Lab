@@ -211,7 +211,7 @@ TEST_CASE("a new goal, PASSING off and renumbered bodies end the plans") {
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, true);
         arena.form();
         // New agents on the same bodies: the old plan's ids would name other agents.
-        const std::vector<std::size_t> bodies{2, 1};
+        const std::vector bodies{arena.scene.bodies().movers()[2], arena.scene.bodies().movers()[1]};
         arena.scene.place_agents(bodies, 7);
         CHECK(arena.scene.passing().plans().empty());
     }
