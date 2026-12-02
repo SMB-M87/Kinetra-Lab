@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace i4sim::detail {
@@ -40,9 +41,10 @@ class SnapshotBodies {
 ///
 /// It takes the movers of the snapshot in a square around the mover, each validated once a
 /// tick, the same movers as avoidance agents under Reciprocal, and the borders within reach
-/// followed by the mover's stop lines. One mover's lists replace the last one's: it keeps
-/// their storage, the valid bodies and each mover's border candidates from tick to tick, so
-/// a tick allocates no lists per mover.
+/// followed by the mover's stop lines. Each mover has its own lists, which its next step
+/// replaces: it keeps their storage, the valid bodies and each mover's border candidates from
+/// tick to tick, so a tick allocates no lists per mover, and the lists of the last tick stay
+/// for MoverSteering::refill().
 class NeighborQuery {
   public:
     /// Starts a tick over a fleet of `movers`: the valid bodies of the last tick stay, each
@@ -51,9 +53,13 @@ class NeighborQuery {
     void begin_tick(std::size_t movers);
     /// Finds mover `step.mover`'s surroundings and hands them to its step (`MoverStep::around`).
     void run(MoverStep &step);
+    /// What each mover steered around in the last tick it moved, by mover index; for a mover
+    /// that did not move in the last tick, an older tick's or nothing.
+    std::span<const Surroundings> surroundings() const { return around_; }
 
   private:
-    Surroundings around_;
+    /// Per mover, its surroundings.
+    std::vector<Surroundings> around_;
     /// The buffer of the spatial queries.
     std::vector<std::size_t> ids_;
     /// Per mover, the candidates of its steering borders: the floor's border index asked over a

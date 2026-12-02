@@ -25,7 +25,7 @@ Enemy::Enemy(Simulation *world, kinetra::Vec2 start, kinetra::Vec2 first_target,
 
 void Enemy::update(const float delta) {
     steering_ = separation_ = wanted_ = {};
-    sensed_cells_.clear();
+    searched_.reset();
     contacts_.clear();
     steered_passing_ = false;
     if (frozen || target == body.position)
@@ -39,7 +39,9 @@ void Enemy::update(const float delta) {
         states_.visit([&](const auto &state) { state.execute(*this, delta); });
     steering_ = body.velocity - initial_velocity;
     // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
-    if (aided && !steered_passing_)
+    // The aids of every enemy are recorded, as cheap as they are, so a view can show them for
+    // any enemy it chooses later, also while the world stands still.
+    if (!steered_passing_)
         wanted_ = kinetra::normalized(steering_) * settling_speed(steering_limit());
     separate_from_neighbors(delta);
 }
@@ -63,8 +65,7 @@ void Enemy::steer_passing(const float delta) {
     // times its size. Within that reach the wanted speed shrinks with the distance, a fifth
     // of it per update, so the enemy comes to rest at the target instead of circling it.
     const float wanted = std::min(4 * force, kinetra::length(offset) / 5);
-    if (aided)
-        wanted_ = kinetra::normalized(offset) * wanted;
+    wanted_ = kinetra::normalized(offset) * wanted;
     const kinetra::Vec2 change = kinetra::normalized(offset) * wanted - body.velocity;
     apply_force(kinetra::length(change) > force ? kinetra::normalized(change) * force : change,
                 0.5f * get_mass());
@@ -119,15 +120,7 @@ void Enemy::separate_from_neighbors(const float delta) {
     const kinetra::Vec2 unpushed = body.position;
     const kinetra::Vec2 moving = body.velocity;
     const auto searched = kinetra::bounds(body);
-    if (aided) {
-        const auto first = kinetra::grid_cell(searched.min, dotio::Grid::cell_size, dotio::Grid::origin);
-        const auto last = kinetra::grid_cell(searched.max, dotio::Grid::cell_size, dotio::Grid::origin);
-        for (int row = first.row; row <= last.row; ++row)
-            for (int column = first.column; column <= last.column; ++column)
-                if (const dotio::math::GridEntry cell{row, column};
-                    dotio::math::GridEntry::in_bounds(cell, dotio::Grid::grid_size))
-                    sensed_cells_.push_back(cell);
-    }
+    searched_ = searched;
 
     auto &neighbors = simulation_->neighbors();
     auto &enemies = simulation_->get_enemies();
@@ -143,14 +136,27 @@ void Enemy::separate_from_neighbors(const float delta) {
             // do to it is its displacement, which becomes its velocity below.
             body.velocity = moving;
             neighbors.moved(other);
-            if (aided)
-                contacts_.push_back({other.body.position, other.body.radius});
+            contacts_.push_back({other.body.position, other.body.radius});
         }
     }
 
     separation_ = body.position - unpushed;
     if (delta > 0)
         body.velocity = (body.position - start) / delta;
+}
+
+std::vector<dotio::math::GridEntry> Enemy::sensed_cells() const {
+    std::vector<dotio::math::GridEntry> cells;
+    if (!searched_)
+        return cells;
+    const auto first = kinetra::grid_cell(searched_->min, dotio::Grid::cell_size, dotio::Grid::origin);
+    const auto last = kinetra::grid_cell(searched_->max, dotio::Grid::cell_size, dotio::Grid::origin);
+    for (int row = first.row; row <= last.row; ++row)
+        for (int column = first.column; column <= last.column; ++column)
+            if (const dotio::math::GridEntry cell{row, column};
+                dotio::math::GridEntry::in_bounds(cell, dotio::Grid::grid_size))
+                cells.push_back(cell);
+    return cells;
 }
 
 void Enemy::initialize() {
@@ -179,7 +185,9 @@ void Enemy::reset_cooldown() {
 }
 void Enemy::reset() {
     ++generation_;
-    steering_ = separation_ = {};
+    steering_ = separation_ = wanted_ = {};
+    searched_.reset();
+    contacts_.clear();
     steered_passing_ = false;
     hits_remaining = simulation_->difficulty_settings().enemy_hits;
     fear = kinetra::uniform_between(simulation_->behavior_random(), spawn_fear_min, spawn_fear_max);
