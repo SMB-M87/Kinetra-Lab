@@ -45,6 +45,7 @@ void NeighborQuery::begin_tick(std::size_t movers) {
     ++tick_;
     valid_.resize(movers);
     valid_in_.resize(movers);
+    around_.resize(movers);
 }
 
 void NeighborQuery::run(MoverStep &step) {
@@ -52,7 +53,7 @@ void NeighborQuery::run(MoverStep &step) {
     const std::size_t i = step.mover;
     const auto snapshot = step.tick.snapshot;
     const auto &index = *step.tick.index;
-    auto &around = around_;
+    auto &around = around_[i];
     auto &ids = ids_;
     const auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
@@ -107,6 +108,6 @@ void NeighborQuery::run(MoverStep &step) {
     }
     if (i < fleet.stops.size())
         around.edges.insert(around.edges.end(), fleet.stops[i].begin(), fleet.stops[i].end());
-    step.around = &around_;
+    step.around = &around;
 }
 } // namespace i4sim::detail
