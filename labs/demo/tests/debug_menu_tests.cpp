@@ -186,7 +186,7 @@ TEST_CASE("a layer that is switched off keeps the selection of its parts") {
     f.row("ALL BODIES").action();
     f.row("FORCES").action();
     f.row("AIDS").action();
-    CHECK(applied(f.choices).aids == demo::AidedBodies::none);
+    CHECK(applied(f.choices).aids == kinetra::AidedBodies::none);
     CHECK_FALSE(applied(f.choices).forces);
     f.row("FORCES").action();
     f.row("AIDS").action();
@@ -194,7 +194,7 @@ TEST_CASE("a layer that is switched off keeps the selection of its parts") {
     CHECK(f.row("SEEK").active());
     CHECK(f.row("ALL BODIES").active());
     CHECK(f.row("TRAIL").active());
-    CHECK(applied(f.choices).aids == demo::AidedBodies::all);
+    CHECK(applied(f.choices).aids == kinetra::AidedBodies::all);
     CHECK(applied(f.choices).forces);
 }
 
@@ -562,7 +562,7 @@ TEST_CASE("a captured pointer is dropped and click sets goal turns a walk into g
 TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the selected agent or every body") {
     Fixture f;
     f.open("LAYERS");
-    CHECK(applied(f.choices).aids == demo::AidedBodies::none);
+    CHECK(applied(f.choices).aids == kinetra::AidedBodies::none);
     f.row("AIDS").action();
     CHECK(f.labels() == std::vector<std::string>{
                             "SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "ENCOUNTER", "WANTED",
@@ -581,20 +581,20 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     const auto all = f.row("ALL BODIES");
     CHECK((all.depth == 2 && !all.active() && !all.swatch));
     auto commands = applied(f.choices);
-    CHECK(commands.aids == demo::AidedBodies::selected);
+    CHECK(commands.aids == kinetra::AidedBodies::selected);
     CHECK(commands.trails);
     all.action();
-    CHECK(applied(f.choices).aids == demo::AidedBodies::all);
+    CHECK(applied(f.choices).aids == kinetra::AidedBodies::all);
     f.row("TRAIL").action();
     CHECK_FALSE(applied(f.choices).trails);
     CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::trail));
     // Outside Debug Mode nothing is drawn, so nothing is recorded or kept.
     commands = applied(f.choices, false);
-    CHECK(commands.aids == demo::AidedBodies::none);
+    CHECK(commands.aids == kinetra::AidedBodies::none);
     CHECK_FALSE(commands.trails);
     CHECK_FALSE(f.choices.drawn_layers(false).selected(Layer::aids));
     f.application.advance(0, commands, f.camera);
-    CHECK(f.application.simulation().record().aided_bodies() == demo::AidedBodies::none);
+    CHECK(f.application.simulation().record().aided_bodies() == kinetra::AidedBodies::none);
 }
 
 TEST_CASE("the choices decide a frame's commands without a menu or an application") {
@@ -603,7 +603,7 @@ TEST_CASE("the choices decide a frame's commands without a menu or an applicatio
     CHECK(commands.debug);
     CHECK_FALSE(commands.ghost);
     CHECK_FALSE(commands.forces);
-    CHECK(commands.aids == demo::AidedBodies::none);
+    CHECK(commands.aids == kinetra::AidedBodies::none);
     CHECK_FALSE(commands.trails);
     CHECK(commands.reciprocal_avoidance);
     CHECK_FALSE(commands.passing);
@@ -622,7 +622,7 @@ TEST_CASE("the choices decide a frame's commands without a menu or an applicatio
     commands = applied(choices);
     CHECK(commands.ghost);
     CHECK(commands.forces);
-    CHECK(commands.aids == demo::AidedBodies::selected);
+    CHECK(commands.aids == kinetra::AidedBodies::selected);
     CHECK(commands.trails);
     CHECK_FALSE(commands.reciprocal_avoidance);
     CHECK(commands.passing);

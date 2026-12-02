@@ -54,7 +54,7 @@ struct FrameCommands {
     bool debug{}, ghost{}, forces{};
     /// For which bodies the simulation records the motion aids, and whether the trails of those
     /// bodies are kept (the AIDS layer and its parts).
-    AidedBodies aids{AidedBodies::none};
+    kinetra::AidedBodies aids{kinetra::AidedBodies::none};
     bool trails{};
     /// Turns the camera lock over: the inspector's check LOCKED was clicked.
     bool toggle_lock{};

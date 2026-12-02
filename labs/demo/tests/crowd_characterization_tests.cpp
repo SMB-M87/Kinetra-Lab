@@ -54,7 +54,7 @@ std::string run(const Scenario &scenario) {
         const auto &scene = application.simulation();
         INFO("frame " << frame);
         demo::testing::require_crowd_invariants(scene, frame);
-        avoidance_limited += scene.record().avoidance_limited();
+        avoidance_limited += scene.avoidance_limited();
         demo::testing::add_motion(trajectory, scene);
         trajectory.add(camera.position);
     }

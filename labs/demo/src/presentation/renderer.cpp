@@ -327,7 +327,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         auto text = "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
                     std::to_string(simulation.population().agents().size()) + " " + layout +
                     (simulation.reciprocal_avoidance()
-                         ? " AVOID LIMIT " + std::to_string(simulation.record().avoidance_limited())
+                         ? " AVOID LIMIT " + std::to_string(simulation.avoidance_limited())
                          : " AVOID LEGACY");
         // What the debug menu's SIMULATION rows did to time is not visible in the simulation itself.
         if (application.paused())

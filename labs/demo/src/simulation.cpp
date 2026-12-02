@@ -198,32 +198,42 @@ std::optional<BodyHandle> Simulation::selected_body() const {
     return std::nullopt;
 }
 
+TickContext Simulation::tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance) {
+    return {.dt = dt,
+            .control = control,
+            .tuning = tuning_,
+            .reciprocal_avoidance = reciprocal_avoidance,
+            .bodies = bodies_,
+            .terrain = streamer_,
+            .agents = population_.agents(),
+            .walker = walker_,
+            .record = record_,
+            .passing = passing_adapter()};
+}
+
 void Simulation::update(float dt, const PlayerControl &control) {
     validate(tuning_);
-    record_.begin_tick(bodies_.movers(),
-                       record_.aided_bodies() == AidedBodies::selected ? selected_body() : std::nullopt);
-    TickContext context{.dt = dt,
-                        .control = control,
-                        .tuning = tuning_,
-                        .reciprocal_avoidance = reciprocal_avoidance_,
-                        .bodies = bodies_,
-                        .terrain = streamer_,
-                        .agents = population_.agents(),
-                        .walker = walker_,
-                        .record = record_,
-                        .passing = passing_adapter()};
+    record_.select(selected_body());
+    record_.begin(bodies_.movers(), DiagnosticInputs::kept);
+    TickContext context = tick_context(dt, control, reciprocal_avoidance_);
     tick_.run(context);
+    avoidance_limited_ = context.avoidance_limited;
     steering_inputs_ = {.dt = dt,
                         .reciprocal_avoidance = reciprocal_avoidance_,
                         .snapshot = std::move(context.snapshot),
                         .steered = std::move(context.steered)};
 }
 
-void Simulation::refresh_record() {
-    const auto selected = selected_body();
-    if (record_.current(selected))
-        return;
-    record_.restart(bodies_.movers(), selected);
-    record_steering(steering_inputs_, bodies_, streamer_, record_);
+void Simulation::refill_record() {
+    record_.select(selected_body());
+    // The replay steers again on a tick's context that holds the kept inputs, and hands them
+    // back; a frame whose choice did not change only compares the record's choices.
+    const PlayerControl no_input;
+    TickContext context = tick_context(steering_inputs_.dt, no_input, steering_inputs_.reciprocal_avoidance);
+    context.snapshot = std::move(steering_inputs_.snapshot);
+    context.steered = std::move(steering_inputs_.steered);
+    refill_.run(context);
+    steering_inputs_.snapshot = std::move(context.snapshot);
+    steering_inputs_.steered = std::move(context.steered);
 }
 } // namespace demo

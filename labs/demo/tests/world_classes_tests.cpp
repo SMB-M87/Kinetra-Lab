@@ -2,13 +2,13 @@
 // on their own, without a scene around them. The scene's suites and characterizations cover them in use.
 #include "demo/simulation.h"
 #include "demo/world/body_store.h"
+#include "demo/world/motion_aids.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
-#include "demo/world/steering_record.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
 
@@ -278,90 +278,115 @@ TEST_CASE("a terrain streamer's arrange rejects an invalid area before it change
     CHECK(xs(bodies) == std::vector<float>{5});
 }
 
-TEST_CASE("a steering record keeps one tick's forces and aids by handle and forgets them on request") {
-    using kinetra::BodyHandle;
-    const std::vector<BodyHandle> tick{{0, 1}, {1, 1}, {4, 2}};
-    SteeringRecord record;
-    record.begin_tick(tick, tick[1]);
-    CHECK_FALSE(record.records_forces());
-    CHECK_FALSE(record.aided(tick[0]));
-    CHECK(record.forces(tick[0]) == nullptr);
-    CHECK(record.aids(tick[0]) == nullptr);
+TEST_CASE("a tick counts the agents its avoidance limits, and a replay of its kept inputs records another "
+          "choice as the tick would have, moving nothing") {
+    // Movers 0 and 1 the player and an awake agent that walk at each other, so that steering
+    // sees a neighbor, and mover 2 a second awake agent beside them.
+    const auto build = [](BodyStore &bodies, std::vector<demo::Agent> &agents) {
+        for (const Vec2 position : {Vec2{0, -1}, Vec2{0, 1}, Vec2{1.5f, 0}}) {
+            Body body;
+            body.motion = kinetra::Motion::controlled;
+            body.shape = kinetra::Shape::circle;
+            body.position = position;
+            body.radius = 0.4f;
+            body.friction = 0;
+            bodies.add_mover(body);
+        }
+        const auto movers = bodies.movers();
+        bodies.set_player(movers[0]);
+        bodies.body(movers[1]).velocity = {0, -2};
+        agents = {{movers[1], 1, {0, 1}, 3}, {movers[2], 2, {1.5f, 0}, 3}};
+        for (auto &agent : agents) {
+            const auto &body = bodies.body(agent.body());
+            agent.update_visibility(kinetra::bounds(body), body);
+        }
+        agents[0].retarget({0, -6});
+        agents[1].retarget({-4, 0});
+    };
+    // Two equal worlds: one ticks recording nothing and keeps its inputs, the other ticks
+    // recording every body's forces and aids.
+    BodyStore kept_bodies, recorded_bodies;
+    std::vector<demo::Agent> kept_agents, recorded_agents;
+    build(kept_bodies, kept_agents);
+    build(recorded_bodies, recorded_agents);
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    PlayerWalker kept_walker, recorded_walker;
+    demo::PassingAdapter kept_passing, recorded_passing;
+    SteeringRecord kept, recorded;
+    recorded.record_forces(true);
+    recorded.record_aids(kinetra::AidedBodies::all);
+    const demo::Tuning tuning;
+    const PlayerControl control;
+    const auto context = [&](BodyStore &bodies, std::vector<demo::Agent> &agents, PlayerWalker &walker,
+                             SteeringRecord &record, demo::PassingAdapter &passing) {
+        return demo::TickContext{.dt = 1.f / 120,
+                                 .control = control,
+                                 .tuning = tuning,
+                                 .reciprocal_avoidance = true,
+                                 .bodies = bodies,
+                                 .terrain = terrain,
+                                 .agents = agents,
+                                 .walker = walker,
+                                 .record = record,
+                                 .passing = passing};
+    };
+    auto kept_tick = context(kept_bodies, kept_agents, kept_walker, kept, kept_passing);
+    auto recorded_tick =
+        context(recorded_bodies, recorded_agents, recorded_walker, recorded, recorded_passing);
+    // The player walks to a goal, so that it steers too.
+    REQUIRE(
+        kept_walker.walk_to(kept_bodies.body(kept_bodies.player()).position, {0, 6}, terrain.navigation()));
+    REQUIRE(recorded_walker.walk_to(recorded_bodies.body(recorded_bodies.player()).position, {0, 6},
+                                    terrain.navigation()));
+    kept.begin(kept_bodies.movers(), kinetra::DiagnosticInputs::kept);
+    recorded.begin(recorded_bodies.movers(), kinetra::DiagnosticInputs::dropped);
+    for (auto *tick : {&kept_tick, &recorded_tick}) {
+        demo::PrepareTick{}.run(*tick);
+        demo::NavigateAgents{}.run(*tick);
+        demo::SteerAgents{}.run(*tick);
+        demo::SteerPlayer{}.run(*tick);
+    }
+    REQUIRE(kept_tick.steered.size() == 3);
+    // The counter is the tick's, the same under any choice; only awake agents count.
+    CHECK(kept_tick.avoidance_limited == recorded_tick.avoidance_limited);
+    CHECK(kept_tick.avoidance_limited <= kept_agents.size());
+    CHECK(kept.current());
+    CHECK(kept.aids(kept_bodies.movers()[1]) == nullptr);
 
-    record.record_forces(true);
-    record.record_aids(demo::AidedBodies::selected);
-    record.begin_tick(tick, tick[1]);
-    CHECK_FALSE(record.aided(tick[0]));
-    REQUIRE(record.aided(tick[1]));
-    record.start_aids(tick[1]).range = 2;
-    kinetra::SteerForces forces;
-    forces.seek = {1, 0};
-    record.set_forces(tick[2], forces);
-    record.count_limited();
-    record.count_limited();
-    REQUIRE(record.aids(tick[1]) != nullptr);
-    CHECK(record.aids(tick[1])->range == 2);
-    REQUIRE(record.forces(tick[2]) != nullptr);
-    CHECK(record.forces(tick[2])->seek == Vec2{1, 0});
-    CHECK(record.forces(tick[1]) == nullptr);
-    // Another body of the same slot, or one past every slot, has nothing.
-    CHECK(record.forces(BodyHandle{4, 3}) == nullptr);
-    CHECK(record.forces(BodyHandle{9, 1}) == nullptr);
-    CHECK(record.avoidance_limited() == 2);
-
-    // A new tick starts empty; every body is aided under AidedBodies::all.
-    record.record_aids(demo::AidedBodies::all);
-    record.begin_tick(tick, std::nullopt);
-    CHECK(record.aids(tick[1]) == nullptr);
-    CHECK(record.forces(tick[2]) == nullptr);
-    CHECK(record.avoidance_limited() == 0);
-    CHECK(record.aided(tick[2]));
-
-    record.set_forces(tick[0], kinetra::SteerForces{});
-    record.start_aids(tick[0]);
-    record.forget();
-    CHECK(record.forces(tick[0]) == nullptr);
-    CHECK(record.aids(tick[0]) == nullptr);
-
-    // Switching recording off drops what was recorded.
-    record.begin_tick(std::span(tick).first(1), std::nullopt);
-    record.set_forces(tick[0], kinetra::SteerForces{});
-    record.start_aids(tick[0]);
-    record.record_forces(false);
-    record.record_aids(demo::AidedBodies::none);
-    CHECK(record.forces(tick[0]) == nullptr);
-    CHECK(record.aids(tick[0]) == nullptr);
-    CHECK_FALSE(record.aided(tick[0]));
-}
-
-TEST_CASE("a steering record knows when another choice of layers or selection needs it filled again") {
-    using kinetra::BodyHandle;
-    const std::vector<BodyHandle> tick{{0, 1}, {1, 1}};
-    SteeringRecord record;
-    record.record_aids(demo::AidedBodies::selected);
-    record.begin_tick(tick, tick[0]);
-    record.count_limited();
-    CHECK(record.current(tick[0]));
-    // Another selection, none, the forces or every body need the record filled again.
-    CHECK_FALSE(record.current(tick[1]));
-    CHECK_FALSE(record.current(std::nullopt));
-    record.record_forces(true);
-    CHECK_FALSE(record.current(tick[0]));
-    record.restart(tick, tick[1]);
-    CHECK(record.current(tick[1]));
-    CHECK(record.aided(tick[1]));
-    CHECK_FALSE(record.aided(tick[0]));
-    // A restart keeps the limited agents, which only a tick counts.
-    CHECK(record.avoidance_limited() == 1);
-    record.record_aids(demo::AidedBodies::all);
-    CHECK_FALSE(record.current(tick[1]));
-    record.restart(tick, tick[1]);
-    // Under AidedBodies::all the selection does not matter.
-    CHECK(record.current(std::nullopt));
-    // Switching recording off is current at once: it drops what was recorded.
-    record.record_forces(false);
-    record.record_aids(demo::AidedBodies::none);
-    CHECK(record.current(tick[0]));
+    // Another choice needs a refill; the replay steers again and records what the tick that
+    // recorded everything recorded, bit for bit.
+    std::vector<Vec2> accelerations;
+    for (const auto mover : kept_bodies.movers())
+        accelerations.push_back(kept_bodies.body(mover).acceleration);
+    const auto limited = kept_tick.avoidance_limited;
+    kept.record_forces(true);
+    kept.record_aids(kinetra::AidedBodies::all);
+    REQUIRE(kept.needs_refill());
+    kinetra::RefillDiagnostics<demo::ReplaySteering> refill;
+    refill.run(kept_tick);
+    CHECK(refill.refilled());
+    CHECK(kept.current());
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto body = kept_bodies.movers()[i];
+        const auto other = recorded_bodies.movers()[i];
+        REQUIRE(kept.forces(body) != nullptr);
+        REQUIRE(recorded.forces(other) != nullptr);
+        CHECK(kept.forces(body)->acceleration == recorded.forces(other)->acceleration);
+        CHECK(kept.forces(body)->seek == recorded.forces(other)->seek);
+        CHECK(kept.forces(body)->avoidance == recorded.forces(other)->avoidance);
+        REQUIRE(kept.aids(body) != nullptr);
+        REQUIRE(recorded.aids(other) != nullptr);
+        CHECK(kept.aids(body)->wanted == recorded.aids(other)->wanted);
+        CHECK(kept.aids(body)->sensed.size() == recorded.aids(other)->sensed.size());
+        CHECK(kept.aids(body)->encounter.has_value() == recorded.aids(other)->encounter.has_value());
+        // Nothing moves, and the counter stays the tick's.
+        CHECK(kept_bodies.body(body).acceleration == accelerations[i]);
+    }
+    CHECK(kept_tick.avoidance_limited == limited);
+    // A frame whose choice did not change refills nothing.
+    refill.run(kept_tick);
+    CHECK_FALSE(refill.refilled());
 }
 
 TEST_CASE("the tick's systems hold the sleeping agents still through physics and steer the awake ones") {
@@ -391,7 +416,7 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     SteeringRecord record;
     demo::PassingAdapter passing;
     record.record_forces(true);
-    record.begin_tick(bodies.movers(), std::nullopt);
+    record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
     const demo::Tuning tuning;
     const PlayerControl control{.direction = {1, 0}};
     demo::TickContext tick{.dt = 1.f / 120,
@@ -494,7 +519,7 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
     // Runs one tick with `passing` in its place, and returns the targets that the agents'
     // navigation set, before passing.
     const auto tick_once = [&] {
-        record.begin_tick(bodies.movers(), std::nullopt);
+        record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
         demo::TickContext tick{.dt = 1.f / 120,
                                .control = control,
                                .tuning = tuning,
@@ -611,7 +636,7 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     };
     // Runs one tick with the runner first, as the scene's pipeline does.
     const auto tick_once = [&] {
-        record.begin_tick(bodies.movers(), std::nullopt);
+        record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
         auto tick = context();
         runner.run(tick);
         demo::PrepareTick{}.run(tick);

@@ -11,11 +11,11 @@
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
-#include "demo/world/steering_record.h"
 #include "demo/world/terrain.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
 #include "demo/world/tuning.h"
+#include <kinetra/simulation/diagnostic_record.h>
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/passing_coordinator.h>
 #include <kinetra/simulation/physics.h>
@@ -42,7 +42,8 @@ namespace demo {
 /// the player's walk a PlayerWalker, the selected agent a Selection; the simulation orders
 /// them with passing and the showcase.
 /// A tick's showcase, steering, passing and physics run as systems on a kinetra::Pipeline
-/// (tick.h), which record what the steering did in a SteeringRecord. Its first system, a
+/// (tick.h), which record what the steering did in a SteeringRecord; refill_record() fills it
+/// again from the kept inputs when the choice changes between ticks. Its first system, a
 /// ShowcaseRunner, holds the showcase; its passing system, a PassingAdapter, holds the
 /// passing plans, which name movers by mover index and which the simulation ends before
 /// eviction changes those.
@@ -76,9 +77,11 @@ class Simulation {
     /// The selected agent, by its home.
     const Selection &selection() const { return selection_; }
     /// What the steering recorded in the last tick: the forces while record_forces() is on,
-    /// the motion aids of the bodies record_aids() chose, and the agents whose avoidance met
-    /// its limit.
+    /// and the motion aids of the bodies record_aids() chose, of the selected agent under
+    /// kinetra::AidedBodies::selected.
     const SteeringRecord &record() const { return record_; }
+    /// Awake agents whose avoidance could not meet every constraint in the last tick.
+    std::size_t avoidance_limited() const { return avoidance_limited_; }
     /// Passing: whether it is on (off by default), the active plans and the events of the
     /// last tick; mover indices are indices into bodies().movers().
     const PassingAdapter &passing() const { return passing_adapter(); }
@@ -108,15 +111,18 @@ class Simulation {
     /// tick computes none and record().forces() returns null.
     void record_forces(bool record) { record_.record_forces(record); }
     /// Records the motion aids of `bodies` from the next tick on, for a view that draws them;
-    /// AidedBodies::none computes none and record().aids() returns null. Recording changes no motion.
-    void record_aids(AidedBodies bodies) { record_.record_aids(bodies); }
-    /// Fills record() again from what the steering of the last tick read, when the forces,
-    /// the aided bodies or the selected agent chosen now differ from those it was filled
-    /// for: the same values that tick would have recorded under this choice. So a paused
+    /// kinetra::AidedBodies::none computes none and record().aids() returns null. Recording
+    /// changes no motion.
+    void record_aids(kinetra::AidedBodies bodies) { record_.record_aids(bodies); }
+    /// The refill step of a frame, after its ticks, also in a frame without one: selects the
+    /// selected agent in record() and runs kinetra::RefillDiagnostics with ReplaySteering on
+    /// what the steering of the last tick read. When the forces, the aided bodies or the
+    /// selected agent chosen now differ from those record() was filled for, it fills it again:
+    /// the same values that tick would have recorded under this choice. So a paused
     /// simulation, which runs no tick, shows the aids of a newly selected agent and the
     /// layers turned on. Changes no motion. After streaming changed the movers, until the next
     /// tick, nothing is recorded.
-    void refresh_record();
+    void refill_record();
     /// Chooses reciprocal avoidance or legacy steering for the next ticks.
     void set_reciprocal_avoidance(bool reciprocal) { reciprocal_avoidance_ = reciprocal; }
     /// Turns passing on or off for the next ticks. Turning it off ends every plan, and its
@@ -220,11 +226,17 @@ class Simulation {
     TerrainStreamer streamer_;
     Tuning tuning_;
     bool reciprocal_avoidance_{true};
-    /// The forces, aids and limited agents that the steering recorded in the last tick.
+    /// The forces and aids that the steering recorded in the last tick, which keeps that
+    /// tick's movers for a refill: Demo keeps its inputs always, since it moves the tick's
+    /// snapshot instead of copying it.
     SteeringRecord record_;
-    /// What the steering of the last tick read, for refresh_record(); empty after streaming or
+    /// Awake agents whose avoidance met its limit in the last tick.
+    std::size_t avoidance_limited_{};
+    /// What the steering of the last tick read, for refill_record(); empty after streaming or
     /// an arrangement changed the movers.
     SteeringInputs steering_inputs_;
+    /// The step that fills record_ again from steering_inputs_ (refill_record()).
+    kinetra::RefillDiagnostics<ReplaySteering> refill_;
     /// The player's walk to a clicked point.
     PlayerWalker walker_;
     /// The selected agent, by its home.
@@ -253,6 +265,9 @@ class Simulation {
     PassingAdapter &passing_adapter() { return tick_.system<passing_system>(); }
     const PassingAdapter &passing_adapter() const { return tick_.system<passing_system>(); }
 
+    /// A tick's context of `dt` on the simulation's parts, with the player's input `control`
+    /// and the avoidance model `reciprocal_avoidance`.
+    TickContext tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance);
     /// Builds the fixed layout selected at construction.
     void arrange_scenario(std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.

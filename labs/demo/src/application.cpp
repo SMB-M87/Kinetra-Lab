@@ -92,7 +92,7 @@ void Application::update_trails(const FrameCommands &commands) {
     // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
         (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
-    trails_.update(commands.trails ? commands.aids : AidedBodies::none, simulation_, time,
+    trails_.update(commands.trails ? commands.aids : kinetra::AidedBodies::none, simulation_, time,
                    [this](kinetra::BodyHandle body) { return presented_pose(body).position; });
 }
 
@@ -148,7 +148,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     run_ticks(steps, commands);
     // A frame without a tick, above all a paused one, may have chosen another agent or turned
     // a layer on: the record then follows from the last tick's steering.
-    simulation_.refresh_record();
+    simulation_.refill_record();
     // A tick can let the selected agent go.
     choose_camera_target(ghost);
     place_camera(camera);

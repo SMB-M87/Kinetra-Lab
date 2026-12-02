@@ -3,8 +3,8 @@
 #include "demo/input/player_control.h"
 #include "demo/world/agent.h"
 #include "demo/world/body_store.h"
+#include "demo/world/motion_aids.h"
 #include "demo/world/player_walker.h"
-#include "demo/world/steering_record.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tuning.h"
 
@@ -53,8 +53,8 @@ struct SteeredBody {
     bool avoids_terrain{};
 };
 
-/// What the steering of one tick read: kept after the tick, so that record_steering() can
-/// fill the SteeringRecord again, for other bodies or layers, while no tick runs.
+/// What the steering of one tick read: kept after the tick, so that ReplaySteering can fill
+/// the SteeringRecord again, for other bodies or layers, while no tick runs.
 struct SteeringInputs {
     /// The tick's length.
     float dt{};
@@ -82,7 +82,7 @@ struct TickContext {
     const TerrainStreamer &terrain;
     std::span<Agent> agents;
     PlayerWalker &walker;
-    /// Where the steering records its forces, aids and limited agents; begun before the tick.
+    /// Where the steering records its forces and aids; begun before the tick.
     SteeringRecord &record;
     /// The pipeline's passing system, whose plans the showcase's new goals end before the
     /// agents' navigation, and whose events of the last tick the ShowcaseRunner clears.
@@ -95,6 +95,9 @@ struct TickContext {
     /// Every body SteerAgents and SteerPlayer steered, with its target; with the snapshot
     /// what the steering read.
     std::vector<SteeredBody> steered{};
+    /// Awake agents whose avoidance could not meet every constraint in this tick; SteerAgents
+    /// counts them.
+    std::size_t avoidance_limited{};
 };
 
 // The systems of a simulation tick that keep no state of their own, in the order Simulation's tick
@@ -128,12 +131,20 @@ struct StepWorld {
     void run(TickContext &tick);
 };
 
-/// Fills `record`, begun again for the same movers (SteeringRecord::restart()), with what the
-/// steering recorded in the tick that read `inputs`, for the forces and aided bodies that
-/// `record` chooses now: bit for bit what that tick would have recorded under that choice.
-/// `bodies` and `terrain` are as in that tick but for the bodies' motion; streaming changes
-/// them and so ends the inputs. Changes no body and counts no limited agent.
-void record_steering(SteeringInputs &inputs, const BodyStore &bodies, const TerrainStreamer &terrain,
-                     SteeringRecord &record);
+/// The replay of a tick's steering, which kinetra::RefillDiagnostics runs when the record's
+/// choice changed since its fill (Simulation::refill_record()). Its context is a tick's that
+/// holds what a kept tick's steering read (SteeringInputs: the tick's length, the avoidance
+/// model, the snapshot and the steered bodies), with `bodies` and `terrain` as in that tick
+/// but for the bodies' motion; streaming changes them and so forgets the record.
+///
+/// run() steers every steered body that the record, begun again for that tick's movers,
+/// diagnoses under its choice now, and records its forces and aids: bit for bit what that
+/// tick would have recorded under that choice. It changes no body and counts no limited
+/// agent.
+struct ReplaySteering {
+    /// The record the replay fills: the context's.
+    SteeringRecord &record(TickContext &tick) const { return tick.record; }
+    void run(TickContext &tick) const;
+};
 
 } // namespace demo
