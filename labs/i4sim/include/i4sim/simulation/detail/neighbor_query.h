@@ -1,7 +1,7 @@
 #pragma once
-#include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
+#include <kinetra/simulation/broad_phase.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/spatial_grid.h>
@@ -31,8 +31,8 @@ class SnapshotBodies {
     /// The index over `boxes_`, made for the floor's cell size.
     std::optional<kinetra::SpatialGrid> index_;
     float index_cell_{};
-    /// The movers' bounds before they move.
-    MoverBoxes boxes_of_;
+    /// The movers' bounds before they move, by mover index.
+    kinetra::BoundsCache boxes_of_;
 };
 
 /// The neighbor query, the first step of a mover's move: what the mover steers around, from
@@ -56,8 +56,9 @@ class NeighborQuery {
     Surroundings around_;
     /// The buffer of the spatial queries.
     std::vector<std::size_t> ids_;
-    /// Per mover, the candidates of its steering borders.
-    std::vector<BorderCandidates> borders_;
+    /// Per mover, the candidates of its steering borders: the floor's border index asked over a
+    /// square `border_slack_mm` wider than the mover's area.
+    std::vector<kinetra::WideQuery> borders_;
     /// The snapshot's bodies as valid bodies, kept from tick to tick: each is assigned once in
     /// a tick, when it first becomes a neighbor, with assign_valid(), which checks only what
     /// changed since the tick it was last read in. `valid_in_` holds the tick of that

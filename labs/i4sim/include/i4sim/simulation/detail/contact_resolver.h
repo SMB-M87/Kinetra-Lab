@@ -1,15 +1,14 @@
 #pragma once
 #include "i4sim/simulation/detail/floor_plan.h"
-#include "i4sim/simulation/detail/motion_geometry.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
+#include <kinetra/simulation/broad_phase.h>
 #include <kinetra/simulation/contacts.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
 namespace i4sim::detail {
@@ -46,10 +45,14 @@ class ContactResolver {
     std::vector<kinetra::Body> integrated_;
     std::vector<kinetra::Aabb> boxes_;
     std::vector<kinetra::ContactPair> touching_;
-    /// The movers' bounds after they moved.
-    MoverBoxes boxes_of_;
-    /// Per mover, the candidates of the borders it may touch.
-    std::vector<BorderCandidates> borders_;
+    /// The movers' bounds after they moved, by mover index.
+    kinetra::BoundsCache boxes_of_;
+    /// The pairs of movers whose bounds overlap; it keeps their order by left edge from tick
+    /// to tick.
+    kinetra::OverlapSweep sweep_;
+    /// Per mover, the candidates of the borders it may touch: the floor's border index asked
+    /// over a square `border_slack_mm` wider than the mover's area.
+    std::vector<kinetra::WideQuery> borders_;
     /// The buffer of the border queries: one mover's list replaces the last one's.
     std::vector<std::size_t> ids_;
     /// Where contact resolution last saw a mover, as its body was before the tick's contacts,
@@ -71,12 +74,5 @@ class ContactResolver {
     std::vector<NearBorders> near_;
     /// Fills `near.borders` for mover `mover`, which stands at `near.position`.
     void list_borders(const FloorPlan &floor, std::size_t mover, NearBorders &near);
-    /// The pairs `(i, j > i)` of `boxes` that overlap, ascending, found by sweeping the boxes
-    /// sorted by their left edge, or by testing every pair when `finite_boxes` is false.
-    /// `sweep_order_` keeps that order from tick to tick; `pairs_` is the result's storage.
-    const std::vector<std::pair<std::size_t, std::size_t>> &
-    overlapping_pairs(const std::vector<kinetra::Aabb> &boxes, bool finite_boxes);
-    std::vector<std::size_t> sweep_order_;
-    std::vector<std::pair<std::size_t, std::size_t>> pairs_;
 };
 } // namespace i4sim::detail

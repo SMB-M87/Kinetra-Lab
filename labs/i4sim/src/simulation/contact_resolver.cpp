@@ -1,8 +1,7 @@
 #include "i4sim/simulation/detail/contact_resolver.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 
-#include <algorithm>
 #include <cmath>
-#include <numeric>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -25,51 +24,11 @@ void ContactResolver::list_borders(const FloorPlan &floor, std::size_t mover, Ne
     near.borders.clear();
     const auto borders = floor.borders();
     // The index returns the borders in ascending order, as a loop over every border would.
-    borders_in(floor, borders_[mover], near.area(), ids_);
+    borders_[mover].query(floor.border_index(), near.area(), border_slack_mm, ids_);
     for (const std::size_t j : ids_)
         if (distance_to_segment(near.position, borders[j].start, borders[j].end) <= near.reach)
             near.borders.push_back(j);
     near.listed = true;
-}
-
-const std::vector<std::pair<std::size_t, std::size_t>> &
-ContactResolver::overlapping_pairs(const std::vector<Aabb> &boxes, bool finite_boxes) {
-    auto &pairs = pairs_;
-    pairs.clear();
-    const std::size_t count = boxes.size();
-    // A nonfinite box breaks the order the sweep relies on; every pair is tested then.
-    if (!finite_boxes) {
-        for (std::size_t i = 0; i < count; ++i)
-            for (std::size_t j = i + 1; j < count; ++j)
-                if (boxes[i].overlaps(boxes[j]))
-                    pairs.emplace_back(i, j);
-        return pairs;
-    }
-    // Movers sorted by the left edge of their box. Last tick's order is nearly right, as
-    // movers move little in one tick, so an insertion sort costs about one comparison each.
-    auto &order = sweep_order_;
-    if (order.size() != count) {
-        order.resize(count);
-        std::iota(order.begin(), order.end(), std::size_t{0});
-    }
-    for (std::size_t a = 1; a < count; ++a) {
-        const std::size_t id = order[a];
-        const float left = boxes[id].min.x;
-        std::size_t b = a;
-        for (; b > 0 && boxes[order[b - 1]].min.x > left; --b)
-            order[b] = order[b - 1];
-        order[b] = id;
-    }
-    // A box overlaps on x exactly the boxes that start after its left edge and no later than
-    // its right edge, since every box ends at or after it starts; overlaps() decides the rest.
-    for (std::size_t a = 0; a < count; ++a) {
-        const auto &box = boxes[order[a]];
-        for (std::size_t b = a + 1; b < count && boxes[order[b]].min.x <= box.max.x; ++b)
-            if (box.overlaps(boxes[order[b]]))
-                pairs.push_back(std::minmax(order[a], order[b]));
-    }
-    std::sort(pairs.begin(), pairs.end());
-    return pairs;
 }
 
 void ContactResolver::run(MotionTick &tick) {
@@ -99,12 +58,9 @@ void ContactResolver::run(MotionTick &tick) {
             for (const auto &m : movers)
                 integrated.push_back(m.body);
     };
-    bool finite_boxes = true;
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < count; ++i)
         boxes.push_back(boxes_of_.of(i, movers[i].body));
-        finite_boxes = finite_boxes && finite(boxes.back().min) && finite(boxes.back().max);
-    }
-    const auto &pairs = overlapping_pairs(boxes, finite_boxes);
+    const auto pairs = sweep_.pairs(boxes);
     for (auto &m : movers)
         m.contacting = false;
     auto contact = [&](std::size_t a, std::size_t b) {
@@ -190,7 +146,8 @@ void ContactResolver::run(MotionTick &tick) {
         // and the call of candidates() costs more than the walk over the few borders it finds.
         auto &known = borders_[i];
         const auto &near_candidates =
-            known.covers(area) ? known.ids : candidates(goals.floor, known, area, ids_);
+            known.covers(area) ? known.ids()
+                               : known.candidates(goals.floor.border_index(), area, border_slack_mm, ids_);
         for (const std::size_t j : near_candidates)
             if (!apart(body(i), walls[j]) && border_boxes[j].overlaps(area) &&
                 distance_to_segment(position, borders[j].start, borders[j].end) <= near.reach)
