@@ -11,10 +11,12 @@
 #include "demo/world/steering_record.h"
 #include "demo/world/terrain.h"
 #include "demo/world/terrain_streamer.h"
+#include "demo/world/tick.h"
 #include "demo/world/tuning.h"
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/passing_coordinator.h>
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/pipeline.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
 
@@ -215,14 +217,6 @@ class Scene {
     void update(float dt, const PlayerControl &control);
 
   private:
-    /// Whether local avoidance of one mover also looks at the terrain near it.
-    enum class AvoidTerrain { no, yes };
-    /// Distance in world units within which legacy steering looks for other movers.
-    static constexpr float legacy_neighbor_range = 6;
-    /// First avoidance id of terrain circles. Movers use their body index as id, and the
-    /// world never holds this many bodies, so the two kinds cannot collide.
-    static constexpr std::uint64_t terrain_avoidance_ids = std::uint64_t{1} << 32;
-
     /// Navigation and teleport limits for all authored scenes, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
@@ -248,8 +242,20 @@ class Scene {
     std::optional<Showcase> showcase_;
     std::set<Terrain::Coordinate> populated_;
 
-    /// What every mover's steering in one tick shares; defined in scene.cpp.
-    struct Tick;
+    /// The tick's passing step, a system of the tick pipeline: with passing on, it runs
+    /// coordinate_passing() on the tick's snapshot and targets. A nested type, because
+    /// passing still lives in the scene.
+    struct CoordinatePassing {
+        void run(TickContext &tick);
+    };
+    /// One fixed tick after the showcase, as a kinetra::Pipeline: the snapshot, the agents'
+    /// navigation, passing, the agents' and the player's steering, and physics. Every system
+    /// is on, and the Demo offers no way to switch one off: every recorded result is a run
+    /// of all of them.
+    using TickPipeline = kinetra::Pipeline<TickContext, PrepareTick, NavigateAgents, CoordinatePassing,
+                                           SteerAgents, SteerPlayer, StepWorld>;
+    /// The systems of a tick; it holds no state of its own between ticks.
+    TickPipeline tick_;
 
     /// Places `count` agents at seeded free points around the player's start.
     void populate_initial(int count, std::uint32_t seed);
@@ -271,19 +277,10 @@ class Scene {
     /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
     /// the navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
-    /// The steering settings and the snapshot of the moving bodies for one tick.
-    Tick prepare_tick() const;
-    /// The acceleration that steers mover `id` toward `target` among the snapshot's
-    /// neighbors, and around nearby terrain when `terrain_avoidance` says so.
-    kinetra::Vec2 local_acceleration(std::size_t id, kinetra::Vec2 target, AvoidTerrain terrain_avoidance,
-                                     float dt, Tick &tick);
-    /// Sets the acceleration of every awake agent. Sleeping agents become fixed for the
-    /// tick; returns their bodies as they were, to restore after physics.
-    std::vector<std::pair<std::size_t, kinetra::Body>> steer_agents(float dt, Tick &tick);
     /// One passing step over the tick's snapshot: replaces the steering target in `targets`
     /// (one per agent) of every agent in a plan, and replans the routes of the agents whose
     /// plan ended.
-    void coordinate_passing(float dt, const Tick &tick, std::vector<kinetra::Vec2> &targets);
+    void coordinate_passing(float dt, const TickSnapshot &tick, std::vector<kinetra::Vec2> &targets);
     /// Plans the routes of the agents in `events`' ended plans again, from where they are.
     void replan_after(std::span<const kinetra::PassingEvent> events);
     /// Advances the showcase by `dt` seconds and ends the passing plans of the agents it
@@ -292,8 +289,6 @@ class Scene {
     /// Ends every passing plan and replans its participants' routes; called before body ids
     /// change.
     void end_passing();
-    /// Sets the player's acceleration and turn from `control`, or from its route.
-    void steer_player(float dt, const PlayerControl &control, Tick &tick);
     /// Reject overlapping spawn candidates, including the reserved player/passive area.
     bool spawn(kinetra::Vec2 position, const Terrain::Chunks &chunks);
 };
