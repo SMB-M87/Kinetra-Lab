@@ -1,11 +1,24 @@
 #include "demo/application.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 
 namespace demo {
 namespace {
 constexpr kinetra::Vec2 falling_gravity{0, -9.81f};
+
+/// The frame's click as the world gets it. A teleport needs the ghost camera, which turns
+/// every other click but clear_selection into a teleport; none without a click.
+std::optional<PointerCommand> world_pointer(const FrameCommands &commands) {
+    const bool ghost = commands.debug && commands.ghost;
+    if (!commands.pointer || (commands.pointer->action == PointerAction::teleport && !ghost))
+        return std::nullopt;
+    auto pointer = *commands.pointer;
+    if (ghost && pointer.action != PointerAction::clear_selection)
+        pointer.action = PointerAction::teleport;
+    return pointer;
+}
 } // namespace
 
 Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
@@ -83,6 +96,12 @@ void Application::update_trails(const FrameCommands &commands) {
                    [this](std::size_t id) { return presented_pose(id).position; });
 }
 
+void Application::choose_camera_target(bool ghost) {
+    // The ghost camera wins over the lock; without a selected agent the lock waits.
+    camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
+    simulation_.set_following(!ghost && !camera_target_);
+}
+
 void Application::tick(const FrameCommands &commands, bool snapshot) {
     if (snapshot)
         snapshots_.take_before(simulation_.bodies().world());
@@ -99,21 +118,14 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     simulation_.set_reciprocal_avoidance(commands.reciprocal_avoidance);
     simulation_.set_passing(commands.passing);
     apply_actions(commands);
-    // The ghost camera wins over the lock; without a selected agent the lock waits.
     const bool ghost = commands.debug && commands.ghost;
-    camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
-    simulation_.set_following(!ghost && !camera_target_);
+    choose_camera_target(ghost);
     update_camera(elapsed, commands, camera);
     simulation_.stream(camera);
-    if (commands.pointer &&
-        (commands.pointer->action != PointerAction::teleport || (commands.debug && commands.ghost))) {
-        auto pointer = *commands.pointer;
-        if (commands.debug && commands.ghost && pointer.action != PointerAction::clear_selection)
-            pointer.action = PointerAction::teleport;
-        apply_pointer(pointer, camera);
+    if (const auto pointer = world_pointer(commands)) {
+        apply_pointer(*pointer, camera);
         // A click may select another agent, end the selection or teleport the player.
-        camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
-        simulation_.set_following(!ghost && !camera_target_);
+        choose_camera_target(ghost);
         place_camera(camera);
         simulation_.stream(camera);
     }
@@ -133,8 +145,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     for (std::uint64_t i = 0; i < steps; ++i)
         tick(commands, i == steps - 1);
     // A tick can renumber the bodies or let the selected agent go.
-    camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
-    simulation_.set_following(!ghost && !camera_target_);
+    choose_camera_target(ghost);
     place_camera(camera);
     update_trails(commands);
 }

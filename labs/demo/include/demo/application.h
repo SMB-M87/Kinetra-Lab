@@ -81,6 +81,10 @@ class Application {
     /// Adds this frame's drawn positions to the trails of the bodies that `commands` aids,
     /// and forgets the others.
     void update_trails(const FrameCommands &commands);
+    /// Sets camera_target_ to the selected agent while the lock is on and the ghost camera
+    /// (`ghost`, in Debug Mode) off, and lets the simulation follow the player only while
+    /// neither the ghost camera nor a target moves the camera.
+    void choose_camera_target(bool ghost);
     /// Places the camera on the player, or on camera_target_ while there is one.
     void place_camera(kinetra::Camera2D &camera) const;
 
