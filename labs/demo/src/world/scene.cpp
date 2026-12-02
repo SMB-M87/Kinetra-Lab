@@ -88,7 +88,8 @@ Scene::Scene(int count, std::uint32_t seed, Scenario scenario)
     }
     populate_initial(count, seed);
     add_player_and_props();
-    moving_body_count_ = world_.bodies().size();
+    // No terrain yet: the first stream() loads it.
+    bodies_.load_terrain({});
     // Initial agents already populate these chunks; exploration adds agents elsewhere.
     for (int y = -2; count > 0 && y <= 0; ++y)
         for (int x = -2; x <= 1; ++x)
@@ -119,7 +120,7 @@ void Scene::add_player_and_props() {
     b.position = {0, -18};
     b.half_extents = {0.65f, 0.4f};
     b.friction = 0;
-    player_ = world_.add(b);
+    bodies_.set_player(bodies_.add(b));
     for (int i = 0; i < 6; ++i) {
         Body ball;
         if (i >= 2)
@@ -131,14 +132,8 @@ void Scene::add_player_and_props() {
         ball.angle = 0.35f * float(i);
         ball.angular_velocity = 0.7f;
         ball.restitution = 0.9f;
-        world_.add(ball);
+        bodies_.add(ball);
     }
-}
-
-Body &Scene::moving_body(std::size_t id) {
-    if (id >= moving_body_count_)
-        throw std::out_of_range("Scene body id is not a moving body");
-    return world_.body(id);
 }
 
 void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Body> obstacles,
@@ -152,18 +147,12 @@ void Scene::arrange(std::vector<Body> movers, std::size_t player, std::vector<Bo
     // scene as it was.
     navigation_.rebuild(navigation_area, obstacles);
     end_passing();
-    world_.clear();
-    for (const auto &body : movers)
-        world_.add(body);
+    bodies_.arrange(movers, player, obstacles);
     std::vector<Aabb> obstacle_bounds;
-    for (const auto &body : obstacles) {
-        world_.add(body);
+    for (const auto &body : obstacles)
         obstacle_bounds.push_back(bounds(body));
-    }
     terrain_index_.rebuild(obstacle_bounds);
     loaded_terrain_ = std::move(obstacles);
-    moving_body_count_ = movers.size();
-    player_ = player;
     player_walk_.stop();
     for (auto &agent : agents_)
         agent.invalidate_route();
@@ -178,7 +167,7 @@ void Scene::stream(const Camera2D &camera) {
     if (!following_)
         preview_.update(view_, 0);
     // Lifecycle distances are player-centered and independent of Ghost and current zoom.
-    const auto center = world_.body(player_).position;
+    const auto center = bodies_.body(bodies_.player()).position;
     const Vec2 active_half = camera.viewport * (1.75f / (2 * 17.f));
     const Aabb active_view{center - active_half, center + active_half};
     const Vec2 retained_half = camera.viewport * (1.25f / (2 * 5.f));
@@ -190,36 +179,32 @@ void Scene::stream(const Camera2D &camera) {
         return !retained.overlaps({corner, corner + Vec2{32, 32}});
     });
     const bool changed = terrain_.update(retained, 0) || removed;
-    const std::vector<Body> movers(world_.bodies().begin(),
-                                   world_.bodies().begin() + static_cast<std::ptrdiff_t>(moving_body_count_));
+    const auto moving = bodies_.movers();
+    const std::vector<Body> movers(moving.begin(), moving.end());
     if (changed)
         keep_only(movers);
     const bool added = populate_chunks(active_view, movers, changed);
     if (changed || added)
         load_terrain(retained, active_view);
     for (auto &agent : agents_)
-        agent.update_visibility(active_view, world_.body(agent.body_id()));
+        agent.update_visibility(active_view, bodies_.body(agent.body_id()));
 }
 
 bool Scene::evict_distant(Aabb retained) {
     bool removed = false;
-    std::vector<bool> discard(moving_body_count_);
-    for (std::size_t id = 0; id < moving_body_count_; ++id)
-        if (id != player_ && !retained.overlaps(bounds(world_.body(id)))) {
+    std::vector<bool> discard(bodies_.moving_count());
+    for (std::size_t id = 0; id < bodies_.moving_count(); ++id)
+        if (id != bodies_.player() && !retained.overlaps(bounds(bodies_.body(id)))) {
             discard[id] = true;
             removed = true;
         }
     if (!removed)
         return false;
     end_passing();
-    // Compact movers and remap every handle atomically before rebuilding terrain.
-    std::vector<std::size_t> remap(moving_body_count_);
-    std::vector<Body> retained_bodies;
-    for (std::size_t i = 0; i < moving_body_count_; ++i)
-        if (!discard[i]) {
-            remap[i] = retained_bodies.size();
-            retained_bodies.push_back(world_.body(i));
-        }
+    const auto remap = bodies_.remove(discard);
+    // The recorded forces and aids belong to the old body ids.
+    forces_.clear();
+    aids_.clear();
     std::erase_if(agents_, [&](const Agent &a) {
         if (!discard[a.body_id()])
             return false;
@@ -229,9 +214,6 @@ bool Scene::evict_distant(Aabb retained) {
     });
     for (auto &agent : agents_)
         agent.remap_body(remap[agent.body_id()]);
-    player_ = remap[player_];
-    keep_only(retained_bodies);
-    moving_body_count_ = retained_bodies.size();
     return true;
 }
 
@@ -239,9 +221,7 @@ void Scene::keep_only(std::span<const Body> movers) {
     // The recorded forces and aids belong to the old body ids.
     forces_.clear();
     aids_.clear();
-    world_.clear();
-    for (const auto &body : movers)
-        world_.add(body);
+    bodies_.keep_only(movers);
 }
 
 bool Scene::populate_chunks(Aabb active_view, std::span<const Body> movers, bool terrain_dropped) {
@@ -270,17 +250,16 @@ bool Scene::populate_chunks(Aabb active_view, std::span<const Body> movers, bool
 }
 
 void Scene::load_terrain(Aabb retained, Aabb active_view) {
-    moving_body_count_ = world_.bodies().size();
     loaded_terrain_.clear();
     std::vector<Aabb> terrain_bounds;
     for (const auto &[coordinate, bodies] : terrain_.chunks())
         for (const auto &body : bodies) {
             if (!retained.overlaps(bounds(body)))
                 continue;
-            world_.add(body);
             loaded_terrain_.push_back(body);
             terrain_bounds.push_back(bounds(body));
         }
+    bodies_.load_terrain(loaded_terrain_);
     // Terrain changes only here, so its index is rebuilt here and not every tick.
     terrain_index_.rebuild(terrain_bounds);
     // Plan only around simulated actors, rather than allocating navigation
@@ -295,7 +274,7 @@ void Scene::load_terrain(Aabb retained, Aabb active_view) {
 bool Scene::teleport(Vec2 destination) {
     if (!finite(destination) || !view_.overlaps({destination, destination}))
         return false;
-    Body candidate = world_.body(player_);
+    Body candidate = bodies_.body(bodies_.player());
     candidate.position = destination;
     if (scenario_ == Scenario::terrain) {
         if (terrain_.blocked(candidate))
@@ -306,12 +285,12 @@ bool Scene::teleport(Vec2 destination) {
             extent.max.x > scenario_area.max.x || extent.max.y > scenario_area.max.y)
             return false;
     }
-    for (std::size_t i = 0; i < world_.bodies().size(); ++i)
-        if (i != player_ && collide(candidate, world_.body(i)))
+    for (std::size_t i = 0; i < bodies_.world().bodies().size(); ++i)
+        if (i != bodies_.player() && collide(candidate, bodies_.body(i)))
             return false;
     candidate.velocity = candidate.acceleration = {};
     candidate.angular_velocity = 0;
-    world_.body(player_) = candidate;
+    bodies_.body(bodies_.player()) = candidate;
     player_walk_.stop();
     return true;
 }
@@ -321,12 +300,13 @@ bool Scene::walk_to(Vec2 destination) {
         player_walk_.stop();
         return false;
     }
-    return player_walk_.follow(world_.body(player_).position, destination, route_planner(navigation_));
+    return player_walk_.follow(bodies_.body(bodies_.player()).position, destination,
+                               route_planner(navigation_));
 }
 
 bool Scene::select_or_target(Vec2 destination) {
     for (auto &agent : agents_)
-        if (agent.active() && length(world_.body(agent.body_id()).position - destination) < 1.f) {
+        if (agent.active() && length(bodies_.body(agent.body_id()).position - destination) < 1.f) {
             selected_agent_ = agent.home();
             return true;
         }
@@ -375,9 +355,9 @@ void Scene::advance_showcase(float dt) {
 }
 
 void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed) {
-    std::vector<bool> taken(moving_body_count_);
+    std::vector<bool> taken(bodies_.moving_count());
     for (auto id : bodies) {
-        if (id >= moving_body_count_ || id == player_ || taken[id])
+        if (id >= bodies_.moving_count() || id == bodies_.player() || taken[id])
             throw std::invalid_argument("Placed agents need distinct moving bodies other than the player");
         taken[id] = true;
     }
@@ -386,7 +366,7 @@ void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed
     showcase_.reset();
     clear_selection();
     for (auto id : bodies) {
-        const auto &body = world_.body(id);
+        const auto &body = bodies_.body(id);
         auto &agent = agents_.emplace_back(id, body.position, seed);
         agent.update_visibility(bounds(body), body);
     }
@@ -413,7 +393,7 @@ void Scene::replan_after(std::span<const PassingEvent> events) {
 
 void Scene::follow(Camera2D &camera) const {
     if (following_)
-        camera.position = scenario_ == Scenario::terrain ? world_.body(player_).position : Vec2{};
+        camera.position = scenario_ == Scenario::terrain ? bodies_.body(bodies_.player()).position : Vec2{};
 }
 
 /// What every mover's steering in one tick shares: the settings and the snapshot of the
@@ -459,9 +439,9 @@ void Scene::update(float dt, const PlayerControl &control) {
     validate(tuning_);
     avoidance_limited_ = 0;
     if (records_forces_)
-        forces_.assign(moving_body_count_, std::nullopt);
+        forces_.assign(bodies_.moving_count(), std::nullopt);
     if (aided_ != AidedBodies::none)
-        aids_.assign(moving_body_count_, std::nullopt);
+        aids_.assign(bodies_.moving_count(), std::nullopt);
     aided_body_ = aided_ == AidedBodies::selected ? selected_body() : std::nullopt;
     passing_events_.clear();
     if (showcase_)
@@ -471,9 +451,9 @@ void Scene::update(float dt, const PlayerControl &control) {
     // state after physics so gravity, impulses and timers cannot advance them.
     const auto sleeping = steer_agents(dt, tick);
     steer_player(dt, control, tick);
-    world_.step(dt);
+    bodies_.step(dt);
     for (const auto &[id, body] : sleeping)
-        world_.body(id) = body;
+        bodies_.body(id) = body;
 }
 
 Scene::Tick Scene::prepare_tick() const {
@@ -487,9 +467,9 @@ Scene::Tick Scene::prepare_tick() const {
     steering.slow_radius = slow_radius;
     steering.stop_radius = stop_radius;
     steering.clearance = motion.clearance;
-    tick.snapshot.assign(world_.bodies().begin(),
-                         world_.bodies().begin() + static_cast<std::ptrdiff_t>(moving_body_count_));
-    tick.cooperative.assign(moving_body_count_, false);
+    const auto movers = bodies_.movers();
+    tick.snapshot.assign(movers.begin(), movers.end());
+    tick.cooperative.assign(bodies_.moving_count(), false);
     for (const auto &agent : agents_) {
         tick.cooperative[agent.body_id()] = agent.active();
         if (!agent.active()) {
@@ -502,7 +482,7 @@ Scene::Tick Scene::prepare_tick() const {
     std::vector<Aabb> boxes;
     tick.largest_radius = 0;
     tick.largest_speed = steering.max_speed;
-    for (std::size_t id = 0; id < moving_body_count_; ++id) {
+    for (std::size_t id = 0; id < bodies_.moving_count(); ++id) {
         boxes.push_back(bounds(tick.snapshot[id]));
         tick.largest_radius = std::max(tick.largest_radius, bounding_radius(tick.snapshot[id]));
         tick.largest_speed = std::max(tick.largest_speed, length(tick.snapshot[id].velocity));
@@ -524,7 +504,7 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
     const auto &body = tick.snapshot[id];
     std::vector<Body> obstacles;
     std::vector<AvoidanceAgent> agents;
-    const bool reciprocal = reciprocal_avoidance_ && id != player_;
+    const bool reciprocal = reciprocal_avoidance_ && id != bodies_.player();
     const float range = reciprocal ? bounding_radius(body) + tick.largest_radius +
                                          (avoidance.max_speed + tick.largest_speed) * avoidance.horizon
                                    : legacy_neighbor_range;
@@ -533,7 +513,7 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
         // Terrain clearance is handled by the swept route. Local avoidance
         // handles movers without fighting planned static-obstacle corners. Only
         // an agent without a route adds terrain below.
-        if (other != id && other < moving_body_count_) {
+        if (other != id && other < bodies_.moving_count()) {
             if (reciprocal) {
                 const auto &neighbor = tick.snapshot[other];
                 agents.push_back({other, neighbor.position, neighbor.velocity, bounding_radius(neighbor),
@@ -615,7 +595,7 @@ Vec2 Scene::local_acceleration(std::size_t id, Vec2 target, AvoidTerrain terrain
         return result.acceleration;
     }
     auto settings = steering;
-    if (id != player_) {
+    if (id != bodies_.player()) {
         settings.separation_radius = tuning_.motion.separation_radius;
         settings.separation_weight = tuning_.motion.separation_weight;
     }
@@ -644,7 +624,7 @@ std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &ti
     std::vector<Vec2> targets(agents_.size());
     for (std::size_t i = 0; i < agents_.size(); ++i) {
         auto &agent = agents_[i];
-        auto &body = world_.body(agent.body_id());
+        auto &body = bodies_.body(agent.body_id());
         if (!agent.active()) {
             sleeping.emplace_back(agent.body_id(), body);
             body.motion = Motion::fixed;
@@ -660,7 +640,7 @@ std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &ti
         const auto &agent = agents_[i];
         if (!agent.active())
             continue;
-        auto &body = world_.body(agent.body_id());
+        auto &body = bodies_.body(agent.body_id());
         // A route keeps its own clearance from terrain; an agent without one relies on
         // local avoidance to stay clear of it.
         body.acceleration = local_acceleration(
@@ -675,14 +655,14 @@ std::vector<std::pair<std::size_t, Body>> Scene::steer_agents(float dt, Tick &ti
 }
 
 void Scene::steer_player(float dt, const PlayerControl &control, Tick &tick) {
-    auto &p = world_.body(player_);
+    auto &p = bodies_.body(bodies_.player());
     const Vec2 direction = control.direction;
     if (length(direction) > 0 || control.turn_left || control.turn_right)
         player_walk_.stop();
     if (player_walk_.following()) {
         const Vec2 target = player_walk_.advance(p.position, dt, route_planner(navigation_),
                                                  visible_route_target(navigation_));
-        p.acceleration = local_acceleration(player_, target, AvoidTerrain::no, dt, tick);
+        p.acceleration = local_acceleration(bodies_.player(), target, AvoidTerrain::no, dt, tick);
         player_walk_.arrive(p.position);
     } else {
         p.acceleration = limited((normalized(direction) * 7 - p.velocity) / 0.15f, 25);
@@ -708,14 +688,14 @@ bool Scene::spawn(Vec2 position, const Terrain::Chunks &chunks) {
     b.half_extents = {0.4f, 0.25f};
     b.radius = 0.32f;
     b.friction = 0;
-    for (const auto &other : world_.bodies())
+    for (const auto &other : bodies_.world().bodies())
         if (length(other.position - position) < 1.5f)
             return false;
     for (const auto &[coordinate, obstacles] : chunks)
         for (const auto &obstacle : obstacles)
             if (collide(b, obstacle))
                 return false;
-    agents_.emplace_back(world_.add(b), position, terrain_.seed());
+    agents_.emplace_back(bodies_.add(b), position, terrain_.seed());
     return true;
 }
 void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &targets) {
@@ -736,8 +716,8 @@ void Scene::coordinate_passing(float dt, const Tick &tick, std::vector<Vec2> &ta
                                        .progress_distance = speed * passing_progress_fraction};
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
-    std::vector<PassingMover> movers(moving_body_count_);
-    for (std::size_t id = 0; id < moving_body_count_; ++id) {
+    std::vector<PassingMover> movers(bodies_.moving_count());
+    for (std::size_t id = 0; id < bodies_.moving_count(); ++id) {
         auto &mover = movers[id];
         mover.body = tick.snapshot[id];
         mover.body.velocity = mover.body.velocity * dt;

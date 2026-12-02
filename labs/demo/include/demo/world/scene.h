@@ -3,6 +3,7 @@
 #include "demo/input/player_control.h"
 #include "demo/scenario.h"
 #include "demo/world/agent.h"
+#include "demo/world/body_store.h"
 #include "demo/world/motion_aids.h"
 #include "demo/world/showcase.h"
 #include "demo/world/terrain.h"
@@ -48,7 +49,7 @@ class Scene {
 
     /// The physics world: the moving bodies first (agents, player, props), then the loaded
     /// terrain. Streaming may renumber bodies.
-    const kinetra::World &world() const { return world_; }
+    const kinetra::World &world() const { return bodies_.world(); }
     /// The terrain chunks that physics uses, around the player.
     const Terrain &terrain() const { return terrain_; }
     /// Terrain sampled around a ghost camera, for drawing only.
@@ -58,9 +59,9 @@ class Scene {
     /// Read-only population view. Streaming may invalidate references and remap body IDs.
     std::span<const Agent> agents() const { return agents_; }
     /// Number of moving bodies, which occupy world body ids 0 up to this count.
-    std::size_t moving_body_count() const { return moving_body_count_; }
+    std::size_t moving_body_count() const { return bodies_.moving_count(); }
     /// World body id of the player.
-    std::size_t player() const { return player_; }
+    std::size_t player() const { return bodies_.player(); }
     /// Waypoints of the player's route; empty while the player has no goal.
     std::span<const kinetra::Vec2> player_path() const { return player_walk_.route(); }
     /// Where the player walks to, if anywhere.
@@ -128,14 +129,14 @@ class Scene {
     /// participants plan their routes again.
     void set_passing(bool passing);
     /// Sets the world's gravity in world units per second squared; streaming keeps it.
-    void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
+    void set_gravity(kinetra::Vec2 gravity) { bodies_.set_gravity(gravity); }
     /// Forgets the selected agent.
     void clear_selection() { selected_agent_.reset(); }
 
     /// A moving body, to place it: the player, a prop or an agent's body. Ids at or above
     /// moving_body_count() name terrain and throw std::out_of_range. The reference is valid
     /// until the next stream() or arrange().
-    kinetra::Body &moving_body(std::size_t id);
+    kinetra::Body &moving_body(std::size_t id) { return bodies_.moving_body(id); }
 
     /// Replaces the world with a hand-built layout, for tests and tools that need exact
     /// geometry: `movers` become body ids 0 to `movers.size()`, `player` is one of them, and
@@ -224,13 +225,12 @@ class Scene {
     /// Navigation and teleport limits for all authored scenes, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
-    kinetra::World world_;
+    /// The world: the movers first, then the loaded terrain.
+    BodyStore bodies_;
     Scenario scenario_;
     Terrain terrain_;
     Terrain preview_;
     kinetra::Navigation navigation_;
-    std::size_t moving_body_count_{};
-    std::size_t player_{};
     Tuning tuning_;
     bool reciprocal_avoidance_{true};
     bool records_forces_{};
@@ -274,7 +274,8 @@ class Scene {
     /// Removes the movers outside `retained`, except the player, and renumbers the rest.
     /// Returns whether any was removed; then the world holds only the movers.
     bool evict_distant(kinetra::Aabb retained);
-    /// Replaces the world's bodies with `movers`, dropping the loaded terrain.
+    /// Replaces the world's bodies with `movers`, dropping the loaded terrain, and forgets
+    /// the forces and aids recorded for the old body ids.
     void keep_only(std::span<const kinetra::Body> movers);
     /// Spawns agents once in each chunk that overlaps `active_view` for the first time.
     /// `terrain_dropped` says whether the world already holds only `movers`. Returns
