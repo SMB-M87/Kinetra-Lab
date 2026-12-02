@@ -28,21 +28,26 @@ class MotionStep {
     /// Moves all movers by one tick. Adds each mover's travelled distance to its product.
     void run(Goals &goals, Production &production);
 
-    /// Contacts that started, over the whole run.
+    /// Contacts that started, over the whole run: a mover pair or mover-border pair that keeps
+    /// touching counts once.
     std::uint64_t collisions() const { return collisions_; }
-    /// Ticks summed over all touching pairs.
+    /// Ticks summed over all touching mover and mover-border pairs.
     std::uint64_t contact_ticks() const { return contact_ticks_; }
     /// Movers whose reciprocal avoidance was infeasible or overridden in the last tick.
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     /// SAFETY STOP: stops that started, over the whole run, and ticks summed over every
-    /// mover that the safety stop shortened.
+    /// mover that the safety stop shortened. A mover stopped in consecutive ticks counts once;
+    /// each stop is a tick in which steering would have let it touch.
     std::uint64_t safety_stops() const { return safety_stops_; }
     std::uint64_t safety_stop_ticks() const { return safety_stop_ticks_; }
     /// Whether steering fills the diagnostic parts of each mover's forces
     /// (Simulation::diagnose_forces()).
     void diagnose_forces(bool enabled) { diagnose_forces_ = enabled; }
     bool diagnosing_forces() const { return diagnose_forces_; }
-    /// Which movers' aids steering records (Simulation::record_aids()), and what it recorded.
+    /// Which movers' aids steering records (Simulation::record_aids()), and what it recorded:
+    /// what mover `mover`'s steering took into account in the last tick, while it is aided.
+    /// Null for a mover that did not steer in that tick (held, standing, a manual target it
+    /// reached) or is not aided, and while nothing is recorded. Valid until the next tick.
     void record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
         aided_ = movers;
         aided_mover_ = selected;
@@ -59,7 +64,7 @@ class MotionStep {
   private:
     /// What one mover steers around: nearby movers from the snapshot and their indices, the
     /// same movers as avoidance agents (Reciprocal only), and nearby borders followed by its
-    /// stop lines; `border_ids` index `Simulation::borders()` for the first entries of `edges`.
+    /// stop lines; `border_ids` index `Simulation::floor_plan().borders()` for the first entries of `edges`.
     struct Surroundings {
         std::vector<kinetra::ValidBody> neighbors;
         std::vector<std::size_t> neighbor_ids;

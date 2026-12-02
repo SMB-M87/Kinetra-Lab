@@ -104,7 +104,7 @@ void choose_value(FactoryController &controller, std::string_view list, std::str
 }
 
 Vec2 mover_position(const FactoryController &controller, std::size_t index) {
-    return controller.simulation().movers().at(index).body.position;
+    return controller.simulation().fleet().movers.at(index).body.position;
 }
 } // namespace
 
@@ -183,7 +183,7 @@ TEST_CASE("a showcase scene arrives with its description, settings and goals") {
     CHECK(simulation.motion_settings().profile == i4sim::SteeringProfile::reciprocal);
     CHECK(simulation.motion_settings().junction_traffic);
     CHECK_FALSE(simulation.workload());
-    for (const auto &mover : simulation.movers()) {
+    for (const auto &mover : simulation.fleet().movers) {
         CHECK(mover.moving());
         CHECK(mover.goal == i4sim::GoalKind::manual);
     }
@@ -244,7 +244,7 @@ TEST_CASE("a click on the run button starts a paused blueprint and reaches nothi
     frame(controller, camera, on_button);
     CHECK_MESSAGE(controller.awaiting_start(), "a right click on the button does not start");
     CHECK_FALSE(controller.selected_mover());
-    CHECK_FALSE(controller.simulation().movers()[0].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[0].held);
 
     const Input beside = click(camera, mover_position(controller, 0) + Vec2{0, 400});
     REQUIRE_FALSE(box.overlaps({beside.mouse, beside.mouse}));
@@ -425,7 +425,7 @@ TEST_CASE("r replays a scene's goals with the motion settings in use and keeps i
     CHECK_FALSE(simulation.motion_settings().heatmap);
     CHECK(simulation.motion_settings().corridor_traffic);
     CHECK_FALSE(simulation.workload());
-    for (const auto &mover : simulation.movers())
+    for (const auto &mover : simulation.fleet().movers)
         CHECK_MESSAGE(mover.moving(), "the scene's goals are sent again");
     CHECK_FALSE(controller.description().empty());
     CHECK(simulation.running());
@@ -443,7 +443,7 @@ TEST_CASE("a restarting scene starts again by itself and keeps its rate and run 
     frame(controller, camera, key(Key::e)); // 400 ticks per second
     const Vec2 start = mover_position(controller, 0);
     const auto settled = [&] {
-        for (const auto &mover : controller.simulation().movers())
+        for (const auto &mover : controller.simulation().fleet().movers)
             if (mover.lifecycle != i4sim::MoverLifecycle::idle)
                 return false;
         return true;
@@ -466,7 +466,7 @@ TEST_CASE("a restarting scene starts again by itself and keeps its rate and run 
     CHECK(simulation.running());
     CHECK(simulation.updates_per_second() == 400);
     CHECK(simulation.motion_settings().corridor_traffic);
-    for (const auto &mover : simulation.movers())
+    for (const auto &mover : simulation.fleet().movers)
         CHECK_MESSAGE(mover.moving(), "the restarted scene sends its goals again");
 }
 
@@ -476,7 +476,7 @@ TEST_CASE("a paused restarting scene stepped past its pause restarts paused with
     REQUIRE(controller.simulation().running());
     auto camera = camera_for(controller);
     const auto settled = [&] {
-        for (const auto &mover : controller.simulation().movers())
+        for (const auto &mover : controller.simulation().fleet().movers)
             if (mover.lifecycle != i4sim::MoverLifecycle::idle)
                 return false;
         return true;
@@ -520,7 +520,7 @@ TEST_CASE("a mover stays selected until the inspector closes or selects another 
     frame(controller, camera, click(camera, {360 + 100, 120}));
     CHECK(controller.selected_producer() == 0);
     CHECK(controller.selected_mover() == 2);
-    CHECK_FALSE(controller.simulation().producers()[0].blocked);
+    CHECK_FALSE(controller.simulation().production().producers()[0].blocked);
 
     frame(controller, camera, click(camera, {1900, 600}));
     CHECK(controller.selected_mover() == 2);
@@ -538,15 +538,15 @@ TEST_CASE("the forces are diagnosed in debug mode and while a mover is selected"
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);
     frame(controller, camera, {}, 0, {.debug_mode = false});
-    CHECK_FALSE(controller.simulation().diagnosing_forces());
+    CHECK_FALSE(controller.simulation().motion().diagnosing_forces());
     frame(controller, camera);
-    CHECK_MESSAGE(controller.simulation().diagnosing_forces(), "debug mode draws the forces");
+    CHECK_MESSAGE(controller.simulation().motion().diagnosing_forces(), "debug mode draws the forces");
     frame(controller, camera, click(camera, mover_position(controller, 1)), 0, {.debug_mode = false});
     REQUIRE(controller.selected_mover() == 1);
-    CHECK_MESSAGE(controller.simulation().diagnosing_forces(), "the inspector lists the forces");
+    CHECK_MESSAGE(controller.simulation().motion().diagnosing_forces(), "the inspector lists the forces");
     controller.clear_selected_mover();
     frame(controller, camera, {}, 0, {.debug_mode = false});
-    CHECK_FALSE(controller.simulation().diagnosing_forces());
+    CHECK_FALSE(controller.simulation().motion().diagnosing_forces());
 }
 
 TEST_CASE("a right click holds a mover or blocks a producer and keeps the selection on empty floor") {
@@ -555,15 +555,15 @@ TEST_CASE("a right click holds a mover or blocks a producer and keeps the select
     auto camera = camera_for(controller);
     frame(controller, camera, click(camera, mover_position(controller, 1), true));
     CHECK(controller.selected_mover() == 1);
-    CHECK(controller.simulation().movers()[1].held);
+    CHECK(controller.simulation().fleet().movers[1].held);
     frame(controller, camera, click(camera, {1900, 600}, true));
     CHECK_MESSAGE(controller.selected_mover() == 1, "a right click on empty floor keeps the selection");
     frame(controller, camera, click(camera, mover_position(controller, 1), true));
-    CHECK_FALSE(controller.simulation().movers()[1].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[1].held);
 
     frame(controller, camera, click(camera, {360, 120}, true));
     CHECK(controller.selected_producer() == 0);
-    CHECK(controller.simulation().producers()[0].blocked);
+    CHECK(controller.simulation().production().producers()[0].blocked);
 }
 
 TEST_CASE("a shift right click selects like a left click and holds or blocks nothing") {
@@ -578,18 +578,18 @@ TEST_CASE("a shift right click selects like a left click and holds or blocks not
     };
     frame(controller, camera, shift_right_click(mover_position(controller, 1)));
     CHECK(controller.selected_mover() == 1);
-    CHECK_FALSE(controller.simulation().movers()[1].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[1].held);
 
     frame(controller, camera, shift_right_click({360, 120}));
     CHECK(controller.selected_producer() == 0);
-    CHECK_FALSE(controller.simulation().producers()[0].blocked);
+    CHECK_FALSE(controller.simulation().production().producers()[0].blocked);
     CHECK_MESSAGE(controller.selected_mover() == 1, "selecting a producer keeps the mover");
 
     frame(controller, camera, shift_right_click({1900, 600}));
     CHECK_MESSAGE(!controller.selected_producer(),
                   "on empty floor it clears the producer, as a left click does");
     CHECK(controller.selected_mover() == 1);
-    CHECK_MESSAGE(controller.simulation().movers()[1].goal != i4sim::GoalKind::manual,
+    CHECK_MESSAGE(controller.simulation().fleet().movers[1].goal != i4sim::GoalKind::manual,
                   "a goal needs a left click");
 }
 
@@ -602,7 +602,7 @@ TEST_CASE("shift-click sends the selected mover and a rejected goal shows a mess
     auto goal = click(camera, {1200, 400});
     goal.held[static_cast<std::size_t>(Key::shift)] = true;
     frame(controller, camera, goal);
-    const auto &west = controller.simulation().movers()[0];
+    const auto &west = controller.simulation().fleet().movers[0];
     CHECK(west.destination.x == doctest::Approx(1200));
     CHECK(west.destination.y == doctest::Approx(400));
     CHECK(west.goal == i4sim::GoalKind::manual);
@@ -627,7 +627,7 @@ TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it t
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(i4sim::test::blueprint_directory() / "1680x960-.json"));
     auto camera = camera_for(controller);
-    const auto &movers = controller.simulation().movers();
+    const auto &movers = controller.simulation().fleet().movers;
     const auto found = std::find_if(movers.begin(), movers.end(),
                                     [](const i4sim::Mover &m) { return m.definition.id == "APM4330_3"; });
     REQUIRE(found != movers.end());
@@ -1184,8 +1184,9 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     std::optional<std::size_t> moving;
     for (int i = 0; i < 2000 && !moving; ++i) {
         frame(controller, camera, {}, 1.0 / 60);
-        for (std::size_t mover = 0; mover < simulation.movers().size() && !moving; ++mover)
-            if (simulation.movers()[mover].moving() && simulation.movers()[mover].route.size() > 2)
+        for (std::size_t mover = 0; mover < simulation.fleet().movers.size() && !moving; ++mover)
+            if (simulation.fleet().movers[mover].moving() &&
+                simulation.fleet().movers[mover].route.size() > 2)
                 moving = mover;
     }
     REQUIRE(moving);
@@ -1205,13 +1206,13 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     bool selected_aided = false;
     for (int i = 0; i < 300; ++i) {
         frame(controller, camera, {}, 1.0 / 60);
-        for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover)
+        for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover)
             if (mover != *moving) {
                 CAPTURE(mover);
-                CHECK(simulation.aids(mover) == nullptr);
+                CHECK(simulation.motion().aids(mover) == nullptr);
                 CHECK(controller.trail(mover) == nullptr);
             }
-        selected_aided = selected_aided || simulation.aids(*moving) != nullptr;
+        selected_aided = selected_aided || simulation.motion().aids(*moving) != nullptr;
     }
     CHECK(selected_aided);
     REQUIRE(controller.trail(*moving));
@@ -1222,17 +1223,17 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     for (int i = 0; i < 300; ++i) {
         frame(controller, camera, {}, 1.0 / 60);
         std::size_t now = 0;
-        for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover)
-            now += simulation.aids(mover) != nullptr;
+        for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover)
+            now += simulation.motion().aids(mover) != nullptr;
         aided = std::max(aided, now);
     }
     CHECK(aided > 1);
-    for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover)
+    for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover)
         CHECK(controller.trail(mover) != nullptr);
     // Outside debug mode nothing is drawn, so nothing is recorded or kept.
     frame(controller, camera, {}, 1.0 / 60, {.debug_mode = false});
-    for (std::size_t mover = 0; mover < simulation.movers().size(); ++mover) {
-        CHECK(simulation.aids(mover) == nullptr);
+    for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover) {
+        CHECK(simulation.motion().aids(mover) == nullptr);
         CHECK(controller.trail(mover) == nullptr);
     }
 }
@@ -1247,7 +1248,7 @@ TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRA
     controller.toggle_camera_lock();
     CHECK(controller.camera_locked());
     const auto drawn = [&] {
-        const auto &mover = controller.simulation().movers()[1];
+        const auto &mover = controller.simulation().fleet().movers[1];
         return flip_y(lerp(mover.previous_position, mover.body.position,
                            float(controller.simulation().interpolation())));
     };

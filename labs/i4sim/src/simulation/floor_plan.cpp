@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -58,6 +59,19 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         if (const int id = grid_.cell(processing_goal(corner)); id >= 0)
             processing_cells_[std::size_t(id)] = true;
     }
+}
+
+Vec2 FloorPlan::junction_center(std::size_t index) const {
+    if (index >= junction_count_)
+        throw std::out_of_range("Junction index");
+    return zones_[index].center;
+}
+
+Aabb FloorPlan::corridor_bounds(std::size_t index) const {
+    if (index >= corridor_count())
+        throw std::out_of_range("Corridor index");
+    const auto &zone = zones_[junction_count_ + index];
+    return {zone.center - zone.half_extents, zone.center + zone.half_extents};
 }
 
 bool FloorPlan::processing_clear(Aabb footprint) const {

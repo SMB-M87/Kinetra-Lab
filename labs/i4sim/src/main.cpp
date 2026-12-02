@@ -75,7 +75,7 @@ int main(int argc, char **argv) {
             simulation.updates_per_second(ups);
             std::optional<std::size_t> mover;
             if (inspect) {
-                const auto &movers = simulation.movers();
+                const auto &movers = simulation.fleet().movers;
                 const auto found = std::find_if(movers.begin(), movers.end(),
                                                 [&](const auto &m) { return m.definition.id == *inspect; });
                 if (found != movers.end()) {
@@ -100,7 +100,8 @@ int main(int argc, char **argv) {
                 if (mover) {
                     const auto snapshot = i4sim::inspect_mover(simulation, *mover);
                     kinetra_lab::write_inspector_tick(std::cout, simulation.ticks(),
-                                                      simulation.movers()[*mover].definition.id, &snapshot);
+                                                      simulation.fleet().movers[*mover].definition.id,
+                                                      &snapshot);
                 }
             }
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
@@ -109,7 +110,7 @@ int main(int argc, char **argv) {
             if (output)
                 simulation.dump(*output);
             auto &summary = inspect ? std::cerr : std::cout;
-            summary << "i4sim: " << simulation.ticks() << " ticks, " << simulation.completed()
+            summary << "i4sim: " << simulation.ticks() << " ticks, " << simulation.production().completed()
                     << " completed products, " << rate << " ticks/s\n";
             return 0;
         }

@@ -65,7 +65,7 @@ float producer_radius(const Blueprint &blueprint) {
 
 void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
     const auto &blueprint = simulation.blueprint();
-    const auto &grid = simulation.grid();
+    const auto &grid = simulation.floor_plan().grid();
     const float line_width = runtime.camera.world_length(1);
     runtime.box(flip_y(blueprint.dimension / 2), blueprint.dimension / 2, 0, floor_color);
     for (int id = 0; id < grid.width() * grid.height(); ++id) {
@@ -91,7 +91,7 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
     const auto &blueprint = simulation.blueprint();
     const float radius = producer_radius(blueprint);
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
-    for (const auto &producer : simulation.producers()) {
+    for (const auto &producer : simulation.production().producers()) {
         const auto &definition = producer.definition;
         const Color color = producer.blocked ? blocked_producer_color : producer_color(definition.model);
         if (definition.rectangular)
@@ -118,7 +118,7 @@ enum class MoverArrows { targets, motion };
 /// the mover.
 void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size_t index, Vec2 position,
                        const ViewLayers &layers, std::optional<float> start, MoverArrows which) {
-    const auto &mover = simulation.movers()[index];
+    const auto &mover = simulation.fleet().movers[index];
     const auto &motion = simulation.motion_settings();
     const auto center = flip_y(position);
     const float reference = arrow_reference(simulation);
@@ -130,10 +130,10 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
     };
     // A target arrow shows a place, not a share of a limit: it is as long as the way there.
     if (which == MoverArrows::targets) {
-        if (const auto target = simulation.corridor_retreat_target(index);
+        if (const auto target = simulation.traffic().retreat_target(index);
             target && layers.shows(Layer::retreat_targets))
             arrow(flip_y(*target - position), retreat_target_color, kinetra::velocity_arrow);
-        if (const auto target = simulation.passing_target(index);
+        if (const auto target = simulation.passing().target(index);
             target && layers.shows(Layer::passing_targets))
             arrow(flip_y(*target - position), passing_target_color, kinetra::velocity_arrow);
         return;
@@ -158,7 +158,7 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
         if (layers.shows(steering.layer))
             arrow(flip_y(kinetra::arrow_vector(steering.force, force_per_step(motion), reference)),
                   steering.color, steering.style);
-    if (const auto *aids = layers.shows(Layer::wanted) ? simulation.aids(index) : nullptr)
+    if (const auto *aids = layers.shows(Layer::wanted) ? simulation.motion().aids(index) : nullptr)
         arrow(flip_y(kinetra::arrow_vector(aids->wanted, speed_per_step(motion), reference)), wanted_color,
               kinetra::velocity_arrow);
 }
@@ -180,14 +180,14 @@ void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewL
                      const MoverTrails &trails, float blend) {
     if (!layers.selected(Layer::aids))
         return;
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     const float width = runtime.camera.world_length(2);
     for (std::size_t i = 0; i < movers.size(); ++i) {
         if (layers.shows(Layer::trail) && trails)
             if (const auto *trail = trails(i))
                 kinetra::draw_debug_trail(runtime, *trail, trail_color, 2,
                                           [](Vec2 point) { return flip_y(point); });
-        const auto *aids = simulation.aids(i);
+        const auto *aids = simulation.motion().aids(i);
         if (!aids)
             continue;
         if (layers.shows(Layer::sensing)) {
@@ -196,7 +196,7 @@ void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewL
             for (const auto other : aids->movers)
                 draw_debug_box(runtime, flip_y(shown_position(movers[other], blend)),
                                movers[other].body.half_extents, 0, sensing_color);
-            const auto borders = simulation.borders();
+            const auto borders = simulation.floor_plan().borders();
             for (const auto border : aids->borders)
                 runtime.line(flip_y(borders[border].start), flip_y(borders[border].end), 2 * width,
                              sensing_color);
@@ -213,10 +213,10 @@ void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewL
 void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
     if (!layers.shows(Layer::encounter))
         return;
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     const double steps_per_second = simulation.motion_settings().steps_per_second;
     for (std::size_t i = 0; i < movers.size(); ++i) {
-        const auto *aids = simulation.aids(i);
+        const auto *aids = simulation.motion().aids(i);
         if (!aids || !aids->encounter)
             continue;
         const auto &encounter = *aids->encounter;
@@ -239,7 +239,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     // alone, right after it, so the movers drawn later cover it again where they overlap.
     if (layers.shows(Layer::detection)) {
         const auto &motion = simulation.motion_settings();
-        for (const auto &mover : simulation.movers())
+        for (const auto &mover : simulation.fleet().movers)
             draw_debug_circle(runtime, flip_y(shown_position(mover, blend)),
                               length(mover.body.half_extents) +
                                   speed_per_step(motion) * horizon_steps(motion),
@@ -247,14 +247,14 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     }
     const bool routes = layers.shows(Layer::routes);
     if (routes)
-        for (const auto &mover : simulation.movers())
+        for (const auto &mover : simulation.fleet().movers)
             draw_route(runtime, shown_position(mover, blend), mover.route);
     draw_aids_under(runtime, simulation, layers, trails, blend);
-    for (std::size_t i = 0; i < simulation.movers().size(); ++i)
-        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.movers()[i], blend), layers,
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
+        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.fleet().movers[i], blend), layers,
                           std::nullopt, MoverArrows::targets);
-    for (std::size_t i = 0; i < simulation.movers().size(); ++i) {
-        const auto &mover = simulation.movers()[i];
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
+        const auto &mover = simulation.fleet().movers[i];
         const Vec2 position = shown_position(mover, blend);
         runtime.box(flip_y(position), mover.body.half_extents, 0,
                     (mover.held || mover.contacting) ? mover_alert_color : mover_color);
@@ -278,8 +278,8 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     }
     // The arrows of the motion go over every mover: they are short, and one that ends under a
     // neighbor would not say how it ends. Routes and target arrows stay under.
-    for (std::size_t i = 0; i < simulation.movers().size(); ++i)
-        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.movers()[i], blend), layers,
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
+        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.fleet().movers[i], blend), layers,
                           std::nullopt, MoverArrows::motion);
     draw_aids_over(runtime, simulation, layers);
 }
@@ -292,16 +292,16 @@ void draw_zone(Runtime &runtime, const Aabb &area, Color color) {
 void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
     const auto &motion = simulation.motion_settings();
     if (motion.junction_traffic)
-        for (std::size_t i = 0; i < simulation.junction_count(); ++i) {
-            draw_debug_box(runtime, flip_y(simulation.junction_center(i)),
+        for (std::size_t i = 0; i < simulation.floor_plan().junction_count(); ++i) {
+            draw_debug_box(runtime, flip_y(simulation.floor_plan().junction_center(i)),
                            simulation.blueprint().cell_size / 2, 0, junction_color);
-            if (const auto exit = simulation.junction_exit_reservation(i))
+            if (const auto exit = simulation.traffic().junction_exit_reservation(i))
                 draw_zone(runtime, *exit, exit_reservation_color);
         }
     if (motion.corridor_traffic)
-        for (std::size_t i = 0; i < simulation.corridor_count(); ++i) {
-            draw_zone(runtime, simulation.corridor_bounds(i), corridor_color);
-            if (const auto exit = simulation.corridor_exit_reservation(i))
+        for (std::size_t i = 0; i < simulation.floor_plan().corridor_count(); ++i) {
+            draw_zone(runtime, simulation.floor_plan().corridor_bounds(i), corridor_color);
+            if (const auto exit = simulation.traffic().corridor_exit_reservation(i))
                 draw_zone(runtime, *exit, exit_reservation_color);
         }
 }
@@ -395,13 +395,13 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
     if (layers.shows(Layer::traffic_zones))
         draw_traffic_zones(runtime, simulation);
     if (layers.shows(Layer::walls))
-        for (const auto &segment : simulation.borders())
+        for (const auto &segment : simulation.floor_plan().borders())
             runtime.line(flip_y(segment.start), flip_y(segment.end), runtime.camera.world_length(2),
                          border_color);
     LabelStack labels(runtime);
-    for (const auto &mover : simulation.movers())
+    for (const auto &mover : simulation.fleet().movers)
         labels.add(mover.definition.id, shown_position(mover, blend));
-    for (const auto &producer : simulation.producers())
+    for (const auto &producer : simulation.production().producers())
         labels.add(producer.definition.id, producer.definition.position);
 }
 } // namespace i4sim

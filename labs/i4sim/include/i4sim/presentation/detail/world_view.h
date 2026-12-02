@@ -33,7 +33,7 @@ using MoverTrails = std::function<const kinetra::Trail *(std::size_t)>;
 /// `layers` turns on, and a name label for every mover and producer.
 ///
 /// `selected_mover` gets a marker; an index outside the fleet marks nothing. The AIDS layer
-/// draws what Simulation::aids() recorded and, for TRAIL, the trails that `trails` gives; an
+/// draws what Simulation::motion().aids() recorded and, for TRAIL, the trails that `trails` gives; an
 /// empty `trails` draws none. Pass ViewLayers::none() to draw the plain factory. Reads the
 /// simulation only.
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,

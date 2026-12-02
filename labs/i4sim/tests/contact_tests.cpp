@@ -59,7 +59,7 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
     simulation.configure_motion(motion);
     simulation.record_events(true);
     simulation.run();
-    const auto count = simulation.movers().size();
+    const auto count = simulation.fleet().movers.size();
     // Per mover under MAKE WAY whose trip ended: the tick it ended, and the tick since which
     // the mover stands still on its own.
     std::vector<std::optional<std::uint64_t>> ended(count), standing(count);
@@ -67,12 +67,12 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
     std::size_t seen = 0;
     while (simulation.running() && simulation.ticks() < ticks) {
         simulation.tick();
-        const auto events = simulation.events();
+        const auto events = simulation.event_log().events();
         for (; seen < events.size(); ++seen)
             if (events[seen].kind == EventKind::make_way_ended)
                 ended[events[seen].movers[1]] = standing[events[seen].movers[1]] = events[seen].tick;
         for (std::size_t i = 0; i < count; ++i) {
-            const auto &m = simulation.movers()[i];
+            const auto &m = simulation.fleet().movers[i];
             if (m.goal != GoalKind::making_way) {
                 ended[i].reset();
                 standing[i].reset();
@@ -89,10 +89,10 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
         }
     }
     outcome.ticks = simulation.ticks();
-    outcome.completed = simulation.completed();
-    outcome.collisions = simulation.collisions();
-    outcome.contact_ticks = simulation.contact_ticks();
-    outcome.safety_stops = simulation.safety_stops();
+    outcome.completed = simulation.production().completed();
+    outcome.collisions = simulation.motion().collisions();
+    outcome.contact_ticks = simulation.motion().contact_ticks();
+    outcome.safety_stops = simulation.motion().safety_stops();
     return outcome;
 }
 
@@ -215,11 +215,11 @@ TEST_CASE("test-environment keeps producing past the ticks at which its parking 
         constexpr std::uint64_t checkpoint = 200'000, end = 250'000;
         while (simulation.ticks() < checkpoint)
             simulation.tick();
-        const auto at_checkpoint = simulation.completed();
+        const auto at_checkpoint = simulation.production().completed();
         while (simulation.ticks() < end)
             simulation.tick();
         CHECK(at_checkpoint >= 60);
-        CHECK(simulation.completed() >= at_checkpoint + 10);
-        CHECK(simulation.collisions() == 0);
+        CHECK(simulation.production().completed() >= at_checkpoint + 10);
+        CHECK(simulation.motion().collisions() == 0);
     }
 }

@@ -111,7 +111,7 @@ std::string plan_summary(std::span<const SimulationEvent> events) {
 
 /// Reduces a finished run to its recorded line.
 std::string outcome(const Recorder &recorder, const Simulation &simulation, const FlowMetrics &flow) {
-    const auto events = simulation.events();
+    const auto events = simulation.event_log().events();
     auto fingerprint = recorder.trajectory();
     for (const auto &event : events) {
         fingerprint.add(event.tick);
@@ -127,15 +127,15 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
         fingerprint.add(std::uint64_t{event.passing});
     }
     std::size_t arrived = 0;
-    for (const auto &mover : simulation.movers()) {
+    for (const auto &mover : simulation.fleet().movers) {
         fingerprint.add(std::uint64_t{mover.moving()});
         arrived += at_goal(mover);
     }
     std::ostringstream line;
-    line << "ticks=" << simulation.ticks() << " contacts=" << simulation.collisions()
-         << " contact_ticks=" << simulation.contact_ticks()
+    line << "ticks=" << simulation.ticks() << " contacts=" << simulation.motion().collisions()
+         << " contact_ticks=" << simulation.motion().contact_ticks()
          << " passing_contacts=" << passing_contacts(events) << ' ' << plan_summary(events)
-         << " arrived=" << arrived << '/' << simulation.movers().size()
+         << " arrived=" << arrived << '/' << simulation.fleet().movers.size()
          << " waiting_ticks=" << flow.waiting_ticks() << " stuck=" << flow.stuck_movers()
          << " fingerprint=" << std::hex << std::setw(16) << std::setfill('0') << fingerprint.value();
     return line.str();
@@ -148,7 +148,7 @@ Outcome run(const Scenario &scenario, SteeringProfile profile, unsigned steps_pe
             const Watch &watch) {
     Simulation simulation(load_blueprint(std::filesystem::path(__FILE__).parent_path() /
                                          (std::string(scenario.fixture) + ".json")));
-    REQUIRE(simulation.movers().size() == scenario.goals.size());
+    REQUIRE(simulation.fleet().movers.size() == scenario.goals.size());
     simulation.set_workload(false);
     MotionSettings motion;
     motion.profile = profile;
@@ -164,7 +164,7 @@ Outcome run(const Scenario &scenario, SteeringProfile profile, unsigned steps_pe
     Recorder recorder;
     FlowMetrics flow;
     Outcome result;
-    const auto &movers = simulation.movers();
+    const auto &movers = simulation.fleet().movers;
     result.arrival_seconds.assign(movers.size(), -1);
     const auto ticks = std::uint64_t{scenario.seconds} * steps_per_second;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
@@ -184,11 +184,11 @@ Outcome run(const Scenario &scenario, SteeringProfile profile, unsigned steps_pe
         }
     }
     const auto arrived = std::size_t(std::count_if(movers.begin(), movers.end(), at_goal));
-    CHECK_MESSAGE(simulation.collisions() == 0, scenario.fixture << ": movers touched");
+    CHECK_MESSAGE(simulation.motion().collisions() == 0, scenario.fixture << ": movers touched");
     CHECK_MESSAGE(arrived == movers.size(), scenario.fixture << ": not every mover arrived");
     CHECK_MESSAGE(flow.stuck_movers() == 0, scenario.fixture << ": a mover was stuck");
     result.line = outcome(recorder, simulation, flow);
-    result.plans = plan_summary(simulation.events());
+    result.plans = plan_summary(simulation.event_log().events());
     return result;
 }
 
@@ -248,7 +248,8 @@ void check_convergence(std::string_view name, const Run &scenario, SteeringProfi
 
 /// True while movers 0 and 1 share a passing plan: they hold the only plan.
 bool first_pair_passing(const Simulation &simulation) {
-    return simulation.predictive_pairs() == 1 && simulation.passing_target(0) && simulation.passing_target(1);
+    return simulation.passing().pairs() == 1 && simulation.passing().target(0) &&
+           simulation.passing().target(1);
 }
 
 /// Mover 0 meets movers 1 and 2, which drive in a column on its line toward it.
@@ -271,10 +272,10 @@ Outcome lane_intrusion(SteeringProfile profile, unsigned steps_per_second) {
             steps_per_second, [&](const Simulation &simulation) {
                 if (!first_pair_passing(simulation))
                     return;
-                const auto crossing = simulation.movers()[2].body.position;
+                const auto crossing = simulation.fleet().movers[2].body.position;
                 for (std::size_t mover = 0; mover < 2; ++mover)
-                    closest = std::min(closest,
-                                       kinetra::distance(crossing, simulation.movers()[mover].body.position));
+                    closest = std::min(
+                        closest, kinetra::distance(crossing, simulation.fleet().movers[mover].body.position));
             });
     CHECK_MESSAGE(closest < 250, "The crossing mover never came near an active passing pair");
     return result;
@@ -290,9 +291,10 @@ Outcome lane_stop(SteeringProfile profile, unsigned steps_per_second) {
     auto result =
         run({"pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1330, 636}}, 25}, profile,
             steps_per_second, [&](const Simulation &simulation) {
-                const auto target = simulation.passing_target(0);
-                blocked = blocked || (first_pair_passing(simulation) && target &&
-                                      kinetra::distance(simulation.movers()[2].body.position, *target) < 130);
+                const auto target = simulation.passing().target(0);
+                blocked =
+                    blocked || (first_pair_passing(simulation) && target &&
+                                kinetra::distance(simulation.fleet().movers[2].body.position, *target) < 130);
             });
     CHECK_MESSAGE(blocked, "The stopping mover never stood on an active passing target");
     return result;
@@ -303,7 +305,7 @@ Outcome simultaneous(SteeringProfile profile, unsigned steps_per_second) {
     std::size_t most = 0;
     auto result = run({"pressure-simultaneous", {{1900, 600}, {500, 600}, {1900, 1000}, {500, 1000}}, 25},
                       profile, steps_per_second, [&](const Simulation &simulation) {
-                          most = std::max(most, simulation.predictive_pairs());
+                          most = std::max(most, simulation.passing().pairs());
                       });
     CHECK_MESSAGE(most == 2, "The two pairs never held passing plans at the same time");
     return result;
@@ -316,7 +318,7 @@ Outcome narrow_aisle(SteeringProfile profile, unsigned steps_per_second) {
     auto result = run({"pressure-narrow-aisle", {{800, 1900}, {800, 300}}, 30}, profile, steps_per_second,
                       [&](const Simulation &simulation) {
                           const auto inside = [&](std::size_t mover) {
-                              const float y = simulation.movers()[mover].body.position.y;
+                              const float y = simulation.fleet().movers[mover].body.position.y;
                               return y > 600 && y < 1600;
                           };
                           met = met || (inside(0) && inside(1));
