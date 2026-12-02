@@ -6,6 +6,8 @@
 #include "dotio/ai/fuzzy.h"
 #include "dotio/ai/wander.h"
 #include "dotio/application.h"
+#include "dotio/entities/neighbors.h"
+#include "dotio/entities/physics_adapter.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/inspector_trace.h"
 
@@ -814,7 +816,8 @@ TEST_CASE("a seeded game reproduces its recorded fingerprint") {
 
 // The characterization pins what the fingerprint leaves out, so the class split
 // (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes) can show that passing, routes,
-// projectiles and crates are unchanged too. Recorded at Lab ab1394d; like the fingerprint, it holds on every
+// projectiles and crates are unchanged too. Recorded at Lab ab1394d, and again when separation moved to
+// kinetra::SpatialGrid and tested each neighbor once (#237); like the fingerprint, it holds on every
 // platform CI tests. Plans are rare in an open game: these two Hard seeds form the most of
 // seeds 1 to 12 in 30 seconds, eight passing events each.
 TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {
@@ -830,8 +833,8 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0xdde2ad04e2b5ee1dull);
-    CHECK(second == 0xc1b42e53aed9f5b8ull);
+    CHECK(first == 0x0894aab2f03cb12aull);
+    CHECK(second == 0x4f2c48684a77ed97ull);
 }
 
 TEST_CASE("two worlds keep their own grids") {
@@ -1513,33 +1516,98 @@ TEST_CASE("agent statistics count resident enemies and Medium is the default dif
                   "Death/reset spawned the whole pool or lost difficulty");
 }
 
-TEST_CASE("an enemy is pushed out of the neighbors of a cell in pool order, whatever order they "
-          "registered in") {
+TEST_CASE("the neighbor index finds every simulated enemy that overlaps an area, in pool order") {
+    // Enemies move after they are indexed, some by more than a cell, which rebuilds the
+    // index. Every query must still hold each indexed enemy whose body overlaps its area
+    // where it stands now, and list the pool slots ascending, each once.
+    auto world = walled_world();
+    auto &enemies = world->get_enemies();
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> coordinate(1000, 1600), step(-30, 30), side(0, 120);
+    constexpr std::size_t count = 60;
+    for (std::size_t slot = 0; slot < count; ++slot)
+        wake(*world, slot, {coordinate(random), coordinate(random)});
+    // A frozen and an inactive enemy stay out of the index, and so does a nonfinite one.
+    enemies[3].frozen = true;
+    enemies[4].is_active = false;
+    enemies[5].position = {std::numeric_limits<float>::quiet_NaN(), 1200};
+    dotio::Neighbors neighbors;
+    for (int round = 0; round < 20; ++round) {
+        CAPTURE(round);
+        neighbors.index(enemies);
+        for (int move = 0; move < 40; ++move) {
+            const auto slot = std::size_t(random() % count);
+            if (slot >= 3 && slot <= 5)
+                continue;
+            // One move in ten jumps by more than a cell.
+            const float scale = random() % 10 == 0 ? 4.f : 1.f;
+            enemies[slot].position += kinetra::Vec2{step(random), step(random)} * scale;
+            neighbors.moved(enemies[slot]);
+            const kinetra::Vec2 corner{coordinate(random), coordinate(random)};
+            const kinetra::Aabb area{corner, corner + kinetra::Vec2{side(random), side(random)}};
+            const auto found = neighbors.query(area);
+            CHECK(std::is_sorted(found.begin(), found.end()));
+            CHECK(std::adjacent_find(found.begin(), found.end()) == found.end());
+            for (std::size_t other = 0; other < count; ++other) {
+                const bool listed = std::find(found.begin(), found.end(), other) != found.end();
+                if (other >= 3 && other <= 5) {
+                    CHECK_FALSE(listed);
+                    continue;
+                }
+                if (kinetra::bounds(dotio::physics_body(enemies[other])).overlaps(area))
+                    CHECK_MESSAGE(listed, "Slot " << other << " overlaps the area but was not found");
+            }
+        }
+    }
+    // A nonfinite area finds nothing, and a nonfinite move leaves the enemy out.
+    CHECK(neighbors.query({{std::numeric_limits<float>::infinity(), 0}, {0, 0}}).empty());
+    neighbors.index(enemies);
+    const kinetra::Aabb around_first = kinetra::bounds(dotio::physics_body(enemies[0]));
+    REQUIRE(std::find(neighbors.query(around_first).begin(), neighbors.query(around_first).end(), 0u) !=
+            neighbors.query(around_first).end());
+    const auto first = enemies[0].position;
+    enemies[0].position.x = std::numeric_limits<float>::quiet_NaN();
+    neighbors.moved(enemies[0]);
+    enemies[0].position = first;
+    const auto &after = neighbors.query(around_first);
+    CHECK(std::find(after.begin(), after.end(), 0u) == after.end());
+}
+
+TEST_CASE("an enemy is pushed out of the neighbors it overlaps in pool order") {
     // Each contact moves the enemy before the next is tested, so the order decides where it
-    // ends. A hash table of pointers would list the neighbors in the order they registered in.
-    const auto pushed = [](std::array<std::size_t, 2> registration) {
+    // ends: slot 1 first, then slot 2, wherever they stand.
+    for (const bool swapped : {false, true}) {
+        CAPTURE(swapped);
         auto world = fixture();
         auto &enemies = world->get_enemies();
         auto &enemy = enemies[0];
-        world->add_enemy(enemy.position + kinetra::Vec2{enemy.radius, 0}, enemy.target, 8);
-        world->add_enemy(enemy.position + kinetra::Vec2{0.5f * enemy.radius, enemy.radius}, enemy.target, 8);
-        dotio::math::GridEntry cell;
-        REQUIRE(dotio::math::GridEntry::from_world(enemy.position, dotio::Grid::origin,
-                                                   dotio::Grid::cell_size, dotio::Grid::grid_size, cell));
-        for (int row = cell.row - 1; row <= cell.row + 1; ++row)
-            for (int column = cell.column - 1; column <= cell.column + 1; ++column)
-                for (const auto index : registration)
-                    world->neighbor_index()[{row, column}].insert(&enemies[index]);
-        std::vector<const dotio::PhysicsObject *> order(world->neighbor_index()[cell].begin(),
-                                                        world->neighbor_index()[cell].end());
-        const std::vector<const dotio::PhysicsObject *> pool_order{&enemies[1], &enemies[2]};
-        CHECK_MESSAGE(order == pool_order, "A cell does not list its enemies in pool order");
+        std::array<kinetra::Vec2, 2> offsets{kinetra::Vec2{enemy.radius, 0},
+                                             kinetra::Vec2{0.5f * enemy.radius, enemy.radius}};
+        if (swapped)
+            std::swap(offsets[0], offsets[1]);
+        world->add_enemy(enemy.position + offsets[0], enemy.target, 8);
+        world->add_enemy(enemy.position + offsets[1], enemy.target, 8);
+        const std::array<dotio::Enemy, 2> before{enemies[1], enemies[2]};
+        world->neighbors().index(enemies);
         enemy.update(1);
         REQUIRE(enemy.separation() != kinetra::Vec2{});
-        return enemy.position;
-    };
-    CHECK_MESSAGE(pushed({1, 2}) == pushed({2, 1}),
-                  "The order in which neighbors registered changed where the enemy ended");
+        // Where the enemy stood before the pushes, then the pushes in either order.
+        const auto unpushed = enemy.position - enemy.separation();
+        const auto push = [&](std::array<std::size_t, 2> order) {
+            auto body = dotio::physics_body(enemy);
+            body.position = unpushed;
+            for (const auto index : order) {
+                auto neighbor = dotio::physics_body(before[index]);
+                if (const auto contact = kinetra::collide(body, neighbor))
+                    kinetra::resolve_contact(body, neighbor, *contact);
+            }
+            return body.position;
+        };
+        const auto pool_order = push({0, 1}), reverse = push({1, 0});
+        REQUIRE(kinetra::length(pool_order - reverse) > 0.5f);
+        CHECK(enemy.position.x == doctest::Approx(pool_order.x).epsilon(1e-5));
+        CHECK(enemy.position.y == doctest::Approx(pool_order.y).epsilon(1e-5));
+    }
 }
 
 TEST_CASE("enemies freeze outside the activity window and release their state when evicted") {
@@ -1553,12 +1621,8 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     world->update_enemies(1, false);
     CHECK_MESSAGE((enemy.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
-    enemy.registered_cells[0] = {5, 8};
-    world->neighbor_index()[{5, 8}].insert(&enemy);
     world->stream_enemies({10000, 10000}, {50, 50}, {100, 100}, {1000, 1000});
-    CHECK_MESSAGE(
-        (!enemy.is_active && enemy.path.empty() && !world->neighbor_index()[{5, 8}].contains(&enemy)),
-        "Distant enemy retained active state, route or neighbor cell reference");
+    CHECK_MESSAGE((!enemy.is_active && enemy.path.empty()), "Distant enemy retained active state or route");
     dotio::Application application(42);
     kinetra::Camera2D camera;
     dotio::Commands commands;

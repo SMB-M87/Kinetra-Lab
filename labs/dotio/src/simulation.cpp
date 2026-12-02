@@ -84,13 +84,10 @@ kinetra::Vec2 Simulation::stream_around_player() {
     resident_cells_ = {-1, -1, -1, -1};
     player_.position -= shift;
     ghost_.position -= shift;
-    neighbor_index_.clear();
     for (auto &enemy : get_enemies()) {
         enemy.position -= shift;
         enemy.target -= shift;
         enemy.path.clear();
-        for (auto &cell : enemy.registered_cells)
-            cell = {-1, -1};
         if (enemy.position.x < Grid::cell_size * 3 || enemy.position.y < Grid::cell_size * 3 ||
             enemy.position.x > Grid::cell_size * (Grid::columns - 3) ||
             enemy.position.y > Grid::cell_size * (Grid::rows - 3)) {
@@ -163,9 +160,6 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     int attempts = 0;
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active && outside(enemy.position, retained_half)) {
-            for (auto cell : enemy.registered_cells)
-                if (auto found = neighbor_index_.find(cell); found != neighbor_index_.end())
-                    found->second.erase(&enemy);
             enemy.is_active = false;
             enemy.path.clear();
             enemy.frozen = true;
@@ -201,11 +195,6 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                 enemy.velocity = {};
                 enemy.is_active = true;
                 enemy.reset();
-                for (auto &registered : enemy.registered_cells) {
-                    if (auto found = neighbor_index_.find(registered); found != neighbor_index_.end())
-                        found->second.erase(&enemy);
-                    registered = {-1, -1};
-                }
             }
         }
         enemy.frozen = outside(enemy.position, active_half);
@@ -229,7 +218,6 @@ void Simulation::reset() {
     passing_.end(get_enemies(), grid_, false);
     spawn_credit_ = 0;
     survival_seconds_ = 0;
-    neighbor_index_.clear();
     projectiles_.clear();
     get_player().velocity = {};
     get_player().cooldown = 0;
@@ -247,8 +235,6 @@ void Simulation::reset() {
         enemy.frozen = true;
         enemy.path.clear();
         enemy.velocity = {};
-        for (auto &cell : enemy.registered_cells)
-            cell = {-1, -1};
     }
 }
 
@@ -289,6 +275,7 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
     projectiles_.record_enemies(get_enemies());
     if (passing_.on())
         passing_.step(get_enemies(), player_, grid_, balance_.tuning, balance_.settings);
+    neighbors_.index(get_enemies());
     for (auto &enemy : get_enemies()) {
         if (!enemy.is_active || enemy.frozen)
             continue;
@@ -297,6 +284,7 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
         enemy.update(delta);
         enemy.invulnerable = invulnerable;
         grid_.handle_grid_collision(enemy);
+        neighbors_.moved(enemy);
     }
 }
 

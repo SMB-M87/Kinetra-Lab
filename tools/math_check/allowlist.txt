@@ -27,7 +27,6 @@ current labs/dotio/src/entities/enemy.cpp root 1
 current labs/dotio/src/entities/player.cpp root 2
 current labs/dotio/src/entities/projectiles.cpp interpolation 2
 current labs/dotio/src/inspector.cpp product 1
-current labs/dotio/src/navigation/cell.cpp wrap 1
 current labs/dotio/src/navigation/grid.cpp interpolation 2
 current labs/dotio/src/navigation/grid.cpp random 9
 current labs/dotio/src/presentation/presentation.cpp raster 6

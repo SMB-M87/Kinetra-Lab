@@ -1,8 +1,5 @@
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
-#include <functional>
 #include <kinetra/simulation/math.h>
 
 namespace dotio::math {
@@ -24,32 +21,8 @@ typedef struct GridEntry {
     /// grid of `grid_size`; `output` is set either way.
     static bool from_world(const kinetra::Vec2 &position, const kinetra::Vec2 &origin, const float cell_size,
                            const GridEntry &grid_size, GridEntry &output);
-    /// Position of `position` inside its cell, from the cell's corner.
-    static kinetra::Vec2 get_cell_position(const kinetra::Vec2 &position, const kinetra::Vec2 &origin,
-                                           const float cell_size);
-    /// Bit mask of the neighboring cells a square of half width `semi_width` around
-    /// `position` reaches into (left or right, up or down, and the diagonal between them).
-    static unsigned char neighbor_mask(const kinetra::Vec2 &position, float semi_width,
-                                       const kinetra::Vec2 &origin, float cell_size);
-    /// The cells of `mask` for `position`: its own cell in `output[0]`, the horizontal,
-    /// vertical and diagonal neighbor in `output[1..3]` when the mask names them and they lie
-    /// in the grid. Leaves the other entries as they were; nothing when `position` is outside.
-    static void neighbor_cells(uint8_t mask, const kinetra::Vec2 &position, const kinetra::Vec2 &origin,
-                               float cell_size, const GridEntry &grid_size, GridEntry output[4]);
     bool operator==(const GridEntry &other) const;
     /// {-1, -1}: no cell.
     static GridEntry null_grid_entry;
 } GridSize, GridPosition, GridCoordinates;
 } // namespace dotio::math
-
-namespace std {
-template <> struct hash<dotio::math::GridEntry> {
-    std::size_t operator()(const dotio::math::GridEntry &entry) const noexcept {
-        std::hash<float> hasher;
-        std::size_t hash_value = 0;
-        hash_value ^= hasher(float(entry.row)) + 0x9e3779b9 + (hash_value << 6) + (hash_value >> 2);
-        hash_value ^= hasher(float(entry.column)) + 0x9e3779b9 + (hash_value << 6) + (hash_value >> 2);
-        return hash_value;
-    }
-};
-} // namespace std

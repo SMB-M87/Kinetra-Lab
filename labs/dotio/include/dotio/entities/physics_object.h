@@ -1,7 +1,5 @@
 #pragma once
 
-#include "dotio/navigation/cell.h"
-
 #include "dotio/entities/moving_object.h"
 
 namespace dotio {
@@ -20,9 +18,6 @@ class PhysicsObject : public MovingObject {
   public:
     /// Radius of the body, in legacy pixels.
     float radius;
-    /// Cells of Simulation::neighbor_index this body is registered in, {-1, -1} for none.
-    /// Only enemies use them, to find the neighbors they push apart from.
-    dotio::math::GridEntry registered_cells[4]{{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
 
     PhysicsObject();
 
