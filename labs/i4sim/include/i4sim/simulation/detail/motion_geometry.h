@@ -51,8 +51,8 @@ struct BorderCandidates {
 /// `area`, only when `area` leaves the one it holds. When the index rejects the wider
 /// square, `known` is invalid and they are what the exact query writes into `exact`,
 /// which throws for an area the index rejects too.
-const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,
-                                           std::vector<std::size_t> &exact);
+const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandidates &known,
+                                           kinetra::Aabb area, std::vector<std::size_t> &exact);
 /// Writes into `result` what `floor.border_index().query(area, result)` writes: the borders
 /// whose boxes overlap `area`, ascending, picked from candidates().
 void borders_in(const FloorPlan &floor, BorderCandidates &known, kinetra::Aabb area,

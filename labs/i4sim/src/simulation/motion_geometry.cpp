@@ -50,7 +50,8 @@ const std::vector<std::size_t> &candidates(const FloorPlan &floor, BorderCandida
     return known.ids;
 }
 
-void borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area, std::vector<std::size_t> &result) {
+void borders_in(const FloorPlan &floor, BorderCandidates &known, Aabb area,
+                std::vector<std::size_t> &result) {
     const auto &from = candidates(floor, known, area, result);
     if (&from == &result)
         return;
