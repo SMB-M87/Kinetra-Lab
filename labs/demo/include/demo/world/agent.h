@@ -8,6 +8,7 @@
 #include <kinetra/simulation/state_machine.h>
 
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 
@@ -55,10 +56,11 @@ class Agent {
     /// Whether the agent is awake: its body overlapped the active view at the last
     /// update_visibility(). Dormant agents neither steer nor take commands.
     bool active() const { return active_; }
-    /// Simulated seconds until the route is planned again, or the next wander leg chosen
-    /// when the agent found none; zero or less means at the next active tick. Outside a
-    /// trip it keeps counting down in every active tick from where the trip left it.
-    float replan_in() const { return trip_.following() ? trip_.replan_in() : idle_replan_in_; }
+    /// Simulated seconds until the trip's route is planned again; zero or less means at the
+    /// next active tick. Nothing outside a trip, where no route is planned.
+    std::optional<float> replan_in() const {
+        return trip_.following() ? std::optional<float>{trip_.replan_in()} : std::nullopt;
+    }
     /// Whether the agent wanders or holds, rather than travelling to a commanded goal.
     bool wandering() const { return !activity_.is<Travelling>(); }
     /// Whether the agent stands at the end of its commanded travel (hold_on_arrival()). A
@@ -83,10 +85,7 @@ class Agent {
     void hold_on_arrival();
     /// Plans the route again at the next active tick, for example after terrain changed;
     /// an agent that found no wander leg tries again then.
-    void invalidate_route() {
-        trip_.invalidate();
-        idle_replan_in_ = 0;
-    }
+    void invalidate_route();
     /// Wakes the agent when `body`, its own body, overlaps `view`, and puts it to sleep
     /// otherwise. Falling asleep drops the route and keeps the goal and the replan time;
     /// waking up replans it.
@@ -146,8 +145,8 @@ class Agent {
     /// Active simulated seconds a command lasts.
     static constexpr float command_time_limit = 20;
     /// Ends the trip, if any, for an agent that holds, steers or found no wander leg:
-    /// goal() becomes `goal` and replan_in() goes on from `replan_in`.
-    void leave_trip(kinetra::Vec2 goal, float replan_in);
+    /// goal() becomes `goal`.
+    void leave_trip(kinetra::Vec2 goal);
     /// Simulated seconds between two plans of the same route.
     static constexpr float replan_interval = 2;
     /// Distance in world units to the goal of a trip below which the agent arrives.
@@ -178,10 +177,6 @@ class Agent {
     /// Commanded travel or the current wander leg; follows nothing otherwise.
     kinetra::RouteFollower trip_{trip_settings};
     bool active_{};
-    /// What replan_in() reports outside a trip, as it counted before trips were followed by
-    /// a kinetra::RouteFollower. It also starts the next attempt of an agent that found no
-    /// wander leg.
-    float idle_replan_in_{};
     Activity activity_{Wandering{}};
     /// What steers_without_route() reports: a record of the last active tick.
     bool steers_without_route_{};

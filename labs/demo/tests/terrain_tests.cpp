@@ -253,7 +253,7 @@ TEST_CASE("agents wander on from reached goals and distant patrols are evicted")
     CHECK_MESSAGE((length(scene.population().agents().front().goal() - home) == 0 &&
                    scene.population().agents().front().wandering() &&
                    scene.population().agents().front().route().empty() &&
-                   scene.population().agents().front().replan_in() == 0 &&
+                   !scene.population().agents().front().replan_in() &&
                    !scene.population().agents().front().active()),
                   "Initial patrol state changed");
     Camera2D camera;
@@ -292,7 +292,7 @@ TEST_CASE("agent navigation stays frozen while dormant and holds position for un
     CHECK_MESSAGE((agent.body_id() == 7 && !agent.active()), "Agent identity or initial visibility changed");
     const auto tuning = route_wander();
     CHECK_MESSAGE((length(agent.advance_navigation(0.1f, body, navigation, tuning) - body.position) == 0 &&
-                   agent.replan_in() == 0 && agent.route().empty()),
+                   !agent.replan_in() && agent.route().empty()),
                   "Dormant navigation changed initial state");
     agent.update_visibility({{-20, -20}, {20, 20}}, body);
     agent.retarget({12, 0});
@@ -348,7 +348,7 @@ TEST_CASE("an agent ignores a command to a point that is not finite") {
     agent.retarget({12, 0});
     agent.advance_navigation(tick_seconds, body, navigation, tuning);
     const auto route = std::vector<Vec2>(agent.route().begin(), agent.route().end());
-    const float replan_in = agent.replan_in();
+    const auto replan_in = agent.replan_in();
     for (const float bad :
          {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
         agent.retarget({bad, 0});
@@ -356,26 +356,6 @@ TEST_CASE("an agent ignores a command to a point that is not finite") {
                        std::ranges::equal(agent.route(), route)),
                       "A command to no point changed the agent");
     }
-}
-
-TEST_CASE(
-    "an agent that found no wander leg tries again after the replan time, or at once when invalidated") {
-    kinetra::Navigation navigation;
-    navigation.rebuild({{-1, -1}, {1, 1}}, {});
-    const Body body;
-    const auto tuning = free_route_wander();
-    demo::Agent enclosed(1, {});
-    enclosed.update_visibility({{-1, -1}, {1, 1}}, body);
-    enclosed.advance_navigation(tick_seconds, body, navigation, tuning);
-    REQUIRE((enclosed.wandering() && enclosed.route().empty() && enclosed.replan_in() == 2 &&
-             enclosed.goal() == body.position));
-    enclosed.advance_navigation(tick_seconds, body, navigation, tuning);
-    CHECK_MESSAGE(enclosed.replan_in() == 2.f - tick_seconds, "The wait between attempts must count down");
-    enclosed.invalidate_route();
-    CHECK(enclosed.replan_in() == 0);
-    enclosed.advance_navigation(tick_seconds, body, navigation, tuning);
-    CHECK_MESSAGE((enclosed.route().empty() && enclosed.replan_in() == 2),
-                  "An invalidated route must start the next attempt at once");
 }
 
 TEST_CASE("an agent that found no wander leg takes one once the way opens: after the wait, or at once "
@@ -523,8 +503,8 @@ TEST_CASE("seeded wandering picks new reachable destinations and yields to expli
     demo::Agent enclosed(1, {});
     enclosed.update_visibility({{-1, -1}, {1, 1}}, body);
     enclosed.advance_navigation(1.f / 120, body, nav, tuning);
-    CHECK_MESSAGE((enclosed.route().empty() && enclosed.replan_in() == 2),
-                  "Enclosed wander must wait between bounded planning attempts");
+    CHECK_MESSAGE((enclosed.wandering() && enclosed.route().empty() && !enclosed.replan_in()),
+                  "Enclosed wander must end the trip of a leg it could not choose");
 }
 
 TEST_CASE("wandering curves before arrival and short timers do not interrupt commanded travel") {
