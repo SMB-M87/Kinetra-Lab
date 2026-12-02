@@ -11,6 +11,7 @@
 #include "i4sim/blueprint/blueprint.h"
 
 #include <kinetra/runtime/launcher.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -37,7 +38,6 @@ void apply_menu_click(std::span<const kinetra::DebugEntry> menu, const MenuClick
 }
 
 namespace {
-using kinetra::Input;
 using kinetra::Key;
 using kinetra::Vec2;
 using launcher::Variant;
@@ -93,29 +93,17 @@ Vec2 at(const Stage &stage, float x, float y) {
     return {stage.viewport().x * x, stage.viewport().y * y};
 }
 
-Input held(std::initializer_list<Key> keys) {
-    Input input;
-    for (const Key key : keys)
-        input.held[std::size_t(key)] = true;
-    return input;
-}
-
 // Launcher pages.
 
 void launcher_menu(Stage &stage, std::optional<Variant> configuration_page = std::nullopt) {
     kinetra::LaunchMenu menu(launcher_choices());
-    Input input;
-    input.mouse = stage.viewport() - Vec2{2, 2};
-    menu.update(input, stage.viewport());
-    if (configuration_page == Variant::dotio) {
-        Input down = input;
-        down.pressed[std::size_t(Key::down)] = true;
-        menu.update(down, stage.viewport());
-    }
-    if (configuration_page) {
-        input.pressed[std::size_t(Key::enter)] = true;
-        menu.update(input, stage.viewport());
-    }
+    kinetra::SyntheticInput input;
+    input.move_to(stage.viewport() - Vec2{2, 2});
+    menu.update(input.next_frame(), stage.viewport());
+    if (configuration_page == Variant::dotio)
+        menu.update(input.tap(Key::down).next_frame(), stage.viewport());
+    if (configuration_page)
+        menu.update(input.tap(Key::enter).next_frame(), stage.viewport());
     menu.draw(stage.runtime());
     stage.write_frame();
 }
@@ -134,14 +122,13 @@ void launcher_difficulty(Stage &stage) {
 
 // Demo: starts in Debug Mode with its default layers on; the normal view turns it off.
 
-/// The player walks to a point on the right, then to one on the lower left.
-Input demo_walk(Stage &stage, int frame) {
-    Input input;
-    if (frame == 0 || frame == clip_frames / 2) {
+/// The player walks to a point on the right, then to one on the lower left: the button
+/// goes down there for one frame.
+void demo_walk(Stage &stage, int frame) {
+    const bool click = frame == 0 || frame == clip_frames / 2;
+    if (click)
         stage.aim(frame == 0 ? at(stage, .72f, .38f) : at(stage, .32f, .66f));
-        input.clicked = input.mouse_down = true;
-    }
-    return input;
+    stage.hold_button(click);
 }
 
 void demo_start(Stage &stage, bool debug) {
@@ -172,20 +159,12 @@ constexpr double demo_preview_seconds = 2.3;
 /// unit: the opening and both groups fill the window, where the agents would stay small.
 constexpr float demo_preview_zoom_in = 7;
 
-/// One step with the wheel turned `notches` notches (negative zooms out) and the pointer
-/// where it rests.
-void turn_wheel(Stage &stage, float notches) {
-    Input input;
-    input.wheel = notches;
-    stage.step(input);
-}
-
 /// The launcher's Demo still: Doorway at the moment its groups cross, in Debug Mode as the
 /// session starts, so their routes and velocity vectors show, without the statistics line. Debug
 /// Mode also lets the wheel zoom.
 void demo_preview(Stage &stage) {
     stage.start(Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
-    turn_wheel(stage, demo_preview_zoom_in);
+    stage.scroll(demo_preview_zoom_in);
     stage.toggle_setting(SettingsRow::statistics);
     stage.wait(demo_preview_seconds);
     stage.shot();
@@ -200,7 +179,7 @@ constexpr int aids_step_limit = 3600;
 /// wants, its trail and what it senses, with the inspector on the right and LAYERS open.
 void demo_aids(Stage &stage) {
     demo_start(stage, true);
-    turn_wheel(stage, aids_zoom_in);
+    stage.scroll(aids_zoom_in);
     stage.toggle_debug_menu();
     stage.click_debug_label("SIMULATION");
     stage.click_debug_label("LAYERS");
@@ -246,14 +225,11 @@ void demo_scenario_clip(Stage &stage, demo::Scenario scenario, int frames) {
     stage.step();
     const bool maze = scenario == demo::Scenario::maze;
     stage.record(frames, [&](int frame) {
-        Input input;
-        if (maze && frame == 0) {
+        if (maze && frame == 0)
             stage.aim(stage.runtime().camera.world_to_screen(demo_maze_goal));
-            input.clicked = input.mouse_down = true;
-        }
+        stage.hold_button(maze && frame == 0);
         if (maze && frame == 1 && !stage.demo().simulation().walker().goal())
             throw std::runtime_error("The Maze clip's click gave the player no goal");
-        return input;
     });
     if (maze && stage.demo().simulation().walker().goal())
         throw std::runtime_error("The Maze clip ended before the player reached its goal");
@@ -261,27 +237,26 @@ void demo_scenario_clip(Stage &stage, demo::Scenario scenario, int frames) {
 
 void demo_clip(Stage &stage) {
     demo_start(stage, false);
-    stage.record(clip_frames, [&](int frame) { return demo_walk(stage, frame); });
+    stage.record(clip_frames, [&](int frame) { demo_walk(stage, frame); });
 }
 
 void demo_debug_clip(Stage &stage) {
     demo_start(stage, true);
-    stage.record(clip_frames, [&](int frame) { return demo_walk(stage, frame); });
+    stage.record(clip_frames, [&](int frame) { demo_walk(stage, frame); });
 }
 
 // Dotio: debug is opt-in; the debug view turns on Debug Mode and every visual row. The player
 // is scripted against the world of the running session (dotio_player.h) instead of along a
 // fixed timeline, so it reacts to the enemies it meets without knowing their moves ahead.
 
-/// Aims the pointer at the enemy the scripted player would shoot (dotio_aim) and adds the
-/// fire button to `input` for the first half of every second, so mana lasts and bolts are
-/// in the air. Without an enemy in sight the pointer rests and the player holds fire.
-Input dotio_shoot(Stage &stage, int frame, Input input) {
-    if (const auto aim = dotio_aim(stage.dotio(), stage.runtime().camera)) {
+/// Aims the pointer at the enemy the scripted player would shoot (dotio_aim) and holds the
+/// fire button for the first half of every second, so mana lasts and bolts are in the air.
+/// Without an enemy in sight the pointer rests and the player holds fire.
+void dotio_shoot(Stage &stage, int frame) {
+    const auto aim = dotio_aim(stage.dotio(), stage.runtime().camera);
+    if (aim)
         stage.aim(*aim);
-        input.mouse_down = frame % clip_fps < clip_fps / 2;
-    }
-    return input;
+    stage.hold_button(aim && frame % clip_fps < clip_fps / 2);
 }
 
 /// The four directions the scripted player moves in, in turn.
@@ -289,15 +264,19 @@ constexpr Key dotio_route[]{Key::d, Key::s, Key::a, Key::w};
 
 /// The player runs a square through the corridors, one second per side, and shoots at the
 /// enemies it sees.
-Input dotio_play(Stage &stage, int frame) {
-    return dotio_shoot(stage, frame, held({dotio_route[(frame / clip_fps) % 4]}));
+void dotio_play(Stage &stage, int frame) {
+    stage.hold({dotio_route[(frame / clip_fps) % 4]});
+    dotio_shoot(stage, frame);
 }
 
 /// The player of the debug clip holds its ground, so paths and sight lines stay readable:
 /// every two seconds it sidesteps for half a second, in turn right, down, left and up.
-Input dotio_sidestep(int frame) {
+void dotio_sidestep(Stage &stage, int frame) {
     constexpr int period = 2 * clip_fps, step = clip_fps / 2;
-    return frame % period < step ? held({dotio_route[(frame / period) % 4]}) : Input{};
+    if (frame % period < step)
+        stage.hold({dotio_route[(frame / period) % 4]});
+    else
+        stage.hold({});
 }
 
 /// Turns on Debug Mode with Shift+Ctrl and clicks dotio_debug_clicks: INVULNERABLE and every
@@ -307,10 +286,8 @@ void dotio_debug_view(Stage &stage, float notches) {
     stage.toggle_debug_menu();
     for (const auto &click : dotio_debug_clicks)
         stage.click_debug_row(click.row);
-    Input zoom;
-    zoom.wheel = notches;
     stage.point_at(at(stage, .7f, .5f));
-    stage.step(zoom);
+    stage.scroll(notches);
 }
 
 /// Frames the Dotio warm-up plays; a scene that plays on continues the count from here.
@@ -321,7 +298,7 @@ void dotio_start(Stage &stage, bool debug) {
     if (debug)
         dotio_debug_view(stage, dotio_debug_zoom_out);
     stage.point_at(at(stage, .7f, .45f));
-    stage.play(dotio_warm_up_frames, [&](int frame) { return dotio_play(stage, frame); });
+    stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
 }
 
 /// Whether the player has an enemy in sight and a bolt on its way to it.
@@ -340,7 +317,7 @@ bool dotio_fight_in_view(Stage &stage) {
 void dotio_shot(Stage &stage) {
     stage.play_until(
         dotio_fight_wait_seconds * clip_fps,
-        [&](int frame) { return dotio_play(stage, dotio_warm_up_frames + frame); },
+        [&](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); },
         [&] { return dotio_fight_in_view(stage); });
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
@@ -362,9 +339,9 @@ constexpr float dotio_preview_zoom_in = 8;
 void dotio_preview(Stage &stage) {
     stage.start_dotio();
     stage.toggle_setting(SettingsRow::debug_mode);
-    turn_wheel(stage, dotio_preview_zoom_in);
+    stage.scroll(dotio_preview_zoom_in);
     stage.point_at(at(stage, .7f, .45f));
-    stage.play(dotio_warm_up_frames, [&](int frame) { return dotio_play(stage, frame); });
+    stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
     dotio_shot(stage);
 }
 
@@ -383,7 +360,7 @@ void dotio_aids(Stage &stage) {
     stage.click_debug_label("LAYERS");
     stage.click_debug_label("AIDS");
     stage.point_at(at(stage, .7f, .45f));
-    stage.play(dotio_warm_up_frames, [&](int frame) { return dotio_play(stage, frame); });
+    stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
     auto &application = stage.dotio();
     const auto player = application.simulation().get_player().body.position;
     const dotio::Enemy *nearest = nullptr;
@@ -414,7 +391,7 @@ void dotio_settings(Stage &stage) {
 
 void dotio_clip(Stage &stage) {
     dotio_start(stage, false);
-    stage.record(clip_frames, [&](int frame) { return dotio_play(stage, dotio_warm_up_frames + frame); });
+    stage.record(clip_frames, [&](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); });
 }
 
 /// The debug clip shows the AI cycle from a wide view with the menu closed. The player first
@@ -430,12 +407,13 @@ void dotio_debug_clip(Stage &stage) {
     const auto recovering = [&] {
         return dotio_recovery_in_view(stage.dotio(), stage.runtime().camera, margin);
     };
-    const int waited = stage.play_until(limit, dotio_sidestep, recovering);
+    const int waited = stage.play_until(limit, [&](int frame) { dotio_sidestep(stage, frame); }, recovering);
     if (!recovering())
         std::cerr << "kinetra_capture: no Dotio enemy recovered within " << dotio_recovery_wait_seconds
                   << " s; dotio-debug-clip shows none at its start\n";
     stage.record(long_clip_frames, [&](int frame) {
-        return dotio_shoot(stage, waited + frame, dotio_sidestep(waited + frame));
+        dotio_sidestep(stage, waited + frame);
+        dotio_shoot(stage, waited + frame);
     });
 }
 
@@ -538,7 +516,7 @@ int i4sim_preview_start() {
 /// the wheel zoom, so the zoom comes before it goes off.
 void i4sim_preview(Stage &stage) {
     i4sim_load(stage, i4sim_preview_blueprint, I4simView::debug);
-    turn_wheel(stage, i4sim_preview_zoom_in);
+    stage.scroll(i4sim_preview_zoom_in);
     stage.toggle_setting(SettingsRow::debug_mode);
     stage.toggle_setting(SettingsRow::statistics);
     stage.press(Key::space);
@@ -546,8 +524,8 @@ void i4sim_preview(Stage &stage) {
     stage.shot();
 }
 
-Input no_input(int) {
-    return {};
+/// A frame script with nothing down.
+void no_input(int) {
 }
 
 void i4sim_clip(Stage &stage) {

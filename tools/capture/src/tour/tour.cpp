@@ -19,6 +19,7 @@ using kinetra::Color;
 using kinetra::DebugMenu;
 using kinetra::Input;
 using kinetra::Key;
+using kinetra::MouseButton;
 using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
@@ -97,6 +98,7 @@ struct Tour::PanelMirror {
     bool statistics{}, debug{}, frame_times{};
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
 
     PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport)
         : overlay(kinetra_lab::settings_rows(
@@ -104,22 +106,12 @@ struct Tour::PanelMirror {
               // settings_rows adds the two lines every application shares.
               std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"))) {
         camera.viewport = viewport;
-        Input open;
-        open.pressed[index(Key::control)] = true;
-        overlay.update(open, camera);
+        overlay.update(input.tap(Key::control).next_frame(), camera);
     }
     /// Screen position of panel point {x, y}.
-    Vec2 screen(float x, float y) const {
-        return camera.viewport / 2 +
-               (Vec2{x, y} - overlay.half_extent()) * SettingsOverlay::scale(camera.viewport);
-    }
+    Vec2 screen(float x, float y) const { return overlay.screen_point(camera.viewport, {x, y}); }
     /// Applies the click the session's panel got at `point`, so sections open here too.
-    void click(Vec2 point) {
-        Input input;
-        input.clicked = input.mouse_down = true;
-        input.mouse = point;
-        overlay.update(input, camera);
-    }
+    void click(Vec2 point) { overlay.update(input.move_to(point).click().next_frame(), camera); }
 };
 
 Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
@@ -208,20 +200,14 @@ void Tour::draw_overlays() {
         dim(canvas_, brightness_);
 }
 
+Input Tour::state() const {
+    kinetra::SyntheticInput copy = input_;
+    return copy.next_frame();
+}
+
 void Tour::frame() {
-    Input input;
-    input.held = held_;
-    input.pressed = pressed_;
-    input.mouse = pointer_;
-    input.mouse_down = mouse_down_;
-    input.clicked = clicked_;
-    input.right_mouse_down = right_down_;
-    input.right_clicked = right_clicked_;
-    input.wheel = wheel_;
     // An edge happens once; what is held stays for the next frame.
-    pressed_.fill(false);
-    clicked_ = right_clicked_ = false;
-    wheel_ = 0;
+    const Input input = input_.move_to(pointer_).next_frame();
     // After EXIT nothing runs any more; the last picture stays, for a fade-out.
     if (!finished_)
         step(input);
@@ -233,7 +219,7 @@ void Tour::frame() {
     std::erase_if(rings_, [](const Ring &ring) { return ring.age >= ring_seconds; });
     const auto key_fade = static_cast<float>(frame_seconds / keycap_fade_seconds);
     for (std::size_t key = 0; key < key_count; ++key)
-        key_glow_[key] = held_[key] ? 1 : std::max(0.f, key_glow_[key] - key_fade);
+        key_glow_[key] = input.held[key] ? 1 : std::max(0.f, key_glow_[key] - key_fade);
     wheel_glow_ = std::max(0.f, wheel_glow_ - key_fade);
     // A new caption waits until the old one has faded.
     const double caption_fade = frame_seconds / caption_fade_seconds;
@@ -298,17 +284,19 @@ void Tour::aim_at(Vec2 point) {
 }
 
 void Tour::press_mouse(bool down) {
-    if (down && !mouse_down_)
-        clicked_ = true;
-    mouse_down_ = down;
+    const bool is_down = state().mouse_down;
+    if (down && !is_down)
+        input_.press_button(MouseButton::left);
+    else if (!down && is_down)
+        input_.release_button(MouseButton::left);
 }
 
 void Tour::press_button(bool right) {
-    (right ? right_down_ : mouse_down_) = true;
-    (right ? right_clicked_ : clicked_) = true;
+    const auto button = right ? MouseButton::right : MouseButton::left;
+    input_.press_button(button);
     rings_.push_back({pointer_, 0, right ? right_ring : left_ring});
     wait(click_seconds);
-    (right ? right_down_ : mouse_down_) = false;
+    input_.release_button(button);
     frame();
 }
 
@@ -343,7 +331,7 @@ void Tour::click_on(const std::function<Vec2()> &target, double longest) {
 
 void Tour::scroll(int notches) {
     for (int i = 0; i < std::abs(notches); ++i) {
-        wheel_ = notches > 0 ? 1.f : -1.f;
+        input_.scroll(notches > 0 ? 1.f : -1.f);
         wheel_up_ = notches > 0;
         wheel_glow_ = 1;
         for (int rest = 0; rest < frames_per_notch; ++rest)
@@ -352,20 +340,22 @@ void Tour::scroll(int notches) {
 }
 
 void Tour::set_held(std::initializer_list<Key> keys) {
-    std::array<bool, key_count> next{};
-    for (const Key key : keys)
-        next[index(key)] = true;
-    for (std::size_t key = 0; key < key_count; ++key)
-        pressed_[key] = pressed_[key] || (next[key] && !held_[key]);
-    held_ = next;
+    const Input now = state();
+    for (std::size_t key = 0; key < key_count; ++key) {
+        const bool wanted = std::ranges::find(keys, static_cast<Key>(key)) != keys.end();
+        if (wanted && !now.held[key])
+            input_.press(static_cast<Key>(key));
+        else if (!wanted && now.held[key])
+            input_.release(static_cast<Key>(key));
+    }
 }
 
 void Tour::hold(std::initializer_list<Key> keys, double seconds) {
     for (const Key key : keys)
-        held_[index(key)] = pressed_[index(key)] = true;
+        input_.press(key);
     wait(seconds);
     for (const Key key : keys)
-        held_[index(key)] = false;
+        input_.release(key);
     // The frame of the release: the settings panel acts on it.
     frame();
 }
@@ -405,17 +395,20 @@ void Tour::click_menu_footer(kinetra::FooterButton button, std::size_t rows) {
 
 void Tour::toggle_debug_menu() {
     // Shift goes down first and Ctrl joins it, as a hand presses the two.
-    held_[index(Key::shift)] = pressed_[index(Key::shift)] = true;
+    input_.press(Key::shift);
     wait(chord_lead_seconds);
-    held_[index(Key::control)] = pressed_[index(Key::control)] = true;
+    input_.press(Key::control);
     wait(click_seconds);
-    held_[index(Key::shift)] = held_[index(Key::control)] = false;
+    input_.release(Key::shift).release(Key::control);
     frame();
 }
 
 Vec2 Tour::row_point(std::size_t row, float panel_x) const {
-    return debug_menu_origin +
-           Vec2{panel_x, DebugMenu::row_top(row) + DebugMenu::row_height / 2} * DebugMenu::scale(viewport());
+    // Where SettingsOverlay::update_debug() places the session's menu; the row point does not
+    // depend on the rows.
+    DebugMenu menu;
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
+    return menu.row_point(viewport(), row, panel_x);
 }
 
 void Tour::click_row(std::string_view label) {
