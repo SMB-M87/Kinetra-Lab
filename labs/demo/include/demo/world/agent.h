@@ -5,6 +5,7 @@
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/route_follower.h>
+#include <kinetra/simulation/state_machine.h>
 
 #include <cstdint>
 #include <random>
@@ -28,6 +29,10 @@ namespace demo {
 /// finds none drops the route, and an agent within 0.6 units of its goal arrives before it
 /// steers in that tick. Holding, steering wander and a wander leg that could not be chosen
 /// are no trip.
+///
+/// What the agent does is one state of a kinetra::StateMachine: Wandering, Travelling or
+/// Holding. Whether it is awake is not part of it: an agent keeps its activity while it
+/// sleeps and goes on with it when it wakes.
 class Agent {
   public:
     /// An agent for world body `body_id`, wandering around `home`. Its random sequence is
@@ -55,13 +60,15 @@ class Agent {
     /// trip it keeps counting down in every active tick from where the trip left it.
     float replan_in() const { return trip_.following() ? trip_.replan_in() : idle_replan_in_; }
     /// Whether the agent wanders or holds, rather than travelling to a commanded goal.
-    bool wandering() const { return wandering_; }
+    bool wandering() const { return !activity_.is<Travelling>(); }
     /// Whether the agent stands at the end of its commanded travel (hold_on_arrival()). A
     /// holding agent also counts as wandering().
-    bool holding() const { return holding_; }
+    bool holding() const { return activity_.is<Holding>(); }
     /// Whether the last active tick wandered by steering. Such an agent follows no route, so
     /// only local avoidance keeps it clear of terrain, and there is no route to draw. False
-    /// during route wander and commanded travel, and for a dormant agent.
+    /// during route wander and commanded travel, and for a dormant agent. It records the last
+    /// active tick, not the activity: after retarget() or hold_on_arrival() it stays as it
+    /// was until the next active tick.
     bool steers_without_route() const { return steers_without_route_; }
 
     /// Commands an awake agent to travel to `destination` for at most 20 active simulated
@@ -96,6 +103,24 @@ class Agent {
                                      const kinetra::Navigation &navigation, const Tuning &tuning);
 
   private:
+    /// The agent wanders around its home, by steering or along short routes.
+    struct Wandering {
+        /// Simulated seconds until the next wander leg is chosen; a new visit starts at zero,
+        /// so a wanderer chooses its first leg at once.
+        float leg_left{};
+    };
+    /// The agent travels to a commanded goal, the goal of its trip.
+    struct Travelling {
+        /// Active simulated seconds the travel has left; at zero it ends where the agent stands.
+        float time_left{};
+        /// Whether the travel ends in a hold rather than in wander (hold_on_arrival()).
+        bool hold_after{};
+    };
+    /// The agent stands at the end of its commanded travel until the next retarget().
+    struct Holding {};
+    /// The agent's activity; a new agent wanders.
+    using Activity = kinetra::StateMachine<Wandering, Travelling, Holding>;
+
     /// Wander without a route (Reynolds' wander behavior): aim at a point on a circle that
     /// lies `reach` ahead along the direction of travel. The point sits on the circle at the
     /// wander angle, which drifts by a seeded random amount every tick, so the course bends
@@ -103,18 +128,23 @@ class Agent {
     /// range the direction is blended toward home, fully at the range. A stalled body has no
     /// direction of travel: it uses its stored heading and turns that on the spot. Returns
     /// the point and reports it as goal().
-    kinetra::Vec2 steer_wander(float dt, const kinetra::Body &body, const Tuning &tuning);
+    kinetra::Vec2 steer_wander(Wandering &wandering, float dt, const kinetra::Body &body,
+                               const Tuning &tuning);
 
     /// Evolve a seeded heading through short reachable legs. Bounded steering
     /// acceleration smooths changing targets into curves. Bounded attempts and retries
     /// avoid spinning in enclosed terrain. Beyond the home range a leg starts toward home.
-    void choose_wander_goal(const kinetra::Body &body, const kinetra::Navigation &navigation,
-                            const WanderTuning &wander);
+    void choose_wander_goal(Wandering &wandering, const kinetra::Body &body,
+                            const kinetra::Navigation &navigation, const WanderTuning &wander);
+    /// Whether commanded travel that ends now, or the next one commanded, ends in a hold.
+    bool holds_on_arrival() const;
     /// A seeded random value in [0, 1).
     float unit() { return kinetra::uniform_unit(random_); }
     /// Ends commanded travel: the agent holds at its goal when it holds on arrival, and
     /// wanders otherwise.
     void end_travel();
+    /// Active simulated seconds a command lasts.
+    static constexpr float command_time_limit = 20;
     /// Ends the trip, if any, for an agent that holds, steers or found no wander leg:
     /// goal() becomes `goal` and replan_in() goes on from `replan_in`.
     void leave_trip(kinetra::Vec2 goal, float replan_in);
@@ -152,14 +182,14 @@ class Agent {
     /// a kinetra::RouteFollower. It also starts the next attempt of an agent that found no
     /// wander leg.
     float idle_replan_in_{};
-    bool wandering_{true};
-    bool holding_{}, holds_on_arrival_{};
+    Activity activity_{Wandering{}};
+    /// What steers_without_route() reports: a record of the last active tick.
     bool steers_without_route_{};
     /// `heading_`: direction in radians of the last wander leg, or of the last travel while
     /// steering. `wander_angle_`: where on the wander circle the agent aims, in radians
     /// relative to its direction of travel. `stalled_`: seconds a steering wanderer was
     /// recently stalled, between zero and stall_release.
-    float wander_remaining_{}, heading_{}, command_remaining_{}, wander_angle_{}, stalled_{};
+    float heading_{}, wander_angle_{}, stalled_{};
     std::mt19937 random_;
 };
 
