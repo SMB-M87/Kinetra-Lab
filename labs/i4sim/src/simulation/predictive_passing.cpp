@@ -113,8 +113,8 @@ std::optional<PassingDetails> PredictivePassing::details(std::size_t mover) cons
     for (const auto &plan : coordinator_.plans())
         for (std::size_t side = 0; side < 2; ++side)
             if (plan.movers[side] == mover)
-                return PassingDetails{plan.id, plan.movers[1 - side], plan.crossing,
-                                                  plan.waiting[side], coordinator_.target(mover)->point};
+                return PassingDetails{plan.id, plan.movers[1 - side], plan.crossing, plan.waiting[side],
+                                      coordinator_.target(mover)->point};
     return std::nullopt;
 }
 
