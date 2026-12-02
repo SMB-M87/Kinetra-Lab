@@ -9,6 +9,7 @@
 #include "demo/world/player_walker.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
+#include "demo/world/showcase_runner.h"
 #include "demo/world/steering_record.h"
 #include "demo/world/terrain.h"
 #include "demo/world/terrain_streamer.h"
@@ -37,9 +38,10 @@ namespace demo {
 /// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
 /// a moving body other than the player. The player's walk is a PlayerWalker, the selected
 /// agent a Selection; the scene orders them with the population, passing and the showcase.
-/// A tick's steering, passing and physics run as systems on a kinetra::Pipeline (tick.h),
-/// which record what the steering did in a SteeringRecord; its passing system, a
-/// PassingAdapter, holds the passing plans, which the scene ends before body ids change.
+/// A tick's showcase, steering, passing and physics run as systems on a kinetra::Pipeline
+/// (tick.h), which record what the steering did in a SteeringRecord. Its first system, a
+/// ShowcaseRunner, holds the showcase; its passing system, a PassingAdapter, holds the
+/// passing plans, which the scene ends before body ids change.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
 /// tick. A value type: a copy is an independent scene.
@@ -114,7 +116,7 @@ class Scene {
     /// body ids of that tick.
     std::span<const kinetra::PassingEvent> passing_events() const { return passing_adapter().events(); }
     /// The script that moves the agents of a showcase scenario; none in Terrain and Gravity.
-    const std::optional<Showcase> &showcase() const { return showcase_; }
+    const std::optional<Showcase> &showcase() const { return showcase_runner().showcase(); }
     /// Motion and wander values that update() reads on every tick; a debug menu may change
     /// them between ticks. update() throws for values that validate() rejects.
     Tuning &tuning() { return tuning_; }
@@ -211,7 +213,7 @@ class Scene {
     /// Place the active camera on the player in Terrain and at the center in authored scenes.
     void follow(kinetra::Camera2D &camera) const;
 
-    /// Advance the showcase, then run the tick pipeline: apply active-agent steering and
+    /// Run the tick pipeline: advance the showcase, then apply active-agent steering and
     /// player intent for one fixed tick; sleeping agents remain collision obstacles and
     /// regain their exact state after physics.
     ///
@@ -239,21 +241,23 @@ class Scene {
     bool following_{true};
     kinetra::Aabb view_{};
     std::vector<Agent> agents_;
-    std::optional<Showcase> showcase_;
     std::set<Terrain::Coordinate> populated_;
 
-    /// One fixed tick after the showcase, as a kinetra::Pipeline: the snapshot, the agents'
+    /// One fixed tick as a kinetra::Pipeline: the showcase, the snapshot, the agents'
     /// navigation, passing, the agents' and the player's steering, and physics. Every system
     /// is on, and the Demo offers no way to switch one off: every recorded result is a run
     /// of all of them.
-    using TickPipeline = kinetra::Pipeline<TickContext, PrepareTick, NavigateAgents, PassingAdapter,
-                                           SteerAgents, SteerPlayer, StepWorld>;
-    /// Index of the PassingAdapter in TickPipeline.
-    static constexpr std::size_t passing_system = 2;
-    /// The systems of a tick. Only the PassingAdapter keeps state between ticks: the passing
-    /// plans and the events of the last tick.
+    using TickPipeline = kinetra::Pipeline<TickContext, ShowcaseRunner, PrepareTick, NavigateAgents,
+                                           PassingAdapter, SteerAgents, SteerPlayer, StepWorld>;
+    /// Indices of the ShowcaseRunner and the PassingAdapter in TickPipeline.
+    static constexpr std::size_t showcase_system = 0, passing_system = 3;
+    /// The systems of a tick. Only the ShowcaseRunner and the PassingAdapter keep state
+    /// between ticks: the showcase, and the passing plans and the events of the last tick.
     TickPipeline tick_;
 
+    /// The first system of the tick pipeline, which holds the showcase.
+    ShowcaseRunner &showcase_runner() { return tick_.system<showcase_system>(); }
+    const ShowcaseRunner &showcase_runner() const { return tick_.system<showcase_system>(); }
     /// The passing system of the tick pipeline, which holds the passing plans.
     PassingAdapter &passing_adapter() { return tick_.system<passing_system>(); }
     const PassingAdapter &passing_adapter() const { return tick_.system<passing_system>(); }
@@ -278,9 +282,6 @@ class Scene {
     /// Appends the terrain within `retained` to a world that holds only movers, rebuilds
     /// the navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
-    /// Advances the showcase by `dt` seconds and ends the passing plans of the agents it
-    /// commanded.
-    void advance_showcase(float dt);
     /// Reject overlapping spawn candidates, including the reserved player/passive area.
     bool spawn(kinetra::Vec2 position, const Terrain::Chunks &chunks);
 };

@@ -233,26 +233,14 @@ void Scene::command_agent(std::size_t index, Vec2 destination) {
         passing_adapter().cancel(agent.body_id(), agents_);
     agent.retarget(destination);
     // A dormant agent ignores the command, so the showcase keeps it.
-    if (showcase_ && agent.active())
-        showcase_->release(index);
+    if (agent.active())
+        showcase_runner().release(index);
 }
 
 void Scene::set_showcase(Showcase showcase) {
     if (scenario_ == Scenario::terrain)
         throw std::invalid_argument("Terrain's streaming changes its agents, so it cannot run a showcase");
-    if (showcase.agent_count() != agents_.size())
-        throw std::invalid_argument("A showcase needs exactly one entry per agent of the scene");
-    showcase_ = std::move(showcase);
-    for (auto &agent : agents_)
-        agent.hold_on_arrival();
-    // Start the first legs now, so the goals show before the first tick.
-    advance_showcase(0);
-}
-
-void Scene::advance_showcase(float dt) {
-    // A new goal ends the passing plan agreed for the old one, as a user's command does.
-    for (const auto index : showcase_->update(dt, agents_))
-        passing_adapter().cancel(agents_[index].body_id(), agents_);
+    showcase_runner().start(std::move(showcase), agents_, passing_adapter());
 }
 
 void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed) {
@@ -264,7 +252,7 @@ void Scene::place_agents(std::span<const std::size_t> bodies, std::uint32_t seed
     }
     passing_adapter().end(agents_);
     agents_.clear();
-    showcase_.reset();
+    showcase_runner().stop();
     selection_.clear();
     for (auto id : bodies) {
         const auto &body = bodies_.body(id);
@@ -292,9 +280,6 @@ void Scene::update(float dt, const PlayerControl &control) {
     validate(tuning_);
     record_.begin_tick(bodies_.moving_count(),
                        record_.aided_bodies() == AidedBodies::selected ? selected_body() : std::nullopt);
-    passing_adapter().clear_events();
-    if (showcase_)
-        advance_showcase(dt);
     TickContext context{.dt = dt,
                         .control = control,
                         .tuning = tuning_,
@@ -303,7 +288,8 @@ void Scene::update(float dt, const PlayerControl &control) {
                         .terrain = streamer_,
                         .agents = agents_,
                         .walker = walker_,
-                        .record = record_};
+                        .record = record_,
+                        .passing = passing_adapter()};
     tick_.run(context);
 }
 
