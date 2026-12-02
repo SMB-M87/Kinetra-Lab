@@ -47,12 +47,12 @@ Kinetra never imports factory models or Lab headers. Priority steering is a sepa
 
 ## Simulation structure
 
-`Simulation` ([simulation.h](../labs/i4sim/include/i4sim/simulation/simulation.h)) is a facade. Every call forwards to `detail::SimulationCore`, which owns one instance of each component below and runs the tick. The component headers are private to `labs/i4sim/src/`, so the public header stays small and the components can change without touching callers. A copy of a simulation is deep; the tests copy a running simulation to branch off a replay.
+`Simulation` ([simulation.h](../labs/i4sim/include/i4sim/simulation/simulation.h)) holds one instance of each component below as a value and runs the tick. Callers read a component through its view, a const reference with the component's own queries: `fleet()`, `floor_plan()`, `production()`, `traffic()`, `passing()`, `motion()`, `stalls()`, `event_log()` and `shuttle()`. Every change goes through the simulation's commands (`configure_motion`, `move_to`, `toggle_mover`, `tick`, ...), so no caller can bypass the order of a tick or a goal change. The data model, the motion settings and the mover, producer and product types, is in [model.h](../labs/i4sim/include/i4sim/simulation/model.h), which the component headers include. The component headers stay in `detail/`: a caller reaches a component only through its view and never builds one; only the component tests build them directly. A copy of a simulation is deep; the tests copy a running simulation to branch off a replay.
 
 | Component | File | Owns | Responsibility |
 | --- | --- | --- | --- |
 | `FloorPlan` | [floor_plan.h](../labs/i4sim/include/i4sim/simulation/detail/floor_plan.h) | Weighted grid, borders, zone geometry, processing cells | Topology built once from the blueprint; heatmap weights |
-| `Fleet` | [fleet.h](../labs/i4sim/include/i4sim/simulation/detail/fleet.h) | Movers, progress counters, per-tick controls and stop lines | Shared mover data that the components pass to each other |
+| `Fleet` | [fleet.h](../labs/i4sim/include/i4sim/simulation/detail/fleet.h) | Movers, progress counters, per-tick controls and stop lines | Shared mover data that the components pass to each other; the counts of waiting movers |
 | Routing | [routing.h](../labs/i4sim/include/i4sim/simulation/detail/routing.h) | Nothing | Grid routes refined around stationary movers; Navigation recovery routes |
 | `Traffic` | [traffic.h](../labs/i4sim/include/i4sim/simulation/detail/traffic.h) | Gates, exit reservations, corridor recoveries | Junction and corridor admission, exit pockets, corridor recovery |
 | `PredictivePassing` | [predictive_passing.h](../labs/i4sim/include/i4sim/simulation/detail/predictive_passing.h) | Kinetra's `PassingCoordinator`, which holds plans, retry ticks and plan ids | [Predictive passing](#predictive-passing) |
@@ -61,12 +61,12 @@ Kinetra never imports factory models or Lab headers. Priority steering is a sepa
 | `MotionStep` | [motion_step.h](../labs/i4sim/include/i4sim/simulation/detail/motion_step.h) | Contact pairs, SAFETY STOP's counters and counters | Route following, coordination order, steering, SAFETY STOP, integration, arrival, contacts |
 | `MakeWay` | [make_way.h](../labs/i4sim/include/i4sim/simulation/detail/make_way.h) | Kinetra's request lifecycle, the factory route adapter, and when each yielding mover's trip ended | Checked parking relief after stall observation, including outward withdrawal from newly protected space; gives a yielding mover that is stranded after its trip, standing still or driving without getting nearer, back to the factory |
 | `EventLog` | [event_log.h](../labs/i4sim/include/i4sim/simulation/detail/event_log.h) | Recording flag, events | Opt-in passing, contact, stall, make-way and safety-stop events |
-| `Shuttle` | [shuttle.h](../labs/i4sim/include/i4sim/simulation/detail/shuttle.h) | Shuttling movers, their two ends, the tick they all arrived | When shuttling movers turn together (`Simulation::shuttle`); decides only, `SimulationCore` sends the legs |
+| `Shuttle` | [shuttle.h](../labs/i4sim/include/i4sim/simulation/detail/shuttle.h) | Shuttling movers, their two ends, the tick they all arrived | When shuttling movers turn together (`Simulation::shuttle`); decides only, `Simulation` sends the legs |
 | `StallDetector` | [stall_detector.h](../labs/i4sim/include/i4sim/simulation/detail/stall_detector.h) | Kinetra's [`StallDetector`](../external/Kinetra/docs/engine/navigation.md#stall-detection), which holds the observations and the active episode's onset diagnosis | Tell the detector each mover's state and route progress after motion, production and shuttle updates. Supply the inspector and record episode transitions. |
 
 ```mermaid
 flowchart TD
-    S[SimulationCore: tick order] --> P[Production]
+    S[Simulation: tick order] --> P[Production]
     S --> M[MotionStep]
     S --> G[Goals]
     S --> SD[StallDetector]
@@ -91,9 +91,9 @@ flowchart TD
     MW --> E
 ```
 
-*Takeaway:* dependencies point down to the floor and the fleet, without a cycle. Only `Goals` gives a mover a new goal, so a new goal always ends the mover's corridor recovery and passing plans. `MotionStep` reaches traffic and passing through the same `Goals` view. Components store no references to each other: `SimulationCore` passes what each call needs, so copying a simulation cannot leave a reference into the original.
+*Takeaway:* dependencies point down to the floor and the fleet, without a cycle. Only `Goals` gives a mover a new goal, so a new goal always ends the mover's corridor recovery and passing plans. `MotionStep` reaches traffic and passing through the same `Goals` view. Components store no references to each other: `Simulation` passes what each call needs, so copying a simulation cannot leave a reference into the original.
 
-**Tick order.** `SimulationCore::tick` runs, in this order:
+**Tick order.** `Simulation::tick` runs, in this order:
 
 1. Count the tick and remember every mover's position for drawing.
 2. Open a random product while the workload is on and fewer products than movers are open.
@@ -119,7 +119,7 @@ stateDiagram-v2
     moving --> moving: new goal with a route
 ```
 
-The goal kind says who chose the goal: `automatic` (production, parking), `manual` (an operator command or a shuttle leg, kept until arrival), `parking_staging` (waiting outside another mover's route), or `making_way` (temporarily leaving a parking place and returning on a checked route). Both temporary goal kinds survive arrival at their refuge. The operator hold (`held`) is independent of both. `Coordination` holds what traffic, passing and the right of way decided in the last tick; several of its flags can be true at once. `mover_status` reduces this to the HUD's status. The stall detector observes completed ticks and exposes episodes through `Simulation::stall_details` for the [inspector](../labs/i4sim/README.md#controls). MAKE WAY also uses active episodes to decide when to check a route.
+The goal kind says who chose the goal: `automatic` (production, parking), `manual` (an operator command or a shuttle leg, kept until arrival), `parking_staging` (waiting outside another mover's route), or `making_way` (temporarily leaving a parking place and returning on a checked route). Both temporary goal kinds survive arrival at their refuge. The operator hold (`held`) is independent of both. `Coordination` holds what traffic, passing and the right of way decided in the last tick; several of its flags can be true at once. `mover_status` reduces this to the HUD's status. The stall detector observes completed ticks and exposes episodes through `Simulation::stalls().details` for the [inspector](../labs/i4sim/README.md#controls). MAKE WAY also uses active episodes to decide when to check a route.
 
 ## Execution
 

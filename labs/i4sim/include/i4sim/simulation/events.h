@@ -36,7 +36,7 @@ enum class EventKind {
     /// was turned off.
     right_of_way_ended,
     /// SAFETY STOP shortened a mover's move, which would otherwise have come closer than the
-    /// safety gap to the second mover, or for `border` to the border `Simulation::borders()`
+    /// safety gap to the second mover, or for `border` to the border `Simulation::floor_plan().borders()`
     /// names; recorded when a stop starts, after a tick without one. Without a blocker, as
     /// when a move kept turning, the second entry repeats the mover.
     safety_stop,
@@ -48,7 +48,7 @@ enum class EventKind {
 using StallReason = kinetra::StallReason;
 
 /// Diagnosis at the onset of one observed stall episode: the tick at which sustained lack of
-/// progress was first reported, the reason, and the index into Simulation::movers() of a
+/// progress was first reported, the reason, and the index into Simulation::fleet().movers of a
 /// stationary blocker, an opposing mover or a pushing neighbor.
 using StallDetails = kinetra::StallDiagnosis;
 
@@ -108,7 +108,7 @@ struct SimulationEvent {
     /// 0 for events outside a passing plan.
     std::uint64_t plan{};
     /// Passing: the two participants. Contact: the two movers, or for a border contact
-    /// the mover and the index into `Simulation::borders()`. Stall: first entry is the
+    /// the mover and the index into `Simulation::floor_plan().borders()`. Stall: first entry is the
     /// affected mover and the second entry is unused. MAKE WAY uses both mover indices.
     std::array<std::size_t, 2> movers{};
     /// `passing_formed`: the entry and exit target of each participant, in the order

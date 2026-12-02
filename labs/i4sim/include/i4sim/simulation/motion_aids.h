@@ -20,7 +20,7 @@ enum class AidedMovers {
 
 /// The predicted first contact that a mover's steering answers, in millimeters and steps.
 struct MoverEncounter {
-    /// Index of the neighbor in Simulation::movers().
+    /// Index of the neighbor in Simulation::fleet().movers.
     std::size_t neighbor{};
     /// Steps until the contact; zero for a pair that touches already.
     float steps{};
@@ -48,8 +48,8 @@ struct MoverAids {
     /// Half the side of the square around `position` in which steering takes movers, and the
     /// distance within which it takes borders, in millimeters.
     float range{}, border_range{};
-    /// The movers it took, by index in Simulation::movers(), and the borders, by index in
-    /// Simulation::borders(), in the order it took them.
+    /// The movers it took, by index in Simulation::fleet().movers, and the borders, by index in
+    /// Simulation::floor_plan().borders(), in the order it took them.
     std::vector<std::size_t> movers, borders;
 };
 

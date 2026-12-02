@@ -64,7 +64,7 @@ class MotionStep {
   private:
     /// What one mover steers around: nearby movers from the snapshot and their indices, the
     /// same movers as avoidance agents (Reciprocal only), and nearby borders followed by its
-    /// stop lines; `border_ids` index `Simulation::borders()` for the first entries of `edges`.
+    /// stop lines; `border_ids` index `Simulation::floor_plan().borders()` for the first entries of `edges`.
     struct Surroundings {
         std::vector<kinetra::ValidBody> neighbors;
         std::vector<std::size_t> neighbor_ids;

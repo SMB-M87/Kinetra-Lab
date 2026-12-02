@@ -98,7 +98,7 @@ struct MotionSettings {
     /// SAFETY STOP: just before a mover moves, its move is cut short where it would come
     /// within 0.05 mm of another mover, where that one stands now, or of a border, whatever
     /// steering chose; the mover brakes at once. Movers then never touch, under every
-    /// profile, unless they start touching. On by default; `Simulation::safety_stops()`
+    /// profile, unless they start touching. On by default; `Simulation::motion().safety_stops()`
     /// counts how often steering needed it.
     bool safety_stop{true};
 };
