@@ -240,11 +240,11 @@ jobs:
         run: python3 external/Kinetra/tools/check_docs.py
 
       # Kinetra's rule for tests (external/Kinetra/docs/testing.md, Rules for tests): every
-      # Input comes from a kinetra::SyntheticInput. i4sim's tests join when they have moved.
+      # Input comes from a kinetra::SyntheticInput.
       - name: Tests and the capture tool take their input from a SyntheticInput
         run: >-
           python3 external/Kinetra/tools/check_test_input.py
-          launcher/tests labs/demo/tests labs/dotio/tests labs/shared/tests tools/capture
+          launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/shared/tests tools/capture
 
       - name: Headless build and test (application logic without SDL2/OpenGL)
         run: cmake --workflow --preset headless

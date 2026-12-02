@@ -139,7 +139,7 @@ A rule that counts in steps again changes no recorded line, since those run at t
 
 ## Controller suite
 
-`controller_tests.cpp` drives `FactoryController` with plain input values, in the order the session uses: `begin_frame`, `suspend`, `handle_input`. It reads its blueprints from the source tree, so it needs no catalog beside the executable.
+`controller_tests.cpp` drives `FactoryController` with the frames of a `kinetra::SyntheticInput`, one per case, in the order the session uses: `begin_frame`, `suspend`, `handle_input`. It reads its blueprints from the source tree, so it needs no catalog beside the executable.
 
 | Area | The cases require |
 | --- | --- |
@@ -157,6 +157,8 @@ Not covered: a scene that cannot be replayed after `R`, which needs a scenario t
 ## Graphics suite
 
 `presentation_tests.cpp` checks the HUD's line layout (`hud_lines`), that a load error shows in a panel over the blueprint menu that its X closes, that a rejected goal expires after returning to the blueprint screen, that the settings panel's BLUEPRINTS returns there with Debug Mode off and leaves the next blueprint loaded, and that LAUNCHER on both pages of the blueprint screen and EXIT make their requests, and pins the graphical factory's signature at compile time. Its main OpenGL case selects a blueprint on the blueprint screen, checks that the RUN button is drawn and that a click on it starts the blueprint and removes it, pauses and resumes, checks the color swatches and the PATHS parts in the LAYERS section, edits motion settings through the debug menu's lists and `[-] [+]` buttons while running and paused and compares the rendered statistics lines, toggles every layer, checks the right-button input edges, the modal settings panel and the return to the launcher through BLUEPRINTS and the blueprint screen's LAUNCHER, and recovers from a missing blueprint and a missing catalog. It then builds the junction, corridor, corridor-recovery and passing setups through the debug menu and Shift+left-click goals, from copies of the showcase scenes without their scenario, and counts the pixels of the cyan, blue, lime, pink and mint overlays. Finally it opens the SHOWCASE page, loads a scene, which runs at once, and restarts it with `R`, which draws the scene's first frame again and keeps it running, and checks that the restarting corridor-recovery scene moves again after its pause. Three world-view cases run `4320x2400` until a route, a detection range and a seek arrow cross a mover drawn before its owner, and check that the mover covers them; a fourth checks that a route starts over its own mover. Another runs `test-environment` with every mover aided until one answers a neighbor, and checks that AIDS draws its encounter, wanted velocity, trail and sensing in their colors, and the encounter no more once that part is off.
+
+Every frame comes from a `kinetra::SyntheticInput`, a new one for each session, so the pointer of one session does not hover a row of the next one's blueprint screen. A click on the settings panel or the debug menu takes its point from the panel: `SettingsOverlay::row_point` and `screen_point` of a panel with the Lab rows, and `DebugMenu::row_point` and `screen_point` of a menu at `SettingsOverlay::debug_menu_origin`, where the session places it.
 
 Set `I4SIM_CAPTURE=<file.ppm>` to save the frame after the Motion checks. Software rendering verifies drawing and input contracts, not desktop feel or performance.
 

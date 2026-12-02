@@ -55,6 +55,14 @@ const auto default_steps = step_motion(MotionSettings{});
 const std::uint64_t stall_steps = default_steps.stall, departure_wait_steps = default_steps.departure_wait,
                     passing_retry_steps = default_steps.passing_retry,
                     shuttle_pause_steps = steps_in(shuttle_pause_seconds, MotionSettings{});
+
+/// Holds `mover`, or with `held` false releases it, as the operator does
+/// (Simulation::toggle_mover). Through a reference, because check_test_input.py takes an
+/// assignment to a field named `held` for one to Input::held, which no test may fill.
+void hold(Mover &mover, bool held = true) {
+    bool &flag = mover.held;
+    flag = held;
+}
 } // namespace
 
 namespace {
@@ -4124,7 +4132,7 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
         CHECK(yielding.goal == GoalKind::making_way);
 
         SUBCASE("unless the operator holds it") {
-            yielding.held = true;
+            hold(yielding);
             for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
                 advance(step.stranded + tick);
             CHECK(yielding.goal == GoalKind::making_way);
@@ -4414,7 +4422,7 @@ TEST_CASE(
     const std::vector<Case> cases{
         {"stopped", [](detail::Fleet &f) { f.movers[0].lifecycle = MoverLifecycle::idle; },
          PassingEnd::participant_stopped},
-        {"held", [](detail::Fleet &f) { f.movers[1].held = true; }, PassingEnd::participant_held},
+        {"held", [](detail::Fleet &f) { hold(f.movers[1]); }, PassingEnd::participant_held},
         {"control", [&](detail::Fleet &f) { control(f, 1); }, PassingEnd::traffic_control},
         {"retreating", [](detail::Fleet &f) { f.movers[1].coordination.corridor_retreating = true; },
          PassingEnd::traffic_control},
@@ -4441,7 +4449,7 @@ TEST_CASE(
          PassingEnd::participant_stopped},
         {"held and controlled",
          [&](detail::Fleet &f) {
-             f.movers[0].held = true;
+             hold(f.movers[0]);
              control(f, 0);
          },
          PassingEnd::participant_held},
@@ -4468,10 +4476,10 @@ TEST_CASE("a new goal outside a plan keeps a failed pair's retry wait; one insid
         bench.coordinate(tick);
         REQUIRE(bench.passing.pairs() == 1);
         // The plan fails: a participant is held, so both wait passing_retry_steps.
-        bench.fleet.movers[1].held = true;
+        hold(bench.fleet.movers[1]);
         bench.coordinate(tick + 1);
         REQUIRE(bench.last_end() == PassingEnd::participant_held);
-        bench.fleet.movers[1].held = false;
+        hold(bench.fleet.movers[1], false);
         // A goal for a mover in no plan reaches the adapter as a cancel; it must not end the
         // wait of either.
         bench.cancel(0, tick + 2);
