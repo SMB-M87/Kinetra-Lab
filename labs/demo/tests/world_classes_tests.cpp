@@ -3,6 +3,7 @@
 #include "demo/world/body_store.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/selection.h"
+#include "demo/world/steering_record.h"
 #include "demo/world/terrain_streamer.h"
 
 #include <doctest/doctest.h>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -18,6 +20,7 @@ using demo::BodyStore;
 using demo::PlayerControl;
 using demo::PlayerWalker;
 using demo::Selection;
+using demo::SteeringRecord;
 using demo::TerrainStreamer;
 using kinetra::Body;
 using kinetra::Vec2;
@@ -193,4 +196,56 @@ TEST_CASE("a terrain streamer's arrange rejects an invalid area before it change
     CHECK(streamer.loaded().size() == 2);
     CHECK(streamer.loaded()[1].position.x == 4);
     CHECK(streamer.loaded_near({{2.5f, -0.5f}, {3.5f, 0.5f}}).size() >= 1);
+}
+
+TEST_CASE("a steering record keeps one tick's forces and aids and forgets them on a renumbering") {
+    SteeringRecord record;
+    record.begin_tick(3, 1);
+    CHECK_FALSE(record.records_forces());
+    CHECK_FALSE(record.aided(0));
+    CHECK(record.forces(0) == nullptr);
+    CHECK(record.aids(0) == nullptr);
+
+    record.record_forces(true);
+    record.record_aids(demo::AidedBodies::selected);
+    record.begin_tick(3, 1);
+    CHECK_FALSE(record.aided(0));
+    REQUIRE(record.aided(1));
+    record.start_aids(1).range = 2;
+    kinetra::SteerForces forces;
+    forces.seek = {1, 0};
+    record.set_forces(2, forces);
+    record.count_limited();
+    record.count_limited();
+    REQUIRE(record.aids(1) != nullptr);
+    CHECK(record.aids(1)->range == 2);
+    REQUIRE(record.forces(2) != nullptr);
+    CHECK(record.forces(2)->seek == Vec2{1, 0});
+    CHECK(record.forces(1) == nullptr);
+    CHECK(record.forces(3) == nullptr);
+    CHECK(record.avoidance_limited() == 2);
+
+    // A new tick starts empty; every body is aided under AidedBodies::all.
+    record.record_aids(demo::AidedBodies::all);
+    record.begin_tick(4, std::nullopt);
+    CHECK(record.aids(1) == nullptr);
+    CHECK(record.forces(2) == nullptr);
+    CHECK(record.avoidance_limited() == 0);
+    CHECK(record.aided(3));
+
+    record.set_forces(0, kinetra::SteerForces{});
+    record.start_aids(0);
+    record.forget();
+    CHECK(record.forces(0) == nullptr);
+    CHECK(record.aids(0) == nullptr);
+
+    // Switching recording off drops what was recorded.
+    record.begin_tick(1, std::nullopt);
+    record.set_forces(0, kinetra::SteerForces{});
+    record.start_aids(0);
+    record.record_forces(false);
+    record.record_aids(demo::AidedBodies::none);
+    CHECK(record.forces(0) == nullptr);
+    CHECK(record.aids(0) == nullptr);
+    CHECK_FALSE(record.aided(0));
 }

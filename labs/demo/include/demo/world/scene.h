@@ -8,6 +8,7 @@
 #include "demo/world/player_walker.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
+#include "demo/world/steering_record.h"
 #include "demo/world/terrain.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tuning.h"
@@ -82,27 +83,23 @@ class Scene {
     /// Whether agents use reciprocal avoidance (the default) rather than legacy steering.
     bool reciprocal_avoidance() const { return reciprocal_avoidance_; }
     /// Whether ticks record the steering forces of every steered body (record_forces()).
-    bool records_forces() const { return records_forces_; }
+    bool records_forces() const { return record_.records_forces(); }
     /// The parts of the steering that set body `id`'s acceleration in the last tick, while
     /// forces are recorded. Legacy steering: kinetra::steer_forces(). Reciprocal avoidance:
     /// `seek` is the acceleration avoid_collisions() chooses with no neighbor, `avoidance` the
     /// result less `seek`, `separation` zero. Null for a body that was not steered (asleep, a
     /// prop, the player under manual control), while nothing is recorded, and until the next
     /// tick after the bodies were renumbered.
-    const kinetra::SteerForces *forces(std::size_t id) const {
-        return id < forces_.size() && forces_[id] ? &*forces_[id] : nullptr;
-    }
+    const kinetra::SteerForces *forces(std::size_t id) const { return record_.forces(id); }
     /// For which bodies ticks record the motion aids (record_aids()).
-    AidedBodies aided_bodies() const { return aided_; }
+    AidedBodies aided_bodies() const { return record_.aided_bodies(); }
     /// What body `id`'s steering took into account in the last tick, while it is aided: the
     /// selected agent, or every steered body. Null for a body that was not steered or not
     /// aided, while nothing is recorded, and until the next tick after the bodies were
     /// renumbered.
-    const MotionAids *aids(std::size_t id) const {
-        return id < aids_.size() && aids_[id] ? &*aids_[id] : nullptr;
-    }
+    const MotionAids *aids(std::size_t id) const { return record_.aids(id); }
     /// Awake agents whose avoidance could not meet every constraint in the last tick.
-    std::size_t avoidance_limited() const { return avoidance_limited_; }
+    std::size_t avoidance_limited() const { return record_.avoidance_limited(); }
     /// Whether agents on commanded travel pass each other head-on in agreed side lanes
     /// (kinetra::PassingCoordinator). Off by default.
     bool passing() const { return passing_; }
@@ -123,10 +120,10 @@ class Scene {
     void set_following(bool following) { following_ = following; }
     /// Records the steering forces from the next tick on, for a view that draws them; off, a
     /// tick computes none and forces() returns null.
-    void record_forces(bool record);
+    void record_forces(bool record) { record_.record_forces(record); }
     /// Records the motion aids of `bodies` from the next tick on, for a view that draws them;
     /// AidedBodies::none computes none and aids() returns null. Recording changes no motion.
-    void record_aids(AidedBodies bodies);
+    void record_aids(AidedBodies bodies) { record_.record_aids(bodies); }
     /// Chooses reciprocal avoidance or legacy steering for the next ticks.
     void set_reciprocal_avoidance(bool reciprocal) { reciprocal_avoidance_ = reciprocal; }
     /// Turns passing on or off for the next ticks. Turning it off ends every plan, and its
@@ -236,16 +233,8 @@ class Scene {
     TerrainStreamer streamer_;
     Tuning tuning_;
     bool reciprocal_avoidance_{true};
-    bool records_forces_{};
-    /// Per body id of the last tick, while records_forces_: the steering parts of each body
-    /// that was steered.
-    std::vector<std::optional<kinetra::SteerForces>> forces_;
-    AidedBodies aided_{AidedBodies::none};
-    /// The body whose aids a tick records under AidedBodies::selected; set per tick.
-    std::optional<std::size_t> aided_body_;
-    /// Per body id of the last tick, while aided_ is not none: the aids of each aided body.
-    std::vector<std::optional<MotionAids>> aids_;
-    std::size_t avoidance_limited_{};
+    /// The forces, aids and limited agents that the steering recorded in the last tick.
+    SteeringRecord record_;
     bool passing_{};
     kinetra::PassingCoordinator passing_coordinator_;
     std::vector<kinetra::PassingEvent> passing_events_;
