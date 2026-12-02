@@ -91,9 +91,10 @@ class Application {
     void apply_actions(const FrameCommands &commands);
     /// Gives the world the gravity that gravity_ and `debug_mode` decide (gravity()).
     void apply_gravity(bool debug_mode);
-    /// Runs one fixed tick. `snapshot` records every body's pose before and after it, for
+    /// Runs `steps` fixed ticks with the frame's held controls (none for the player while the
+    /// ghost camera is on), and records every body's pose around the last of them, for
     /// presented_pose().
-    void tick(const FrameCommands &commands, bool snapshot);
+    void run_ticks(std::uint64_t steps, const FrameCommands &commands);
     void update_camera(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
     void apply_pointer(const PointerCommand &command, const kinetra::Camera2D &camera);
 };

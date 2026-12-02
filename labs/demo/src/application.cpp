@@ -102,14 +102,18 @@ void Application::choose_camera_target(bool ghost) {
     simulation_.set_following(!ghost && !camera_target_);
 }
 
-void Application::tick(const FrameCommands &commands, bool snapshot) {
-    if (snapshot)
-        snapshots_.take_before(simulation_.bodies().world());
-    simulation_.update(float(tick_seconds),
-                       commands.debug && commands.ghost ? PlayerControl{} : commands.player);
-    ++ticks_total_;
-    if (snapshot)
-        snapshots_.take_after(simulation_.bodies().world());
+void Application::run_ticks(std::uint64_t steps, const FrameCommands &commands) {
+    const auto player = commands.debug && commands.ghost ? PlayerControl{} : commands.player;
+    for (std::uint64_t i = 0; i < steps; ++i) {
+        // Only the last tick is drawn between, so only it needs snapshots.
+        const bool drawn = i == steps - 1;
+        if (drawn)
+            snapshots_.take_before(simulation_.bodies().world());
+        simulation_.update(float(tick_seconds), player);
+        ++ticks_total_;
+        if (drawn)
+            snapshots_.take_after(simulation_.bodies().world());
+    }
 }
 
 void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {
@@ -141,9 +145,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     // shown while paused; start from the current state instead.
     if (run_.resumed())
         snapshots_.restart(simulation_.bodies().world());
-    // Only the last tick is drawn between, so only it needs snapshots.
-    for (std::uint64_t i = 0; i < steps; ++i)
-        tick(commands, i == steps - 1);
+    run_ticks(steps, commands);
     // A tick can renumber the bodies or let the selected agent go.
     choose_camera_target(ghost);
     place_camera(camera);
