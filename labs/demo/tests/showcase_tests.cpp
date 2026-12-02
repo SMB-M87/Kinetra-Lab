@@ -1,5 +1,6 @@
-// Demo showcases: agents that hold on arrival and the scripts that send them from stop to
-// stop, in a hand-built arena, and every showcase scenario run for a while.
+// Demo showcases: the scripts and their shared legs on their own, agents that hold on arrival
+// and the scripts that send them from stop to stop in a hand-built arena, and every showcase
+// scenario run for a while.
 //
 // The cases assert outcomes (who turns when, who arrives where, no deep overlaps), not
 // recorded lines, so they hold on every toolchain.
