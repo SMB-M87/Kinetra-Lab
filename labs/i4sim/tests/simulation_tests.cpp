@@ -671,7 +671,9 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
     neighbor.body.half_extents = mover.body.half_extents;
     neighbor.body.position = {150, 100};
     StallDetector detector(fleet.movers.size());
+    // Not recording, as a simulation's log is until it is asked to: observing adds no event.
     EventLog log;
+    log.stop();
 
     StallReason expected = StallReason::stationary_blocker;
     bool coordinated = false;
@@ -736,7 +738,6 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
         auto changed = fleet;
         auto observing = detector;
         EventLog transitions;
-        transitions.record(true);
         changed.progress[0].no_progress = new_goal ? stall_ticks + 1 : 1;
         if (new_goal)
             changed.movers[0].destination.x += 1;
@@ -3747,7 +3748,6 @@ TEST_CASE("a persistent traffic wait cannot veto an expired make way return") {
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    log.record(true);
     auto step = detail::step_motion(scenario.motion_settings());
     step.settings.make_way = true;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
@@ -3793,7 +3793,6 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    log.record(true);
     auto step = detail::step_motion(scenario.motion_settings());
     step.settings.make_way = true;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
@@ -3986,7 +3985,6 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    log.record(true);
     auto step = detail::step_motion(scenario.motion_settings());
     step.settings.make_way = true;
     step.settings.path_planning = false;
@@ -4091,7 +4089,6 @@ struct PassingBench {
             fleet.max_half = {std::max(fleet.max_half.x, mover.body.half_extents.x),
                               std::max(fleet.max_half.y, mover.body.half_extents.y)};
         fleet.progress.resize(fleet.movers.size());
-        log.record(true);
     }
     /// One coordination at `tick`, after the traffic state of the tick was reset.
     void coordinate(std::uint64_t tick) {
