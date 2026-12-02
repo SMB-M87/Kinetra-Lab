@@ -52,7 +52,7 @@ void Agent::end_travel() {
     if (holds_on_arrival())
         activity_.change<Holding>(*this);
     else
-        activity_.change<Wandering>(*this);
+        activity_.change<Wandering>(*this, Wandering{});
 }
 
 void Agent::update_visibility(kinetra::Aabb view, const kinetra::Body &body) {
