@@ -399,6 +399,28 @@ TEST_CASE("the generated arena is reproducible per seed and its floor is connect
 }
 
 namespace {
+/// FNV-1a over the terrain of the 5×5 districts of the resident window at the start, row by row.
+std::uint64_t terrain_hash(std::uint32_t seed) {
+    const dotio::Grid grid;
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    for (int row = 0; row < 160; ++row)
+        for (int column = 0; column < 160; ++column) {
+            hash ^= static_cast<std::uint64_t>(grid.terrain_cell(seed, row, column));
+            hash *= 0x100000001b3ull;
+        }
+    return hash;
+}
+} // namespace
+
+// Pins the maze itself, which the fingerprints only reach through the run: a change to how a
+// district is carved, or to the draws it takes, shows here first. Record a new value only
+// with the change that means to move it, and say why in the commit.
+TEST_CASE("a seed carves its recorded terrain") {
+    CHECK(terrain_hash(42) == 0x743032ddfe1d395dull);
+    CHECK(terrain_hash(7) == 0xbeff306ef884cc3bull);
+}
+
+namespace {
 /// Plays `seconds` of a Medium game from `seed` with a scripted player that walks in a
 /// turning circle and shoots ahead, and returns a hash of the player's and every enemy's
 /// position, state and resources, sampled every tick.
