@@ -35,8 +35,9 @@ namespace demo {
 /// moving bodies first (body ids below moving_body_count(): agents, the player and six
 /// passive props), then the loaded terrain (a TerrainStreamer's); every agent's body id is
 /// a moving body other than the player. The player's walk is a PlayerWalker, the selected
-/// agent a Selection; the scene orders them with the population, the steering, passing and
-/// the showcase.
+/// agent a Selection; the scene orders them with the population, passing and the showcase.
+/// A tick's steering and physics run as systems on a kinetra::Pipeline (tick.h), which
+/// record what the steering did in a SteeringRecord.
 /// stream() keeps the terrain, the population and the navigation around the player in
 /// Terrain. Authored layouts hold a fixed obstacle and agent set. update() runs one fixed
 /// tick. A value type: a copy is an independent scene.
@@ -208,9 +209,9 @@ class Scene {
     /// Place the active camera on the player in Terrain and at the center in authored scenes.
     void follow(kinetra::Camera2D &camera) const;
 
-    /// Advance the showcase, then apply player intent and active-agent steering for one
-    /// fixed tick; sleeping agents remain collision obstacles and regain their exact state
-    /// after physics.
+    /// Advance the showcase, then run the tick pipeline: apply active-agent steering and
+    /// player intent for one fixed tick; sleeping agents remain collision obstacles and
+    /// regain their exact state after physics.
     ///
     /// Reads `tuning` and throws std::invalid_argument, before anything moves, when
     /// validate() rejects it.
