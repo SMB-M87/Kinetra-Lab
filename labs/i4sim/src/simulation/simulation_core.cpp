@@ -306,7 +306,7 @@ std::optional<Vec2> SimulationCore::passing_target(std::size_t mover) const {
         throw std::out_of_range("Mover index");
     return passing_.target(mover);
 }
-std::optional<Simulation::PassingDetails> SimulationCore::passing_details(std::size_t mover) const {
+std::optional<PassingDetails> SimulationCore::passing_details(std::size_t mover) const {
     if (mover >= fleet_.movers.size())
         throw std::out_of_range("Mover index");
     return passing_.details(mover);

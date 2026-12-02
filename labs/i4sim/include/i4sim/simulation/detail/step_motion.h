@@ -1,7 +1,7 @@
 #pragma once
 // The motion settings in the units of one step, which the simulation components and Kinetra
 // read. Private to the i4sim library.
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <cstdint>
 

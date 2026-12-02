@@ -1,7 +1,7 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/detail/goals.h"
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <array>
 #include <cstddef>

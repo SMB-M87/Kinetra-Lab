@@ -5,7 +5,7 @@
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/step_motion.h"
 #include "i4sim/simulation/detail/traffic.h"
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <cstdint>
 #include <vector>

@@ -1,5 +1,5 @@
 #pragma once
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
 

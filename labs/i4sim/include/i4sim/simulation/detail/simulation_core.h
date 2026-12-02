@@ -55,7 +55,7 @@ class SimulationCore {
     std::optional<kinetra::Aabb> corridor_exit_reservation(std::size_t index) const;
     std::size_t predictive_pairs() const { return passing_.pairs(); }
     std::optional<Vec2> passing_target(std::size_t mover) const;
-    std::optional<Simulation::PassingDetails> passing_details(std::size_t mover) const;
+    std::optional<PassingDetails> passing_details(std::size_t mover) const;
     bool stalled(std::size_t mover) const;
     std::optional<StallDetails> stall_details(std::size_t mover) const { return stalls_.details(mover); }
     const MotionSettings &motion_settings() const { return motion_; }

@@ -2,7 +2,7 @@
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/floor_plan.h"
 #include "i4sim/simulation/detail/step_motion.h"
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/spatial_grid.h>

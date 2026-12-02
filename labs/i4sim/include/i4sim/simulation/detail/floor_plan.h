@@ -1,6 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
-#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
