@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/neighbor_query.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
 
@@ -94,8 +95,9 @@ void NeighborQuery::run(MoverStep &step) {
     const auto borders = goals.floor.borders();
     if (borders_.size() <= i)
         borders_.resize(i + 1);
-    borders_in(goals.floor, borders_[i],
-               {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}}, ids);
+    borders_[i].query(goals.floor.border_index(),
+                      {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}},
+                      border_slack_mm, ids);
     for (auto id : ids) {
         const auto &edge = borders[id];
         if (distance_to_segment(m.body.position, edge.start, edge.end) <= limit) {
