@@ -71,43 +71,16 @@ void Application::place_camera(kinetra::Camera2D &camera) const {
 }
 
 const kinetra::Trail *Application::trail(std::size_t id) const {
-    for (const auto &kept : trails_)
-        if (kept.body == id)
-            return &kept.trail;
-    return nullptr;
+    return trails_.find(id);
 }
 
 void Application::update_trails(const FrameCommands &commands) {
-    if (!commands.trails || commands.aids == AidedBodies::none) {
-        trails_.clear();
-        return;
-    }
-    // The bodies aided in this frame, by the key that survives renumbering.
-    std::vector<KeptTrail> aided;
-    const auto selected = simulation_.selected_body();
-    for (const auto &agent : simulation_.population().agents())
-        if (commands.aids == AidedBodies::all ? agent.active() : selected && agent.body_id() == *selected)
-            aided.push_back({agent.home(), agent.body_id()});
-    if (commands.aids == AidedBodies::all)
-        aided.push_back({std::nullopt, simulation_.bodies().player()});
     // Simulated seconds of the drawn poses: between the last two ticks by the share of the
     // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
         (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
-    for (auto &kept : aided) {
-        const auto same = std::find_if(trails_.begin(), trails_.end(), [&](const KeptTrail &old) {
-            return old.home.has_value() == kept.home.has_value() &&
-                   (!kept.home || length(*old.home - *kept.home) < 0.001f);
-        });
-        if (same != trails_.end())
-            kept.trail = std::move(same->trail);
-        // A frame whose share of the next tick is smaller than the last one's, after a
-        // backlog was dropped, keeps the trail's time from going back.
-        const auto times = kept.trail.times();
-        kept.trail.add(times.empty() ? time : std::max(time, times.back()),
-                       presented_pose(kept.body).position);
-    }
-    trails_ = std::move(aided);
+    trails_.update(commands.trails ? commands.aids : AidedBodies::none, simulation_, time,
+                   [this](std::size_t id) { return presented_pose(id).position; });
 }
 
 void Application::tick(const FrameCommands &commands, bool snapshot) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "demo/debug/trails.h"
 #include "demo/frame/snapshots.h"
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
@@ -75,14 +76,8 @@ class Application {
     std::uint64_t ticks_total_{};
     bool camera_locked_{};
     std::optional<std::size_t> camera_target_;
-    /// A trail of the AIDS layer: the home of its agent, or none for the player, which
-    /// identifies the body across renumbering, and the body id it had in the last frame.
-    struct KeptTrail {
-        std::optional<kinetra::Vec2> home;
-        std::size_t body{};
-        kinetra::Trail trail{trail_seconds};
-    };
-    std::vector<KeptTrail> trails_;
+    /// The trails of the AIDS layer.
+    AidTrails trails_{trail_seconds};
     /// Adds this frame's drawn positions to the trails of the bodies that `commands` aids,
     /// and forgets the others.
     void update_trails(const FrameCommands &commands);

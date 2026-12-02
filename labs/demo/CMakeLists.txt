@@ -1,5 +1,5 @@
 add_library(kinetra_demo_logic
-    src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/scenario.cpp src/simulation.cpp
+    src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/debug/trails.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/scenario.cpp src/simulation.cpp
     src/world/agent.cpp src/world/body_store.cpp src/world/inspector.cpp src/world/passing_adapter.cpp src/world/player_walker.cpp src/world/population.cpp src/world/scenarios.cpp src/world/selection.cpp src/world/showcase.cpp src/world/showcase_legs.cpp src/world/showcase_runner.cpp src/world/showcase_scripts.cpp
     src/world/steering_record.cpp src/world/terrain.cpp src/world/terrain_streamer.cpp src/world/tick.cpp
     src/world/tuning.cpp)
