@@ -130,12 +130,20 @@ TEST_CASE("debug_row_point is the placed menu's row point, and refuses a row bel
     CHECK(kinetra_lab::debug_row_point(viewport, rows, "ZOOM") == menu.row_point(viewport, 2));
     CHECK(kinetra_lab::debug_row_point(viewport, rows, "RUNNING", 40.f) == menu.row_point(viewport, 1, 40));
     CHECK_THROWS_AS(kinetra_lab::debug_row_point(viewport, rows, "MOTION"), std::runtime_error);
-    // A window that ends inside the menu: ZOOM, on the third row, is below its edge.
-    const kinetra::Vec2 short_window{1280, menu.row_point(viewport, 2).y - 1};
-    REQUIRE(menu.row_point(short_window, 1).y < short_window.y);
-    CHECK_NOTHROW(kinetra_lab::debug_row_point(short_window, rows, "RUNNING"));
+    // A menu longer than the window: the menu scales with the window's height, so only a
+    // long section reaches below its edge. The first such row is refused, the one above it
+    // is not.
+    std::vector<kinetra::DebugRowLabel> long_menu;
+    for (int row = 0; row < 80; ++row)
+        long_menu.push_back({"ROW " + std::to_string(row), 1});
+    std::size_t below = 0;
+    while (below < long_menu.size() && menu.row_point(viewport, below).y < viewport.y)
+        ++below;
+    REQUIRE(below > 0);
+    REQUIRE(below < long_menu.size());
+    CHECK_NOTHROW(kinetra_lab::debug_row_point(viewport, long_menu, long_menu[below - 1].label));
     try {
-        kinetra_lab::debug_row_point(short_window, rows, "ZOOM");
+        kinetra_lab::debug_row_point(viewport, long_menu, long_menu[below].label);
         FAIL("a row below the window was given a point");
     } catch (const std::runtime_error &error) {
         CHECK(std::string(error.what()).find("below the bottom") != std::string::npos);
