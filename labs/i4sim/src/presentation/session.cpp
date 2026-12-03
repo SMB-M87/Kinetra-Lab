@@ -215,8 +215,9 @@ class FactorySession final : public kinetra_lab::Session {
 };
 } // namespace
 
-std::unique_ptr<kinetra_lab::Session> create_session(std::uint32_t seed, std::filesystem::path directory,
-                                                     std::optional<std::filesystem::path> initial,
+std::unique_ptr<kinetra_lab::Session> create_session(std::uint32_t seed,
+                                                     const std::filesystem::path &directory,
+                                                     const std::optional<std::filesystem::path> &initial,
                                                      bool running, unsigned ups) {
     return std::make_unique<FactorySession>(seed, directory, initial, running, ups);
 }

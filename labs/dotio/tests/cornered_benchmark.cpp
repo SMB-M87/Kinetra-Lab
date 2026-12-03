@@ -48,7 +48,9 @@ Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
     for (int row = 0; row < rows; ++row)
         for (int column = 0; column < columns; ++column)
             grid.set_cell(row, column, row == 0 || column == 0 || row == rows - 1 || column == columns - 1);
-    const kinetra::Vec2 center{(columns / 2 + 0.5f) * cell, (rows / 2 + 0.5f) * cell};
+    // The middle cell's center: the integer halves pick the cell.
+    const int middle_column = columns / 2, middle_row = rows / 2;
+    const kinetra::Vec2 center{(float(middle_column) + 0.5f) * cell, (float(middle_row) + 0.5f) * cell};
     world.set_player(dotio::Player(&world, center, 0));
     world.add_enemy(center + kinetra::Vec2{0, 2 * cell}, center, 9);
     auto &enemy = world.get_enemies()[0];

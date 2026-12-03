@@ -107,11 +107,11 @@ std::vector<std::uint8_t> decode(const std::vector<Chunk> &parts, std::uint32_t 
 
 TEST_CASE("write_png writes a valid RGB file that decodes to its pixels") {
     constexpr std::uint32_t width = 7, height = 5;
-    std::vector<std::uint8_t> pixels(width * height * 3);
+    std::vector<std::uint8_t> pixels(std::size_t{width} * height * 3);
     for (std::size_t i = 0; i < pixels.size(); ++i)
         pixels[i] = std::uint8_t(i * 37 % 251);
     // Two equal rows, which the writer stores as differences.
-    std::copy_n(pixels.begin(), width * 3, pixels.begin() + width * 3);
+    std::copy_n(pixels.begin(), std::size_t{width} * 3, pixels.begin() + std::ptrdiff_t{width} * 3);
     const auto path = temporary_file("kinetra-capture-test");
     capture::write_png(path, width, height, pixels);
     const auto file = read_file(path);

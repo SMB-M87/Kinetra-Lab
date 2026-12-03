@@ -9,20 +9,21 @@
 namespace i4sim {
 using kinetra::Vec2;
 /// The unit models of the original factory: the seven mover types (`APM...`), then the
-/// four producers. Blueprints name a model without regard to case. The order is fixed:
-/// models before `Kuka` are movers, the others producers.
+/// four producers. Blueprints name a model without regard to case (model_name gives the
+/// spelling of the original, such as `APM4220` or `Kuka`). The order is fixed: models before
+/// `kuka` are movers, the others producers.
 enum class Model {
-    APM4220,
-    APM4221,
-    APM4230,
-    APM4330,
-    APM4331,
-    APM4350,
-    APM4550,
-    Kuka,
-    Staubli,
-    Viper,
-    Manuel
+    apm4220,
+    apm4221,
+    apm4230,
+    apm4330,
+    apm4331,
+    apm4350,
+    apm4550,
+    kuka,
+    staubli,
+    viper,
+    manuel
 };
 /// One step of a product recipe; `supports` says which producer performs it.
 enum class Interaction {

@@ -123,7 +123,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         auto settings = parse_motion_settings(parts.motion, context);
         settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
         variants_.push_back(
-            {name, std::move(settings), parse_variant_transform(parts.transform, context + ".transform")});
+            {name, settings, parse_variant_transform(parts.transform, context + ".transform")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
         // A transform that does not apply to a floor fails here, before any run: the order a

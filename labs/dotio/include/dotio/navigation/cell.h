@@ -5,7 +5,7 @@
 namespace dotio::math {
 /// A grid cell (row, column), or a grid size when used as GridSize. Rows grow down the
 /// screen. {-1, -1} (null_grid_entry) marks no cell.
-typedef struct GridEntry {
+struct GridEntry {
   public:
     int row;
     int column;
@@ -24,5 +24,8 @@ typedef struct GridEntry {
     bool operator==(const GridEntry &other) const;
     /// {-1, -1}: no cell.
     static GridEntry null_grid_entry;
-} GridSize, GridPosition, GridCoordinates;
+};
+using GridSize = GridEntry;
+using GridPosition = GridEntry;
+using GridCoordinates = GridEntry;
 } // namespace dotio::math

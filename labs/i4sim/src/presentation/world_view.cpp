@@ -44,11 +44,11 @@ constexpr Color encounter_color{1, 0.25f, 0.6f}, wanted_color{0.2f, 0.95f, 0.8f}
 /// is blue-gray.
 Color producer_color(Model model) {
     switch (model) {
-    case Model::Kuka:
+    case Model::kuka:
         return {.75f, .375f, 0};
-    case Model::Staubli:
+    case Model::staubli:
         return {.8f, .7f, .1f};
-    case Model::Viper:
+    case Model::viper:
         return {1, 1, 1};
     default:
         return {.35f, .5f, .65f};

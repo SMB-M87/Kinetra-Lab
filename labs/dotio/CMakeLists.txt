@@ -66,6 +66,15 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_dotio_bench_soak
         COMMAND kinetra_bench run "${CMAKE_CURRENT_SOURCE_DIR}/experiments/soak.json")
     set_tests_properties(kinetra_dotio_bench_soak PROPERTIES LABELS soak TIMEOUT 600)
+    # The standard experiment against its committed recording, so CI checks on Linux and on
+    # Windows, with GCC and Clang, that every platform plays the recorded games. About 6 s in
+    # Release and a minute in Debug, hence the soak label.
+    add_test(NAME kinetra_dotio_bench_standard
+        COMMAND kinetra_bench run "${CMAKE_CURRENT_SOURCE_DIR}/experiments/standard.json"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/bench-standard" --events
+            --recorded "${CMAKE_CURRENT_SOURCE_DIR}/experiments/standard.recording.csv")
+    set_tests_properties(kinetra_dotio_bench_standard PROPERTIES LABELS soak TIMEOUT 600
+        PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/session.cpp)

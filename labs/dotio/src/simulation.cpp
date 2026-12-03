@@ -13,6 +13,7 @@
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <utility>
 
 namespace dotio {
 float Simulation::get_tick_rate() const {
@@ -238,7 +239,7 @@ void Simulation::reset() {
 }
 
 void Simulation::set_player(dotio::Player player) {
-    player_ = player;
+    player_ = std::move(player);
 }
 
 dotio::Player &Simulation::get_player() {
@@ -246,7 +247,7 @@ dotio::Player &Simulation::get_player() {
 }
 
 void Simulation::set_ghost(dotio::Player ghost) {
-    ghost_ = ghost;
+    ghost_ = std::move(ghost);
 }
 
 dotio::Player &Simulation::get_ghost() {

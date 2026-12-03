@@ -65,7 +65,7 @@
     },
     {
       "name": "asan",
-      "displayName": "Debug with AddressSanitizer and UndefinedBehaviorSanitizer, headless",
+      "displayName": "Debug at -O1 with AddressSanitizer and UndefinedBehaviorSanitizer, headless",
       "inherits": [
         "base",
         "ccache"
@@ -73,7 +73,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "KINETRA_LAB_BUILD_RUNTIME": "OFF",
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
+        "CMAKE_CXX_FLAGS": "-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
       }
     },
@@ -92,6 +92,32 @@
         "KINETRA_LAB_FUZZ": "ON",
         "CMAKE_CXX_FLAGS": "-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Debug with GCC's coverage counters, updated atomically for the threaded suites, headless: the logic suites' coverage, reported by gcovr",
+      "inherits": [
+        "base",
+        "ccache"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "KINETRA_LAB_BUILD_RUNTIME": "OFF",
+        "CMAKE_CXX_FLAGS": "--coverage -fprofile-update=atomic",
+        "CMAKE_EXE_LINKER_FLAGS": "--coverage"
+      }
+    },
+    {
+      "name": "tidy",
+      "displayName": "Compile commands for clang-tidy (tools/tidy): Clang, the applications and every test, configure only",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "KINETRA_LAB_BUILD_RUNTIME": "ON",
+        "KINETRA_TEST_GRAPHICS": "ON"
       }
     },
     {
@@ -167,6 +193,10 @@
       ]
     },
     {
+      "name": "coverage",
+      "configurePreset": "coverage"
+    },
+    {
       "name": "graphics",
       "configurePreset": "graphics"
     },
@@ -231,6 +261,16 @@
       "filter": {
         "include": {
           "label": "^fuzz$"
+        }
+      }
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "inherits": "base",
+      "filter": {
+        "exclude": {
+          "label": "soak"
         }
       }
     },
@@ -333,6 +373,23 @@
         {
           "type": "test",
           "name": "fuzz"
+        }
+      ]
+    },
+    {
+      "name": "coverage",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "coverage"
+        },
+        {
+          "type": "build",
+          "name": "coverage"
+        },
+        {
+          "type": "test",
+          "name": "coverage"
         }
       ]
     },

@@ -55,7 +55,7 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         boxes.push_back({zone.center - extent, zone.center + extent});
     }
     zone_index_.rebuild(boxes);
-    processing_cells_.assign(std::size_t(grid_.width() * grid_.height()), false);
+    processing_cells_.assign(std::size_t(grid_.width()) * std::size_t(grid_.height()), false);
     const Vec2 processing_size{mover_max_extent_, mover_max_extent_};
     for (const auto &definition : blueprint.producers) {
         const auto corner = definition.processing_position;

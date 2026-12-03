@@ -40,7 +40,7 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     constexpr int size = 32;
     const int y = (row % size + size) % size, x = (column % size + size) % size;
     const int dy = (row - y) / size, dx = (column - x) / size;
-    using Cells = std::array<int, size * size>;
+    using Cells = std::array<int, std::size_t{size} * size>;
     auto &cache = terrain_cache_;
     const auto key = std::tuple{seed, dy, dx};
     if (const auto found = cache.find(key); found != cache.end())
@@ -190,7 +190,7 @@ dotio::math::GridEntry Grid::generate_grid_entry(dotio::math::GridEntry around, 
     for (int row = std::max(0, center_row - 5); row <= std::min(rows - 1, center_row + 5); ++row)
         for (int col = std::max(0, center_col - 5); col <= std::min(columns - 1, center_col + 5); ++col)
             if (!cell(row, col))
-                candidates.push_back({row, col});
+                candidates.emplace_back(row, col);
     if (candidates.empty())
         throw std::runtime_error("No free Dotio wander cell in the local neighborhood");
     return candidates[std::size_t(kinetra::uniform_index(random, int(candidates.size())))];

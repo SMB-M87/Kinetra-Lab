@@ -41,6 +41,7 @@ long write_tour(const std::string &target, long limit) {
                 throw FrameLimitReached{};
         });
         capture::play_tour(tour);
+        // NOLINTNEXTLINE(bugprone-empty-catch): the requested end of the tour, not an error.
     } catch (const FrameLimitReached &) {
     } catch (...) {
         if (out != stdout)

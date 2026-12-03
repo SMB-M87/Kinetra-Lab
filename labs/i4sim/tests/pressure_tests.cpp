@@ -41,7 +41,6 @@ namespace {
 using namespace i4sim;
 
 using i4sim::test::at_goal;
-using i4sim::test::count;
 using i4sim::test::passing_contacts;
 using i4sim::test::plan_summary;
 using i4sim::test::PressureScenario;
