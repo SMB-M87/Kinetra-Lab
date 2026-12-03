@@ -58,9 +58,12 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 | LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
 | ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
+| SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
 | Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
 
 ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](#difficulty) at once (HITS only for later spawns), within the limits the world can run with (`tuning_step`). Arrows are a share of each body's top speed or steering limit and scale with the world ([debug arrows](../../docs/architecture.md#session-ownership-and-frame-flow)); FORCES splits an enemy's change of velocity into STATE, PASSING, SEPARATION and RESULT. AIDS shows what an enemy's last update recorded: its passing partner, wanted velocity, trail and the cells its separation searched ([screenshot](../../docs/media/dotio-aids.png)). Recording changes no motion. Debug Mode also colors each enemy by its AI state.
+
+SYSTEMS switches the systems of a [tick](#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](../../docs/launcher-overlays.md#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`). Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch.
 
 ## Structure
 
@@ -97,7 +100,7 @@ flowchart LR
 
 ### A frame and its ticks
 
-`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
+`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 
 ### Simulation and residency
 
@@ -133,7 +136,7 @@ The AI starts a trip with `follow(route)` only for a route it found, so a failed
 
 ### Passing
 
-With PASSING on (off by default), `Simulation::update_enemies` first hands every pool slot and the player to Kinetra's [`PassingCoordinator`](../../external/Kinetra/docs/engine/navigation.md#predictive-passing). Route followers are free, frozen enemies standing, attackers, kamikazes and the player busy; a slot's plan is cancelled when a new lifetime starts in it (`Enemy::generation()`). While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement; when the plan ends it replans to the same destination. `Simulation::passing_events()` reports what happened in the update. The tuning is in [passing.cpp](src/ai/passing.cpp). Pursuers converging on the player find no lanes, so passing matters for recovering enemies and path wanderers. With PASSING off an update computes exactly what it did before.
+With PASSING on (off by default), the tick's `PassEnemies` (`Simulation::pass_enemies`) hands every pool slot and the player, before the enemies move, to Kinetra's [`PassingCoordinator`](../../external/Kinetra/docs/engine/navigation.md#predictive-passing). Route followers are free, frozen enemies standing, attackers, kamikazes and the player busy; a slot's plan is cancelled when a new lifetime starts in it (`Enemy::generation()`). While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement; when the plan ends it replans to the same destination. `Simulation::passing_events()` reports what happened in the update. The setting is the system's switch: with PASSING off, `PassEnemies` only forgets the last update's events. The tuning is in [passing.cpp](src/ai/passing.cpp). Pursuers converging on the player find no lanes, so passing matters for recovering enemies and path wanderers. With PASSING off an update computes exactly what it did before.
 
 ### Steering wander
 
@@ -205,7 +208,7 @@ Not covered: balance and desktop feel (a playtest), recovery under real play, an
 - Route following passes waypoints by distance and does not skip those in sight; Kinetra's `route_target` would, as a target policy of the same follower ([#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)).
 - `Tracker::add_instance` overwrites the next slot whether it is in use or not.
 - No layer draws passing plans; in a column the trailing enemy drives into the first plan's lane, which ends obstructed.
-- With FORCES, PATHS and AIDS on, the debug menu is 28 rows and runs past a 720-pixel window and over the HUD bars.
+- With FORCES, PATHS and AIDS on, the debug menu is 29 rows and runs past a 720-pixel window and over the HUD bars.
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](../../docs/performance.md#dotio)).
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.

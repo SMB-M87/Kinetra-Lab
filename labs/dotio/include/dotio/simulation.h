@@ -179,23 +179,30 @@ class Simulation {
 
     void add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity);
 
-    /// One update of every simulated enemy: target, passing, movement, wall collision. The
-    /// simulated enemies are indexed in neighbors() first, so each separates from every other
-    /// it overlaps, in pool order. `invulnerable` is the invulnerable debug mode.
+    /// The passing step of one update, which runs before update_enemies(): forgets the passing
+    /// events of the last update and, while passing() is on, hands every pool slot and the
+    /// player to the coordinator, sets every enemy's passing target and plans again the route
+    /// of every enemy whose plan ended. It moves no enemy. While passing() is off it does
+    /// nothing else, so the setting is the switch of this step.
+    void pass_enemies();
+    /// One update of every simulated enemy: target, movement, wall collision. The simulated
+    /// enemies are indexed in neighbors() first, so each separates from every other it
+    /// overlaps, in pool order. `invulnerable` is the invulnerable debug mode. A game update
+    /// runs pass_enemies() first (dotio::GameTick).
     void update_enemies(const float delta, const bool invulnerable);
 
     /// Whether enemies that follow a route (pursue, recover, path wander) pass each other
     /// head-on in agreed side lanes (kinetra::PassingCoordinator). Off in a new world;
     /// the player's death keeps it.
     bool passing() const { return passing_.on(); }
-    /// Turns passing on or off from the next update. Turning it off ends every plan, and its
-    /// participants plan their routes again.
+    /// Turns passing on or off from the next pass_enemies(). Turning it off ends every plan,
+    /// and its participants plan their routes again.
     void set_passing(bool passing);
     /// The active passing plans. Mover indices are pool slots; the player is the index
     /// after the last slot.
     std::vector<kinetra::PassingPlanState> passing_plans() const { return passing_.plans(); }
-    /// What happened to passing plans in the last update, in order, with the indices of
-    /// passing_plans().
+    /// What happened to passing plans in the last pass_enemies(), or in a set_passing(false)
+    /// since, in order, with the indices of passing_plans().
     std::span<const kinetra::PassingEvent> passing_events() const { return passing_.events(); }
 
     /// Moves the arrows and stops each at the first wall, crate or player hit; a player hit

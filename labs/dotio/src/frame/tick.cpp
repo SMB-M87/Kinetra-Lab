@@ -34,6 +34,10 @@ void Decide::run(TickContext &tick) {
         }
 }
 
+void PassEnemies::run(TickContext &tick) {
+    tick.simulation.pass_enemies();
+}
+
 void MoveEnemies::run(TickContext &tick) {
     tick.simulation.update_enemies(1, tick.input.invulnerable);
 }

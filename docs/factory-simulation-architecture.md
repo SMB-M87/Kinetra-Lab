@@ -261,7 +261,7 @@ place is enclosed by its parked neighbors is allocated after the outer ones and,
 its product waits, holds elsewhere ([waiting for a producer](../labs/i4sim/README.md#waiting-for-a-producer)). Other moving
 traffic still uses local avoidance. Optional geometric recovery is a separate policy.
 
-Route recovery converts millimeter geometry into units of one planner resolution (a quarter of the smaller factory cell dimension), then converts the route back to millimeters. This keeps long factory routes within the planner's spatial query budget while retaining the configured resolution and mover clearance.
+Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](../external/Kinetra/docs/engine/navigation.md#contracts)), so a factory in millimeters needs no conversion to stay within the index's limits.
 
 The loader accepts case-insensitive property names and string/numeric IDs, expands original groups, checks model names, nonnegative integer fields, finite dimensions, queue bounds and duplicate model-qualified IDs. Inputs are limited to 8 MiB, 10000 movers/producers and one million grid cells. Error messages include the source path. H/Madrid stations intentionally extend beyond the navigable world; their processing rectangles remain inside it.
 

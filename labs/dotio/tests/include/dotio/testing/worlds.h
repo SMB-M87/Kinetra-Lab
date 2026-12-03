@@ -171,6 +171,13 @@ inline void decision_tick(Simulation &world) {
             enemy.tick();
 }
 
+/// One 60 Hz update of the enemies as dotio::GameTick runs it: the passing step, then their
+/// movement over `delta` updates. `invulnerable` is the invulnerable debug mode.
+inline void enemy_update(Simulation &world, float delta = 1, bool invulnerable = false) {
+    world.pass_enemies();
+    world.update_enemies(delta, invulnerable);
+}
+
 /// Runs `updates` 60 Hz enemy updates the way the application does: the decision tick
 /// before every third one. `first` continues an earlier run. The player, props and
 /// projectiles do not move.
@@ -178,7 +185,7 @@ inline void run(Simulation &world, int updates, int first = 0) {
     for (int update = first; update < first + updates; ++update) {
         if (update % 3 == 2)
             decision_tick(world);
-        world.update_enemies(1, false);
+        enemy_update(world);
     }
 }
 

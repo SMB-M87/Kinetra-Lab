@@ -153,8 +153,8 @@ TEST_CASE("the coordinated factory reproduces its recorded summary") {
         run_factory(recorder, fixture_blueprint("test-environment"), 42, coordinated_motion(), 20000);
     check_summary(
         "factory coordinated", recorder, simulation,
-        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25234.484 "
-        "trajectory=f7f9510f81d3ef90");
+        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25235.108 "
+        "trajectory=c4f4f3985adc7a04");
 }
 
 TEST_CASE("the coordinated large factory reproduces its recorded summary") {
@@ -263,7 +263,9 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
     Recorder recorder;
     auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.route_recovery = motion.make_way = motion.right_of_way = true;
-    const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
+    // Making way is rare on this floor: seed 149 is one of two seeds in 1-200 in which a
+    // parked mover makes way and is released within 12000 ticks (at tick 11230, cleared at 11658).
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 149, motion, 12000);
     // The subject: a stalled mover gets the right of way and loses it again, and a parked
     // mover leaves for a refuge and is released.
     const auto events = simulation.event_log().events();
@@ -278,8 +280,31 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
                             {EventKind::right_of_way_granted, EventKind::right_of_way_ended,
                              EventKind::make_way_started, EventKind::make_way_unavailable,
                              EventKind::make_way_ended, EventKind::stall_started, EventKind::safety_stop}),
-        "ticks=12000 completed=7 collisions=0 contact_ticks=0 interactions=69 distance_mm=147149.550 "
-        "trajectory=bb0fe2bedeb0422c right_of_way_granted=8 right_of_way_ended=8 make_way_started=1 "
-        "make_way_unavailable=1 make_way_ended=1 stall_started=21 safety_stop=2 events=63 "
-        "log=0256ca66448c9846");
+        "ticks=12000 completed=6 collisions=0 contact_ticks=0 interactions=67 distance_mm=148399.143 "
+        "trajectory=2e927579fbb546e4 right_of_way_granted=12 right_of_way_ended=11 make_way_started=1 "
+        "make_way_unavailable=0 make_way_ended=1 stall_started=33 safety_stop=0 events=90 "
+        "log=b1b465e787e00f77");
+}
+
+TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary") {
+    Recorder recorder;
+    auto motion = profile_motion(SteeringProfile::reciprocal);
+    motion.route_recovery = motion.make_way = motion.right_of_way = true;
+    motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
+    // The subject: RIGHT OF WAY decides on a floor whose junctions and corridors make the
+    // motion tick prepare every route first, so it must decide from the routes of the last
+    // tick, before they are followed.
+    REQUIRE(simulation.floor_plan().junction_count() + simulation.floor_plan().corridor_count() > 0);
+    const auto events = simulation.event_log().events();
+    REQUIRE(count(events, EventKind::right_of_way_granted) >= 5);
+    REQUIRE(count(events, EventKind::right_of_way_ended) >= 5);
+    i4sim::test::check_line(
+        "factory relief policies with traffic",
+        summary_with_events(recorder, simulation,
+                            {EventKind::right_of_way_granted, EventKind::right_of_way_ended,
+                             EventKind::stall_started, EventKind::safety_stop}),
+        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=71 distance_mm=149557.524 "
+        "trajectory=b405a14c19324387 right_of_way_granted=7 right_of_way_ended=6 stall_started=11 "
+        "safety_stop=0 events=35 log=bee7e3d157314962");
 }
