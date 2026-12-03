@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
-#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -14,12 +13,6 @@ using kinetra::Camera2D;
 using kinetra::Input;
 using kinetra::Key;
 
-/// Bounds of the update rate, in ticks per wall-clock second: Lab's limits of a UPS row.
-constexpr unsigned slowest_update_rate = unsigned(kinetra_lab::slowest_ups),
-                   fastest_update_rate = unsigned(kinetra_lab::fastest_ups);
-static_assert(fastest_update_rate <= most_updates_per_second);
-/// How long a rejected command stays on screen, in seconds.
-constexpr double message_seconds = 4;
 /// Factor of one SPEED or FORCE step.
 constexpr double parameter_step = 1.25;
 /// Bounds of the STEP row, in steps per second: halving or doubling from the default 200
@@ -127,191 +120,46 @@ kinetra::Aabb start_button(Vec2 viewport) {
 }
 
 FactoryController::FactoryController(std::uint32_t seed, bool running, unsigned updates_per_second)
-    : seed_(seed), start_running_(running), updates_per_second_(updates_per_second) {
-    if (updates_per_second < slowest_update_rate || updates_per_second > fastest_update_rate)
-        throw std::invalid_argument("UPS must be in 1.." + std::to_string(fastest_update_rate));
+    : blueprint_(seed, running, updates_per_second) {
 }
 
 bool FactoryController::load(const std::filesystem::path &path) {
-    try {
-        // Built aside, so a blueprint or scenario that fails leaves the loaded one intact.
-        Simulation next(load_blueprint(path), seed_);
-        auto scenario = load_scenario(path);
-        if (scenario)
-            apply_scenario(*scenario, next);
-        simulation_ = std::move(next);
-        scenario_ = std::move(scenario);
-        restart_timer_ = {};
-        // A scene's goals are set to be watched, so it plays at once; a floor waits for RUN.
-        if (start_running_ || scenario_)
-            simulation_->run();
-        awaiting_start_ = !simulation_->running();
-        simulation_->updates_per_second(updates_per_second_);
-        view_.forget_selection();
-        clear_message();
-        view_.fit_later();
-        // A close_later() request was for the blueprint this load replaced.
-        close_requested_ = false;
-        return true;
-    } catch (const std::exception &e) {
-        report_error(e.what());
+    if (!blueprint_.load(path))
         return false;
-    }
-}
-
-std::string_view FactoryController::description() const {
-    return scenario_ ? std::string_view(scenario_->description) : std::string_view();
-}
-
-void FactoryController::report_error(const std::string &message) {
-    message_ = message;
-    message_remaining_ = 0;
-    std::cerr << "i4sim: " << message_ << '\n';
-}
-
-void FactoryController::clear_message() {
-    message_.clear();
-    message_remaining_ = 0;
-}
-
-void FactoryController::show_for_a_while(std::string message) {
-    message_ = std::move(message);
-    message_remaining_ = message_seconds;
-}
-
-void FactoryController::close() {
-    simulation_.reset();
-    scenario_.reset();
     view_.forget_selection();
-    // The saved pause state belonged to this simulation; the next one starts fresh.
-    modal_pause_ = {};
-    close_requested_ = false;
+    view_.fit_later();
+    return true;
 }
 
 bool FactoryController::begin_frame(double elapsed) {
-    if (close_requested_)
-        close();
-    if (message_remaining_ > 0) {
-        message_remaining_ = std::max(0.0, message_remaining_ - elapsed);
-        if (message_remaining_ == 0)
-            clear_message();
+    // A close leaves nothing for the selection to index.
+    if (!blueprint_.begin_frame(elapsed)) {
+        view_.forget_selection();
+        return false;
     }
-    return loaded();
-}
-
-void FactoryController::suspend(bool open) {
-    if (modal_pause_.update(open, !simulation_->running()))
-        simulation_->pause();
-    else
-        simulation_->run();
-}
-
-void FactoryController::toggle_pause() {
-    // A finished simulation ignores both and stays finished.
-    if (simulation_->running())
-        simulation_->pause();
-    else
-        simulation_->run();
-    if (simulation_->running())
-        awaiting_start_ = false;
-}
-
-kinetra::DebugSetter<MotionSettings> FactoryController::motion_setter() {
-    return {.get = [this] { return simulation_->motion_settings(); },
-            .set =
-                [this](const MotionSettings &settings) {
-                    try {
-                        simulation_->configure_motion(settings);
-                        clear_message();
-                    } catch (const std::exception &e) {
-                        show_for_a_while(e.what());
-                    }
-                }};
-}
-
-void FactoryController::change_step(MotionSettings settings, unsigned steps_per_second) {
-    const unsigned before = simulation_->motion_settings().steps_per_second;
-    settings.steps_per_second = steps_per_second;
-    try {
-        simulation_->configure_motion(settings);
-        clear_message();
-    } catch (const std::exception &e) {
-        show_for_a_while(horizon_steps(settings) > float(longest_horizon_steps)
-                             ? "HORIZON TOO LONG FOR THIS STEP: AT MOST " +
-                                   std::to_string(longest_horizon_steps) + " STEPS"
-                             : std::string(e.what()));
-        return;
-    }
-    const double scaled = double(simulation_->updates_per_second()) * steps_per_second / before;
-    simulation_->updates_per_second(unsigned(
-        std::clamp(std::llround(scaled), (long long)slowest_update_rate, (long long)fastest_update_rate)));
-}
-
-void FactoryController::change_update_rate(bool faster) {
-    const unsigned rate = simulation_->updates_per_second();
-    simulation_->updates_per_second(faster ? (rate > fastest_update_rate / 2 ? fastest_update_rate : rate * 2)
-                                           : std::max(slowest_update_rate, rate / 2));
-}
-
-void FactoryController::restart(bool running) {
-    const auto motion = simulation_->motion_settings();
-    Simulation fresh(simulation_->blueprint(), seed_);
-    fresh.updates_per_second(simulation_->updates_per_second());
-    simulation_ = std::move(fresh);
-    restart_timer_ = {};
-    clear_message();
-    if (scenario_) {
-        // Replay the scene with the motion settings in use, so a changed setting can be
-        // compared against the original run.
-        auto replay = *scenario_;
-        replay.motion = motion;
-        try {
-            apply_scenario(replay, *simulation_);
-        } catch (const std::exception &e) {
-            // A partly applied scene is not the scene; close the blueprint with the cause,
-            // as a failed load leaves none.
-            close();
-            report_error(e.what());
-            return;
-        }
-    } else
-        simulation_->configure_motion(motion);
-    if (running)
-        simulation_->run();
-    // Only R makes a paused restart wait for RUN (handle_keys); a scheduled replay of a
-    // paused scene keeps the pause the operator chose.
-    awaiting_start_ = false;
-    view_.forget_selection();
-}
-
-void FactoryController::restart_when_due() {
-    if (!scenario_ || scenario_->repeat != ScenarioRepeat::restart || !restart_timer_.due(*simulation_))
-        return;
-    // A scheduled replay keeps the show's run state.
-    restart(simulation_->running());
+    return true;
 }
 
 void FactoryController::update_camera(Camera2D &camera) {
     // The fit reads the floor; a call without a blueprint, which the contract excludes,
     // leaves the camera alone.
     if (loaded())
-        view_.update_camera(camera, simulation_->blueprint().dimension);
+        view_.update_camera(camera, simulation().blueprint().dimension);
 }
 
 void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
     if (input.hit(Key::p) || input.hit(Key::space))
-        toggle_pause();
+        blueprint_.toggle_pause();
     if (input.hit(Key::r)) {
-        // A scene restarts as it loads: running. A floor waits for RUN again.
-        restart(scenario_.has_value());
+        blueprint_.restart();
+        view_.forget_selection();
         if (!loaded())
             return;
-        awaiting_start_ = !simulation_->running();
     }
     if (input.hit(Key::g))
-        simulation_->set_workload(!simulation_->workload());
+        blueprint_.simulation().set_workload(!simulation().workload());
     if (input.hit(Key::f))
-        view_.frame_scene_now(camera, simulation_->blueprint().dimension);
+        view_.frame_scene_now(camera, simulation().blueprint().dimension);
     const std::pair<Key, Layer> layer_keys[]{{Key::one, Layer::grid},     {Key::two, Layer::heatmap},
                                              {Key::three, Layer::paths},  {Key::four, Layer::forces},
                                              {Key::five, Layer::borders}, {Key::six, Layer::detection}};
@@ -319,27 +167,28 @@ void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
         if (input.hit(key))
             view_.toggle_layer(layer);
     if (input.hit(Key::q))
-        change_update_rate(false);
+        blueprint_.halve_update_rate();
     if (input.hit(Key::e))
-        change_update_rate(true);
+        blueprint_.double_update_rate();
 }
 
 void FactoryController::pick(Vec2 point, bool toggle) {
-    for (std::size_t i = 0; i < simulation_->fleet().movers.size(); ++i)
-        if (bounds(simulation_->fleet().movers[i].body).overlaps({point, point})) {
+    auto &simulation = blueprint_.simulation();
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
+        if (bounds(simulation.fleet().movers[i].body).overlaps({point, point})) {
             view_.select_mover(i);
             if (toggle)
-                simulation_->toggle_mover(i);
+                simulation.toggle_mover(i);
             return;
         }
     // A producer is picked within its drawn symbol: half the larger cell side.
-    const auto cell = simulation_->blueprint().cell_size;
+    const auto cell = simulation.blueprint().cell_size;
     const float radius = std::max(cell.x, cell.y) / 2;
-    for (std::size_t i = 0; i < simulation_->production().producers().size(); ++i)
-        if (distance(point, simulation_->production().producers()[i].definition.position) <= radius) {
+    for (std::size_t i = 0; i < simulation.production().producers().size(); ++i)
+        if (distance(point, simulation.production().producers()[i].definition.position) <= radius) {
             view_.select_producer(i);
             if (toggle)
-                simulation_->toggle_producer(i);
+                simulation.toggle_producer(i);
             return;
         }
     if (!toggle)
@@ -351,16 +200,16 @@ void FactoryController::handle_pointer(const Input &input, const Camera2D &camer
         return;
     if (awaiting_start() && start_button(camera.viewport).overlaps({input.mouse, input.mouse})) {
         if (input.clicked)
-            toggle_pause();
+            blueprint_.toggle_pause();
         return;
     }
     const auto point = flip_y(camera.screen_to_world(input.mouse));
     const bool shift = input.down(Key::shift);
     if (shift && input.clicked && view_.selected_mover()) {
-        if (const auto result = simulation_->move_to(*view_.selected_mover(), point))
+        if (const auto result = blueprint_.simulation().move_to(*view_.selected_mover(), point))
             clear_message();
         else
-            show_for_a_while(goal_rejection_message(*result.rejection));
+            blueprint_.show_for_a_while(goal_rejection_message(*result.rejection));
     } else {
         // Shift+right-click inspects in Dotio, so here it selects without holding or blocking.
         pick(point, input.right_clicked && !shift);
@@ -384,29 +233,31 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
         handle_pointer(input, camera);
     // The forces are drawn in debug mode and listed by the inspector of a selected mover. The
     // kept steering shows another choice at once, also while paused.
-    simulation_->keep_steering(true);
-    simulation_->diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
-    simulation_->record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());
-    simulation_->advance(elapsed, tick_limit_);
-    restart_when_due();
-    view_.update_trails(*simulation_, panels.debug_mode);
-    view_.follow_selected(camera, *simulation_);
+    blueprint_.simulation().keep_steering(true);
+    blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
+    blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());
+    // A replay of a restarting scene is a new simulation.
+    if (blueprint_.advance(elapsed))
+        view_.forget_selection();
+    view_.update_trails(simulation(), panels.debug_mode);
+    view_.follow_selected(camera, simulation());
 }
 
 void FactoryController::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
-    kinetra_lab::add_run_rows(entries, {.running = [this] { return simulation_->running(); },
-                                        .toggle = [this] { toggle_pause(); },
-                                        .single_tick = [this] { simulation_->single_step(); }});
+    kinetra_lab::add_run_rows(entries, {.running = [this] { return blueprint_.simulation().running(); },
+                                        .toggle = [this] { blueprint_.toggle_pause(); },
+                                        .single_tick = [this] { blueprint_.simulation().single_step(); }});
     entries.push_back(kinetra::debug_rate(
-        "UPS", [this] { return std::uint64_t(simulation_->updates_per_second()); },
-        [this](std::uint64_t rate) { simulation_->updates_per_second(unsigned(rate)); }, slowest_update_rate,
-        fastest_update_rate));
+        "UPS", [this] { return std::uint64_t(blueprint_.simulation().updates_per_second()); },
+        [this](std::uint64_t rate) { blueprint_.simulation().updates_per_second(unsigned(rate)); },
+        BlueprintSession::slowest_update_rate, BlueprintSession::fastest_update_rate));
     entries.push_back(frame_rate_.entry());
-    entries.push_back({.label = "WORKLOAD",
-                       .action = [this] { simulation_->set_workload(!simulation_->workload()); },
-                       .kind = kinetra::DebugEntryKind::check,
-                       .active = [this] { return simulation_->workload(); },
-                       .depth = 1});
+    entries.push_back(
+        {.label = "WORKLOAD",
+         .action = [this] { blueprint_.simulation().set_workload(!blueprint_.simulation().workload()); },
+         .kind = kinetra::DebugEntryKind::check,
+         .active = [this] { return blueprint_.simulation().workload(); },
+         .depth = 1});
 }
 
 void FactoryController::add_layer_entries(std::vector<kinetra::DebugEntry> &entries,
@@ -426,8 +277,10 @@ void FactoryController::add_layer_entries(std::vector<kinetra::DebugEntry> &entr
 }
 
 void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &entries) {
-    const auto rows = motion_setter();
-    const auto motion = [this]() -> const MotionSettings & { return simulation_->motion_settings(); };
+    const auto rows = blueprint_.motion_setter();
+    const auto motion = [this]() -> const MotionSettings & {
+        return blueprint_.simulation().motion_settings();
+    };
     // Configuring motion replans every route, so choosing the value in effect only closes
     // the list.
     folds_.choices<SteeringProfile>(
@@ -469,45 +322,45 @@ void FactoryController::add_motion_entries(std::vector<kinetra::DebugEntry> &ent
                        .value = [motion] { return std::to_string(motion().steps_per_second) + "/S"; },
                        .decrease =
                            [this] {
-                               const auto settings = simulation_->motion_settings();
+                               const auto settings = blueprint_.simulation().motion_settings();
                                if (settings.steps_per_second / 2 >= coarsest_menu_step)
-                                   change_step(settings, settings.steps_per_second / 2);
+                                   blueprint_.change_step(settings, settings.steps_per_second / 2);
                            },
                        .increase =
                            [this] {
-                               const auto settings = simulation_->motion_settings();
+                               const auto settings = blueprint_.simulation().motion_settings();
                                if (settings.steps_per_second * 2 <= finest_menu_step)
-                                   change_step(settings, settings.steps_per_second * 2);
+                                   blueprint_.change_step(settings, settings.steps_per_second * 2);
                            },
                        .depth = 1});
     entries.push_back({.label = "RESET PARAMETERS",
                        .action =
                            [this] {
-                               auto settings = simulation_->motion_settings();
+                               auto settings = blueprint_.simulation().motion_settings();
                                const MotionSettings defaults;
                                settings.speed = defaults.speed;
                                settings.force = defaults.force;
                                settings.horizon = defaults.horizon;
-                               change_step(settings, defaults.steps_per_second);
+                               blueprint_.change_step(settings, defaults.steps_per_second);
                            },
                        .depth = 1});
 }
 
 void FactoryController::add_traffic_entries(std::vector<kinetra::DebugEntry> &entries) {
-    const auto rows = motion_setter();
+    const auto rows = blueprint_.motion_setter();
     entries.push_back(rows.check("CORRIDOR TRAFFIC", &MotionSettings::corridor_traffic));
     entries.push_back(rows.check("JUNCTION TRAFFIC", &MotionSettings::junction_traffic));
     entries.push_back(rows.check("PARKING TRAFFIC", &MotionSettings::parking_traffic));
     auto passing = rows.check("PREDICTIVE PASS", &MotionSettings::predictive_passing);
     // The legacy profiles keep the setting but ignore it; say so instead of hiding the row.
     // Entries are built anew after every change, so the value can be decided here.
-    if (!supports_predictive_passing(simulation_->motion_settings().profile))
+    if (!supports_predictive_passing(blueprint_.simulation().motion_settings().profile))
         passing.value = [] { return std::string("LEGACY"); };
     entries.push_back(std::move(passing));
     entries.push_back(rows.check("MAKE WAY", &MotionSettings::make_way));
     entries.push_back(rows.check("DEPARTURE CHECK", &MotionSettings::departure_check));
     auto right_of_way = rows.check("RIGHT OF WAY", &MotionSettings::right_of_way);
-    if (!supports_right_of_way(simulation_->motion_settings().profile))
+    if (!supports_right_of_way(blueprint_.simulation().motion_settings().profile))
         right_of_way.value = [] { return std::string("LEGACY"); };
     entries.push_back(std::move(right_of_way));
 }

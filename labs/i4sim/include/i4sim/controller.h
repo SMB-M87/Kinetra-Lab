@@ -4,6 +4,7 @@
 // from plain input values. The graphical session (src/session.cpp) adds the panels and
 // the drawing.
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/view_control.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
@@ -14,7 +15,6 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/input.h>
-#include <kinetra/view/modal_pause.h>
 #include <kinetra/view/trail.h>
 
 #include <cstddef>
@@ -83,17 +83,17 @@ class FactoryController {
     /// cause, and the function returns false.
     bool load(const std::filesystem::path &path);
     /// Whether a blueprint is loaded.
-    bool loaded() const { return simulation_.has_value(); }
+    bool loaded() const { return blueprint_.loaded(); }
     /// The simulation of the loaded blueprint. The reference is valid until the next
     /// load(), begin_frame() or handle_input().
-    const Simulation &simulation() const { return *simulation_; }
+    const Simulation &simulation() const { return blueprint_.simulation(); }
     /// The scenario's description line; empty without a scenario or a description.
-    std::string_view description() const;
+    std::string_view description() const { return blueprint_.description(); }
     /// Whether the blueprint waits for its first run: a load() or an R restart left it paused
     /// and it has not run since. The session shows start_button() while it does; a left
     /// click on the button, Space, P and the RUNNING entry end the wait.
     /// A finished simulation, which nothing starts again, does not wait.
-    bool awaiting_start() const { return awaiting_start_ && simulation_->state() == RunState::paused; }
+    bool awaiting_start() const { return blueprint_.awaiting_start(); }
 
     /// Which debug layers are selected.
     const ViewLayers &layers() const { return view_.layers(); }
@@ -118,12 +118,12 @@ class FactoryController {
 
     /// The message for the operator; empty for none. A rejected command sets one that
     /// expires after four seconds of begin_frame() time.
-    const std::string &message() const { return message_; }
+    const std::string &message() const { return blueprint_.message(); }
     /// Shows `message` until a load, a restart or a command replaces or clears it, and
     /// writes it to standard error.
-    void report_error(const std::string &message);
+    void report_error(const std::string &message) { blueprint_.report_error(message); }
     /// Removes the message.
-    void clear_message();
+    void clear_message() { blueprint_.clear_message(); }
 
     /// Starts a frame: closes the blueprint on request and ages any transient message by
     /// `elapsed` seconds. Returns whether a blueprint remains loaded for simulation input.
@@ -131,10 +131,10 @@ class FactoryController {
     /// Closes the blueprint at the next begin_frame(), so the frame that asked still
     /// finishes with its simulation. The settings panel's BLUEPRINTS asks for it. Without a
     /// blueprint, or when a load() comes first, nothing closes.
-    void close_later() { close_requested_ = true; }
+    void close_later() { blueprint_.close_later(); }
     /// Pauses the simulation while a modal panel is `open` and restores the run state it
     /// had when the panel closes (kinetra::ModalPause). Call once per frame.
-    void suspend(bool open);
+    void suspend(bool open) { blueprint_.suspend(open); }
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION
     /// and TRAFFIC, each followed by its rows while it is open, then, below a rule, ZOOM
     /// and FRAME SCENE. At most one section is open; SIMULATION is open at the
@@ -145,7 +145,7 @@ class FactoryController {
     std::vector<kinetra::DebugEntry> menu(const LayerColors &colors = {});
     /// The most ticks the next handle_input() may run; a longer backlog is dropped. The
     /// session sets it from its kinetra::TickBudget; default_tick_limit until then.
-    void limit_ticks(std::uint64_t ticks) { tick_limit_ = ticks; }
+    void limit_ticks(std::uint64_t ticks) { blueprint_.limit_ticks(ticks); }
     /// The FPS row's setting, in the SIMULATION section after UPS; the session applies it to
     /// the runtime once per drawn frame. It outlives every loaded blueprint.
     kinetra::FrameRateSetting &frame_rate() { return frame_rate_; }
@@ -177,52 +177,22 @@ class FactoryController {
     void update_camera(kinetra::Camera2D &camera);
 
   private:
-    void close();
-    /// Builds the blueprint anew and runs it when `running`. Leaves awaiting_start() false;
-    /// R sets it for a blueprint it restarted paused.
-    void restart(bool running);
-    /// Restarts a restarting scene when its RestartTimer says so; see handle_input().
-    void restart_when_due();
-    void toggle_pause();
-    /// The menu's way to the motion settings: a copy from the simulation, and a changed copy
-    /// back through configure_motion(), with the simulation's message when it refuses one.
-    kinetra::DebugSetter<MotionSettings> motion_setter();
-    void change_update_rate(bool faster);
-    /// Sets the step to `steps_per_second` with the rest of `settings`, and scales UPS by the
-    /// same factor within its bounds, so the factory plays at the same speed on screen. Shows
-    /// a message and changes nothing when the simulation refuses the settings.
-    void change_step(MotionSettings settings, unsigned steps_per_second);
     void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
-    void show_for_a_while(std::string message);
 
     void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries);
     void add_layer_entries(std::vector<kinetra::DebugEntry> &entries, const LayerColors &colors);
     void add_motion_entries(std::vector<kinetra::DebugEntry> &entries);
     void add_traffic_entries(std::vector<kinetra::DebugEntry> &entries);
 
-    std::uint32_t seed_;
-    bool start_running_;
-    /// Set while a simulation that a load or a restart left paused has not run yet.
-    bool awaiting_start_{};
-    unsigned updates_per_second_;
-    std::uint64_t tick_limit_{default_tick_limit};
-    kinetra::FrameRateSetting frame_rate_;
-    std::optional<Simulation> simulation_;
-    /// Setup of the loaded blueprint; R replays it.
-    std::optional<Scenario> scenario_;
-    /// When a restarting scene starts again; replaced with every new simulation.
-    RestartTimer restart_timer_;
+    /// The loaded blueprint, its simulation's run and the operator's message.
+    BlueprintSession blueprint_;
     /// The layers, the selection, the camera's fit, zoom row and lock, and the trails.
     ViewControl view_;
-    std::string message_;
-    /// Seconds until the message expires; zero for a message that stays.
-    double message_remaining_{};
+    /// The FPS row's setting, which outlives every loaded blueprint.
+    kinetra::FrameRateSetting frame_rate_;
     /// Which section and which list of the debug menu are open.
     kinetra::DebugFolds folds_{"SIMULATION"};
-    /// Set by close_later(); the next begin_frame() closes the blueprint.
-    bool close_requested_{};
-    kinetra::ModalPause modal_pause_;
 };
 } // namespace i4sim

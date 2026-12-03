@@ -1,5 +1,5 @@
 # Headless: the simulation, its loaders and the session's controller.
-add_library(kinetra_i4sim_logic src/controller.cpp src/control/view_control.cpp
+add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/view_control.cpp
     src/blueprint/blueprint.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
     src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
