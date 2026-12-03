@@ -40,7 +40,7 @@ PassingMoverState state(const Fleet &fleet, std::size_t id) {
     const auto &m = fleet.movers[id];
     if (!m.moving() || m.operator_held)
         return PassingMoverState::standing;
-    if (fleet.controls[id] || m.coordination.corridor_retreating || m.goal == GoalKind::making_way)
+    if (fleet.controls[id] || m.coordination.corridor_retreating || m.goal_source == GoalKind::making_way)
         return PassingMoverState::busy;
     return PassingMoverState::free;
 }
@@ -59,7 +59,7 @@ PassingEnd unavailable_reason(const Fleet &fleet, const std::array<std::size_t, 
         // A make-way trip starts with a new goal, which cancels the plan first; a goal kind
         // set without one still reads as a goal change, though the coordinator counts it as
         // unavailable and both movers then wait `passing_retry_seconds`.
-        if (m.goal == GoalKind::making_way)
+        if (m.goal_source == GoalKind::making_way)
             return PassingEnd::goal_changed;
     }
     return PassingEnd::participant_stopped;

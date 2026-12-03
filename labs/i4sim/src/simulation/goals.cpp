@@ -15,8 +15,8 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     traffic.cancel_recovery(fleet, fleet.index(m), tick);
     passing.cancel(floor, fleet, motion, fleet.index(m), tick, log);
     // A manual goal stays manual until arrival; a parking staging goal is replaced.
-    if (m.goal == GoalKind::parking_staging || m.goal == GoalKind::making_way)
-        m.goal = GoalKind::automatic;
+    if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)
+        m.goal_source = GoalKind::automatic;
     m.destination = target;
     m.route = route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target) : std::move(route);
     m.lifecycle = m.route.empty() ? MoverLifecycle::unreachable : MoverLifecycle::moving;
@@ -74,8 +74,9 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
     parked.position = position;
     for (const auto &other : fleet.movers) {
         if (&other == &m || other.operator_held || !other.moving() ||
-            other.goal == GoalKind::parking_staging ||
-            (other.goal != GoalKind::manual && distance(other.destination, other.parking) < same_point_mm))
+            other.goal_source == GoalKind::parking_staging ||
+            (other.goal_source != GoalKind::manual &&
+             distance(other.destination, other.parking) < same_point_mm))
             continue;
         if (swept_path_overlaps(other.body.position, other.route, other.body.half_extents + clearance,
                                 parked))
@@ -87,8 +88,8 @@ void Goals::coordinate_parking() {
     if (!motion.settings.parking_traffic)
         return;
     for (auto &m : fleet.movers) {
-        const bool staging = m.goal == GoalKind::parking_staging;
-        if (m.operator_held || m.goal == GoalKind::manual || m.goal == GoalKind::making_way ||
+        const bool staging = m.goal_source == GoalKind::parking_staging;
+        if (m.operator_held || m.goal_source == GoalKind::manual || m.goal_source == GoalKind::making_way ||
             (!staging && (!m.moving() || distance(m.destination, m.parking) >= same_point_mm)))
             continue;
         if (!parking_conflict(m, m.parking)) {
@@ -104,7 +105,7 @@ void Goals::coordinate_parking() {
         const auto staging_place = holding_position(m, m.parking);
         if (distance(staging_place, m.parking) > same_point_mm) {
             set(m, staging_place);
-            m.goal = GoalKind::parking_staging;
+            m.goal_source = GoalKind::parking_staging;
         }
     }
 }

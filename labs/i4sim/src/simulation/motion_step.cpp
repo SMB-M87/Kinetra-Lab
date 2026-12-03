@@ -21,7 +21,7 @@ bool follow_route(Goals &goals, std::size_t i) {
         return false;
     // Congestion includes this mover's footprint; it is not evidence that
     // its route is obstructed. Replan only after sustained lack of progress.
-    const bool temporary = m.goal == GoalKind::making_way;
+    const bool temporary = m.goal_source == GoalKind::making_way;
     if (!temporary && !m.detour && ++tracking.replan >= goals.motion.replan &&
         tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);

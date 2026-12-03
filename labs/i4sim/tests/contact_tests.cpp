@@ -73,7 +73,7 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
                 ended[events[seen].movers[1]] = standing[events[seen].movers[1]] = events[seen].tick;
         for (std::size_t i = 0; i < count; ++i) {
             const auto &m = simulation.fleet().movers[i];
-            if (m.goal != GoalKind::making_way) {
+            if (m.goal_source != GoalKind::making_way) {
                 ended[i].reset();
                 standing[i].reset();
                 continue;

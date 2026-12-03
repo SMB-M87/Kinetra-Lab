@@ -80,7 +80,7 @@ void Production::update(Goals &goals) {
 void Production::schedule(Product &product, Goals &goals) {
     const auto &floor = goals.floor;
     auto &fleet = goals.fleet;
-    if (product.mover && fleet.movers[*product.mover].goal == GoalKind::making_way)
+    if (product.mover && fleet.movers[*product.mover].goal_source == GoalKind::making_way)
         return;
     const auto steps = recipe(product.kind);
     if (product.step >= steps.size())
@@ -170,7 +170,7 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     candidates.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
-        if (m.operator_held || m.product || m.goal != GoalKind::automatic)
+        if (m.operator_held || m.product || m.goal_source != GoalKind::automatic)
             continue;
         if (const float cost = distance(m.body.position, goal); cost < std::numeric_limits<float>::infinity())
             candidates.emplace_back(fleet.parks_enclosed(i) ? cost + enclosed_cost : cost, i);
@@ -197,7 +197,7 @@ void Production::update_product(Product &p, Goals &goals) {
     }
     auto &m = goals.fleet.movers.at(*p.mover);
     auto &producer = producers_.at(*p.producer);
-    if (m.operator_held || m.goal == GoalKind::making_way) {
+    if (m.operator_held || m.goal_source == GoalKind::making_way) {
         // A held or yielding mover does not wait for its departure; its wait starts again
         // when it is back, so the limit never lets it leave unchecked at once.
         departure_waits_.erase(p.id);

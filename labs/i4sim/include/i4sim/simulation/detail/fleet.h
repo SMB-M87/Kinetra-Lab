@@ -68,7 +68,7 @@ struct Fleet {
 
     /// Automatic parking returns temporarily staged outside active departure routes.
     std::size_t parking_waiting() const {
-        return count([](const Mover &m) { return m.goal == GoalKind::parking_staging; });
+        return count([](const Mover &m) { return m.goal_source == GoalKind::parking_staging; });
     }
     /// Movers stopped before a junction in the last tick.
     std::size_t junction_waiting() const {

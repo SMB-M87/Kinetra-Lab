@@ -130,16 +130,16 @@ void Simulation::configure_motion(MotionSettings settings) {
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {
         m.body.velocity = limited(m.body.velocity, step_.speed);
-        if (!settings.parking_traffic && m.goal == GoalKind::parking_staging)
+        if (!settings.parking_traffic && m.goal_source == GoalKind::parking_staging)
             goals().set(m, m.parking);
-        else if (m.moving() && m.goal != GoalKind::making_way &&
+        else if (m.moving() && m.goal_source != GoalKind::making_way &&
                  (routes_change || (m.detour && !settings.recovery))) {
             // Setting the same goal again replans the route but keeps its origin. A recovery
             // detour ends with recovery: a mover keeping one would skip its own obstruction
             // replanning, and nothing else would free it.
-            const auto goal = m.goal;
+            const auto goal = m.goal_source;
             goals().set(m, m.destination);
-            m.goal = goal;
+            m.goal_source = goal;
         }
     }
 }
@@ -233,7 +233,7 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
         return {GoalRejection::unreachable};
     goals().set(m, *goal);
-    m.goal = GoalKind::manual;
+    m.goal_source = GoalKind::manual;
     return {};
 }
 void Simulation::tick() {

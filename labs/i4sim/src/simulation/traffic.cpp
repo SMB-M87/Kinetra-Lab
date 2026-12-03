@@ -149,7 +149,7 @@ void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet 
     auto axis = [&](Vec2 value) { return shape.vertical ? value.y : value.x; };
     const auto &a = fleet.movers[occupants[0]], &b = fleet.movers[occupants[1]];
     // Only two stalled movers that stand still and want to pass each other.
-    if (a.goal == GoalKind::making_way || b.goal == GoalKind::making_way || a.operator_held ||
+    if (a.goal_source == GoalKind::making_way || b.goal_source == GoalKind::making_way || a.operator_held ||
         b.operator_held || !a.moving() || !b.moving() ||
         fleet.progress[occupants[0]].no_progress < stall_steps_ ||
         fleet.progress[occupants[1]].no_progress < stall_steps_ || length(a.body.velocity) > stop_speed_ ||
@@ -284,7 +284,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
                 result.occupants[j].push_back(i);
             // A temporary parking trip can leave a zone enabled around it, but
             // cannot request entry or reserve the exit it is already avoiding.
-            if (m.goal == GoalKind::making_way || m.operator_held || !m.moving() || m.route.empty())
+            if (m.goal_source == GoalKind::making_way || m.operator_held || !m.moving() || m.route.empty())
                 continue;
             Body zone;
             zone.position = shape.center;

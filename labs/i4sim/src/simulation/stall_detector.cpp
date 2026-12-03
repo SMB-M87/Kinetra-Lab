@@ -29,7 +29,7 @@ StallMoverState state(const Mover &mover) {
     if (!mover.moving() || mover.operator_held)
         return StallMoverState::standing;
     const auto &coord = mover.coordination;
-    if (mover.goal == GoalKind::making_way || mover.route.empty() || coord.junction_waiting ||
+    if (mover.goal_source == GoalKind::making_way || mover.route.empty() || coord.junction_waiting ||
         coord.exit_waiting || coord.corridor_waiting || coord.corridor_retreating || coord.passing)
         return StallMoverState::busy;
     return StallMoverState::observed;

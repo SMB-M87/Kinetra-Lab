@@ -30,7 +30,7 @@ bool coordinated(const Mover &m) {
 }
 
 bool at_parking(const Mover &m) {
-    return m.goal == GoalKind::automatic && m.lifecycle == MoverLifecycle::idle &&
+    return m.goal_source == GoalKind::automatic && m.lifecycle == MoverLifecycle::idle &&
            distance(m.body.position, m.parking) < same_point_mm;
 }
 
@@ -158,7 +158,7 @@ std::vector<Vec2> refuge_candidates(const Goals &goals, std::size_t index) {
 void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, GoalKind kind) {
     auto &m = goals.fleet.movers[index];
     goals.set(m, route.back());
-    m.goal = kind;
+    m.goal_source = kind;
     m.route = std::move(route);
     m.lifecycle = MoverLifecycle::moving;
     auto &progress = goals.fleet.progress[index];
@@ -198,7 +198,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     MakeWayMover mover(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
-        return {m.body.position, m.destination, m.parking, motion(m), m.goal == GoalKind::making_way};
+        return {m.body.position, m.destination, m.parking, motion(m), m.goal_source == GoalKind::making_way};
     }
 
     std::optional<std::uint64_t> stall(std::size_t beneficiary) const override {
@@ -249,7 +249,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     void assign(std::size_t index, std::vector<Vec2> route, MakeWayRoute purpose) override {
         const auto kind =
-            purpose == MakeWayRoute::yielding ? GoalKind::making_way : goals_.fleet.movers[index].goal;
+            purpose == MakeWayRoute::yielding ? GoalKind::making_way : goals_.fleet.movers[index].goal_source;
         install_route(goals_, index, std::move(route), kind);
     }
 
@@ -258,7 +258,9 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         goals_.fleet.progress[blocker].make_way_braking = true;
     }
 
-    void returned(std::size_t blocker) override { goals_.fleet.movers[blocker].goal = GoalKind::automatic; }
+    void returned(std::size_t blocker) override {
+        goals_.fleet.movers[blocker].goal_source = GoalKind::automatic;
+    }
 
     void event(MakeWayEvent event) override {
         if (event.kind == MakeWayEvent::Kind::ended && event.blocker < ended_.size())
@@ -317,7 +319,7 @@ void MakeWay::release_stranded(Goals &goals) {
     ended_.resize(movers.size());
     for (std::size_t i = 0; i < movers.size(); ++i) {
         auto &m = movers[i];
-        if (m.goal != GoalKind::making_way) {
+        if (m.goal_source != GoalKind::making_way) {
             ended_[i].reset();
             continue;
         }
@@ -342,7 +344,7 @@ void MakeWay::release_stranded(Goals &goals) {
         }
         // The lifecycle sees a mover that no longer yields and forgets its trip.
         ended_[i].reset();
-        m.goal = GoalKind::automatic;
+        m.goal_source = GoalKind::automatic;
         if (!m.product)
             goals.set(m, m.parking);
     }

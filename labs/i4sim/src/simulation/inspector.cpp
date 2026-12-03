@@ -45,7 +45,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
     const auto per_second_squared = [rate](Vec2 value) { return value * float(rate * rate); };
     InspectorGroup route{"ROUTE",
                          {{"GOAL", inspector_vector(mover.destination, " MM")},
-                          {"GOAL TYPE", goal_name(mover.goal)},
+                          {"GOAL TYPE", goal_name(mover.goal_source)},
                           {"WAYPOINTS LEFT", std::to_string(mover.route.size())}}};
     for (std::size_t i = 0; i < mover.route.size(); ++i)
         route.rows.push_back({std::to_string(i + 1), inspector_vector(mover.route[i], " MM")});

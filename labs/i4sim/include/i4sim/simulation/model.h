@@ -186,7 +186,7 @@ struct Mover {
     /// Where the mover is in reaching `destination`.
     MoverLifecycle lifecycle{MoverLifecycle::idle};
     /// Who chose `destination`.
-    GoalKind goal{GoalKind::automatic};
+    GoalKind goal_source{GoalKind::automatic};
     /// Held by the operator (`Simulation::toggle_mover`): the mover stands still and keeps
     /// its goal and product.
     bool operator_held{};

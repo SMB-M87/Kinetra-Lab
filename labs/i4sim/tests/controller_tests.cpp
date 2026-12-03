@@ -194,7 +194,7 @@ TEST_CASE("a showcase scene arrives with its description, settings and goals") {
     CHECK_FALSE(simulation.workload());
     for (const auto &mover : simulation.fleet().movers) {
         CHECK(mover.moving());
-        CHECK(mover.goal == i4sim::GoalKind::manual);
+        CHECK(mover.goal_source == i4sim::GoalKind::manual);
     }
     CHECK_MESSAGE(simulation.state() == RunState::running, "a scene plays without waiting for Space");
     CHECK_FALSE(controller.awaiting_start());
@@ -657,7 +657,7 @@ TEST_CASE("a shift right click selects like a left click and holds or blocks not
     CHECK_MESSAGE(!controller.selected_producer(),
                   "on empty floor it clears the producer, as a left click does");
     CHECK(controller.selected_mover() == 1);
-    CHECK_MESSAGE(controller.simulation().fleet().movers[1].goal != i4sim::GoalKind::manual,
+    CHECK_MESSAGE(controller.simulation().fleet().movers[1].goal_source != i4sim::GoalKind::manual,
                   "a goal needs a left click");
 }
 
@@ -672,7 +672,7 @@ TEST_CASE("shift-click sends the selected mover and a rejected goal shows a mess
     const auto &west = controller.simulation().fleet().movers[0];
     CHECK(west.destination.x == doctest::Approx(1200));
     CHECK(west.destination.y == doctest::Approx(400));
-    CHECK(west.goal == i4sim::GoalKind::manual);
+    CHECK(west.goal_source == i4sim::GoalKind::manual);
     CHECK(controller.message().empty());
     CHECK_MESSAGE(controller.selected_mover() == 0, "a goal keeps the selection");
 
@@ -705,7 +705,7 @@ TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it t
     const Vec2 near_wall{mover.body.position.x, 930};
     frame(controller, camera, shift_click(input, camera, near_wall));
     CHECK(controller.message().empty());
-    CHECK(mover.goal == i4sim::GoalKind::manual);
+    CHECK(mover.goal_source == i4sim::GoalKind::manual);
     CHECK(mover.destination.x == doctest::Approx(near_wall.x));
     CHECK(mover.destination.y == doctest::Approx(960 - 77.5f));
 
