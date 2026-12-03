@@ -96,6 +96,8 @@ Switching a system of a tick off is a debug function, never a setting: only the 
 - its summary, `Session::status()`, ends in ` | systems off: ` and the labels in tick order (`kinetra_lab::systems_off_line`);
 - each record of its `--inspect` trace holds `"systems off"`, the same labels as a JSON array (`kinetra_lab::write_inspector_tick`).
 
+RESET PARAMETERS switches every system of the list on again (`kinetra_lab::enable_systems`), those without a row included, so after a reset the run names no system off.
+
 **Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and rule from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
 
 ## Tests

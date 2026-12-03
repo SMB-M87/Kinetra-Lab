@@ -132,8 +132,9 @@ class Application {
     /// DIFFICULTY is the settings panel's, not a row here.
     ///
     /// The tuning rows change the world's balance (dotio::Simulation::settings) and its enemy
-    /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS. The rows follow the
-    /// contract of kinetra::DebugEntry: they refer to this application, which must outlive them.
+    /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS, and switches every
+    /// system of game_tick() on again. The rows follow the contract of kinetra::DebugEntry: they refer to
+    /// this application, which must outlive them.
     std::vector<kinetra::DebugEntry> debug_entries();
     /// The systems of a game tick, for the SYSTEMS rows and tests. Switching one off is a
     /// debug function (kinetra::Pipeline): every system is on in a new application, and a
