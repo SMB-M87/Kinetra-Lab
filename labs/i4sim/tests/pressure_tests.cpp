@@ -18,6 +18,7 @@
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/pressure.h"
 #include "i4sim/testing/recorder.h"
 
 #include <doctest/doctest.h>
@@ -39,8 +40,11 @@
 namespace {
 using namespace i4sim;
 
+using i4sim::test::at_goal;
 using i4sim::test::count;
 using i4sim::test::passing_contacts;
+using i4sim::test::plan_summary;
+using i4sim::test::PressureScenario;
 using i4sim::test::Recorder;
 
 /// The steps per second of the convergence cases: 2, 1, 0.5 and 0.25 mm per step at the top
@@ -61,14 +65,6 @@ constexpr float approach_tolerance_mm = 2;
 /// second still fails when the mover takes another way around the stopped mover or waits.
 const std::vector<double> lane_stop_tolerance{0.5, arrival_tolerance_seconds, arrival_tolerance_seconds};
 
-/// A fixture with one manual goal per mover, run for a fixed simulated time.
-struct Scenario {
-    std::string_view fixture;
-    std::vector<Vec2> goals;
-    /// Simulated seconds of the run, at every step.
-    unsigned seconds;
-};
-
 /// What a finished run gives its case.
 struct Outcome {
     /// The recorded line, which pins the exact run at the default step.
@@ -84,30 +80,6 @@ struct Outcome {
 
 /// Called after every tick, to observe whether the scenario's situation occurs.
 using Watch = std::function<void(const Simulation &)>;
-
-/// True when `mover` rests on its goal.
-bool at_goal(const Mover &mover) {
-    return !mover.moving() && kinetra::distance(mover.body.position, mover.destination) < 0.1f;
-}
-
-/// The passing plans of a run as the recorded line writes them: formed, crossed and ended
-/// per reason.
-std::string plan_summary(std::span<const SimulationEvent> events) {
-    std::ostringstream text;
-    text << "plans=" << count(events, EventKind::passing_formed)
-         << " crossings=" << count(events, EventKind::passing_crossing) << " ends=";
-    bool any = false;
-    for (auto end : {PassingEnd::completed, PassingEnd::disabled, PassingEnd::participant_stopped,
-                     PassingEnd::participant_held, PassingEnd::traffic_control, PassingEnd::obstructed,
-                     PassingEnd::no_progress, PassingEnd::goal_changed})
-        if (const auto ended = count(events, EventKind::passing_ended, end)) {
-            text << (any ? "," : "") << name(end) << ':' << ended;
-            any = true;
-        }
-    if (!any)
-        text << "none";
-    return text.str();
-}
 
 /// Reduces a finished run to its recorded line.
 std::string outcome(const Recorder &recorder, const Simulation &simulation, const FlowMetrics &flow) {
@@ -144,7 +116,7 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
 /// Runs `scenario` under `profile` at `steps_per_second`, requires that it ends without
 /// contact, with every mover at its goal and without a stuck mover, and returns its outcome;
 /// `watch` sees every tick.
-Outcome run(const Scenario &scenario, SteeringProfile profile, unsigned steps_per_second,
+Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned steps_per_second,
             const Watch &watch) {
     Simulation simulation(load_blueprint(std::filesystem::path(__FILE__).parent_path() /
                                          (std::string(scenario.fixture) + ".json")));
@@ -256,7 +228,7 @@ bool first_pair_passing(const Simulation &simulation) {
 Outcome three_oncoming(SteeringProfile profile, unsigned steps_per_second) {
     bool paired = false;
     auto result =
-        run({"pressure-three-oncoming", {{3300, 800}, {300, 800}, {700, 800}}, 30}, profile, steps_per_second,
+        run(i4sim::test::three_oncoming_scenario(), profile, steps_per_second,
             [&](const Simulation &simulation) { paired = paired || first_pair_passing(simulation); });
     CHECK_MESSAGE(paired, "The lone mover never formed a plan with the first oncoming mover");
     return result;
@@ -267,16 +239,15 @@ Outcome lane_intrusion(SteeringProfile profile, unsigned steps_per_second) {
     // Centers closer than 250 mm put the bodies (113 mm squares) within a body width of
     // each other, so the crossing mover is inside the passing lanes.
     float closest = std::numeric_limits<float>::infinity();
-    auto result =
-        run({"pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1300, 1500}}, 25}, profile,
-            steps_per_second, [&](const Simulation &simulation) {
-                if (!first_pair_passing(simulation))
-                    return;
-                const auto crossing = simulation.fleet().movers[2].body.position;
-                for (std::size_t mover = 0; mover < 2; ++mover)
-                    closest = std::min(
-                        closest, kinetra::distance(crossing, simulation.fleet().movers[mover].body.position));
-            });
+    auto result = run(
+        i4sim::test::lane_intrusion_scenario(), profile, steps_per_second, [&](const Simulation &simulation) {
+            if (!first_pair_passing(simulation))
+                return;
+            const auto crossing = simulation.fleet().movers[2].body.position;
+            for (std::size_t mover = 0; mover < 2; ++mover)
+                closest = std::min(
+                    closest, kinetra::distance(crossing, simulation.fleet().movers[mover].body.position));
+        });
     CHECK_MESSAGE(closest < 250, "The crossing mover never came near an active passing pair");
     return result;
 }
@@ -289,13 +260,12 @@ Outcome lane_stop(SteeringProfile profile, unsigned steps_per_second) {
     // on the place mover 0 heads for.
     bool blocked = false;
     auto result =
-        run({"pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1330, 636}}, 25}, profile,
-            steps_per_second, [&](const Simulation &simulation) {
-                const auto target = simulation.passing().target(0);
-                blocked =
-                    blocked || (first_pair_passing(simulation) && target &&
-                                kinetra::distance(simulation.fleet().movers[2].body.position, *target) < 130);
-            });
+        run(i4sim::test::lane_stop_scenario(), profile, steps_per_second, [&](const Simulation &simulation) {
+            const auto target = simulation.passing().target(0);
+            blocked =
+                blocked || (first_pair_passing(simulation) && target &&
+                            kinetra::distance(simulation.fleet().movers[2].body.position, *target) < 130);
+        });
     CHECK_MESSAGE(blocked, "The stopping mover never stood on an active passing target");
     return result;
 }
@@ -303,10 +273,9 @@ Outcome lane_stop(SteeringProfile profile, unsigned steps_per_second) {
 /// Two head-on pairs on parallel lines 400 mm apart.
 Outcome simultaneous(SteeringProfile profile, unsigned steps_per_second) {
     std::size_t most = 0;
-    auto result = run({"pressure-simultaneous", {{1900, 600}, {500, 600}, {1900, 1000}, {500, 1000}}, 25},
-                      profile, steps_per_second, [&](const Simulation &simulation) {
-                          most = std::max(most, simulation.passing().pairs());
-                      });
+    auto result =
+        run(i4sim::test::simultaneous_scenario(), profile, steps_per_second,
+            [&](const Simulation &simulation) { most = std::max(most, simulation.passing().pairs()); });
     CHECK_MESSAGE(most == 2, "The two pairs never held passing plans at the same time");
     return result;
 }
@@ -315,7 +284,7 @@ Outcome simultaneous(SteeringProfile profile, unsigned steps_per_second) {
 /// y = 600 and y = 1600.
 Outcome narrow_aisle(SteeringProfile profile, unsigned steps_per_second) {
     bool met = false;
-    auto result = run({"pressure-narrow-aisle", {{800, 1900}, {800, 300}}, 30}, profile, steps_per_second,
+    auto result = run(i4sim::test::narrow_aisle_scenario(), profile, steps_per_second,
                       [&](const Simulation &simulation) {
                           const auto inside = [&](std::size_t mover) {
                               const float y = simulation.fleet().movers[mover].body.position.y;

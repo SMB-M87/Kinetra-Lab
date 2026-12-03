@@ -24,6 +24,10 @@ if(BUILD_TESTING)
         SOURCES tests/scene_characterization_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_passing_tests PREFIX kinetra_demo_passing
         SOURCES tests/passing_tests.cpp LIBRARIES kinetra_demo_testing)
+    # Metamorphic relations on arranged scenes: turned, moved and reordered scenes give the same
+    # arrivals and passing within a tolerance.
+    kinetra_add_doctest(kinetra_demo_metamorphic_tests PREFIX kinetra_demo_metamorphic
+        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_terrain_tests PREFIX kinetra_demo_terrain
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo

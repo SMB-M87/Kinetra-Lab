@@ -222,6 +222,7 @@ All suites but the graphics one run without a window and share [demo/testing/sce
 | [terrain_tests.cpp](tests/terrain_tests.cpp) | `kinetra_demo_terrain` | Streaming, population, sleep and wake, holding, both wander modes, home range, commands, detours, arrival, the player's walk, Ghost isolation |
 | [application_tests.cpp](tests/application_tests.cpp), [debug_menu_tests.cpp](tests/debug_menu_tests.cpp), [scenario_tests.cpp](tests/scenario_tests.cpp), [showcase_tests.cpp](tests/showcase_tests.cpp), [world_classes_tests.cpp](tests/world_classes_tests.cpp) | `kinetra_demo` | The frame, pause, UPS and input; tuning; forces and aids, also refilled while paused; snapshots and trails; the menu's rows; the scenarios; each showcase script and every showcase for 40 s; each part of the simulation on its own |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_demo_passing` | Plans ending on a new goal, PASSING off and `place_agents`; four pressure situations under both models, asserting outcomes |
+| [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_demo_metamorphic` | Metamorphic relations (#243, step 11): arranged scenes (head-on, a column, a crossing, a doorway) turned about the arena's center, moved by whole chunks and with their agents added in reverse order give each agent's arrival within 6 ticks, the same passing plans, no deep overlap and the closest approach within 0.02 units, under both models; the relations that fail are `finding:` cases marked `should_fail` ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_demo_graphics` (label `graphics`) | The inspector, the length and layering of arrows and routes, the aids |
 | [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_demo_bench_adapter` | The experiments' adapter: scenarios, variants and their faults, a run without offsets equal to the `Application`'s, the start offsets, runs equal on one thread and on four, legs and formation, the event log, `runs.csv` and the statistics; a variant against itself equivalent on every tier, and legacy steering against reciprocal avoidance decided, through Kinetra's paired statistics ([experiments](#experiments)) |
 | [bench_smoke.cmake](tests/bench_smoke.cmake) | `kinetra_demo_bench_smoke` | The smoke experiment through `kinetra_bench` on two threads and on one, equal by runs and event logs |
@@ -229,12 +230,25 @@ All suites but the graphics one run without a window and share [demo/testing/sce
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target kinetra_demo_tests kinetra_demo_terrain_tests kinetra_demo_crowd_tests kinetra_demo_crowd_characterization_tests kinetra_demo_characterization_tests kinetra_demo_passing_tests
+cmake --build --preset release --target kinetra_demo_tests kinetra_demo_terrain_tests kinetra_demo_crowd_tests kinetra_demo_crowd_characterization_tests kinetra_demo_characterization_tests kinetra_demo_passing_tests kinetra_demo_metamorphic_tests
 ctest --test-dir build-release -R '^kinetra_demo' -LE soak
 cmake --workflow --preset graphics   # adds kinetra_demo_graphics
 ```
 
 The contact response of whole bodies is tested in Kinetra (`kinetra_contact_response_tests`). Desktop feel and performance need manual checks.
+
+### Metamorphic relations
+
+A metamorphic relation transforms a scene and states what the run must then give ([design, D13](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#metamorphic-tests)). `metamorphic_tests.cpp` arranges scenes as the passing suite does, in the authored arena with PASSING on, and runs each as authored and transformed: turned by quarter turns about the arena's center (the frame turns with it, 28 units wide and 44 high), moved by one and two chunks (32 units each), or with the agents added in reverse order, which reverses their order in the world.
+
+| Relation | Holds | Fails (a `finding:` case) |
+| --- | --- | --- |
+| Quarter, half and three quarter turns | Every scene under reciprocal avoidance, and head-on, column and crossing under legacy steering, within 0.003 units of the turned path | The doorway under legacy steering: arrivals up to 425 ticks apart and other passing plans |
+| Move by one and two chunks | Every scene but the legacy doorway, within 0.02 units of the path | The legacy doorway: an arrival 16 ticks off |
+| Reverse order | Every scene but the legacy doorway | The legacy doorway: an arrival 8 ticks off |
+| Move by 1,024 chunks | | Every scene: floats step by 1/256 unit at 32,768 units, more than the 0.001 contact slop; arrivals 6 to 112 ticks late, the crossing's closest approach 0.58 units nearer |
+
+A turn by quarters only swaps and negates coordinates, which floating point does exactly, and every scene but the legacy doorway keeps to its turned path within 0.003 units; the doorway's six agents jostle under legacy steering, so its run amplifies any change in the order of the world's work. Long runs of the relations, the showcases turned, are not in the harness yet: the adapter would have to rebuild a showcase's script from its stops, and Demo has no metrics type for a verdict.
 
 ### Experiments
 
@@ -269,6 +283,8 @@ cmake --build --preset release --target kinetra_bench
 Not covered: the player's input and clicks, the debug menu's tuning, and a crowd that streams while the player walks.
 
 ## Open points
+
+- Metamorphic findings ([relations](#metamorphic-relations)): the doorway under legacy steering parts under every turn, a move and a reorder; 32,768 units from the origin every scene arrives late. Long runs of the relations need the showcases transformed in the adapter.
 
 - The circular planning envelope can reject narrow gaps, and moving crowds may prevent arrival; an agent near the edge of the active area can walk out and fall asleep there.
 - At a UPS the processor cannot reach, the simulation runs slower than asked and the statistics line shows by how much ([performance](../../docs/performance.md#demo)).
