@@ -1,0 +1,12 @@
+{
+  "lab": "demo",
+  "description": "Smoke experiment: both avoidance models on a shuttle, a roam, a formation and Terrain, two seeds of two seconds, for the CTest run",
+  "seconds": 2,
+  "budgetSeconds": 30,
+  "scenarios": ["corridor", "chaos", "fleet", "terrain-24"],
+  "seeds": [1, 2],
+  "variants": {
+    "reciprocal": {},
+    "legacy": {"avoidance": "legacy"}
+  }
+}

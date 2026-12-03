@@ -1,0 +1,12 @@
+{
+  "lab": "demo",
+  "description": "Avoidance experiment: legacy steering against reciprocal avoidance, every showcase and Terrain with the default 48 agents, thirty seeds of a minute",
+  "seconds": 60,
+  "budgetSeconds": 240,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-48"],
+  "seeds": {"from": 1, "count": 30},
+  "variants": {
+    "reciprocal": {},
+    "legacy": {"avoidance": "legacy"}
+  }
+}
