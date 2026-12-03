@@ -4,16 +4,29 @@
 find_package(nlohmann_json 3.11 REQUIRED)
 
 # The lab-neutral part: the experiment file and the tables.
-add_library(kinetra_bench_core STATIC src/experiment_file.cpp src/tables.cpp)
+add_library(kinetra_bench_core STATIC src/comparison.cpp src/experiment_file.cpp src/run_record.cpp src/tables.cpp)
 target_include_directories(kinetra_bench_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_bench_core PUBLIC Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
 
+# The commits the tool is built from, for run.json: written at every build, and rewritten only when
+# one changed, so that only main.cpp recompiles then.
+set(bench_build_info "${CMAKE_CURRENT_BINARY_DIR}/generated/bench_build_info.h")
+add_custom_target(kinetra_bench_build_info
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DOUTPUT=${bench_build_info}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/build_info.cmake"
+    BYPRODUCTS "${bench_build_info}"
+    COMMENT "Recording the commits of kinetra_bench's build"
+    VERBATIM)
+
 add_executable(kinetra_bench src/main.cpp)
+add_dependencies(kinetra_bench kinetra_bench_build_info)
+target_include_directories(kinetra_bench PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_definitions(kinetra_bench PRIVATE "KINETRA_BENCH_BUILD_TYPE=\"$<IF:$<CONFIG:>,unknown,$<CONFIG>>\"")
 target_link_libraries(kinetra_bench PRIVATE kinetra_bench_core kinetra_i4sim_bench_adapter)
 kinetra_i4sim_bundle_blueprints(kinetra_bench)
 
 kinetra_add_doctest(kinetra_bench_tests PREFIX kinetra_bench
-    SOURCES tests/bench_tests.cpp LIBRARIES kinetra_bench_core kinetra_i4sim_bench_adapter)
+    SOURCES tests/bench_tests.cpp tests/comparison_tests.cpp LIBRARIES kinetra_bench_core kinetra_i4sim_bench_adapter)
 kinetra_i4sim_bundle_blueprints(kinetra_bench_tests)
 # The experiment files and the standard recording, read from the source tree.
 target_compile_definitions(kinetra_bench_tests PRIVATE
@@ -21,6 +34,7 @@ target_compile_definitions(kinetra_bench_tests PRIVATE
 add_test(NAME kinetra_bench_end_to_end COMMAND ${CMAKE_COMMAND}
     "-DBENCH=$<TARGET_FILE:kinetra_bench>"
     "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/smoke.json"
+    "-DCOMPARISON=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/comparison-smoke.json"
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/end-to-end"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/end_to_end.cmake")
 set_tests_properties(kinetra_bench_end_to_end PROPERTIES LABELS unit)

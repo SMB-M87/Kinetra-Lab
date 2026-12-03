@@ -13,6 +13,7 @@
 
 #include <kinetra/experiment/runner.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -93,6 +94,71 @@ class BenchAdapter {
     std::vector<BenchVariant> variants_;
     std::vector<BenchFloor> floors_;
     double seconds_{};
+};
+
+/// i4sim's metrics and objective for kinetra_bench's paired comparison, read from runs.csv, so
+/// that two outputs compare without running anything. Built from the variants' settings alone,
+/// without loading a floor. Thread-safe once built.
+///
+/// The objective is the design's (#243), with the columns that exist until i4sim's new metrics:
+/// tier 1 counts the contacts steering made or would have made, tier 2 throughput, tier 3
+/// waiting by speed (`waiting_for_progress()`), which the measure by displacement joins later.
+class BenchMetrics {
+  public:
+    /// A metric of runs.csv: its name with its unit, its label for a reader, whether a lower
+    /// value is better, whether it is pooled over floors by log ratio (a positive rate) rather
+    /// than by difference, and whether it should be zero in every run.
+    struct Metric {
+        std::string_view name, label;
+        bool lower_is_better, log_ratio, zero_goal;
+    };
+    /// A tier of the objective: a metric by name and its margin, a fraction of the baseline.
+    struct Tier {
+        std::string_view metric;
+        double margin;
+    };
+
+    static constexpr std::array metrics{
+        // SAFETY STOP cuts every move that would touch, so contacts stay zero by construction:
+        // each cut is a contact steering would have made. With SAFETY STOP off the cuts are zero
+        // and the contacts count.
+        Metric{"steering_contacts", "contacts and SAFETY STOP cuts", true, false, true},
+        Metric{"products_per_hour", "products per simulated hour", false, true, false},
+        // Mover-seconds by waiting_for_progress(), the speed of one step: the measure by
+        // displacement comes with i4sim's new metrics.
+        Metric{"waiting_mover_s", "mover-seconds waiting, by speed", true, false, false},
+        Metric{"contacts", "contacts", true, false, true},
+        Metric{"safety_stops", "SAFETY STOP cuts", true, false, true},
+        Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, false},
+        Metric{"contact_pair_s", "pair-seconds in contact", true, false, true},
+        Metric{"contact_episodes", "contact episodes", true, false, true},
+        Metric{"stuck_at_end", "movers stuck at the end", true, false, true},
+        Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
+               false},
+        Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
+    };
+    /// Lexicographic, with the design's margins (D4): none on contacts, 1 % on throughput and
+    /// 5 % on waiting.
+    static constexpr std::array objective{
+        Tier{"steering_contacts", 0},
+        Tier{"products_per_hour", 0.01},
+        Tier{"waiting_mover_s", 0.05},
+    };
+
+    /// Reads the steps per second of every variant from `variant_settings`, parallel to
+    /// `variants`, as BenchAdapter does. Throws std::runtime_error as parse_motion_settings().
+    BenchMetrics(std::span<const std::string> variants, std::span<const std::string> variant_settings);
+
+    /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
+    /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
+    /// `ticks_per_second` and `replay`. Counters in ticks become seconds at the variant's step,
+    /// and products per hour count over the ticks the run made. Throws std::runtime_error for
+    /// another number of fields, an unknown variant or a field that is not a number.
+    std::vector<double> values(std::span<const std::string> fields) const;
+
+  private:
+    std::vector<std::string> variants_;
+    std::vector<double> steps_per_second_;
 };
 
 /// What the runs of one variant give together, on every floor or on one.

@@ -1,0 +1,14 @@
+{
+  "lab": "i4sim",
+  "description": "Comparison smoke experiment: Original against itself and at half its speed, for the end-to-end test",
+  "seconds": 60,
+  "budgetSeconds": 60,
+  "scenarios": ["test-environment"],
+  "seeds": {"from": 1, "count": 10},
+  "baseline": "original",
+  "variants": {
+    "original": {"profile": "original"},
+    "original-again": {"profile": "original"},
+    "original-half-speed": {"profile": "original", "speed": 200}
+  }
+}

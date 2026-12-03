@@ -1,0 +1,204 @@
+#pragma once
+// The paired comparison of kinetra_bench, whatever the lab: candidates against a baseline on the
+// same scenarios and seeds, each metric's differences with a bootstrap interval, effect sizes and
+// the worst seed, and the verdict of the lab's objective, an ordered list of tiers. The
+// statistics are Kinetra's (kinetra/experiment/statistics.h); this file pairs the runs, orients
+// the intervals by each metric's direction, applies the margins and writes comparison.csv and
+// report.md.
+//
+// A comparison is either of two variants within one output (`run` with a `baseline` in the
+// experiment) or of one variant across two outputs of the same experiment (`compare`, a
+// baseline build against a candidate build).
+#include <kinetra/experiment/statistics.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace bench {
+/// Which way a metric improves.
+enum class Direction { lower_is_better, higher_is_better };
+
+/// How the differences of a metric are pooled over scenarios whose values differ by orders of
+/// magnitude.
+enum class Pooling {
+    /// The stratified mean of `log(candidate / baseline)`, as a relative change: for rates that
+    /// are positive in every run, such as products per hour. A metric with a value that is not
+    /// positive in some run falls back to `difference` for that comparison.
+    log_ratio,
+    /// The stratified mean of `candidate - baseline`, every scenario weighing the same: for
+    /// counts that can be zero.
+    difference,
+};
+
+/// A metric the comparison reads from every run.
+struct Metric {
+    /// Its column name in comparison.csv, with its unit (`products_per_hour`).
+    std::string name;
+    /// What it measures, for a reader of report.md.
+    std::string label;
+    Direction direction{Direction::lower_is_better};
+    Pooling pooling{Pooling::difference};
+    /// A count that should be zero in every run (contacts, cuts): the report gives how many runs
+    /// show one, or the rule-of-three bound when none does.
+    bool zero_goal{};
+};
+
+/// A tier of an objective: a metric and its margin.
+struct Tier {
+    /// Index into Objective::metrics.
+    std::size_t metric{};
+    /// The margin as a fraction of the baseline (0.01 is 1 %): of the relative change for a
+    /// metric pooled by log ratio, of the stratified baseline mean for one pooled by difference.
+    /// Zero or more.
+    double margin{};
+};
+
+/// A lab's objective: its metrics, and the tiers that decide, most important first. The
+/// metrics that are no tier are descriptive.
+struct Objective {
+    std::vector<Metric> metrics;
+    std::vector<Tier> tiers;
+};
+
+/// What one run gives the comparison.
+struct RunValues {
+    std::string variant, scenario;
+    std::uint32_t seed{};
+    /// One value per metric of the objective, in its order; each finite.
+    std::vector<double> values;
+    /// The command that repeats the run alone.
+    std::string replay;
+};
+
+/// One seed of one scenario, run by the baseline and by the candidate.
+struct Pair {
+    std::uint32_t seed{};
+    std::vector<double> baseline, candidate;
+    std::string candidate_replay;
+};
+
+/// A candidate against its baseline: their runs paired by scenario and seed.
+struct Pairing {
+    /// Names for a reader: the variants, or a variant in two outputs.
+    std::string candidate, baseline;
+    /// The scenarios in the order of the runs, and the pairs of each, in the order of the runs.
+    std::vector<std::string> scenarios;
+    std::vector<std::vector<Pair>> pairs;
+};
+
+/// Pairs each variant of `runs` but `baseline` with `baseline`, by scenario and seed, in the
+/// order the variants first appear. Throws std::runtime_error when `baseline` has no run, or a
+/// candidate's runs and the baseline's differ in their scenarios and seeds.
+std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_view baseline);
+
+/// Pairs every variant of `candidate` with the same variant of `baseline`, two outputs of the
+/// same experiment, by scenario and seed. Names the sides `variant` and `variant` in
+/// `baseline_name`. Throws std::runtime_error unless both hold the same runs.
+std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
+                                  std::string_view baseline_name);
+
+/// What a tier, or a whole comparison, concludes.
+enum class Verdict { better, equivalent, worse, inconclusive };
+
+/// The name of `verdict` as the report writes it.
+std::string_view verdict_name(Verdict verdict);
+
+/// The verdict of one tier from its interval oriented so that positive is worse, in the units of
+/// `margin` (zero or more): `better` when the interval lies wholly below zero; `worse` when it
+/// reaches past the margin above zero; `equivalent` when it lies within the margin on both
+/// sides; `inconclusive` otherwise, and when there is no interval.
+Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double margin);
+
+/// One line of comparison.csv: one metric of one candidate, on one scenario or pooled.
+struct ComparisonRow {
+    std::size_t metric{};
+    /// The scenario, or empty for the row pooled over every scenario.
+    std::string scenario;
+    std::size_t pairs{};
+    /// Means of each side; pooled, the mean over scenarios of each scenario's mean.
+    double baseline_mean{}, candidate_mean{};
+    /// How the estimate and its interval are expressed: per scenario and for a metric pooled by
+    /// difference, the mean difference; pooled by log ratio, the mean log ratio.
+    Pooling statistic{Pooling::difference};
+    /// The estimate, and its interval at `confidence`; no interval with too few pairs.
+    double estimate{};
+    std::optional<kinetra::Interval> interval;
+    double confidence{0.95};
+    /// The estimate and its interval as a relative change (0.02 is 2 %); none when the baseline
+    /// mean is zero.
+    std::optional<double> relative_change;
+    std::optional<kinetra::Interval> relative_interval;
+    /// d_z of the differences (of the log ratios, pooled by log ratio); none pooled by difference
+    /// over scenarios, where scales mix.
+    std::optional<double> effect_size;
+    /// Pairs in which the candidate is better, equal and worse, by the metric's direction.
+    std::size_t wins{}, ties{}, losses{};
+    /// Correlation within pairs; per scenario only.
+    std::optional<double> correlation;
+    std::optional<double> p_value;
+    /// The candidate's seed with the worst value of the metric, and that value and its replay
+    /// command; per scenario only.
+    std::optional<std::uint32_t> worst_seed;
+    double worst_value{};
+    std::string worst_replay;
+    /// Runs of the candidate in which the metric is not zero.
+    std::size_t candidate_nonzero{};
+    /// The tier this pooled row decides, and its margin in the units of the oriented interval
+    /// and its verdict.
+    std::optional<std::size_t> tier;
+    double margin{};
+    std::optional<Verdict> verdict;
+};
+
+/// The comparison of one candidate with its baseline.
+struct CandidateResult {
+    std::string candidate, baseline;
+    /// Pooled rows first, one per metric in the objective's order, then per scenario.
+    std::vector<ComparisonRow> rows;
+    Verdict verdict{Verdict::equivalent};
+    /// The tier that decided, an index into Objective::tiers; none when every tier is equivalent.
+    std::optional<std::size_t> deciding_tier;
+};
+
+/// How the statistics are taken.
+struct ComparisonSettings {
+    /// The family-wise error rate of the tiers' intervals: each tier's intervals over the
+    /// candidates are Holm-corrected at this level; every other interval is at `1 - alpha`.
+    double alpha{0.05};
+    kinetra::BootstrapSettings bootstrap{};
+};
+
+/// Compares every pairing under `objective`. A tier's verdict uses its pooled interval, at the
+/// confidence Holm's step-down gives it among the candidates (kinetra::holm_levels); a
+/// candidate's verdict is that of its first tier that is not equivalent, or equivalent. Throws
+/// std::invalid_argument for an objective whose tier names no metric or has a negative margin,
+/// a run with another number of values than the objective has metrics, or a nonfinite value.
+std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,
+                                     const ComparisonSettings &settings = {});
+
+/// The exit status of a comparison: 1 when a candidate is worse, otherwise 3 when one is
+/// inconclusive, otherwise 0.
+int verdict_status(std::span<const CandidateResult> results);
+
+/// The text of comparison.csv: a header and one line per row of every result.
+std::string comparison_csv(const Objective &objective, std::span<const CandidateResult> results);
+
+/// What report.md says about where the results come from.
+struct ReportContext {
+    /// The title: the experiment's description or its file.
+    std::string title;
+    /// Lines on the experiment and the builds, each written as a list item.
+    std::vector<std::string> facts;
+};
+
+/// The text of report.md: the verdict per candidate and the tier that decided, the tiers'
+/// pooled rows, the tiers per scenario, the zero counts with their rule-of-three bounds, the
+/// worst seeds of the deciding metric with their replay commands and the descriptive metrics.
+std::string report_markdown(const Objective &objective, std::span<const CandidateResult> results,
+                            const ReportContext &context, const ComparisonSettings &settings = {});
+} // namespace bench

@@ -24,6 +24,41 @@ std::filesystem::path floor_path(const std::string &name, const std::filesystem:
     return default_blueprint_directory() / (name + ".json");
 }
 
+/// The index of `name` among the comma-separated `columns`.
+std::size_t column(std::string_view columns, std::string_view name) {
+    std::size_t index = 0, start = 0;
+    while (true) {
+        const auto end = columns.find(',', start);
+        if (columns.substr(start, end - start) == name)
+            return index;
+        if (end == std::string_view::npos)
+            throw std::logic_error("No column " + std::string(name));
+        start = end + 1;
+        ++index;
+    }
+}
+
+/// Columns of runs.csv: the compared ones, then elapsed_ms, ticks_per_second and replay.
+const std::size_t compared_columns =
+    std::size_t(std::count(BenchAdapter::columns.begin(), BenchAdapter::columns.end(), ',')) + 1;
+const std::size_t runs_columns = compared_columns + 3;
+
+/// The number in the field of column `name` of a runs.csv line.
+double number_field(std::span<const std::string> fields, std::string_view name) {
+    const auto &field =
+        fields[name == "ticks_per_second" ? compared_columns + 1 : column(BenchAdapter::columns, name)];
+    std::size_t used = 0;
+    double value = 0;
+    try {
+        value = std::stod(field, &used);
+    } catch (const std::exception &) {
+        used = 0;
+    }
+    if (used == 0 || used != field.size() || !std::isfinite(value))
+        throw std::runtime_error("Column " + std::string(name) + " holds no number: " + field);
+    return value;
+}
+
 void write_file(const std::filesystem::path &path, const std::string &text) {
     std::ofstream out(path, std::ios::binary);
     out << text;
@@ -108,6 +143,42 @@ void BenchAdapter::report(std::ostream &out, const std::optional<std::filesystem
     std::ostringstream floors;
     write_summary_csv(floors, summarize_runs(*this, runs, results, true), true);
     write_file(*output / "floors.csv", floors.str());
+}
+
+BenchMetrics::BenchMetrics(std::span<const std::string> variants,
+                           std::span<const std::string> variant_settings)
+    : variants_(variants.begin(), variants.end()) {
+    if (variant_settings.size() != variants.size())
+        throw std::invalid_argument("Every variant needs its settings");
+    for (std::size_t v = 0; v < variants.size(); ++v)
+        steps_per_second_.push_back(
+            parse_motion_settings(variant_settings[v], "variants." + variants[v]).steps_per_second);
+}
+
+std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {
+    if (fields.size() != runs_columns)
+        throw std::runtime_error("A line of runs.csv has " + std::to_string(fields.size()) + " fields, not " +
+                                 std::to_string(runs_columns));
+    const auto variant = std::find(variants_.begin(), variants_.end(), fields[0]);
+    if (variant == variants_.end())
+        throw std::runtime_error("runs.csv names an unknown variant: " + fields[0]);
+    const double rate = steps_per_second_[std::size_t(variant - variants_.begin())];
+    const auto field = [&](std::string_view name) { return number_field(fields, name); };
+    const double hours = field("ticks") / rate / 3600;
+    const std::array<double, metrics.size()> values{
+        field("contacts") + field("safety_stops"),
+        field("completed") / hours,
+        field("waiting_ticks") / rate,
+        field("contacts"),
+        field("safety_stops"),
+        field("safety_stop_ticks") / rate,
+        field("contact_ticks") / rate,
+        field("contact_episodes"),
+        field("stuck_at_end"),
+        field("acceleration_change"),
+        field("ticks_per_second"),
+    };
+    return {values.begin(), values.end()};
 }
 
 std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
