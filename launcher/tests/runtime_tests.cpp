@@ -398,7 +398,8 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
     auto session = start(Variant::demo, runtime.camera);
     session->advance(0, input.next_frame(), runtime.camera);
     session->advance(0, debug_keys(input), runtime.camera);
-    // SIMULATION is open: RUNNING on row 1; below the sections ZOOM on row 9 and GHOST CAMERA on 10.
+    // SIMULATION is open: RUNNING on row 1; below the sections SYSTEMS on row 9, ZOOM on row 10
+    // and GHOST CAMERA on 11.
     session->advance(0, menu_click(input, runtime, 1), runtime.camera);
     CHECK_MESSAGE(paused(*session), "RUNNING did not pause the Demo");
     session->advance(0, menu_click(input, runtime, 1), runtime.camera);
@@ -406,16 +407,23 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
     const float zoom = runtime.camera.pixels_per_unit;
     session->advance(
         0,
-        click_at(input, placed_menu().row_point(runtime.camera.viewport, 9,
+        click_at(input, placed_menu().row_point(runtime.camera.viewport, 10,
                                                 DebugMenu::increase_left + DebugMenu::stepper_width / 2)),
         runtime.camera);
     CHECK_MESSAGE(runtime.camera.pixels_per_unit > zoom, "the ZOOM row did not zoom in");
-    session->advance(0, menu_click(input, runtime, 10), runtime.camera);
+    session->advance(0, menu_click(input, runtime, 11), runtime.camera);
     session->advance(0.05, input.press(Key::right).next_frame(), runtime.camera);
     CHECK_MESSAGE(
         (runtime.camera.position.x > 0 && status(*session).find("camera FREE") != std::string::npos),
         "Demo debug Ghost did not route arrow input to the camera");
     input.release(Key::right);
+    // SYSTEMS on row 9 opens its rows and closes SIMULATION: STEER AGENTS is on row 6, after
+    // SIMULATION, LAYERS, MOTION, AGENTS, SYSTEMS and SHOWCASE RUNNER.
+    CHECK(status(*session).find("systems off") == std::string::npos);
+    session->advance(0, menu_click(input, runtime, 9), runtime.camera);
+    session->advance(0, menu_click(input, runtime, 6), runtime.camera);
+    CHECK_MESSAGE(status(*session).find("systems off: STEER AGENTS") != std::string::npos,
+                  "the STEER AGENTS row did not switch the system off");
     session->advance(0, debug_keys(input), runtime.camera);
     session->advance(0, click_at(input, runtime.camera.viewport / 2), runtime.camera);
     CHECK_MESSAGE(status(*session).find("teleported") != std::string::npos,

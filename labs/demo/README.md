@@ -61,9 +61,12 @@ The debug menu ([`debug_menu`](include/demo/debug/menu.h), over [`DebugChoices`]
 | LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE |
 | MOTION | AVOIDANCE (RECIPROCAL or LEGACY), MAX SPEED, ACCELERATION, RESPONSE, CLEARANCE, then HORIZON and PASSING BIAS, or LOOKAHEAD, SEPARATION and SEP WEIGHT |
 | AGENTS | WANDER (STEERING or ROUTE), HOME RANGE, WANDER REACH, WANDER JITTER, CLICK SETS GOAL, PASSING |
+| SYSTEMS | SHOWCASE RUNNER, STEER AGENTS, STEER PLAYER, STEP WORLD; all start on |
 | Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
 
 MOTION and AGENTS change the simulation's [`Tuning`](include/demo/world/tuning.h) between ticks, within `tuning_step`. Arrows are a share of MAX SPEED or ACCELERATION and scale with the world ([debug arrows](../../docs/architecture.md#session-ownership-and-frame-flow)). FORCES and AIDS are recorded only while shown, change no motion, and show at once when chosen while paused: the simulation keeps what the last tick's steering read (`SteeringInputs`), and Kinetra's [`RefillDiagnostics`](../../external/Kinetra/src/simulation/README.md#diagnostics-of-a-paused-simulation) with Demo's `ReplaySteering` refills them bit for bit ([screenshot](../../docs/media/demo-aids.png)).
+
+SYSTEMS switches systems of a tick off and on again, a debug function ([switching systems off](../../docs/launcher-overlays.md#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`), and RESET PARAMETERS switches them all on again. Each with a row may be off because no later system needs its output unguarded: without SHOWCASE RUNNER the script pauses, and `PassingAdapter` forgets the last tick's events itself while PASSING is off; `PrepareTick` takes the last tick's acceleration and turn off the awake agents and the player, so without STEER AGENTS or STEER PLAYER they coast; without STEP WORLD nothing moves. `PrepareTick` (its snapshot) and `NavigateAgents` (the targets per agent, and which agents sleep in the world) have no row, as passing, the steering and physics index what they fill; `PassingAdapter` has none because PASSING is its switch (`demo::tick_systems` in [simulation.h](include/demo/simulation.h)).
 
 ## Concepts
 
@@ -192,14 +195,14 @@ Navigation is Kinetra's [planner](../../external/Kinetra/docs/engine/navigation.
 - **Trips.** The player's walk and an agent's trip are each a `RouteFollower`, and nothing else changes their goal, route or replan time.
 - **Ghost isolation.** A ghost camera changes what is drawn, never what is simulated.
 - **One store each.** What the menu chose is `DebugChoices`; gravity is `Application::gravity()`; drawing state (`TickSnapshots`, `AidTrails`) is presentation only and never read by the simulation.
-- **Tick order.** The pipeline's type list is the order and every system is on; a system reads and writes only its context and its own state.
+- **Tick order.** The pipeline's type list is the order, and every system is on unless a SYSTEMS row switched it off; a system reads and writes only its context and its own state. Every recorded result is a run of all of them.
 - **Views read, commands change.** Parts are handed out as const views; every change is a `Simulation` command, which orders the parts.
 - **Tuning.** `Simulation::update` throws `std::invalid_argument` before anything moves for tuning that `validate` rejects. Units are world units, seconds and radians; pointer and zoom in logical pixels.
 
 ## Changing this module
 
 - **A tunable value.** Add it to `MotionTuning` or `WanderTuning` with today's literal as default, check it in `validate`, give it a `tuning_step` and a row in [src/debug/menu.cpp](src/debug/menu.cpp). The characterization lines stay unchanged.
-- **A step in a tick.** A system with `run(TickContext &)` at its place in the `TickPipeline`; hand-offs in the context, state as members. The characterization shows any change of order.
+- **A step in a tick.** A system with `run(TickContext &)` at its place in the `TickPipeline`, and its entry in `tick_systems` (a row, or `false` when a later system needs its output unguarded); hand-offs in the context, state as members. The characterization shows any change of order.
 - **A debug layer.** A `Layer` value (and `parent_layer` for a part), a color, a row in `layer_rows`, its drawing; what the simulation must record for it, derived in `DebugChoices::apply`. `debug_menu_tests.cpp` checks the rows.
 - **A showcase script.** A class with `agent_count` and `update(dt, agents, legs)`, starting legs only through `ShowcaseLegs::send`, as an alternative of `Showcase::Script`; test it alone in `showcase_tests.cpp`.
 - **An agent activity.** A state type in `Agent::Activity`, entered with `activity_.change<State>(*this)`, saying what `wandering()` and `holding()` report.
@@ -214,7 +217,7 @@ All suites but the graphics one run without a window and share [demo/testing/sce
 | Source | CTest suite | Coverage |
 | --- | --- | --- |
 | [crowd_characterization_tests.cpp](tests/crowd_characterization_tests.cpp) | `kinetra_demo_crowd_characterization` | Dense idle and streamed crowds in both wander modes, pinned to recorded lines with crowd invariants every frame |
-| [scene_characterization_tests.cpp](tests/scene_characterization_tests.cpp) | `kinetra_demo_characterization` | Every authored scenario, legacy steering with every force and aid, PASSING, and the player's routes, each 2400 frames pinned to a fingerprint of the whole state plus counts of what it exercised |
+| [scene_characterization_tests.cpp](tests/scene_characterization_tests.cpp) | `kinetra_demo_characterization` | Every authored scenario, legacy steering with every force and aid, PASSING, and the player's routes, each 2400 frames pinned to a fingerprint of the whole state plus counts of what it exercised; the SYSTEMS rows: each system off alone, every row clicked twice, PASSING off equal to its system off |
 | [crowd_stability_tests.cpp](tests/crowd_stability_tests.cpp) | `kinetra_demo_crowd` (label `soak`) | 60-second dense crowds and 100,000-tick runs: finite motion, the swept-event budget, the population kept |
 | [terrain_tests.cpp](tests/terrain_tests.cpp) | `kinetra_demo_terrain` | Streaming, population, sleep and wake, holding, both wander modes, home range, commands, detours, arrival, the player's walk, Ghost isolation |
 | [application_tests.cpp](tests/application_tests.cpp), [debug_menu_tests.cpp](tests/debug_menu_tests.cpp), [scenario_tests.cpp](tests/scenario_tests.cpp), [showcase_tests.cpp](tests/showcase_tests.cpp), [world_classes_tests.cpp](tests/world_classes_tests.cpp) | `kinetra_demo` | The frame, pause, UPS and input; tuning; forces and aids, also refilled while paused; snapshots and trails; the menu's rows; the scenarios; each showcase script and every showcase for 40 s; each part of the simulation on its own |

@@ -62,8 +62,12 @@ void PassingAdapter::end(std::span<Agent> agents) {
 }
 
 void PassingAdapter::run(TickContext &tick) {
-    if (!on_)
+    // The ShowcaseRunner clears the last tick's events first; with SHOWCASE RUNNER switched off
+    // (Simulation::tick_systems) this keeps them the last tick's while passing is off.
+    if (!on_) {
+        events_.clear();
         return;
+    }
     const float dt = tick.dt;
     const auto &agents = tick.agents;
     auto &targets = tick.targets;

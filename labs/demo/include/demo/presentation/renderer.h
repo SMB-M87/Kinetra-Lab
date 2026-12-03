@@ -43,7 +43,8 @@ struct FrameOverlays {
 void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},
             const FrameOverlays &overlays = {});
 /// State summary for DemoSession::status(): agents, pause, chunks, camera, whether `layers`
-/// show PATHS, avoidance and the last pointer action.
+/// show PATHS, avoidance, the last pointer action and, while a system of the tick is off, the
+/// `systems off` line (kinetra_lab::systems_off_line).
 std::string status_text(const Application &application, const Layers &layers);
 
 } // namespace demo

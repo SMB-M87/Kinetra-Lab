@@ -34,7 +34,8 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         application.advance(step, {}, camera);
         const auto snapshot = demo::inspect_agent(application.simulation(), home);
-        kinetra_lab::write_inspector_tick(std::cout, tick + 1, id, snapshot ? &*snapshot : nullptr);
+        kinetra_lab::write_inspector_tick(std::cout, tick + 1, id, snapshot ? &*snapshot : nullptr,
+                                          application.systems_off());
     }
 }
 } // namespace

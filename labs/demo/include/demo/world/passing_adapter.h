@@ -44,11 +44,12 @@ class PassingAdapter {
     /// called before mover indices change. Records no event.
     void end(std::span<Agent> agents);
 
-    /// The tick's passing step while passing is on, and nothing while it is off: steps the
-    /// coordinator over the tick's snapshot, keeps its events, replans the routes of the
-    /// agents whose plan ended, and replaces the target in `tick.targets` of every agent in
-    /// a plan by its lane target. The lanes are clear when no loaded terrain lies in their
-    /// sweep; the speeds come from `tick.tuning` in units per tick.
+    /// The tick's passing step while passing is on: steps the coordinator over the tick's
+    /// snapshot, keeps its events, replans the routes of the agents whose plan ended, and
+    /// replaces the target in `tick.targets` of every agent in a plan by its lane target. The
+    /// lanes are clear when no loaded terrain lies in their sweep; the speeds come from
+    /// `tick.tuning` in units per tick. While passing is off it only forgets the events of
+    /// the last tick, which the ShowcaseRunner cleared already unless SYSTEMS switched it off.
     void run(TickContext &tick);
 
   private:

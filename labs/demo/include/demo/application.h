@@ -9,6 +9,9 @@
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/trail.h>
 
+#include <string_view>
+#include <vector>
+
 namespace demo {
 
 /// Orders one frame of a sandbox session without a window or renderer: the frame's commands,
@@ -36,6 +39,14 @@ class Application {
     Tuning &tuning() { return simulation_.tuning(); }
     /// Read-only access to the simulation's motion and wander values.
     const Tuning &tuning() const { return simulation_.tuning(); }
+    /// The systems of the simulation's tick, for the debug menu's SYSTEMS rows and tests
+    /// (Simulation::tick_pipeline()).
+    Simulation::TickPipeline &tick_pipeline() { return simulation_.tick_pipeline(); }
+    /// The labels of the systems of tick_systems that are off, in tick order; empty while every
+    /// one runs. The summary (status_text) and the `--inspect` trace name them.
+    std::vector<std::string_view> systems_off() const {
+        return kinetra_lab::systems_off(simulation_.tick_pipeline(), tick_systems);
+    }
     /// Whether gravity is chosen: the debug menu's GRAVITY, which starts on in Gravity alone.
     /// The one store of it: advance() gives the world the Demo's falling gravity while it is
     /// chosen, in Gravity always and in every other scenario only in Debug Mode

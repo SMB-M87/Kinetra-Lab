@@ -22,18 +22,20 @@ inline constexpr kinetra::DebugStep max_speed{0.5f, 16, 1.25f, true}, max_accele
 } // namespace tuning_step
 
 /// The rows of the Demo's debug menu in display order, over `choices` and `application`: the
-/// headings SIMULATION, LAYERS, MOTION and AGENTS, each followed by its rows while it is open
-/// (DebugChoices::folds), then, below a rule, ZOOM, GHOST CAMERA and RESET PARAMETERS. At most
-/// one section is open; SIMULATION is at the start. SCENARIOS is the settings panel's, not a
-/// row here.
+/// headings SIMULATION, LAYERS, MOTION, AGENTS and SYSTEMS, each followed by its rows while it
+/// is open (DebugChoices::folds), then, below a rule, ZOOM, GHOST CAMERA and RESET PARAMETERS.
+/// At most one section is open; SIMULATION is at the start. SCENARIOS is the settings panel's,
+/// not a row here.
 ///
 /// SIMULATION holds RUNNING, SINGLE TICK, UPS, FPS and GRAVITY (Application::gravity). LAYERS
 /// switches DebugChoices::layers; a layer lists its parts while it is on, and SEPARATION only
 /// under legacy steering. MOTION lists the rows of the chosen avoidance model only: HORIZON and
 /// PASSING BIAS for RECIPROCAL, LOOKAHEAD, SEPARATION and SEP WEIGHT for LEGACY. AGENTS lists
 /// WANDER REACH and WANDER JITTER only while agents wander by steering, and ends with CLICK
-/// SETS GOAL and PASSING. RESET PARAMETERS restores the application's tuning and
-/// DebugChoices::reset_parameters().
+/// SETS GOAL and PASSING. SYSTEMS has a check per system of tick_systems with a row, in tick
+/// order, which switches it off and on (Application::tick_pipeline()). RESET PARAMETERS
+/// restores the application's tuning and DebugChoices::reset_parameters(), and switches every
+/// system of tick_systems on again.
 ///
 /// One frame is: debug_menu() for the menu's update, DebugChoices::apply() on the frame's
 /// commands, Application::advance(), DebugChoices::zoom's observe(), and debug_menu() again for

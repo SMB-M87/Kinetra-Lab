@@ -15,6 +15,8 @@
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
 #include "demo/world/tuning.h"
+#include "kinetra_lab/debug.h"
+
 #include <kinetra/simulation/diagnostic_record.h>
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/passing_coordinator.h>
@@ -23,6 +25,7 @@
 #include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -54,6 +57,13 @@ namespace demo {
 /// independent simulation.
 class Simulation {
   public:
+    /// One fixed tick as a kinetra::Pipeline: the showcase, the snapshot, the agents'
+    /// navigation, passing, the agents' and the player's steering, and physics. Every system
+    /// is on unless the debug menu's SYSTEMS rows switch one off (tick_systems): every
+    /// recorded result is a run of all of them.
+    using TickPipeline = kinetra::Pipeline<TickContext, ShowcaseRunner, PrepareTick, NavigateAgents,
+                                           PassingAdapter, SteerAgents, SteerPlayer, StepWorld>;
+
     /// Terrain starts with `count` agents (0 to 300) around the player at (0, -18), plus
     /// passive props. Its seeded terrain loads with the first stream(). Authored layouts
     /// start with their own bodies. Throws std::invalid_argument for a count outside the
@@ -87,6 +97,11 @@ class Simulation {
     const PassingAdapter &passing() const { return passing_adapter(); }
     /// The script that moves the agents of a showcase scenario; none in Terrain and Gravity.
     const ShowcaseRunner &showcase() const { return showcase_runner(); }
+    /// The systems of a tick, for the debug menu's SYSTEMS rows and tests. Switching one off
+    /// is a debug function (kinetra::Pipeline): every system is on in a new simulation, and a
+    /// result recorded with one off is not a result of the Demo.
+    TickPipeline &tick_pipeline() { return tick_; }
+    const TickPipeline &tick_pipeline() const { return tick_; }
 
     /// The layout selected at construction. Authored layouts keep their original bodies.
     Scenario scenario() const { return scenario_; }
@@ -246,12 +261,6 @@ class Simulation {
     /// The agents and the chunks they spawned in.
     Population population_;
 
-    /// One fixed tick as a kinetra::Pipeline: the showcase, the snapshot, the agents'
-    /// navigation, passing, the agents' and the player's steering, and physics. Every system
-    /// is on, and the Demo offers no way to switch one off: every recorded result is a run
-    /// of all of them.
-    using TickPipeline = kinetra::Pipeline<TickContext, ShowcaseRunner, PrepareTick, NavigateAgents,
-                                           PassingAdapter, SteerAgents, SteerPlayer, StepWorld>;
     /// Indices of the ShowcaseRunner and the PassingAdapter in TickPipeline.
     static constexpr std::size_t showcase_system = 0, passing_system = 3;
     /// The systems of a tick. Only the ShowcaseRunner and the PassingAdapter keep state
@@ -279,4 +288,26 @@ class Simulation {
     /// navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
 };
+
+/// Every system of Simulation::TickPipeline, in tick order, with the label the debug menu's
+/// SYSTEMS section and the `systems off` line give it. A system has a row when no later
+/// system reads its output without a guard:
+/// - SHOWCASE RUNNER: off, the script pauses and the agents keep their goals; it also clears
+///   the last tick's passing events, which PassingAdapter clears itself while passing is off.
+/// - PREPARE TICK has no row: passing and both steering systems index its snapshot by mover.
+/// - NAVIGATE AGENTS has no row: passing and SteerAgents index the targets it fills per
+///   agent, and it puts the dormant agents' bodies to sleep, which StepWorld must keep still.
+/// - PASSING ADAPTER has no row: the PASSING setting (AGENTS) is its switch.
+/// - STEER AGENTS, STEER PLAYER: off, their bodies coast; PrepareTick takes the last tick's
+///   acceleration and turn off them, so StepWorld integrates none of a skipped steering.
+/// - STEP WORLD: off, nothing moves.
+inline constexpr std::array<kinetra_lab::SystemSwitch, Simulation::TickPipeline::size> tick_systems{{
+    {"SHOWCASE RUNNER", 0},
+    {"PREPARE TICK", 1, false},
+    {"NAVIGATE AGENTS", 2, false},
+    {"PASSING ADAPTER", 3, false},
+    {"STEER AGENTS", 4},
+    {"STEER PLAYER", 5},
+    {"STEP WORLD", 6},
+}};
 } // namespace demo

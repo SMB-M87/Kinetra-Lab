@@ -1,4 +1,5 @@
 #include "demo/presentation/renderer.h"
+#include "kinetra_lab/debug.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
 #include <kinetra/runtime/body_view.h>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -351,6 +353,14 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     runtime.end();
 }
 
+namespace {
+/// The `systems off` part of the summary, with its separator; empty while every system runs.
+std::string systems_off_text(const Application &application) {
+    const auto off = application.systems_off();
+    return off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off);
+}
+} // namespace
+
 std::string status_text(const Application &application, const Layers &layers) {
     const auto &simulation = application.simulation();
     const bool streamed = simulation.scenario() == Scenario::terrain;
@@ -362,7 +372,7 @@ std::string status_text(const Application &application, const Layers &layers) {
            (application.paused() ? "PAUSED" : "running") + " | " + layout + " | " + camera + " | paths " +
            (layers.shows(Layer::paths) ? "ON" : "OFF") +
            (simulation.reciprocal_avoidance() ? " | avoidance RECIPROCAL | " : " | avoidance LEGACY | ") +
-           std::string(action_text(application.last_action()));
+           std::string(action_text(application.last_action())) + systems_off_text(application);
 }
 
 } // namespace demo
