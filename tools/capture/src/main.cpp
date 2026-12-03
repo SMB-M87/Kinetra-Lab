@@ -31,8 +31,8 @@ long write_tour(const std::string &target, long limit) {
         kinetra::Runtime runtime("Kinetra tour", capture::tour_width, capture::tour_height);
         // Frames go to an encoder, not to a viewer: nothing has to wait for a display, and
         // each frame stands for one refresh of the video's 60 Hz.
-        runtime.limit_frames(false);
-        runtime.fix_frame_times(1.0 / capture::tour_frames_per_second);
+        runtime.pacer().limit_frames(false);
+        runtime.pacer().fix_frame_times(1.0 / capture::tour_frames_per_second);
         runtime.poll(false);
         capture::Tour tour(runtime, [&](const capture::Canvas &frame) {
             if (std::fwrite(frame.rgb.data(), 1, frame.rgb.size(), out) != frame.rgb.size())
@@ -102,8 +102,8 @@ int main(int argc, char **argv) {
             // Frames go to files, not to a viewer: nothing has to wait for a display. Every step
             // advances 1/60 s, so the statistics read 60 frames per second; a frame-time graph
             // reads the same 60 Hz, and is the same in every capture.
-            runtime.limit_frames(false);
-            runtime.fix_frame_times(capture::Stage::step_seconds);
+            runtime.pacer().limit_frames(false);
+            runtime.pacer().fix_frame_times(capture::Stage::step_seconds);
             runtime.poll(false);
             const auto directory = output / capture::output_subdirectory(scene->gallery);
             std::filesystem::create_directories(directory);

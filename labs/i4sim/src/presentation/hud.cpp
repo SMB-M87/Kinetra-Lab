@@ -106,7 +106,7 @@ void draw_start_button(Runtime &runtime, Aabb box, bool lit) {
     const std::array corners{runtime.camera.screen_to_world(tip + Vec2{-14, -8}),
                              runtime.camera.screen_to_world(tip),
                              runtime.camera.screen_to_world(tip + Vec2{-14, 8})};
-    runtime.polygon(corners, mark);
+    runtime.renderer().polygon(corners, mark);
     // RUN at scale 2 (14 pixels high) and the hint at scale 1 beside it, both centered on the
     // mark.
     draw_text(runtime, "RUN", snapped(box.min + Vec2{36, size.y / 2 - 7}), 2, mark);

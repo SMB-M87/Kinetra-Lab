@@ -1,7 +1,7 @@
 #pragma once
 #include "dotio/application.h"
 #include <kinetra/runtime/bitmap_text.h>
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <utility>
 #include <vector>

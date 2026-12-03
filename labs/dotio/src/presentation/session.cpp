@@ -86,7 +86,7 @@ class DotioSession final : public Session {
             inspector_.reset();
     }
     void render(kinetra::Runtime &runtime) override {
-        application_.frame_rate_setting.apply(runtime);
+        application_.frame_rate_setting.apply(runtime.pacer());
         dotio::render(runtime, application_, settings_, menu_, &inspector_);
     }
     /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,

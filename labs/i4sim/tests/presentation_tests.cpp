@@ -14,8 +14,9 @@
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/error_view.h>
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
@@ -276,7 +277,7 @@ TEST_CASE("LAUNCHER on both pages of the blueprint screen leaves for the launche
 
 TEST_CASE("the mover inspector and debug pause work together") {
     Runtime runtime("i4sim inspector", 1280, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
                                          i4sim::test::showcase_blueprint("corridor-passing"));
     session->render(runtime);
@@ -287,7 +288,7 @@ TEST_CASE("the mover inspector and debug pause work together") {
     };
     const auto title_visible = [&] {
         session->render(runtime);
-        const auto rgb = runtime.frame().pixel(1238, 20);
+        const auto rgb = runtime.reader().frame().pixel(1238, 20);
         const auto title = overlay::title_color;
         return std::abs(float(rgb[0]) - title.r * 255) < 2 && std::abs(float(rgb[1]) - title.g * 255) < 2 &&
                std::abs(float(rgb[2]) - title.b * 255) < 2;
@@ -316,7 +317,7 @@ TEST_CASE("the mover inspector and debug pause work together") {
 
 TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window") {
     Runtime runtime("Narrow inspector", 320, 240);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     DebugMenu menu;
     menu.visible = true;
     menu.screen_origin = SettingsOverlay::debug_menu_origin;
@@ -339,7 +340,7 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     kinetra::draw_inspector(runtime, menu, &view, &snapshot, &times, kinetra_lab::statistics_space);
     runtime.end();
     const float green_y = box.max.y + 12 + (FrameTimeGraph::height - 4) * scale;
-    const auto pixel = runtime.frame().pixel(295, static_cast<int>(std::ceil(green_y)));
+    const auto pixel = runtime.reader().frame().pixel(295, static_cast<int>(std::ceil(green_y)));
     CHECK((pixel[0] < 120 && pixel[1] > 180 && pixel[2] < 140));
     SyntheticInput input;
     const auto click = click_at(input, menu.row_point(viewport, 0));
@@ -351,7 +352,7 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
 
 TEST_CASE("the session renders its overlays and handles input and catalog recovery") {
     Runtime runtime("i4sim presentation", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     auto session = i4sim::create_session();
     // Each session gets its own device, which starts with the pointer at the origin and
     // nothing down: a pointer left on the blueprint screen would hover a row.
@@ -373,7 +374,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     const auto button = i4sim::start_button(runtime.camera.viewport);
     const auto button_outline = [&] {
         session->render(runtime);
-        const auto pixel = runtime.frame().pixel(int(button.min.x), int((button.min.y + button.max.y) / 2));
+        const auto pixel =
+            runtime.reader().frame().pixel(int(button.min.x), int((button.min.y + button.max.y) / 2));
         const auto accent = overlay::accent_color;
         return std::abs(pixel[0] - accent.r * 255) < 2 && std::abs(pixel[1] - accent.g * 255) < 2 &&
                std::abs(pixel[2] - accent.b * 255) < 2;
@@ -403,7 +405,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // Pixels inside the debug menu panel that match `color`, in the 16 rows below its heading.
     auto menu_pixels = [&](auto color) {
         session->render(runtime);
-        const auto &frame = runtime.frame();
+        const auto &frame = runtime.reader().frame();
         const auto menu = placed_menu();
         const auto top_left = menu.screen_point(runtime.camera.viewport, {0, 0});
         const auto bottom_right =
@@ -435,7 +437,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // The bottom 40 rows, where the statistics lines are.
     auto statistics_pixels = [&] {
         session->render(runtime);
-        const auto &rgba = runtime.frame().rgba;
+        const auto &rgba = runtime.reader().frame().rgba;
         return std::vector<std::uint8_t>(rgba.end() - 640 * 40 * 4, rgba.end());
     };
     const auto before_motion = statistics_pixels();
@@ -497,7 +499,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     CHECK_MESSAGE((SDL_PushEvent(&event) == 1 && runtime.poll(false) && !runtime.input().right_mouse_down),
                   "Right button did not release");
     if (const char *capture = std::getenv("I4SIM_CAPTURE")) {
-        const auto &frame = runtime.frame();
+        const auto &frame = runtime.reader().frame();
         std::ofstream file(capture, std::ios::binary);
         file << "P6\n" << frame.width << " " << frame.height << "\n255\n";
         for (std::size_t pixel = 0; pixel < frame.rgba.size(); pixel += 4)
@@ -577,7 +579,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
-    auto crossing_pixels = runtime.frame().rgba;
+    auto crossing_pixels = runtime.reader().frame().rgba;
     unsigned cyan = 0, lime = 0;
     for (std::size_t i = 0; i < crossing_pixels.size(); i += 4) {
         if (crossing_pixels[i] < 30 && crossing_pixels[i + 1] > 180 && crossing_pixels[i + 2] > 240)
@@ -615,7 +617,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
-    crossing_pixels = runtime.frame().rgba;
+    crossing_pixels = runtime.reader().frame().rgba;
     unsigned blue = 0;
     lime = 0;
     for (std::size_t i = 0; i < crossing_pixels.size(); i += 4) {
@@ -654,7 +656,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
-    crossing_pixels = runtime.frame().rgba;
+    crossing_pixels = runtime.reader().frame().rgba;
     unsigned retreat_pixels = 0;
     for (std::size_t i = 0; i < crossing_pixels.size(); i += 4)
         if (crossing_pixels[i] > 230 && crossing_pixels[i + 1] > 50 && crossing_pixels[i + 1] < 100 &&
@@ -692,7 +694,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     for (int frame = 0; frame < 180 && passing_pixels <= 20; ++frame) {
         session->advance(0.02, input.next_frame(), runtime.camera);
         session->render(runtime);
-        crossing_pixels = runtime.frame().rgba;
+        crossing_pixels = runtime.reader().frame().rgba;
         passing_pixels = 0;
         for (std::size_t i = 0; i < crossing_pixels.size(); i += 4)
             if (crossing_pixels[i] > 60 && crossing_pixels[i] < 100 && crossing_pixels[i + 1] > 240 &&
@@ -718,7 +720,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // the scenario's goals can move anything there: rows 80 to 359.
     auto world_pixels = [&] {
         session->render(runtime);
-        const auto &rgba = runtime.frame().rgba;
+        const auto &rgba = runtime.reader().frame().rgba;
         return std::vector<std::uint8_t>(rgba.begin() + 80 * 640 * 4, rgba.begin() + 360 * 640 * 4);
     };
     auto run_frames = [&](int frames) {
@@ -732,7 +734,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     run_frames(30);
     CHECK_MESSAGE(world_pixels() != before, "Showcase scene movers did not move to their goals");
     run_frames(30);
-    crossing_pixels = runtime.frame().rgba;
+    crossing_pixels = runtime.reader().frame().rgba;
     blue = 0;
     for (std::size_t i = 0; i < crossing_pixels.size(); i += 4)
         if (crossing_pixels[i] > 30 && crossing_pixels[i] < 80 && crossing_pixels[i + 1] > 90 &&
@@ -772,7 +774,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
 
 TEST_CASE("a mover's route passes under the movers it crosses") {
     Runtime runtime("i4sim routes under movers", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     simulation.run();
@@ -834,13 +836,14 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
         // The crossing point sits at the center of the view.
-        CHECK_MESSAGE(!route_color(runtime.frame().pixel(320, 240)), "A route covers a mover it crosses");
+        CHECK_MESSAGE(!route_color(runtime.reader().frame().pixel(320, 240)),
+                      "A route covers a mover it crosses");
     }
 }
 
 TEST_CASE("a mover's detection range passes under the movers it crosses") {
     Runtime runtime("i4sim detection under movers", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     simulation.run();
@@ -892,14 +895,14 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
         bool covered = false;
         for (int dy = -2; dy <= 2; ++dy)
             for (int dx = -2; dx <= 2; ++dx)
-                covered = covered || detection_color(runtime.frame().pixel(320 + dx, 240 + dy));
+                covered = covered || detection_color(runtime.reader().frame().pixel(320 + dx, 240 + dy));
         CHECK_MESSAGE(!covered, "A detection range covers a mover it crosses");
     }
 }
 
 TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
     Runtime runtime("i4sim arrows over movers", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     // The seek force is a diagnostic, which a session computes while its view shows it.
@@ -968,7 +971,7 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
         bool covered = false;
         for (int dy = -2; dy <= 2; ++dy)
             for (int dx = -2; dx <= 2; ++dx)
-                covered = covered || seek_color(runtime.frame().pixel(320 + dx, 240 + dy));
+                covered = covered || seek_color(runtime.reader().frame().pixel(320 + dx, 240 + dy));
         // A force is short: one that ended under a neighbor would not say how it ends.
         CHECK_MESSAGE(covered, "A mover covers a seek arrow that crosses it");
     }
@@ -976,7 +979,7 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
 
 TEST_CASE("a mover's route starts over the mover itself") {
     Runtime runtime("i4sim route start", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     simulation.run();
@@ -1021,14 +1024,14 @@ TEST_CASE("a mover's route starts over the mover itself") {
     bool shown_start = false;
     for (int dy = -2; dy <= 2; ++dy)
         for (int dx = -2; dx <= 2; ++dx)
-            shown_start = shown_start || route_color(runtime.frame().pixel(320 + dx, 240 + dy));
+            shown_start = shown_start || route_color(runtime.reader().frame().pixel(320 + dx, 240 + dy));
     CHECK_MESSAGE(shown_start, "A mover's route does not start over the mover");
 }
 
 TEST_CASE(
     "a mover's velocity and RESULT are arrows as long as their share of SPEED and FORCE at every zoom") {
     Runtime runtime("i4sim arrow lengths", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     simulation.diagnose_forces(true);
@@ -1075,7 +1078,7 @@ TEST_CASE(
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
-        return runtime.frame().pixel(320, 240);
+        return runtime.reader().frame().pixel(320, 240);
     };
     const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
         // VELOCITY, {0, 1, 1}.
@@ -1112,7 +1115,7 @@ TEST_CASE(
 
 TEST_CASE("a ring around the selected mover shows where an arrow at its limit ends") {
     Runtime runtime("i4sim limit ring", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     const auto &movers = simulation.fleet().movers;
@@ -1131,8 +1134,8 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
         std::array<int, 16> brightness{};
         for (std::size_t i = 0; i < brightness.size(); ++i) {
             const float angle = 6.2831853f * float(i) / float(brightness.size());
-            const auto pixel = runtime.frame().pixel(int(std::lround(320 + 150 * std::cos(angle))),
-                                                     int(std::lround(240 + 150 * std::sin(angle))));
+            const auto pixel = runtime.reader().frame().pixel(int(std::lround(320 + 150 * std::cos(angle))),
+                                                              int(std::lround(240 + 150 * std::sin(angle))));
             brightness[i] = pixel[0] + pixel[1] + pixel[2];
         }
         return brightness;
@@ -1162,7 +1165,7 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
 namespace {
 /// The pixels of the last frame within a small distance of `color`.
 int pixels_of(const Runtime &runtime, kinetra::Color color) {
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     int count = 0;
     for (int y = 0; y < frame.height; ++y)
         for (int x = 0; x < frame.width; ++x) {
@@ -1178,7 +1181,7 @@ int pixels_of(const Runtime &runtime, kinetra::Color color) {
 
 TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and sensing") {
     Runtime runtime("i4sim aids", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     const auto environment = i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     i4sim::Simulation simulation(environment, 42);
     auto motion = simulation.motion_settings();

@@ -9,7 +9,7 @@
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
 
@@ -49,7 +49,7 @@ Stage::Stage(kinetra::Runtime &runtime, std::filesystem::path output, std::strin
     : runtime_(runtime), output_(std::move(output)), scene_(std::move(scene)),
       pointer_(runtime.camera.viewport - Vec2{2, 2}) {
     // save() takes each picture from the frame that end() read back.
-    runtime_.read_back(true);
+    runtime_.reader().read_back(true);
 }
 
 void Stage::start(launcher::Variant variant, std::optional<std::size_t> configuration) {
@@ -280,7 +280,7 @@ void Stage::write_frame() const {
 void Stage::save(const std::filesystem::path &path) const {
     // The drawable size, which equals the logical size without display scaling; rows from
     // the top, as PNG stores them. The window is opaque, so the PNG drops alpha.
-    const auto &frame = runtime_.frame();
+    const auto &frame = runtime_.reader().frame();
     const auto width = static_cast<std::uint32_t>(frame.width),
                height = static_cast<std::uint32_t>(frame.height);
     std::vector<std::uint8_t> rgb(std::size_t(width) * height * 3);

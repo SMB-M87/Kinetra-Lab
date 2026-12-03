@@ -3,7 +3,7 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/simulation/random.h>
 #include <kinetra_lab/settings.h>
 
@@ -120,7 +120,7 @@ Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
       scene_(static_cast<int>(runtime.camera.viewport.x), static_cast<int>(runtime.camera.viewport.y)),
       canvas_(scene_) {
     // read_frame() takes each picture from the frame that end() read back.
-    runtime_.read_back(true);
+    runtime_.reader().read_back(true);
 }
 
 kinetra_lab::Session &Tour::session() {
@@ -153,7 +153,7 @@ void Tour::step(const Input &input) {
 }
 
 void Tour::read_frame() {
-    const auto &frame = runtime_.frame();
+    const auto &frame = runtime_.reader().frame();
     // The canvas has the window's logical size; with display scaling the drawable is larger.
     if (frame.width != scene_.width || frame.height != scene_.height)
         throw std::runtime_error("The tour needs a drawable of the window's size, without display scaling");

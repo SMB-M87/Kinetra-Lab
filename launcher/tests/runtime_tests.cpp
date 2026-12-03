@@ -7,7 +7,7 @@
 #include "launcher/applications.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -46,9 +46,9 @@ bool paused(Session &session) {
 }
 
 /// One pixel at a logical window position of the frame the last end() read back; the case
-/// must have called read_back(true).
+/// must have called reader().read_back(true).
 std::array<std::uint8_t, 4> pixel(const Runtime &runtime, Vec2 point) {
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     return frame.pixel(int(point.x * float(frame.width) / runtime.camera.viewport.x),
                        int(point.y * float(frame.height) / runtime.camera.viewport.y));
 }
@@ -128,7 +128,7 @@ bool checked(const Runtime &runtime, std::size_t row, int depth) {
 
 TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
     Runtime runtime("Debug toolbar", 160, 120);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.poll(false);
     bool debug = true;
     SettingsOverlay overlay({}, &debug);
@@ -150,7 +150,7 @@ TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
 TEST_CASE("demo and i4sim start with their default debug layers on") {
     // Tall enough for i4sim's LAYERS section with every part listed but those of AIDS (26 menu rows).
     Runtime runtime("Default debug views", 640, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.poll(false);
     for (auto variant : {Variant::demo, Variant::i4sim}) {
         CAPTURE(static_cast<int>(variant));
@@ -264,14 +264,14 @@ TEST_CASE("the FPS row follows the window and switches its pacing") {
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
-    const auto before = runtime.pacing();
+    const auto before = runtime.pacer().pacing();
     // SIMULATION is open: RUNNING, SINGLE TICK, UPS, then FPS on row 4. A click on its label
     // moves from VSYNC to the limit and from the limit to UNCAPPED; the session passes the
     // choice on when it draws.
     session->advance(0, debug_keys(input), runtime.camera);
     session->advance(0, menu_click(input, runtime, 4), runtime.camera);
     session->render(runtime);
-    const auto after = runtime.pacing();
+    const auto after = runtime.pacer().pacing();
     if (before == FramePacing::vsync)
         CHECK_MESSAGE(after != FramePacing::uncapped, "one click skipped the limit");
     else
@@ -281,7 +281,7 @@ TEST_CASE("the FPS row follows the window and switches its pacing") {
     session = start(Variant::dotio, runtime.camera);
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
-    CHECK_MESSAGE(runtime.pacing() == after, "a new session changed the pacing");
+    CHECK_MESSAGE(runtime.pacer().pacing() == after, "a new session changed the pacing");
 }
 
 TEST_CASE("every launch creates a clean session with its own camera") {
@@ -342,7 +342,7 @@ TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {
 
 TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reach the application") {
     Runtime runtime("Debug integration", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.poll(false);
     SyntheticInput input;
     {
@@ -419,7 +419,7 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
 
 TEST_CASE("SCENARIOS in demo and DIFFICULTY in dotio ask for the launcher's configuration page") {
     Runtime runtime("Configuration buttons", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.poll(false);
     for (const auto &[variant, label] :
          {std::pair{Variant::demo, "SCENARIOS"}, std::pair{Variant::dotio, "DIFFICULTY"}}) {

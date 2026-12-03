@@ -3,6 +3,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
+#include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/help_view.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
@@ -52,13 +53,13 @@ class RuntimeRenderer {
         const auto position = to_world(center);
         const float world_radius = radius / 25;
         if (visible(position, {world_radius, world_radius}))
-            runtime_.circle(position, world_radius, color);
+            runtime_.renderer().circle(position, world_radius, color);
     }
     void draw_segment(kinetra::Segment segment, kinetra::Color color) {
         const auto start = to_world(segment.start), end = to_world(segment.end);
         const Vec2 half{std::abs(end.x - start.x) / 2 + 0.03f, std::abs(end.y - start.y) / 2 + 0.03f};
         if (visible((start + end) / 2, half))
-            runtime_.line(start, end, 0.06f, color);
+            runtime_.renderer().line(start, end, 0.06f, color);
     }
 };
 
@@ -129,7 +130,8 @@ std::vector<ForceArrow> force_arrows(dotio::Enemy &enemy, const Layers &layers) 
     return arrows;
 }
 void panel(Runtime &runtime, Vec2 center, Vec2 half, Color color) {
-    runtime.box(runtime.camera.screen_to_world(center), half / runtime.camera.pixels_per_unit, 0, color);
+    runtime.renderer().box(runtime.camera.screen_to_world(center), half / runtime.camera.pixels_per_unit, 0,
+                           color);
 }
 } // namespace
 
@@ -195,7 +197,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 to_world({static_cast<float>(column) * 100.f + 50, static_cast<float>(row) * 100.f + 50});
             if (!world.terrain_cell(row, column))
                 continue;
-            runtime.box(center, {2, 2}, 0, wall_color(row + row_offset, column + column_offset));
+            runtime.renderer().box(center, {2, 2}, 0, wall_color(row + row_offset, column + column_offset));
             if (application.debug && application.layers.selected(Layer::collision_shapes))
                 draw_debug_box(runtime, center, {2, 2}, 0, {0.6f, 0.8f, 1});
         }
@@ -286,8 +288,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                                   layer_color::sensing);
         }
         if (const auto *partner = parts.encounter ? partner_of(slot) : nullptr)
-            runtime.line(to_world(enemy.body.position), to_world(partner->body.position), aid_width,
-                         layer_color::encounter);
+            runtime.renderer().line(to_world(enemy.body.position), to_world(partner->body.position),
+                                    aid_width, layer_color::encounter);
     }
     for (const auto &prop : world.get_objects()) {
         const auto center = to_world(prop.body.position);
@@ -344,7 +346,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 continue;
             const auto position = to_world(enemy.body.position);
             if (application.layers.selected(Layer::active_agents) && !enemy.frozen)
-                runtime.circle(position, 0.18f, {1, 1, 0});
+                runtime.renderer().circle(position, 0.18f, {1, 1, 0});
             if (application.layers.selected(Layer::collision_shapes))
                 draw_debug_circle(runtime, position, enemy.body.radius / 25, layer_color::collisions);
             if (application.layers.selected(Layer::ai_states)) {
@@ -376,9 +378,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 kinetra::Vec2 hit{};
                 if (application.simulation().grid().is_intersecting_any_cell(
                         {enemy.body.position, enemy.target}, hit)) {
-                    runtime.line(to_world(enemy.body.position), to_world(enemy.target), 0.04f,
-                                 layer_color::hiding_hits);
-                    runtime.circle(to_world(hit), 0.2f, {1, 1, 0});
+                    runtime.renderer().line(to_world(enemy.body.position), to_world(enemy.target), 0.04f,
+                                            layer_color::hiding_hits);
+                    runtime.renderer().circle(to_world(hit), 0.2f, {1, 1, 0});
                 }
             }
         }
@@ -425,7 +427,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
-                            application.frame_times ? &runtime.frame_times() : nullptr,
+                            application.frame_times ? &runtime.pacer().frame_times() : nullptr,
                             kinetra_lab::statistics_space);
     settings.draw(runtime);
     runtime.end();

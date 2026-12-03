@@ -155,7 +155,7 @@ namespace {
 // Yellow statistics pixels in the right quarter of the frame that the last end() read back,
 // and with `rows`, which of its rows hold one.
 int statistics_pixels(const Runtime &runtime, std::vector<bool> *rows = nullptr) {
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     if (rows)
         rows->assign(std::size_t(frame.height), false);
     int count = 0;
@@ -170,7 +170,7 @@ int statistics_pixels(const Runtime &runtime, std::vector<bool> *rows = nullptr)
 }
 // Player-colored pixels in the 32 x 32 square at the center of the last read-back frame.
 int ghost_marker_pixels(const Runtime &runtime) {
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     int count = 0;
     for (int y = frame.height / 2 - 16; y < frame.height / 2 + 16; ++y)
         for (int x = frame.width / 2 - 16; x < frame.width / 2 + 16; ++x) {
@@ -197,10 +197,10 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
                 enter(enemy, AiState::wander);
             application.layers.deselect(dotio::Layer::ai_states);
             dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
-            const auto without_label = runtime.frame().rgba;
+            const auto without_label = runtime.reader().frame().rgba;
             application.layers.select(dotio::Layer::ai_states);
             dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
-            const auto with_label = runtime.frame().rgba;
+            const auto with_label = runtime.reader().frame().rgba;
             const int width = int(runtime.camera.viewport.x), height = int(runtime.camera.viewport.y);
             int left = width, right = -1, top = height, bottom = -1;
             for (int y = 0; y < height; ++y)
@@ -301,7 +301,7 @@ TEST_CASE("wall colors vary across the map without seams or low contrast") {
 
 TEST_CASE("input culling statistics AI labels and the Ghost marker render as specified") {
     Runtime reopened("Dotio presentation", 320, 240);
-    reopened.read_back(true);
+    reopened.reader().read_back(true);
     SyntheticInput controls;
     controls.tap(Key::space).press(Key::shift).press(Key::right).press(Key::w);
     controls.move_to({150, 200}).press_button(MouseButton::left).scroll(2);
@@ -371,7 +371,7 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
 
 TEST_CASE("an enemy's path passes under the player it crosses") {
     Runtime runtime("Dotio paths under bodies", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = true;
     select_paths(application);
@@ -421,13 +421,14 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
     auto camera = runtime.camera;
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
-    CHECK_MESSAGE(player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                  "An enemy's path covers the player");
+    CHECK_MESSAGE(
+        player_color(runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+        "An enemy's path covers the player");
 }
 
 TEST_CASE("an enemy's force goes over the player it crosses") {
     Runtime runtime("Dotio forces over bodies", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = true;
     application.layers.select(dotio::Layer::forces);
@@ -501,13 +502,14 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
     // A force is short: one that ended under a neighbor would not say how it ends.
-    CHECK_MESSAGE(!player_color(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
-                  "The player covers an enemy's force that crosses it");
+    CHECK_MESSAGE(
+        !player_color(runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
+        "The player covers an enemy's force that crosses it");
 }
 
 TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
     Runtime runtime("Dotio vectors over bodies", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = true;
     application.layers.select(dotio::Layer::velocity);
@@ -578,14 +580,14 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
     bool covered = false;
     for (int dy = -2; dy <= 2; ++dy)
         for (int dx = -2; dx <= 2; ++dx)
-            covered = covered || vector_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
-                                                                    int(std::lround(at.y)) + dy));
+            covered = covered || vector_color(runtime.reader().frame().pixel(int(std::lround(at.x)) + dx,
+                                                                             int(std::lround(at.y)) + dy));
     CHECK_MESSAGE(covered, "An enemy covers the player's vector that crosses it");
 }
 
 TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
     Runtime runtime("Dotio vector start", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = true;
     application.layers.select(dotio::Layer::velocity);
@@ -630,14 +632,14 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
     bool shown = false;
     for (int dy = -2; dy <= 2; ++dy)
         for (int dx = -2; dx <= 2; ++dx)
-            shown = shown || vector_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
-                                                                int(std::lround(at.y)) + dy));
+            shown = shown || vector_color(runtime.reader().frame().pixel(int(std::lround(at.x)) + dx,
+                                                                         int(std::lround(at.y)) + dy));
     CHECK_MESSAGE(shown, "An enemy's vector does not start over the enemy");
 }
 
 TEST_CASE("an enemy's force starts over the enemy itself") {
     Runtime runtime("Dotio force start", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = true;
     application.layers.select(dotio::Layer::forces);
@@ -682,8 +684,8 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
     bool shown = false;
     for (int dy = -2; dy <= 2; ++dy)
         for (int dx = -2; dx <= 2; ++dx)
-            shown = shown || force_color(runtime.frame().pixel(int(std::lround(at.x)) + dx,
-                                                               int(std::lround(at.y)) + dy));
+            shown = shown || force_color(runtime.reader().frame().pixel(int(std::lround(at.x)) + dx,
+                                                                        int(std::lround(at.y)) + dy));
     CHECK_MESSAGE(shown, "An enemy's force does not start over the enemy");
 }
 
@@ -691,7 +693,7 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
     for (const float zoom : {5.f, 50.f}) {
         CAPTURE(zoom);
         Runtime runtime("Dotio path width", 640, 480);
-        runtime.read_back(true);
+        runtime.reader().read_back(true);
         dotio::Application application(42);
         application.debug = true;
         select_paths(application);
@@ -750,7 +752,7 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         int pixels = 0;
         for (int step = -8; step <= 8; ++step) {
             const auto at = center + across * float(step);
-            pixels += matches(runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y))));
+            pixels += matches(runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y))));
         }
         CHECK(pixels >= 2);
         CHECK(pixels <= 3);
@@ -759,7 +761,7 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
 
 TEST_CASE("an enemy's velocity and forces are as long as their share of the limit at every zoom") {
     Runtime runtime("Dotio arrow lengths", 800, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = application.invulnerable = true;
     runtime.camera.pixels_per_unit = 100;
@@ -801,7 +803,7 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
     // The pixel at `offset` from the enemy's center (world units).
     const auto pixel_at = [&](Vec2 offset) {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
-        const auto &frame = runtime.frame();
+        const auto &frame = runtime.reader().frame();
         const auto at = Vec2{float(frame.width) / 2, float(frame.height) / 2} +
                         Vec2{offset.x, -offset.y} * runtime.camera.pixels_per_unit;
         return frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)));
@@ -860,7 +862,7 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
 
 TEST_CASE("a ring around the selected enemy shows where an arrow at its limit ends") {
     Runtime runtime("Dotio limit ring", 800, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = application.invulnerable = true;
     application.layers.select(dotio::Layer::velocity);
@@ -886,7 +888,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     // Brightness of the frame at 16 points on a circle of the reference length around the enemy.
     const auto ring = [&] {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
-        const auto &frame = runtime.frame();
+        const auto &frame = runtime.reader().frame();
         std::array<int, 16> brightness{};
         for (std::size_t i = 0; i < brightness.size(); ++i) {
             const float angle = 6.2831853f * float(i) / float(brightness.size());
@@ -920,7 +922,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
 namespace {
 /// The pixels of the last frame within a small distance of `color`.
 int pixels_of(const Runtime &runtime, kinetra::Color color) {
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     int count = 0;
     for (int y = 0; y < frame.height; ++y)
         for (int x = 0; x < frame.width; ++x) {
@@ -936,7 +938,7 @@ int pixels_of(const Runtime &runtime, kinetra::Color color) {
 
 TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the cells it searched") {
     Runtime runtime("Dotio aids", 800, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     application.debug = application.invulnerable = true;
     runtime.camera.pixels_per_unit = 40;
@@ -985,7 +987,7 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
 
 TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULNERABLE") {
     Runtime runtime("Dotio state colors", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     dotio::Application application(42);
     REQUIRE_FALSE(application.invulnerable);
     runtime.camera.pixels_per_unit = 100;
@@ -1025,7 +1027,7 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULN
         auto camera = runtime.camera;
         camera.position += shift;
         const auto at = camera.world_to_screen(dotio::to_world(found->body.position));
-        return runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
+        return runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
     };
     const auto is = [](std::array<std::uint8_t, 4> pixel, Color color) {
         return std::abs(pixel[0] - int(color.r * 255)) < 30 && std::abs(pixel[1] - int(color.g * 255)) < 30 &&
