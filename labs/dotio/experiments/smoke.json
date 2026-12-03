@@ -1,0 +1,12 @@
+{
+  "lab": "dotio",
+  "description": "Smoke experiment: both wander modes, every difficulty, two seeds, for the CTest run",
+  "seconds": 10,
+  "budgetSeconds": 30,
+  "scenarios": ["easy", "medium", "hard"],
+  "seeds": [1, 2],
+  "variants": {
+    "steering": {},
+    "path": {"wander": "path"}
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "lab": "dotio",
+  "description": "Wander experiment: enemies that wander by steering against enemies that wander by path, every difficulty, twelve seeds of three minutes",
+  "seconds": 180,
+  "budgetSeconds": 60,
+  "scenarios": ["easy", "medium", "hard"],
+  "seeds": {"from": 1, "count": 12},
+  "variants": {
+    "steering": {},
+    "path": {"wander": "path"}
+  }
+}
