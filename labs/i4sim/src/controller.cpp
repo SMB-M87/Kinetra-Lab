@@ -20,14 +20,6 @@ constexpr unsigned slowest_update_rate = unsigned(kinetra_lab::slowest_ups),
 static_assert(fastest_update_rate <= most_updates_per_second);
 /// How long a rejected command stays on screen, in seconds.
 constexpr double message_seconds = 4;
-/// Screen height the fit keeps free for the toolbar and the HUD lines, in pixels, and the
-/// share of the remaining viewport the floor fills.
-constexpr float fit_reserved_height = 120, fit_fill = 0.9f;
-/// Camera pan speed in screen pixels per second, so panning feels the same at every zoom.
-constexpr float pan_speed = 400;
-/// Longest frame time that still moves the camera its full distance, in seconds: after a
-/// hitch the view does not jump.
-constexpr double longest_pan_frame = 0.1;
 /// Factor of one SPEED or FORCE step.
 constexpr double parameter_step = 1.25;
 /// Bounds of the STEP row, in steps per second: halving or doubling from the default 200
@@ -155,10 +147,9 @@ bool FactoryController::load(const std::filesystem::path &path) {
             simulation_->run();
         awaiting_start_ = !simulation_->running();
         simulation_->updates_per_second(updates_per_second_);
-        selected_mover_.reset();
-        selected_producer_.reset();
+        view_.forget_selection();
         clear_message();
-        fit_pending_ = true;
+        view_.fit_later();
         // A close_later() request was for the blueprint this load replaced.
         close_requested_ = false;
         return true;
@@ -191,8 +182,7 @@ void FactoryController::show_for_a_while(std::string message) {
 void FactoryController::close() {
     simulation_.reset();
     scenario_.reset();
-    selected_mover_.reset();
-    selected_producer_.reset();
+    view_.forget_selection();
     // The saved pause state belonged to this simulation; the next one starts fresh.
     modal_pause_ = {};
     close_requested_ = false;
@@ -291,8 +281,7 @@ void FactoryController::restart(bool running) {
     // Only R makes a paused restart wait for RUN (handle_keys); a scheduled replay of a
     // paused scene keeps the pause the operator chose.
     awaiting_start_ = false;
-    selected_mover_.reset();
-    selected_producer_.reset();
+    view_.forget_selection();
 }
 
 void FactoryController::restart_when_due() {
@@ -302,18 +291,11 @@ void FactoryController::restart_when_due() {
     restart(simulation_->running());
 }
 
-void FactoryController::fit(Camera2D &camera) {
-    const auto size = simulation_->blueprint().dimension;
-    camera.position = flip_y(size / 2);
-    camera.pixels_per_unit =
-        std::min(camera.viewport.x / size.x, (camera.viewport.y - fit_reserved_height) / size.y) * fit_fill;
-    camera.pixels_per_unit = std::max(camera.pixels_per_unit, zoom_limits.minimum);
-    fit_pending_ = false;
-}
-
 void FactoryController::update_camera(Camera2D &camera) {
-    if (fit_pending_)
-        fit(camera);
+    // The fit reads the floor; a call without a blueprint, which the contract excludes,
+    // leaves the camera alone.
+    if (loaded())
+        view_.update_camera(camera, simulation_->blueprint().dimension);
 }
 
 void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
@@ -328,16 +310,14 @@ void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
     }
     if (input.hit(Key::g))
         simulation_->set_workload(!simulation_->workload());
-    if (input.hit(Key::f)) {
-        fit(camera);
-        camera_locked_ = false;
-    }
+    if (input.hit(Key::f))
+        view_.frame_scene_now(camera, simulation_->blueprint().dimension);
     const std::pair<Key, Layer> layer_keys[]{{Key::one, Layer::grid},     {Key::two, Layer::heatmap},
                                              {Key::three, Layer::paths},  {Key::four, Layer::forces},
                                              {Key::five, Layer::borders}, {Key::six, Layer::detection}};
     for (const auto &[key, layer] : layer_keys)
         if (input.hit(key))
-            layers_.toggle(layer);
+            view_.toggle_layer(layer);
     if (input.hit(Key::q))
         change_update_rate(false);
     if (input.hit(Key::e))
@@ -347,8 +327,7 @@ void FactoryController::handle_keys(const Input &input, Camera2D &camera) {
 void FactoryController::pick(Vec2 point, bool toggle) {
     for (std::size_t i = 0; i < simulation_->fleet().movers.size(); ++i)
         if (bounds(simulation_->fleet().movers[i].body).overlaps({point, point})) {
-            selected_mover_ = i;
-            selected_producer_.reset();
+            view_.select_mover(i);
             if (toggle)
                 simulation_->toggle_mover(i);
             return;
@@ -358,13 +337,13 @@ void FactoryController::pick(Vec2 point, bool toggle) {
     const float radius = std::max(cell.x, cell.y) / 2;
     for (std::size_t i = 0; i < simulation_->production().producers().size(); ++i)
         if (distance(point, simulation_->production().producers()[i].definition.position) <= radius) {
-            selected_producer_ = i;
+            view_.select_producer(i);
             if (toggle)
                 simulation_->toggle_producer(i);
             return;
         }
     if (!toggle)
-        selected_producer_.reset();
+        view_.clear_selected_producer();
 }
 
 void FactoryController::handle_pointer(const Input &input, const Camera2D &camera) {
@@ -377,8 +356,8 @@ void FactoryController::handle_pointer(const Input &input, const Camera2D &camer
     }
     const auto point = flip_y(camera.screen_to_world(input.mouse));
     const bool shift = input.down(Key::shift);
-    if (shift && input.clicked && selected_mover_) {
-        if (const auto result = simulation_->move_to(*selected_mover_, point))
+    if (shift && input.clicked && view_.selected_mover()) {
+        if (const auto result = simulation_->move_to(*view_.selected_mover(), point))
             clear_message();
         else
             show_for_a_while(goal_rejection_message(*result.rejection));
@@ -397,62 +376,21 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     handle_keys(input, camera);
     if (!loaded())
         return;
-    // Zero steps still clamp the zoom to its limits. The ZOOM row's steps are taken even
-    // outside debug mode, so none is left over for the frame that switches it on.
+    // The ZOOM row's steps are taken even outside debug mode, so none is left over for the
+    // frame that switches it on.
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
-    kinetra::zoom(camera, (wheel_zooms ? input.wheel : 0) + zoom_.take_steps(), zoom_limits);
-    zoom_.observe(camera);
-    const Vec2 pan = kinetra_lab::direction(input);
-    // Panning by hand takes the camera back from LOCKED.
-    if (pan != Vec2{})
-        camera_locked_ = false;
-    camera.position += pan * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
+    view_.move_camera(camera, wheel_zooms ? input.wheel : 0, kinetra_lab::direction(input), elapsed);
     if (!panels.pointer_captured)
         handle_pointer(input, camera);
     // The forces are drawn in debug mode and listed by the inspector of a selected mover. The
     // kept steering shows another choice at once, also while paused.
     simulation_->keep_steering(true);
-    simulation_->diagnose_forces(panels.debug_mode || selected_mover_.has_value());
-    simulation_->record_aids(aided_movers(panels.debug_mode), selected_mover_);
+    simulation_->diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
+    simulation_->record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());
     simulation_->advance(elapsed, tick_limit_);
     restart_when_due();
-    update_trails(panels.debug_mode);
-    if (camera_locked_ && selected_mover_ && *selected_mover_ < simulation_->fleet().movers.size()) {
-        const auto &mover = simulation_->fleet().movers[*selected_mover_];
-        camera.position =
-            flip_y(lerp(mover.previous_position, mover.body.position, float(simulation_->interpolation())));
-    }
-}
-
-kinetra::AidedBodies FactoryController::aided_movers(bool debug_mode) const {
-    if (!debug_mode || !layers_.selected(Layer::aids))
-        return kinetra::AidedBodies::none;
-    return layers_.selected(Layer::all_movers) ? kinetra::AidedBodies::all : kinetra::AidedBodies::selected;
-}
-
-void FactoryController::update_trails(bool debug_mode) {
-    const auto aided = aided_movers(debug_mode);
-    const auto &movers = simulation_->fleet().movers;
-    if (aided == kinetra::AidedBodies::none || !layers_.selected(Layer::trail)) {
-        trails_.clear();
-        return;
-    }
-    trails_.resize(movers.size());
-    // Drawn between the last two ticks: one tick back and the share of the next, or the last
-    // tick itself while the scene stands (interpolation() is one then).
-    const double time = (double(simulation_->ticks()) - 1 + simulation_->interpolation()) /
-                        simulation_->motion_settings().steps_per_second;
-    for (std::size_t i = 0; i < movers.size(); ++i) {
-        if (aided == kinetra::AidedBodies::selected && selected_mover_ != i) {
-            trails_[i].reset();
-            continue;
-        }
-        auto &trail = trails_[i];
-        if (!trail)
-            trail.emplace(trail_seconds);
-        trail->add(time, lerp(movers[i].previous_position, movers[i].body.position,
-                              float(simulation_->interpolation())));
-    }
+    view_.update_trails(*simulation_, panels.debug_mode);
+    view_.follow_selected(camera, *simulation_);
 }
 
 void FactoryController::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
@@ -476,12 +414,12 @@ void FactoryController::add_layer_entries(std::vector<kinetra::DebugEntry> &entr
     for (const auto &[label, layer] : layer_rows) {
         const Layer parent = parent_layer(layer);
         // As in Dotio, a layer lists its parts only while it is on.
-        if (parent != layer && !layers_.selected(parent))
+        if (parent != layer && !view_.layers().selected(parent))
             continue;
         entries.push_back({.label = std::string(label),
-                           .action = [this, layer] { layers_.toggle(layer); },
+                           .action = [this, layer] { view_.toggle_layer(layer); },
                            .kind = kinetra::DebugEntryKind::check,
-                           .active = [this, layer] { return layers_.selected(layer); },
+                           .active = [this, layer] { return view_.layers().selected(layer); },
                            .depth = parent == layer ? 1 : 2,
                            .swatch = colors ? colors(layer) : std::nullopt});
     }
@@ -580,11 +518,8 @@ std::vector<kinetra::DebugEntry> FactoryController::menu(const LayerColors &colo
                               {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }},
                               {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
                               {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }}});
-    entries.push_back(kinetra_lab::zoom_entry(zoom_));
-    entries.push_back({.label = "FRAME SCENE", .action = [this] {
-                           fit_pending_ = true;
-                           camera_locked_ = false;
-                       }});
+    entries.push_back(kinetra_lab::zoom_entry(view_.zoom()));
+    entries.push_back({.label = "FRAME SCENE", .action = [this] { view_.frame_scene(); }});
     return entries;
 }
 } // namespace i4sim

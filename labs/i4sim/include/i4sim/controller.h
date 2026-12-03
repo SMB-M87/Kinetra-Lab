@@ -4,6 +4,7 @@
 // from plain input values. The graphical session (src/session.cpp) adds the panels and
 // the drawing.
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control/view_control.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
 
@@ -95,27 +96,25 @@ class FactoryController {
     bool awaiting_start() const { return awaiting_start_ && simulation_->state() == RunState::paused; }
 
     /// Which debug layers are selected.
-    const ViewLayers &layers() const { return layers_; }
+    const ViewLayers &layers() const { return view_.layers(); }
     /// The mover that is inspected, by index into Simulation::fleet().movers.
-    std::optional<std::size_t> selected_mover() const { return selected_mover_; }
+    std::optional<std::size_t> selected_mover() const { return view_.selected_mover(); }
     /// Close the inspector and forget the mover targeted by the next Shift+click.
-    void clear_selected_mover() { selected_mover_.reset(); }
+    void clear_selected_mover() { view_.clear_selected_mover(); }
     /// The inspector's check LOCKED, for the session: while it is on and a mover is selected,
     /// each frame centers the camera on where that mover is drawn. Panning by hand, F and
     /// FRAME SCENE clear it.
-    bool camera_locked() const { return camera_locked_; }
+    bool camera_locked() const { return view_.camera_locked(); }
     /// Turns LOCKED over, as a click on the inspector's check does.
-    void toggle_camera_lock() { camera_locked_ = !camera_locked_; }
+    void toggle_camera_lock() { view_.toggle_camera_lock(); }
     /// How long a trail of the AIDS layer is, in simulated seconds.
-    static constexpr double trail_seconds = 3;
+    static constexpr double trail_seconds = ViewControl::trail_seconds;
     /// Where mover `index` was drawn in the last trail_seconds of simulated time, while the
     /// AIDS layer keeps its trail in debug mode: the selected mover's, or with ALL BODIES every
     /// mover's. Null for another mover. Valid until the next handle_input().
-    const kinetra::Trail *trail(std::size_t index) const {
-        return index < trails_.size() && trails_[index] ? &*trails_[index] : nullptr;
-    }
+    const kinetra::Trail *trail(std::size_t index) const { return view_.trail(index); }
     /// The producer that is inspected, by index into Simulation::production().producers().
-    std::optional<std::size_t> selected_producer() const { return selected_producer_; }
+    std::optional<std::size_t> selected_producer() const { return view_.selected_producer(); }
 
     /// The message for the operator; empty for none. A rejected command sets one that
     /// expires after four seconds of begin_frame() time.
@@ -193,7 +192,6 @@ class FactoryController {
     /// same factor within its bounds, so the factory plays at the same speed on screen. Shows
     /// a message and changes nothing when the simulation refuses the settings.
     void change_step(MotionSettings settings, unsigned steps_per_second);
-    void fit(kinetra::Camera2D &camera);
     void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
@@ -216,24 +214,13 @@ class FactoryController {
     std::optional<Scenario> scenario_;
     /// When a restarting scene starts again; replaced with every new simulation.
     RestartTimer restart_timer_;
-    ViewLayers layers_;
-    std::optional<std::size_t> selected_mover_, selected_producer_;
-    bool camera_locked_{};
-    /// Per mover, its trail while the AIDS layer keeps one (trail()).
-    std::vector<std::optional<kinetra::Trail>> trails_;
-    /// Which movers the AIDS layer shows in `debug_mode`.
-    kinetra::AidedBodies aided_movers(bool debug_mode) const;
-    /// Adds this frame's drawn positions to the trails of the movers whose aids show in
-    /// `debug_mode`, and forgets the others.
-    void update_trails(bool debug_mode);
+    /// The layers, the selection, the camera's fit, zoom row and lock, and the trails.
+    ViewControl view_;
     std::string message_;
     /// Seconds until the message expires; zero for a message that stays.
     double message_remaining_{};
     /// Which section and which list of the debug menu are open.
     kinetra::DebugFolds folds_{"SIMULATION"};
-    /// The menu's ZOOM row and the steps its buttons asked for.
-    kinetra::ZoomControl zoom_;
-    bool fit_pending_{};
     /// Set by close_later(); the next begin_frame() closes the blueprint.
     bool close_requested_{};
     kinetra::ModalPause modal_pause_;
