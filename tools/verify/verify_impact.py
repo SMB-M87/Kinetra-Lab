@@ -2,7 +2,7 @@
 """Show or run the verification that the changed paths of a branch call for.
 
 Usage: python3 tools/verify/verify_impact.py [--base REF] [--files PATH ...] [--run]
-       [--graphics] [--preset PRESET] [--term TEXT ...]
+       [--graphics] [--fuzz] [--preset PRESET] [--term TEXT ...]
 
 Collects the changed paths (committed since the merge base with REF, default origin/main,
 else main, plus uncommitted and untracked files), classifies each with the build-free
@@ -12,7 +12,8 @@ pointer is classified by its Kinetra range, with Kinetra's table in the same for
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
 
 --run runs the commands: the docs and copies checks, then every build, and the tests of the
-dev rows (graphics tests only with --graphics). Exit status: 0, or 1 when a check failed
+dev rows (graphics tests only with --graphics; the fuzz rows, which need Clang with libFuzzer,
+only with --fuzz). Exit status: 0, or 1 when a check failed
 under --run (2 on a usage, table or Git error).
 """
 
@@ -28,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 LEVELS = ("Docs", "Targeted", "Full")
-PRESETS = ("dev", "graphics")
+PRESETS = ("dev", "graphics", "fuzz")
 LAB_TABLE = Path("tools/verify/impact.md")
 KINETRA = "external/Kinetra"
 KINETRA_TABLE = Path("tools/verify/impact.md")
@@ -265,7 +266,8 @@ class Command:
     argv: list[str]
     cwd: str = "."
     label: str = ""
-    optional: bool = False
+    # The option that runs an optional command, such as "--graphics"; empty when it always runs.
+    optional: str = ""
 
     def text(self) -> str:
         prefix = f"(cd {self.cwd} && " if self.cwd != "." else ""
@@ -278,9 +280,11 @@ def joined_regex(rows: list[Row]) -> str:
     return regexes[0] if len(regexes) == 1 else "|".join(f"({r})" for r in regexes)
 
 
-def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool) -> list[Command]:
+def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, fuzz: bool = False) -> list[Command]:
     commands = []
     for preset in PRESETS:
+        # A fuzz build needs Clang with libFuzzer, so the fuzz preset runs only when asked.
+        skipped = "--fuzz" if preset == "fuzz" and not fuzz else ""
         group = [row for row in rows if row.preset == preset and row.level != "Docs"]
         name = dev_preset if preset == "dev" else preset
         targets = unique(t for row in group for t in row.targets)
@@ -288,28 +292,32 @@ def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool) -
         if not targets and not regex:
             continue
         if not (Path(cwd) / f"build-{name}" / "CMakeCache.txt").exists():
-            commands.append(Command(["cmake", "--preset", name], cwd, f"configure {name}"))
+            commands.append(Command(["cmake", "--preset", name], cwd, f"configure {name}", skipped))
         if targets:
             commands.append(
-                Command(["cmake", "--build", "--preset", name, "--target", *targets], cwd, f"build {name}")
+                Command(["cmake", "--build", "--preset", name, "--target", *targets], cwd, f"build {name}", skipped)
             )
         if regex:
             argv = ["ctest", "--preset", name, "-R", regex]
             if preset == "graphics":
                 argv[3:3] = ["-L", "graphics"]
-            commands.append(Command(argv, cwd, f"test {name}", optional=preset == "graphics" and not graphics))
+            if preset == "graphics" and not graphics:
+                skipped = "--graphics"
+            commands.append(Command(argv, cwd, f"test {name}", skipped))
     return commands
 
 
-def commands_for(plan: Plan, base: str, terms: list[str], dev_preset: str, graphics: bool) -> list[Command]:
+def commands_for(
+    plan: Plan, base: str, terms: list[str], dev_preset: str, graphics: bool, fuzz: bool = False
+) -> list[Command]:
     commands = [Command(["python3", f"{KINETRA}/tools/check_docs.py"], label="docs")]
     copies = ["python3", f"{KINETRA}/tools/check_copies.py", "--base", base]
     for term in terms:
         copies += ["--term", term]
     commands.append(Command(copies, label="copies"))
     if plan.level != "Docs":
-        commands += build_and_test(plan.lab_rows(), ".", dev_preset, graphics)
-        commands += build_and_test(plan.kinetra_rows, KINETRA, dev_preset, graphics)
+        commands += build_and_test(plan.lab_rows(), ".", dev_preset, graphics, fuzz)
+        commands += build_and_test(plan.kinetra_rows, KINETRA, dev_preset, graphics, fuzz)
     return commands
 
 
@@ -366,7 +374,7 @@ def show(plan: Plan, commands: list[Command]) -> None:
         print(f"  {note}")
     print("\nCommands:")
     for command in commands:
-        print(f"  {command.text()}" + ("    # optional, --graphics runs it" if command.optional else ""))
+        print(f"  {command.text()}" + (f"    # optional, {command.optional} runs it" if command.optional else ""))
     print("\nAlso: git grep --recurse-submodules -n -i '<word>' for each key word the change moves or renames.")
     if plan.level == "Full":
         print("Full: verified when the pull request's checks pass; push and read them.")
@@ -379,7 +387,7 @@ def run(commands: list[Command]) -> int:
     results = []
     for command in commands:
         if command.optional:
-            results.append((command, "not run", "optional, --graphics runs it"))
+            results.append((command, "not run", f"optional, {command.optional} runs it"))
             continue
         print(f"\n$ {command.text()}", flush=True)
         status = subprocess.run(command.argv, cwd=command.cwd).returncode
@@ -401,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--files", nargs="+", metavar="PATH", help="classify these paths instead of the branch")
     parser.add_argument("--run", action="store_true", help="run the checks instead of only showing them")
     parser.add_argument("--graphics", action="store_true", help="with --run, also run the graphics tests")
+    parser.add_argument("--fuzz", action="store_true", help="with --run, also build and run the fuzz rows (Clang)")
     parser.add_argument("--preset", default="dev", help="preset for the dev rows, such as release (default: dev)")
     parser.add_argument("--term", action="append", default=[], help="an old wording for check_copies.py")
     args = parser.parse_args(argv)
@@ -432,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     plan = classify(paths, rows, patterns, pointer, kinetra_rows)
-    commands = commands_for(plan, base, args.term, args.preset, args.graphics)
+    commands = commands_for(plan, base, args.term, args.preset, args.graphics, args.fuzz)
     show(plan, commands)
     return run(commands) if args.run else 0
 

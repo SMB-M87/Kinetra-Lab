@@ -214,8 +214,18 @@ class CommandTests(unittest.TestCase):
         for graphics in (False, True):
             commands = vi.commands_for(plan, "origin/main", [], "dev", graphics)
             test = [c for c in commands if c.label == "test graphics"][0]
-            self.assertEqual(test.optional, not graphics)
+            self.assertEqual(test.optional, "" if graphics else "--graphics")
             self.assertEqual(test.argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
+
+    def test_fuzz_rows_run_only_when_asked(self):
+        plan = plan_for(["labs/i4sim/src/blueprint/blueprint.cpp"])
+        self.assertIn(("i4sim", "fuzz"), [(r.area, r.preset) for r in plan.lab_rows()])
+        for fuzz in (False, True):
+            commands = vi.commands_for(plan, "origin/main", [], "dev", False, fuzz)
+            fuzz_commands = [c for c in commands if c.label.endswith(" fuzz")]
+            self.assertTrue(any(c.label == "build fuzz" for c in fuzz_commands))
+            self.assertTrue(all(c.optional == ("" if fuzz else "--fuzz") for c in fuzz_commands))
+            self.assertTrue(all(c.optional == "" for c in commands if c.label.endswith(" dev")))
 
     def test_dev_rows_take_the_preset_given(self):
         plan = plan_for(["labs/dotio/src/simulation.cpp"])
