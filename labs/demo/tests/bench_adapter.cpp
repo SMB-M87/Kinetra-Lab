@@ -96,10 +96,13 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
             // Each step of #244's plan adds its switch here, a boolean that defaults to off.
             if (!value.is_object())
                 throw std::runtime_error(where + ".numerics must be a JSON object");
-            if (!value.empty())
-                throw std::runtime_error("Unknown property in " + where +
-                                         ".numerics: " + value.begin().key() +
-                                         "; no step of the numerical foundation has a switch yet");
+            for (const auto &[switch_name, flag] : value.items()) {
+                if (switch_name != "relativeGuards")
+                    throw std::runtime_error("Unknown property in " + where + ".numerics: " + switch_name);
+                if (!flag.is_boolean())
+                    throw std::runtime_error(where + ".numerics.relativeGuards must be true or false");
+                variant.numerics.relative_guards = flag.get<bool>();
+            }
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }

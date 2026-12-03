@@ -192,9 +192,11 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
     // The long movers of 3840x2400 cannot turn by a quarter.
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
-    // The numerical foundation's switches are an object; no step has one yet (#244).
+    // The numerical foundation's switches are an object of booleans (#244).
     expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
            "variants.a.numerics must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": 1}})"}}),
+           "variants.a.numerics.relativeGuards must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": true}})"}}),
            "Unknown property in variants.a.numerics: exactRelaxation");
 }
@@ -206,6 +208,12 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
                                                       {"without", R"({"stepsPerSecond": 400})"}});
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
     CHECK(bench.variants()[0].transform.identity());
+    CHECK(!bench.variants()[0].settings.numerics.relative_guards);
+    const auto relative =
+        adapter({"test-environment"}, {{"on", R"({"numerics": {"relativeGuards": true}})"},
+                                       {"off", R"({"numerics": {"relativeGuards": false}})"}});
+    CHECK(relative.variants()[0].settings.numerics.relative_guards);
+    CHECK(!relative.variants()[1].settings.numerics.relative_guards);
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
     CHECK(parts.numerics == "{}");
     CHECK(parts.transform == R"({"rotate":180})");

@@ -181,8 +181,14 @@ void PrepareTick::run(TickContext &context) {
     steering.stop_radius = stop_radius * scale;
     steering.clearance = motion.clearance;
     steering.travel_speed = Steering{}.travel_speed * scale;
-    steering.min_avoidance_speed = Steering{}.min_avoidance_speed * scale;
-    steering.parallel_speed = Steering{}.parallel_speed * scale;
+    // The rounding guards: in world units and scaled with the lengths, or, with the numerical
+    // foundation's relative guards (#244), relative to the magnitudes they compare, unscaled
+    // and ignored by Kinetra.
+    const bool relative = motion.numerics.relative_guards;
+    const auto tolerances = relative ? ToleranceMode::relative : ToleranceMode::absolute;
+    steering.tolerances = tolerances;
+    steering.min_avoidance_speed = Steering{}.min_avoidance_speed * (relative ? 1 : scale);
+    steering.parallel_speed = Steering{}.parallel_speed * (relative ? 1 : scale);
     tick.separation_radius = motion.separation_radius;
     tick.separation_weight = motion.separation_weight;
     const BodyStore &store = context.bodies;
@@ -217,6 +223,8 @@ void PrepareTick::run(TickContext &context) {
     // every such body, and nothing before them reads them, so with every system on this
     // changes nothing.
     BodyStore &world = context.bodies;
+    // Before StepWorld and the passing adapter's sweeps, which read the world's contact guards.
+    world.set_tolerances(tolerances);
     for (const auto &agent : context.agents)
         if (agent.active()) {
             auto &body = world.body(agent.body());
@@ -233,10 +241,12 @@ void PrepareTick::run(TickContext &context) {
     avoidance.horizon = motion.horizon;
     avoidance.passing_bias = motion.passing_bias;
     // Kinetra's tolerances are in world units: a speed scales with the lengths, a squared
-    // speed with their square.
-    avoidance.velocity_tolerance = AvoidanceSettings{}.velocity_tolerance * scale;
-    avoidance.disc_line_tolerance = AvoidanceSettings{}.disc_line_tolerance * scale * scale;
-    avoidance.feasibility_tolerance = AvoidanceSettings{}.feasibility_tolerance * scale;
+    // speed with their square; relative, they are unscaled and ignored.
+    const float guard_scale = relative ? 1 : scale;
+    avoidance.tolerances = tolerances;
+    avoidance.velocity_tolerance = AvoidanceSettings{}.velocity_tolerance * guard_scale;
+    avoidance.disc_line_tolerance = AvoidanceSettings{}.disc_line_tolerance * guard_scale * guard_scale;
+    avoidance.feasibility_tolerance = AvoidanceSettings{}.feasibility_tolerance * guard_scale;
     // A mover meets a terrain box as the box, rounded by the mover's radius and the clearance.
     avoidance.mixed_pairs = MixedPairs::shapes;
 }

@@ -40,7 +40,8 @@ struct BenchVariant {
 /// The numerical foundation's switches of a variant from its `numerics` object as JSON text
 /// (#244): every switch it names is turned on or off, the others keep their defaults. Throws
 /// std::runtime_error naming `context` for text that is no JSON object or a property that
-/// names no switch; no step has a switch yet, so only `{}` is accepted.
+/// names no switch or holds no boolean. The switches: `relativeGuards`
+/// (NumericsSettings::relative_guards).
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 /// A scenario of an experiment: a floor, its name as the experiment file writes it, and the
