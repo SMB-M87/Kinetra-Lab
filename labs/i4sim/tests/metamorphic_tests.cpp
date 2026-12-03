@@ -398,6 +398,8 @@ struct ScaledRun {
     std::vector<Vec2> positions, velocities;
     std::vector<SimulationEvent> events;
     std::uint64_t contacts{}, safety_stops{}, completed{}, waiting_ticks{};
+    /// Reciprocal's movers whose avoidance was limited, summed over the ticks.
+    std::uint64_t limited{};
     double waiting_seconds{};
     std::size_t stuck{};
 };
@@ -421,6 +423,7 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         simulation.tick();
         flow.observe(simulation);
+        result.limited += simulation.motion().avoidance_limited();
         for (const auto &m : simulation.fleet().movers) {
             result.positions.push_back(m.body.position);
             result.velocities.push_back(m.body.velocity);
@@ -481,6 +484,7 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         }
         CHECK(other.contacts == base.contacts);
         CHECK(other.safety_stops == base.safety_stops);
+        CHECK(other.limited == base.limited);
         CHECK(other.completed == base.completed);
         CHECK(other.waiting_ticks == base.waiting_ticks);
         CHECK(other.waiting_seconds == base.waiting_seconds);
@@ -518,6 +522,13 @@ MotionSettings factory_motion(SteeringProfile profile) {
 
 constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, SteeringProfile::original,
                                              SteeringProfile::experimental_rvo, SteeringProfile::reciprocal};
+
+/// `motion` with the numerical foundation's relative rounding guards (#244, step 4): no guard
+/// is scaled with the floor any more, each is derived from the magnitudes it compares.
+MotionSettings relative_guards(MotionSettings motion) {
+    motion.numerics.relative_guards = true;
+    return motion;
+}
 } // namespace
 
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
@@ -529,6 +540,18 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
+}
+
+TEST_CASE("with relative rounding guards, unscaled, a scaled pressure scenario runs bit for bit scaled") {
+    for (const auto profile : every_profile)
+        check_pressure_scaling(relative_guards(pressure_motion(profile)));
+}
+
+TEST_CASE("with relative rounding guards, unscaled, a scaled factory runs bit for bit scaled") {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : every_profile)
+        check_scaling("3840x2400 with relative guards", blueprint, relative_guards(factory_motion(profile)),
+                      {}, 120);
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so

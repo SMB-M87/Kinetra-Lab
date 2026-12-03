@@ -4,13 +4,26 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/avoidance.h>
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/steering.h>
 
+#include <algorithm>
 #include <cmath>
 #include <ranges>
 
 namespace i4sim::detail {
 using namespace kinetra;
+namespace {
+/// Acceleration in millimeters per step squared above which the border correction counts as
+/// acting, so that Reciprocal's avoidance counts as limited: a rounding guard on a difference
+/// of two accelerations, which rounding alone leaves nonzero.
+constexpr float border_correction_mm = 0.00001f;
+/// The same with relative rounding guards (`NumericsSettings::relative_guards`): this many
+/// float epsilons of the larger of the two accelerations. The largest power of two whose guard
+/// at the default acceleration limit, 0.6 mm per step squared, stays within
+/// `border_correction_mm`: 9.2e-6 mm per step squared.
+constexpr float border_correction_epsilons = 128;
+} // namespace
 
 void ChooseTarget::run(MoverStep &step) const {
     const auto &tick = step.tick;
@@ -184,8 +197,12 @@ Steering steer_settings(const PerTickSettings &motion, bool arrival, float arriv
     settings.clearance = motion.scaled(clearance_mm);
     settings.rectangular_clearance = true;
     settings.travel_speed = motion.travel_speed;
-    settings.min_avoidance_speed = motion.scaled(settings.min_avoidance_speed);
-    settings.parallel_speed = motion.scaled(settings.parallel_speed);
+    // The two rounding guards scale with the floor, or are relative to the speeds they compare.
+    settings.tolerances = motion.tolerances();
+    if (!motion.relative_guards()) {
+        settings.min_avoidance_speed = motion.scaled(settings.min_avoidance_speed);
+        settings.parallel_speed = motion.scaled(settings.parallel_speed);
+    }
     return settings;
 }
 } // namespace
@@ -215,12 +232,17 @@ bool MoverSteering::steer_as(const ExperimentalRvoSteering &, Call &call) {
     collision_force(call);
     const auto &read = call.read;
     const auto &motion = read.motion;
-    call.m.forces.acceleration =
-        tangent_steer(read.body, read.target, plain_neighbors(read.around), motion.speed,
-                      motion.acceleration_limit, motion.horizon, read.arrival, motion.response_time,
-                      {.push_gain = TangentSteering{}.push_gain / motion.length_scale,
-                       .degenerate_distance = motion.scaled(TangentSteering{}.degenerate_distance),
-                       .min_slow_radius = motion.scaled(TangentSteering{}.min_slow_radius)});
+    // degenerate_distance is a rounding guard: scaled with the floor, or relative to the
+    // positions it compares and then left at its default, which Kinetra ignores.
+    const TangentSteering defaults;
+    call.m.forces.acceleration = tangent_steer(
+        read.body, read.target, plain_neighbors(read.around), motion.speed, motion.acceleration_limit,
+        motion.horizon, read.arrival, motion.response_time,
+        {.push_gain = defaults.push_gain / motion.length_scale,
+         .degenerate_distance = motion.relative_guards() ? defaults.degenerate_distance
+                                                         : motion.scaled(defaults.degenerate_distance),
+         .min_slow_radius = motion.scaled(defaults.min_slow_radius),
+         .tolerances = motion.tolerances()});
     constrain(call);
     return false;
 }
@@ -239,11 +261,15 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     avoidance.clearance = settings.clearance;
     avoidance.overlap_horizon = motion.reaction;
     avoidance.passing_bias = motion.passing_bias;
-    // The tolerances, in world units by default, scale with the floor: a velocity by the
-    // length scale, a squared speed by its square.
-    avoidance.velocity_tolerance *= motion.length_scale;
-    avoidance.disc_line_tolerance *= double(motion.length_scale) * motion.length_scale;
-    avoidance.feasibility_tolerance = motion.scaled(avoidance.feasibility_tolerance);
+    // The tolerances, rounding guards in world units by default, scale with the floor: a
+    // velocity by the length scale, a squared speed by its square. Relative, Kinetra derives
+    // them from the solver's speed and ignores the fields.
+    avoidance.tolerances = motion.tolerances();
+    if (!motion.relative_guards()) {
+        avoidance.velocity_tolerance *= motion.length_scale;
+        avoidance.disc_line_tolerance *= double(motion.length_scale) * motion.length_scale;
+        avoidance.feasibility_tolerance = motion.scaled(avoidance.feasibility_tolerance);
+    }
     // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
     // velocity of the aids.
     if (call.aids) {
@@ -265,8 +291,12 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     m.forces.acceleration = result.acceleration;
     m.forces.predictive = result.acceleration - m.forces.seek;
     constrain(call);
-    return !result.feasible || length(m.forces.collision) > 0 ||
-           length(m.forces.border) > motion.scaled(0.00001f);
+    const float border_guard = motion.relative_guards()
+                                   ? rounding_guard(border_correction_epsilons,
+                                                    std::max(length(m.forces.acceleration),
+                                                             length(m.forces.acceleration - m.forces.border)))
+                                   : motion.scaled(border_correction_mm);
+    return !result.feasible || length(m.forces.collision) > 0 || length(m.forces.border) > border_guard;
 }
 
 void MoverSteering::constrain(Call &call) {

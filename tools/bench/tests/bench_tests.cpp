@@ -96,12 +96,15 @@ TEST_CASE("an experiment file is read as written") {
     const auto compared =
         bench::parse_experiment_file(experiment_text(R"({"a": {}, "b": {}})", R"(, "baseline": "b")"));
     CHECK(compared.baseline == 1u);
-    CHECK_FALSE(compared.gate);
-    const auto gated = bench::parse_experiment_file(
-        experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "products_per_hour", "margin": 0.01})"));
-    REQUIRE(gated.gate);
-    CHECK(gated.gate->metric == "products_per_hour");
-    CHECK(gated.gate->margin == 0.01);
+    CHECK(compared.gates.empty());
+    const auto gated = bench::parse_experiment_file(experiment_text(
+        R"({"a": {}})",
+        R"(, "gates": [{"metric": "products_per_hour", "margin": 0.01}, {"metric": "cuts_s", "margin": 0}])"));
+    REQUIRE(gated.gates.size() == 2);
+    CHECK(gated.gates[0].metric == "products_per_hour");
+    CHECK(gated.gates[0].margin == 0.01);
+    CHECK(gated.gates[1].metric == "cuts_s");
+    CHECK(gated.gates[1].margin == 0);
 }
 
 TEST_CASE("a seed range gives its seeds in ascending order") {
@@ -144,15 +147,25 @@ TEST_CASE("an invalid experiment file names its fault") {
                "warmupSeconds must be a number from 0 to less than seconds");
     CHECK(fault(experiment_text(R"({"a": {}})", R"(, "warmupSeconds": 0)")).empty());
     expect(experiment_text(R"({"a": {}})", R"(, "description": 1)"), "description must be a string");
-    expect(experiment_text(R"({"a": {}})", R"(, "gate": "products_per_hour")"), "gate must be an object");
-    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"margin": 0.01})"),
-           "gate.metric must name a metric");
-    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "x", "margin": -1})"),
-           "gate.margin must be a number of zero or more");
-    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "x"})"),
-           "gate.margin must be a number of zero or more");
-    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "x", "margin": 0, "tier": 2})"),
-           "Unknown property in the gate: tier");
+    // The single gate of earlier files points at the list.
+    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "products_per_hour", "margin": 0.01})"),
+           "Unknown property in the experiment: gate; gates are a list");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": {"metric": "x", "margin": 0})"),
+           "gates must be a list of at least one gate");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": [])"), "gates must be a list of at least one gate");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": ["products_per_hour"])"),
+           "Every gate must be an object");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": [{"margin": 0.01}])"),
+           "A gate's metric must name a metric");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": [{"metric": "x", "margin": -1}])"),
+           "A gate's margin must be a number of zero or more");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": [{"metric": "x"}])"),
+           "A gate's margin must be a number of zero or more");
+    expect(experiment_text(R"({"a": {}})", R"(, "gates": [{"metric": "x", "margin": 0, "tier": 2}])"),
+           "Unknown property in a gate: tier");
+    expect(experiment_text(R"({"a": {}})",
+                           R"(, "gates": [{"metric": "x", "margin": 0}, {"metric": "x", "margin": 1}])"),
+           "Duplicate gate: x");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [], "seeds": [1], "variants": {"a": {}}})",
            "scenarios");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [""], "seeds": [1], "variants": {"a": {}}})",
@@ -196,17 +209,17 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         return std::tuple(file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds,
                                                           experiments, file.warmup_seconds));
     };
-    for (const char *name :
-         {"smoke.json", "comparison-smoke.json", "original-reciprocal.json", "departure-check.json",
-          "standard.json", "head-on.json", "make-way.json", "convergence.json", "convergence-profiles.json",
-          "metamorphic.json", "metamorphic-quarter.json"}) {
+    for (const char *name : {"smoke.json", "comparison-smoke.json", "original-reciprocal.json",
+                             "departure-check.json", "standard.json", "head-on.json", "make-way.json",
+                             "convergence.json", "convergence-reciprocal.json", "convergence-smoke.json",
+                             "convergence-profiles.json", "metamorphic.json", "metamorphic-quarter.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
     // The experiments of the comparison measure a filled factory, the design's 60 s of 600
     // (D5); the others, the standard experiment among them, measure the whole run.
     for (const char *name : {"original-reciprocal.json", "departure-check.json", "metamorphic.json",
-                             "metamorphic-quarter.json"}) {
+                             "metamorphic-quarter.json", "convergence.json", "convergence-reciprocal.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.seconds == 600);
@@ -217,9 +230,28 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     for (const char *name : {"metamorphic.json", "metamorphic-quarter.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
-        REQUIRE(file.gate);
-        CHECK(file.gate->metric == "products_per_hour");
-        CHECK(file.gate->margin == 0.01);
+        REQUIRE(file.gates.size() == 1);
+        CHECK(file.gates[0].metric == "products_per_hour");
+        CHECK(file.gates[0].margin == 0.01);
+    }
+    // The convergence checks gate every tier at D1's margins (#244, settled with the user on
+    // 2026-12-03): tier 1 in mover-seconds without a margin, throughput within 1 % and waiting
+    // within 20 %, against 1600 steps per second on 30 seeds.
+    for (const char *name : {"convergence.json", "convergence-reciprocal.json", "convergence-smoke.json"}) {
+        CAPTURE(name);
+        const auto file = bench::load_experiment_file(experiments / name);
+        REQUIRE(file.gates.size() == 3);
+        CHECK(std::tuple(file.gates[0].metric, file.gates[0].margin) ==
+              std::tuple("steering_contact_s", 0.0));
+        CHECK(std::tuple(file.gates[1].metric, file.gates[1].margin) ==
+              std::tuple("products_per_hour", 0.01));
+        CHECK(std::tuple(file.gates[2].metric, file.gates[2].margin) ==
+              std::tuple("waiting_s_per_goal_h", 0.2));
+        if (std::string_view(name) != "convergence-smoke.json") {
+            CHECK(file.matrix.seeds.size() == 30);
+            REQUIRE(file.baseline);
+            CHECK(file.matrix.variants[*file.baseline] == "step-1600");
+        }
     }
     const auto [standard, standard_adapter] = load("standard.json");
     CHECK(standard.warmup_seconds == 0);
@@ -273,6 +305,18 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         steps.push_back(m.steps_per_second);
     }
     CHECK(steps == std::vector<unsigned>{200, 400, 800, 1600});
+    // Reciprocal's convergence check runs the same floors and steps, under Reciprocal alone.
+    const auto [reciprocal_file, reciprocal] = load("convergence-reciprocal.json");
+    CHECK(reciprocal_file.matrix.scenarios == standard.matrix.scenarios);
+    REQUIRE(reciprocal.variants().size() == steps.size());
+    for (std::size_t v = 0; v < steps.size(); ++v) {
+        auto settings = reciprocal.variants()[v].settings;
+        CHECK(settings.profile == i4sim::SteeringProfile::reciprocal);
+        CHECK(settings.steps_per_second == steps[v]);
+        settings.profile = convergence.variants()[v].settings.profile;
+        CHECK(settings.safety_stop == convergence.variants()[v].settings.safety_stop);
+        CHECK(settings.speed == convergence.variants()[v].settings.speed);
+    }
     // The experiment of the other profiles and policies: six configurations, each at the same
     // four steps and otherwise alike, on the same floors.
     const auto [profiles_file, profiles] = load("convergence-profiles.json");

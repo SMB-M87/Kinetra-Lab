@@ -2,6 +2,10 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/math.h>
+
+#include <algorithm>
+#include <cmath>
 
 namespace i4sim {
 // The conversions run in double and round once to float: 400 / 200, 24,000 / 200² and
@@ -59,5 +63,12 @@ PerTickSettings per_tick_settings(const MotionSettings &settings, float length_s
             .make_way_timeout = steps(make_way_timeout_seconds),
             .make_way_retry = steps(make_way_retry_seconds),
             .generation = steps(generation_seconds)};
+}
+
+float PerTickSettings::same_point(Vec2 a, Vec2 b) const {
+    if (!relative_guards())
+        return scaled(same_point_mm);
+    const float magnitude = std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
+    return kinetra::rounding_guard(same_point_epsilons, magnitude);
 }
 } // namespace i4sim::detail

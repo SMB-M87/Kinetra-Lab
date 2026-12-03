@@ -79,7 +79,8 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
         if (&other == &m || other.operator_held || !other.moving() ||
             other.goal_source == GoalKind::parking_staging ||
             (other.goal_source != GoalKind::manual &&
-             distance(other.destination, other.parking) < motion.scaled(same_point_mm)))
+             distance(other.destination, other.parking) <
+                 motion.same_point(other.destination, other.parking)))
             continue;
         if (swept_path_overlaps(other.body.position, other.route.route(),
                                 other.body.half_extents + motion.clearance(), parked))
@@ -93,7 +94,8 @@ void Goals::coordinate_parking() {
     for (auto &m : fleet.movers) {
         const bool staging = m.goal_source == GoalKind::parking_staging;
         if (m.operator_held || m.goal_source == GoalKind::manual || m.goal_source == GoalKind::making_way ||
-            (!staging && (!m.moving() || distance(m.destination, m.parking) >= motion.scaled(same_point_mm))))
+            (!staging && (!m.moving() ||
+                          distance(m.destination, m.parking) >= motion.same_point(m.destination, m.parking))))
             continue;
         if (!parking_conflict(m, m.parking)) {
             if (staging)
@@ -106,7 +108,7 @@ void Goals::coordinate_parking() {
         // If no staging place is reachable, retain the existing goal and let
         // local avoidance stop safely; retry the interlock on the next tick.
         const auto staging_place = holding_position(m, m.parking);
-        if (distance(staging_place, m.parking) > motion.scaled(same_point_mm)) {
+        if (distance(staging_place, m.parking) > motion.same_point(staging_place, m.parking)) {
             set(m, staging_place);
             m.goal_source = GoalKind::parking_staging;
         }

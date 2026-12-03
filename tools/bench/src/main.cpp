@@ -11,9 +11,9 @@
 // A lab whose adapter checks invariants fails every run that violated one: `run` names each such
 // run, what it violated first and the command that repeats it, after writing every table.
 //
-// Exit codes: 0 done, every candidate better or equivalent (under the experiment's gate:
-// equivalent); 1 differences found by --compare or --recorded, or a candidate worse (under a
-// gate, also better); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run
+// Exit codes: 0 done, every candidate better or equivalent (under the experiment's gates:
+// equivalent on every gate); 1 differences found by --compare or --recorded, or a candidate worse
+// (under gates, also better); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run
 // that violated an invariant.
 #include "bench/comparison.h"
 #include "bench/experiment_file.h"
@@ -87,10 +87,9 @@ template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
 }
 
 /// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's and Demo's
-/// BenchMetrics), with the experiment's gate when it has one; `seconds`, the simulated seconds
+/// BenchMetrics), with the experiment's gates in their order; `seconds`, the simulated seconds
 /// of each run, gives a metric's continuity when the lab has one (Demo's `continuity()`).
-template <class Metrics>
-bench::Objective objective_of(const std::optional<bench::Gate> &gate, double seconds) {
+template <class Metrics> bench::Objective objective_of(std::span<const bench::Gate> gates, double seconds) {
     bench::Objective objective;
     for (const auto &metric : Metrics::metrics) {
         double continuity = 0;
@@ -111,15 +110,17 @@ bench::Objective objective_of(const std::optional<bench::Gate> &gate, double sec
         objective.tiers.push_back(
             {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
     }
-    return gate ? bench::with_gate(std::move(objective), gate->metric, gate->margin) : objective;
+    for (const auto &gate : gates)
+        objective = bench::with_gate(std::move(objective), gate.metric, gate.margin);
+    return objective;
 }
 
-/// The objective of `Metrics` with the experiment's gate, for `run`: built before the runs, so a
-/// gate that names no tier stops the tool at once, naming the experiment `file`.
+/// The objective of `Metrics` with the experiment's gates, for `run`: built before the runs, so a
+/// gate that names no metric of the lab stops the tool at once, naming the experiment `file`.
 template <class Metrics>
 bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
     try {
-        return objective_of<Metrics>(experiment.gate, experiment.seconds);
+        return objective_of<Metrics>(experiment.gates, experiment.seconds);
     } catch (const std::invalid_argument &e) {
         throw std::runtime_error(file.string() + ": " + e.what());
     }
@@ -459,8 +460,8 @@ int run_command(int argc, char **argv) {
         if (experiment.warmup_seconds > 0)
             throw std::runtime_error(options.file.string() +
                                      ": Dotio measures no warm-up; leave out warmupSeconds");
-        if (experiment.gate)
-            throw std::runtime_error(options.file.string() + ": Dotio has no tiers to gate; leave out gate");
+        if (!experiment.gates.empty())
+            throw std::runtime_error(options.file.string() + ": Dotio has no tiers to gate; leave out gates");
         const auto adapter = in_file([&] {
             return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                 experiment.seconds);
@@ -497,6 +498,12 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
     for (const auto &result : results) {
         std::cout << result.candidate << " against " << result.baseline << ": "
                   << bench::verdict_name(result.verdict);
+        // Under gates, each gate that is not equivalent, the deciding one first.
+        for (const auto t : result.failed_gates) {
+            const auto &row = result.rows.at(objective.tiers[t].metric);
+            std::cout << "; gate " << objective.metrics[objective.tiers[t].metric].name << ": "
+                      << (row.verdict ? bench::verdict_name(*row.verdict) : "left out");
+        }
         for (const auto t : result.findings) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
             std::cout << "; finding: " << bench::verdict_name(*row.verdict) << " on tier " << t + 1 << " ("
@@ -541,7 +548,7 @@ int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experim
         run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
         run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
         "the baseline output");
-    return write_comparison(objective_of<Metrics>(experiment.gate, experiment.seconds), pairings, context,
+    return write_comparison(objective_of<Metrics>(experiment.gates, experiment.seconds), pairings, context,
                             output);
 }
 

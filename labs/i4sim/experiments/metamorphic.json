@@ -7,7 +7,7 @@
   "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
   "seeds": {"from": 1, "count": 30},
   "baseline": "floor",
-  "gate": {"metric": "products_per_hour", "margin": 0.01},
+  "gates": [{"metric": "products_per_hour", "margin": 0.01}],
   "variants": {
     "floor": {},
     "half-turn": {"transform": {"rotate": 180}},
