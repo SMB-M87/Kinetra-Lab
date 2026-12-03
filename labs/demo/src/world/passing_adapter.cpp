@@ -75,17 +75,18 @@ void PassingAdapter::run(TickContext &tick) {
     // The coordinator counts in ticks: speeds become world units per tick.
     const float speed = motion.max_speed * dt;
     const double ticks_per_second = 1.0 / dt;
-    const PassingCoordination settings{.margins = {passing_gap, passing_exit_offset, passing_formation_room},
-                                       .prediction = {speed, motion.max_acceleration * dt * dt,
-                                                      static_cast<int>(std::ceil(motion.horizon / dt)),
-                                                      passing_sample_ticks},
-                                       .clearance = {motion.clearance, motion.clearance},
-                                       .arrival_distance = passing_arrival_distance,
-                                       .stop_speed = speed * passing_stop_fraction,
-                                       .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
-                                       .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
-                                       .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
-                                       .progress_distance = speed * passing_progress_fraction};
+    const float scale = tick.length_scale;
+    const PassingCoordination settings{
+        .margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
+        .prediction = {speed, motion.max_acceleration * dt * dt,
+                       static_cast<int>(std::ceil(motion.horizon / dt)), passing_sample_ticks},
+        .clearance = {motion.clearance, motion.clearance},
+        .arrival_distance = passing_arrival_distance * scale,
+        .stop_speed = speed * passing_stop_fraction,
+        .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
+        .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
+        .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
+        .progress_distance = speed * passing_progress_fraction};
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
     const BodyStore &store = tick.bodies;
@@ -113,13 +114,14 @@ void PassingAdapter::run(TickContext &tick) {
             mover.heading = normalized(targets[i] - mover.body.position);
     }
     const auto &terrain = tick.terrain;
-    const auto lanes_clear = [&terrain](std::size_t, Vec2 from, Vec2 to, Vec2 half_extents) {
+    const auto &contact = store.world().contact_settings;
+    const auto lanes_clear = [&terrain, &contact](std::size_t, Vec2 from, Vec2 to, Vec2 half_extents) {
         Body sweep;
         sweep.shape = Shape::box;
         sweep.position = from;
         sweep.half_extents = half_extents;
         for (auto index : terrain.loaded_near(swept_box_bounds(from, to, half_extents)))
-            if (sweep_translation(sweep, to, terrain.loaded()[index]))
+            if (sweep_translation(sweep, to, terrain.loaded()[index], contact))
                 return false;
         return true;
     };

@@ -25,6 +25,9 @@ namespace demo {
 /// and the handles name the same bodies in both.
 class BodyStore {
   public:
+    /// A store whose world has a broad-phase cell of 4 units and Kinetra's contact tolerances,
+    /// each times `length_scale`, the simulation's.
+    explicit BodyStore(float length_scale = 1);
     /// The physics world: the movers and the loaded terrain, in the order physics visits them.
     const kinetra::World &world() const { return world_; }
     /// The movers' handles in mover order. Valid until the movers change.

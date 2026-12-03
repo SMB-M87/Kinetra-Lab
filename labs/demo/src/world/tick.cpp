@@ -10,6 +10,8 @@ using namespace kinetra;
 namespace {
 /// Distance in world units within which legacy steering looks for other movers.
 constexpr float legacy_neighbor_range = 6;
+/// Speed in world units per second above which a steered body turns toward its travel.
+constexpr float turning_speed = 0.1f;
 /// First avoidance id of terrain bodies. Movers use their mover index as id, and the world
 /// never holds this many bodies, so the two kinds cannot collide.
 constexpr std::uint64_t terrain_avoidance_ids = std::uint64_t{1} << 32;
@@ -50,7 +52,7 @@ LocalSteering local_acceleration(TickContext &context, const SteeredBody &steere
     const bool reciprocal = context.reciprocal_avoidance && !player;
     const float range = reciprocal ? bounding_radius(body) + tick.largest_radius +
                                          (avoidance.max_speed + tick.largest_speed) * avoidance.horizon
-                                   : legacy_neighbor_range;
+                                   : legacy_neighbor_range * context.length_scale;
     const Vec2 reach{range, range};
     for (auto other : tick.neighbors.query({body.position - reach, body.position + reach}))
         // Terrain clearance is handled by the swept route. Local avoidance
@@ -174,9 +176,13 @@ void PrepareTick::run(TickContext &context) {
     steering.max_acceleration = motion.max_acceleration;
     steering.response_time = motion.response_time;
     steering.lookahead = motion.lookahead;
-    steering.slow_radius = slow_radius;
-    steering.stop_radius = stop_radius;
+    const float scale = context.length_scale;
+    steering.slow_radius = slow_radius * scale;
+    steering.stop_radius = stop_radius * scale;
     steering.clearance = motion.clearance;
+    steering.travel_speed = Steering{}.travel_speed * scale;
+    steering.min_avoidance_speed = Steering{}.min_avoidance_speed * scale;
+    steering.parallel_speed = Steering{}.parallel_speed * scale;
     tick.separation_radius = motion.separation_radius;
     tick.separation_weight = motion.separation_weight;
     const BodyStore &store = context.bodies;
@@ -202,6 +208,8 @@ void PrepareTick::run(TickContext &context) {
         tick.largest_radius = std::max(tick.largest_radius, bounding_radius(tick.bodies[id]));
         tick.largest_speed = std::max(tick.largest_speed, length(tick.bodies[id].velocity));
     }
+    // A cell of 4 units, scaled with the simulation's lengths.
+    tick.neighbors = SpatialGrid(4 * scale);
     tick.neighbors.rebuild(boxes);
     // The bodies the steering systems steer start the tick without acceleration and turn, so
     // with STEER AGENTS or STEER PLAYER switched off (Simulation::tick_systems) StepWorld does
@@ -224,6 +232,11 @@ void PrepareTick::run(TickContext &context) {
     avoidance.clearance = steering.clearance;
     avoidance.horizon = motion.horizon;
     avoidance.passing_bias = motion.passing_bias;
+    // Kinetra's tolerances are in world units: a speed scales with the lengths, a squared
+    // speed with their square.
+    avoidance.velocity_tolerance = AvoidanceSettings{}.velocity_tolerance * scale;
+    avoidance.disc_line_tolerance = AvoidanceSettings{}.disc_line_tolerance * scale * scale;
+    avoidance.feasibility_tolerance = AvoidanceSettings{}.feasibility_tolerance * scale;
     // A mover meets a terrain box as the box, rounded by the mover's radius and the clearance.
     avoidance.mixed_pairs = MixedPairs::shapes;
 }
@@ -265,7 +278,7 @@ void SteerAgents::run(TickContext &tick) {
             ++tick.avoidance_limited;
         body.acceleration = steering.acceleration;
         body.angular_velocity = 0;
-        if (length(body.velocity) > 0.1f)
+        if (length(body.velocity) > turning_speed * tick.length_scale)
             body.angular_velocity = heading_turn_rate(body);
     }
 }
@@ -281,10 +294,12 @@ void SteerPlayer::run(TickContext &tick) {
         p.acceleration = local_acceleration(tick, steered).acceleration;
         tick.walker.arrive(p.position);
     } else {
-        p.acceleration = limited((normalized(control.direction) * 7 - p.velocity) / 0.15f, 25);
+        const float scale = tick.length_scale;
+        p.acceleration =
+            limited((normalized(control.direction) * (7 * scale) - p.velocity) / 0.15f, 25 * scale);
     }
     p.angular_velocity = (float(control.turn_left) - float(control.turn_right)) * 2;
-    if (tick.walker.walking() && length(p.velocity) > 0.1f)
+    if (tick.walker.walking() && length(p.velocity) > turning_speed * tick.length_scale)
         p.angular_velocity = heading_turn_rate(p);
 }
 

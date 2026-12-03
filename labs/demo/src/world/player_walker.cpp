@@ -22,6 +22,7 @@ void PlayerWalker::yield_to(const PlayerControl &control) {
 }
 
 Vec2 PlayerWalker::advance(Vec2 position, float dt, const Navigation &navigation) {
-    return walk_.advance(position, dt, route_planner(navigation), visible_route_target(navigation));
+    return walk_.advance(position, dt, route_planner(navigation),
+                         visible_route_target(navigation, length_scale_));
 }
 } // namespace demo

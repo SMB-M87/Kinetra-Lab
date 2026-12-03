@@ -6,6 +6,16 @@
 namespace demo {
 using namespace kinetra;
 
+BodyStore::BodyStore(float length_scale) : world_(4 * length_scale) {
+    auto &contact = world_.contact_settings;
+    contact.penetration_slop *= length_scale;
+    contact.bounce_speed *= length_scale;
+    contact.coincident_distance *= length_scale;
+    contact.clip_depth *= length_scale;
+    contact.sweep_length_floor *= length_scale;
+    contact.closing_speed_floor *= length_scale;
+}
+
 bool BodyStore::moves(BodyHandle body) const noexcept {
     // A stale entry of mover_of_slot_ never matches: movers_ holds the handle with its
     // generation, and an index past the end names nothing.

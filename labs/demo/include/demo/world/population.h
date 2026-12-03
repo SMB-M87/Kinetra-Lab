@@ -31,6 +31,9 @@ class Population {
     /// Largest population; populate_chunks() spawns no agent beyond it.
     static constexpr std::size_t maximum_agents = 1200;
 
+    /// A population whose agents scale their own lengths by `length_scale` (Agent).
+    explicit Population(float length_scale = 1) : length_scale_(length_scale) {}
+
     /// The agents, in the order they were added.
     std::span<const Agent> agents() const { return agents_; }
     /// The agents, to steer, command or replan them.
@@ -88,6 +91,7 @@ class Population {
     void invalidate_routes();
 
   private:
+    float length_scale_;
     std::vector<Agent> agents_;
     std::set<Terrain::Coordinate> populated_;
 
