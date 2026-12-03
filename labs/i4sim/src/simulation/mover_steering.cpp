@@ -69,116 +69,200 @@ void MoverSteering::replay(std::vector<Mover> &movers, std::span<const Surroundi
         }
 }
 
+namespace {
+/// The neighbor of a solver's encounter, by its index in the span the solver took.
+MoverEncounter encounter(const kinetra::Encounter &found, std::size_t neighbor) {
+    return MoverEncounter{neighbor, found.time, found.agent, found.other};
+}
+} // namespace
+
+ProfileSteering profile_steering(SteeringProfile profile) {
+    switch (profile) {
+    case SteeringProfile::original:
+        return OriginalSteering{};
+    case SteeringProfile::experimental_rvo:
+        return ExperimentalRvoSteering{};
+    case SteeringProfile::reciprocal:
+        return ReciprocalSteering{};
+    case SteeringProfile::improved:
+        break;
+    }
+    return ImprovedSteering{};
+}
+
+struct MoverSteering::Call {
+    std::size_t index;
+    Mover &m;
+    const SteeringRead &read;
+    /// Priority steering's settings, which every profile's collision force uses.
+    PrioritySteering settings;
+    /// The mover, validated for the steering calls.
+    const ValidBody &agent;
+    /// Its aids, while it is aided; null otherwise.
+    MoverAids *aids;
+};
+
 bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
-    const Body &start = read.start;
-    const Vec2 target = read.target;
-    const bool arrival = read.arrival;
     const auto &around = read.around;
     const auto &motion = read.motion;
-    const PrioritySteering settings{
-        .max_speed = motion.speed,
-        .max_acceleration = motion.acceleration_limit,
-        .arrival_radius = length(read.body.half_extents * 2) * 0.45f,
-        .border_distance = border_distance_mm,
-        .border_strength = motion.border_strength,
-        .border_lookahead = motion.border_lookahead,
-        .prediction_steps = int(std::ceil(motion.horizon)),
-        .prediction_step = 1,
-        .safety_multiplier = 1.025f,
-        .response_time = motion.response_time,
-        .push_acceleration = motion.push_acceleration,
-    };
-    const auto &agent = valid_agents_[index];
-    MoverAids *aids = nullptr;
+    Call call{.index = index,
+              .m = m,
+              .read = read,
+              .settings =
+                  {
+                      .max_speed = motion.speed,
+                      .max_acceleration = motion.acceleration_limit,
+                      .arrival_radius = length(read.body.half_extents * 2) * 0.45f,
+                      .border_distance = border_distance_mm,
+                      .border_strength = motion.border_strength,
+                      .border_lookahead = motion.border_lookahead,
+                      .prediction_steps = int(std::ceil(motion.horizon)),
+                      .prediction_step = 1,
+                      .safety_multiplier = 1.025f,
+                      .response_time = motion.response_time,
+                      .push_acceleration = motion.push_acceleration,
+                  },
+              .agent = valid_agents_[index],
+              .aids = nullptr};
     if (record_.aided(index)) {
-        aids = &record_.start_aids(index);
-        aids->position = read.body.position;
-        aids->range = around.reach;
-        aids->border_range = around.border_limit;
-        aids->movers = around.neighbor_ids;
-        aids->borders = around.border_ids;
+        call.aids = &record_.start_aids(index);
+        call.aids->position = read.body.position;
+        call.aids->range = around.reach;
+        call.aids->border_range = around.border_limit;
+        call.aids->movers = around.neighbor_ids;
+        call.aids->borders = around.border_ids;
     }
-    // The neighbor of a solver's encounter, by its index in the span the solver took.
-    const auto encounter = [&](const kinetra::Encounter &found, std::size_t neighbor) {
-        return MoverEncounter{neighbor, found.time, found.agent, found.other};
-    };
-    // Only Original moves by priority steering's acceleration; the other profiles take its
-    // collision force alone, unless a view shows the rest or the aids need its wanted velocity.
-    if (record_.records_forces() || aids || motion.settings.profile == SteeringProfile::original)
-        m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
-    else {
-        m.forces = {};
-        m.forces.collision = overlap_recovery(agent, around.neighbors, motion.push_acceleration);
-    }
-    if (aids) {
-        aids->wanted = m.forces.desired;
-        if (motion.settings.profile == SteeringProfile::original && m.forces.encounter)
-            aids->encounter =
+    return std::visit([&](const auto &profile) { return steer_as(profile, call); },
+                      profile_steering(motion.settings.profile));
+}
+
+bool MoverSteering::steer_as(const OriginalSteering &, Call &call) {
+    auto &m = call.m;
+    const auto &around = call.read.around;
+    // Original moves by priority steering's acceleration, with no border step after it.
+    m.forces = priority_steer(call.agent, call.read.target, around.neighbors, around.edges, call.settings,
+                              call.read.arrival);
+    if (call.aids) {
+        call.aids->wanted = m.forces.desired;
+        if (m.forces.encounter)
+            call.aids->encounter =
                 encounter(*m.forces.encounter, around.neighbor_ids[m.forces.encounter->neighbor]);
     }
-    if (motion.settings.profile == SteeringProfile::original)
-        return false;
-    // The settings of kinetra::steer(), the seek of Reciprocal and the steering of Improved.
-    Steering steer_settings;
-    steer_settings.max_speed = motion.speed;
-    steer_settings.max_acceleration = motion.acceleration_limit;
-    steer_settings.response_time = motion.response_time;
-    steer_settings.slow_radius = arrival ? settings.arrival_radius : 3;
-    steer_settings.stop_radius = 0.01f;
-    steer_settings.lookahead = motion.horizon;
-    steer_settings.clearance = clearance_mm;
-    steer_settings.rectangular_clearance = true;
-    steer_settings.travel_speed = motion.travel_speed;
-    bool avoidance_limited = false;
-    if (motion.settings.profile == SteeringProfile::reciprocal) {
-        AvoidanceSettings avoidance;
-        avoidance.max_speed = motion.speed;
-        avoidance.max_acceleration = motion.acceleration_limit;
-        avoidance.horizon = motion.horizon;
-        avoidance.clearance = steer_settings.clearance;
-        avoidance.overlap_horizon = motion.reaction;
-        avoidance.passing_bias = motion.passing_bias;
-        // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
-        // velocity of the aids.
-        if (aids) {
-            const auto seek = kinetra::steer_forces(start, target, {}, steer_settings);
-            m.forces.seek = seek.acceleration;
-            aids->wanted = seek.desired;
-        } else {
-            m.forces.seek = kinetra::steer(start, target, {}, steer_settings);
-        }
-        const auto preferred = start.velocity + m.forces.seek;
-        // i4sim velocities and accelerations are per step: one control step is dt = 1.
-        const kinetra::AvoidanceAgent self{index, start.position,    start.velocity, bounding_radius(start),
-                                           true,  start.half_extents};
-        const auto result = avoid_collisions(self, preferred, around.agents, 1, avoidance);
-        if (aids)
-            if (const auto contact = kinetra::first_contact(self, around.agents, avoidance))
-                aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
-        m.forces.acceleration = result.acceleration;
-        m.forces.predictive = result.acceleration - m.forces.seek;
-        avoidance_limited = !result.feasible;
-    } else if (motion.settings.profile == SteeringProfile::experimental_rvo) {
-        m.forces.acceleration =
-            tangent_steer(read.body, target, plain_neighbors(around), motion.speed, motion.acceleration_limit,
-                          motion.horizon, arrival, motion.response_time);
-    } else if (aids) {
-        // The same acceleration as steer(), with the encounter and the wanted velocity.
-        const auto steered = kinetra::steer_forces(agent, target, around.neighbors, steer_settings);
-        m.forces.acceleration = steered.acceleration;
-        aids->wanted = steered.desired;
-        if (steered.encounter)
-            aids->encounter = encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
-    } else {
-        m.forces.acceleration = kinetra::steer(agent, target, around.neighbors, steer_settings);
+    return false;
+}
+
+void MoverSteering::collision_force(Call &call) {
+    auto &m = call.m;
+    const auto &around = call.read.around;
+    // The other profiles take priority steering's collision force alone, unless a view shows
+    // the rest or the aids need its wanted velocity.
+    if (record_.records_forces() || call.aids)
+        m.forces = priority_steer(call.agent, call.read.target, around.neighbors, around.edges, call.settings,
+                                  call.read.arrival);
+    else {
+        m.forces = {};
+        m.forces.collision =
+            overlap_recovery(call.agent, around.neighbors, call.read.motion.push_acceleration);
     }
+    if (call.aids)
+        call.aids->wanted = m.forces.desired;
+}
+
+namespace {
+/// The settings of kinetra::steer(): Improved's steering and Reciprocal's seek.
+Steering steer_settings(const PerTickSettings &motion, bool arrival, float arrival_radius) {
+    Steering settings;
+    settings.max_speed = motion.speed;
+    settings.max_acceleration = motion.acceleration_limit;
+    settings.response_time = motion.response_time;
+    settings.slow_radius = arrival ? arrival_radius : 3;
+    settings.stop_radius = 0.01f;
+    settings.lookahead = motion.horizon;
+    settings.clearance = clearance_mm;
+    settings.rectangular_clearance = true;
+    settings.travel_speed = motion.travel_speed;
+    return settings;
+}
+} // namespace
+
+bool MoverSteering::steer_as(const ImprovedSteering &, Call &call) {
+    collision_force(call);
+    auto &m = call.m;
+    const auto &read = call.read;
+    const auto &around = read.around;
+    const auto settings = steer_settings(read.motion, read.arrival, call.settings.arrival_radius);
+    if (call.aids) {
+        // The same acceleration as steer(), with the encounter and the wanted velocity.
+        const auto steered = kinetra::steer_forces(call.agent, read.target, around.neighbors, settings);
+        m.forces.acceleration = steered.acceleration;
+        call.aids->wanted = steered.desired;
+        if (steered.encounter)
+            call.aids->encounter =
+                encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
+    } else {
+        m.forces.acceleration = kinetra::steer(call.agent, read.target, around.neighbors, settings);
+    }
+    constrain(call);
+    return false;
+}
+
+bool MoverSteering::steer_as(const ExperimentalRvoSteering &, Call &call) {
+    collision_force(call);
+    const auto &read = call.read;
+    const auto &motion = read.motion;
+    call.m.forces.acceleration =
+        tangent_steer(read.body, read.target, plain_neighbors(read.around), motion.speed,
+                      motion.acceleration_limit, motion.horizon, read.arrival, motion.response_time);
+    constrain(call);
+    return false;
+}
+
+bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
+    collision_force(call);
+    auto &m = call.m;
+    const auto &read = call.read;
+    const auto &motion = read.motion;
+    const Body &start = read.start;
+    const auto settings = steer_settings(motion, read.arrival, call.settings.arrival_radius);
+    AvoidanceSettings avoidance;
+    avoidance.max_speed = motion.speed;
+    avoidance.max_acceleration = motion.acceleration_limit;
+    avoidance.horizon = motion.horizon;
+    avoidance.clearance = settings.clearance;
+    avoidance.overlap_horizon = motion.reaction;
+    avoidance.passing_bias = motion.passing_bias;
+    // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
+    // velocity of the aids.
+    if (call.aids) {
+        const auto seek = kinetra::steer_forces(start, read.target, {}, settings);
+        m.forces.seek = seek.acceleration;
+        call.aids->wanted = seek.desired;
+    } else {
+        m.forces.seek = kinetra::steer(start, read.target, {}, settings);
+    }
+    const auto preferred = start.velocity + m.forces.seek;
+    // i4sim velocities and accelerations are per step: one control step is dt = 1.
+    const kinetra::AvoidanceAgent self{call.index, start.position,    start.velocity, bounding_radius(start),
+                                       true,       start.half_extents};
+    const auto &around = read.around;
+    const auto result = avoid_collisions(self, preferred, around.agents, 1, avoidance);
+    if (call.aids)
+        if (const auto contact = kinetra::first_contact(self, around.agents, avoidance))
+            call.aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
+    m.forces.acceleration = result.acceleration;
+    m.forces.predictive = result.acceleration - m.forces.seek;
+    constrain(call);
+    return !result.feasible || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f;
+}
+
+void MoverSteering::constrain(Call &call) {
+    auto &m = call.m;
     if (length(m.forces.collision) > 0)
-        m.forces.acceleration = limited(m.forces.collision, motion.acceleration_limit);
+        m.forces.acceleration = limited(m.forces.collision, call.read.motion.acceleration_limit);
     const auto acceleration = m.forces.acceleration;
-    m.forces.acceleration = constrain_borders(agent, acceleration, around.edges, settings);
+    m.forces.acceleration =
+        constrain_borders(call.agent, acceleration, call.read.around.edges, call.settings);
     m.forces.border = m.forces.acceleration - acceleration;
-    return motion.settings.profile == SteeringProfile::reciprocal &&
-           (avoidance_limited || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f);
 }
 
 const std::vector<Body> &MoverSteering::plain_neighbors(const Surroundings &around) {
