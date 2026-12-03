@@ -1,6 +1,6 @@
 # i4sim tests
 
-The suites that pin i4sim's behavior, the demonstrations that double as fixtures, the motion benchmark and the sweeps. The module itself is explained in the [i4sim guide](../README.md); measurements from earlier dates are in the [benchmark baselines](../../../docs/wiki/i4sim-motion-benchmark-baselines.md).
+The suites that pin i4sim's behavior, the demonstrations that double as fixtures, the motion benchmark and the sweeps. The module itself is explained in the [i4sim guide](../README.md); measurements from earlier dates are in the [benchmark baselines](https://github.com/SMB-M87/Kinetra-Lab/wiki/i4sim-motion-benchmark-baselines).
 
 ## Table of contents
 
