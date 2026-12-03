@@ -78,6 +78,23 @@
       }
     },
     {
+      "name": "fuzz",
+      "displayName": "Clang with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer, headless: the fuzz targets",
+      "inherits": [
+        "base",
+        "ccache"
+      ],
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "KINETRA_LAB_BUILD_RUNTIME": "OFF",
+        "KINETRA_LAB_FUZZ": "ON",
+        "CMAKE_CXX_FLAGS": "-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
       "name": "graphics",
       "displayName": "Release with applications and graphics tests (needs an OpenGL context)",
       "inherits": [
@@ -92,7 +109,7 @@
     },
     {
       "name": "ci",
-      "displayName": "CI: Release, engine warnings as errors, Lab warnings reported, every test including graphics (offscreen SDL, software Mesa)",
+      "displayName": "CI: Release, engine and Lab warnings as errors, every test including graphics (offscreen SDL, software Mesa)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -105,7 +122,7 @@
     },
     {
       "name": "windows",
-      "displayName": "Windows executables cross-compiled with MinGW-w64: Release, applications, graphics tests compiled, warnings reported",
+      "displayName": "Windows executables cross-compiled with MinGW-w64: Release, applications, graphics tests compiled, Lab warnings as errors, engine warnings reported",
       "inherits": [
         "base",
         "ccache"
@@ -141,6 +158,13 @@
     {
       "name": "asan",
       "configurePreset": "asan"
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz",
+      "targets": [
+        "kinetra_i4sim_blueprint_fuzz"
+      ]
     },
     {
       "name": "graphics",
@@ -199,6 +223,16 @@
       "name": "asan",
       "configurePreset": "asan",
       "inherits": "base"
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz",
+      "inherits": "base",
+      "filter": {
+        "include": {
+          "label": "^fuzz$"
+        }
+      }
     },
     {
       "name": "software-gl",
@@ -282,6 +316,23 @@
         {
           "type": "test",
           "name": "asan"
+        }
+      ]
+    },
+    {
+      "name": "fuzz",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "fuzz"
+        },
+        {
+          "type": "build",
+          "name": "fuzz"
+        },
+        {
+          "type": "test",
+          "name": "fuzz"
         }
       ]
     },

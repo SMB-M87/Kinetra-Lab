@@ -4162,6 +4162,33 @@ TEST_CASE("an invalid blueprint is rejected with its file name") {
     CHECK_MESSAGE(rejected, "Invalid blueprint was accepted or error lacks file context");
 }
 
+TEST_CASE("deeply nested JSON is an error, or an ignored field, and never overflows the stack") {
+    // Run through the blueprint fuzz target (tests/README.md#blueprint-fuzzing), a million nested
+    // arrays, 2 MB and so within the size limit, overflowed the stack while property names
+    // were lowered. Nesting has no limit, so a blueprint with a deep unknown field still loads.
+    constexpr std::size_t depth = 1000000;
+    const std::string deep = std::string(depth, '[') + std::string(depth, ']');
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-regression";
+    std::filesystem::create_directories(dir);
+    const auto nested = dir / "deeply-nested.json";
+    std::ofstream(nested, std::ios::binary) << deep;
+    CHECK_THROWS_AS(load_blueprint(nested), std::runtime_error);
+    // No object, so no scenario section: load_scenario reports none.
+    CHECK_FALSE(load_scenario(nested).has_value());
+    CHECK_THROWS_AS(parse_motion_settings(deep, "nested"), std::runtime_error);
+
+    const auto original = default_blueprint_directory() / "1680x960+.json";
+    std::stringstream text;
+    text << std::ifstream(original).rdbuf();
+    const auto with_field = dir / "deep-field.json";
+    std::ofstream(with_field, std::ios::binary) << "{\"unknown\": " << deep << "," << text.str().substr(1);
+    const auto loaded = load_blueprint(with_field), expected = load_blueprint(original);
+    CHECK(loaded.name == expected.name);
+    CHECK(loaded.movers.size() == expected.movers.size());
+    CHECK(loaded.producers.size() == expected.producers.size());
+    CHECK_FALSE(load_scenario(with_field).has_value());
+}
+
 TEST_CASE("a station may stand outside the floor up to twice its size, with its processing place inside") {
     // The reference's H layout draws its stations below the hall; the blueprint format keeps
     // accepting that, so only the processing place has to be reachable.

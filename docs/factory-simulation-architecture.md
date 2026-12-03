@@ -263,7 +263,7 @@ traffic still uses local avoidance. Optional geometric recovery is a separate po
 
 Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](../external/Kinetra/docs/engine/navigation.md#contracts)), so a factory in millimeters needs no conversion to stay within the index's limits.
 
-The loader accepts case-insensitive property names and string/numeric IDs, expands original groups, checks model names, nonnegative integer fields, finite dimensions, queue bounds and duplicate model-qualified IDs. Inputs are limited to 8 MiB, 10000 movers/producers and one million grid cells. Error messages include the source path. H/Madrid stations intentionally extend beyond the navigable world; their processing rectangles remain inside it.
+The loader accepts case-insensitive property names and string/numeric IDs, expands original groups, checks model names, nonnegative integer fields, finite dimensions, queue bounds and duplicate model-qualified IDs. Inputs are limited to 8 MiB, 10000 movers/producers and one million grid cells. Error messages include the source path. JSON may nest to any depth: property names are lowered without recursion. A libFuzzer target checks that no input crashes the loaders ([blueprint fuzzing](../labs/i4sim/tests/README.md#blueprint-fuzzing)). H/Madrid stations intentionally extend beyond the navigable world; their processing rectangles remain inside it.
 
 ## Compatibility and fidelity
 

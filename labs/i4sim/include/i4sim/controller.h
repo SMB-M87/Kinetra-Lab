@@ -173,6 +173,16 @@ class FactoryController {
     /// Fits the camera to the floor when a fit is pending: after a load and after the
     /// FRAME SCENE entry.
     void update_camera(kinetra::Camera2D &camera);
+    /// One frame of a loaded blueprint with no panel in front of it, in the order above:
+    /// begin_frame(`elapsed`), suspend(false), then handle_input() with `input`, `camera` and
+    /// `panels`. For headless drivers, such as tests and the capture tool's measurements,
+    /// that must step the controller as the session does; the session orders its own frame
+    /// around its panels and menu clicks. Returns false, and applies no input, when
+    /// begin_frame() closed the blueprint; a scene whose replay fails inside handle_input()
+    /// closes after a true return, so check loaded() before reading the simulation. Throws
+    /// as handle_input() does.
+    bool run_frame(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                   PanelState panels = {});
 
   private:
     /// Tests reach the BlueprintSession to plant a scene that cannot be replayed.

@@ -4,9 +4,10 @@ include(CTest)
 option(KINETRA_LAB_BUILD_RUNTIME "Build graphical applications and launcher" ON)
 option(KINETRA_TEST_GRAPHICS "Enable tests requiring an OpenGL context" OFF)
 option(KINETRA_LAB_WARNINGS "Compile Lab targets with the extended warning set" OFF)
-option(KINETRA_LAB_WARNINGS_AS_ERRORS "Treat Lab warnings as errors (requires KINETRA_LAB_WARNINGS)" OFF)
-option(KINETRA_LAB_WARNING_FREE_AS_ERRORS
-       "Treat warnings in the warning-free Lab modules as errors (requires KINETRA_LAB_WARNINGS)" ON)
+# Every Lab target is warning-free; the name is older than that and stays, so a build
+# directory keeps its cached choice.
+option(KINETRA_LAB_WARNING_FREE_AS_ERRORS "Treat Lab warnings as errors (requires KINETRA_LAB_WARNINGS)" ON)
+option(KINETRA_LAB_FUZZ "Build the libFuzzer targets (Clang only; the fuzz preset)" OFF)
 set(KINETRA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/Kinetra" CACHE PATH "Kinetra source checkout")
 if(NOT EXISTS "${KINETRA_SOURCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Kinetra source missing: initialize external/Kinetra or set KINETRA_SOURCE_DIR to a local checkout")
@@ -15,6 +16,28 @@ if(CMAKE_CROSSCOMPILING AND WIN32)
     include(cmake/WindowsDependencies.cmake)
 endif()
 set(KINETRA_BUILD_RUNTIME ${KINETRA_LAB_BUILD_RUNTIME} CACHE BOOL "" FORCE)
+# Fuzz targets need libFuzzer, which only Clang ships. Without it the option only warns, so a
+# compiler without libFuzzer skips the targets and their smoke tests instead of failing.
+# Everything, Kinetra included, gets libFuzzer's coverage instrumentation; the sanitizers come
+# from the preset's flags.
+set(KINETRA_LAB_FUZZ_TARGETS OFF)
+if(KINETRA_LAB_FUZZ)
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_FLAGS -fsanitize=fuzzer)
+    check_cxx_source_compiles([[
+        #include <cstddef>
+        #include <cstdint>
+        extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *, std::size_t) { return 0; }]]
+        KINETRA_LAB_HAS_LIBFUZZER)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND KINETRA_LAB_HAS_LIBFUZZER)
+        set(KINETRA_LAB_FUZZ_TARGETS ON)
+        add_compile_options(-fsanitize=fuzzer-no-link)
+    else()
+        message(WARNING "KINETRA_LAB_FUZZ needs Clang with libFuzzer (-fsanitize=fuzzer); "
+            "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} has none, so the fuzz targets are skipped")
+    endif()
+endif()
 # Core tests run independently of Lab's CTest suites.
 set(lab_testing ${BUILD_TESTING})
 set(BUILD_TESTING OFF)
@@ -59,27 +82,21 @@ if(BUILD_TESTING)
     add_subdirectory(tools/math_check)
 endif()
 
-# Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). They are
-# reported, not errors, until each module's roadmap phase makes it warning-free.
+# Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). Every compiled Lab
+# target is warning-free, so they are errors unless KINETRA_LAB_WARNING_FREE_AS_ERRORS is off:
+# labs/ holds the applications and the suite of labs/shared (kinetra_lab_tests; the shared
+# headers compile in every application and the launcher), launcher/ the bundled launcher.
 if(KINETRA_LAB_WARNINGS)
     set(lab_warning_mode)
-    if(KINETRA_LAB_WARNINGS_AS_ERRORS)
+    if(KINETRA_LAB_WARNING_FREE_AS_ERRORS)
         set(lab_warning_mode AS_ERRORS)
     endif()
     kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs RECURSE ${lab_warning_mode})
     kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/launcher RECURSE ${lab_warning_mode})
-    # CI treats warnings as errors for modules that the roadmap made warning-free.
-    set(warning_free_mode ${lab_warning_mode})
-    if(KINETRA_LAB_WARNING_FREE_AS_ERRORS)
-        set(warning_free_mode AS_ERRORS)
-    endif()
-    kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/demo RECURSE ${warning_free_mode})
-    kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/i4sim RECURSE ${warning_free_mode})
-    kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/dotio RECURSE ${warning_free_mode})
     if(KINETRA_LAB_BUILD_RUNTIME)
-        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/capture ${warning_free_mode})
+        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/capture ${lab_warning_mode})
     endif()
     if(BUILD_TESTING)
-        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/bench ${warning_free_mode})
+        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/bench ${lab_warning_mode})
     endif()
 endif()

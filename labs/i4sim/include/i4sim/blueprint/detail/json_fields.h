@@ -8,6 +8,8 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace i4sim::json_fields {
 using Json = nlohmann::json;
@@ -19,25 +21,35 @@ inline std::string lower(std::string s) {
     return s;
 }
 /// Copy of `value` with every object key in lower case. Throws when two keys of one object
-/// differ only in case.
+/// differ only in case. Any nesting depth: the copy keeps its own stack of values to visit,
+/// as recursion overflowed the call stack on a file of a million nested arrays.
 inline Json normalize(const Json &value) {
-    if (value.is_object()) {
-        Json out = Json::object();
-        for (auto it = value.begin(); it != value.end(); ++it) {
-            const auto key = lower(it.key());
-            if (out.contains(key))
-                throw std::runtime_error("Duplicate case-insensitive property: " + key);
-            out[key] = normalize(it.value());
+    Json result;
+    // Each source value with the slot its copy goes into. Slots stay in place: an object's
+    // keys and an array's size are complete before any of their children is copied.
+    std::vector<std::pair<const Json *, Json *>> pending{{&value, &result}};
+    while (!pending.empty()) {
+        const auto [from, to] = pending.back();
+        pending.pop_back();
+        if (from->is_object()) {
+            *to = Json::object();
+            for (auto it = from->begin(); it != from->end(); ++it) {
+                const auto key = lower(it.key());
+                if (to->contains(key))
+                    throw std::runtime_error("Duplicate case-insensitive property: " + key);
+                pending.emplace_back(&it.value(), &(*to)[key]);
+            }
+        } else if (from->is_array()) {
+            *to = Json::array();
+            auto &items = to->get_ref<Json::array_t &>();
+            items.resize(from->size());
+            for (std::size_t i = 0; i < items.size(); ++i)
+                pending.emplace_back(&(*from)[i], &items[i]);
+        } else {
+            *to = *from;
         }
-        return out;
     }
-    if (value.is_array()) {
-        Json out = Json::array();
-        for (const auto &v : value)
-            out.push_back(normalize(v));
-        return out;
-    }
-    return value;
+    return result;
 }
 /// A finite JSON number as float.
 inline float number(const Json &v) {

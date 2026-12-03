@@ -83,6 +83,25 @@ kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-negative kinetra_i4s
     "i4sim: Invalid numeric argument" --seed -1)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:ticks-too-many kinetra_i4sim
     "i4sim: Argument outside supported range" --ticks 100000001)
+# libFuzzer target of the blueprint loaders, only with KINETRA_LAB_FUZZ and Clang (the fuzz
+# preset); seeded with the catalog, with tests/fuzz/blueprint.dict; longer runs in tests/README.md.
+if(KINETRA_LAB_FUZZ_TARGETS)
+    add_executable(kinetra_i4sim_blueprint_fuzz tests/blueprint_fuzz.cpp)
+    target_link_libraries(kinetra_i4sim_blueprint_fuzz PRIVATE kinetra_i4sim_logic)
+    target_link_options(kinetra_i4sim_blueprint_fuzz PRIVATE -fsanitize=fuzzer)
+    if(BUILD_TESTING)
+        # A fixed-time, fixed-seed run: passes when no input crashed, hung or threw anything but
+        # std::runtime_error. New inputs go to the first, scratch corpus, never to the sources.
+        set(fuzz_directory "${CMAKE_CURRENT_BINARY_DIR}/blueprint-fuzz")
+        file(MAKE_DIRECTORY "${fuzz_directory}/corpus")
+        add_test(NAME kinetra_i4sim_blueprint_fuzz:smoke COMMAND kinetra_i4sim_blueprint_fuzz
+            -seed=1 -max_total_time=20 -timeout=10 -rss_limit_mb=2048 -print_final_stats=1
+            "-dict=${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/blueprint.dict"
+            "-artifact_prefix=${fuzz_directory}/"
+            "${fuzz_directory}/corpus" "${CMAKE_CURRENT_SOURCE_DIR}/blueprints")
+        set_tests_properties(kinetra_i4sim_blueprint_fuzz:smoke PROPERTIES LABELS fuzz TIMEOUT 120)
+    endif()
+endif()
 if(BUILD_TESTING)
     add_test(NAME kinetra_i4sim_inspector_trace COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_i4sim>"

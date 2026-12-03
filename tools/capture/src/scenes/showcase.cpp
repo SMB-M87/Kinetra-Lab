@@ -28,12 +28,10 @@ int showcase_cycle_steps(const std::filesystem::path &blueprint) {
     if (!controller.load(blueprint))
         throw std::runtime_error(controller.message());
     kinetra::Camera2D camera;
-    // The session's frame without open panels: begin, no modal pause, input and advance.
+    // The session's frame without open panels, in debug mode as in the capture.
     const auto advance = [&](const kinetra::Input &input) {
-        controller.begin_frame(Stage::step_seconds);
-        controller.suspend(false);
-        controller.handle_input(Stage::step_seconds, input, camera,
-                                {.pointer_captured = false, .debug_mode = true});
+        controller.run_frame(Stage::step_seconds, input, camera,
+                             {.pointer_captured = false, .debug_mode = true});
     };
     // A scene loads running: no Space. The first step matches the clip's step before it records.
     kinetra::SyntheticInput idle;
