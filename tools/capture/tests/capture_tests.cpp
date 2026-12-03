@@ -309,25 +309,35 @@ TEST_CASE("the i4sim menu clicks find their rows and choose the Reciprocal profi
     i4sim::FactoryController controller(capture::capture_seed, false, capture::i4sim_updates_per_second);
     REQUIRE(controller.load(captured_floor()));
     // The session shows the controller's entries as menu rows one to one, so a click on a
-    // row runs the action of the entry with that index.
+    // row's label runs the action of the entry with that label.
     REQUIRE_NOTHROW(capture::apply_menu_clicks(controller, capture::i4sim_motion_clicks));
     const auto &motion = controller.simulation().motion_settings();
     CHECK(motion.profile == i4sim::SteeringProfile::reciprocal);
     CHECK(motion.path_planning);
     CHECK_FALSE(motion.heatmap);
     // The debug screenshot clicks LAYERS in the menu these clicks leave behind.
-    const capture::MenuClick layers[]{capture::i4sim_layers_click};
+    const std::string_view layers[]{capture::i4sim_layers_click};
     CHECK_NOTHROW(capture::apply_menu_clicks(controller, layers));
+    CHECK(controller.menu()[1].label == "LAYERS");
+    CHECK_MESSAGE(controller.menu()[1].active(), "LAYERS did not open");
 }
 
-TEST_CASE("apply_menu_clicks rejects a row with another label and a row that does not exist") {
+TEST_CASE("apply_menu_clicks rejects a label the menu does not show, and names the application") {
     i4sim::FactoryController controller(capture::capture_seed, false, capture::i4sim_updates_per_second);
     REQUIRE(controller.load(captured_floor()));
     const auto before = controller.simulation().motion_settings().profile;
-    const capture::MenuClick renamed[]{{6, "MOTION"}, {3, "STEERING"}};
-    CHECK_THROWS_AS(capture::apply_menu_clicks(controller, renamed), std::runtime_error);
-    const capture::MenuClick missing[]{{99, "MOTION"}};
-    CHECK_THROWS_AS(capture::apply_menu_clicks(controller, missing), std::runtime_error);
+    // STEERING is no row; RECIPROCAL is one only while PROFILE's list is open.
+    for (const std::string_view label : {"STEERING", "RECIPROCAL"}) {
+        const std::string_view clicks[]{label};
+        try {
+            capture::apply_menu_clicks(controller, clicks);
+            FAIL("a label the menu does not show was clicked: " << label);
+        } catch (const std::runtime_error &error) {
+            const std::string message = error.what();
+            CHECK(message.find("i4sim") != std::string::npos);
+            CHECK(message.find("'" + std::string(label) + "'") != std::string::npos);
+        }
+    }
     CHECK(controller.simulation().motion_settings().profile == before);
 }
 
@@ -377,10 +387,10 @@ TEST_CASE("the i4sim preview floor loads and sets movers off within the minute t
 
 TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but not the ghost camera") {
     dotio::Application application(capture::capture_seed);
-    for (const auto &click : capture::dotio_debug_clicks) {
+    for (const auto label : capture::dotio_debug_clicks) {
         // The rows are built anew for every click, as the session does: FORCES and PATHS add rows.
         const auto menu = application.debug_entries();
-        REQUIRE_NOTHROW(capture::apply_menu_click(menu, click, "Dotio"));
+        REQUIRE_NOTHROW(capture::apply_menu_click(menu, label, "Dotio"));
     }
     CHECK(application.invulnerable);
     CHECK((application.layers.selected(dotio::Layer::velocity) &&
@@ -422,17 +432,19 @@ TEST_CASE("the Demo debug click opens the motion section of a new session's menu
     CHECK(open[3].label == "AVOIDANCE");
 }
 
-TEST_CASE("apply_menu_click rejects a row that is missing, renamed or without an action") {
-    int clicks = 0;
+TEST_CASE("apply_menu_click runs the first row with the label, and rejects a missing one or one without an "
+          "action") {
+    int resets = 0, second = 0;
     float speed = 1;
-    const std::vector<kinetra::DebugEntry> menu{{.label = "RESET", .action = [&] { ++clicks; }},
-                                                kinetra::debug_number("SPEED", speed, {0, 2, 1})};
-    CHECK_NOTHROW(capture::apply_menu_click(menu, {0, "RESET"}, "test"));
-    CHECK(clicks == 1);
-    CHECK_THROWS_AS(capture::apply_menu_click(menu, {0, "RESTART"}, "test"), std::runtime_error);
-    CHECK_THROWS_AS(capture::apply_menu_click(menu, {2, "RESET"}, "test"), std::runtime_error);
-    CHECK_THROWS_AS(capture::apply_menu_click(menu, {1, "SPEED"}, "test"), std::runtime_error);
-    CHECK(clicks == 1);
+    const std::vector<kinetra::DebugEntry> menu{{.label = "RESET", .action = [&] { ++resets; }},
+                                                kinetra::debug_number("SPEED", speed, {0, 2, 1}),
+                                                {.label = "RESET", .action = [&] { ++second; }}};
+    CHECK_NOTHROW(capture::apply_menu_click(menu, "RESET", "test"));
+    CHECK(resets == 1);
+    CHECK(second == 0);
+    CHECK_THROWS_AS(capture::apply_menu_click(menu, "RESTART", "test"), std::runtime_error);
+    CHECK_THROWS_AS(capture::apply_menu_click(menu, "SPEED", "test"), std::runtime_error);
+    CHECK(resets == 1);
 }
 
 namespace {
@@ -807,26 +819,6 @@ TEST_CASE("a clip recorder keeps every n-th frame from its start, numbered from 
     CHECK_THROWS_AS(capture::ClipRecorder(directory, 0, 15), std::invalid_argument);
     CHECK_THROWS_AS(capture::ClipRecorder(directory, 4, 0), std::invalid_argument);
     std::filesystem::remove_all(directory);
-}
-
-TEST_CASE("a row is found by its label and a missing label names the rows that are there") {
-    const std::vector<kinetra::DebugRowLabel> rows{{"SIMULATION", 0}, {"RUNNING", 1}, {"ZOOM", 0}};
-    CHECK(capture::row_with_label(rows, "SIMULATION") == 0);
-    CHECK(capture::row_with_label(rows, "ZOOM") == 2);
-    try {
-        capture::row_with_label(rows, "MOTION");
-        FAIL("a missing label was found");
-    } catch (const std::runtime_error &error) {
-        const std::string message = error.what();
-        CHECK(message.find("'MOTION'") != std::string::npos);
-        CHECK(message.find("SIMULATION, RUNNING, ZOOM") != std::string::npos);
-    }
-    try {
-        capture::row_with_label({}, "MOTION");
-        FAIL("a label was found in an empty menu");
-    } catch (const std::runtime_error &error) {
-        CHECK(std::string(error.what()).find("none") != std::string::npos);
-    }
 }
 
 namespace {

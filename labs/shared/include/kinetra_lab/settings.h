@@ -2,8 +2,12 @@
 
 #include <kinetra/runtime/settings_view.h>
 
+#include <cstddef>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace kinetra_lab {
@@ -29,6 +33,28 @@ inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &d
             kinetra::ToggleRow{"FRAME TIMES", &frame_times},
             kinetra::HelpSection{"SIM CONTROLS", std::move(sim_controls)},
             kinetra::HelpSection{"DEBUG CONTROLS", std::move(debug_controls)}};
+}
+
+/// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
+/// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
+/// "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws
+/// std::runtime_error that names the label when no row has it.
+inline std::size_t settings_row(std::string_view label) {
+    bool statistics{}, debug{}, frame_times{};
+    const auto rows = settings_rows(statistics, debug, frame_times, {}, {});
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const bool found = std::visit(
+            [label](const auto &row) {
+                if constexpr (requires { row.label; })
+                    return row.label == label;
+                else
+                    return false;
+            },
+            rows[index]);
+        if (found)
+            return index;
+    }
+    throw std::runtime_error("The settings panel has no row '" + std::string(label) + "'");
 }
 
 } // namespace kinetra_lab

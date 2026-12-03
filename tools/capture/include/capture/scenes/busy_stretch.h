@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace i4sim {
@@ -16,13 +17,13 @@ namespace capture {
 /// the default step.
 inline constexpr float driving_speed = 0.3f;
 
-/// Runs the actions of `clicks` on the debug menu of `controller`, each on the menu as the
-/// click finds it, which is what the session does for a click on that row.
+/// Runs the actions of the rows labelled `labels` on the debug menu of `controller`, each on
+/// the menu as the click finds it, which is what the session does for a click on that row.
 ///
-/// Throws std::runtime_error that names the click when its row does not exist or has another
-/// label: the menu changed, and the clicks in scenes.h must follow. `controller` must have
+/// Throws std::runtime_error that names the label when no row has it or the row has no
+/// action: the menu changed, and the clicks in scenes.h must follow. `controller` must have
 /// a blueprint loaded.
-void apply_menu_clicks(i4sim::FactoryController &controller, std::span<const MenuClick> clicks);
+void apply_menu_clicks(i4sim::FactoryController &controller, std::span<const std::string_view> labels);
 
 /// The number of movers driving after each of the first `steps` steps of Stage::step_seconds
 /// of the i4sim floor `blueprint`, counted from the step after the one that starts it with

@@ -11,6 +11,8 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 
+#include <kinetra/runtime/debug_menu.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/pipeline.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -82,6 +84,70 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     const std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help,
                                             "TELEPORT"};
     CHECK_MESSAGE(controls.lines == expected, "the shared lines come before the application's");
+}
+
+TEST_CASE("a settings row is found by its label, in the order of settings_rows") {
+    CHECK(kinetra_lab::settings_row("STATISTICS") == 0);
+    CHECK(kinetra_lab::settings_row("DEBUG MODE") == 1);
+    CHECK(kinetra_lab::settings_row("FRAME TIMES") == 2);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 3);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 4);
+    try {
+        kinetra_lab::settings_row("ZOOM");
+        FAIL("a missing settings label was found");
+    } catch (const std::runtime_error &error) {
+        CHECK(std::string(error.what()).find("'ZOOM'") != std::string::npos);
+    }
+}
+
+TEST_CASE("a debug-menu row is found by its label and a missing label names the rows that are there") {
+    const std::vector<kinetra::DebugRowLabel> rows{
+        {"SIMULATION", 0}, {"RUNNING", 1}, {"ZOOM", 0}, {"RUNNING", 1}};
+    CHECK(kinetra_lab::debug_row(rows, "SIMULATION") == 0);
+    CHECK(kinetra_lab::debug_row(rows, "ZOOM") == 2);
+    CHECK_MESSAGE(kinetra_lab::debug_row(rows, "RUNNING") == 1, "the first row with the label");
+    try {
+        kinetra_lab::debug_row(rows, "MOTION");
+        FAIL("a missing label was found");
+    } catch (const std::runtime_error &error) {
+        const std::string message = error.what();
+        CHECK(message.find("'MOTION'") != std::string::npos);
+        CHECK(message.find("SIMULATION, RUNNING, ZOOM, RUNNING") != std::string::npos);
+    }
+    try {
+        kinetra_lab::debug_row({}, "MOTION");
+        FAIL("a label was found in an empty menu");
+    } catch (const std::runtime_error &error) {
+        CHECK(std::string(error.what()).find("none") != std::string::npos);
+    }
+}
+
+TEST_CASE("debug_row_point is the placed menu's row point, and refuses a row below the window") {
+    const std::vector<kinetra::DebugRowLabel> rows{{"SIMULATION", 0}, {"RUNNING", 1}, {"ZOOM", 0}};
+    kinetra::DebugMenu menu;
+    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+    const kinetra::Vec2 viewport{1280, 720};
+    CHECK(kinetra_lab::debug_row_point(viewport, rows, "ZOOM") == menu.row_point(viewport, 2));
+    CHECK(kinetra_lab::debug_row_point(viewport, rows, "RUNNING", 40.f) == menu.row_point(viewport, 1, 40));
+    CHECK_THROWS_AS(kinetra_lab::debug_row_point(viewport, rows, "MOTION"), std::runtime_error);
+    // A menu longer than the window: the menu scales with the window's height, so only a
+    // long section reaches below its edge. The first such row is refused, the one above it
+    // is not.
+    std::vector<kinetra::DebugRowLabel> long_menu;
+    for (int row = 0; row < 80; ++row)
+        long_menu.push_back({"ROW " + std::to_string(row), 1});
+    std::size_t below = 0;
+    while (below < long_menu.size() && menu.row_point(viewport, below).y < viewport.y)
+        ++below;
+    REQUIRE(below > 0);
+    REQUIRE(below < long_menu.size());
+    CHECK_NOTHROW(kinetra_lab::debug_row_point(viewport, long_menu, long_menu[below - 1].label));
+    try {
+        kinetra_lab::debug_row_point(viewport, long_menu, long_menu[below].label);
+        FAIL("a row below the window was given a point");
+    } catch (const std::runtime_error &error) {
+        CHECK(std::string(error.what()).find("below the bottom") != std::string::npos);
+    }
 }
 
 TEST_CASE("Lab's zoom row is ZOOM at depth 0 below a rule, over the engine's zoom control") {

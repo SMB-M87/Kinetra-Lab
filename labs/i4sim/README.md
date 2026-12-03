@@ -213,7 +213,7 @@ Each is off by default, in DEBUG → TRAFFIC; the exact rules are in the [archit
 
 | To | Change | Test with |
 | --- | --- | --- |
-| Add a key or menu row | `FactoryController::handle_keys`, or the section's function in `controller_menu.cpp` (a layer also needs `Layer`, `layer_rows` and drawing in `world_view.cpp`) | `controller_tests.cpp`; the graphics suite clicks rows by number (`menu_row`) |
+| Add a key or menu row | `FactoryController::handle_keys`, or the section's function in `controller_menu.cpp` (a layer also needs `Layer`, `layer_rows` and drawing in `world_view.cpp`) | `controller_tests.cpp`; the graphics suite clicks rows by label |
 | Change simulation behavior | The component that owns it | Golden and pressure lines change: print with `KINETRA_PRINT_GOLDEN=1` and explain why in the commit |
 | Restructure | Anything | Golden and pressure lines stay identical, and the standard experiment equals its recording ([experiments](tests/README.md#experiments)) |
 | Add a motion-tick step | A type with `run(MotionTick &)` or `run(MoverStep &)` in its type list; hand-offs in the context, state as members | As above, plus a `MotionBench` case |

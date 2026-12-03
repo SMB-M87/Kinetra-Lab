@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -144,6 +145,22 @@ inline std::string systems_off_line(std::span<const std::string_view> off) {
     for (const auto label : off)
         line += (line.empty() ? "systems off: " : ", ") + std::string(label);
     return line;
+}
+
+/// Index of the first row labelled `label` in `rows`, the rows of a debug menu as
+/// kinetra::debug_row_labels or kinetra_lab::Session::debug_rows() list them: for a test or a
+/// tool that clicks a row by its label instead of by a number kept up to date by hand.
+/// Throws std::runtime_error that lists the labels present when no row has `label`: the menu
+/// changed, or the wrong section is open.
+inline std::size_t debug_row(std::span<const kinetra::DebugRowLabel> rows, std::string_view label) {
+    for (std::size_t row = 0; row < rows.size(); ++row)
+        if (rows[row].label == label)
+            return row;
+    std::string present;
+    for (const auto &row : rows)
+        present += (present.empty() ? "" : ", ") + row.label;
+    throw std::runtime_error("The debug menu has no row '" + std::string(label) +
+                             "'; its rows are: " + (present.empty() ? "none" : present));
 }
 
 } // namespace kinetra_lab

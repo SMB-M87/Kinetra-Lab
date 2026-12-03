@@ -12,6 +12,7 @@
 
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra_lab/debug.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -26,15 +27,18 @@ std::filesystem::path output_subdirectory(Gallery gallery) {
     return gallery == Gallery::kinetra ? "kinetra" : "";
 }
 
-void apply_menu_click(std::span<const kinetra::DebugEntry> menu, const MenuClick &click,
+void apply_menu_click(std::span<const kinetra::DebugEntry> menu, std::string_view label,
                       std::string_view application) {
-    const bool found = click.row < menu.size() && menu[click.row].label == click.label;
-    if (!found || !menu[click.row].action)
-        throw std::runtime_error(
-            "The " + std::string(application) + " debug menu changed: row " + std::to_string(click.row) +
-            " is " + (click.row < menu.size() ? "'" + menu[click.row].label + "'" : "missing") +
-            (found ? ", which has no action" : ", not '" + std::string(click.label) + "'"));
-    menu[click.row].action();
+    std::size_t row{};
+    try {
+        row = kinetra_lab::debug_row(kinetra::debug_row_labels(menu), label);
+    } catch (const std::runtime_error &error) {
+        throw std::runtime_error("The " + std::string(application) + " debug menu changed: " + error.what());
+    }
+    if (!menu[row].action)
+        throw std::runtime_error("The " + std::string(application) + " debug menu changed: row '" +
+                                 std::string(label) + "' has no action");
+    menu[row].action();
 }
 
 namespace {
@@ -134,7 +138,7 @@ void demo_walk(Stage &stage, int frame) {
 void demo_start(Stage &stage, bool debug) {
     stage.start(Variant::demo);
     if (!debug)
-        stage.toggle_setting(SettingsRow::debug_mode);
+        stage.toggle_setting("DEBUG MODE");
     stage.wait(warm_up_seconds);
 }
 
@@ -147,7 +151,7 @@ void demo_debug(Stage &stage) {
     demo_start(stage, true);
     // The debug menu with its MOTION section: the values that can be tuned while it runs.
     stage.toggle_debug_menu();
-    stage.click_debug_row(demo_motion_click.row);
+    stage.click_debug_label(demo_motion_click);
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
 }
@@ -165,7 +169,7 @@ constexpr float demo_preview_zoom_in = 7;
 void demo_preview(Stage &stage) {
     stage.start(Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.scroll(demo_preview_zoom_in);
-    stage.toggle_setting(SettingsRow::statistics);
+    stage.toggle_setting("STATISTICS");
     stage.wait(demo_preview_seconds);
     stage.shot();
 }
@@ -284,8 +288,8 @@ void dotio_sidestep(Stage &stage, int frame) {
 /// the menu open on its LAYERS section and the pointer in the field.
 void dotio_debug_view(Stage &stage, float notches) {
     stage.toggle_debug_menu();
-    for (const auto &click : dotio_debug_clicks)
-        stage.click_debug_row(click.row);
+    for (const auto label : dotio_debug_clicks)
+        stage.click_debug_label(label);
     stage.point_at(at(stage, .7f, .5f));
     stage.scroll(notches);
 }
@@ -338,7 +342,7 @@ constexpr float dotio_preview_zoom_in = 8;
 /// a quarter of the share it would take there.
 void dotio_preview(Stage &stage) {
     stage.start_dotio();
-    stage.toggle_setting(SettingsRow::debug_mode);
+    stage.toggle_setting("DEBUG MODE");
     stage.scroll(dotio_preview_zoom_in);
     stage.point_at(at(stage, .7f, .45f));
     stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
@@ -384,7 +388,7 @@ void dotio_settings(Stage &stage) {
     stage.start(Variant::dotio);
     stage.wait(warm_up_seconds);
     stage.open_settings();
-    stage.click_setting(SettingsRow::sim_controls);
+    stage.click_setting("SIM CONTROLS");
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
 }
@@ -446,15 +450,15 @@ int i4sim_busy_start() {
 void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     stage.start_i4sim(blueprint);
     stage.toggle_debug_menu();
-    for (const auto &click : i4sim_motion_clicks)
-        stage.click_debug_row(click.row);
+    for (const auto label : i4sim_motion_clicks)
+        stage.click_debug_label(label);
     if (view == I4simView::debug_with_layers)
-        stage.click_debug_row(i4sim_layers_click.row);
+        stage.click_debug_label(i4sim_layers_click);
     else
         stage.toggle_debug_menu();
     stage.point_at(stage.viewport() - Vec2{2, 2});
     if (view == I4simView::normal)
-        stage.toggle_setting(SettingsRow::debug_mode);
+        stage.toggle_setting("DEBUG MODE");
 }
 
 /// Loads the captured blueprint with its motion settings and runs it to `into` steps into
@@ -517,8 +521,8 @@ int i4sim_preview_start() {
 void i4sim_preview(Stage &stage) {
     i4sim_load(stage, i4sim_preview_blueprint, I4simView::debug);
     stage.scroll(i4sim_preview_zoom_in);
-    stage.toggle_setting(SettingsRow::debug_mode);
-    stage.toggle_setting(SettingsRow::statistics);
+    stage.toggle_setting("DEBUG MODE");
+    stage.toggle_setting("STATISTICS");
     stage.press(Key::space);
     stage.steps(i4sim_preview_start());
     stage.shot();

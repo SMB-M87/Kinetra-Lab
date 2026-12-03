@@ -1,13 +1,20 @@
 #pragma once
 
 #include "kinetra_lab/debug.h"
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/session.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/debug_menu.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kinetra_lab {
@@ -55,5 +62,26 @@ class Session : public kinetra::Session {
   private:
     bool every_due_tick_{};
 };
+
+/// Where a click acts on the debug-menu row labelled `label` among `rows` (a session's
+/// Session::debug_rows()), with the menu where the settings panel places it
+/// (kinetra::SettingsOverlay::debug_menu_origin) in a window of `viewport` logical pixels: on
+/// its label (kinetra::DebugMenu::row_point), or at panel x `panel_x` when given, such as a
+/// stepper button. For tools and tests that click a row by its label. Throws
+/// std::runtime_error when no row has `label` (debug_row, which lists the rows) or when the
+/// row lies below the window's bottom edge, where a click would miss it: the open sections
+/// make the menu longer than the window.
+inline kinetra::Vec2 debug_row_point(kinetra::Vec2 viewport, std::span<const kinetra::DebugRowLabel> rows,
+                                     std::string_view label, std::optional<float> panel_x = std::nullopt) {
+    const std::size_t row = debug_row(rows, label);
+    kinetra::DebugMenu menu;
+    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+    const auto point = panel_x ? menu.row_point(viewport, row, *panel_x) : menu.row_point(viewport, row);
+    if (point.y >= viewport.y)
+        throw std::runtime_error("The debug-menu row '" + std::string(label) + "' is row " +
+                                 std::to_string(row) + ", below the bottom of a window " +
+                                 std::to_string(int(viewport.y)) + " pixels high: close a section first");
+    return point;
+}
 
 } // namespace kinetra_lab
