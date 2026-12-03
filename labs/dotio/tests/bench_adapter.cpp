@@ -3,6 +3,7 @@
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/debug.h"
 
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <nlohmann/json.hpp>
@@ -106,8 +107,11 @@ class Player {
         for (int attempt = 0; attempt < 40 && route_.empty(); ++attempt) {
             const int distance = 6 + int(random_() % 11);
             const float angle = float(random_() % 3600) * 0.1f * 3.14159265f / 180.f;
-            const int goal_row = row + int(std::lround(std::sin(angle) * float(distance)));
-            const int goal_column = column + int(std::lround(std::cos(angle) * float(distance)));
+            // Kinetra's cos and sin round alike on every C library, so a seed walks to the same
+            // goal cells, and plays the same game, on Linux and on Windows.
+            const kinetra::Vec2 direction = kinetra::unit_vector(angle);
+            const int goal_row = row + int(std::lround(direction.y * float(distance)));
+            const int goal_column = column + int(std::lround(direction.x * float(distance)));
             if (goal_row < 1 || goal_column < 1 || goal_row >= rows - 1 || goal_column >= columns - 1 ||
                 wall(application, goal_row, goal_column))
                 continue;
