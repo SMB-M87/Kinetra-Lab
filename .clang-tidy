@@ -3,12 +3,29 @@
 # after cmake --preset tidy. Lab's code has no finding under these checks; a check that is
 # left out names its reason here. Lab's own file, no longer a link to Kinetra's: Lab counts
 # only its own headers, and Kinetra checks its code with its own copy.
+#
+# Left out, with the reason:
+# - bugprone-easily-swappable-parameters, bugprone-narrowing-conversions: as in Kinetra; the
+#   warning set's -Wconversion covers the narrowing.
+# - bugprone-unchecked-optional-access: it cannot see an invariant across calls (a route
+#   that follows() has a goal(), a loaded() session has its simulation) nor a doctest
+#   REQUIRE, and its 254 reports on this code were all such accesses.
+# - performance-enum-size: it asks for an 8-bit base on every small enum, where the
+#   conventions keep the default.
+# - performance-inefficient-vector-operation: it asks for reserve() before every loop that
+#   fills a vector, in tests and one-off setup too, where it only adds lines.
+# - performance-inefficient-string-concatenation: it flags `"text " + a + b` in error
+#   messages, which are built once on a failure.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
+  -bugprone-unchecked-optional-access,
   performance-*,
+  -performance-enum-size,
+  -performance-inefficient-vector-operation,
+  -performance-inefficient-string-concatenation,
   modernize-use-nullptr,
   modernize-use-override,
   modernize-use-emplace,
