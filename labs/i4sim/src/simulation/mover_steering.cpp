@@ -191,6 +191,9 @@ Steering steer_settings(const PerTickSettings &motion, bool arrival, float arriv
     settings.max_speed = motion.speed;
     settings.max_acceleration = motion.acceleration_limit;
     settings.response_time = motion.response_time;
+    // The response time relaxes over one step, the unit of i4sim's times.
+    settings.relaxation = motion.relaxation();
+    settings.step = 1;
     settings.slow_radius = arrival ? arrival_radius : motion.scaled(3);
     settings.stop_radius = motion.scaled(0.01f);
     settings.lookahead = motion.horizon;
@@ -260,6 +263,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     avoidance.horizon = motion.horizon;
     avoidance.clearance = settings.clearance;
     avoidance.overlap_horizon = motion.reaction;
+    avoidance.relaxation = motion.relaxation();
     avoidance.passing_bias = motion.passing_bias;
     // The tolerances, rounding guards in world units by default, scale with the floor: a
     // velocity by the length scale, a squared speed by its square. Relative, Kinetra derives

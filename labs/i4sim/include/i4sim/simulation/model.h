@@ -60,6 +60,13 @@ struct NumericsSettings {
     /// `length_scale` any more. Model thresholds keep their millimeters, SAFETY STOP's border
     /// gap among them, which acts as one (safety_stop.cpp). Off: every guard absolute, as before.
     bool relative_guards{};
+    /// Step 7 (D4): the time constants of Improved's and Reciprocal's steering, seek's response
+    /// time (`response_seconds`) and Reciprocal's overlap escape (`reaction_seconds`), relax
+    /// exactly over one step (`kinetra::Relaxation::exact`): the gap closes by
+    /// `1 - e^(-step / time constant)` in a step, as the continuous model does at every step,
+    /// where the linear relaxation closes it all at the default step, whose length both time
+    /// constants have. Original and Experimental RVO keep theirs. Off: linear, as before.
+    bool exact_relaxation{};
 };
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
