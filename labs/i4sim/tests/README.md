@@ -132,7 +132,7 @@ Throughput holds within its 1 % margin under every transform but the near move, 
 
 ## Controller suite
 
-`controller_tests.cpp` drives `FactoryController` with the frames of a `kinetra::SyntheticInput`, in the session's order (`begin_frame`, `suspend`, `handle_input`), and reads its blueprints from the source tree. It covers loading and failed loads, scene repeat and replay, the keys, the RUN button, the pointer and goals, the camera and LOCKED, the modal pause, every debug-menu section and row, and `BlueprintSession`, `ViewControl` and `ControllerMenu` on their own. A failed replay cannot happen with a valid blueprint, so its case plants a goal for a missing mover through `test::SessionAccess`, a friend only this suite defines. Not covered: the session's own guard after a failed replay, which the graphics suite cannot reach.
+`controller_tests.cpp` drives `FactoryController` with the frames of a `kinetra::SyntheticInput`, in the session's order without panels (`FactoryController::run_frame`: `begin_frame`, `suspend`, `handle_input`), and reads its blueprints from the source tree. It covers loading and failed loads, scene repeat and replay, the keys, the RUN button, the pointer and goals, the camera and LOCKED, the modal pause, every debug-menu section and row, and `BlueprintSession`, `ViewControl` and `ControllerMenu` on their own. A failed replay cannot happen with a valid blueprint, so its case plants a goal for a missing mover through `test::SessionAccess`, a friend only this suite defines. Not covered: the session's own guard after a failed replay, which the graphics suite cannot reach.
 
 ## Graphics suite
 
