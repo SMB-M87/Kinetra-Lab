@@ -25,8 +25,8 @@ from collections.abc import Iterable, Sequence
 #: Directories whose C++ is Lab's own; external/ holds Kinetra, which checks its own.
 FIRST_PARTY = ("labs/", "launcher/", "tools/")
 SUFFIXES = (".h", ".cpp")
-#: A header the build writes, such as launcher/preview_pixels.h: an output of build.ninja.
-GENERATED = re.compile(r"^build ([^:$ ]+\.h)[ :]", re.MULTILINE)
+#: The outputs of a build statement of build.ninja: what comes before its rule's colon.
+BUILD_OUTPUTS = re.compile(r"^build (.*?)(?<!\$): ", re.MULTILINE)
 #: A quoted or angled include.
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
 
@@ -55,8 +55,16 @@ def all_files(root: pathlib.Path) -> list[str]:
 
 
 def generated_headers(build_ninja: str) -> list[str]:
-    """The headers that `build_ninja`, the text of a build.ninja, writes."""
-    return sorted(set(GENERATED.findall(build_ninja)))
+    """The headers that `build_ninja`, the text of a build.ninja, writes: outputs and
+    byproducts (implicit outputs, after `|`) such as launcher/preview_pixels.h and
+    tools/bench/generated/bench_build_info.h, relative to the build directory."""
+    headers = set()
+    for outputs in BUILD_OUTPUTS.findall(build_ninja):
+        for name in outputs.split():
+            name = name.replace("${cmake_ninja_workdir}", "")
+            if name.endswith(".h"):
+                headers.add(name)
+    return sorted(headers)
 
 
 def compiled_sources(build: pathlib.Path, root: pathlib.Path) -> list[str]:

@@ -49,13 +49,14 @@ class GeneratedHeadersTest(unittest.TestCase):
         ninja = textwrap.dedent(
             """\
             build launcher/preview_pixels.h: CUSTOM_COMMAND /src/launcher/previews/demo.rgba
-            build tools/bench/bench_build_info.h | ${cmake_ninja_workdir}tools/bench/bench_build_info.h: phony
+            build tools/bench/CMakeFiles/info | ${cmake_ninja_workdir}tools/bench/CMakeFiles/info tools/bench/generated/bench_build_info.h ${cmake_ninja_workdir}tools/bench/generated/bench_build_info.h: CUSTOM_COMMAND
             build labs/demo/CMakeFiles/x.dir/a.cpp.o: CXX_COMPILER__x_Debug /src/labs/demo/a.h
             build kinetra: CXX_EXECUTABLE_LINKER__kinetra_Debug
             """
         )
         self.assertEqual(
-            tidy_changed.generated_headers(ninja), ["launcher/preview_pixels.h", "tools/bench/bench_build_info.h"]
+            tidy_changed.generated_headers(ninja),
+            ["launcher/preview_pixels.h", "tools/bench/generated/bench_build_info.h"],
         )
 
 
