@@ -11,43 +11,28 @@
 namespace demo {
 namespace {
 using kinetra::Body;
+using kinetra::box_body;
+using kinetra::circle_body;
 using kinetra::Motion;
 using kinetra::Shape;
 using kinetra::Vec2;
 
-Body box(Vec2 position, Vec2 half_extents, Motion motion = Motion::fixed) {
-    Body body;
-    body.shape = Shape::box;
-    body.motion = motion;
-    body.position = position;
-    body.half_extents = half_extents;
-    return body;
-}
-
-Body pillar(Vec2 position, float radius) {
-    Body body;
-    body.motion = Motion::fixed;
-    body.position = position;
-    body.radius = radius;
-    return body;
-}
-
 Body player_at(Vec2 position) {
-    auto player = box(position, {0.65f, 0.4f}, Motion::controlled);
+    auto player = box_body(position, {0.65f, 0.4f}, Motion::controlled);
     player.friction = 0;
     return player;
 }
 
 void add_gravity_props(std::vector<Body> &movers, std::vector<Body> &walls) {
     // Slanted platforms redirect the falling shapes into different contacts.
-    auto left = box({-8, 1}, {5, 0.5f});
+    auto left = box_body({-8, 1}, {5, 0.5f}, Motion::fixed);
     left.angle = -0.22f;
-    auto right = box({8, -3}, {5, 0.5f});
+    auto right = box_body({8, -3}, {5, 0.5f}, Motion::fixed);
     right.angle = 0.22f;
     walls.insert(walls.end(), {left, right});
     for (int i = 0; i < 6; ++i) {
         const Vec2 position{-12.f + 4.8f * static_cast<float>(i), 6.f + static_cast<float>(i % 3)};
-        Body prop = box(position, {0.8f, 0.65f}, Motion::dynamic);
+        Body prop = box_body(position, {0.8f, 0.65f}, Motion::dynamic);
         if (i % 3 == 0) {
             prop.shape = Shape::circle;
             prop.radius = 0.85f;
@@ -143,7 +128,7 @@ Layout maze() {
         // Each run of walls overlaps its neighbors' thickness, so corners close.
         const Vec2 center = (from + to) * 0.5f;
         const Vec2 half{std::abs(to.x - from.x) / 2 + maze_wall, std::abs(to.y - from.y) / 2 + maze_wall};
-        layout.walls.push_back(box(center, half));
+        layout.walls.push_back(box_body(center, half, Motion::fixed));
     };
     for (int c = 0; c + 1 < maze_columns; ++c)
         for (int r = 0; r < maze_rows;) {
@@ -188,7 +173,8 @@ Layout maze() {
 Layout doorway() {
     Layout layout;
     layout.player = {-17, -9};
-    layout.walls = {box({0, -8.5f}, {0.7f, 5.5f}), box({0, 8.5f}, {0.7f, 5.5f})};
+    layout.walls = {box_body({0, -8.5f}, {0.7f, 5.5f}, Motion::fixed),
+                    box_body({0, 8.5f}, {0.7f, 5.5f}, Motion::fixed)};
     for (const float side : {-1.f, 1.f})
         for (int row = 0; row < 3; ++row)
             layout.homes.push_back({side * (9.f + 2.f * float(row)), 1.8f * float(row - 1)});
@@ -202,7 +188,8 @@ Layout doorway() {
 /// Two groups of six swap ends through a corridor 7 units wide and 28 long.
 Layout corridor() {
     Layout layout;
-    layout.walls = {box({0, 9}, {14, 5.5f}), box({0, -9}, {14, 5.5f})};
+    layout.walls = {box_body({0, 9}, {14, 5.5f}, Motion::fixed),
+                    box_body({0, -9}, {14, 5.5f}, Motion::fixed)};
     for (const float side : {-1.f, 1.f})
         for (const float x : {17.f, 20.f})
             for (const float y : {-2.4f, 0.f, 2.4f})
@@ -220,7 +207,7 @@ Layout crossing() {
     layout.player = {-21, -13};
     for (const float x : {-1.f, 1.f})
         for (const float y : {-1.f, 1.f})
-            layout.walls.push_back(box({x * 12.25f, y * 8.25f}, {7.75f, 3.75f}));
+            layout.walls.push_back(box_body({x * 12.25f, y * 8.25f}, {7.75f, 3.75f}, Motion::fixed));
     for (const float x : {-19.f, -16.f})
         for (const float y : {-2.5f, 0.f, 2.5f})
             layout.homes.push_back({x, y});
@@ -251,7 +238,8 @@ Layout circle() {
 Layout bottleneck() {
     Layout layout;
     layout.radius = 0.45f;
-    layout.walls = {box({-6, -7.6f}, {0.5f, 6.4f}), box({-6, 7.6f}, {0.5f, 6.4f})};
+    layout.walls = {box_body({-6, -7.6f}, {0.5f, 6.4f}, Motion::fixed),
+                    box_body({-6, 7.6f}, {0.5f, 6.4f}, Motion::fixed)};
     for (const float x : {-19.f, -16.5f, -14.f, -11.5f})
         for (const float y : {-4.5f, -1.5f, 1.5f, 4.5f})
             layout.homes.push_back({x, y});
@@ -266,7 +254,7 @@ Layout chaos(std::uint32_t seed) {
     layout.player = {-20.5f, -12.8f};
     layout.radius = 0.45f;
     for (const Vec2 position : {Vec2{-8, 6}, Vec2{8, -6}, Vec2{0, 2}, Vec2{-12, -2}, Vec2{12, 2}})
-        layout.walls.push_back(pillar(position, 1.2f));
+        layout.walls.push_back(circle_body(position, 1.2f, Motion::fixed));
     for (int column = 0; column < 8; ++column)
         for (int row = 0; row < 5; ++row)
             layout.homes.push_back({-14 + 4 * float(column), -8 + 4 * float(row)});
@@ -299,7 +287,8 @@ Layout fleet() {
     Lure second{std::move(reversed), 2.5f, 0};
     second.start = kinetra::loop_length(second.loop) / 2;
     for (const auto angle : {0.785398f, 3.926991f})
-        layout.walls.push_back(pillar({15 * kinetra::cos(angle), 7.5f * kinetra::sin(angle)}, 1));
+        layout.walls.push_back(
+            circle_body({15 * kinetra::cos(angle), 7.5f * kinetra::sin(angle)}, 1, Motion::fixed));
     const std::array<Vec2, 6> arrow{Vec2{0, 0},        Vec2{-1.8f, 1.6f}, Vec2{-1.8f, -1.6f},
                                     Vec2{-3.6f, 3.2f}, Vec2{-3.6f, 0},    Vec2{-3.6f, -3.2f}};
     std::vector<Slot> slots;
@@ -315,7 +304,7 @@ Layout fleet() {
 Layout swarm() {
     Layout layout;
     layout.radius = 0.45f;
-    layout.walls.push_back(pillar({0, 0}, 1.5f));
+    layout.walls.push_back(circle_body({0, 0}, 1.5f, Motion::fixed));
     // Starting a quarter turn in puts the lure at the right end of the eight, clear of the pillar.
     const auto eight =
         sampled([](float t) { return Vec2{15 * kinetra::sin(t), 8 * kinetra::sin(2 * t)}; }, 64, 1.5707963f);
@@ -364,8 +353,9 @@ Layout layout_of(Scenario scenario, std::uint32_t seed) {
 void Simulation::arrange_scenario(std::uint32_t seed) {
     auto layout = layout_of(scenario_, seed);
     // The frame lies outside the playable rectangle, leaving its full width for routing.
-    std::vector walls{box({0, -14.5f}, {23, 0.5f}), box({0, 14.5f}, {23, 0.5f}), box({-22.5f, 0}, {0.5f, 14}),
-                      box({22.5f, 0}, {0.5f, 14})};
+    std::vector walls{
+        box_body({0, -14.5f}, {23, 0.5f}, Motion::fixed), box_body({0, 14.5f}, {23, 0.5f}, Motion::fixed),
+        box_body({-22.5f, 0}, {0.5f, 14}, Motion::fixed), box_body({22.5f, 0}, {0.5f, 14}, Motion::fixed)};
     walls.insert(walls.end(), layout.walls.begin(), layout.walls.end());
     std::vector movers{player_at(layout.player)};
     if (scenario_ == Scenario::gravity)

@@ -202,12 +202,12 @@ The logic library `kinetra_demo_logic` builds without the runtime and holds ever
 | [world/showcase.h](include/demo/world/showcase.h) | logic | `Showcase`: the script that moves a showcase's agents, one of the three below in a `std::variant`, and the update that runs it |
 | [world/showcase_scripts.h](include/demo/world/showcase_scripts.h) | logic | The three scripts, `ShuttleScript`, `RoamScript` and `FollowScript`, each with its own state, validation and update; `Turn`, `Lure` and `Slot` |
 | [world/showcase_legs.h](include/demo/world/showcase_legs.h) | logic | What the scripts share of their agents: the time held, the user's release, the agents commanded, and the start of a leg, which skips a dormant agent |
-| [world/terrain.h](include/demo/world/terrain.h) | logic | Seeded chunk generation and loading |
+| [world/terrain.h](include/demo/world/terrain.h) | logic | Seeded chunk generation; which chunks are resident is Kinetra's `kinetra::ChunkCache` |
 | [world/tuning.h](include/demo/world/tuning.h) | logic | Motion and wander values that change while the simulation runs, and their validation |
 | [input/commands.h](include/demo/input/commands.h), [input/player_control.h](include/demo/input/player_control.h) | logic | One frame of intent and action results |
 | [input/mapping.h](include/demo/input/mapping.h) | logic | Keys, wheel and clicks to commands, without a window |
 | [presentation/session.h](include/demo/presentation/session.h) | presentation | `create_session`, the default population, and the session interface the capture tool reads |
-| [presentation/renderer.h](include/demo/presentation/renderer.h) | presentation | Drawing the simulation, its debug layers and the overlays; the status text |
+| [presentation/renderer.h](include/demo/presentation/renderer.h) | presentation | Drawing the simulation, its debug layers and the overlays; the status text. A body is drawn with Kinetra's `draw_body` and `draw_heading` in the color of its motion |
 | [src/main.cpp](src/main.cpp) | `kinetra_demo` | Arguments (`--frames`), a fresh seed per process, the session loop |
 
 The sources mirror the headers in `src/`, `src/debug/`, `src/frame/`, `src/world/`, `src/input/` and `src/presentation/`. `main.cpp` and the launcher's factory create the same session from `session.h`, so a direct launch and a launch from the menu behave alike.
@@ -248,7 +248,7 @@ Drawing runs between ticks: `TickSnapshots` keeps every body's pose before and a
 
 1. **Evict.** Movers outside the resident area, except the player, are removed, after every passing plan ends. `BodyStore::evict` removes them from the world one by one, in mover order, by the world's swap-remove; the other movers keep their handles and their order. The `Population` drops the agents whose body is gone, and an evicted selected agent.
 2. **Forget chunks.** Chunks that left the resident area are forgotten as populated by the `Population`, so a revisit can populate them afresh.
-3. **Update chunks.** `Terrain::update` loads the chunks in the resident area and drops the others.
+3. **Update chunks.** `Terrain::update` loads the chunks in the resident area and drops the others, through Kinetra's `kinetra::ChunkCache`, which generates each missing chunk from the Demo's seeded generator.
 4. **Populate.** Each chunk that overlaps the active area for the first time gets up to 12 agents from 160 seeded attempts (`Population::populate_chunks`), whose bodies the world appends as movers; the seed is the terrain seed plus the chunk coordinate, so the result does not depend on the order of exploration. A spawn keeps 1.5 units from every mover and must not overlap the chunks' obstacles.
 5. **Load terrain and rebuild indexes.** If chunks, movers or agents changed, `TerrainStreamer::load` takes the chunks' bodies within the resident area: a body it loaded before keeps its handle, one no longer loaded leaves the world by swap-remove, and a new one is appended, in chunk order. It rebuilds the terrain index for agents that avoid terrain and the navigation over the active area plus a 24-unit margin for wander goals. Every route is replanned.
 6. **Wake and sleep.** Agents whose body overlaps the active area wake up; the others sleep.
@@ -281,7 +281,7 @@ flowchart LR
 
 A ghost camera additionally samples `preview()` terrain around the view, which only the renderer reads. The launcher's `--agents 0..300` sets the initial population; the standalone Demo starts with 48. Initial agents sample a 72 by 48 unit region around the player's start, clear of the player and the props. Terrain validates finite, ordered views within ±200,000 units and at most 4,096 chunks; the camera center is clamped to ±100,000. Neither agent state nor terrain edits survive eviction.
 
-Terrain uses 32-unit chunks of seeded circles and rotated boxes. The same seed and coordinate always give the same geometry, also for negative coordinates and revisits. Each process picks and prints a new seed. Generation keeps the start area free and rejects overlaps within a chunk; it does not guarantee that the world is connected.
+Terrain uses 32-unit chunks of seeded circles and rotated boxes. Kinetra's `kinetra::ChunkCache` keeps the resident ones and bounds a view to ±200,000 units and 4,096 chunks; the Demo supplies only what a chunk holds. The same seed and coordinate always give the same geometry, also for negative coordinates and revisits. Each process picks and prints a new seed. Generation keeps the start area free and rejects overlaps within a chunk; it does not guarantee that the world is connected.
 
 ### A tick
 
