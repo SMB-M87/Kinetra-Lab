@@ -1,8 +1,8 @@
 # Optimization 1: a test foundation that measures better, not different
 
-Status: proposed · Issue: [#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243) · Related: [refactor program](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program), [convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks), [sweeps](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-sweeps), [motion benchmark baselines](https://github.com/SMB-M87/Kinetra-Lab/wiki/i4sim-motion-benchmark-baselines)
+Status: accepted · Issue: [#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243) · Related: [refactor program](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program), [convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks), [sweeps](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-sweeps), [motion benchmark baselines](https://github.com/SMB-M87/Kinetra-Lab/wiki/i4sim-motion-benchmark-baselines)
 
-The optimization track ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243) to [#248](https://github.com/SMB-M87/Kinetra-Lab/issues/248)) replaces integrators, geometry, avoidance, planning and AI in all three labs. Each of those changes is meant to change behavior, so today's tests, which pin behavior, cannot say whether it got better. This document designs the foundation that can: invariants and metamorphic tests that hold for any correct implementation, one statistical harness for i4sim, Dotio and Demo, the objective each lab is judged by, and a waiting measure that holds at every step. It is the design step of #243 and changes no code. Every load-bearing choice is left open under [Open decisions](#open-decisions), with options and a recommendation, for the user to settle.
+The optimization track ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243) to [#248](https://github.com/SMB-M87/Kinetra-Lab/issues/248)) replaces integrators, geometry, avoidance, planning and AI in all three labs. Each of those changes is meant to change behavior, so today's tests, which pin behavior, cannot say whether it got better. This document designs the foundation that can: invariants and metamorphic tests that hold for any correct implementation, one statistical harness for i4sim, Dotio and Demo, the objective each lab is judged by, and a waiting measure that holds at every step. It is the design step of #243 and changes no code. Every load-bearing choice was decided with the user on 2026-12-03 and is recorded under [Decisions](#decisions).
 
 ## Table of contents
 
@@ -17,7 +17,7 @@ The optimization track ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243
   - [The objective of each lab](#the-objective-of-each-lab)
   - [The waiting measure](#the-waiting-measure)
 - [Plan in pull requests](#plan-in-pull-requests)
-- [Open decisions](#open-decisions)
+- [Decisions](#decisions)
 - [Affected areas](#affected-areas)
 - [Test plan](#test-plan)
 - [Review](#review)
@@ -51,7 +51,7 @@ Goals:
 - Say what judges an optimization once the goldens only guard refactors.
 - Invariants and metamorphic relations per lab, concrete enough to become test cases.
 - One harness for all three labs: a selectable scenario, seed and tick budget, headless on every thread, baseline against candidate on paired seeds, with confidence intervals and effect sizes; its interface, output, place, and how it takes over i4sim's sweep, Dotio's benchmark and Demo's missing one.
-- The objective of each lab: i4sim's as #243 states it, proposals for Dotio and Demo.
+- The objective of each lab: i4sim's as #243 states it, and Dotio's and Demo's.
 - A waiting measure by displacement over a window in seconds.
 - A plan in small pull requests, each with what it proves.
 
@@ -59,7 +59,6 @@ Non-goals:
 
 - Any code, test or recording change; this document is text only.
 - The convergence checks per lab (#244), the guarantees of geometry and avoidance (#245), planning (#246, #247) and tuning by search (#248). The harness is built so they can use it; they are not designed here.
-- Deciding the open choices. They are listed with a recommendation each.
 
 ## What the later optimizations need
 
@@ -215,11 +214,11 @@ The objective is an ordered list of tiers, each a metric with a direction and a 
 3. A tier whose interval lies inside the margin is *equivalent*; the next tier decides.
 4. Otherwise *inconclusive*: more seeds, or the user decides.
 
-The margins are the open part ([D4](#d4-the-verdict-rule-and-its-margins)). Speed (ticks per second) is not a tier by default: it is measured under a shared machine and is the subject of the engine's profiling, not of these issues ([D12](#d12-speed-in-the-verdict)).
+The margins are set by [D4](#d4-the-verdict-rule-and-its-margins). Speed (ticks per second) is not a tier by default: it is measured under a shared machine and is the subject of the engine's profiling, not of these issues ([D12](#d12-speed-in-the-verdict)).
 
 #### Where it lives
 
-By Lab's rules, statistics are mathematics and belong in Kinetra, and a runner without a game rule is a mechanism and belongs there too ([scope](../../.agents/README.md#scope)). The recommendation ([D2](#d2-where-the-harness-lives)) is:
+By Lab's rules, statistics are mathematics and belong in Kinetra, and a runner without a game rule is a mechanism and belongs there too ([scope](../../.agents/README.md#scope)). The split, by [D2](#d2-where-the-harness-lives):
 
 | Part | Place | Why |
 | --- | --- | --- |
@@ -256,7 +255,7 @@ Descriptive beside them: stuck movers at the end, contact episodes, passing plan
 
 #### Dotio
 
-Dotio is a game: "better" is about the enemies as opponents, and a maximum is wanted only at the top difficulty. The proposal ([D10](#d10-dotios-objective)), per difficulty:
+Dotio is a game: "better" is about the enemies as opponents, and a maximum is wanted only at the top difficulty. By [D10](#d10-dotios-objective), per difficulty:
 
 | Tier | Metric | Better |
 | --- | --- | --- |
@@ -268,7 +267,7 @@ Descriptive: damage to the player and deaths, time in each state, recoveries, ti
 
 #### Demo
 
-Demo is not collision-free by design, and its scenarios have different purposes. The proposal ([D11](#d11-demos-objective)):
+Demo is not collision-free by design, and its scenarios have different purposes. By [D11](#d11-demos-objective):
 
 | Tier | Metric | Better | Scenarios |
 | --- | --- | --- | --- |
@@ -301,7 +300,7 @@ Each step is one pull request, Kinetra first where it has an engine part. Steps 
 
 | Step | Pull request | Proves |
 | --- | --- | --- |
-| 1 | This design, with the open decisions settled (docs) | The foundation the track builds on, accepted by the user |
+| 1 | This design, with its decisions settled with the user (docs) | The foundation the track builds on, accepted by the user |
 | 2 | Kinetra: paired statistics (bootstrap interval, `d_z`, rule of three, equivalence, Holm) with contract tests | The intervals match reference values computed independently; the same seed gives the same interval; zero variance and too few pairs are handled |
 | 3 | Kinetra: `ProgressWindows` with tests | A body oscillating in place counts as waiting at 200, 400, 800, 1600 and 3200 steps per second alike; a body moving at 11 mm/s never does; a goal change ends the window |
 | 4 | Kinetra: `Kinetra::Experiment`, the runner moved out of i4sim's sweep without i4sim | Results do not depend on the thread count; output in matrix order; a throwing run is reported after every thread has stopped |
@@ -312,132 +311,102 @@ Each step is one pull request, Kinetra first where it has an engine part. Steps 
 | 9 | Lab: the Demo adapter and Demo's first benchmark | Determinism under threads; A/A equivalent; legacy steering against reciprocal avoidance gives a decided difference |
 | 10 | Kinetra and Lab: power-of-two scaling, per lab where it applies | Bit-identical runs, or a list of constants that do not scale, each made a parameter in a refactor pull request of its own |
 | 11 | Lab: rotation, translation and relabeling, per lab | Short scenarios within tolerance; long runs equivalent in the harness; any failure is a finding with its run |
-| 12 | Lab: the waiting measure replaces `waiting_for_progress()` (if [D8](#d8-replacing-the-speed-based-waiting-measure) chooses so) | Recordings change once, with the user's approval; the convergence sweep shows the measure level across steps |
-| 13 | The harness in CI on demand (if [D15](#d15-the-harness-in-ci) chooses so) | A labeled pull request gets its report from the workflow |
+| 12 | Lab, after #244: `waiting_for_progress()` removed, the new measure alone ([D8](#d8-replacing-the-speed-based-waiting-measure)) | Recordings change once, with the user's approval; the convergence sweep shows the measure level across steps |
+| 13 | Later, if wanted: the harness in CI on demand ([D15](#d15-the-harness-in-ci) starts without it) | A labeled pull request gets its report from the workflow |
 
-## Open decisions
+## Decisions
 
-Each decision has options, a recommendation and the trade-off. None is taken here.
+Every decision below was decided with the user on 2026-12-03, each as the design recommended it. Per decision: the choice, why, and the options not chosen in one line.
 
 ### D1. Goldens on an optimization pull request
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Keep all; an optimization re-records them in a commit of its own** (recommended) | The refactor safety net stays whole and the next refactor starts from it; costs one mechanical commit per optimization |
-| B. Keep only a small set (one golden per lab and the sweep recording) | Less to re-record; a later refactor has a thinner net |
-| C. Replace the goldens by recorded harness outputs | One kind of recording; a harness run is slower than a unit test and fails less specifically |
+- **Choice:** keep every golden; an optimization re-records them in a commit of its own. Decided with the user on 2026-12-03.
+- **Why:** the refactor safety net stays whole and the next refactor starts from it, at the cost of one mechanical commit per optimization.
+- **Not chosen:** only a small set kept (a thinner net for later refactors); goldens replaced by recorded harness outputs (slower and less specific failures).
 
 ### D2. Where the harness lives
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Statistics, runner and waiting windows in Kinetra; adapters and `kinetra_bench` in Lab** (recommended) | Follows *no mathematics in Lab* and the mechanism rule; needs Kinetra pull requests first and a new headless library |
-| B. Statistics in Kinetra; runner in `labs/shared` (`kinetra_lab_testing`) | Fewer Kinetra changes; the runner would be the one mechanism outside Kinetra |
-| C. Per-lab C++ runners writing `runs.csv`, statistics in a Python tool under `tools/bench/` | Quick to build, easy to plot; a second language for the statistics, outside the mathematics check and unusable by #248's search in C++ |
+- **Choice:** statistics, runner and waiting windows in Kinetra; the adapters and `kinetra_bench` in Lab. Decided with the user on 2026-12-03.
+- **Why:** it follows *no mathematics in Lab* and the mechanism rule; it needs Kinetra pull requests first and a new headless library.
+- **Not chosen:** the runner in `labs/shared` (the one mechanism outside Kinetra); per-lab runners with the statistics in Python (a second language, outside the mathematics check, unusable by #248's search).
 
 ### D3. Interval method
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Paired bootstrap, stratified by scenario, percentile, seeded** (recommended) | No normality assumption, handles skewed and zero-heavy metrics, reproducible with a fixed seed; costs milliseconds per metric |
-| B. Paired t-interval | Exact formula, no resampling; misleading for counts with many zeros and few seeds |
-| C. Wilcoxon signed-rank with the Hodges-Lehmann estimate | Robust to outliers; estimates a median shift, harder to read as "products per hour" |
+- **Choice:** a paired bootstrap, stratified by scenario, percentile, from a fixed seed. Decided with the user on 2026-12-03.
+- **Why:** no normality assumption, it handles skewed and zero-heavy metrics, and a report is reproducible; it costs milliseconds per metric.
+- **Not chosen:** a paired t-interval (misleading for counts with many zeros); Wilcoxon signed-rank with Hodges-Lehmann (a median shift, harder to read as products per hour).
 
 ### D4. The verdict rule and its margins
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Lexicographic with a margin per tier (proposal: tier 1 none, throughput 1%, waiting 5%), 95% intervals** (recommended) | A small loss on a higher tier blocks a gain on a lower one only beyond its margin; margins are a judgement to set once |
-| B. Strict: the first tier whose interval excludes zero decides | No margins to choose; a statistically clear 0.1% throughput loss blocks a halving of waiting |
-| C. The harness reports, the user decides each time | No rule to get wrong; no automatic verdict for CI or #248's search |
+- **Choice:** lexicographic with a margin per tier, 95% intervals; for i4sim tier 1 has no margin, throughput 1% and waiting 5%. Decided with the user on 2026-12-03.
+- **Why:** a small loss on a higher tier blocks a gain on a lower one only beyond its margin; the margins are a judgement set once.
+- **Not chosen:** strict, the first tier whose interval excludes zero decides (a clear 0.1% loss blocks a halving of waiting); report only, the user decides each time (no verdict for CI or #248's search).
 
 ### D5. Seeds, run length and warm-up
 
-| Option | Trade-off |
-| --- | --- |
-| A. Today's standard: 10 seeds, 250 s, no warm-up | Known budget (95 s on four threads for 400 runs); intervals wide on small floors |
-| **B. 30 seeds per scenario, 600 s, the first 60 s left out** (recommended) | About twice today's standard sweep per variant; throughput measured on a filled factory; set after a pilot measures the spread |
-| C. Sequential: add seeds in blocks of ten until the verdict is decided or a cap is reached | Fewest runs for clear cases; the stopping rule needs care, and an experiment's run set depends on its outcome |
+- **Choice:** 30 seeds per scenario, 600 s, the first 60 s left out of throughput and waiting; the seed count confirmed by a pilot that measures the spread. Decided with the user on 2026-12-03.
+- **Why:** throughput is measured on a filled factory, for about twice today's standard sweep per variant.
+- **Not chosen:** today's 10 seeds and 250 s without warm-up (wide intervals on small floors); sequential blocks of ten seeds (a run set that depends on its outcome).
 
 ### D6. What proves no contacts in i4sim
 
-| Option | Trade-off |
-| --- | --- |
-| **A. SAFETY STOP on; tier 1 counts every cut it makes, also those below `negligible_cut_mm_s`, with the negligible ones reported apart** (recommended) | Runs stay realistic (a cut prevents the contact and the run goes on), and it is exactly #245's assertion; tiny flush cuts may keep the count above zero for reasons that are not steering |
-| B. SAFETY STOP off; tier 1 counts contacts | Measures the method directly; a contact changes the rest of the run, and contact resolution takes part |
-| C. Both: every experiment runs each variant twice | The strongest evidence; twice the time |
+- **Choice:** SAFETY STOP on; tier 1 counts every cut it makes, also those below `negligible_cut_mm_s`, which are reported apart. Decided with the user on 2026-12-03.
+- **Why:** runs stay realistic, since a cut prevents the contact and the run goes on, and it is exactly #245's assertion; tiny flush cuts may keep the count above zero for reasons that are not steering.
+- **Not chosen:** SAFETY STOP off with contacts counted (a contact changes the rest of the run); both in every experiment (twice the time).
 
 ### D7. The waiting window
 
-| Option | Trade-off |
-| --- | --- |
-| **A. T = 0.1 s, 1 mm net displacement, tumbling windows** (recommended) | Measured in the prototype, keeps today's 10 mm/s; misses waits shorter than 0.1 s |
-| B. T = 0.5 s, 5 mm | Steadier, fewer windows; misses short waits and blurs the inspector's current wait |
-| C. T = 0.1 s, sliding windows (one per tick) | Finer timing; a ring buffer per agent and a count that is not a whole number of windows |
+- **Choice:** T = 0.1 s and 1 mm of net displacement, in tumbling windows. Decided with the user on 2026-12-03.
+- **Why:** measured in the prototype and keeps today's 10 mm/s; waits shorter than 0.1 s are not seen.
+- **Not chosen:** 0.5 s and 5 mm (misses short waits, blurs the inspector's current wait); sliding windows per tick (a ring buffer per agent).
 
 ### D8. Replacing the speed-based waiting measure
 
-| Option | Trade-off |
-| --- | --- |
-| A. Replace it everywhere in one pull request | One measure at once; recordings, columns and inspector rows change together |
-| **B. Add the new measure beside it; remove the old after #244** (recommended) | Comparable with the history meanwhile; two waiting columns for a while |
-| C. The new measure in the harness only; the inspector keeps the old | No recording changes; the inspector shows a different waiting from the one the objective counts |
+- **Choice:** the new measure beside `waiting_for_progress()`; the old one is removed after #244. Decided with the user on 2026-12-03.
+- **Why:** results stay comparable with the history meanwhile, at the cost of two waiting columns for a while.
+- **Not chosen:** replacing it everywhere at once (recordings, columns and inspector rows change together); the new measure in the harness only (the inspector would show another waiting than the objective counts).
 
 ### D9. Blueprint time caps in the harness
 
-| Option | Trade-off |
-| --- | --- |
-| **A. The experiment's `seconds` overrides a blueprint's cap; the cap stays the session's** (recommended) | Every floor runs equally long, so `1680x960-` joins; a run is no longer how the blueprint's author meant the floor to end |
-| B. Honor the cap and measure rates per hour | Faithful to the blueprint; a 50-second run is mostly warm-up |
-| C. Leave capped floors out | Today's practice; one of six floors unmeasured |
+- **Choice:** the experiment's `seconds` overrides a blueprint's cap; the cap stays the session's. Decided with the user on 2026-12-03.
+- **Why:** every floor runs equally long, so `1680x960-` joins the standard experiment; its run no longer ends where the blueprint's author meant.
+- **Not chosen:** honoring the cap with rates per hour (a 50-second run is mostly warm-up); leaving capped floors out (one of six floors unmeasured).
 
 ### D10. Dotio's objective
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Validity, then pursuit success, then pursuit duration; maximized on Hard, held in a band on Easy and Medium** (recommended) | Keeps the difficulties apart; the bands need today's values as reference |
-| B. Validity, then damage to the player per minute | One number a player feels; depends heavily on the scripted player's shooting |
-| C. Validity only now; strength waits for #248's capture value | Nothing to tune against the script; #247's pursuit changes have no objective until then |
+- **Choice:** validity, then pursuit success, then pursuit duration; maximized on Hard, held in a band around today's values on Easy and Medium. Decided with the user on 2026-12-03.
+- **Why:** it keeps the difficulties apart; the bands take today's values as reference.
+- **Not chosen:** damage to the player per minute (depends heavily on the scripted player's shooting); validity only until #248 (no objective for #247's pursuit changes).
 
 ### D11. Demo's objective
 
-| Option | Trade-off |
-| --- | --- |
-| **A. No deep overlap, then contact time, then legs per minute (formation error for Fleet and Swarm), then waiting** (recommended) | Puts touching first, as in i4sim, while allowing it; four tiers |
-| B. No deep overlap, then legs per minute, then contact time | A faster crowd that touches more wins; fits Demo's "not collision-free" |
-| C. Per scenario its own single metric | Each scenario says what it shows; no common ordering across scenarios |
+- **Choice:** no deep overlap, then contact time, then legs per minute (formation error for Fleet and Swarm), then waiting. Decided with the user on 2026-12-03.
+- **Why:** touching comes first, as in i4sim, while Demo still allows it.
+- **Not chosen:** legs per minute before contact time (a faster crowd that touches more wins); a metric of its own per scenario (no common ordering).
 
 ### D12. Speed in the verdict
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Reported, never decisive; a speed pull request uses `--jobs 1` with baseline and candidate interleaved** (recommended) | The verdict stays deterministic on any machine; speed regressions show only when read |
-| B. Speed as the last tier | Catches a slower algorithm automatically; timing on a shared machine is noisy and machine-bound |
-| C. A separate performance mode with its own verdict | Clean separation; a second rule to maintain |
+- **Choice:** reported, never decisive; a speed pull request runs with `--jobs 1`, baseline and candidate interleaved. Decided with the user on 2026-12-03.
+- **Why:** the verdict stays deterministic on any machine; a speed regression shows only when the report is read.
+- **Not chosen:** speed as the last tier (noisy and machine-bound); a separate performance mode with its own verdict (a second rule to maintain).
 
 ### D13. Which metamorphic relations are exact gates
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Power-of-two scaling bit for bit; rotation, translation and relabeling within a tolerance on short scenarios and in distribution on long runs; mirroring once the passing side is a parameter (#245)** (recommended) | Uses what floating point makes exact; scaling first needs a length scale for every constant |
-| B. Every relation with a tolerance only | No constant has to scale exactly; hides an unscaled constant within the tolerance |
-| C. Short scenarios only, no distributional checks | Fast and specific; long-run order effects stay unseen |
+- **Choice:** power-of-two scaling bit for bit; rotation, translation and relabeling within a tolerance on short scenarios and in distribution on long runs; mirroring once the passing side is a parameter (#245). Decided with the user on 2026-12-03.
+- **Why:** it uses what floating point makes exact; scaling first needs a length scale on every constant.
+- **Not chosen:** every relation with a tolerance only (hides an unscaled constant); short scenarios only (long-run order effects unseen).
 
 ### D14. Several candidates and the worst seed
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Holm-corrected intervals for several candidates; the worst seed reported, not decisive** (recommended) | Honest when #248 compares many; robustness visible without a second rule |
-| B. No correction; the worst seed as a tier after the mean | Simpler; with many candidates one wins by chance |
-| C. Decide by the worst seed (minimax) from the start | #248's robustness rule now; one bad seed dominates every verdict |
+- **Choice:** Holm-corrected intervals for several candidates; the worst seed reported, not decisive. Decided with the user on 2026-12-03.
+- **Why:** honest when #248 compares many candidates, and robustness is visible without a second rule.
+- **Not chosen:** no correction with the worst seed as a tier (with many candidates one wins by chance); minimax from the start (one bad seed dominates every verdict).
 
 ### D15. The harness in CI
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Not in CI at first: a pull request pastes `report.md`, as the sweep's results are pasted now** (recommended) | No CI cost; relies on the author running it |
-| B. An on-demand workflow (a label) that builds `main` and the branch and posts the report | Repeatable evidence on every optimization; a few minutes of runner time per request |
-| C. On every pull request that touches a lab's logic | Never forgotten; slow CI for every refactor, where the goldens already decide |
+- **Choice:** not in CI at first; a pull request pastes `report.md`, as the sweep's results are pasted now. Decided with the user on 2026-12-03.
+- **Why:** no CI cost; it relies on the author running the harness.
+- **Not chosen:** an on-demand workflow by label (runner time per request; can follow later); every pull request that touches a lab's logic (slow CI for refactors, where the goldens already decide).
 
 ## Affected areas
 
@@ -445,7 +414,7 @@ When the plan is carried out, not in this pull request:
 
 - Kinetra: a statistics header, `ProgressWindows`, the `Kinetra::Experiment` library, their tests and contract pages.
 - Lab: `tools/bench/` (`kinetra_bench`, `compare_with_main.sh`), an adapter in each lab's test helpers, the i4sim sweep files converted, the motion benchmark and Dotio's benchmark folded in, Lab's boundary table and verification table (new rows), [performance](../performance.md), each lab's test guide and README.
-- Recordings: none until the step that replaces the waiting measure, if chosen.
+- Recordings: none until `waiting_for_progress()` is removed after #244 ([D8](#d8-replacing-the-speed-based-waiting-measure)); the new measure is added beside the recorded columns.
 
 This pull request adds this page only.
 
@@ -479,7 +448,6 @@ Docs level: `python3 external/Kinetra/tools/check_docs.py`; the pull request rec
 
 ## Open points
 
-- The open decisions above, D1 to D15.
 - The spread of the metrics over seeds is not measured yet; the seed count of D5 should follow from a pilot run of the standard experiment before step 6 sets its default.
 - Mirroring needs the passing side as a parameter in i4sim and in Kinetra's avoidance; that belongs to #245.
 - Dotio's cornered-enemy timing stays outside the harness; if #248 tunes the shelter search, it needs a scenario of its own.
