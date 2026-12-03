@@ -172,8 +172,9 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         return std::tuple(
             file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds, experiments));
     };
-    for (const char *name : {"smoke.json", "comparison-smoke.json", "standard.json", "head-on.json",
-                             "make-way.json", "convergence.json", "convergence-profiles.json"}) {
+    for (const char *name : {"smoke.json", "comparison-smoke.json", "original-reciprocal.json",
+                             "departure-check.json", "standard.json", "head-on.json", "make-way.json",
+                             "convergence.json", "convergence-profiles.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
