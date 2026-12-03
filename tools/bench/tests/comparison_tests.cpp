@@ -7,11 +7,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -265,6 +268,177 @@ TEST_CASE("a rate with a zero is pooled by difference, and each row knows its wo
         if (row.metric == 1 && row.scenario == "small")
             CHECK(*row.worst_seed == 3);
     }
+}
+
+namespace {
+/// Demo's shape: tier 1 a count that should be zero (no margin), tier 2 legs per minute pooled
+/// by `legs` (1 %) with a continuity of half a leg per run of a minute, tier 3 waiting (5 %).
+bench::Objective legs_objective(bench::Pooling legs) {
+    using bench::Direction;
+    using bench::Pooling;
+    return {.metrics = {{"overlaps", "overlaps", Direction::lower_is_better, Pooling::difference, true},
+                        {"legs_per_min", "legs", Direction::higher_is_better, legs, false, 0.5},
+                        {"waiting_s", "waiting", Direction::lower_is_better, Pooling::difference, false}},
+            .tiers = {{0, 0}, {1, 0.01}, {2, 0.05}},
+            .gate = {}};
+}
+
+/// Demo's scenarios by their legs per minute: Maze's tens, Fleet's and Swarm's thousands, and
+/// Terrain, which commands no legs.
+constexpr std::array<std::pair<const char *, double>, 4> legs_scenarios{
+    {{"maze", 23}, {"fleet", 1976}, {"swarm", 3300}, {"terrain", 0}}};
+
+/// Runs of `variant` on the scenarios of legs_scenarios, twelve seeds each; `legs` gives a run's
+/// legs per minute from its scenario and seed.
+std::vector<bench::RunValues> legs_runs(const std::string &variant,
+                                        const std::function<double(std::size_t, std::uint32_t)> &legs) {
+    std::vector<bench::RunValues> list;
+    for (std::size_t s = 0; s < legs_scenarios.size(); ++s)
+        for (std::uint32_t seed = 1; seed <= 12; ++seed)
+            list.push_back({.variant = variant,
+                            .scenario = legs_scenarios[s].first,
+                            .seed = seed,
+                            .values = {0, legs(s, seed), 1 + double(seed % 3)},
+                            .replay = "replay " + variant});
+    return list;
+}
+
+/// The baseline's legs per minute: the scenario's rate, a few percent apart over seeds.
+double baseline_legs(std::size_t scenario, std::uint32_t seed) {
+    return legs_scenarios[scenario].second * (1 + 0.01 * double(seed % 4));
+}
+
+std::vector<bench::CandidateResult> compare_legs(bench::Pooling legs,
+                                                 const std::vector<std::vector<bench::RunValues>> &outputs) {
+    std::vector<bench::RunValues> all;
+    for (const auto &output : outputs)
+        all.insert(all.end(), output.begin(), output.end());
+    return bench::compare(legs_objective(legs), bench::pair_variants(all, "base"));
+}
+} // namespace
+
+TEST_CASE("legs per minute pooled where defined: a loss in Maze alone is worse, Terrain left out") {
+    // Ten percent fewer legs in Maze, every other scenario unchanged.
+    const auto fewer = [](std::size_t scenario, std::uint32_t seed) {
+        return baseline_legs(scenario, seed) * (scenario == 0 ? 0.9 : 1);
+    };
+    const std::vector<std::vector<bench::RunValues>> outputs{legs_runs("base", baseline_legs),
+                                                             legs_runs("maze-loses", fewer)};
+
+    // Today's log ratio falls back to a difference for Terrain's zeros: Maze's loss of about
+    // two legs per minute weighs nothing against Fleet's and Swarm's thousands, within 1 %.
+    const auto fallback = compare_legs(bench::Pooling::log_ratio, outputs).at(0);
+    CHECK(pooled(fallback, 1).statistic == bench::Pooling::difference);
+    CHECK(pooled(fallback, 1).verdict == bench::Verdict::equivalent);
+    CHECK(fallback.verdict == bench::Verdict::equivalent);
+
+    // By log ratio where defined, each scenario with legs weighs the same: -10 % in one of three
+    // is about -3.5 %, worse past the 1 % margin.
+    const auto results = compare_legs(bench::Pooling::log_ratio_where_defined, outputs);
+    const auto &result = results.at(0);
+    const auto &legs = pooled(result, 1);
+    CHECK(legs.statistic == bench::Pooling::log_ratio);
+    CHECK(legs.left_out == std::vector<std::string>{"terrain"});
+    CHECK(legs.corrected == 0);
+    CHECK(legs.pairs == 36);
+    CHECK(legs.losses == 12);
+    CHECK(legs.relative_change == doctest::Approx(std::pow(0.9, 1.0 / 3) - 1));
+    CHECK(legs.verdict == bench::Verdict::worse);
+    CHECK(result.verdict == bench::Verdict::worse);
+    CHECK(result.deciding_tier == 1);
+    CHECK(bench::verdict_status(results) == 1);
+    // Per scenario the rows stay as they were, Terrain's among them.
+    const auto terrain = std::find_if(result.rows.begin(), result.rows.end(), [](const auto &row) {
+        return row.metric == 1 && row.scenario == "terrain";
+    });
+    REQUIRE(terrain != result.rows.end());
+    CHECK(terrain->pairs == 12);
+    CHECK(terrain->estimate == 0);
+    const auto report = bench::report_markdown(legs_objective(bench::Pooling::log_ratio_where_defined),
+                                               results, {.title = "legs", .facts = {}});
+    CHECK(report.find("Tier 2 leaves out terrain: a run there has `legs_per_min` zero on both sides") !=
+          std::string::npos);
+    CHECK(report.find("| 1 % |") != std::string::npos);
+}
+
+TEST_CASE("legs per minute pooled where defined: an A/A comparison with Terrain is equivalent") {
+    const auto results = compare_legs(bench::Pooling::log_ratio_where_defined,
+                                      {legs_runs("base", baseline_legs), legs_runs("again", baseline_legs)});
+    const auto &result = results.at(0);
+    CHECK(result.verdict == bench::Verdict::equivalent);
+    CHECK_FALSE(result.deciding_tier);
+    const auto &legs = pooled(result, 1);
+    CHECK(legs.left_out == std::vector<std::string>{"terrain"});
+    REQUIRE(legs.interval);
+    CHECK(legs.interval->low == 0);
+    CHECK(legs.interval->high == 0);
+    CHECK(legs.verdict == bench::Verdict::equivalent);
+}
+
+TEST_CASE("legs per minute pooled where defined: zero on one side only takes the continuity, and no "
+          "scenario with legs no verdict") {
+    // One percent fewer legs in Maze alone is within the margin.
+    const auto slower = [](std::size_t scenario, std::uint32_t seed) {
+        return baseline_legs(scenario, seed) * (scenario == 0 ? 0.99 : 1);
+    };
+    // And completing no leg in seed 5 of Maze besides is a loss: half a leg per run on both
+    // sides of that pair (Haldane's correction) gives it a log ratio near log(0.5 / 23.7).
+    const auto stuck = [&](std::size_t scenario, std::uint32_t seed) {
+        return scenario == 0 && seed == 5 ? 0.0 : slower(scenario, seed);
+    };
+    const auto results = compare_legs(
+        bench::Pooling::log_ratio_where_defined,
+        {legs_runs("base", baseline_legs), legs_runs("slower", slower), legs_runs("stuck", stuck)});
+    REQUIRE(results.size() == 2);
+    CHECK(pooled(results[0], 1).corrected == 0);
+    CHECK(pooled(results[0], 1).verdict == bench::Verdict::equivalent);
+    CHECK(results[0].verdict == bench::Verdict::equivalent);
+    const auto &result = results[1];
+    const auto &legs = pooled(result, 1);
+    CHECK(legs.statistic == bench::Pooling::log_ratio);
+    CHECK(legs.corrected == 1);
+    CHECK(legs.left_out == std::vector<std::string>{"terrain"});
+    const double stuck_ratio = std::log(0.5 / (baseline_legs(0, 5) + 0.5));
+    CHECK(legs.estimate == doctest::Approx((11 * std::log(0.99) + stuck_ratio) / 12 / 3));
+    REQUIRE(legs.interval);
+    CHECK(legs.verdict == bench::Verdict::worse);
+    CHECK(result.verdict == bench::Verdict::worse);
+    CHECK(result.deciding_tier == 1);
+    const auto report = bench::report_markdown(legs_objective(bench::Pooling::log_ratio_where_defined),
+                                               results, {.title = "legs", .facts = {}});
+    CHECK(report.find("Tier 2 adds 0.5 to both sides of 1 pair with `legs_per_min` zero on one side only") !=
+          std::string::npos);
+
+    // A rate pooled where defined needs a continuity.
+    auto objective = legs_objective(bench::Pooling::log_ratio_where_defined);
+    objective.metrics[1].continuity = 0;
+    std::vector<bench::RunValues> both = legs_runs("base", baseline_legs);
+    const auto stuck_runs = legs_runs("stuck", stuck);
+    both.insert(both.end(), stuck_runs.begin(), stuck_runs.end());
+    CHECK_THROWS_AS(bench::compare(objective, bench::pair_variants(both, "base")), std::invalid_argument);
+
+    // Only Terrain: the tier has no scenario and no verdict, and passes to the next, where
+    // more waiting decides.
+    std::vector<bench::RunValues> all;
+    for (const auto &output : {legs_runs("base", baseline_legs), legs_runs("waits", baseline_legs)})
+        for (const auto &run : output)
+            if (run.scenario == "terrain") {
+                all.push_back(run);
+                if (run.variant == "waits")
+                    all.back().values[2] *= 2;
+            }
+    objective = legs_objective(bench::Pooling::log_ratio_where_defined);
+    const auto terrain = bench::compare(objective, bench::pair_variants(all, "base")).at(0);
+    CHECK(pooled(terrain, 1).pairs == 0);
+    CHECK_FALSE(pooled(terrain, 1).verdict);
+    CHECK(terrain.verdict == bench::Verdict::worse);
+    CHECK(terrain.deciding_tier == 2);
+    // Under a gate on it, the tier cannot show equivalence.
+    const auto gated =
+        bench::compare(bench::with_gate(objective, "legs_per_min", 0.01), bench::pair_variants(all, "base"))
+            .at(0);
+    CHECK(gated.verdict == bench::Verdict::inconclusive);
+    CHECK(gated.findings == std::vector<std::size_t>{2});
 }
 
 TEST_CASE("runs pair by scenario and seed, within an output or across two") {
