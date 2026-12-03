@@ -162,7 +162,6 @@ ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|(dotio|demo)_bench_ad
 ## Open points
 
 - Dotio and Demo have no metrics for the comparison: an experiment of theirs with a `baseline` runs, but compares nothing until their objective (D10, D11) has a metrics type.
-- `standard.recording.csv` predates i4sim's new columns, which it therefore does not compare; recording it anew is the user's decision.
 - No `--no-invariants`: every run checks its lab's invariants, at about a tenth of its time.
 - The design's `summary.csv` per variant, scenario and metric is not written: i4sim's adapter writes its own `summary.csv` per variant. The comparison has the candidate's worst seed per scenario.
 - `compare_with_main.sh` needs a base with `run.json`, so `origin/main` serves as a base once this comparison has merged.

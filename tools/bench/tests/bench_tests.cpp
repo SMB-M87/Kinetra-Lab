@@ -211,13 +211,9 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             return true;
         };
         REQUIRE(next());
-        // It was recorded before i4sim's new metrics and invariant counts (#243, step 7), which
-        // it therefore does not compare until it is recorded anew; its own columns compare.
-        CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
-              std::vector<std::string>{"safety_cuts", "negligible_cuts", "products_per_hour",
-                                       "waiting_mover_s", "active_goal_mover_s", "overlap_violations",
-                                       "motion_violations", "conservation_violations",
-                                       "first_violation_tick"});
+        // It holds every column of i4sim's, the new metrics and invariant counts of #243's step
+        // 7 among them, so a run compares in all of them.
+        CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line).empty());
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));
