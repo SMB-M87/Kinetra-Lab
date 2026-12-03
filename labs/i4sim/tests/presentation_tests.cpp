@@ -798,11 +798,12 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
             const auto &crossed = movers[index];
             const auto center = shown(crossed);
             const auto half = crossed.body.half_extents;
-            const auto own = kinetra::polyline_within(center, crossed.route, std::min(half.x, half.y));
+            const auto own =
+                kinetra::polyline_within(center, crossed.route.route(), std::min(half.x, half.y));
             for (std::size_t later = index + 1; later < movers.size(); ++later) {
                 const auto &mover = movers[later];
                 Vec2 from = shown(mover);
-                for (const auto waypoint : mover.route) {
+                for (const auto waypoint : mover.route.route()) {
                     const auto segment = waypoint - from;
                     const float squared = dot(segment, segment);
                     const auto point =
@@ -999,9 +1000,10 @@ TEST_CASE("a mover's route starts over the mover itself") {
         for (int tick = 0; tick < 50; ++tick)
             simulation.tick();
         for (const auto &mover : movers) {
-            if (mover.route.empty() || length(mover.route.front() - shown(mover)) < inner)
+            if (mover.route.route().empty() || length(mover.route.route().front() - shown(mover)) < inner)
                 continue;
-            const auto point = shown(mover) + normalized(mover.route.front() - shown(mover)) * (0.5f * inner);
+            const auto point =
+                shown(mover) + normalized(mover.route.route().front() - shown(mover)) * (0.5f * inner);
             bool clear = true;
             for (const auto &other : movers)
                 clear = clear && (&other == &mover || length(shown(other) - shown(mover)) > 4 * inner);

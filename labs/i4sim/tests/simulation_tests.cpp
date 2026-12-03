@@ -40,6 +40,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -259,8 +260,8 @@ std::string workload_diagnostics(const Simulation &factory) {
         text << '\n'
              << m.definition.id << " pos=" << m.body.position.x << ',' << m.body.position.y
              << " goal=" << m.destination.x << ',' << m.destination.y << " moving=" << m.moving()
-             << " unreachable=" << (m.lifecycle == MoverLifecycle::unreachable) << " route=" << m.route.size()
-             << " blocked-start="
+             << " unreachable=" << (m.lifecycle == MoverLifecycle::unreachable)
+             << " route=" << m.route.route().size() << " blocked-start="
              << !factory.floor_plan().grid().clear(m.body.position, m.body.position, m.body.half_extents);
     return text.str();
 }
@@ -664,8 +665,8 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
     fleet.progress.resize(2);
     auto &mover = fleet.movers[0];
     mover.lifecycle = MoverLifecycle::moving;
-    mover.route = {{300, 100}};
-    mover.destination = mover.route.front();
+    mover.route.follow({{300, 100}});
+    mover.destination = mover.route.route().front();
     mover.body.shape = kinetra::Shape::box;
     mover.body.half_extents = {20, 20};
     mover.body.position = {100, 100};
@@ -1165,8 +1166,8 @@ TEST_CASE("passing without free space keeps the original routes") {
     narrow.run();
     for (int t = 0; t < 1000; ++t) {
         narrow.tick();
-        CHECK_MESSAGE((narrow.passing().pairs() == 0 && !narrow.fleet().movers[0].route.empty() &&
-                       !narrow.fleet().movers[1].route.empty()),
+        CHECK_MESSAGE((narrow.passing().pairs() == 0 && !narrow.fleet().movers[0].route.route().empty() &&
+                       !narrow.fleet().movers[1].route.route().empty()),
                       "No-space passing created an unsafe detour or cleared the original path");
     }
 }
@@ -1450,7 +1451,7 @@ Simulation busy_factory() {
 }
 
 /// Whether two routes have the same waypoints, exactly.
-bool same_route(const std::vector<Vec2> &a, const std::vector<Vec2> &b) {
+bool same_route(std::span<const Vec2> a, std::span<const Vec2> b) {
     return std::equal(a.begin(), a.end(), b.begin(), b.end(),
                       [](Vec2 p, Vec2 q) { return kinetra::distance(p, q) == 0; });
 }
@@ -1478,7 +1479,7 @@ TEST_CASE("a motion change that does not shape routes keeps every route and its 
             CAPTURE(i);
             const auto &before = reference.fleet().movers[i];
             const auto &after = changed.fleet().movers[i];
-            CHECK(same_route(after.route, before.route));
+            CHECK(same_route(after.route.route(), before.route.route()));
             CHECK(after.lifecycle == before.lifecycle);
             CHECK(kinetra::distance(after.destination, before.destination) == 0);
             CHECK(changed.stalled(i) == reference.stalled(i));
@@ -1535,8 +1536,8 @@ TEST_CASE("a planner change replans every moving mover") {
     for (const auto &m : simulation.fleet().movers)
         if (m.moving()) {
             // Without path planning a route is the destination alone.
-            REQUIRE(m.route.size() == 1);
-            CHECK(kinetra::distance(m.route.front(), m.destination) == 0);
+            REQUIRE(m.route.route().size() == 1);
+            CHECK(kinetra::distance(m.route.route().front(), m.destination) == 0);
         }
 }
 
@@ -2034,6 +2035,54 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
                   "Parking traffic failed the test-environment throughput/contact regression");
 }
 
+TEST_CASE("a mover passes a waypoint within reach when the leg beyond it is clear, never its last") {
+    // In the H the top-left corner reaches the bottom-right one only through the middle bar:
+    // a route with corners, which a rule that skips waypoints in sight would shorten.
+    Simulation s(load_blueprint(i4sim::test::showcase_blueprint("h-crossing")));
+    s.set_workload(false);
+    // The bottom-right mover first clears the corner the top-left one drives to.
+    REQUIRE(s.move_to(3, {1323.75f, 480}));
+    s.run();
+    for (int tick = 0; tick < 1000 && s.fleet().movers[3].moving(); ++tick)
+        s.tick();
+    REQUIRE(s.fleet().movers[3].lifecycle == MoverLifecycle::idle);
+    s.pause();
+    const Vec2 goal{1323.75f, 843.75f};
+    REQUIRE(s.move_to(0, goal));
+    const auto &mover = s.fleet().movers[0];
+    const std::vector<Vec2> planned(mover.route.route().begin(), mover.route.route().end());
+    REQUIRE(planned.size() > 2);
+    s.run();
+    std::size_t passed = 0;
+    for (int tick = 0; tick < 20000 && mover.moving(); ++tick) {
+        CAPTURE(tick);
+        const Vec2 position = mover.body.position;
+        const std::vector<Vec2> before(mover.route.route().begin(), mover.route.route().end());
+        s.tick();
+        if (!mover.moving())
+            break;
+        // Alone on a free floor the mover never plans again: its route only loses waypoints
+        // at the front, and always keeps its last.
+        REQUIRE(!mover.route.route().empty());
+        REQUIRE(mover.route.route().size() <= before.size());
+        const std::size_t dropped = before.size() - mover.route.route().size();
+        REQUIRE(std::equal(mover.route.route().begin(), mover.route.route().end(),
+                           before.begin() + std::ptrdiff_t(dropped)));
+        for (std::size_t k = 0; k < dropped; ++k) {
+            // Each passed waypoint lay within reach of where the mover stood when the tick
+            // began, and the leg from there to the waypoint after it was clear.
+            CHECK(kinetra::distance(position, before[k]) < detail::waypoint_reach_mm);
+            CHECK(s.floor_plan().grid().clear(position, before[k + 1], mover.body.half_extents));
+        }
+        passed += dropped;
+    }
+    CHECK(mover.lifecycle == MoverLifecycle::idle);
+    CHECK(mover.route.route().empty());
+    CHECK(kinetra::distance(mover.body.position, goal) == 0);
+    // Every waypoint but the last was passed, one at a time as the mover reached it.
+    CHECK(passed == planned.size() - 1);
+}
+
 TEST_CASE("without path planning a mover steers straight at its goal and still needs a route") {
     // In the H the top-left corner reaches the bottom-right one only through the middle bar,
     // round two convex corners where a mover sliding along a wall must not stick.
@@ -2048,12 +2097,13 @@ TEST_CASE("without path planning a mover steers straight at its goal and still n
     s.pause();
     const Vec2 goal{1323.75f, 843.75f};
     REQUIRE(s.move_to(0, goal));
-    CHECK_MESSAGE(s.fleet().movers[0].route.size() > 1, "With path planning the route leads round the walls");
+    CHECK_MESSAGE(s.fleet().movers[0].route.route().size() > 1,
+                  "With path planning the route leads round the walls");
     auto motion = s.motion_settings();
     motion.path_planning = false;
     s.configure_motion(motion);
-    REQUIRE(s.fleet().movers[0].route.size() == 1);
-    CHECK(s.fleet().movers[0].route.front() == goal);
+    REQUIRE(s.fleet().movers[0].route.route().size() == 1);
+    CHECK(s.fleet().movers[0].route.route().front() == goal);
     // (720, 120) lies in the forbidden top bar of the H: no route, so no goal.
     CHECK_FALSE(s.move_to(1, {720, 120}));
     CHECK(s.fleet().movers[1].lifecycle == MoverLifecycle::idle);
@@ -2148,8 +2198,8 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
                 }
                 const auto &m = parking.fleet().movers[0];
                 INFO("pos=" << m.body.position.x << ',' << m.body.position.y << " goal=" << goal.x << ','
-                            << goal.y << " route=" << m.route.size() << " velocity=" << m.body.velocity.x
-                            << ',' << m.body.velocity.y);
+                            << goal.y << " route=" << m.route.route().size()
+                            << " velocity=" << m.body.velocity.x << ',' << m.body.velocity.y);
                 CHECK_MESSAGE(!parking.fleet().movers[0].moving(), "Parking approach failed to settle");
                 CHECK_MESSAGE(parking.motion().collisions() == 0,
                               "Parking approach contacted a wall or neighbor");
@@ -2516,7 +2566,8 @@ bool same_movers(const MotionBench &a, const MotionBench &b) {
             bits(m.body.acceleration) != bits(other.body.acceleration) ||
             bits(a.fleet.progress[i].carry) != bits(b.fleet.progress[i].carry) ||
             a.fleet.progress[i].no_progress != b.fleet.progress[i].no_progress ||
-            m.lifecycle != other.lifecycle || m.route != other.route || m.contacting != other.contacting ||
+            m.lifecycle != other.lifecycle || !std::ranges::equal(m.route.route(), other.route.route()) ||
+            m.contacting != other.contacting ||
             m.coordination.right_of_way != other.coordination.right_of_way)
             return false;
     }
@@ -2604,7 +2655,7 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
     auto &arriving = bench.fleet.movers[1];
     const Vec2 place = arriving.body.position;
     arriving.destination = place;
-    arriving.route = {place};
+    arriving.route.follow({place});
     arriving.lifecycle = MoverLifecycle::moving;
     arriving.body.position = place + Vec2{0.05f, 0};
     kinetra::Body before = bench.fleet.movers[0].body;
@@ -3784,7 +3835,7 @@ TEST_CASE("a manual goal where the mover does not fit moves to the nearest point
     // Within half a mover of the north wall: only y moves.
     REQUIRE(simulation.move_to(0, {1100, 20}));
     CHECK(mover.destination == Vec2{1100, half});
-    CHECK(mover.route.back() == mover.destination);
+    CHECK(mover.route.route().back() == mover.destination);
     CHECK(mover.goal_source == GoalKind::manual);
     // East of the Kuka producer's cell: only x moves, to the cell's side.
     REQUIRE(simulation.move_to(0, {250, 150}));
@@ -4216,7 +4267,7 @@ TEST_CASE("make way can withdraw from a traffic zone enabled around the mover") 
 
     mover.goal_source = GoalKind::making_way;
     mover.lifecycle = MoverLifecycle::moving;
-    mover.route.assign(withdrawal.begin(), withdrawal.end());
+    mover.route.follow(std::vector<Vec2>(withdrawal.begin(), withdrawal.end()));
     mover.destination = withdrawal.back();
     fleet.progress.resize(fleet.movers.size());
     fleet.max_half = mover.body.half_extents;
@@ -4237,7 +4288,7 @@ TEST_CASE("make way can help a beneficiary whose route crosses an enabled corrid
     auto &beneficiary = fleet.movers[0];
     auto &yielding = fleet.movers[1];
     beneficiary.body.position = {330, 700};
-    beneficiary.route = {beneficiary.destination};
+    beneficiary.route.follow({beneficiary.destination});
     yielding.parking = yielding.body.position = {460, 700};
     fleet.max_half = yielding.body.half_extents;
     detail::Traffic traffic(floor);
@@ -4258,10 +4309,10 @@ TEST_CASE("make way can help a beneficiary whose route crosses an enabled corrid
         stalls.observe(fleet, step, tick, log);
     }
     REQUIRE(stalls.details(0));
-    REQUIRE_FALSE(detail::MakeWay::traffic_clear(goals, beneficiary, beneficiary.route));
+    REQUIRE_FALSE(detail::MakeWay::traffic_clear(goals, beneficiary, beneficiary.route.route()));
     make_way.update(goals, {}, shuttle, stalls);
     REQUIRE(yielding.goal_source == GoalKind::making_way);
-    CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route));
+    CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route.route()));
 }
 
 TEST_CASE("a braking make way trip retries its checked return when an obstruction clears") {
@@ -4277,7 +4328,7 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     auto &yielding = fleet.movers[1];
     auto &obstruction = fleet.movers[2];
     beneficiary.body.position = {330, 700};
-    beneficiary.route = {beneficiary.destination};
+    beneficiary.route.follow({beneficiary.destination});
     yielding.parking = yielding.body.position = {460, 700};
     fleet.progress.resize(fleet.movers.size());
     fleet.max_half = yielding.body.half_extents;
@@ -4305,11 +4356,11 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     // occupies the only withdrawal route to the parking reservation.
     yielding.body.position = {800, 700};
     yielding.destination = {1000, 700};
-    yielding.route = {yielding.destination};
+    yielding.route.follow({yielding.destination});
     obstruction.body.position = {625, 700};
     step.settings.corridor_traffic = true;
     traffic.configure(floor, step);
-    REQUIRE_FALSE(detail::MakeWay::traffic_clear(goals, yielding, yielding.route));
+    REQUIRE_FALSE(detail::MakeWay::traffic_clear(goals, yielding, yielding.route.route()));
     ++goals.tick;
     make_way.update(goals, {}, shuttle, stalls);
     REQUIRE(yielding.destination == yielding.body.position);
@@ -4318,7 +4369,7 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
                       [](const auto &event) { return event.make_way_end == MakeWayEnd::obstructed; }));
 
     SUBCASE("the enabled corridor keeps the brake target inside a zone") {
-        CHECK_FALSE(detail::MakeWay::traffic_clear(goals, yielding, yielding.route));
+        CHECK_FALSE(detail::MakeWay::traffic_clear(goals, yielding, yielding.route.route()));
         detail::Production production(layout, 42);
         detail::MotionStep motion;
         const auto stopped_at = yielding.body.position;
@@ -4329,14 +4380,14 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     SUBCASE("disabling the corridor leaves the outbound claim released") {
         step.settings.corridor_traffic = false;
         traffic.configure(floor, step);
-        CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route));
+        CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route.route()));
     }
 
     obstruction.body.position = {450, 1000};
     ++goals.tick;
     make_way.update(goals, {}, shuttle, stalls);
     CHECK(yielding.destination == yielding.parking);
-    CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route));
+    CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route.route()));
 }
 
 TEST_CASE("a newly admitted exit can invalidate a make way leg outside the junction") {

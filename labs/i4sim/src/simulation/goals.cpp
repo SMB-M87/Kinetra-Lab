@@ -18,11 +18,12 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)
         m.goal_source = GoalKind::automatic;
     m.destination = target;
-    m.route = route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target) : std::move(route);
-    m.lifecycle = m.route.empty() ? MoverLifecycle::unreachable : MoverLifecycle::moving;
+    m.route.follow(route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target)
+                                 : std::move(route));
+    m.lifecycle = m.route.following() ? MoverLifecycle::moving : MoverLifecycle::unreachable;
     auto &tracking = fleet.progress[fleet.index(m)];
     tracking.replan = tracking.no_progress = 0;
-    tracking.best_remaining = polyline_length(m.body.position, m.route);
+    tracking.best_remaining = polyline_length(m.body.position, m.route.route());
     m.detour = false;
     tracking.route_recovery_attempts = 0;
     tracking.make_way_braking = false;
@@ -78,7 +79,7 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
             (other.goal_source != GoalKind::manual &&
              distance(other.destination, other.parking) < same_point_mm))
             continue;
-        if (swept_path_overlaps(other.body.position, other.route, other.body.half_extents + clearance,
+        if (swept_path_overlaps(other.body.position, other.route.route(), other.body.half_extents + clearance,
                                 parked))
             return true;
     }

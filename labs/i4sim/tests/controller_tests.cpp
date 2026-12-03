@@ -1296,7 +1296,7 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
         frame(controller, camera, input, 1.0 / 60);
         for (std::size_t mover = 0; mover < simulation.fleet().movers.size() && !moving; ++mover)
             if (simulation.fleet().movers[mover].moving() &&
-                simulation.fleet().movers[mover].route.size() > 2)
+                simulation.fleet().movers[mover].route.route().size() > 2)
                 moving = mover;
     }
     REQUIRE(moving);

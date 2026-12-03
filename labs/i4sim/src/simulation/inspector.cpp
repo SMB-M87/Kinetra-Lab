@@ -46,9 +46,9 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
     InspectorGroup route{"ROUTE",
                          {{"GOAL", inspector_vector(mover.destination, " MM")},
                           {"GOAL TYPE", goal_name(mover.goal_source)},
-                          {"WAYPOINTS LEFT", std::to_string(mover.route.size())}}};
-    for (std::size_t i = 0; i < mover.route.size(); ++i)
-        route.rows.push_back({std::to_string(i + 1), inspector_vector(mover.route[i], " MM")});
+                          {"WAYPOINTS LEFT", std::to_string(mover.route.route().size())}}};
+    for (std::size_t i = 0; i < mover.route.route().size(); ++i)
+        route.rows.push_back({std::to_string(i + 1), inspector_vector(mover.route.route()[i], " MM")});
     InspectorGroup passing{
         "PASSING",
         {{"ENABLED",

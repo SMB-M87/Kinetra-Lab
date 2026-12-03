@@ -21,14 +21,14 @@ void ChooseTarget::run(MoverStep &step) const {
     const auto &control = goals.fleet.controls[i];
     // Admission runs after route preparation and can reserve a new exit.
     const bool make_way_stop =
-        m.goal_source == GoalKind::making_way && !MakeWay::traffic_clear(goals, m, m.route);
+        m.goal_source == GoalKind::making_way && !MakeWay::traffic_clear(goals, m, m.route.route());
     const auto clearing =
         i < tick.clearing.size() && !control && !make_way_stop ? tick.clearing[i] : std::nullopt;
     step.target = make_way_stop ? m.body.position
                   : control     ? control->target
                   : clearing    ? m.body.position + *clearing * (motion.speed * motion.horizon)
-                                : m.route.front();
-    step.arrival = !clearing && (make_way_stop || (control ? control->arrival : m.route.size() == 1));
+                                : m.route.route().front();
+    step.arrival = !clearing && (make_way_stop || (control ? control->arrival : m.route.route().size() == 1));
     step.controlled = make_way_stop || control.has_value();
 }
 

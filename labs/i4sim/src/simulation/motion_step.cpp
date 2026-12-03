@@ -26,12 +26,12 @@ bool follow_route(Goals &goals, std::size_t i) {
         tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
         if (!route.empty()) {
-            m.route = std::move(route);
-            tracking.best_remaining = polyline_length(m.body.position, m.route);
+            m.route.follow(std::move(route));
+            tracking.best_remaining = polyline_length(m.body.position, m.route.route());
         }
         tracking.replan = 0;
     }
-    if (m.route.empty()) {
+    if (m.route.route().empty()) {
         goals.set(m, m.destination);
         if (m.lifecycle == MoverLifecycle::unreachable)
             return false;
@@ -43,10 +43,14 @@ bool follow_route(Goals &goals, std::size_t i) {
         recover_route(goals.floor, goals.fleet, i);
         ++tracking.route_recovery_attempts;
     }
-    while (m.route.size() > 1 && distance(m.body.position, m.route.front()) < waypoint_reach_mm &&
-           goals.floor.grid().clear(m.body.position, m.route[1], m.body.half_extents) &&
-           (!temporary || MakeWay::shortcut_clear(goals, m, std::span(m.route).subspan(1))))
-        m.route.erase(m.route.begin());
+    // A mover on a temporary trip passes a waypoint only where the shorter way stays clear.
+    // At a position that is not finite no waypoint is within reach, and advance() would throw.
+    if (finite(m.body.position))
+        m.route.advance(
+            m.body.position, 1,
+            PassWithinReach{goals.floor.grid(), m.body.half_extents, [&](std::span<const Vec2> remaining) {
+                                return !temporary || MakeWay::shortcut_clear(goals, m, remaining);
+                            }});
     return true;
 }
 } // namespace

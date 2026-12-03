@@ -29,7 +29,7 @@ StallMoverState state(const Mover &mover) {
     if (!mover.moving() || mover.operator_held)
         return StallMoverState::standing;
     const auto &coord = mover.coordination;
-    if (mover.goal_source == GoalKind::making_way || mover.route.empty() || coord.junction_waiting ||
+    if (mover.goal_source == GoalKind::making_way || mover.route.route().empty() || coord.junction_waiting ||
         coord.exit_waiting || coord.corridor_waiting || coord.corridor_retreating || coord.passing)
         return StallMoverState::busy;
     return StallMoverState::observed;
@@ -72,7 +72,7 @@ void StallDetector::observe(const Fleet &fleet, const PerTickSettings &motion, s
             auto &observed = observed_[i];
             const auto &progress = progress_[i];
             assign_valid(observed.body, m.body);
-            observed.target = m.route.empty() ? m.body.position : m.route.front();
+            observed.target = m.route.route().empty() ? m.body.position : m.route.route().front();
             observed.destination = progress.destination;
             observed.no_progress = progress.no_progress;
             observed.state = progress.state;

@@ -6,10 +6,12 @@
 #include "i4sim/blueprint/blueprint.h"
 
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/steering.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <vector>
@@ -171,6 +173,18 @@ struct Coordination {
     /// head-on with it (RIGHT OF WAY).
     bool right_of_way{};
 };
+/// The settings of every mover's kinetra::RouteFollower (`Mover::route`). The simulation
+/// decides when a mover plans and when it arrives: it plans after sustained lack of progress,
+/// by its own counters, and starts a trip with `follow(route)` only for a route it found, so
+/// a failed plan keeps the route; it ends the trip itself when the mover arrives. So the
+/// follower never plans (an infinite replan interval) and never ends a trip (an arrival
+/// distance of zero), and the replan policies only say what the simulation does.
+inline constexpr kinetra::RouteFollowerSettings route_settings{
+    .replan_interval = std::numeric_limits<float>::infinity(),
+    .arrival_distance = 0,
+    .replan_goal = kinetra::ReplanGoal::kept,
+    .failed_replan = kinetra::FailedReplan::keeps_route,
+};
 /// One transport mover: its definition, physical state, goal and statistics. Positions are
 /// in millimeters, velocities in millimeters per step and accelerations in millimeters per
 /// step squared (`speed_per_step`); the tick counts are counts of steps. Only Simulation
@@ -194,8 +208,12 @@ struct Mover {
     bool operator_held{};
     /// Product the mover carries, by id.
     std::optional<std::uint64_t> product;
-    /// Remaining waypoints to `destination`; the last one is the destination.
-    std::vector<Vec2> route;
+    /// The trip along the route to `destination`: `route.route()` holds the waypoints still
+    /// ahead, the next one first, and the last one is the destination, or within
+    /// `same_point_mm` of it after a recovery detour. It follows a trip exactly while the
+    /// mover is `moving()`, and passes waypoints by i4sim's rule (`PassWithinReach`) once a
+    /// tick, before the mover steers.
+    kinetra::RouteFollower route{route_settings};
     /// Steering components of the last tick, for debug drawing and the inspector. While
     /// Simulation::diagnose_forces() is off, only the parts that move the mover are filled:
     /// all of them under Original; `collision`, `border` and `acceleration` under the other

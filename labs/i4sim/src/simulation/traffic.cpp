@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
@@ -81,7 +82,7 @@ std::size_t Traffic::corridor_recoveries() const {
 std::optional<Vec2> Traffic::retreat_target(std::size_t mover) const {
     for (const auto &zone : zones_)
         if (zone.recovery && zone.recovery->yielding == mover)
-            return zone.recovery->route.front();
+            return zone.recovery->route.route().front();
     return std::nullopt;
 }
 
@@ -130,7 +131,7 @@ void Traffic::release_corridor_recovery(std::size_t j, Fleet &fleet, std::uint64
     for (auto id : {recovery.yielding, recovery.passing}) {
         fleet.progress[id].no_progress = fleet.progress[id].replan = 0;
         fleet.progress[id].best_remaining =
-            polyline_length(fleet.movers[id].body.position, fleet.movers[id].route);
+            polyline_length(fleet.movers[id].body.position, fleet.movers[id].route.route());
     }
     zone.recovery.reset();
     zone.retry_at = tick + retry_steps_;
@@ -193,8 +194,13 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
                 (cost < best - cost_tolerance_mm || (std::abs(cost - best) <= cost_tolerance_mm &&
                                                      zone.recovery && id > zone.recovery->yielding))) {
                 const auto passing = id == occupants[0] ? occupants[1] : occupants[0];
-                zone.recovery = CorridorRecovery{
-                    id, passing, refuge, fleet.movers[passing].body.position, std::move(route), false};
+                zone.recovery = CorridorRecovery{id,
+                                                 passing,
+                                                 refuge,
+                                                 fleet.movers[passing].body.position,
+                                                 kinetra::RouteFollower(route_settings),
+                                                 false};
+                zone.recovery->route.follow(std::move(route));
                 best = cost;
             }
         }
@@ -226,14 +232,15 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<V
 void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
     auto &recovery = *zones_[j].recovery;
     auto &yielding = fleet.movers[recovery.yielding];
-    while (recovery.route.size() > 1 &&
-           distance(yielding.body.position, recovery.route.front()) < waypoint_reach_mm &&
-           floor.grid().clear(yielding.body.position, recovery.route[1], yielding.body.half_extents))
-        recovery.route.erase(recovery.route.begin());
+    // At a position that is not finite no waypoint is within reach, and advance() would throw.
+    if (finite(yielding.body.position))
+        recovery.route.advance(yielding.body.position, 1,
+                               PassWithinReach<>{floor.grid(), yielding.body.half_extents});
     recovery.yielded =
         recovery.yielded || (distance(yielding.body.position, recovery.refuge) < arrival_distance_mm &&
                              length(yielding.body.velocity) < stop_speed_);
-    fleet.controls[recovery.yielding] = TrafficControl{j, recovery.route.front(), recovery.route.size() == 1};
+    fleet.controls[recovery.yielding] =
+        TrafficControl{j, recovery.route.route().front(), recovery.route.route().size() == 1};
     yielding.coordination.corridor_retreating = true;
     if (recovery.yielded)
         yielding.coordination.corridor_waiting = true;
@@ -285,7 +292,8 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
                 result.occupants[j].push_back(i);
             // A temporary parking trip can leave a zone enabled around it, but
             // cannot request entry or reserve the exit it is already avoiding.
-            if (m.goal_source == GoalKind::making_way || m.operator_held || !m.moving() || m.route.empty())
+            if (m.goal_source == GoalKind::making_way || m.operator_held || !m.moving() ||
+                m.route.route().empty())
                 continue;
             Body zone;
             zone.position = shape.center;
@@ -303,7 +311,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
             }
             float travelled = 0;
             Vec2 from = m.body.position;
-            for (auto to : m.route) {
+            for (auto to : m.route.route()) {
                 const float segment = distance(from, to);
                 to = from + limited(to - from, std::max(0.f, reach - travelled));
                 if (swept_box_overlaps(from, to, m.body.half_extents, zone)) {
@@ -420,13 +428,13 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const PerTic
              index.query({exit.area.min - Vec2{reach, reach}, exit.area.max + Vec2{reach, reach}})) {
             auto &m = fleet.movers[id];
             if ((fleet.controls[id] && fleet.controls[id]->zone == j) || id == exit.agent ||
-                requests.occupied[id] || m.operator_held || !m.moving() || m.route.empty() ||
+                requests.occupied[id] || m.operator_held || !m.moving() || m.route.route().empty() ||
                 in_pocket(bodies[id], exit.area))
                 continue;
             const auto coast =
                 m.body.position +
                 m.body.velocity * (length(m.body.velocity) / motion.acceleration_limit + motion.reaction);
-            const auto target = m.body.position + limited(m.route.front() - m.body.position, reach);
+            const auto target = m.body.position + limited(m.route.route().front() - m.body.position, reach);
             if (!swept_box_overlaps(m.body.position, target, m.body.half_extents, pocket) &&
                 !swept_box_overlaps(m.body.position, coast, m.body.half_extents, pocket))
                 continue;
@@ -449,7 +457,7 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
     const Vec2 low = zone.position - extent, high = zone.position + extent;
     bool entered = false;
     Vec2 from = m.body.position;
-    for (auto to : m.route) {
+    for (auto to : m.route.route()) {
         entered = entered || swept_box_overlaps(from, to, m.body.half_extents, zone);
         const bool outside = to.x < low.x || to.x > high.x || to.y < low.y || to.y > high.y;
         if (entered && outside) {
