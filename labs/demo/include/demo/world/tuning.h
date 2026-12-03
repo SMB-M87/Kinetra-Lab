@@ -20,6 +20,18 @@ inline constexpr float slow_radius = 1;
 /// radius is invalid for the steering code.
 inline constexpr float stop_radius = 0.08f;
 
+/// The switches of the numerical foundation (#244): one flag per behavior change of its plan,
+/// each off by default so that a run keeps today's results, until the plan's last step turns
+/// every one on, removes it and records once (D10). Set only by a bench variant's `numerics`
+/// object; no debug row shows it.
+struct NumericsSettings {
+    /// Step 4 (D7): every rounding guard of Kinetra's steering, avoidance and contacts relative
+    /// to the magnitudes it compares (`kinetra::ToleranceMode::relative`), and none of them
+    /// scaled by the simulation's `length_scale` any more. Model thresholds keep their world
+    /// units. Off: every guard absolute, as before.
+    bool relative_guards{};
+};
+
 /// Motion limits and local avoidance of the agents and of a player that follows a route, in
 /// world units and seconds.
 struct MotionTuning {
@@ -44,6 +56,8 @@ struct MotionTuning {
     /// Reciprocal avoidance only: fraction of the wanted speed added toward the right-hand
     /// passing side near neighbors ahead; zero switches the preference off.
     float passing_bias{0.05f};
+    /// The numerical foundation's switches, every one off by default.
+    NumericsSettings numerics;
 };
 
 /// How agents wander, in world units, seconds and radians.

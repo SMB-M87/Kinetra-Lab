@@ -20,6 +20,9 @@ MakeWaySettings settings(const PerTickSettings &motion) {
         .timeout_steps = motion.make_way_timeout,
         .retry_steps = motion.make_way_retry,
         .max_searches = 2,
+        // A model threshold, unlike the same_point() of two places: a mover whose snap onto its
+        // parking place was blocked stands up to arrival_distance_mm off it, and this decides
+        // whether it counts as home. It stays in millimeters with relative rounding guards.
         .home_tolerance = motion.scaled(same_point_mm),
     };
 }
@@ -30,7 +33,7 @@ bool coordinated(const Mover &m) {
 }
 
 /// Whether `m` stands idle on its parking place, within `same_point` (`same_point_mm` in world
-/// units).
+/// units, a model threshold as the coordinator's `home_tolerance` above).
 bool at_parking(const Mover &m, float same_point) {
     return m.goal_source == GoalKind::automatic && m.lifecycle == MoverLifecycle::idle &&
            distance(m.body.position, m.parking) < same_point;

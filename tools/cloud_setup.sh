@@ -25,10 +25,17 @@ fi
 kinetra_setup=external/Kinetra/tools/cloud_setup.sh
 if [[ ! -f "$kinetra_setup" ]]; then
     # A submodule moved to a Kinetra commit from before the script, or an interrupted checkout.
+    # The version comes from Lab's own CI, which this commit holds, not from a Kinetra page
+    # that an old commit may not have.
+    version=$(sed -n 's/^  CLANG_FORMAT_VERSION: "\(.*\)"$/\1/p' .github/workflows/ci.yml 2> /dev/null)
+    if [[ -n "$version" ]]; then
+        clang_format="clang-format $version (pip install clang-format==$version)"
+    else
+        clang_format="the clang-format version that CLANG_FORMAT_VERSION in .github/workflows/ci.yml names"
+    fi
     echo "Cloud setup failed: external/Kinetra has no tools/cloud_setup.sh: its commit predates" \
         "the script, or its checkout is incomplete (git submodule update --init --recursive)." \
-        "Install the packages of the README's quick start and CI's clang-format version" \
-        "(external/Kinetra/docs/development.md) by hand."
+        "Install the packages of the README's quick start and $clang_format by hand."
     exit 0
 fi
 # i4sim needs nlohmann JSON in every build, headless included. The README's Debian and Ubuntu

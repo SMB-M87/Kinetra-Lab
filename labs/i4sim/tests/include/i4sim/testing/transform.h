@@ -70,11 +70,12 @@ struct VariantTransform {
 };
 VariantTransform parse_variant_transform(const std::string &json, const std::string &context);
 
-/// A variant's JSON object split into its motion settings, everything but `transform`, and its
-/// `transform` object, `{}` without one, both as JSON text. Text that is no JSON object is
-/// returned as the motion settings, for parse_motion_settings() to refuse.
+/// A variant's JSON object split into its motion settings, everything but `transform` and
+/// `numerics`, its `transform` object and its `numerics` object, `{}` without one, all as JSON
+/// text. Text that is no JSON object is returned as the motion settings, for
+/// parse_motion_settings() to refuse.
 struct VariantParts {
-    std::string motion, transform;
+    std::string motion, transform, numerics;
 };
 VariantParts split_variant(const std::string &json);
 } // namespace i4sim::test

@@ -36,6 +36,7 @@ add_test(NAME kinetra_bench_end_to_end COMMAND ${CMAKE_COMMAND}
     "-DBENCH=$<TARGET_FILE:kinetra_bench>"
     "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/smoke.json"
     "-DCOMPARISON=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/comparison-smoke.json"
+    "-DCONVERGENCE=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/convergence-smoke.json"
     "-DVIOLATION=${CMAKE_CURRENT_SOURCE_DIR}/tests/violation.json"
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/end-to-end"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/end_to_end.cmake")

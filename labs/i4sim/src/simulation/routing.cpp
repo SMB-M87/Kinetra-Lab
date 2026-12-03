@@ -33,12 +33,13 @@ std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span
 }
 
 /// The grid route of plan_route, refined around stationary movers where needed.
-std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, Vec2 target,
-                             bool require_departure, std::uint64_t obstruction_steps) {
+std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
+                             std::size_t mover, Vec2 target, bool require_departure) {
+    const auto obstruction_steps = motion.obstruction;
     const auto &m = fleet.movers[mover];
     auto route = floor.grid().path(m.body.position, target, m.body.half_extents);
     if (route.empty() ||
-        (!require_departure && distance(target, m.parking) > same_point_mm * floor.length_scale() &&
+        (!require_departure && distance(target, m.parking) > motion.same_point(target, m.parking) &&
          fleet.progress[mover].no_progress < obstruction_steps))
         return route;
     std::vector<const Body *> obstacles;
@@ -56,7 +57,7 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::si
 } // namespace
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
-    auto route = grid_route(floor, fleet, mover, target, require_departure, motion.obstruction);
+    auto route = grid_route(floor, fleet, motion, mover, target, require_departure);
     // Without path planning the grid still decides reachability and, for a departure,
     // whether stationary movers leave a way out; only the route followed is direct.
     if (!motion.settings.path_planning && !route.empty())
@@ -90,7 +91,7 @@ bool enclosed(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, std
         return !clearance_route(floor, fleet.movers[mover], goal, obstacles, true).empty();
     });
 }
-void recover_route(const FloorPlan &floor, Fleet &fleet, std::size_t mover) {
+void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::size_t mover) {
     auto &m = fleet.movers[mover];
     std::vector<Body> obstacles;
     for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id) {
@@ -114,7 +115,8 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, std::size_t mover) {
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius);
     navigation.rebuild({{0, 0}, floor.dimension()}, obstacles);
     auto route = navigation.path(m.body.position, m.destination);
-    if (!route.empty() && distance(route.back(), m.destination) < same_point_mm * floor.length_scale()) {
+    if (!route.empty() &&
+        distance(route.back(), m.destination) < motion.same_point(route.back(), m.destination)) {
         m.route.follow(std::move(route));
         m.detour = true;
     }

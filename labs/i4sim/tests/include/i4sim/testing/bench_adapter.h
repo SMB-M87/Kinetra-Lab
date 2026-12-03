@@ -37,6 +37,13 @@ struct BenchVariant {
     VariantTransform transform;
 };
 
+/// The numerical foundation's switches of a variant from its `numerics` object as JSON text
+/// (#244): every switch it names is turned on or off, the others keep their defaults. Throws
+/// std::runtime_error naming `context` for text that is no JSON object or a property that
+/// names no switch or holds no boolean. The switches: `relativeGuards`
+/// (NumericsSettings::relative_guards).
+NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
+
 /// A scenario of an experiment: a floor, its name as the experiment file writes it, and the
 /// blueprint it names.
 struct BenchFloor {
@@ -68,7 +75,9 @@ class BenchAdapter {
     /// variant from `variant_settings`, the JSON object of each, parallel to
     /// `experiment.variants`, as a scenario writes `motion` (see parse_motion_settings()), but
     /// for an optional `transform` object, which turns, moves or relabels the floor of each of
-    /// the variant's runs (parse_variant_transform(); a shuffle draws from the run's seed). A
+    /// the variant's runs (parse_variant_transform(); a shuffle draws from the run's seed), and
+    /// an optional `numerics` object, the numerical foundation's switches
+    /// (parse_numerics_settings()). A
     /// floor is a catalog name (`3840x2400`), the test fixture `test-environment`, or a path
     /// ending in `.json`, relative to `base`. Each run simulates `seconds` at its variant's step
     /// (see ticks()), and measures throughput and waiting after its first `warmup_seconds`,
@@ -173,6 +182,12 @@ class BenchMetrics {
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
                false},
         Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
+        // Tier 1 in simulated time: the same cuts and contacts at the variant's step, so that a
+        // convergence experiment compares steps, as mover-ticks grow with the step (#244, D1). A
+        // convergence experiment gates it; the objective's tier 1 stays in ticks.
+        Metric{"steering_contact_s",
+               "SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds", true,
+               false, true},
     };
     /// Lexicographic, with the design's margins (D4): none on contacts, 1 % on throughput and
     /// 5 % on waiting.
@@ -189,7 +204,8 @@ class BenchMetrics {
 
     /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
     /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
-    /// `ticks_per_second` and `replay`. Counters in ticks become seconds at the variant's step;
+    /// `ticks_per_second` and `replay`. Counters in ticks become seconds at the variant's step,
+    /// tier 1's in `steering_contact_s`;
     /// products per hour and waiting by displacement are the run's own, after its warm-up.
     /// Throws std::runtime_error for another number of fields, an unknown variant or a field
     /// that is not a number.

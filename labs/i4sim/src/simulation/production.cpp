@@ -146,7 +146,7 @@ void Production::schedule(Product &product, Goals &goals) {
         const auto &queue = producers_[*product.producer].queue;
         if (!queue.empty() && queue.front() != product.id) {
             const auto hold = goals.holding_position(m, goal);
-            if (distance(hold, m.destination) > goals.motion.scaled(same_point_mm))
+            if (distance(hold, m.destination) > goals.motion.same_point(hold, m.destination))
                 goals.set(m, hold);
         }
         return;
@@ -235,11 +235,11 @@ bool Production::approach(Product &p, Mover &m, Producer &producer, Goals &goals
     if (!first) {
         // Reserve a queue slot without allowing two movers to occupy the
         // same processor. Waiting agents stage outside processing cells.
-        if (distance(m.destination, goal) < goals.motion.scaled(same_point_mm))
+        if (distance(m.destination, goal) < goals.motion.same_point(m.destination, goal))
             goals.set(m, goals.holding_position(m, goal));
         return false;
     }
-    if (distance(m.destination, goal) > goals.motion.scaled(same_point_mm)) {
+    if (distance(m.destination, goal) > goals.motion.same_point(m.destination, goal)) {
         auto route = departure_route(p, m, goal, goals);
         if (!route)
             return false;

@@ -39,6 +39,8 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         wall.shape = Shape::box;
         wall.motion = Motion::fixed;
         wall.position = (edge.start + edge.end) / 2;
+        // A border of no width becomes a wall 0.001 mm thick on each side, the skin that the
+        // contact resolver discounts: a model threshold, in millimeters in every tolerance mode.
         const float thinnest = 0.001f * length_scale_;
         wall.half_extents = {std::max(thinnest, std::abs(edge.end.x - edge.start.x) / 2),
                              std::max(thinnest, std::abs(edge.end.y - edge.start.y) / 2)};
