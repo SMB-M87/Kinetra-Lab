@@ -376,7 +376,7 @@ TEST_CASE("the generated arena is reproducible per seed and its floor is connect
         }
     // Flood fill verifies every free cell belongs to the playable region.
     std::vector<std::pair<int, int>> queue{{2, 2}};
-    std::vector<bool> visited(dotio::Grid::rows * dotio::Grid::columns);
+    std::vector<bool> visited(std::size_t{dotio::Grid::rows} * dotio::Grid::columns);
     visited[2 * dotio::Grid::columns + 2] = true;
     for (std::size_t i = 0; i < queue.size(); ++i) {
         const auto [row, col] = queue[i];
@@ -384,7 +384,7 @@ TEST_CASE("the generated arena is reproducible per seed and its floor is connect
             const int y = row + dy, x = col + dx;
             if (y < 0 || x < 0 || y >= dotio::Grid::rows || x >= dotio::Grid::columns)
                 continue;
-            const auto id = static_cast<std::size_t>(y * dotio::Grid::columns + x);
+            const auto id = static_cast<std::size_t>(y) * dotio::Grid::columns + static_cast<std::size_t>(x);
             if (!visited[id] && !grid.cell(y, x)) {
                 visited[id] = true;
                 queue.emplace_back(y, x);

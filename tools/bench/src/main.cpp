@@ -341,7 +341,8 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     }
     std::cout << (experiment.description.empty() ? options.file.string() : experiment.description) << ": "
               << runs.size() << " runs of " << experiment.seconds << " s on " << options.jobs << " threads"
-              << std::endl;
+              << '\n'
+              << std::flush; // shown before the runs start
     const auto started_at = bench::utc_now();
     const auto started = std::chrono::steady_clock::now();
     const auto results = kinetra::run_experiment(runs, options.jobs, [&](const kinetra::ExperimentRun &run) {

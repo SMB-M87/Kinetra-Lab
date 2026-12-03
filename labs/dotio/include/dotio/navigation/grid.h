@@ -99,6 +99,7 @@ class Grid {
   private:
     kinetra::OccupancyRaster raster_;
     /// Generated 32-cell districts by (seed, district row, district column).
-    mutable std::map<std::tuple<std::uint32_t, int, int>, std::array<int, 32 * 32>> terrain_cache_;
+    mutable std::map<std::tuple<std::uint32_t, int, int>, std::array<int, std::size_t{32} * 32>>
+        terrain_cache_;
 };
 } // namespace dotio

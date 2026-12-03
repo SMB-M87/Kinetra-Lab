@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
@@ -152,7 +153,7 @@ void Stage::steps(int count) {
 }
 
 void Stage::wait(double seconds) {
-    steps(static_cast<int>(seconds / step_seconds + 0.5));
+    steps(static_cast<int>(std::lround(seconds / step_seconds)));
 }
 
 void Stage::advance_frame(const FrameScript &script, int frame) {

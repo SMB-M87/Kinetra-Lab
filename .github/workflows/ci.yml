@@ -27,6 +27,8 @@ concurrency:
 
 env:
   CLANG_FORMAT_VERSION: "23.1.5"
+  # The coverage report's gcovr, from PyPI.
+  GCOVR_VERSION: "8.9"
 
 jobs:
   # Decides whether this pull request, or a push to main, can change the build or the tests,
@@ -136,13 +138,41 @@ jobs:
           git submodule update --init --recursive
           python3 external/Kinetra/tools/check_docs.py
 
+  # Builds and checks on Ubuntu, as parallel entries of one matrix that share the package
+  # installation; each has its own compiler cache, and "checks" requires every entry.
+  # - build: formatting, documentation links, the test-input rule, the headless preset and
+  #   the ci preset (every application, the graphics tests and the smoke runs). About eight
+  #   minutes.
+  # - sanitizers: the asan preset, AddressSanitizer and UndefinedBehaviorSanitizer over the
+  #   headless code and every test of it but the soak runs.
+  # - fuzz: the fuzz preset, Clang's libFuzzer on i4sim's blueprint loaders for 20 seconds
+  #   from the catalog, so a loader that crashes on a blueprint fails here.
+  # - coverage: the coverage preset's logic suites, and gcovr's line and branch coverage of
+  #   Lab's own code in the run's summary and as an artifact. It reports; it sets no minimum.
+  # - clang-tidy: .clang-tidy's checks on the C++ files the pull request changes
+  #   (tools/tidy); any finding fails.
   linux:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    name: linux (${{ matrix.check }})
     runs-on: ubuntu-24.04
-    # A run takes about eight minutes.
     timeout-minutes: 45
     container: ubuntu:24.04
+    strategy:
+      # One entry's failure must not cancel the others, which may show another fault.
+      fail-fast: false
+      matrix:
+        include:
+          - check: build
+            packages: libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv
+          - check: sanitizers
+            packages: ""
+          - check: fuzz
+            packages: clang libclang-rt-18-dev
+          - check: coverage
+            packages: python3-venv
+          - check: clang-tidy
+            packages: clang clang-tidy python3 libsdl2-dev libgl-dev libegl-dev zlib1g-dev
     env:
       # CMake takes the launcher from these on the first configure of each build directory, so
       # every preset compiles through ccache. A compiler is recognized by its content, since a
@@ -164,8 +194,10 @@ jobs:
         run: |
           # The Debian and Ubuntu package set of the README's quick start, which
           # tools/cloud_setup.sh installs in a cloud session too, plus git for the checkout and
-          # the submodule, and venv for clang-format.
-          packages="build-essential cmake ninja-build ccache libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 nlohmann-json3-dev git ca-certificates python3-venv"
+          # the submodule: the headless part here, the entry's own packages from the matrix
+          # (SDL2 and OpenGL for a build with the applications, venv for clang-format and gcovr,
+          # Clang for the fuzzer and clang-tidy).
+          packages="build-essential cmake ninja-build ccache nlohmann-json3-dev git ca-certificates ${{ matrix.packages }}"
           # Canonical's mirror inside Azure, where the runners run, serves the same archive.
           # The copy of the image's sources stays outside sources.list.d, where apt would
           # report its extension.
@@ -205,6 +237,10 @@ jobs:
           gcc --version | sed -n 1p; cmake --version | sed -n 1p; ninja --version; ldd --version | sed -n 1p
 
       - uses: actions/checkout@v7
+        with:
+          # clang-tidy compares the pull request with its merge base. A string, because the
+          # number 0 is false in an expression and would fall through to 1.
+          fetch-depth: ${{ matrix.check == 'clang-tidy' && '0' || '1' }}
 
       - name: Trust the workspace and fetch the Kinetra submodule
         run: |
@@ -216,8 +252,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .cache/ccache
-          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-linux-
+          key: ccache-linux-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-${{ matrix.check }}-
 
       # The container's path of the workspace, which the github.workspace context does not give.
       - name: Point ccache at the cache
@@ -226,6 +262,7 @@ jobs:
           CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache" ccache --zero-stats
 
       - name: Install pinned clang-format
+        if: matrix.check == 'build'
         timeout-minutes: 5
         run: |
           python3 -m venv "$RUNNER_TEMP/clang-format"
@@ -233,25 +270,79 @@ jobs:
           echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
 
       - name: Format check (clang-format)
+        if: matrix.check == 'build'
         run: |
           clang-format --version
           git ls-files -- '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
 
       - name: Documentation links
+        if: matrix.check == 'build'
         run: python3 external/Kinetra/tools/check_docs.py
 
       # Kinetra's rule for tests (external/Kinetra/docs/testing.md, Rules for tests): every
       # Input comes from a kinetra::SyntheticInput.
       - name: Tests and the capture tool take their input from a SyntheticInput
+        if: matrix.check == 'build'
         run: >-
           python3 external/Kinetra/tools/check_test_input.py
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/shared/tests tools/capture
 
       - name: Headless build and test (application logic without SDL2/OpenGL)
+        if: matrix.check == 'build'
         run: cmake --workflow --preset headless
 
       - name: Full build and test (applications, engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
+        if: matrix.check == 'build'
         run: cmake --workflow --preset ci
+
+      # The runner's four processors run four tests at once; the soak runs repeat code that
+      # shorter tests cover and would take most of an hour under the sanitizers.
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs)
+        if: matrix.check == 'sanitizers'
+        run: |
+          cmake --preset asan
+          cmake --build --preset asan
+          ctest --preset asan -LE soak -j 4
+
+      - name: Fuzz the blueprint loaders (fuzz preset, libFuzzer, 20 seconds)
+        if: matrix.check == 'fuzz'
+        run: cmake --workflow --preset fuzz
+
+      - name: Logic suites with coverage counters (coverage preset, without soak runs)
+        if: matrix.check == 'coverage'
+        run: |
+          cmake --preset coverage
+          cmake --build --preset coverage
+          ctest --preset coverage -j 4
+
+      # gcovr is pinned like clang-format, so the report reads the same from run to run.
+      - name: Coverage report (gcovr)
+        if: matrix.check == 'coverage'
+        timeout-minutes: 10
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gcovr"
+          "$RUNNER_TEMP/gcovr/bin/python" -m pip install --only-binary=:all: "gcovr==$GCOVR_VERSION"
+          python3 tools/coverage/coverage_report.py --gcovr "$RUNNER_TEMP/gcovr/bin/gcovr" --build build-coverage --output coverage-report
+          cat coverage-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report
+        if: matrix.check == 'coverage'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report/
+          retention-days: 14
+
+      - name: clang-tidy on the changed C++ files (tools/tidy)
+        if: matrix.check == 'clang-tidy'
+        env:
+          # On a push to main: the commit before the push.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          clang-tidy --version
+          cmake --preset tidy
+          git cat-file -e "$BASE" 2>/dev/null || git fetch -q origin "$BASE"
+          python3 tools/tidy/tidy_changed.py --base "$BASE" --jobs 4
 
       - name: Compiler cache statistics
         if: ${{ !cancelled() }}
@@ -262,7 +353,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: .cache/ccache
-          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-linux-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The required status. It passes when "changes", "linux" and every "windows" entry passed,
   # or when "changes" decided that the pull request cannot change the build and ran the docs
