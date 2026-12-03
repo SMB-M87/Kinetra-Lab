@@ -1,7 +1,11 @@
 #pragma once
 
+#include "kinetra_lab/debug.h"
+
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/pipeline.h>
+
+#include <array>
 
 namespace dotio {
 class Simulation;
@@ -86,9 +90,27 @@ struct ClampPlayer {
 ///
 /// It holds the count to the enemies' next decision, so one GameTick runs one game. Run it
 /// with a new TickContext per tick; TickContext::decided says whether the enemies decided.
-/// Every system is on, and Dotio offers no way to switch one off: every recorded result is a
-/// run of all of them.
+/// Every system is on unless the debug menu's SYSTEMS rows switch one off (game_systems):
+/// every recorded result is a run of all of them.
 using GameTick = kinetra::Pipeline<TickContext, MovePlayer, StreamWindow, ConstrainPlayer, ShootBolt,
                                    kinetra::Every<3, Decide>, PassEnemies, MoveEnemies, MoveCrates, MoveBolts,
                                    MoveArrows, ClampPlayer>;
+
+/// Every system of GameTick, in tick order, with the label the debug menu's SYSTEMS section
+/// and the `systems off` line give it. Each may be switched off as a debug function: none
+/// writes what a later system needs without a guard in its reader. PassEnemies has no row,
+/// because the PASSING setting (ENEMIES) is its switch.
+inline constexpr std::array<kinetra_lab::SystemSwitch, GameTick::size> game_systems{{
+    {"MOVE PLAYER", 0},
+    {"STREAM WINDOW", 1},
+    {"CONSTRAIN PLAYER", 2},
+    {"SHOOT BOLT", 3},
+    {"DECIDE", 4},
+    {"PASS ENEMIES", 5, false},
+    {"MOVE ENEMIES", 6},
+    {"MOVE CRATES", 7},
+    {"MOVE BOLTS", 8},
+    {"MOVE ARROWS", 9},
+    {"CLAMP PLAYER", 10},
+}};
 } // namespace dotio

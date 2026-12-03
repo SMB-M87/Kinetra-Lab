@@ -433,12 +433,20 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     runtime.end();
 }
 
+namespace {
+/// The `systems off` part of the summary, with its separator; empty while every system runs.
+std::string systems_off_text(const Application &application) {
+    const auto off = application.systems_off();
+    return off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off);
+}
+} // namespace
+
 std::string status_text(Application &application) {
     auto &player = application.simulation().get_player();
     return std::string(application.simulation().difficulty_settings().name) + " | " +
            std::string(application.paused ? "PAUSED" : "playing") + " | health " +
            std::to_string(int(player.health)) + " | mana " + std::to_string(int(player.mana)) + " | kills " +
            std::to_string(player.kills - 1) + (application.debug ? " | DEBUG" : "") +
-           (application.ghost ? " | GHOST" : "");
+           (application.ghost ? " | GHOST" : "") + systems_off_text(application);
 }
 } // namespace dotio

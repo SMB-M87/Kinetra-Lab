@@ -21,7 +21,7 @@ target_link_libraries(kinetra_lab INTERFACE Kinetra::Simulation)
 target_compile_features(kinetra_lab INTERFACE cxx_std_20)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_tests PREFIX kinetra_lab
-        SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab)
+        SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
 endif()
 add_subdirectory(demo)
 add_subdirectory(dotio)

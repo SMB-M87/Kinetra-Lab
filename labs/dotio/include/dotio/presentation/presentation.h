@@ -45,7 +45,8 @@ kinetra::Vec2 drawn_camera_shift(Application &application);
 /// (PresentedPositions).
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr);
-/// State summary for DotioSession::status(): difficulty, pause, health, mana, kills and
-/// the debug and ghost modes.
+/// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
+/// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
+/// (kinetra_lab::systems_off_line).
 std::string status_text(Application &application);
 } // namespace dotio

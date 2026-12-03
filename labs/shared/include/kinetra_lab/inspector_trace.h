@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -19,9 +20,12 @@ template <typename Number> Number inspector_argument(std::string_view value) {
 }
 
 /// Write one JSON record for the completed tick. A missing snapshot writes null groups
-/// for a requested agent that is absent at this tick.
+/// for a requested agent that is absent at this tick. While a system of the tick is off
+/// (kinetra_lab::systems_off), the record also holds `"systems off"`, the labels of those
+/// systems in tick order; a record of a run with every system on has no such field.
 inline void write_inspector_tick(std::ostream &output, std::uint64_t tick, std::string_view id,
-                                 const kinetra::InspectorSnapshot *snapshot) {
+                                 const kinetra::InspectorSnapshot *snapshot,
+                                 std::span<const std::string_view> systems_off = {}) {
     using Json = nlohmann::json;
     Json groups;
     if (snapshot) {
@@ -33,6 +37,9 @@ inline void write_inspector_tick(std::ostream &output, std::uint64_t tick, std::
             groups.push_back({{"heading", group.heading}, {"rows", std::move(rows)}});
         }
     }
-    output << Json{{"tick", tick}, {"id", id}, {"groups", std::move(groups)}}.dump() << '\n';
+    Json record{{"tick", tick}, {"id", id}, {"groups", std::move(groups)}};
+    if (!systems_off.empty())
+        record["systems off"] = systems_off;
+    output << record.dump() << '\n';
 }
 } // namespace kinetra_lab
