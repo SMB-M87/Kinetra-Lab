@@ -370,6 +370,7 @@ int run_command(int argc, char **argv) {
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
                              "; kinetra_bench knows i4sim");
 }
+
 int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
                      const bench::ReportContext &context,
                      const std::optional<std::filesystem::path> &output) {
