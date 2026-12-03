@@ -2443,7 +2443,8 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
     // With relative rounding guards (#244, step 4) SAFETY STOP's flush is Kinetra's, derived from
     // the coordinates, and its border gap stays 0.001 mm: still no touch.
     std::uint64_t unguarded = 0;
-    for (const auto [safety_stop, relative_guards] : {std::pair{false, false}, {true, false}, {true, true}}) {
+    for (const auto &[safety_stop, relative_guards] :
+         {std::pair{false, false}, {true, false}, {true, true}}) {
         CAPTURE(safety_stop);
         CAPTURE(relative_guards);
         Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
