@@ -1,1 +1,34 @@
-external/Kinetra/.clang-tidy
+# Static analysis for Lab's own C++ (tools/tidy/README.md). CI runs it on the files a pull
+# request changes, and any finding fails: python3 tools/tidy/tidy_changed.py --base origin/main
+# after cmake --preset tidy. Lab's code has no finding under these checks; a check that is
+# left out names its reason here. Lab's own file, no longer a link to Kinetra's: Lab counts
+# only its own headers, and Kinetra checks its code with its own copy.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  performance-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-emplace,
+  modernize-use-using,
+  modernize-loop-convert,
+  modernize-make-unique,
+  readability-identifier-naming,
+  readability-const-return-type,
+  readability-redundant-control-flow,
+  readability-redundant-smartptr-get,
+  misc-unused-using-decls
+# Findings in Lab's headers count; Kinetra's (external/Kinetra) and the system's do not.
+HeaderFilterRegex: '/(labs|launcher|tools)/'
+CheckOptions:
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: lower_case
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
