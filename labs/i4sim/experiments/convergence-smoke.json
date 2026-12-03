@@ -1,0 +1,19 @@
+{
+  "lab": "i4sim",
+  "description": "Convergence smoke experiment: the default step against an equal copy under the convergence gates, an A/A that passes every gate, for the end-to-end test",
+  "seconds": 60,
+  "warmupSeconds": 10,
+  "budgetSeconds": 60,
+  "scenarios": ["test-environment"],
+  "seeds": {"from": 1, "count": 10},
+  "baseline": "step-200",
+  "gates": [
+    {"metric": "steering_contact_s", "margin": 0},
+    {"metric": "products_per_hour", "margin": 0.01},
+    {"metric": "waiting_s_per_goal_h", "margin": 0.2}
+  ],
+  "variants": {
+    "step-200": {"profile": "reciprocal", "numerics": {}},
+    "step-200-again": {"profile": "reciprocal"}
+  }
+}

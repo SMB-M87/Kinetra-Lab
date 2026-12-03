@@ -48,6 +48,20 @@ constexpr bool supports_right_of_way(SteeringProfile profile) {
 inline constexpr int longest_horizon_steps = kinetra::longest_prediction_steps;
 /// Fewest and most steps per simulated second `Simulation::configure_motion` accepts.
 inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
+/// The switches of the numerical foundation (#244): one flag per behavior change of its plan,
+/// each off by default so that a run keeps today's results, until the plan's last step turns
+/// every one on, removes it and records once (D10). Set only by a bench variant's `numerics`
+/// object, never by a blueprint or scenario.
+struct NumericsSettings {
+    /// Step 4 (D7): every rounding guard sized relative to the magnitudes it compares. Kinetra's
+    /// settings get `kinetra::ToleranceMode::relative`, SAFETY STOP's flush is derived by
+    /// `kinetra::clear_box_move`, and the distance within which two places are the same is a
+    /// `kinetra::rounding_guard` of their coordinates; none of them is scaled by the blueprint's
+    /// `length_scale` any more. Model thresholds keep their millimeters, SAFETY STOP's border
+    /// gap among them, which acts as one (safety_stop.cpp). Off: every guard absolute, as before.
+    bool relative_guards{};
+};
+
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
 struct MotionSettings {
     /// How movers steer; Improved by default.
@@ -105,6 +119,8 @@ struct MotionSettings {
     /// profile, unless they start touching. On by default; `Simulation::motion().safety_stops()`
     /// counts how often steering needed it.
     bool safety_stop{true};
+    /// The numerical foundation's switches, every one off by default.
+    NumericsSettings numerics;
 };
 /// Top speed of `settings` in millimeters per step, the unit of a mover's `body.velocity`.
 float speed_per_step(const MotionSettings &settings);

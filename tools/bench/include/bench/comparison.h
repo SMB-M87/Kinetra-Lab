@@ -76,11 +76,14 @@ struct Tier {
 struct Objective {
     std::vector<Metric> metrics;
     std::vector<Tier> tiers;
-    /// The gate, an index into `tiers`: the one tier that decides, where the experiment asks for
-    /// equivalence on it, as a metamorphic relation does. The other tiers are judged alike but
-    /// only reported: a better or worse one is a finding, never the verdict. None: every tier
-    /// decides in its order.
-    std::optional<std::size_t> gate;
+    /// The gates, indices into `tiers` in the experiment's order: the tiers that decide, where
+    /// the experiment asks for equivalence on each, as a metamorphic relation or a convergence
+    /// check does. The other tiers are judged alike but only reported: a better or worse one is
+    /// a finding, never the verdict. Empty: every tier decides in its order.
+    std::vector<std::size_t> gates;
+
+    /// Whether tier `t` is a gate.
+    bool gated(std::size_t t) const;
 };
 
 /// What one run gives the comparison.
@@ -120,10 +123,13 @@ std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_
 std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                                   std::string_view baseline_name);
 
-/// `objective` with a gate: the tier whose metric is named `metric` gets `margin` and alone
-/// decides, the other tiers are reported (an experiment's `gate`). Throws std::invalid_argument,
-/// naming the tiers' metrics, when no tier has that metric, or for a margin that is negative or
-/// not finite.
+/// `objective` with one more gate on the metric named `metric`, with `margin` (an experiment's
+/// `gates`, applied in their order). A tier with that metric gets `margin` and becomes a gate; a
+/// metric of the lab that is no tier, such as i4sim's tier 1 in mover-seconds, becomes a tier
+/// after the lab's and a gate. Gated, only the gates decide, and every gate must be equivalent;
+/// the other tiers are reported. Throws std::invalid_argument, naming the tiers' metrics, when
+/// no metric has that name; when the metric is gated already; or for a margin that is negative
+/// or not finite.
 Objective with_gate(Objective objective, std::string_view metric, double margin);
 
 /// What a tier, or a whole comparison, concludes.
@@ -198,12 +204,15 @@ struct CandidateResult {
     std::vector<ComparisonRow> rows;
     Verdict verdict{Verdict::equivalent};
     /// The tier that decided, an index into Objective::tiers: the first better or worse one, or
-    /// without one the first inconclusive one; none when every tier is equivalent. Under a gate,
-    /// always the gate.
+    /// without one the first inconclusive one; none when every tier is equivalent. Under gates,
+    /// the same over the gates in their order: the first gate that is not equivalent.
     std::optional<std::size_t> deciding_tier;
-    /// Under a gate: the verdict asks for equivalence, so `better` fails it as `worse` does.
+    /// Under gates: the verdict asks for equivalence, so `better` fails it as `worse` does.
     bool gated{};
-    /// Under a gate: the other tiers that are better or worse, in the objective's order; each a
+    /// Under gates: the gates that are not equivalent, in the gates' order, the deciding one
+    /// first; empty when the candidate passes every gate.
+    std::vector<std::size_t> failed_gates;
+    /// Under gates: the other tiers that are better or worse, in the objective's order; each a
     /// finding, reported with the candidate's worst seeds and their replay commands.
     std::vector<std::size_t> findings;
 };
@@ -221,17 +230,18 @@ struct ComparisonSettings {
 /// candidate's verdict is that of its first tier that is better or worse: an equivalent or
 /// inconclusive tier passes to the next. With none such, it is inconclusive when a tier is,
 /// decided by the first inconclusive tier, and otherwise equivalent. A tier pooled by log ratio
-/// where defined whose every scenario is left out has no verdict and passes to the next; under a
-/// gate it leaves the candidate inconclusive. Under a gate, the verdict
-/// is the gate's, and the other tiers that are better or worse are findings. Throws
+/// where defined whose every scenario is left out has no verdict and passes to the next; as a
+/// gate it is inconclusive. Under gates, the same rule runs over the gates alone, in their
+/// order, so the candidate is equivalent only when every gate is; the other tiers that are
+/// better or worse are findings. Throws
 /// std::invalid_argument for an objective whose tier names no metric or has a negative margin,
 /// a metric pooled by log ratio where defined without a positive finite continuity,
-/// a gate that names no tier, a run with another number of values than the objective has
+/// a gate that names no tier or one tier twice, a run with another number of values than the objective has
 /// metrics, or a nonfinite value.
 std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,
                                      const ComparisonSettings &settings = {});
 
-/// The exit status of a comparison: 1 when a candidate is worse, or better under a gate (a
+/// The exit status of a comparison: 1 when a candidate is worse, or better under gates (a
 /// difference where equivalence is asked), otherwise 3 when one is inconclusive, otherwise 0.
 int verdict_status(std::span<const CandidateResult> results);
 
@@ -248,7 +258,7 @@ struct ReportContext {
 
 /// The text of report.md: the verdict per candidate and the tier that decided, the tiers'
 /// pooled rows, the tiers per scenario, the zero counts with their rule-of-three bounds, the
-/// worst seeds of the deciding metric with their replay commands, under a gate the findings with
+/// worst seeds of the deciding metric with their replay commands, under gates the findings with
 /// the worst seeds of each, and the descriptive metrics.
 std::string report_markdown(const Objective &objective, std::span<const CandidateResult> results,
                             const ReportContext &context, const ComparisonSettings &settings = {});

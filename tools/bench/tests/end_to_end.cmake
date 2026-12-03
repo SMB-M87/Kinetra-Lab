@@ -3,9 +3,10 @@
 # first, and checks that a changed recording, an unknown variant and a bad command are reported.
 # Then the paired comparison: the two outputs against each other with `compare` (equivalent), and
 # COMPARISON, an experiment with a baseline, whose copy of the baseline is equivalent and whose
-# variant at half the speed is worse on throughput. Last VIOLATION, an experiment whose movers
-# start touching, which violates the overlap invariant: the run fails with what it violated and
-# its replay command, which repeats the violation.
+# variant at half the speed is worse on throughput, and CONVERGENCE, an A/A under the convergence
+# gates with an empty `numerics` object on one side, which passes every gate. Last VIOLATION, an
+# experiment whose movers start touching, which violates the overlap invariant: the run fails
+# with what it violated and its replay command, which repeats the violation.
 file(REMOVE_RECURSE "${TEST_DIR}")
 
 # Runs kinetra_bench with ARGN and requires `expected_code`; keeps its output and error.
@@ -100,6 +101,14 @@ file(READ "${TEST_DIR}/comparison/report.md" report)
 if(NOT report MATCHES "\\| original-again \\| original \\| \\*\\*equivalent\\*\\* \\| every tier equivalent \\|"
    OR NOT report MATCHES "\\| original-half-speed \\| original \\| \\*\\*worse\\*\\* \\| tier 2, products per simulated hour \\|")
     message(FATAL_ERROR "The comparison did not find the copy equivalent and half the speed worse on throughput:\n${report}")
+endif()
+# Under the convergence gates, tier 1 in mover-seconds among them, an A/A passes every gate.
+bench_command(0 run "${CONVERGENCE}" --output "${TEST_DIR}/convergence")
+file(READ "${TEST_DIR}/convergence/report.md" report)
+if(NOT report MATCHES "\\| step-200-again \\| step-200 \\| \\*\\*equivalent\\*\\* \\| every gate equivalent \\|"
+   OR NOT report MATCHES "\\| 4 \\| SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds \\(`steering_contact_s`\\) [^\n]*\\| equivalent, a gate \\|"
+   OR NOT output MATCHES "step-200-again against step-200: equivalent\n")
+    message(FATAL_ERROR "The A/A under the convergence gates did not pass every gate:\n${report}${output}")
 endif()
 bench_command(2 compare "${TEST_DIR}/first" "${TEST_DIR}/comparison")
 if(NOT error MATCHES "ran different experiments")

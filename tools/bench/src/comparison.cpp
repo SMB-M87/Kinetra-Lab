@@ -248,8 +248,15 @@ void validate(const Objective &objective, std::span<const Pairing> pairings) {
     for (const auto &tier : objective.tiers)
         if (tier.metric >= objective.metrics.size() || !(tier.margin >= 0) || !std::isfinite(tier.margin))
             throw std::invalid_argument("A tier must name a metric and have a margin of zero or more");
-    if (objective.gate && *objective.gate >= objective.tiers.size())
-        throw std::invalid_argument("A gate must name a tier");
+    for (std::size_t g = 0; g < objective.gates.size(); ++g)
+        if (objective.gates[g] >= objective.tiers.size() ||
+            std::find(objective.gates.begin(), objective.gates.begin() + std::ptrdiff_t(g),
+                      objective.gates[g]) != objective.gates.begin() + std::ptrdiff_t(g))
+            throw std::invalid_argument("A gate must name a tier, and each tier at most once");
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t)
+        for (std::size_t u = 0; u < t; ++u)
+            if (objective.tiers[t].metric == objective.tiers[u].metric)
+                throw std::invalid_argument("Two tiers name the same metric");
     for (const auto &pairing : pairings)
         for (const auto &pairs : pairing.pairs)
             for (const auto &pair : pairs)
@@ -365,9 +372,9 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
             << change_text(row) << " | " << interval_text(row) << " | " << confidence_text(row.confidence)
             << " | " << (row.effect_size ? readable(*row.effect_size) : "") << " | " << outcomes_text(row)
             << " | " << (row.verdict ? verdict_name(*row.verdict) : "left out")
-            << (objective.gate == t ? ", the gate"
-                : objective.gate    ? ", reported"
-                                    : "")
+            << (objective.gated(t)         ? ", a gate"
+                : !objective.gates.empty() ? ", reported"
+                                           : "")
             << " |\n";
     }
     for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
@@ -437,13 +444,17 @@ void write_worst_seeds_of(std::ostream &out, const CandidateResult &result, std:
 void write_worst_seeds(std::ostream &out, const Objective &objective, const CandidateResult &result) {
     if (objective.tiers.empty())
         return;
-    const auto m = objective.tiers[result.deciding_tier.value_or(0)].metric;
+    // Without a deciding tier, every tier or gate equivalent: the first gate's, or tier 1's.
+    const auto t = result.deciding_tier      ? *result.deciding_tier
+                   : objective.gates.empty() ? std::size_t{0}
+                                             : objective.gates.front();
+    const auto m = objective.tiers[t].metric;
     out << "\nThe candidate's worst seed per scenario in `" << objective.metrics[m].name
         << "`, the first runs to look at:\n\n";
     write_worst_seeds_of(out, result, m);
 }
 
-/// Under a gate: each other tier that is better or worse, a finding with its replay commands.
+/// Under gates: each other tier that is better or worse, a finding with its replay commands.
 void write_findings(std::ostream &out, const Objective &objective, const CandidateResult &result) {
     for (const auto t : result.findings) {
         const auto m = objective.tiers[t].metric;
@@ -503,20 +514,37 @@ std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span
     return pairings;
 }
 
+bool Objective::gated(std::size_t t) const {
+    return std::find(gates.begin(), gates.end(), t) != gates.end();
+}
+
 Objective with_gate(Objective objective, std::string_view metric, double margin) {
     if (!std::isfinite(margin) || margin < 0)
         throw std::invalid_argument("A gate's margin must be a number of zero or more");
-    std::string names;
-    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-        const auto &name = objective.metrics.at(objective.tiers[t].metric).name;
-        if (name == metric) {
-            objective.tiers[t].margin = margin;
-            objective.gate = t;
-            return objective;
-        }
-        names += (names.empty() ? "" : ", ") + name;
+    const auto match = std::find_if(objective.metrics.begin(), objective.metrics.end(),
+                                    [&](const Metric &candidate) { return candidate.name == metric; });
+    if (match == objective.metrics.end()) {
+        std::string names;
+        for (const auto &tier : objective.tiers)
+            names += (names.empty() ? "" : ", ") + objective.metrics.at(tier.metric).name;
+        throw std::invalid_argument("The gate " + std::string(metric) +
+                                    " names no metric of the lab; the tiers are " + names);
     }
-    throw std::invalid_argument("The gate " + std::string(metric) + " names no tier; the tiers are " + names);
+    const auto m = std::size_t(match - objective.metrics.begin());
+    auto tier = std::find_if(objective.tiers.begin(), objective.tiers.end(),
+                             [&](const Tier &candidate) { return candidate.metric == m; });
+    // A metric that is no tier, such as a tier's metric in other units, is judged as a tier
+    // after the lab's own.
+    if (tier == objective.tiers.end()) {
+        objective.tiers.push_back({.metric = m, .margin = margin});
+        tier = objective.tiers.end() - 1;
+    }
+    const auto t = std::size_t(tier - objective.tiers.begin());
+    if (objective.gated(t))
+        throw std::invalid_argument("The gate " + std::string(metric) + " is given twice");
+    tier->margin = margin;
+    objective.gates.push_back(t);
+    return objective;
 }
 
 std::string_view verdict_name(Verdict verdict) {
@@ -589,33 +617,34 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
         }
     }
     for (auto &result : results) {
-        if (objective.gate) {
-            // Under a gate its verdict is the candidate's; the other tiers are only reported.
-            result.gated = true;
-            result.deciding_tier = *objective.gate;
-            // A gate whose tier says nothing, every scenario left out, cannot show equivalence.
-            result.verdict =
-                result.rows[objective.tiers[*objective.gate].metric].verdict.value_or(Verdict::inconclusive);
-            for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-                const auto verdict = result.rows[objective.tiers[t].metric].verdict;
-                if (t != *objective.gate && (verdict == Verdict::better || verdict == Verdict::worse))
-                    result.findings.push_back(t);
-            }
-            continue;
-        }
+        result.gated = !objective.gates.empty();
+        // The tiers that decide: under gates the gates in their order, otherwise every tier in
+        // the objective's.
+        std::vector<std::size_t> deciding = objective.gates;
+        if (!result.gated)
+            for (std::size_t t = 0; t < objective.tiers.size(); ++t)
+                deciding.push_back(t);
         // The first tier that is better or worse decides. An equivalent or inconclusive tier
         // passes to the next, as does one that says nothing; with none decisive, an inconclusive
-        // tier leaves the candidate inconclusive, named by the first such tier.
+        // tier leaves the candidate inconclusive, named by the first such tier. A gate that says
+        // nothing, every scenario left out, cannot show equivalence: it is inconclusive.
         std::optional<std::size_t> open;
-        for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-            const auto row_verdict = result.rows[objective.tiers[t].metric].verdict;
+        for (const auto t : deciding) {
+            auto row_verdict = result.rows[objective.tiers[t].metric].verdict;
+            if (!row_verdict && result.gated)
+                row_verdict = Verdict::inconclusive;
             if (!row_verdict)
                 continue;
             const auto verdict = *row_verdict;
+            if (result.gated && verdict != Verdict::equivalent)
+                result.failed_gates.push_back(t);
             if (verdict == Verdict::better || verdict == Verdict::worse) {
-                result.verdict = verdict;
-                result.deciding_tier = t;
-                break;
+                if (!result.deciding_tier) {
+                    result.verdict = verdict;
+                    result.deciding_tier = t;
+                }
+                if (!result.gated)
+                    break;
             }
             if (verdict == Verdict::inconclusive && !open)
                 open = t;
@@ -624,6 +653,16 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             result.verdict = Verdict::inconclusive;
             result.deciding_tier = open;
         }
+        // The deciding gate first, then the others that failed in their order.
+        if (result.deciding_tier)
+            std::stable_partition(result.failed_gates.begin(), result.failed_gates.end(),
+                                  [&](std::size_t t) { return t == *result.deciding_tier; });
+        if (result.gated)
+            for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+                const auto verdict = result.rows[objective.tiers[t].metric].verdict;
+                if (!objective.gated(t) && (verdict == Verdict::better || verdict == Verdict::worse))
+                    result.findings.push_back(t);
+            }
     }
     return results;
 }
@@ -689,9 +728,18 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
         if (result.deciding_tier) {
             const auto &metric = objective.metrics[objective.tiers[*result.deciding_tier].metric];
             out << "tier " << *result.deciding_tier + 1 << ", " << metric.label
-                << (result.gated ? ", the gate" : "");
+                << (result.gated ? ", a gate" : "");
+            // Under gates, every other gate that is not equivalent, so the report says each that
+            // failed.
+            for (std::size_t f = 1; f < result.failed_gates.size(); ++f) {
+                const auto t = result.failed_gates[f];
+                const auto &row = result.rows[objective.tiers[t].metric];
+                out << (f == 1 ? "; also not equivalent: " : ", ") << "tier " << t + 1 << ", "
+                    << objective.metrics[objective.tiers[t].metric].label << " ("
+                    << (row.verdict ? verdict_name(*row.verdict) : "left out") << ')';
+            }
         } else {
-            out << "every tier equivalent";
+            out << (result.gated ? "every gate equivalent" : "every tier equivalent");
             for (const auto &tier : objective.tiers)
                 if (!result.rows[tier.metric].verdict) {
                     out << " or left out";
@@ -704,13 +752,21 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
            "side (below zero without a margin); *worse* when it lies wholly on the worse side of zero "
            "and reaches past the margin; *equivalent* when it lies within the margin; *inconclusive* "
            "otherwise, as when it straddles zero. ";
-    if (objective.gate)
-        out << "This experiment has a gate, tier " << *objective.gate + 1 << ", "
-            << objective.metrics[objective.tiers[*objective.gate].metric].label
-            << ": it asks for equivalence, so its verdict is the candidate's and better fails it as worse "
-               "does; the other tiers are reported, and one that is better or worse is a finding with "
-               "its replay commands, not the verdict.\n";
-    else
+    if (!objective.gates.empty()) {
+        out << "This experiment has " << (objective.gates.size() == 1 ? "a gate" : "gates") << ", ";
+        for (std::size_t g = 0; g < objective.gates.size(); ++g)
+            out << (g == 0                            ? ""
+                    : g + 1 == objective.gates.size() ? " and "
+                                                      : ", ")
+                << "tier " << objective.gates[g] + 1 << ", "
+                << objective.metrics[objective.tiers[objective.gates[g]].metric].label;
+        out << ": each asks for equivalence, so better fails a gate as worse does, and the candidate passes "
+               "only "
+               "when every gate is equivalent; the first gate that is not decides its verdict. The other "
+               "tiers "
+               "are reported, and one that is better or worse is a finding with its replay commands, not the "
+               "verdict.\n";
+    } else
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";
     for (const auto &result : results) {

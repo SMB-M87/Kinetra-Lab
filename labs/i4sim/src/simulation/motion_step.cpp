@@ -40,7 +40,7 @@ bool follow_route(Goals &goals, std::size_t i) {
             goals.motion.stall + std::min(route_recovery_backoff_limit, tracking.route_recovery_attempts) *
                                      goals.motion.route_recovery_backoff &&
         goals.motion.settings.route_recovery && !temporary) {
-        recover_route(goals.floor, goals.fleet, i);
+        recover_route(goals.floor, goals.fleet, goals.motion, i);
         ++tracking.route_recovery_attempts;
     }
     // A mover on a temporary trip passes a waypoint only where the shorter way stays clear.

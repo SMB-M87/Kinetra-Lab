@@ -78,6 +78,25 @@ std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
     }
     return list;
 }
+/// One entry of `gates`, which may not name a metric of `earlier` again.
+Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
+    if (!gate.is_object())
+        throw std::runtime_error("Every gate must be an object {\"metric\", \"margin\"}");
+    for (auto it = gate.begin(); it != gate.end(); ++it)
+        if (it.key() != "metric" && it.key() != "margin")
+            throw std::runtime_error("Unknown property in a gate: " + it.key());
+    if (!gate.contains("metric") || !gate.at("metric").is_string() ||
+        gate.at("metric").get<std::string>().empty())
+        throw std::runtime_error("A gate's metric must name a metric");
+    if (!gate.contains("margin") || !gate.at("margin").is_number() ||
+        !std::isfinite(gate.at("margin").get<double>()) || gate.at("margin").get<double>() < 0)
+        throw std::runtime_error("A gate's margin must be a number of zero or more");
+    Gate read{.metric = gate.at("metric").get<std::string>(), .margin = gate.at("margin").get<double>()};
+    if (std::any_of(earlier.begin(), earlier.end(),
+                    [&](const Gate &other) { return other.metric == read.metric; }))
+        throw std::runtime_error("Duplicate gate: " + read.metric);
+    return read;
+}
 } // namespace
 
 ExperimentFile parse_experiment_file(std::string_view text) {
@@ -92,8 +111,10 @@ ExperimentFile parse_experiment_file(std::string_view text) {
     for (auto it = root.begin(); it != root.end(); ++it)
         if (it.key() != "lab" && it.key() != "description" && it.key() != "seconds" &&
             it.key() != "budgetSeconds" && it.key() != "warmupSeconds" && it.key() != "scenarios" &&
-            it.key() != "seeds" && it.key() != "variants" && it.key() != "baseline" && it.key() != "gate")
-            throw std::runtime_error("Unknown property in the experiment: " + it.key());
+            it.key() != "seeds" && it.key() != "variants" && it.key() != "baseline" && it.key() != "gates")
+            throw std::runtime_error(
+                "Unknown property in the experiment: " + it.key() +
+                (it.key() == "gate" ? "; gates are a list: \"gates\": [{\"metric\", \"margin\"}]" : ""));
     ExperimentFile file;
     const auto &lab = member(root, "lab");
     if (!lab.is_string() || lab.get<std::string>().empty())
@@ -156,21 +177,12 @@ ExperimentFile parse_experiment_file(std::string_view text) {
             throw std::runtime_error("baseline must name a variant");
         file.baseline = std::size_t(match - names.begin());
     }
-    if (root.contains("gate")) {
-        const auto &gate = root.at("gate");
-        if (!gate.is_object())
-            throw std::runtime_error("gate must be an object {\"metric\", \"margin\"}");
-        for (auto it = gate.begin(); it != gate.end(); ++it)
-            if (it.key() != "metric" && it.key() != "margin")
-                throw std::runtime_error("Unknown property in the gate: " + it.key());
-        if (!gate.contains("metric") || !gate.at("metric").is_string() ||
-            gate.at("metric").get<std::string>().empty())
-            throw std::runtime_error("gate.metric must name a metric");
-        if (!gate.contains("margin") || !gate.at("margin").is_number() ||
-            !std::isfinite(gate.at("margin").get<double>()) || gate.at("margin").get<double>() < 0)
-            throw std::runtime_error("gate.margin must be a number of zero or more");
-        file.gate =
-            Gate{.metric = gate.at("metric").get<std::string>(), .margin = gate.at("margin").get<double>()};
+    if (root.contains("gates")) {
+        const auto &gates = root.at("gates");
+        if (!gates.is_array() || gates.empty())
+            throw std::runtime_error("gates must be a list of at least one gate {\"metric\", \"margin\"}");
+        for (const auto &gate : gates)
+            file.gates.push_back(parse_gate(gate, file.gates));
     }
     return file;
 }

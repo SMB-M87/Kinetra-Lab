@@ -29,7 +29,7 @@ bench::Objective objective() {
                     {"waiting_s", "waiting", Direction::lower_is_better, Pooling::difference, false},
                     {"speed", "speed", Direction::higher_is_better, Pooling::log_ratio, false}},
         .tiers = {{0, 0}, {1, 0.01}, {2, 0.05}},
-        .gate = {}};
+        .gates = {}};
 }
 
 /// The values of one run: `seed` spreads the baseline over seeds, as floors and seeds do.
@@ -280,7 +280,7 @@ bench::Objective legs_objective(bench::Pooling legs) {
                         {"legs_per_min", "legs", Direction::higher_is_better, legs, false, 0.5},
                         {"waiting_s", "waiting", Direction::lower_is_better, Pooling::difference, false}},
             .tiers = {{0, 0}, {1, 0.01}, {2, 0.05}},
-            .gate = {}};
+            .gates = {}};
 }
 
 /// Demo's scenarios by their legs per minute: Maze's tens, Fleet's and Swarm's thousands, and
@@ -513,16 +513,101 @@ TEST_CASE("comparison.csv has a pooled row and a row per scenario of each metric
 
 TEST_CASE("a gate names one tier, which alone decides and asks for equivalence") {
     const auto gated = bench::with_gate(objective(), "products_per_hour", 0.02);
-    CHECK(gated.gate == 1u);
+    CHECK(gated.gates == std::vector<std::size_t>{1});
     CHECK(gated.tiers[1].margin == 0.02);
     CHECK(gated.tiers[0].margin == 0);
-    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "speed", 0.01),
-                         "The gate speed names no tier; the tiers are cuts, products_per_hour, waiting_s",
-                         std::invalid_argument);
+    CHECK_THROWS_WITH_AS(
+        bench::with_gate(objective(), "flow", 0.01),
+        "The gate flow names no metric of the lab; the tiers are cuts, products_per_hour, waiting_s",
+        std::invalid_argument);
     CHECK_THROWS_AS(bench::with_gate(objective(), "products_per_hour", -0.01), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(bench::with_gate(gated, "products_per_hour", 0.01),
+                         "The gate products_per_hour is given twice", std::invalid_argument);
     auto beyond = objective();
-    beyond.gate = 3;
+    beyond.gates = {3};
     CHECK_THROWS_AS(bench::compare(beyond, {}), std::invalid_argument);
+    auto twice = objective();
+    twice.gates = {1, 1};
+    CHECK_THROWS_AS(bench::compare(twice, {}), std::invalid_argument);
+}
+
+TEST_CASE("a gate on a metric that is no tier is judged as a tier after the lab's") {
+    // As i4sim's tier 1 in mover-seconds: a descriptive metric becomes a gated tier 4.
+    const auto gated = bench::with_gate(objective(), "speed", 0.01);
+    REQUIRE(gated.tiers.size() == 4);
+    CHECK(gated.tiers[3].metric == 3u);
+    CHECK(gated.tiers[3].margin == 0.01);
+    CHECK(gated.gates == std::vector<std::size_t>{3});
+    auto all = runs("base", baseline_values);
+    const auto slower = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[3] *= 0.9; });
+    const auto candidate = runs("slower", slower);
+    all.insert(all.end(), candidate.begin(), candidate.end());
+    const auto results = bench::compare(gated, bench::pair_variants(all, "base"));
+    CHECK(results.at(0).verdict == bench::Verdict::worse);
+    CHECK(results.at(0).deciding_tier == 3u);
+    CHECK(results.at(0).failed_gates == std::vector<std::size_t>{3});
+    const auto report = bench::report_markdown(gated, results, {"Test", {}});
+    CHECK(report.find("| slower | base | **worse** | tier 4, speed, a gate |") != std::string::npos);
+    CHECK(report.find("| 4 | speed (`speed`) | higher | 1 % |") != std::string::npos);
+    // A gated metric is a tier, so it is no longer descriptive.
+    CHECK(report.find("Descriptive") == std::string::npos);
+}
+
+TEST_CASE("several gates: each must be equivalent, the first that is not decides") {
+    auto gated = bench::with_gate(objective(), "cuts", 0);
+    gated = bench::with_gate(std::move(gated), "products_per_hour", 0.01);
+    gated = bench::with_gate(std::move(gated), "waiting_s", 0.2);
+    CHECK(gated.gates == std::vector<std::size_t>{0, 1, 2});
+    const auto compare_gated = [&](const Values &values) {
+        auto all = runs("base", baseline_values);
+        const auto candidate = runs("candidate", values);
+        all.insert(all.end(), candidate.begin(), candidate.end());
+        return bench::compare(gated, bench::pair_variants(all, "base"));
+    };
+    // A/A: every gate equivalent, every interval [0, 0], cuts without a margin among them.
+    const auto same = compare_gated(baseline_values);
+    CHECK(same.at(0).verdict == bench::Verdict::equivalent);
+    CHECK_FALSE(same.at(0).deciding_tier);
+    CHECK(same.at(0).failed_gates.empty());
+    CHECK(bench::verdict_status(same) == 0);
+    CHECK(bench::report_markdown(gated, same, {"Test", {}})
+              .find("| candidate | base | **equivalent** | every gate equivalent |") != std::string::npos);
+    // More cuts and half the waiting: the cuts gate decides worse, and the waiting gate, better
+    // by more than its margin, fails as well; the report names both.
+    const auto cuts_and_waiting = changed([](std::vector<double> &v, std::size_t, std::uint32_t) {
+        v[0] += 2;
+        v[2] *= 0.5;
+    });
+    const auto both = compare_gated(cuts_and_waiting);
+    CHECK(both.at(0).verdict == bench::Verdict::worse);
+    CHECK(both.at(0).deciding_tier == 0u);
+    CHECK(both.at(0).failed_gates == std::vector<std::size_t>{0, 2});
+    CHECK(pooled(both.at(0), 2).verdict == bench::Verdict::better);
+    CHECK(both.at(0).findings.empty());
+    CHECK(bench::verdict_status(both) == 1);
+    CHECK(
+        bench::report_markdown(gated, both, {"Test", {}})
+            .find(
+                "| candidate | base | **worse** | tier 1, cuts, a gate; also not equivalent: tier 3, waiting "
+                "(better) |") != std::string::npos);
+    // A later gate decides when an earlier one is equivalent: half the waiting alone is better on
+    // gate 3, which fails it.
+    const auto waiting = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[2] *= 0.5; });
+    const auto later = compare_gated(waiting);
+    CHECK(later.at(0).verdict == bench::Verdict::better);
+    CHECK(later.at(0).deciding_tier == 2u);
+    CHECK(bench::verdict_status(later) == 1);
+    // A difference inside every margin but cuts that differ: the cuts gate, with no margin, is
+    // inconclusive or worse, never equivalent; an inconclusive gate decides before a later
+    // equivalent one.
+    const auto one_cut = changed([](std::vector<double> &v, std::size_t, std::uint32_t seed) {
+        if (seed == 1)
+            v[0] += 1;
+    });
+    const auto open = compare_gated(one_cut);
+    CHECK(open.at(0).verdict == bench::Verdict::inconclusive);
+    CHECK(open.at(0).deciding_tier == 0u);
+    CHECK(bench::verdict_status(open) == 3);
 }
 
 TEST_CASE("under a gate, a difference on another tier is a finding and not the verdict") {
@@ -541,13 +626,14 @@ TEST_CASE("under a gate, a difference on another tier is a finding and not the v
     const auto &result = results.at(0);
     CHECK(result.gated);
     CHECK(result.verdict == bench::Verdict::equivalent);
-    CHECK(result.deciding_tier == 1u);
+    CHECK_FALSE(result.deciding_tier);
+    CHECK(result.failed_gates.empty());
     CHECK(pooled(result, 0).verdict == bench::Verdict::worse);
     CHECK(result.findings == std::vector<std::size_t>{0});
     CHECK(bench::verdict_status(results) == 0);
     const auto report = bench::report_markdown(objective_with_gate, results, {"Test", {}});
-    CHECK(report.find("| cuts | base | **equivalent** | tier 2, products, the gate |") != std::string::npos);
-    CHECK(report.find("| equivalent, the gate |") != std::string::npos);
+    CHECK(report.find("| cuts | base | **equivalent** | every gate equivalent |") != std::string::npos);
+    CHECK(report.find("| equivalent, a gate |") != std::string::npos);
     CHECK(report.find("| worse, reported |") != std::string::npos);
     CHECK(report.find("Finding, not the verdict: tier 1, cuts (`cuts`), is **worse**") != std::string::npos);
     CHECK(report.find("`replay cuts 1 ") != std::string::npos);
