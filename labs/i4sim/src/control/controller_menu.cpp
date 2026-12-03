@@ -160,9 +160,9 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
         [](MotionSettings &m) { m.speed /= parameter_step; },
         [](MotionSettings &m) { m.speed *= parameter_step; }));
     entries.push_back(rows.number(
-        "FORCE", [](const MotionSettings &m) { return number_text(m.force); },
-        [](MotionSettings &m) { m.force /= parameter_step; },
-        [](MotionSettings &m) { m.force *= parameter_step; }));
+        "FORCE", [](const MotionSettings &m) { return number_text(m.acceleration_limit); },
+        [](MotionSettings &m) { m.acceleration_limit /= parameter_step; },
+        [](MotionSettings &m) { m.acceleration_limit *= parameter_step; }));
     entries.push_back(rows.number(
         "HORIZON", [](const MotionSettings &m) { return number_text(m.horizon); },
         [](MotionSettings &m) { step_horizon(m, -1); }, [](MotionSettings &m) { step_horizon(m, 1); }));
@@ -188,7 +188,7 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                                auto settings = blueprint_.simulation().motion_settings();
                                const MotionSettings defaults;
                                settings.speed = defaults.speed;
-                               settings.force = defaults.force;
+                               settings.acceleration_limit = defaults.acceleration_limit;
                                settings.horizon = defaults.horizon;
                                blueprint_.change_step(settings, defaults.steps_per_second);
                            },

@@ -12,11 +12,11 @@ namespace i4sim::detail {
 /// second each value is the one the factory used before the physical time step, exactly.
 struct StepMotion {
     /// The public settings, physical, for the profile and the policy switches. Components
-    /// read speed, force and horizon from the fields below, never from here.
+    /// read speed, acceleration limit and horizon from the fields below, never from here.
     MotionSettings settings;
     /// Top speed in millimeters per step, acceleration limit in millimeters per step squared,
     /// and prediction horizon in steps.
-    float speed{}, force{}, horizon{};
+    float speed{}, acceleration_limit{}, horizon{};
     /// Speed in millimeters per step below which a mover counts as standing still.
     float stop_speed{};
     /// The steering's response time and priority steering's border lookahead, in steps.

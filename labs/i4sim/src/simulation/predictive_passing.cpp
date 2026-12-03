@@ -22,7 +22,7 @@ constexpr float formation_room_mm = 32;
 /// The factory's tuning of the coordinator, in millimeters and steps.
 PassingCoordination coordination(const StepMotion &motion) {
     return {.margins = {passing_gap_mm, exit_offset_mm, formation_room_mm},
-            .prediction = {motion.speed, motion.force, int(std::ceil(motion.horizon)),
+            .prediction = {motion.speed, motion.acceleration_limit, int(std::ceil(motion.horizon)),
                            int(motion.passing_sample)},
             .clearance = clearance,
             .arrival_distance = arrival_distance_mm,

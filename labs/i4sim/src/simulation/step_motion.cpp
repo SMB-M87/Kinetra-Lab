@@ -10,9 +10,9 @@ namespace i4sim {
 float speed_per_step(const MotionSettings &settings) {
     return float(settings.speed / settings.steps_per_second);
 }
-float force_per_step(const MotionSettings &settings) {
+float acceleration_limit_per_step(const MotionSettings &settings) {
     const double rate = settings.steps_per_second;
-    return float(settings.force / (rate * rate));
+    return float(settings.acceleration_limit / (rate * rate));
 }
 float horizon_steps(const MotionSettings &settings) {
     return float(settings.horizon * settings.steps_per_second);
@@ -28,7 +28,7 @@ StepMotion step_motion(const MotionSettings &settings) {
     const double rate = settings.steps_per_second;
     return {.settings = settings,
             .speed = speed_per_step(settings),
-            .force = force_per_step(settings),
+            .acceleration_limit = acceleration_limit_per_step(settings),
             .horizon = horizon_steps(settings),
             .stop_speed = float(stop_speed_mm_s / rate),
             .response_time = float(response_seconds * rate),

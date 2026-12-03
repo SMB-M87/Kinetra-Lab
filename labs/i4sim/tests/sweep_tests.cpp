@@ -111,7 +111,7 @@ TEST_CASE("a sweep file is read as written") {
     CHECK(set.right_of_way);
     CHECK_FALSE(set.safety_stop);
     CHECK(set.speed == 300);
-    CHECK(set.force == 2500);
+    CHECK(set.acceleration_limit == 2500);
     CHECK(set.horizon == 0.08);
     CHECK(set.steps_per_second == 400);
     const MotionSettings defaults;
@@ -296,7 +296,8 @@ TEST_CASE(
         const auto &m = mode.settings;
         const MotionSettings d;
         CHECK(m.profile == d.profile);
-        CHECK(std::tuple(m.speed, m.force, m.horizon) == std::tuple(d.speed, d.force, d.horizon));
+        CHECK(std::tuple(m.speed, m.acceleration_limit, m.horizon) ==
+              std::tuple(d.speed, d.acceleration_limit, d.horizon));
         CHECK(std::tuple(m.path_planning, m.heatmap, m.recovery, m.parking_traffic, m.junction_traffic,
                          m.corridor_traffic, m.predictive_passing, m.make_way, m.departure_check,
                          m.right_of_way, m.safety_stop) ==
@@ -319,8 +320,10 @@ TEST_CASE(
         CHECK(mode.steps_per_second == steps[m % steps.size()]);
         const auto &first = profiles.modes[m - m % steps.size()].settings;
         mode.steps_per_second = first.steps_per_second;
-        CHECK(std::tuple(mode.profile, mode.speed, mode.force, mode.horizon, mode.steps_per_second) ==
-              std::tuple(first.profile, first.speed, first.force, first.horizon, first.steps_per_second));
+        CHECK(std::tuple(mode.profile, mode.speed, mode.acceleration_limit, mode.horizon,
+                         mode.steps_per_second) == std::tuple(first.profile, first.speed,
+                                                              first.acceleration_limit, first.horizon,
+                                                              first.steps_per_second));
         CHECK(std::tuple(mode.path_planning, mode.heatmap, mode.recovery, mode.parking_traffic,
                          mode.junction_traffic, mode.corridor_traffic, mode.predictive_passing, mode.make_way,
                          mode.departure_check, mode.right_of_way, mode.safety_stop) ==

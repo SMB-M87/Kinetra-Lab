@@ -43,9 +43,9 @@ StallObservation stall_observation(const StepMotion &motion) {
             .oscillation_reversals = oscillation_reversals,
             // A tiny force accepted by configure_motion can make the braking distance
             // infinite; the whole leg is then within reach, as it was before the engine.
-            .lookahead =
-                std::min(motion.speed * motion.horizon + braking_distance(motion.speed, motion.force),
-                         std::numeric_limits<float>::max()),
+            .lookahead = std::min(motion.speed * motion.horizon +
+                                      braking_distance(motion.speed, motion.acceleration_limit),
+                                  std::numeric_limits<float>::max()),
             .clearance = clearance,
             .stop_speed = motion.stop_speed,
             .opposing_cosine = opposing_cosine,

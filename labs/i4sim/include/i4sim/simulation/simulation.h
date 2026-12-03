@@ -136,8 +136,8 @@ class Simulation {
     /// converts each mover's velocity and acceleration to the new step, so it keeps its
     /// speed in millimeters per second; every count of steps that runs across it (progress,
     /// a stall, a wait, a retry, an interaction, a right of way) counts its earlier steps at
-    /// the new length. Throws std::invalid_argument for an unknown profile, a speed, force
-    /// or horizon that is not finite and positive, a step outside
+    /// the new length. Throws std::invalid_argument for an unknown profile, a speed, acceleration
+    /// limit or horizon that is not finite and positive, a step outside
     /// `fewest_steps_per_second..most_steps_per_second`, or a horizon of more than
     /// `longest_horizon_steps` steps; the settings are then unchanged.
     void configure_motion(MotionSettings settings);

@@ -1082,9 +1082,9 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     CHECK(motion.speed == 400);
     CHECK(entry(controller, "FORCE").value() == "24000");
     step(controller, "FORCE");
-    CHECK(motion.force == 30000);
+    CHECK(motion.acceleration_limit == 30000);
     step(controller, "FORCE", false);
-    CHECK(motion.force == 24000);
+    CHECK(motion.acceleration_limit == 24000);
     CHECK(entry(controller, "HORIZON").value() == "0.16");
     step(controller, "HORIZON", false);
     CHECK_MESSAGE(motion.horizon == doctest::Approx(0.155), "the horizon moves by one step of 5 ms");
@@ -1119,7 +1119,7 @@ TEST_CASE("reset parameters restores the default speed, force, horizon and step"
     const auto &motion = controller.simulation().motion_settings();
     const i4sim::MotionSettings defaults;
     CHECK(motion.speed == defaults.speed);
-    CHECK(motion.force == defaults.force);
+    CHECK(motion.acceleration_limit == defaults.acceleration_limit);
     CHECK(motion.horizon == defaults.horizon);
     CHECK(motion.steps_per_second == defaults.steps_per_second);
     CHECK_MESSAGE(controller.simulation().updates_per_second() == 200, "UPS follows the step back");

@@ -77,7 +77,7 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
     const auto &motion = read.motion;
     const PrioritySteering settings{
         .max_speed = motion.speed,
-        .max_acceleration = motion.force,
+        .max_acceleration = motion.acceleration_limit,
         .arrival_radius = length(read.body.half_extents * 2) * 0.45f,
         .border_distance = border_distance_mm,
         .border_strength = motion.border_strength,
@@ -120,7 +120,7 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
         return false;
     Steering recovery;
     recovery.max_speed = motion.speed;
-    recovery.max_acceleration = motion.force;
+    recovery.max_acceleration = motion.acceleration_limit;
     recovery.response_time = motion.response_time;
     recovery.slow_radius = arrival ? settings.arrival_radius : 3;
     recovery.stop_radius = 0.01f;
@@ -132,7 +132,7 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
     if (motion.settings.profile == SteeringProfile::reciprocal) {
         AvoidanceSettings avoidance;
         avoidance.max_speed = motion.speed;
-        avoidance.max_acceleration = motion.force;
+        avoidance.max_acceleration = motion.acceleration_limit;
         avoidance.horizon = motion.horizon;
         avoidance.clearance = recovery.clearance;
         avoidance.overlap_horizon = motion.reaction;
@@ -158,8 +158,9 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
         m.forces.predictive = result.acceleration - m.forces.seek;
         avoidance_limited = !result.feasible;
     } else if (motion.settings.profile == SteeringProfile::experimental_rvo) {
-        m.forces.acceleration = tangent_steer(read.body, target, plain_neighbors(around), motion.speed,
-                                              motion.force, motion.horizon, arrival, motion.response_time);
+        m.forces.acceleration =
+            tangent_steer(read.body, target, plain_neighbors(around), motion.speed, motion.acceleration_limit,
+                          motion.horizon, arrival, motion.response_time);
     } else if (aids) {
         // The same acceleration as steer(), with the encounter and the wanted velocity.
         const auto steered = kinetra::steer_forces(agent, target, around.neighbors, recovery);
@@ -171,7 +172,7 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
         m.forces.acceleration = kinetra::steer(agent, target, around.neighbors, recovery);
     }
     if (length(m.forces.collision) > 0)
-        m.forces.acceleration = limited(m.forces.collision, motion.force);
+        m.forces.acceleration = limited(m.forces.collision, motion.acceleration_limit);
     const auto acceleration = m.forces.acceleration;
     m.forces.acceleration = constrain_borders(agent, acceleration, around.edges, settings);
     m.forces.border = m.forces.acceleration - acceleration;

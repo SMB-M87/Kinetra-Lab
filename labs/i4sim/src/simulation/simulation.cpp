@@ -73,15 +73,16 @@ std::uint64_t Simulation::finishing_tick() const {
 void Simulation::configure_motion(MotionSettings settings) {
     if (int(settings.profile) < int(SteeringProfile::improved) ||
         int(settings.profile) > int(SteeringProfile::reciprocal) || !std::isfinite(settings.speed) ||
-        settings.speed <= 0 || !std::isfinite(settings.force) || settings.force <= 0 ||
-        !std::isfinite(settings.horizon) || settings.horizon <= 0 ||
+        settings.speed <= 0 || !std::isfinite(settings.acceleration_limit) ||
+        settings.acceleration_limit <= 0 || !std::isfinite(settings.horizon) || settings.horizon <= 0 ||
         settings.steps_per_second < fewest_steps_per_second ||
         settings.steps_per_second > most_steps_per_second ||
         horizon_steps(settings) > float(longest_horizon_steps))
         throw std::invalid_argument("Invalid motion settings");
     const auto step = step_motion(settings);
     // A speed per step this small or large is no factory; it also keeps the conversions finite.
-    if (!(step.speed > 0) || !(step.force > 0) || !std::isfinite(step.speed) || !std::isfinite(step.force))
+    if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
+        !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
     // Only these two settings change what a route is. Replanning for any other change sent
     // movers onto routes planned from mid-aisle with the heatmap of that moment, sometimes

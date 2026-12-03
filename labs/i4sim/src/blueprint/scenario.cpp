@@ -97,7 +97,7 @@ MotionSettings motion(const Json &object, std::string_view where) {
     settings.right_of_way = flag(object, "rightofway", settings.right_of_way);
     settings.safety_stop = flag(object, "safetystop", settings.safety_stop);
     settings.speed = parameter(object, "speed", settings.speed);
-    settings.force = parameter(object, "force", settings.force);
+    settings.acceleration_limit = parameter(object, "force", settings.acceleration_limit);
     settings.horizon = parameter(object, "horizon", settings.horizon);
     settings.steps_per_second = steps_per_second(object, settings.steps_per_second);
     if (horizon_steps(settings) > float(longest_horizon_steps))

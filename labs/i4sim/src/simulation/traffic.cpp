@@ -246,8 +246,8 @@ void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const StepMotion &moti
                     std::span<const Aabb> bodies) {
     if (!motion.settings.junction_traffic && !motion.settings.corridor_traffic)
         return;
-    const float reach =
-        2 * std::max(floor.cell_size().x, floor.cell_size().y) + braking_distance(motion.speed, motion.force);
+    const float reach = 2 * std::max(floor.cell_size().x, floor.cell_size().y) +
+                        braking_distance(motion.speed, motion.acceleration_limit);
     const auto requests = find_requests(floor, fleet, motion, reach);
     // Release stale reservations before considering any new grant. Existing grants
     // keep their exit even after a goal change, until request and occupancy clear.
@@ -291,7 +291,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
             zone.half_extents = half;
             // A new goal may cancel a route while the mover is still coasting
             // toward the zone. Retain the request until braking can clear it.
-            const float braking_time = length(m.body.velocity) / motion.force + motion.reaction;
+            const float braking_time = length(m.body.velocity) / motion.acceleration_limit + motion.reaction;
             if (swept_box_overlaps(m.body.position, m.body.position + m.body.velocity * braking_time,
                                    m.body.half_extents, zone)) {
                 if (nearest > 0) {
@@ -362,7 +362,8 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
         if (shape.corridor) {
             // Leave a body-length exit pocket free at either mouth, even
             // when a parked occupant has no route indicating its exit yet.
-            const float braking = braking_distance(motion.speed, motion.force) + pocket_margin_mm;
+            const float braking =
+                braking_distance(motion.speed, motion.acceleration_limit) + pocket_margin_mm;
             if (!shape.vertical)
                 half.x += 2 * fleet.max_half.x + braking;
             else
@@ -382,7 +383,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
                         const StepMotion &motion, const SpatialGrid &index,
                         std::span<const Aabb> bodies) const {
     const auto pocket = box_body(exit);
-    const float stopping = motion.speed * (motion.speed / motion.force + motion.reaction);
+    const float stopping = motion.speed * (motion.speed / motion.acceleration_limit + motion.reaction);
     const Vec2 padding{stopping, stopping};
     bool available = true;
     // No other mover may stand in the pocket or coast into it while braking.
@@ -391,8 +392,8 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
             continue;
         const auto &moving = fleet.movers[other];
         const auto velocity = moving.moving() && !moving.operator_held ? moving.body.velocity : Vec2{};
-        const auto coast =
-            moving.body.position + velocity * (length(velocity) / motion.force + motion.reaction);
+        const auto coast = moving.body.position +
+                           velocity * (length(velocity) / motion.acceleration_limit + motion.reaction);
         if (in_pocket(bodies[other], exit) ||
             swept_box_overlaps(moving.body.position, coast, moving.body.half_extents, pocket))
             available = false;
@@ -420,8 +421,9 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMo
                 requests.occupied[id] || m.operator_held || !m.moving() || m.route.empty() ||
                 in_pocket(bodies[id], exit.area))
                 continue;
-            const auto coast = m.body.position +
-                               m.body.velocity * (length(m.body.velocity) / motion.force + motion.reaction);
+            const auto coast =
+                m.body.position +
+                m.body.velocity * (length(m.body.velocity) / motion.acceleration_limit + motion.reaction);
             const auto target = m.body.position + limited(m.route.front() - m.body.position, reach);
             if (!swept_box_overlaps(m.body.position, target, m.body.half_extents, pocket) &&
                 !swept_box_overlaps(m.body.position, coast, m.body.half_extents, pocket))
@@ -462,7 +464,8 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
             if (travel.y < 0)
                 leave = std::min(leave, (low.y - from.y) / travel.y);
             const auto cleared = from + travel * std::clamp(leave, 0.f, 1.f);
-            const float braking_space = braking_distance(motion.speed, motion.force) + clearance_mm;
+            const float braking_space =
+                braking_distance(motion.speed, motion.acceleration_limit) + clearance_mm;
             const auto end = cleared + limited(to - cleared, braking_space);
             const auto footprint = m.body.half_extents + clearance;
             if (!floor.grid().clear(cleared, end, footprint))

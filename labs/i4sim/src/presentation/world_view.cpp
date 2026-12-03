@@ -153,8 +153,9 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
         {Layer::seek_force, forces.seek, seek_force_color, kinetra::force_arrow}};
     for (const auto &steering : steering_arrows)
         if (layers.shows(steering.layer))
-            arrow(flip_y(kinetra::arrow_vector(steering.force, force_per_step(motion), reference)),
-                  steering.color, steering.style);
+            arrow(
+                flip_y(kinetra::arrow_vector(steering.force, acceleration_limit_per_step(motion), reference)),
+                steering.color, steering.style);
     if (const auto *aids = layers.shows(Layer::wanted) ? simulation.motion().aids(index) : nullptr)
         arrow(flip_y(kinetra::arrow_vector(aids->wanted, speed_per_step(motion), reference)), wanted_color,
               kinetra::velocity_arrow);

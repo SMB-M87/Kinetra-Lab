@@ -283,7 +283,7 @@ TEST_CASE("reciprocal control keeps physical tick units at any update rate") {
     CHECK_MESSAGE((kinetra::distance(normal.fleet().movers[0].body.position,
                                      accelerated.fleet().movers[0].body.position) == 0 &&
                    std::abs(kinetra::length(normal.fleet().movers[0].body.velocity) -
-                            force_per_step(normal.motion_settings())) < 0.00001f),
+                            acceleration_limit_per_step(normal.motion_settings())) < 0.00001f),
                   "Reciprocal controller changed physical tick units with UPS");
     CHECK_MESSAGE(normal.motion().avoidance_limited() == 0,
                   "Unobstructed reciprocal control reported a limitation");
@@ -305,10 +305,10 @@ TEST_CASE("reciprocal departure through a narrow gap stays bounded and leaves pa
     const auto parked = narrow.fleet().movers[1].body.position;
     REQUIRE_MESSAGE(narrow.move_to(0, Vec2{800, 950} + size / 2), "Reciprocal departure goal rejected");
     narrow.single_step();
-    CHECK_MESSAGE(
-        (narrow.motion().avoidance_limited() == 0 &&
-         kinetra::length(narrow.fleet().movers[0].body.acceleration) <= force_per_step(config) + 0.00001f),
-        "Valid rectangular gap was rejected or exceeded acceleration bounds");
+    CHECK_MESSAGE((narrow.motion().avoidance_limited() == 0 &&
+                   kinetra::length(narrow.fleet().movers[0].body.acceleration) <=
+                       acceleration_limit_per_step(config) + 0.00001f),
+                  "Valid rectangular gap was rejected or exceeded acceleration bounds");
     CHECK_MESSAGE(kinetra::distance(parked, narrow.fleet().movers[1].body.position) == 0,
                   "Reciprocal avoidance displaced a parked mover");
 }
@@ -331,7 +331,7 @@ TEST_CASE("junction admission resolves the narrow crossing exclusively and deter
             CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                           "Junction traffic was nondeterministic");
             CHECK_MESSAGE(kinetra::length(m.body.acceleration) <=
-                              force_per_step(trial.motion_settings()) + 0.00001f,
+                              acceleration_limit_per_step(trial.motion_settings()) + 0.00001f,
                           "Junction stopping exceeded acceleration bounds");
             const auto goal = i == 0 ? Vec2{1100, 700} : Vec2{700, 1100};
             CHECK_MESSAGE(m.destination == goal, "Junction admission changed a manual goal");
@@ -492,7 +492,8 @@ TEST_CASE("a mover waits outside a junction until its blocked exit clears in eve
             const auto approach = kinetra::rotated({1, 0}, angle);
             CHECK_MESSAGE(kinetra::dot(west.body.position - Vec2{700, 700}, approach) + half.x <= -101.999f,
                           "Mover entered a junction with a blocked exit");
-            CHECK_MESSAGE(kinetra::length(west.body.acceleration) <= force_per_step(config) + 0.00001f,
+            CHECK_MESSAGE(kinetra::length(west.body.acceleration) <=
+                              acceleration_limit_per_step(config) + 0.00001f,
                           "Blocked-exit wait bypassed bounded acceleration");
         }
         CHECK_MESSAGE((saw_exit_wait && saw_free_exit && !trial.traffic().junction_exit_reservation(0)),
@@ -543,7 +544,8 @@ TEST_CASE("an exit reservation keeps an opposing approach outside its pocket") {
         const auto &other = protected_exit.fleet().movers[2];
         CHECK_MESSAGE(other.body.position.x - other.body.half_extents.x >= area->max.x - 0.001f,
                       "Another approach occupied reserved exit space");
-        CHECK_MESSAGE(kinetra::length(other.body.acceleration) <= force_per_step(config) + 0.00001f,
+        CHECK_MESSAGE(kinetra::length(other.body.acceleration) <=
+                          acceleration_limit_per_step(config) + 0.00001f,
                       "Reserved-exit stop exceeded the acceleration limit");
         held_outside_exit = held_outside_exit || other.coordination.exit_waiting;
     }
@@ -790,7 +792,7 @@ TEST_CASE("corridor admission passes opposing movers one at a time in every orie
                 CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                               "Corridor coordination was nondeterministic");
                 CHECK_MESSAGE(kinetra::length(m.body.acceleration) <=
-                                  force_per_step(trial.motion_settings()) + 0.00001f,
+                                  acceleration_limit_per_step(trial.motion_settings()) + 0.00001f,
                               "Corridor admission exceeded acceleration bounds");
                 const auto goal = rotate(i == 0 ? Vec2{1900, 700} : Vec2{300, 700});
                 CHECK_MESSAGE(kinetra::distance(m.destination, goal) == 0,
@@ -935,10 +937,11 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                 const auto &m = trial.fleet().movers[i];
                 CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                               "Retreat recovery was nondeterministic");
-                CHECK_MESSAGE((kinetra::length(m.body.acceleration) <= force_per_step(config) + 0.00001f &&
-                               kinetra::distance(m.destination,
-                                                 rotate(i == 0 ? Vec2{1900, 700} : Vec2{300, 700})) == 0),
-                              "Retreat exceeded acceleration limits or replaced a goal");
+                CHECK_MESSAGE(
+                    (kinetra::length(m.body.acceleration) <= acceleration_limit_per_step(config) + 0.00001f &&
+                     kinetra::distance(m.destination, rotate(i == 0 ? Vec2{1900, 700} : Vec2{300, 700})) ==
+                         0),
+                    "Retreat exceeded acceleration limits or replaced a goal");
                 if (!m.coordination.corridor_retreating)
                     continue;
                 CHECK(inspection_value(inspect_mover(trial, i), "COORDINATION") == "CORRIDOR RETREAT");
@@ -1081,7 +1084,8 @@ TEST_CASE("predictive passing completes open-floor encounters in every orientati
                         kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                         "Predictive passing was nondeterministic");
                     CHECK_MESSAGE((kinetra::distance(m.destination, i == 0 ? second : first) == 0 &&
-                                   kinetra::length(m.body.acceleration) <= force_per_step(config) + 0.00001f),
+                                   kinetra::length(m.body.acceleration) <=
+                                       acceleration_limit_per_step(config) + 0.00001f),
                                   "Passing changed a goal or exceeded acceleration bounds");
                     CHECK_MESSAGE(!m.coordination.corridor_retreating,
                                   "Open-floor passing invoked corridor retreat");
@@ -1455,7 +1459,7 @@ TEST_CASE("a motion change that does not shape routes keeps every route and its 
     using Change = void (*)(MotionSettings &);
     const std::array<std::pair<const char *, Change>, 6> changes{{
         {"speed", [](MotionSettings &m) { m.speed *= 1.25; }},
-        {"force", [](MotionSettings &m) { m.force /= 1.25; }},
+        {"force", [](MotionSettings &m) { m.acceleration_limit /= 1.25; }},
         {"horizon", [](MotionSettings &m) { m.horizon = 0.08; }},
         {"profile", [](MotionSettings &m) { m.profile = SteeringProfile::reciprocal; }},
         {"recovery", [](MotionSettings &m) { m.recovery = true; }},
@@ -1975,7 +1979,7 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
                               0,
                           "Parking traffic changed an owned reservation");
             CHECK_MESSAGE(kinetra::length(m.body.acceleration) <=
-                              force_per_step(simulation.motion_settings()) + 0.00001f,
+                              acceleration_limit_per_step(simulation.motion_settings()) + 0.00001f,
                           "Parking traffic bypassed bounded movement");
             if (waiting[i] && m.goal_source != GoalKind::parking_staging &&
                 kinetra::distance(m.destination, m.parking) < 0.05f)
@@ -2135,9 +2139,10 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
                 for (int tick = 0; tick < 8000 && parking.fleet().movers[0].moving(); ++tick) {
                     parking.tick();
                     const auto &m = parking.fleet().movers[0];
-                    CHECK_MESSAGE((kinetra::finite(m.forces.border) &&
-                                   kinetra::length(m.body.acceleration) <= force_per_step(config) + 1e-5f),
-                                  "Parking produced an invalid acceleration");
+                    CHECK_MESSAGE(
+                        (kinetra::finite(m.forces.border) &&
+                         kinetra::length(m.body.acceleration) <= acceleration_limit_per_step(config) + 1e-5f),
+                        "Parking produced an invalid acceleration");
                 }
                 const auto &m = parking.fleet().movers[0];
                 INFO("pos=" << m.body.position.x << ',' << m.body.position.y << " goal=" << goal.x << ','
@@ -2421,7 +2426,7 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
         auto motion = s.motion_settings();
         motion.profile = SteeringProfile::original;
         motion.speed = 6 * 200;
-        motion.force = 6 * 200 * 200;
+        motion.acceleration_limit = 6 * 200 * 200;
         motion.horizon = 4.0 / 200;
         motion.safety_stop = safety_stop;
         s.configure_motion(motion);
@@ -2551,7 +2556,7 @@ TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
         auto motion = s.motion_settings();
         motion.profile = SteeringProfile::original;
         motion.speed = 6 * 200;
-        motion.force = 6 * 200 * 200;
+        motion.acceleration_limit = 6 * 200 * 200;
         motion.horizon = 4.0 / 200;
         motion.safety_stop = safety_stop;
         s.configure_motion(motion);
@@ -2985,7 +2990,7 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
          [](MotionSettings &m) {
              m.path_planning = false;
              m.heatmap = false;
-             m.force = 20000;
+             m.acceleration_limit = 20000;
              m.horizon = 0.08;
          },
          {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
@@ -3340,7 +3345,7 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
     CHECK(load_error(with_scenario(R"({"motion": {"safetyStop": 0}})"))
               .find("safetystop must be true or false") != std::string::npos);
     CHECK(tuned->motion.speed == 500);
-    CHECK(tuned->motion.force == 10000);
+    CHECK(tuned->motion.acceleration_limit == 10000);
     CHECK(tuned->motion.horizon == 0.16);
     CHECK(tuned->motion.steps_per_second == 400);
     CHECK(with_policy.motion_settings().steps_per_second == 400);
@@ -4531,7 +4536,7 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
     auto settings = simulation.motion_settings();
     // The smallest normal float: at the default speed of 2 the braking distance, 4 / force,
     // is 2^128 and overflows, without a denormal that flush-to-zero would read as 0.
-    settings.force = double(std::numeric_limits<float>::min()) * 200 * 200;
+    settings.acceleration_limit = double(std::numeric_limits<float>::min()) * 200 * 200;
     REQUIRE_NOTHROW(simulation.configure_motion(settings));
     REQUIRE(simulation.move_to(0, {1900, 750}));
     simulation.run();
@@ -4887,7 +4892,7 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     const auto step = step_motion(defaults);
     // Exact: the golden and pressure suites pin results that these values produce.
     CHECK(step.speed == 2.0f);
-    CHECK(step.force == 0.6f);
+    CHECK(step.acceleration_limit == 0.6f);
     CHECK(step.horizon == 32.0f);
     CHECK(step.stop_speed == 0.05f);
     CHECK(step.response_time == 1.0f);
@@ -4923,9 +4928,9 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(steps_in(shuttle_pause_seconds, defaults) == 400);
     // h-crossing's force and horizon, the only others a bundled file sets.
     MotionSettings h_crossing;
-    h_crossing.force = 20000;
+    h_crossing.acceleration_limit = 20000;
     h_crossing.horizon = 0.08;
-    CHECK(force_per_step(h_crossing) == 0.5f);
+    CHECK(acceleration_limit_per_step(h_crossing) == 0.5f);
     CHECK(horizon_steps(h_crossing) == 16.0f);
 }
 
@@ -4985,7 +4990,7 @@ TEST_CASE("Original and RVO close the gap to their wanted speed in 0.005 seconds
             auto settings = simulation.motion_settings();
             settings.profile = profile;
             settings.steps_per_second = rate;
-            settings.force = 100 * settings.force;
+            settings.acceleration_limit = 100 * settings.acceleration_limit;
             simulation.configure_motion(settings);
             REQUIRE(simulation.move_to(0, {1900, 750}));
             simulation.run();
@@ -5020,7 +5025,7 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     fine.steps_per_second = 400;
     const auto step = step_motion(fine);
     CHECK(step.speed == 1.0f);
-    CHECK(step.force == 0.15f);
+    CHECK(step.acceleration_limit == 0.15f);
     CHECK(step.horizon == 64.0f);
     CHECK(step.stop_speed == 0.025f);
     CHECK(step.stall == 240);
@@ -5183,7 +5188,7 @@ TEST_CASE("the step and the horizon in steps are checked") {
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 6401; }));
     CHECK(rejected([](MotionSettings &m) { m.horizon = 5.125; }));
     CHECK(rejected([](MotionSettings &m) { m.speed = std::numeric_limits<double>::infinity(); }));
-    CHECK(rejected([](MotionSettings &m) { m.force = 1e300; }));
+    CHECK(rejected([](MotionSettings &m) { m.acceleration_limit = 1e300; }));
     CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 1600; }));
     CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 6400; }));
     CHECK_FALSE(rejected([](MotionSettings &m) {

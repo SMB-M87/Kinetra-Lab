@@ -925,7 +925,8 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
     const auto shaft = [&](const i4sim::Mover &mover) {
         const auto arrow = kinetra::debug_arrow(
             shown(mover),
-            kinetra::arrow_vector(mover.forces.seek, i4sim::force_per_step(simulation.motion_settings()),
+            kinetra::arrow_vector(mover.forces.seek,
+                                  i4sim::acceleration_limit_per_step(simulation.motion_settings()),
                                   reference),
             reference, runtime.camera.pixels_per_unit, kinetra::force_arrow);
         return arrow ? std::pair{arrow->start, arrow->tip} : std::pair{shown(mover), shown(mover)};
@@ -1046,8 +1047,8 @@ TEST_CASE(
             const float speed = length(velocity), force = length(result);
             if (speed < 0.3f * i4sim::speed_per_step(motion) ||
                 speed > 0.8f * i4sim::speed_per_step(motion) ||
-                force < 0.3f * i4sim::force_per_step(motion) || std::abs(velocity.x) < 0.95f * speed ||
-                std::abs(result.x) < 0.95f * force)
+                force < 0.3f * i4sim::acceleration_limit_per_step(motion) ||
+                std::abs(velocity.x) < 0.95f * speed || std::abs(result.x) < 0.95f * force)
                 continue;
             bool clear = true;
             for (std::size_t other = 0; other < movers.size(); ++other)
@@ -1062,8 +1063,8 @@ TEST_CASE(
     const auto center = lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     const auto velocity =
         kinetra::arrow_vector(mover.body.velocity, i4sim::speed_per_step(motion), reference);
-    const auto result =
-        kinetra::arrow_vector(mover.forces.acceleration, i4sim::force_per_step(motion), reference);
+    const auto result = kinetra::arrow_vector(mover.forces.acceleration,
+                                              i4sim::acceleration_limit_per_step(motion), reference);
     CHECK(length(velocity) ==
           doctest::Approx(reference * length(mover.body.velocity) / i4sim::speed_per_step(motion)));
     // The pixel at `offset` from the mover's center (factory space), which the camera centers on.
