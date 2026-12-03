@@ -205,7 +205,9 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
             int left = width, right = -1, top = height, bottom = -1;
             for (int y = 0; y < height; ++y)
                 for (int x = 0; x < width; ++x) {
-                    const auto offset = static_cast<std::size_t>((y * width + x) * 4);
+                    const auto offset = (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                                         static_cast<std::size_t>(x)) *
+                                        4;
                     if (with_label[offset] != without_label[offset] ||
                         with_label[offset + 1] != without_label[offset + 1] ||
                         with_label[offset + 2] != without_label[offset + 2]) {

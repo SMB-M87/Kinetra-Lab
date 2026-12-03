@@ -47,11 +47,14 @@ class Stage {
   public:
     /// Time one step advances a session, in seconds: a 60 Hz display, so the rate counters
     /// in the statistics read as in the real application.
-    static constexpr double step_seconds = 1.0 / 60;
+    /// Steps per second: a 60 Hz display.
+    static constexpr int steps_per_second = 60;
+    static constexpr double step_seconds = 1.0 / steps_per_second;
     /// Steps per clip frame.
     static constexpr int steps_per_frame = 4;
     /// Frames per second a clip plays at: one clip frame per steps_per_frame steps.
-    static constexpr int clip_fps = static_cast<int>(1 / (step_seconds * steps_per_frame) + 0.5);
+    static constexpr int clip_fps = steps_per_second / steps_per_frame;
+    static_assert(steps_per_second % steps_per_frame == 0, "a clip frame is a whole number of steps");
     /// The script of clip frame `frame` (counted from 0), called before the frame: it says
     /// where the pointer is (aim()) and what is down (hold(), hold_button()). A key or the
     /// button that goes down acts on the frame's first step only; what is down stays down

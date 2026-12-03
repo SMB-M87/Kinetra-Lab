@@ -83,11 +83,11 @@ Blueprint fixture() {
     b.mover_max_extent = 155;
     b.producer_max_queue = 2;
     b.time_cap = 5000;
-    b.movers = {{"APM4220_1", Model::APM4220, {1000, 700}}};
-    b.producers = {{"Kuka_1", Model::Kuka, {100, 100}, {300, 250}},
-                   {"Staubli_1", Model::Staubli, {2300, 100}, {1800, 250}},
-                   {"Viper_1", Model::Viper, {100, 1500}, {300, 1200}},
-                   {"Manuel_1", Model::Manuel, {2300, 1500}, {1800, 1200}, true}};
+    b.movers = {{"APM4220_1", Model::apm4220, {1000, 700}}};
+    b.producers = {{"Kuka_1", Model::kuka, {100, 100}, {300, 250}},
+                   {"Staubli_1", Model::staubli, {2300, 100}, {1800, 250}},
+                   {"Viper_1", Model::viper, {100, 1500}, {300, 1200}},
+                   {"Manuel_1", Model::manuel, {2300, 1500}, {1800, 1200}, true}};
     return b;
 }
 /// The junction fixture: a single-cell crossing with a west and a north mover.
@@ -110,7 +110,7 @@ void start_crossing(Simulation &s, bool enabled) {
 /// The crossing fixture plus a third mover approaching the junction from the east.
 Blueprint opposing_fixture() {
     auto b = crossing_fixture();
-    b.movers.push_back({"east approach", Model::APM4220, {1143.5f, 643.5f}});
+    b.movers.push_back({"east approach", Model::apm4220, {1143.5f, 643.5f}});
     return b;
 }
 
@@ -179,8 +179,8 @@ void check_encounters(bool crossing) {
         CAPTURE(profile);
         auto b = fixture();
         b.producers.clear();
-        b.movers = {{"A", Model::APM4220, {500, 700}},
-                    {"B", Model::APM4220, crossing ? Vec2{1000, 200} : Vec2{1500, 700}}};
+        b.movers = {{"A", Model::apm4220, {500, 700}},
+                    {"B", Model::apm4220, crossing ? Vec2{1000, 200} : Vec2{1500, 700}}};
         Simulation trial(b);
         trial.set_workload(false);
         auto settings = trial.motion_settings();
@@ -293,11 +293,11 @@ TEST_CASE("reciprocal control keeps physical tick units at any update rate") {
 TEST_CASE("reciprocal departure through a narrow gap stays bounded and leaves parked neighbors in place") {
     auto b = fixture();
     b.producers.clear();
-    const auto size = mover_spec(Model::APM4220).dimension;
+    const auto size = mover_spec(Model::apm4220).dimension;
     const Vec2 home{800, 500};
-    b.movers = {{"moving", Model::APM4220, home},
-                {"left", Model::APM4220, home - Vec2{size.x + 8, 0}},
-                {"right", Model::APM4220, home + Vec2{size.x + 8, 0}}};
+    b.movers = {{"moving", Model::apm4220, home},
+                {"left", Model::apm4220, home - Vec2{size.x + 8, 0}},
+                {"right", Model::apm4220, home + Vec2{size.x + 8, 0}}};
     Simulation narrow(b);
     narrow.set_workload(false);
     auto config = narrow.motion_settings();
@@ -409,7 +409,7 @@ TEST_CASE("crossing admission works for every approach orientation") {
         CAPTURE(orientation);
         auto b = crossing_fixture();
         const float angle = float(orientation) * 1.57079632679f;
-        const Vec2 half = mover_spec(Model::APM4220).dimension / 2;
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
         for (auto &m : b.movers)
             m.position = Vec2{700, 700} + kinetra::rotated(m.position + half - Vec2{700, 700}, angle) - half;
         Simulation rotated(b);
@@ -466,9 +466,9 @@ TEST_CASE("a mover waits outside a junction until its blocked exit clears in eve
     for (int orientation = 0; orientation < 4; ++orientation) {
         CAPTURE(orientation);
         auto b = crossing_fixture();
-        b.movers.push_back({"blocked east", Model::APM4220, {843.5f, 643.5f}});
+        b.movers.push_back({"blocked east", Model::apm4220, {843.5f, 643.5f}});
         const float angle = float(orientation) * 1.57079632679f;
-        const Vec2 half = mover_spec(Model::APM4220).dimension / 2;
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
         auto rotate = [&](Vec2 point) {
             return Vec2{700, 700} + kinetra::rotated(point - Vec2{700, 700}, angle);
         };
@@ -1001,8 +1001,8 @@ TEST_CASE("retreat refuges fit long rectangular movers") {
         zone.position = {1400 - high.y, low.x};
         zone.dimension = {high.y - low.y, high.x - low.x};
     }
-    rectangular.movers = {{"long north", Model::APM4350, {622.5f, 782.5f}},
-                          {"long south", Model::APM4350, {622.5f, 1182.5f}}};
+    rectangular.movers = {{"long north", Model::apm4350, {622.5f, 782.5f}},
+                          {"long south", Model::apm4350, {622.5f, 1182.5f}}};
     Simulation long_movers(rectangular);
     long_movers.set_workload(false);
     auto long_config = long_movers.motion_settings();
@@ -1025,7 +1025,7 @@ TEST_CASE("retreat refuges fit long rectangular movers") {
 TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
     auto b = recovery_fixture();
     for (auto point : {Vec2{500, 500}, Vec2{500, 900}, Vec2{1700, 500}, Vec2{1700, 900}})
-        b.movers.push_back({"occupied refuge " + std::to_string(b.movers.size()), Model::APM4220,
+        b.movers.push_back({"occupied refuge " + std::to_string(b.movers.size()), Model::apm4220,
                             point - Vec2{56.5f, 56.5f}});
     Simulation obstructed(b);
     obstructed.set_workload(false);
@@ -1065,8 +1065,8 @@ TEST_CASE("predictive passing completes open-floor encounters in every orientati
             const float angle = float(orientation) * 0.78539816339f;
             const auto forward = kinetra::rotated({1, 0}, angle);
             const Vec2 first = Vec2{2000, 2000} - forward * 600, second = Vec2{2000, 2000} + forward * 600;
-            b.movers = {{"first", Model::APM4220, first - Vec2{56.5f, 56.5f}},
-                        {"second", Model::APM4350, second - Vec2{77.5f, 117.5f}}};
+            b.movers = {{"first", Model::apm4220, first - Vec2{56.5f, 56.5f}},
+                        {"second", Model::apm4350, second - Vec2{77.5f, 117.5f}}};
             Simulation trial(b);
             trial.set_workload(false);
             auto config = trial.motion_settings();
@@ -1544,7 +1544,7 @@ TEST_CASE("a planner change replans every moving mover") {
 TEST_CASE("the event log records each contact once with its tick and participants") {
     auto b = fixture();
     b.producers.clear();
-    b.movers.push_back({"overlap", Model::APM4220, b.movers[0].position + Vec2{10, 0}});
+    b.movers.push_back({"overlap", Model::apm4220, b.movers[0].position + Vec2{10, 0}});
     Simulation movers(b);
     movers.set_workload(false);
     movers.record_events(true);
@@ -1737,7 +1737,7 @@ TEST_CASE("steering diagnostics only observe, under every steering profile") {
     // that every profile's collision force acts. SAFETY STOP is off, so movers may touch.
     auto overlap = fixture();
     overlap.producers.clear();
-    overlap.movers.push_back({"overlap", Model::APM4220, overlap.movers[0].position + Vec2{10, 0}});
+    overlap.movers.push_back({"overlap", Model::apm4220, overlap.movers[0].position + Vec2{10, 0}});
     const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
                                SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
@@ -1792,8 +1792,8 @@ TEST_CASE("a tick finds its contacts on the bodies as they moved, before it push
     b.producers.clear();
     const float width = 2 * Simulation(b).fleet().movers[0].body.half_extents.x;
     const Vec2 parked = b.movers[0].position;
-    b.movers.push_back({"moving", Model::APM4220, parked + Vec2{10, 0}});
-    b.movers.push_back({"behind", Model::APM4220, parked + Vec2{15 - width, 0}});
+    b.movers.push_back({"moving", Model::apm4220, parked + Vec2{10, 0}});
+    b.movers.push_back({"behind", Model::apm4220, parked + Vec2{15 - width, 0}});
     Simulation s(b);
     s.set_workload(false);
     s.record_events(true);
@@ -2178,14 +2178,14 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
             CAPTURE(scenario);
             auto b = fixture();
             b.producers.clear();
-            const Vec2 size = mover_spec(Model::APM4220).dimension;
+            const Vec2 size = mover_spec(Model::apm4220).dimension;
             const Vec2 home = scenario == 0   ? Vec2{0, 500}
                               : scenario == 1 ? Vec2{.25f, .25f}
                                               : Vec2{800, 500};
-            b.movers = {{"returning", Model::APM4220, home}};
+            b.movers = {{"returning", Model::apm4220, home}};
             if (scenario == 2) {
-                b.movers.push_back({"left", Model::APM4220, home - Vec2{size.x + 8, 0}});
-                b.movers.push_back({"right", Model::APM4220, home + Vec2{size.x + 8, 0}});
+                b.movers.push_back({"left", Model::apm4220, home - Vec2{size.x + 8, 0}});
+                b.movers.push_back({"right", Model::apm4220, home + Vec2{size.x + 8, 0}});
             }
             Simulation parking(b);
             parking.set_workload(false);
@@ -2228,11 +2228,11 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
 
 TEST_CASE("allocation skips a mover trapped behind blocked neighbors") {
     auto b = fixture();
-    b.producers = {{"Kuka", Model::Kuka, {2300, 100}, {300, 250}}};
-    b.movers = {{"trapped", Model::APM4220, {5, 5}},
-                {"front", Model::APM4220, {5, 123}},
-                {"side", Model::APM4220, {123, 5}},
-                {"available", Model::APM4220, {800, 500}}};
+    b.producers = {{"Kuka", Model::kuka, {2300, 100}, {300, 250}}};
+    b.movers = {{"trapped", Model::apm4220, {5, 5}},
+                {"front", Model::apm4220, {5, 123}},
+                {"side", Model::apm4220, {123, 5}},
+                {"available", Model::apm4220, {800, 500}}};
     Simulation departure(b);
     departure.set_workload(false);
     departure.toggle_mover(1);
@@ -2247,12 +2247,12 @@ TEST_CASE("allocation takes the nearest mover that can depart, not the first one
     // The trapped mover is the nearest to the processing place, `far` the first that can
     // depart and `near` the nearest that can.
     auto b = fixture();
-    b.producers = {{"Kuka", Model::Kuka, {2300, 100}, {300, 250}}};
-    b.movers = {{"far", Model::APM4220, {2000, 1400}},
-                {"trapped", Model::APM4220, {5, 5}},
-                {"front", Model::APM4220, {5, 123}},
-                {"side", Model::APM4220, {123, 5}},
-                {"near", Model::APM4220, {1000, 900}}};
+    b.producers = {{"Kuka", Model::kuka, {2300, 100}, {300, 250}}};
+    b.movers = {{"far", Model::apm4220, {2000, 1400}},
+                {"trapped", Model::apm4220, {5, 5}},
+                {"front", Model::apm4220, {5, 123}},
+                {"side", Model::apm4220, {123, 5}},
+                {"near", Model::apm4220, {1000, 900}}};
     Simulation allocation(b);
     allocation.set_workload(false);
     allocation.toggle_mover(2);
@@ -2272,11 +2272,11 @@ namespace {
 /// second product heads the queue.
 Simulation start_sealed_departure(bool departure_check) {
     auto b = fixture();
-    b.producers = {{"Kuka", Model::Kuka, {2300, 100}, {300, 250}}};
-    b.movers = {{"waiting", Model::APM4220, {5, 5}},
-                {"first", Model::APM4220, {800, 500}},
-                {"front", Model::APM4220, {1200, 900}},
-                {"side", Model::APM4220, {1500, 900}}};
+    b.producers = {{"Kuka", Model::kuka, {2300, 100}, {300, 250}}};
+    b.movers = {{"waiting", Model::apm4220, {5, 5}},
+                {"first", Model::apm4220, {800, 500}},
+                {"front", Model::apm4220, {1200, 900}},
+                {"side", Model::apm4220, {1500, 900}}};
     Simulation simulation(b);
     simulation.set_workload(false);
     auto settings = simulation.motion_settings();
@@ -2487,7 +2487,7 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
     // setting: steering alone lets them touch 44 times.
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"west", Model::APM4220, {600, 700}}, {"east", Model::APM4220, {1600, 700}}};
+    b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
     for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
         Simulation s(b);
@@ -2619,7 +2619,7 @@ TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
     // the switch of the behavior, and the step switched off under the setting does the same.
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"west", Model::APM4220, {600, 700}}, {"east", Model::APM4220, {1600, 700}}};
+    b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
     const auto scene = [&](bool safety_stop) {
         Simulation s(b);
         s.set_workload(false);
@@ -2665,7 +2665,7 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
     // snapshot and has left it since.
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"neighbor", Model::APM4220, {600, 700}}, {"arriving", Model::APM4220, {1000, 700}}};
+    b.movers = {{"neighbor", Model::apm4220, {600, 700}}, {"arriving", Model::apm4220, {1000, 700}}};
     Simulation scene(b);
     scene.set_workload(false);
     MotionBench bench(scene);
@@ -2678,7 +2678,7 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
     kinetra::Body before = bench.fleet.movers[0].body;
     before.position = place + Vec2{before.half_extents.x, 0};
     detail::Surroundings around;
-    around.neighbors.push_back(kinetra::ValidBody(before));
+    around.neighbors.emplace_back(before);
     around.neighbor_ids.push_back(0);
 
     for (const bool safety_stop : {true, false}) {
@@ -2809,7 +2809,7 @@ TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact")
     // movers overlap, uncounted, and no mover shows a contact.
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"west", Model::APM4220, {600, 700}}, {"east", Model::APM4220, {1600, 700}}};
+    b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
     Simulation resolved(b);
     resolved.set_workload(false);
     resolved.record_events(true);
@@ -3070,7 +3070,7 @@ TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
 TEST_CASE("a persistent contact pair counts once and accumulates its duration") {
     auto b = fixture();
     b.producers.clear();
-    b.movers.push_back({"overlap", Model::APM4220, b.movers[0].position + Vec2{10, 0}});
+    b.movers.push_back({"overlap", Model::apm4220, b.movers[0].position + Vec2{10, 0}});
     Simulation contacts(b);
     contacts.set_workload(false);
     contacts.single_step();
@@ -3103,7 +3103,7 @@ TEST_CASE("a solo mover ignores its own heatmap footprint and arrives without co
 TEST_CASE("contact does not displace a parked mover") {
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"moving", Model::APM4220, {500, 700}}, {"parked", Model::APM4220, {510, 700}}};
+    b.movers = {{"moving", Model::apm4220, {500, 700}}, {"parked", Model::apm4220, {510, 700}}};
     Simulation parked(b);
     parked.set_workload(false);
     const auto position = parked.fleet().movers[1].body.position;
@@ -3629,7 +3629,7 @@ TEST_CASE("the test-environment blueprint and mover models keep their original s
     CHECK_MESSAGE((environment.producers[0].id == "Kuka_1" && environment.producers[3].rectangular),
                   "IDs or rectangular producer lost");
     CHECK_MESSAGE(
-        (mover_spec(Model::APM4350).dimension.y == 235 && mover_spec(Model::APM4550).payload == 4.5f),
+        (mover_spec(Model::apm4350).dimension.y == 235 && mover_spec(Model::apm4550).payload == 4.5f),
         "Mover models changed");
 }
 
@@ -3739,7 +3739,7 @@ TEST_CASE("a product that found every queue full takes the place a completed pro
     // else, must let it in.
     auto blueprint = fixture();
     blueprint.producer_max_queue = 1;
-    blueprint.movers.push_back({"APM4220_2", Model::APM4220, {300, 900}});
+    blueprint.movers.push_back({"APM4220_2", Model::apm4220, {300, 900}});
     Simulation simulation(blueprint);
     simulation.set_workload(false);
     simulation.toggle_producer(1);
@@ -3877,8 +3877,8 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
     // leaves first and the inner places stay where neighbors cannot close them in.
     const auto allocated = [](float inner_x) {
         auto blueprint = fixture();
-        blueprint.movers = {{"outer", Model::APM4220, {1000, 700}},
-                            {"inner", Model::APM4220, {inner_x, 700}}};
+        blueprint.movers = {{"outer", Model::apm4220, {1000, 700}},
+                            {"inner", Model::apm4220, {inner_x, 700}}};
         const detail::FloorPlan floor(blueprint);
         auto fleet = parked_fleet(blueprint, floor);
         REQUIRE(fleet.enclosed == std::vector<bool>{false, false});
@@ -3908,7 +3908,7 @@ TEST_CASE("a border contact is counted in a mover's first tick at a place and in
     // wall the mover overlaps, and no wall for the second mover, which stands clear of them.
     auto blueprint = fixture();
     blueprint.movers[0].position = {-10, 700};
-    blueprint.movers.push_back({"APM4220_2", Model::APM4220, {1000, 700}});
+    blueprint.movers.push_back({"APM4220_2", Model::apm4220, {1000, 700}});
     Simulation simulation(blueprint);
     simulation.set_workload(false);
     // Held, the mover stays 10 mm inside the west wall: contact resolution leaves it there.
@@ -4219,8 +4219,8 @@ Blueprint parked_blocker_fixture(bool refuge) {
                        {"southeast", {800, 400}, {600, 200}}};
     if (!refuge)
         blueprint.zones.push_back({"closed refuge", {600, 400}, {200, 200}});
-    blueprint.movers = {{"through", Model::APM4220, {243.5f, 243.5f}},
-                        {"parked", Model::APM4220, {643.5f, 243.5f}}};
+    blueprint.movers = {{"through", Model::apm4220, {243.5f, 243.5f}},
+                        {"parked", Model::apm4220, {643.5f, 243.5f}}};
     return blueprint;
 }
 
@@ -4434,7 +4434,7 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
 TEST_CASE("a make way refuge near a processing place checks the full footprint") {
     auto layout = fixture();
     layout.cell_size = {100, 100};
-    layout.producers = {{"producer", Model::Kuka, {150, 150}, {400, 400}}};
+    layout.producers = {{"producer", Model::kuka, {150, 150}, {400, 400}}};
     const detail::FloorPlan floor(layout);
     const auto center = floor.grid().center(floor.grid().cell({650, 450}));
     REQUIRE_FALSE(floor.processing_cell(floor.grid().cell(center)));
@@ -4546,7 +4546,7 @@ TEST_CASE("make way can help a beneficiary whose route crosses an enabled corrid
 
 TEST_CASE("a braking make way trip retries its checked return when an obstruction clears") {
     auto layout = corridor_fixture();
-    layout.movers.push_back({"return obstruction", Model::APM4220, {1843.5f, 943.5f}});
+    layout.movers.push_back({"return obstruction", Model::apm4220, {1843.5f, 943.5f}});
     Simulation scenario(layout);
     REQUIRE(scenario.move_to(0, {1900, 700}));
     const detail::FloorPlan floor(layout);
@@ -5225,7 +5225,7 @@ Blueprint far_corner_fixture() {
     auto b = fixture();
     b.dimension = {8800, 4800};
     b.producers.clear();
-    b.movers = {{"far", Model::APM4220, {8000, 4200}}};
+    b.movers = {{"far", Model::apm4220, {8000, 4200}}};
     return b;
 }
 } // namespace

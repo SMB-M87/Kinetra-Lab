@@ -187,8 +187,8 @@ int main(int argc, char **argv) {
                           << ',' << run.stuck_movers << ',' << run.stuck_at_end << ',' << run.passing_plans
                           << ',' << run.passing_cancelled << ',' << run.passing_contacts << ','
                           << run.contact_episodes << ',' << run.safety_stops << ',' << run.safety_stop_ticks
-                          << ',' << run.ticks << ',' << elapsed << ',' << test::ticks_per_second(run)
-                          << std::endl;
+                          << ',' << run.ticks << ',' << elapsed << ',' << test::ticks_per_second(run) << '\n'
+                          << std::flush; // a line per run as it ends, for a long benchmark
             }
         }
     } catch (const std::exception &error) {

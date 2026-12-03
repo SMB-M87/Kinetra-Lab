@@ -46,9 +46,9 @@
 using namespace kinetra;
 
 namespace {
-using CreateSession = std::unique_ptr<kinetra_lab::Session> (*)(std::uint32_t, std::filesystem::path,
-                                                                std::optional<std::filesystem::path>, bool,
-                                                                unsigned);
+using CreateSession = std::unique_ptr<kinetra_lab::Session> (*)(std::uint32_t, const std::filesystem::path &,
+                                                                const std::optional<std::filesystem::path> &,
+                                                                bool, unsigned);
 static_assert(std::is_same_v<decltype(&i4sim::create_session), CreateSession>);
 
 /// Writes the showcase blueprint `name` without its scenario section into `directory`, so
@@ -469,7 +469,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     auto statistics_pixels = [&] {
         session->render(runtime);
         const auto &rgba = runtime.reader().frame().rgba;
-        return std::vector<std::uint8_t>(rgba.end() - 640 * 40 * 4, rgba.end());
+        return std::vector<std::uint8_t>(rgba.end() - std::ptrdiff_t{640} * 40 * 4, rgba.end());
     };
     const auto before_motion = statistics_pixels();
     click_step(menu_row::speed); // Speed + must apply while running.
@@ -752,7 +752,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     auto world_pixels = [&] {
         session->render(runtime);
         const auto &rgba = runtime.reader().frame().rgba;
-        return std::vector<std::uint8_t>(rgba.begin() + 80 * 640 * 4, rgba.begin() + 360 * 640 * 4);
+        return std::vector<std::uint8_t>(rgba.begin() + std::ptrdiff_t{80} * 640 * 4,
+                                         rgba.begin() + std::ptrdiff_t{360} * 640 * 4);
     };
     auto run_frames = [&](int frames) {
         for (int frame = 0; frame < frames; ++frame) {

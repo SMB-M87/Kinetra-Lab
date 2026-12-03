@@ -146,7 +146,7 @@ class Player {
 using State = AiState;
 
 /// Ticks a moving enemy may stay within stuck_radius of one point before it counts as stuck.
-constexpr std::uint64_t stuck_ticks = 2 * ticks_per_second;
+constexpr std::uint64_t stuck_ticks = std::uint64_t{2} * ticks_per_second;
 /// Distance an enemy must leave its anchor point by to count as moving, in legacy pixels.
 constexpr float stuck_radius = 25;
 /// Depth an enemy's body may reach into a wall cell before the tick counts as an overlap, in

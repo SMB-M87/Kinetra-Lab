@@ -83,13 +83,13 @@ std::string model_name(Model m) {
 }
 bool supports(Model m, Interaction i) {
     switch (m) {
-    case Model::Kuka:
+    case Model::kuka:
         return i == Interaction::place_housing || i == Interaction::place_trimmer;
-    case Model::Staubli:
+    case Model::staubli:
         return i == Interaction::place_lever || i == Interaction::place_card;
-    case Model::Viper:
+    case Model::viper:
         return i == Interaction::personalize_card;
-    case Model::Manuel:
+    case Model::manuel:
         return i == Interaction::place_lever || i == Interaction::remove_assy;
     default:
         return false;
@@ -97,7 +97,7 @@ bool supports(Model m, Interaction i) {
 }
 namespace {
 /// Upper bounds of a blueprint: file size in bytes, and movers or producers per kind.
-constexpr std::uintmax_t largest_blueprint_file = 8 * 1024 * 1024;
+constexpr std::uintmax_t largest_blueprint_file = std::uintmax_t{8} * 1024 * 1024;
 constexpr std::size_t most_units = 10000;
 
 /// Reads the scalar properties and checks that the floor makes a valid grid.
@@ -148,7 +148,7 @@ class UnitReader {
     /// `position` is the producer's center and `processing` the top-left corner of its
     /// processing place.
     void add_producer(const std::string &id, Model model, Vec2 position, Vec2 processing, bool rectangular) {
-        if (model < Model::Kuka || blueprint_.producers.size() >= most_units)
+        if (model < Model::kuka || blueprint_.producers.size() >= most_units)
             throw std::runtime_error("Invalid producer model or count");
         // The reference's H layout draws stations outside the navigable envelope; only their
         // processing areas must be accessible inside the factory.

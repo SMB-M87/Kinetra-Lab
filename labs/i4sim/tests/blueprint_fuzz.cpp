@@ -27,8 +27,20 @@ const std::filesystem::path &input_file() {
                              ("kinetra-i4sim-blueprint-fuzz-" + std::to_string(kinetra_fuzz_pid()) + ".json");
     return path;
 }
+
+/// Runs `load`, a loader on the fuzz input. Only std::runtime_error, the loaders' answer to an
+/// invalid input, is caught: another exception escapes, and libFuzzer reports it.
+template <typename Load> void rejected_or_loaded(const Load &load) {
+    try {
+        load();
+        // NOLINTNEXTLINE(bugprone-empty-catch): rejecting an invalid input is the expected outcome.
+    } catch (const std::runtime_error &) {
+    }
+}
 } // namespace
 
+// The entry point libFuzzer calls, under the name it requires.
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
     const std::string_view text(reinterpret_cast<const char *>(data), size);
     {
@@ -37,18 +49,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
         if (!out)
             throw std::runtime_error("Cannot write the fuzz input file");
     }
-    // Only std::runtime_error is caught: another exception escapes, and libFuzzer reports it.
-    try {
-        static_cast<void>(i4sim::load_blueprint(input_file()));
-    } catch (const std::runtime_error &) {
-    }
-    try {
-        static_cast<void>(i4sim::load_scenario(input_file()));
-    } catch (const std::runtime_error &) {
-    }
-    try {
-        static_cast<void>(i4sim::parse_motion_settings(text, "fuzz input"));
-    } catch (const std::runtime_error &) {
-    }
+    rejected_or_loaded([] { static_cast<void>(i4sim::load_blueprint(input_file())); });
+    rejected_or_loaded([] { static_cast<void>(i4sim::load_scenario(input_file())); });
+    rejected_or_loaded([text] { static_cast<void>(i4sim::parse_motion_settings(text, "fuzz input")); });
     return 0;
 }

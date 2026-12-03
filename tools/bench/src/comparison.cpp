@@ -592,7 +592,7 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
         if (objective.gate) {
             // Under a gate its verdict is the candidate's; the other tiers are only reported.
             result.gated = true;
-            result.deciding_tier = *objective.gate;
+            result.deciding_tier = objective.gate;
             // A gate whose tier says nothing, every scenario left out, cannot show equivalence.
             result.verdict =
                 result.rows[objective.tiers[*objective.gate].metric].verdict.value_or(Verdict::inconclusive);
