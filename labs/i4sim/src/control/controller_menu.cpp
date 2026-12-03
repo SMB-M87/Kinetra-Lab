@@ -214,12 +214,18 @@ void ControllerMenu::add_traffic_entries(std::vector<kinetra::DebugEntry> &entri
     entries.push_back(std::move(right_of_way));
 }
 
+void ControllerMenu::add_system_entries(std::vector<kinetra::DebugEntry> &entries) {
+    kinetra_lab::add_system_rows(entries, switches_, detail::motion_systems);
+}
+
 std::vector<kinetra::DebugEntry> ControllerMenu::entries(const LayerColors &colors) {
     std::vector<kinetra::DebugEntry> entries;
     folds_.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
                               {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }},
                               {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
-                              {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }}});
+                              {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }},
+                              {std::string(kinetra_lab::systems_section),
+                               [this](auto &rows) { add_system_entries(rows); }}});
     entries.push_back(kinetra_lab::zoom_entry(view_.zoom()));
     entries.push_back({.label = "FRAME SCENE", .action = [this] { view_.frame_scene(); }});
     return entries;

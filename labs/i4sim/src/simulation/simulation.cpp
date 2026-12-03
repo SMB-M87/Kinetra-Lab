@@ -338,6 +338,27 @@ const MotionSettings &Simulation::motion_settings() const {
 std::uint32_t Simulation::seed() const {
     return seed_;
 }
+bool Simulation::system_on(std::size_t index) const {
+    return motion_step_.system_on(index);
+}
+void Simulation::switch_system(std::size_t index, bool on) {
+    if (on == motion_step_.system_on(index))
+        return;
+    motion_step_.switch_system(index, on);
+    if (on)
+        return;
+    // As turning the setting off does: the grants end now, logged, instead of standing
+    // unseen until the system runs again.
+    if (index == motion_system::right_of_way)
+        motion_step_.end_right_of_way(fleet_, ticks_, log_);
+    // Only contact resolution updates `contacting`; off, a mover would show a contact forever.
+    if (index == motion_system::contacts)
+        for (auto &m : fleet_.movers)
+            m.contacting = false;
+}
+std::vector<std::string_view> Simulation::systems_off() const {
+    return motion_step_.systems_off();
+}
 void Simulation::record_events(bool enabled) {
     if (enabled)
         log_.start();

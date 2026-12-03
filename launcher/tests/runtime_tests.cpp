@@ -148,7 +148,7 @@ TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
 }
 
 TEST_CASE("demo and i4sim start with their default debug layers on") {
-    // Tall enough for i4sim's LAYERS section with every part listed but those of AIDS (26 menu rows).
+    // Tall enough for i4sim's LAYERS section with every part listed but those of AIDS (27 menu rows).
     Runtime runtime("Default debug views", 640, 800);
     runtime.reader().read_back(true);
     runtime.poll(false);

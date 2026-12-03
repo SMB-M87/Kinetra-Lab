@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -851,15 +852,15 @@ TEST_CASE("the menu starts with the simulation section open") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS", "FPS",
-                                                         "WORKLOAD", "LAYERS", "MOTION", "TRAFFIC", "ZOOM",
-                                                         "FRAME SCENE"});
+                                                         "WORKLOAD", "LAYERS", "MOTION", "TRAFFIC", "SYSTEMS",
+                                                         "ZOOM", "FRAME SCENE"});
     const auto menu = controller.menu();
     CHECK((menu[0].kind == kinetra::DebugEntryKind::group && menu[0].active() && menu[0].depth == 0));
     CHECK_FALSE(menu[6].active());
     CHECK(menu[1].depth == 1);
-    CHECK_MESSAGE((menu[9].label == "ZOOM" && menu[9].depth == 0 && menu[9].rule_above),
+    CHECK_MESSAGE((menu[10].label == "ZOOM" && menu[10].depth == 0 && menu[10].rule_above),
                   "a rule sets the commands apart from the sections");
-    CHECK_MESSAGE(menu[10].depth == 0, "FRAME SCENE stays outside the sections");
+    CHECK_MESSAGE(menu[11].depth == 0, "FRAME SCENE stays outside the sections");
 }
 
 TEST_CASE("a section heading opens its rows and closes the open section") {
@@ -869,23 +870,42 @@ TEST_CASE("a section heading opens its rows and closes the open section") {
     CHECK(labels(controller) ==
           std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC", "CORRIDOR TRAFFIC",
                                    "JUNCTION TRAFFIC", "PARKING TRAFFIC", "PREDICTIVE PASS", "MAKE WAY",
-                                   "DEPARTURE CHECK", "RIGHT OF WAY", "ZOOM", "FRAME SCENE"});
+                                   "DEPARTURE CHECK", "RIGHT OF WAY", "SYSTEMS", "ZOOM", "FRAME SCENE"});
     choose(controller, "TRAFFIC");
-    CHECK(labels(controller) ==
-          std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC", "ZOOM", "FRAME SCENE"});
+    CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC",
+                                                         "SYSTEMS", "ZOOM", "FRAME SCENE"});
 }
 
 TEST_CASE("the layers section lists every layer as a check box, each with its parts") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "LAYERS");
-    CHECK(labels(controller) ==
-          std::vector<std::string>{
-              "SIMULATION",      "LAYERS",          "GRID",           "HEATMAP", "PATHS",   "ROUTES",
-              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY",       "FORCES",  "SEEK",    "COLLISION",
-              "BORDER",          "PREDICTIVE",      "RESULT",         "AIDS",    "BORDERS", "WALLS",
-              "TRAFFIC ZONES",   "DETECTION",       "CONTACT SHAPES", "MOTION",  "TRAFFIC", "ZOOM",
-              "FRAME SCENE"});
+    CHECK(labels(controller) == std::vector<std::string>{"SIMULATION",
+                                                         "LAYERS",
+                                                         "GRID",
+                                                         "HEATMAP",
+                                                         "PATHS",
+                                                         "ROUTES",
+                                                         "RETREAT TARGETS",
+                                                         "PASSING TARGETS",
+                                                         "VELOCITY",
+                                                         "FORCES",
+                                                         "SEEK",
+                                                         "COLLISION",
+                                                         "BORDER",
+                                                         "PREDICTIVE",
+                                                         "RESULT",
+                                                         "AIDS",
+                                                         "BORDERS",
+                                                         "WALLS",
+                                                         "TRAFFIC ZONES",
+                                                         "DETECTION",
+                                                         "CONTACT SHAPES",
+                                                         "MOTION",
+                                                         "TRAFFIC",
+                                                         "SYSTEMS",
+                                                         "ZOOM",
+                                                         "FRAME SCENE"});
     // VELOCITY is a layer of its own, as in Demo and Dotio; RESULT is a part of FORCES.
     const auto velocity = entry(controller, "VELOCITY");
     CHECK((velocity.kind == kinetra::DebugEntryKind::check && velocity.depth == 1));
@@ -991,7 +1011,7 @@ TEST_CASE("the motion section lists the profile, the planner and the parameters"
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "PROFILE",
                                                          "PLANNER", "RECOVERY", "SAFETY STOP", "SPEED",
                                                          "FORCE", "HORIZON", "STEP", "RESET PARAMETERS",
-                                                         "TRAFFIC", "ZOOM", "FRAME SCENE"});
+                                                         "TRAFFIC", "SYSTEMS", "ZOOM", "FRAME SCENE"});
     CHECK_MESSAGE(!entry(controller, "SPEED").action, "a number row changes only with its buttons");
 }
 
@@ -1066,7 +1086,7 @@ TEST_CASE("the profile list shows the four profiles and closes on a choice") {
     CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::reciprocal);
     CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
     CHECK_MESSAGE(!entry(controller, "PROFILE").active(), "choosing a value closes the list");
-    CHECK(labels(controller).size() == 15);
+    CHECK(labels(controller).size() == 16);
 }
 
 TEST_CASE("choosing the current value only closes the list") {
@@ -1241,6 +1261,65 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     CHECK_MESSAGE(entry(controller, "PREDICTIVE PASS").active(), "the legacy profile keeps the setting");
     CHECK(entry(controller, "RIGHT OF WAY").value() == "LEGACY");
     CHECK_MESSAGE(entry(controller, "RIGHT OF WAY").active(), "the legacy profile keeps the setting");
+}
+
+TEST_CASE("the systems section switches each motion system that may be off, in tick order") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    open_section(controller, "SYSTEMS");
+    CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC",
+                                                         "SYSTEMS", "PREPARE ROUTES", "RESOLVE CONTACTS",
+                                                         "ZOOM", "FRAME SCENE"});
+    for (const auto *label : {"PREPARE ROUTES", "RESOLVE CONTACTS"}) {
+        CAPTURE(label);
+        const auto row = entry(controller, label);
+        CHECK((row.kind == kinetra::DebugEntryKind::check && row.depth == 1));
+        CHECK_MESSAGE(row.active(), "every system is on in a new simulation");
+        choose(controller, label);
+        CHECK_FALSE(entry(controller, label).active());
+    }
+    const auto &simulation = controller.simulation();
+    CHECK_FALSE(simulation.system_on(i4sim::detail::motion_system::prepare_routes));
+    CHECK_FALSE(simulation.system_on(i4sim::detail::motion_system::contacts));
+    CHECK(simulation.systems_off() == std::vector<std::string_view>{"PREPARE ROUTES", "RESOLVE CONTACTS"});
+    choose(controller, "PREPARE ROUTES");
+    CHECK(simulation.systems_off() == std::vector<std::string_view>{"RESOLVE CONTACTS"});
+    // R builds the run anew with the switches, as with the settings, and so does a scene's
+    // replay; a new blueprint is a new run, with every system on.
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    frame(controller, camera, input.tap(Key::r));
+    CHECK(controller.simulation().ticks() == 0);
+    CHECK(controller.simulation().systems_off() == std::vector<std::string_view>{"RESOLVE CONTACTS"});
+    REQUIRE(controller.load(factory));
+    CHECK(controller.simulation().systems_off().empty());
+}
+
+TEST_CASE("every systems row clicked twice leaves the run as it was") {
+    FactoryController clicked(42, true, 200), untouched(42, true, 200);
+    REQUIRE((clicked.load(factory) && untouched.load(factory)));
+    auto camera = camera_for(clicked);
+    SyntheticInput input;
+    frame(clicked, camera, input, 0.5);
+    frame(untouched, camera, input, 0.5);
+    open_section(clicked, "SYSTEMS");
+    for (const auto *label : {"PREPARE ROUTES", "RESOLVE CONTACTS"}) {
+        choose(clicked, label);
+        choose(clicked, label);
+    }
+    CHECK(clicked.simulation().systems_off().empty());
+    for (int second = 0; second < 4; ++second) {
+        frame(clicked, camera, input, 0.5);
+        frame(untouched, camera, input, 0.5);
+    }
+    REQUIRE(clicked.simulation().ticks() == untouched.simulation().ticks());
+    for (std::size_t mover = 0; mover < clicked.simulation().fleet().movers.size(); ++mover) {
+        CAPTURE(mover);
+        const auto &a = clicked.simulation().fleet().movers[mover].body,
+                   &b = untouched.simulation().fleet().movers[mover].body;
+        CHECK(std::bit_cast<std::uint64_t>(a.position) == std::bit_cast<std::uint64_t>(b.position));
+        CHECK(std::bit_cast<std::uint64_t>(a.velocity) == std::bit_cast<std::uint64_t>(b.velocity));
+    }
 }
 
 TEST_CASE("a motion setting the simulation rejects shows its reason and changes nothing") {
