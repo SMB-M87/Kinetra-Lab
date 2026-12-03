@@ -149,9 +149,11 @@ What the baselines established: predictive passing raises throughput without con
 
 | Tier | Metric | Better | Margin |
 | --- | --- | --- | --- |
-| 1 | `steering_contacts`: every SAFETY STOP cut (`safety_cuts`, negligible ones included, D6) plus pair-ticks in contact: the ticks in which steering would have let movers touch, or let them touch | Lower | None |
+| 1 | `steering_contacts`: SAFETY STOP's cuts above `negligible_cut_mm_s` (`safety_cuts - negligible_cuts`) plus pair-ticks in contact: the ticks in which steering would have let movers touch, or let them touch | Lower | None |
 | 2 | `products_per_hour`: completed products per simulated hour after the warm-up, pooled over floors by log ratio | Higher | 1 % |
 | 3 | `waiting_s_per_goal_h`: mover-seconds waiting by displacement per mover-hour with a goal, after the warm-up | Lower | 5 % of the baseline |
+
+Tier 1 leaves out the negligible cuts, a mover flush with a neighbor or border that rounding puts a hair inside the gap: they made up most cuts (on the standard experiment 69 % under Improved, 95 % under Reciprocal, 99.5 % under Original), so with no margin a variant with fewer flush cuts won tier 1 whatever its throughput. That departs from D6's every cut and was settled with the user on 2026-12-03 ([tool](../../../tools/bench/README.md#the-verdict-rule)).
 
 Descriptive beside them: waiting by displacement and by speed in mover-seconds, invariant violations, contacts, every cut and the negligible ones, SAFETY STOP's stops, mover-seconds in SAFETY STOP, pair-seconds in contact, contact episodes, movers stuck at the end, the change in acceleration and ticks per second.
 
@@ -173,7 +175,7 @@ On the standard experiment every count is zero. A mutation that lets every 500th
 | --- | --- | --- |
 | [standard.json](../experiments/standard.json) | Four profiles and four policy mixes, five floors, ten seeds, 250 s: 400 runs | The refactor safety net; budget 150 s |
 | [smoke.json](../experiments/smoke.json) | Two variants, `test-environment`, two seeds, 10 s | The end-to-end CTest script |
-| [comparison-smoke.json](../experiments/comparison-smoke.json) | Original against itself and at half its speed, `test-environment`, ten seeds, 60 s | The end-to-end CTest script's comparison: the copy equivalent, half the speed worse on throughput (its tier 1, four negligible cuts in two seeds of ten, straddles zero and passes) |
+| [comparison-smoke.json](../experiments/comparison-smoke.json) | Original against itself and at half its speed, `test-environment`, ten seeds, 60 s | The end-to-end CTest script's comparison: the copy equivalent, half the speed worse on throughput (its tier 1 is zero in every run, as Original's only cuts, four in two seeds of ten, are negligible, so it is equivalent and passes) |
 | [original-reciprocal.json](../experiments/original-reciprocal.json) | Original as the baseline and Reciprocal, five floors, 30 seeds, 600 s with 60 s of warm-up (D5): 300 runs | A known difference: Reciprocal is worse, on every tier |
 | [departure-check.json](../experiments/departure-check.json) | Reciprocal with DEPARTURE CHECK as the baseline and without, the same floors, seeds and warm-up | What the check still changes |
 | [head-on.json](../experiments/head-on.json) | Reciprocal with every policy, four floors, ten seeds, 1,500 s | The head-on standstills ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills)) |
@@ -185,6 +187,5 @@ The experiments are reports: nothing fails when a step does not converge; the pr
 ## Open points
 
 - `waiting_ticks`, the golden lines' waiting and the inspector's wait rows still read the speed of one step. Under Original, whose velocity alternates while a mover stands, that misses most of the waiting at the default step (on the standard experiment 206 mover-seconds by speed against 1,231 by displacement), so Original's waiting by speed does not compare across steps; Reciprocal waits half as long at the default step as at finer ones, for a reason only partly known ([convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#design)). The measure by displacement replaces it after #244 (D8).
-- Most of SAFETY STOP's cuts are negligible (on the standard experiment 69 % under Improved, 95 % under Reciprocal, 99.5 % under Original), so tier 1, which counts them (D6), mostly counts flush contact with neighbors and borders; with no margin, a variant with clearly fewer such cuts wins tier 1 whatever its throughput (one whose interval straddles zero passes to throughput).
 - The invariants are checked in every run of an experiment; `kinetra_bench` has no `--no-invariants` for timing alone (they cost about a tenth of a run). Determinism across threads is checked by the end-to-end test, not per run, and the conservation invariant has no seeded violation, as no setting of a run can break it.
 - The golden lines do not reach the heatmap refresh timing or the stalled-pair cancellation of predictive passing; the pressure scenarios do not reach the stall time, a plan's retry and progress distance, the lane check's sample time or traffic's reaction time.
