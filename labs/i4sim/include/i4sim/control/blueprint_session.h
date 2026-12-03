@@ -89,7 +89,9 @@ class BlueprintSession {
     /// Pauses a running simulation and runs a paused one; running ends the wait for a start.
     /// A finished simulation ignores it and stays finished.
     void toggle_pause();
-    /// The R key: builds the blueprint anew with the current tick rate and motion settings.
+    /// The R key: builds the blueprint anew with the current tick rate, motion settings and
+    /// motion systems switched off (Simulation::switch_system); a scene's replay keeps them
+    /// too.
     /// A scene replays its goals and runs; any other blueprint waits paused for its start. A
     /// scene that cannot be replayed closes the blueprint and reports the cause.
     void restart();

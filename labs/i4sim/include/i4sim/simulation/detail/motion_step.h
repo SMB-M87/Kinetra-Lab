@@ -11,12 +11,16 @@
 #include "i4sim/simulation/detail/right_of_way_adapter.h"
 #include "i4sim/simulation/detail/safety_stop.h"
 #include "i4sim/simulation/motion_aids.h"
+#include "kinetra_lab/debug.h"
 
 #include <kinetra/simulation/pipeline.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 namespace i4sim::detail {
 /// Route preparation, a system of a motion tick. With coordination on (junction or corridor
@@ -41,8 +45,9 @@ struct CoordinateTraffic {
 /// `SafetyStop` keep state from mover to mover and tick to tick; the others are stateless.
 ///
 /// Of the pipeline's switches only `SafetyStop`'s leaves a tick that runs: switched off, it
-/// gives the run of `MotionSettings::safety_stop` off. The other steps hand the next what it
-/// cannot do without (the surroundings, the target, the velocity), and a mover that skips one
+/// gives the run of `MotionSettings::safety_stop` off, which stays its switch, so the debug
+/// menu has no row for it. The other steps hand the next what it cannot do without (the
+/// surroundings, `MoverStep::around`, the target, the velocity), and a mover that skips one
 /// has no defined move.
 using MoverPipeline = kinetra::Pipeline<MoverStep, NeighborQuery, ChooseTarget, MoverSteering, Accelerate,
                                         SafetyStop, Advance, TrackProgress, Arrive>;
@@ -79,12 +84,39 @@ class MoveMovers {
 /// Of the pipeline's switches only `RightOfWayAdapter`'s gives the run of a setting: switched
 /// off, no mover holds a right of way, as with `MotionSettings::right_of_way` off from the
 /// start. `SnapshotBodies` cannot be switched off: the systems after it read its snapshot.
+/// Which systems the debug menu switches, and why, is in `motion_systems`.
 using MotionPipeline = kinetra::Pipeline<MotionTick, RightOfWayAdapter, PrepareRoutes, SnapshotBodies,
                                          CoordinateTraffic, MoveMovers, ContactResolver>;
-/// The positions in `MotionPipeline` of the systems that code reaches by `system<>()`.
+/// The positions in `MotionPipeline` of the systems that code reaches by `system<>()` or
+/// switches.
 namespace motion_system {
-inline constexpr std::size_t right_of_way = 0, movers = 4, contacts = 5;
+inline constexpr std::size_t right_of_way = 0, prepare_routes = 1, snapshot = 2, coordination = 3, movers = 4,
+                             contacts = 5;
 } // namespace motion_system
+
+/// Every system of `MotionPipeline`, in tick order, with the label the debug menu's SYSTEMS
+/// section and the `systems off` line give it. Switching one off is a debug function
+/// (kinetra::Pipeline); only two leave a tick that runs and are not already a setting's:
+/// - PREPARE ROUTES: off, every mover follows its route in its own step, after coordination
+///   read the routes as the last tick left them (`MotionTick::routes_prepared` stays false).
+/// - RESOLVE CONTACTS: off, touching movers are neither counted nor pushed apart; nothing
+///   after it in the tick reads what it writes.
+///
+/// The others have no row. RIGHT OF WAY is switched by `MotionSettings::right_of_way`, which
+/// gives the same run. SNAPSHOT BODIES hands every later system its snapshot and spatial index
+/// (`MotionTick::index`), which they read without a guard. COORDINATE TRAFFIC clears the last
+/// tick's stop lines and controls: off, they would hold movers for good; the traffic and
+/// passing settings are its switches. MOVE MOVERS off would stand the fleet while production
+/// and time run on, and the frame's steering refill would replay an older tick. SAFETY STOP,
+/// a step of MOVE MOVERS, has its setting as its switch too.
+inline constexpr std::array<kinetra_lab::SystemSwitch, MotionPipeline::size> motion_systems{{
+    {"RIGHT OF WAY", motion_system::right_of_way, false},
+    {"PREPARE ROUTES", motion_system::prepare_routes},
+    {"SNAPSHOT BODIES", motion_system::snapshot, false},
+    {"COORDINATE TRAFFIC", motion_system::coordination, false},
+    {"MOVE MOVERS", motion_system::movers, false},
+    {"RESOLVE CONTACTS", motion_system::contacts},
+}};
 
 /// One movement tick for every mover: route following, traffic and passing coordination,
 /// steering under the selected profile, integration, arrival, and contact resolution. It is
@@ -95,8 +127,8 @@ inline constexpr std::size_t right_of_way = 0, movers = 4, contacts = 5;
 /// so what a mover steers around does not depend on mover order. Contacts are counted before
 /// they are resolved: a pair that keeps touching counts as one contact for as long as it
 /// lasts. The systems hold all state of the motion from tick to tick, and the pipeline holds
-/// them by value: a copy of a motion step runs on independently. Every system and step is
-/// on; nothing here switches one off.
+/// them by value: a copy of a motion step runs on independently, with the same systems on.
+/// Every system and step is on unless switch_system() turned a system off, a debug function.
 class MotionStep {
   public:
     /// Moves all movers by one tick. Adds each mover's travelled distance to its product.
@@ -140,6 +172,25 @@ class MotionStep {
                               movers().steps().system<mover_step::neighbors>().surroundings()};
         refill_.run(replay);
     }
+    /// Whether the system at `index` of `MotionPipeline` runs. Throws std::out_of_range when
+    /// `index >= MotionPipeline::size`.
+    bool system_on(std::size_t index) const { return pipeline_.enabled(index); }
+    /// Switches the system at `index` of `MotionPipeline` on or off: it is not called while it
+    /// is off, and its own state stays as it was (kinetra::Pipeline). A debug function;
+    /// Simulation::switch_system says what else a switch does. Throws std::out_of_range when
+    /// `index >= MotionPipeline::size`.
+    void switch_system(std::size_t index, bool on) {
+        if (on)
+            pipeline_.enable(index);
+        else
+            pipeline_.disable(index);
+    }
+    /// The labels of the systems that are off (`motion_systems`), in tick order; empty while
+    /// every one runs.
+    std::vector<std::string_view> systems_off() const {
+        return kinetra_lab::systems_off(pipeline_, motion_systems);
+    }
+
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {

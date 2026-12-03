@@ -153,7 +153,9 @@ class FactorySession final : public kinetra_lab::Session {
         if (!controller_.loaded())
             return controller_.message().empty() ? "Loadscreen" : "Loadscreen | " + controller_.message();
         const auto &simulation = controller_.simulation();
-        return simulation.blueprint().name + (simulation.running() ? " | RUNNING" : " | PAUSED");
+        const auto off = simulation.systems_off();
+        return simulation.blueprint().name + (simulation.running() ? " | RUNNING" : " | PAUSED") +
+               (off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off));
     }
 
   private:
