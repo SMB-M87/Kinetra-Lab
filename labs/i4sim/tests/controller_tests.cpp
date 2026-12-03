@@ -1190,6 +1190,20 @@ TEST_CASE("reset parameters restores the default speed, force, horizon and step"
     CHECK_MESSAGE(controller.simulation().updates_per_second() == 200, "UPS follows the step back");
 }
 
+TEST_CASE("reset parameters switches every motion system on again") {
+    FactoryController controller(42, true, 200);
+    REQUIRE(controller.load(factory));
+    open_section(controller, "SYSTEMS");
+    choose(controller, "PREPARE ROUTES");
+    choose(controller, "RESOLVE CONTACTS");
+    REQUIRE(controller.simulation().systems_off().size() == 2);
+    open_section(controller, "MOTION");
+    choose(controller, "RESET PARAMETERS");
+    CHECK(controller.simulation().systems_off().empty());
+    for (std::size_t system = 0; system < i4sim::detail::MotionPipeline::size; ++system)
+        CHECK(controller.simulation().system_on(system));
+}
+
 TEST_CASE("the step row halves and doubles the step with UPS, within the horizon's limit") {
     FactoryController controller(42, true, 300);
     REQUIRE(controller.load(factory));

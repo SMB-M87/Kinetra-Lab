@@ -33,14 +33,14 @@ class ControllerMenu {
     ControllerMenu &operator=(const ControllerMenu &) = delete;
 
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION,
-    /// TRAFFIC and SYSTEMS, each followed by its rows while it is open, then, below a rule,
-    /// ZOOM and FRAME SCENE. SYSTEMS holds a check per motion system with a row in
-    /// `detail::motion_systems`, in tick order, on while it runs, a debug function. At most
-    /// one section is open; SIMULATION is open at the start. A click on a heading opens that
-    /// section and closes the other, or closes it when it was open (kinetra::DebugFolds).
-    /// PROFILE and PLANNER open a list of their values below them; choosing a value closes the
-    /// list. A layer row gets the swatch `colors` gives for its layer; without `colors` no row
-    /// has one.
+    /// TRAFFIC and SYSTEMS, each followed by its rows while it is open, then, below a rule, ZOOM
+    /// and FRAME SCENE. SYSTEMS holds a check per motion system with a row in
+    /// `detail::motion_systems`, in tick order, on while it runs, a debug function. At most one
+    /// section is open; SIMULATION is open at the start. A click on a heading opens that section
+    /// and closes the other, or closes it when it was open (kinetra::DebugFolds). PROFILE and
+    /// PLANNER open a list of their values below them; choosing a value closes the list. RESET
+    /// PARAMETERS also switches every motion system on again. A layer row gets the swatch `colors`
+    /// gives for its layer; without `colors` no row has one.
     std::vector<kinetra::DebugEntry> entries(const LayerColors &colors = {});
     /// The FPS row's setting, in the SIMULATION section after UPS; the session applies it to
     /// the runtime once per drawn frame. It outlives every loaded blueprint.
