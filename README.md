@@ -154,7 +154,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_i4sim
 ```
 
-Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, the `linux` CI job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and warning-free Lab module warnings as errors. A `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang, the graphics and smoke tests on Mesa's software OpenGL. The required `checks` status follows the Linux and Windows builds, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](.agents/README.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
+Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, the `linux` CI job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets, and in parallel entries the `asan`, `fuzz` and `coverage` presets and clang-tidy on the changed files. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and warning-free Lab module warnings as errors. A `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang, the graphics and smoke tests on Mesa's software OpenGL. The required `checks` status follows the Linux and Windows builds, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](.agents/README.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
 
 `tools/build.sh` builds and tests both Kinetra and Lab. When the MinGW-w64 cross compiler, Ninja and ccache are installed, it also builds the Windows executables in `build-windows/` without running their tests ([Windows](docs/windows.md#quick-start-from-wsl)); otherwise it says it skipped them. It can be invoked from any working directory and refreshes generated CMake configuration when the checkout has moved. Build outputs are local artifacts; do not copy them between machines.
 
@@ -212,7 +212,15 @@ Offscreen support depends on SDL/Mesa; alternatively use a desktop or Xvfb. Soft
 
 The `headless` preset builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`, which omits the launcher and graphical executables, and with the Lab warnings on, so code that only the headless build compiles is checked as well. The `dev` and `release` test presets skip the `graphics` label.
 
-`KINETRA_LAB_FUZZ=ON`, which the `fuzz` preset sets with Clang, adds libFuzzer targets and their fixed-time smoke runs, CTest label `fuzz`: so far i4sim's blueprint loaders ([blueprint fuzzing](labs/i4sim/tests/README.md#blueprint-fuzzing)). Other compilers skip them with a warning, and no CI job builds them.
+`KINETRA_LAB_FUZZ=ON`, which the `fuzz` preset sets with Clang, adds libFuzzer targets and their fixed-time smoke runs, CTest label `fuzz`: so far i4sim's blueprint loaders ([blueprint fuzzing](labs/i4sim/tests/README.md#blueprint-fuzzing)). Other compilers skip them with a warning; CI's `fuzz` entry runs the preset on every pull request.
+
+The `asan` preset builds the headless code at `-O1` with AddressSanitizer and UndefinedBehaviorSanitizer, and the `coverage` preset with GCC's coverage counters for the [coverage report](tools/coverage/README.md); the `tidy` preset only writes the compile commands for [clang-tidy on changed files](tools/tidy/README.md). CI runs all three on every pull request, in parallel with the build, the sanitizers and coverage without the soak runs:
+
+```sh
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan -LE soak -j 4
+cmake --workflow --preset coverage && python3 tools/coverage/coverage_report.py --gcovr <gcovr>
+cmake --preset tidy && python3 tools/tidy/tidy_changed.py --base origin/main
+```
 
 CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case and `-LE soak` to skip the Demo crowd, long Dotio behavior and i4sim contact runs.
 

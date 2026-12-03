@@ -80,6 +80,8 @@ if(BUILD_TESTING)
     add_subdirectory(tools/bench)
     add_subdirectory(tools/verify)
     add_subdirectory(tools/math_check)
+    add_subdirectory(tools/tidy)
+    add_subdirectory(tools/coverage)
 endif()
 
 # Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). They are
