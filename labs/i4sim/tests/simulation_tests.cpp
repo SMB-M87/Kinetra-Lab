@@ -2703,6 +2703,47 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
     }
 }
 
+TEST_CASE("an arrival keeps its trip's count without progress unless its switch resets it") {
+    // #363: a mover that reaches its place after a stall arrives with the count of steps
+    // without progress of its approach. TrackProgress runs before Arrive and finds no progress
+    // in the last hundredth of a millimeter; Arrive then snaps the mover onto its place. With
+    // NumericsSettings::arrival_resets_progress the count ends with the trip, so the next
+    // goal's plan and Simulation::stalled() no longer read it; off, it stays as before.
+    auto b = fixture();
+    b.producers.clear();
+    b.movers = {{"arriving", Model::APM4220, {1000, 700}}};
+    Simulation scene(b);
+    scene.set_workload(false);
+    MotionBench bench(scene);
+    auto &arriving = bench.fleet.movers[0];
+    const Vec2 place = arriving.body.position;
+    arriving.destination = place;
+    arriving.route.follow({place});
+    arriving.lifecycle = MoverLifecycle::moving;
+    arriving.body.position = place + Vec2{0.05f, 0};
+    const unsigned stale = bench.motion.stall + 1;
+    bench.fleet.progress[0].no_progress = stale;
+    bench.fleet.progress[0].best_remaining = 0.05f;
+    detail::Surroundings around;
+
+    for (const bool reset : {false, true}) {
+        CAPTURE(reset);
+        auto fleet = bench.fleet;
+        auto motion = bench.motion;
+        motion.settings.numerics.arrival_resets_progress = reset;
+        detail::Goals goals{bench.floor, fleet, bench.traffic, bench.passing, bench.log, motion, 1};
+        detail::MotionTick tick{goals, bench.production};
+        detail::MoverStep step{tick, 0};
+        step.around = &around;
+        detail::TrackProgress().run(step);
+        REQUIRE(fleet.progress[0].no_progress == stale);
+        detail::Arrive().run(step);
+        CHECK_FALSE(fleet.movers[0].moving());
+        CHECK(fleet.movers[0].body.position == place);
+        CHECK(fleet.progress[0].no_progress == (reset ? 0u : stale));
+    }
+}
+
 TEST_CASE("RIGHT OF WAY off and its system switched off give the same run") {
     // The corridor fixture's head-on standstill, which RIGHT OF WAY unlocks: with the setting
     // off no mover ever holds one, and with the system switched off under the setting neither.
