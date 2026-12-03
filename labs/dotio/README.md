@@ -183,7 +183,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 | [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_dotio_metamorphic` | Metamorphic relations (#243, step 11): authored arenas of pursuers turned by quarter turns about the grid's center, moved by a 16-cell window step and by 64 and 80 cells, and with the enemies in reverse pool slots give each enemy's sighting within 3 updates, the same passing plans and contacts, and the closest approach within 2 legacy pixels ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (label `graphics`) | Drawing between ticks, rendering, statistics, labels, Ghost, the layering and length of arrows and paths, state colors, the aids |
 | [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: difficulties, variants and their faults, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments |
-| [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`; the cornered enemy |
+| [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` and `kinetra_dotio_bench_standard` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`, and the standard experiment against its recording; the cornered enemy |
 
 The suites share their worlds and the only access to an enemy's AI state through [dotio/testing/worlds.h](tests/include/dotio/testing/worlds.h), so a change of Dotio's classes changes the helpers, not the cases ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes)).
 
@@ -217,7 +217,7 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 
 | Experiment | Runs | What for |
 | --- | --- | --- |
-| [standard.json](experiments/standard.json) | 12 seeds of 180 s at every difficulty | The behavior benchmark's games; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, recorded on Linux with GCC and glibc |
+| [standard.json](experiments/standard.json) | 12 seeds of 180 s at every difficulty | The behavior benchmark's games; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, the same on every platform: `kinetra_dotio_bench_standard` (label `soak`) compares it in CI on Linux and on Windows with GCC and Clang |
 | [wander.json](experiments/wander.json) | The same, steering and path wander | The two wander modes side by side |
 | [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal; `compare` refuses the two outputs, as Dotio has no metrics for the comparison |
 | [soak.json](experiments/soak.json) | Seed 1 for 100,020 ticks | `kinetra_dotio_bench_soak` (label `soak`): every update runs one tick |
@@ -228,7 +228,7 @@ cmake --build --preset release --target kinetra_bench
     --recorded labs/dotio/experiments/standard.recording.csv   # must end with "Every run equals the recording"
 ```
 
-The game is the same on every platform, but the scripted player picks the direction of each walk with the C library's `sin` and `cos`, as the behavior benchmark did, so another C library can round a goal cell differently and play another game: compare a recording on the toolchain it was recorded with. Kinetra's `sin` and `cos` would hold everywhere, but would change every seed's game and fingerprint.
+The game and the scripted player are the same on every platform: the player picks the direction of each walk with Kinetra's `unit_vector` (its `cos` and `sin`), which rounds alike on every C library, where the behavior benchmark took the C library's `sinf` and `cosf`, which differ in the last bit between glibc and Windows' C runtime ([#372](https://github.com/SMB-M87/Kinetra-Lab/issues/372)). On glibc the two give the same goal cell for every one of the player's 3,600 angles and 11 distances, so the switch left [standard.recording.csv](experiments/standard.recording.csv) bit for bit as it was recorded.
 
 `kinetra_dotio_cornered_benchmark [--updates N]` times what the experiments do not: a cornered enemy, recovering two cells from a standing or walking player in an arena without a shelter, so that every shelter search finds nothing. CTest runs it for 600 updates as `kinetra_dotio_cornered_smoke`, which fails when the enemy leaves its recovery.
 
@@ -243,7 +243,6 @@ Not covered: balance and desktop feel (a playtest), recovery under real play, an
 - No layer draws passing plans; in a column the trailing enemy drives into the first plan's lane, which ends obstructed.
 - With FORCES, PATHS and AIDS on, the debug menu is 29 rows and runs past a 720-pixel window and over the HUD bars.
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
-- The experiments' scripted player picks its walks with the C library's `sin` and `cos`, so [standard.recording.csv](experiments/standard.recording.csv) holds only with the C library it was recorded with; Kinetra's would hold everywhere, at the price of new games for every seed.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](../../docs/performance.md#dotio)).
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.
 
