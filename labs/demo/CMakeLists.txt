@@ -30,6 +30,23 @@ if(BUILD_TESTING)
         SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/scenario_tests.cpp
             tests/showcase_tests.cpp tests/world_classes_tests.cpp
         LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
+    # Demo's adapter for kinetra_bench (tools/bench): showcases and Terrain as scenarios, motion
+    # models as variants, one headless run per seed; tested here for its own small cases.
+    add_library(kinetra_demo_bench_adapter STATIC tests/bench_adapter.cpp)
+    target_link_libraries(kinetra_demo_bench_adapter
+        PUBLIC kinetra_demo_testing Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
+    kinetra_add_doctest(kinetra_demo_bench_adapter_tests PREFIX kinetra_demo_bench_adapter
+        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_demo_bench_adapter nlohmann_json::nlohmann_json)
+    target_compile_definitions(kinetra_demo_bench_adapter_tests PRIVATE
+        KINETRA_DEMO_EXPERIMENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/experiments")
+    # Seeded runs through kinetra_bench: the smoke experiment twice, on two threads and on one,
+    # equal.
+    add_test(NAME kinetra_demo_bench_smoke COMMAND ${CMAKE_COMMAND}
+        "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+        "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/experiments/smoke.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
+    set_tests_properties(kinetra_demo_bench_smoke PROPERTIES LABELS unit)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/session.cpp)

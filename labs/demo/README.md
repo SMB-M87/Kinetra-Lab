@@ -207,7 +207,7 @@ Navigation is Kinetra's [planner](../../external/Kinetra/docs/engine/navigation.
 - **A showcase script.** A class with `agent_count` and `update(dt, agents, legs)`, starting legs only through `ShowcaseLegs::send`, as an alternative of `Showcase::Script`; test it alone in `showcase_tests.cpp`.
 - **An agent activity.** A state type in `Agent::Activity`, entered with `activity_.change<State>(*this)`, saying what `wandering()` and `holding()` report.
 - **A test with exact geometry.** `arrange` the movers and obstacles instead of relying on seeded terrain; `place_agents` and `command_agent` set up agents (`terrain_tests.cpp`, `passing_tests.cpp`).
-- **A behavior change.** Print the new characterization lines with `KINETRA_PRINT_GOLDEN=1`, copy them into `crowd_characterization_tests.cpp` and `scene_characterization_tests.cpp`, and explain why. A refactor leaves every line as it is; a changed fingerprint behind unchanged counts means changed arithmetic or order.
+- **A behavior change.** Print the new characterization lines with `KINETRA_PRINT_GOLDEN=1`, copy them into `crowd_characterization_tests.cpp` and `scene_characterization_tests.cpp`, record [standard.recording.csv](experiments/standard.recording.csv) anew from `recording.csv` of the standard experiment ([experiments](#experiments)), and explain why. A refactor leaves every line as it is; a changed fingerprint behind unchanged counts means changed arithmetic or order.
 - **Pitfalls.** Reordering floating-point operations or the world's calls (`add_mover`, `insert_terrain`, `evict`, `remove_terrain`) changes the lines even when it looks equivalent. A reference into the world is valid until the next `stream`, an index until the next removal: hold a handle.
 
 ## Tests
@@ -223,6 +223,8 @@ All suites but the graphics one run without a window and share [demo/testing/sce
 | [application_tests.cpp](tests/application_tests.cpp), [debug_menu_tests.cpp](tests/debug_menu_tests.cpp), [scenario_tests.cpp](tests/scenario_tests.cpp), [showcase_tests.cpp](tests/showcase_tests.cpp), [world_classes_tests.cpp](tests/world_classes_tests.cpp) | `kinetra_demo` | The frame, pause, UPS and input; tuning; forces and aids, also refilled while paused; snapshots and trails; the menu's rows; the scenarios; each showcase script and every showcase for 40 s; each part of the simulation on its own |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_demo_passing` | Plans ending on a new goal, PASSING off and `place_agents`; four pressure situations under both models, asserting outcomes |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_demo_graphics` (label `graphics`) | The inspector, the length and layering of arrows and routes, the aids |
+| [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_demo_bench_adapter` | The experiments' adapter: scenarios, variants and their faults, runs equal on one thread and on four, legs and formation, the event log, `runs.csv` and the statistics; a variant against itself equivalent on every tier, and legacy steering against reciprocal avoidance decided, through Kinetra's paired statistics ([experiments](#experiments)) |
+| [bench_smoke.cmake](tests/bench_smoke.cmake) | `kinetra_demo_bench_smoke` | The smoke experiment through `kinetra_bench` on two threads and on one, equal by runs and event logs |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_demo_arguments`, `kinetra_smoke:demo` | Invalid `--frames`; a 120-frame start and exit |
 
 ```sh
@@ -234,10 +236,42 @@ cmake --workflow --preset graphics   # adds kinetra_demo_graphics
 
 The contact response of whole bodies is tested in Kinetra (`kinetra_contact_response_tests`). Desktop feel and performance need manual checks.
 
+### Experiments
+
+Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/README.md), through Demo's adapter ([bench_adapter.h](tests/include/demo/testing/bench_adapter.h), target `kinetra_demo_bench_adapter`): Demo's first benchmark. A run is an `Application` with an idle player and the camera of a new 1280 by 800 session, one tick per frame at the default settings but the variant's, and an observer that reads the simulation after every tick. It measures [Demo's objective](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#demo), tier by tier: no deep overlap and no exhausted sweep budget, then less contact, then more legs per minute (in Fleet and Swarm a smaller formation error), then less waiting.
+
+| In an experiment | For Demo |
+| --- | --- |
+| Scenario | A showcase by its `--scenario` name (`maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`), or `terrain-N`: Terrain with N initial agents (0 to 300). Gravity has no agents and is no scenario |
+| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"` |
+| `seconds` | Simulated time at 120 ticks per second, rounded up to a whole tick |
+| `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; and `fingerprint`, every moving body's position and velocity after every tick |
+| Output | The mean of each statistic per variant and scenario over its seeds, one column per scenario; `statistics.csv` with `--output` |
+| Event log | `events/VARIANT/SCENARIO-SEED.csv`, a line per counted event: `tick,agent,event,detail`, where `event` is `arrive`, `timeout`, `deep_overlap` (no agent; `detail` the two mover indices and the depth) or `sweep_exhausted` (no agent) |
+
+Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and 0.01 units: an awake agent that does not hold and moves at most 0.01 units in a window waits for it, 2.5 % of its top speed, as i4sim's 10 mm/s is of 400 mm/s. A travelling agent's destination is its goal; a wanderer's is its home, since the point it aims at moves every tick, so a wanderer waits when it stands still.
+
+| Experiment | Runs | What for |
+| --- | --- | --- |
+| [standard.json](experiments/standard.json) | Every showcase and `terrain-48` (the default crowd), 30 seeds of 60 s, reciprocal avoidance | Demo's benchmark; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, recorded on Linux with GCC |
+| [avoidance.json](experiments/avoidance.json) | The same, reciprocal avoidance and legacy steering | The two avoidance models side by side |
+| [smoke.json](experiments/smoke.json) | Corridor, Chaos, Fleet and `terrain-24`, 2 seeds of 2 s, both models | `kinetra_demo_bench_smoke`: run on two threads and on one, equal |
+
+```sh
+cmake --build --preset release --target kinetra_bench
+./build-release/kinetra_bench run labs/demo/experiments/standard.json --output /tmp/demo-refactor --events \
+    --recorded labs/demo/experiments/standard.recording.csv   # must end with "Every run equals the recording"
+```
+
+The seed varies only Chaos, whose roaming points it draws, and Terrain, whose world and crowd it makes. The other showcases hold their agents on arrival from the start and draw nothing, so every seed runs them alike: their 30 pairs are one exact difference, not a spread.
+
+Not covered: the player's input and clicks, the debug menu's tuning, and a crowd that streams while the player walks.
+
 ## Open points
 
 - The circular planning envelope can reject narrow gaps, and moving crowds may prevent arrival; an agent near the edge of the active area can walk out and fall asleep there.
 - At a UPS the processor cannot reach, the simulation runs slower than asked and the statistics line shows by how much ([performance](../../docs/performance.md#demo)).
 - Streaming still drops the last tick's steering record when it changes the movers, although by handle it would stay right; keeping it changes the characterization, so it is left for a change of its own.
 - No layer draws passing plans; in the doorway and in a column most plans end obstructed, and agents pass by avoidance alone.
+- The seed changes only Chaos and Terrain, so the experiments' statistics over seeds have a spread only there; the other showcases give one run per variant whatever the seed.
 - Decisions behind this design: [camera-driven terrain](https://github.com/SMB-M87/Kinetra/wiki/2026-11-15-decision-0002-camera-driven-terrain), [application boundary](https://github.com/SMB-M87/Kinetra/wiki/2026-11-15-decision-0004-sandbox-application-boundaries), [agent lifecycle](https://github.com/SMB-M87/Kinetra/wiki/2026-11-15-decision-0005-sandbox-agent-lifecycle).

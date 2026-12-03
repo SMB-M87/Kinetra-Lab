@@ -10,7 +10,7 @@ target_link_libraries(kinetra_bench_core PUBLIC Kinetra::Experiment PRIVATE nloh
 
 add_executable(kinetra_bench src/main.cpp)
 target_link_libraries(kinetra_bench PRIVATE kinetra_bench_core kinetra_i4sim_bench_adapter
-    kinetra_dotio_bench_adapter)
+    kinetra_dotio_bench_adapter kinetra_demo_bench_adapter)
 kinetra_i4sim_bundle_blueprints(kinetra_bench)
 
 kinetra_add_doctest(kinetra_bench_tests PREFIX kinetra_bench

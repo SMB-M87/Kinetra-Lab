@@ -1,0 +1,185 @@
+#pragma once
+// Demo's adapter for kinetra_bench (tools/bench): an experiment's scenarios are Demo's
+// showcases (Maze to Swarm) and Terrain with an agent count, its variants the agents' motion
+// models (reciprocal avoidance or legacy steering, passing, wander mode), and a run is a
+// seeded Demo played headless for the experiment's simulated seconds, with an idle player and
+// the camera of a new session. kinetra_bench reads the experiment file, runs the matrix on
+// Kinetra's runner and writes the tables; this adapter gives what only Demo knows: the
+// scenarios, the variants' settings, one run with the metrics of Demo's objective, its
+// columns, its event log and the statistics per variant and scenario.
+//
+// Demo's objective
+// (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#demo), tier by tier:
+// no deep overlap and no exhausted sweep budget; then less contact between moving bodies; then more legs
+// completed per minute (in Fleet and Swarm a smaller formation error); then less waiting by displacement.
+#include "demo/scenario.h"
+#include "demo/world/tuning.h"
+
+#include <kinetra/experiment/runner.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <ostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace demo::testing {
+
+/// Window and net displacement of the waiting measure (kinetra::ProgressWindows): an agent
+/// that moves at most 0.01 world units in 0.1 simulated seconds waits. 0.1 units per second is
+/// 2.5 % of an agent's top speed, as i4sim's 10 mm/s is of its 400 mm/s.
+inline constexpr double waiting_window_seconds = 0.1;
+inline constexpr float waiting_distance = 0.01f;
+/// Largest overlap between two moving bodies that is not deep, in world units: contact
+/// correction leaves about 0.001, more means the bodies ran into each other (the crowd
+/// invariants' tolerance).
+inline constexpr float deep_overlap = 0.01f;
+
+/// What one run counts: sums over its ticks, from which the statistics form rates. Ticks are
+/// Demo's fixed ticks, 120 per simulated second; lengths are world units.
+struct CrowdRun {
+    /// Ticks run.
+    std::uint64_t ticks{};
+    /// Agents at the end of the run.
+    std::uint64_t agents{};
+    /// Agent-ticks of awake agents.
+    std::uint64_t awake_ticks{};
+    /// Pair-ticks in which two moving bodies (agents, the player, props) overlapped deeper than
+    /// deep_overlap, and the deepest overlap of two moving bodies after any tick.
+    std::uint64_t deep_overlaps{};
+    float deepest_overlap{};
+    /// Ticks after which the world's swept-event budget was exhausted.
+    std::uint64_t sweep_exhausted{};
+    /// Pair-ticks in which two moving bodies touched or overlapped (kinetra::collide()).
+    std::uint64_t contact_ticks{};
+    /// Commanded legs that ended by arrival, and those that ran out of time.
+    std::uint64_t legs{}, legs_timed_out{};
+    /// Distance from each agent of a follow script (Fleet, Swarm) to its slot, summed over the
+    /// agent-ticks, and those agent-ticks; zero in the other scenarios.
+    double formation_distance{};
+    std::uint64_t formation_ticks{};
+    /// Windows of kinetra::ProgressWindows that counted as waiting, over every agent.
+    std::uint64_t waiting_windows{};
+    /// Agent-ticks in which an agent's avoidance could not meet every constraint.
+    std::uint64_t avoidance_limited{};
+    /// Every moving body's position and velocity after every tick, and the number of agents,
+    /// hashed (kinetra_lab::testing::Fingerprint): equal for equal runs on any machine.
+    std::uint64_t fingerprint{};
+    /// Wall time of the ticks alone, without the observation, in seconds. Not compared:
+    /// kinetra_bench reports it as the run's time.
+    double seconds{};
+
+    /// Simulated seconds of `ticks` Demo ticks.
+    static double simulated(std::uint64_t ticks);
+    /// Pair-seconds in contact.
+    double contact_seconds() const { return simulated(contact_ticks); }
+    /// Legs completed per simulated minute.
+    double legs_per_minute() const;
+    /// Mean distance from an agent of a follow script to its slot; zero without one.
+    double formation_error() const;
+    /// Agent-seconds waiting by displacement.
+    double waiting_seconds() const;
+};
+
+/// A variant of an experiment: a named motion model of the agents.
+struct BenchVariant {
+    /// Letters, digits, `-` and `_`.
+    std::string name;
+    /// `"avoidance": "reciprocal"` (the default) or `"legacy"`.
+    bool reciprocal{true};
+    /// `"passing": true` turns predictive passing on; off by default.
+    bool passing{};
+    /// `"wander": "steering"` (the default) or `"route"`.
+    WanderMode wander{WanderMode::steering};
+};
+
+/// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.
+struct BenchScenario {
+    /// As the experiment file writes it: a showcase's lowercase name (`maze`, `doorway`,
+    /// `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`), or
+    /// `terrain-N` with N initial agents (0 to 300).
+    std::string name;
+    Scenario scenario{Scenario::terrain};
+    /// Initial agents of Terrain; zero for a showcase, which places its own.
+    int agents{};
+};
+
+/// Demo's side of one experiment, built from its file's matrix. Every member function is safe
+/// to call from several threads at once: a run shares nothing with another.
+class BenchAdapter {
+  public:
+    /// What one run gives; kinetra_bench reads its `ticks` and its wall time `seconds`.
+    using Result = CrowdRun;
+
+    /// The compared columns of runs.csv, the key first.
+    static constexpr std::string_view columns =
+        "variant,scenario,seed,ticks,agents,awake_agent_s,deep_overlaps,deepest_overlap,sweep_exhausted,"
+        "contact_pair_s,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
+        "avoidance_limited_agent_s,fingerprint";
+
+    /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
+    /// variant from `variant_settings`, the JSON object of each, parallel to
+    /// `experiment.variants`. Each run plays `seconds` at Demo's 120 ticks per second (see
+    /// ticks()). Throws std::runtime_error naming the problem: an unknown scenario, Gravity,
+    /// whose falling shapes are no agents, a Terrain agent count outside 0 to 300, a variant
+    /// that is not a JSON object, an unknown property or value in it, or seconds that would
+    /// give more than 100,000,000 ticks.
+    BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
+                 double seconds);
+
+    const std::vector<BenchVariant> &variants() const { return variants_; }
+    const std::vector<BenchScenario> &scenarios() const { return scenarios_; }
+
+    /// Ticks a run takes to play the experiment's seconds at 120 ticks per second, rounded up:
+    /// 60 seconds are 7,200 ticks.
+    std::uint64_t ticks() const { return ticks_; }
+
+    /// Plays `run` (indices into variants() and scenarios(), and its seed), and writes its event
+    /// log to `event_log` when given. Throws std::runtime_error when a frame does not run
+    /// exactly one tick, a moving body's motion becomes nonfinite, or the log cannot be
+    /// written.
+    CrowdRun run(const kinetra::ExperimentRun &run,
+                 const std::optional<std::filesystem::path> &event_log) const;
+
+    /// Writes the result columns of `result`, those of `columns` after the key, comma-separated;
+    /// fractional values with 17 significant digits, so that the statistics follow from them
+    /// exactly.
+    void write_values(std::ostream &out, const CrowdRun &result) const;
+
+    /// The event log file of `run` under an events directory: `variant/scenario-seed.csv`.
+    std::filesystem::path event_file(const kinetra::ExperimentRun &run) const;
+
+    /// Writes the statistics per variant as tables to `out`, one column per scenario, and with
+    /// `output` the file `statistics.csv` (per variant and scenario) in that directory.
+    void report(std::ostream &out, const std::optional<std::filesystem::path> &output,
+                std::span<const kinetra::ExperimentRun> runs, std::span<const CrowdRun> results) const;
+
+  private:
+    std::vector<BenchVariant> variants_;
+    std::vector<BenchScenario> scenarios_;
+    std::uint64_t ticks_{};
+};
+
+/// Plays `ticks` ticks of `scenario` with `seed` under `variant`, with an idle player and the
+/// camera of a new 1280 by 800 session, one tick per frame, and counts what happens. With
+/// `events`, writes a line per counted event to it: `tick,agent,event,detail` (see the module
+/// README).
+CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
+                    std::uint64_t ticks, std::ostream *events = nullptr);
+
+/// The value of one statistic of a run, by its column in statistics.csv.
+struct CrowdStatistic {
+    /// The table's label, with its unit.
+    std::string_view label;
+    /// Its column in statistics.csv and runs.csv.
+    std::string_view column;
+    double (*value)(const CrowdRun &);
+};
+
+/// The statistics of report(), in the order of Demo's objective, then the descriptive ones.
+std::span<const CrowdStatistic> crowd_statistics();
+} // namespace demo::testing
