@@ -2440,13 +2440,17 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
     // Without it, default motion touches in 20,000 ticks: Improved steering leaves the last
     // millimeters to borders and contact resolution. On test-environment, seed 42, it touched
     // 16 times until 2026-11-29, when queue heads began to leave around their parked neighbors.
+    // With relative rounding guards (#244, step 4) SAFETY STOP's flush is Kinetra's, derived from
+    // the coordinates, and its border gap stays 0.001 mm: still no touch.
     std::uint64_t unguarded = 0;
-    for (const bool safety_stop : {false, true}) {
+    for (const auto [safety_stop, relative_guards] : {std::pair{false, false}, {true, false}, {true, true}}) {
         CAPTURE(safety_stop);
+        CAPTURE(relative_guards);
         Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
         auto settings = simulation.motion_settings();
         CHECK_MESSAGE(settings.safety_stop, "SAFETY STOP is on by default");
         settings.safety_stop = safety_stop;
+        settings.numerics.relative_guards = relative_guards;
         simulation.configure_motion(settings);
         simulation.record_events(true);
         simulation.run();

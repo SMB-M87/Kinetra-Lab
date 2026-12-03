@@ -398,6 +398,8 @@ struct ScaledRun {
     std::vector<Vec2> positions, velocities;
     std::vector<SimulationEvent> events;
     std::uint64_t contacts{}, safety_stops{}, completed{}, waiting_ticks{};
+    /// Reciprocal's movers whose avoidance was limited, summed over the ticks.
+    std::uint64_t limited{};
     double waiting_seconds{};
     std::size_t stuck{};
 };
@@ -421,6 +423,7 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         simulation.tick();
         flow.observe(simulation);
+        result.limited += simulation.motion().avoidance_limited();
         for (const auto &m : simulation.fleet().movers) {
             result.positions.push_back(m.body.position);
             result.velocities.push_back(m.body.velocity);
@@ -481,6 +484,7 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         }
         CHECK(other.contacts == base.contacts);
         CHECK(other.safety_stops == base.safety_stops);
+        CHECK(other.limited == base.limited);
         CHECK(other.completed == base.completed);
         CHECK(other.waiting_ticks == base.waiting_ticks);
         CHECK(other.waiting_seconds == base.waiting_seconds);

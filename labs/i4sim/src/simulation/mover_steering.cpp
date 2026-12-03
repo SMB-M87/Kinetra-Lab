@@ -4,13 +4,26 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/avoidance.h>
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/steering.h>
 
+#include <algorithm>
 #include <cmath>
 #include <ranges>
 
 namespace i4sim::detail {
 using namespace kinetra;
+namespace {
+/// Acceleration in millimeters per step squared above which the border correction counts as
+/// acting, so that Reciprocal's avoidance counts as limited: a rounding guard on a difference
+/// of two accelerations, which rounding alone leaves nonzero.
+constexpr float border_correction_mm = 0.00001f;
+/// The same with relative rounding guards (`NumericsSettings::relative_guards`): this many
+/// float epsilons of the larger of the two accelerations. The largest power of two whose guard
+/// at the default acceleration limit, 0.6 mm per step squared, stays within
+/// `border_correction_mm`: 9.2e-6 mm per step squared.
+constexpr float border_correction_epsilons = 128;
+} // namespace
 
 void ChooseTarget::run(MoverStep &step) const {
     const auto &tick = step.tick;
@@ -278,8 +291,12 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     m.forces.acceleration = result.acceleration;
     m.forces.predictive = result.acceleration - m.forces.seek;
     constrain(call);
-    return !result.feasible || length(m.forces.collision) > 0 ||
-           length(m.forces.border) > motion.scaled(0.00001f);
+    const float border_guard = motion.relative_guards()
+                                   ? rounding_guard(border_correction_epsilons,
+                                                    std::max(length(m.forces.acceleration),
+                                                             length(m.forces.acceleration - m.forces.border)))
+                                   : motion.scaled(border_correction_mm);
+    return !result.feasible || length(m.forces.collision) > 0 || length(m.forces.border) > border_guard;
 }
 
 void MoverSteering::constrain(Call &call) {
