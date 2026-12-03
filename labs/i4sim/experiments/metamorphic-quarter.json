@@ -1,0 +1,15 @@
+{
+  "lab": "i4sim",
+  "description": "Metamorphic relations on long runs (#243, step 11): the floors of square movers turned by a quarter and by three quarters, against the floor itself, on 30 seeds of 600 s measured after 60 s of warm-up; a relation holds where the comparison finds the turned floor equivalent",
+  "seconds": 600,
+  "warmupSeconds": 60,
+  "budgetSeconds": 60,
+  "scenarios": ["test-environment", "1680x960+"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "floor",
+  "variants": {
+    "floor": {},
+    "quarter-turn": {"transform": {"rotate": 90}},
+    "three-quarter-turn": {"transform": {"rotate": 270}}
+  }
+}

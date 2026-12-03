@@ -94,9 +94,22 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
     }
     for (std::size_t v = 0; v < experiment.variants.size(); ++v) {
         const auto &name = experiment.variants[v];
-        variants_.push_back({name, parse_motion_settings(variant_settings[v], "variants." + name)});
+        const auto context = "variants." + name;
+        const auto parts = split_variant(variant_settings[v]);
+        variants_.push_back({name, parse_motion_settings(parts.motion, context),
+                             parse_variant_transform(parts.transform, context + ".transform")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
+        // A transform that does not apply to a floor fails here, before any run: the order a
+        // shuffle draws is a permutation for every seed, so seed 0 stands for all.
+        if (!variants_.back().transform.identity())
+            for (const auto &floor : floors_)
+                try {
+                    (void)transformed(floor.blueprint,
+                                      variants_.back().transform.floor(floor.blueprint.movers.size(), 0));
+                } catch (const std::invalid_argument &e) {
+                    throw std::runtime_error(context + ".transform on " + floor.name + ": " + e.what());
+                }
     }
 }
 
@@ -121,11 +134,16 @@ std::uint64_t BenchAdapter::warmup_ticks(const BenchVariant &variant) const {
 MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                             const std::optional<std::filesystem::path> &event_log) const {
     const auto &variant = variants_.at(run.variant);
-    auto result = run_motion(floors_.at(run.scenario).blueprint, run.seed, variant.settings,
-                             {.ticks = ticks(variant),
-                              .warmup_ticks = warmup_ticks(variant),
-                              .keep_events = event_log.has_value(),
-                              .check_invariants = true});
+    const auto &blueprint = floors_.at(run.scenario).blueprint;
+    auto result =
+        run_motion(variant.transform.identity()
+                       ? blueprint
+                       : transformed(blueprint, variant.transform.floor(blueprint.movers.size(), run.seed)),
+                   run.seed, variant.settings,
+                   {.ticks = ticks(variant),
+                    .warmup_ticks = warmup_ticks(variant),
+                    .keep_events = event_log.has_value(),
+                    .check_invariants = true});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};
@@ -189,7 +207,8 @@ BenchMetrics::BenchMetrics(std::span<const std::string> variants,
         throw std::invalid_argument("Every variant needs its settings");
     for (std::size_t v = 0; v < variants.size(); ++v)
         steps_per_second_.push_back(
-            parse_motion_settings(variant_settings[v], "variants." + variants[v]).steps_per_second);
+            parse_motion_settings(split_variant(variant_settings[v]).motion, "variants." + variants[v])
+                .steps_per_second);
 }
 
 std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {

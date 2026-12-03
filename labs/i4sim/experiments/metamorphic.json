@@ -1,0 +1,17 @@
+{
+  "lab": "i4sim",
+  "description": "Metamorphic relations on long runs (#243, step 11): every floor turned by a half, moved by four cells of 240 mm (three of 320) on each axis and by about 2^20 mm along x, and with its movers in an order drawn from the seed, against the floor itself, on 30 seeds of 600 s measured after 60 s of warm-up; a relation holds where the comparison finds the transformed floor equivalent",
+  "seconds": 600,
+  "warmupSeconds": 60,
+  "budgetSeconds": 600,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "floor",
+  "variants": {
+    "floor": {},
+    "half-turn": {"transform": {"rotate": 180}},
+    "near-move": {"transform": {"translate": {"x": 960, "y": 960}}},
+    "far-move": {"transform": {"translate": {"x": 1049280, "y": 0}}},
+    "shuffled": {"transform": {"relabel": "shuffle"}}
+  }
+}
