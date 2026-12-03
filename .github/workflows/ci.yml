@@ -290,7 +290,7 @@ jobs:
         if: matrix.check == 'build'
         run: cmake --workflow --preset headless
 
-      - name: Full build and test (applications, engine warnings as errors, graphics tests and smoke runs with software OpenGL)
+      - name: Full build and test (applications, engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
         if: matrix.check == 'build'
         run: cmake --workflow --preset ci
 
@@ -385,8 +385,8 @@ jobs:
           test "$LINUX" = success && test "$WINDOWS" = success
 
   # Builds and tests on Windows, once per MSYS2 toolchain: UCRT64 (GCC, libstdc++) and
-  # CLANG64 (Clang, libc++). The windows-native workflow has the ci settings (engine warnings
-  # as errors, Lab warnings reported) and runs every test, the graphics cases and the smoke
+  # CLANG64 (Clang, libc++). The windows-native workflow has the ci settings (engine and Lab
+  # warnings as errors) and runs every test, the graphics cases and the smoke
   # runs on Mesa's software OpenGL.
   windows:
     needs: changes
@@ -484,7 +484,7 @@ jobs:
           mkdir -p build-windows-native
           cp "$MINGW_PREFIX/bin/opengl32.dll" build-windows-native/
 
-      - name: Build and test on Windows (engine warnings as errors, graphics tests and smoke runs with software OpenGL)
+      - name: Build and test on Windows (engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset windows-native
 
       - name: Compiler cache statistics

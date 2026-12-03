@@ -54,9 +54,7 @@ Camera2D camera_for(FactoryController &controller) {
 /// One frame in the session's order, without panels.
 void frame(FactoryController &controller, Camera2D &camera, const Input &input, double elapsed = 0,
            PanelState panels = {}) {
-    REQUIRE(controller.begin_frame(elapsed));
-    controller.suspend(false);
-    controller.handle_input(elapsed, input, camera, panels);
+    REQUIRE(controller.run_frame(elapsed, input, camera, panels));
 }
 
 /// One frame in the session's order, without panels, with the next frame of `input`.
@@ -559,9 +557,7 @@ TEST_CASE("a restarting scene that cannot be replayed closes, and its frame read
 
     // The scene settles and, after its pause, replays on its own: that replay fails.
     for (int f = 0; f < 20000 && controller.loaded(); ++f) {
-        REQUIRE(controller.begin_frame(0.01));
-        controller.suspend(false);
-        controller.handle_input(0.01, input.next_frame(), camera, {});
+        frame(controller, camera, input, 0.01);
     }
     REQUIRE_MESSAGE(!controller.loaded(), "The scheduled replay did not close the blueprint");
     CHECK(controller.message() == "Scenario goal names no mover: missing");
@@ -1374,6 +1370,42 @@ TEST_CASE("close_later closes the blueprint at the next frame") {
     REQUIRE(controller.load(open_floor));
     CHECK_MESSAGE(controller.begin_frame(0), "a load drops the close requested for the old blueprint");
     CHECK(controller.simulation().blueprint().name == "Predictive passing");
+}
+
+TEST_CASE("run_frame is the session's frame without panels, and applies nothing after a close") {
+    // Two controllers driven with the same input: one by run_frame, one by the frame order
+    // the class comment gives.
+    FactoryController helper(42, false, 200), by_hand(42, false, 200);
+    REQUIRE(helper.load(factory));
+    REQUIRE(by_hand.load(factory));
+    auto helper_camera = camera_for(helper);
+    auto by_hand_camera = camera_for(by_hand);
+    SyntheticInput helper_input, by_hand_input;
+    // A panel paused the simulation on the frame before: suspend(false) must resume it.
+    helper.suspend(true);
+    by_hand.suspend(true);
+    REQUIRE(helper.run_frame(0.05, helper_input.tap(Key::space).next_frame(), helper_camera));
+    REQUIRE(by_hand.begin_frame(0.05));
+    by_hand.suspend(false);
+    by_hand.handle_input(0.05, by_hand_input.tap(Key::space).next_frame(), by_hand_camera, {});
+    for (int f = 0; f < 40; ++f) {
+        REQUIRE(helper.run_frame(0.05, helper_input.next_frame(), helper_camera));
+        REQUIRE(by_hand.begin_frame(0.05));
+        by_hand.suspend(false);
+        by_hand.handle_input(0.05, by_hand_input.next_frame(), by_hand_camera, {});
+    }
+    REQUIRE(helper.simulation().running());
+    REQUIRE(helper.simulation().ticks() > 0);
+    CHECK(helper.simulation().ticks() == by_hand.simulation().ticks());
+    const auto &movers = helper.simulation().fleet().movers;
+    const auto &expected = by_hand.simulation().fleet().movers;
+    REQUIRE(movers.size() == expected.size());
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        CHECK(movers[i].body.position == expected[i].body.position);
+
+    helper.close_later();
+    CHECK_FALSE(helper.run_frame(0.05, helper_input.tap(Key::space).next_frame(), helper_camera));
+    CHECK_FALSE(helper.loaded());
 }
 
 TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover's with ALL BODIES") {

@@ -4,9 +4,9 @@ include(CTest)
 option(KINETRA_LAB_BUILD_RUNTIME "Build graphical applications and launcher" ON)
 option(KINETRA_TEST_GRAPHICS "Enable tests requiring an OpenGL context" OFF)
 option(KINETRA_LAB_WARNINGS "Compile Lab targets with the extended warning set" OFF)
-option(KINETRA_LAB_WARNINGS_AS_ERRORS "Treat Lab warnings as errors (requires KINETRA_LAB_WARNINGS)" OFF)
-option(KINETRA_LAB_WARNING_FREE_AS_ERRORS
-       "Treat warnings in the warning-free Lab modules as errors (requires KINETRA_LAB_WARNINGS)" ON)
+# Every Lab target is warning-free; the name is older than that and stays, so a build
+# directory keeps its cached choice.
+option(KINETRA_LAB_WARNING_FREE_AS_ERRORS "Treat Lab warnings as errors (requires KINETRA_LAB_WARNINGS)" ON)
 option(KINETRA_LAB_FUZZ "Build the libFuzzer targets (Clang only; the fuzz preset)" OFF)
 set(KINETRA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/Kinetra" CACHE PATH "Kinetra source checkout")
 if(NOT EXISTS "${KINETRA_SOURCE_DIR}/CMakeLists.txt")
@@ -84,27 +84,21 @@ if(BUILD_TESTING)
     add_subdirectory(tools/coverage)
 endif()
 
-# Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). They are
-# reported, not errors, until each module's roadmap phase makes it warning-free.
+# Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). Every compiled Lab
+# target is warning-free, so they are errors unless KINETRA_LAB_WARNING_FREE_AS_ERRORS is off:
+# labs/ holds the applications and the suite of labs/shared (kinetra_lab_tests; the shared
+# headers compile in every application and the launcher), launcher/ the bundled launcher.
 if(KINETRA_LAB_WARNINGS)
     set(lab_warning_mode)
-    if(KINETRA_LAB_WARNINGS_AS_ERRORS)
+    if(KINETRA_LAB_WARNING_FREE_AS_ERRORS)
         set(lab_warning_mode AS_ERRORS)
     endif()
     kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs RECURSE ${lab_warning_mode})
     kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/launcher RECURSE ${lab_warning_mode})
-    # CI treats warnings as errors for modules that the roadmap made warning-free.
-    set(warning_free_mode ${lab_warning_mode})
-    if(KINETRA_LAB_WARNING_FREE_AS_ERRORS)
-        set(warning_free_mode AS_ERRORS)
-    endif()
-    kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/demo RECURSE ${warning_free_mode})
-    kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/i4sim RECURSE ${warning_free_mode})
-    kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/labs/dotio RECURSE ${warning_free_mode})
     if(KINETRA_LAB_BUILD_RUNTIME)
-        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/capture ${warning_free_mode})
+        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/capture ${lab_warning_mode})
     endif()
     if(BUILD_TESTING)
-        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/bench ${warning_free_mode})
+        kinetra_directory_warnings(${CMAKE_CURRENT_SOURCE_DIR}/tools/bench ${lab_warning_mode})
     endif()
 endif()

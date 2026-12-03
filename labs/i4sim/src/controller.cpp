@@ -63,6 +63,14 @@ bool FactoryController::begin_frame(double elapsed) {
     return true;
 }
 
+bool FactoryController::run_frame(double elapsed, const Input &input, Camera2D &camera, PanelState panels) {
+    if (!begin_frame(elapsed))
+        return false;
+    suspend(false);
+    handle_input(elapsed, input, camera, panels);
+    return true;
+}
+
 void FactoryController::update_camera(Camera2D &camera) {
     // The fit reads the floor; a call without a blueprint, which the contract excludes,
     // leaves the camera alone.
