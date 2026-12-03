@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import subprocess
 import sys
 from collections.abc import Iterable, Mapping, Sequence
@@ -84,28 +85,34 @@ def markdown(counts: Mapping[str, Mapping[str, int]], title: str) -> str:
     return "\n".join(lines)
 
 
-def run_gcovr(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path) -> None:
-    """gcovr over the counters in `build`, filtered to Lab's own code, into `output`."""
+def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path) -> list[str]:
+    """The gcovr command over the counters in `build`, filtered to Lab's own code, into
+    `output`. CMake's compiler checks under `CMakeFiles/<version>/` are compiled with the
+    preset's --coverage too, and their counters name sources that no longer exist, which
+    gcovr treats as an error: their directories are left out."""
     filters = []
     for _, prefix in MODULES:
         filters += ["--filter", str(root / prefix)]
-    subprocess.run(
-        [
-            gcovr,
-            "--root", str(root),
-            "--object-directory", str(build),
-            *filters,
-            "--exclude", r".*/tests/.*",
-            "--exclude-unreachable-branches",
-            "--exclude-throw-branches",
-            "--json-summary-pretty", "--json-summary", str(output / "summary.json"),
-            "--html-details", str(output / "index.html"),
-            "--html-title", "Kinetra-Lab logic coverage",
-            "--txt-summary",
-            str(build),
-        ],
-        check=True,
-    )
+    return [
+        gcovr,
+        "--root", str(root),
+        "--object-directory", str(build),
+        *filters,
+        "--exclude", r".*/tests/.*",
+        "--exclude-directories", re.escape(str(build / "CMakeFiles")) + r"/[0-9][^/]*",
+        "--exclude-unreachable-branches",
+        "--exclude-throw-branches",
+        "--json-summary-pretty", "--json-summary", str(output / "summary.json"),
+        "--html-details", str(output / "index.html"),
+        "--html-title", "Kinetra-Lab logic coverage",
+        "--txt-summary",
+        str(build),
+    ]
+
+
+def run_gcovr(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path) -> None:
+    """Runs gcovr_command; raises subprocess.CalledProcessError when gcovr fails."""
+    subprocess.run(gcovr_command(gcovr, root, build, output), check=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

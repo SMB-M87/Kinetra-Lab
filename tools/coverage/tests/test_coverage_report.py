@@ -2,6 +2,7 @@
 a gcovr JSON summary turned into summary.md."""
 
 import json
+import re
 import pathlib
 import sys
 import tempfile
@@ -66,6 +67,19 @@ class TotalsTest(unittest.TestCase):
         self.assertNotIn("| Dotio |", table)
         self.assertIn("| **Total** | 45.6 % (144/316) |", table)
         self.assertIn("| Shared (labs/shared) | 75.0 % (3/4) | – | – |", table)
+
+
+class GcovrCommandTest(unittest.TestCase):
+    def test_leaves_out_cmakes_compiler_checks_and_the_tests(self):
+        root, build = pathlib.Path("/src"), pathlib.Path("/src/build-coverage")
+        command = coverage_report.gcovr_command("gcovr", root, build, pathlib.Path("out"))
+        excluded = command[command.index("--exclude-directories") + 1]
+        self.assertRegex("/src/build-coverage/CMakeFiles/3.28.3", excluded)
+        self.assertRegex("/src/build-coverage/CMakeFiles/3.28.3/CompilerIdCXX", excluded)
+        self.assertIsNone(re.fullmatch(excluded, "/src/build-coverage/CMakeFiles/t.dir"))
+        self.assertEqual(command[command.index("--exclude") + 1], r".*/tests/.*")
+        self.assertIn("/src/labs/i4sim", command)
+        self.assertEqual(command[-1], str(build))
 
 
 class SummaryOnlyTest(unittest.TestCase):
