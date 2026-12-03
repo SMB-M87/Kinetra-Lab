@@ -6,6 +6,7 @@
 #include <kinetra/view/layer_set.h>
 
 #include <array>
+#include <string>
 #include <vector>
 
 namespace dotio {
@@ -106,7 +107,10 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
          {"LAYERS",
           [&application](auto &rows) { kinetra::add_layer_rows(rows, application.layers, layer_rows); }},
          {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); }},
-         {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); }}});
+         {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); }},
+         {std::string(kinetra_lab::systems_section), [&application](auto &rows) {
+              kinetra_lab::add_system_rows(rows, application.game_tick(), game_systems);
+          }}});
     entries.push_back(kinetra_lab::zoom_entry(application.zoom));
     entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost, 0));
     entries.push_back({.label = "RESET PARAMETERS", .action = [&application] {

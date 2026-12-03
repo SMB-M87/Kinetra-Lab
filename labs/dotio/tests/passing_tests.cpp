@@ -81,7 +81,7 @@ struct Arena {
         for (int update = 0; update < updates; ++update) {
             if (update % 3 == 2)
                 decision_tick(*world);
-            world->update_enemies(1, false);
+            enemy_update(*world);
             for (const auto &event : world->passing_events())
                 result.count(event);
             bool contact = false;
@@ -231,7 +231,7 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     arena.carve(20, 10, 26, 50);
     arena.wake();
     for (int update = 0; update < 1200 && arena.world->passing_plans().empty(); ++update)
-        arena.world->update_enemies(1, false);
+        enemy_update(*arena.world);
     REQUIRE(arena.world->passing_plans().size() == 1);
     // A kill empties the first participant's slot after the passing step, and a spawn fills
     // it again before the next one, as streaming does in the next frame.
@@ -242,7 +242,7 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     slot.body.velocity = {};
     slot.frozen = false;
     slot.route.follow(dotio::plan_route(arena.world->grid(), slot.body.position, cell_center(21, 31)));
-    arena.world->update_enemies(1, false);
+    enemy_update(*arena.world);
     const auto events = arena.world->passing_events();
     CHECK(std::ranges::any_of(events, [](const kinetra::PassingEvent &event) {
         return event.kind == PassingEventKind::ended && event.outcome == PassingOutcome::cancelled &&
@@ -258,13 +258,13 @@ TEST_CASE("the passing events are those of the last update, or of switching pass
     arena.carve(20, 10, 26, 50);
     arena.wake();
     for (int update = 0; update < 1200 && arena.world->passing_plans().empty(); ++update)
-        arena.world->update_enemies(1, false);
+        enemy_update(*arena.world);
     REQUIRE(arena.world->passing_plans().size() == 1);
     // The update in which the plan formed reports it, and the next one starts empty.
     const auto formed = arena.world->passing_events();
     REQUIRE(formed.size() == 1);
     CHECK(formed[0].kind == PassingEventKind::formed);
-    arena.world->update_enemies(1, false);
+    enemy_update(*arena.world);
     CHECK(arena.world->passing_events().empty());
     // Switching passing off between two updates reports the plan it ended, until the next.
     arena.world->set_passing(false);
@@ -273,7 +273,7 @@ TEST_CASE("the passing events are those of the last update, or of switching pass
     CHECK(ended[0].kind == PassingEventKind::ended);
     CHECK(ended[0].outcome == PassingOutcome::cancelled);
     CHECK(arena.world->passing_plans().empty());
-    arena.world->update_enemies(1, false);
+    enemy_update(*arena.world);
     CHECK(arena.world->passing_events().empty());
 }
 

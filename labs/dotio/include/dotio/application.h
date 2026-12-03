@@ -21,6 +21,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -123,16 +124,26 @@ class Application {
     kinetra::ZoomControl zoom;
     /// Frames, fixed updates and AI decisions per second, for the statistics line.
     kinetra::RateCounter frame_rate, update_rate, decision_rate;
-    /// The rows of the debug menu in display order: the headings SIMULATION, LAYERS, ENEMIES
-    /// and SPAWNING, each followed by its rows while it is open, then, below a rule, ZOOM,
-    /// GHOST CAMERA and RESET PARAMETERS. At most one section is open; SIMULATION is at the
-    /// start. PATHS lists its four parts only while it is on. DIFFICULTY is the settings
-    /// panel's, not a row here.
+    /// The rows of the debug menu in display order: the headings SIMULATION, LAYERS, ENEMIES,
+    /// SPAWNING and SYSTEMS, each followed by its rows while it is open, then, below a rule,
+    /// ZOOM, GHOST CAMERA and RESET PARAMETERS. At most one section is open; SIMULATION is at
+    /// the start. PATHS lists its four parts only while it is on. SYSTEMS has a check per
+    /// system of game_systems with a row, in tick order, which switches it off and on.
+    /// DIFFICULTY is the settings panel's, not a row here.
     ///
     /// The tuning rows change the world's balance (dotio::Simulation::settings) and its enemy
     /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS. The rows follow the
     /// contract of kinetra::DebugEntry: they refer to this application, which must outlive them.
     std::vector<kinetra::DebugEntry> debug_entries();
+    /// The systems of a game tick, for the SYSTEMS rows and tests. Switching one off is a
+    /// debug function (kinetra::Pipeline): every system is on in a new application, and a
+    /// result recorded with one off is not a result of the game.
+    GameTick &game_tick() { return tick_; }
+    /// The labels of the systems of game_systems that are off, in tick order; empty while every
+    /// one runs. The summary (status_text) and the `--inspect` trace name them.
+    std::vector<std::string_view> systems_off() const {
+        return kinetra_lab::systems_off(tick_, game_systems);
+    }
     /// What the SINGLE TICK row does: pauses, and the next advance() runs one tick.
     void request_single_tick();
     /// The player and every enemy, arrow and bolt slot, in a fixed order: the objects that

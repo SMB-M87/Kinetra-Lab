@@ -374,17 +374,24 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
             CHECK_MESSAGE(checked(runtime, row, part ? 2 : 1) == (row != 8),
                           "a Dotio layer row is not as clicked");
         }
-        // Below the sections: ENEMIES, SPAWNING, then ZOOM on row 20 with its [-] button.
+        // Below the sections: ENEMIES, SPAWNING, SYSTEMS, then ZOOM on row 21 with its [-] button.
         const float zoom = runtime.camera.pixels_per_unit;
         session->advance(
             0,
-            click_at(input, placed_menu().row_point(runtime.camera.viewport, 20,
+            click_at(input, placed_menu().row_point(runtime.camera.viewport, 21,
                                                     DebugMenu::decrease_left + DebugMenu::stepper_width / 2)),
             runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit < zoom, "the ZOOM row did not zoom out");
-        // GHOST CAMERA on row 21.
-        session->advance(0, menu_click(input, runtime, 21), runtime.camera);
+        // GHOST CAMERA on row 22.
+        session->advance(0, menu_click(input, runtime, 22), runtime.camera);
         CHECK_MESSAGE(status(*session).find("GHOST") != std::string::npos, "GHOST CAMERA did not detach");
+        // SYSTEMS on row 20 opens its rows and closes LAYERS: MOVE ENEMIES is on row 10, after
+        // SIMULATION, LAYERS, ENEMIES, SPAWNING, SYSTEMS and five systems before it.
+        CHECK(status(*session).find("systems off") == std::string::npos);
+        session->advance(0, menu_click(input, runtime, 20), runtime.camera);
+        session->advance(0, menu_click(input, runtime, 10), runtime.camera);
+        CHECK_MESSAGE(status(*session).find("systems off: MOVE ENEMIES") != std::string::npos,
+                      "the MOVE ENEMIES row did not switch the system off");
         session->render(runtime);
         CHECK(glGetError() == GL_NO_ERROR);
     }
