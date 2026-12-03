@@ -1,7 +1,8 @@
 # Checks pull requests, and main after each merge, on Ubuntu 24.04 LTS using the
 # distribution's GCC, CMake and SDL2.
 # Formatting uses a pinned clang-format from PyPI. Update CLANG_FORMAT_VERSION in both
-# CI workflows and clang_format_version in Kinetra's tools/cloud_setup.sh together.
+# CI workflows and clang_format_version in Kinetra's tools/cloud_setup.sh together; Lab's
+# tools/cloud_setup.sh reads the version here, with this line's two-space indent.
 # Package installation uses the Azure mirror with a bounded fallback to the image's sources.
 # Keep the workflow name "CI" and required status job "checks" stable.
 # The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
