@@ -10,7 +10,7 @@ namespace i4sim::detail {
 /// millimeters per step, accelerations in millimeters per step squared, and every rule of
 /// `simulation_constants.h` as a count of steps (`steps_in`). At the default 200 steps per
 /// second each value is the one the factory used before the physical time step, exactly.
-struct StepMotion {
+struct PerTickSettings {
     /// The public settings, physical, for the profile and the policy switches. Components
     /// read speed, acceleration limit and horizon from the fields below, never from here.
     MotionSettings settings;
@@ -40,5 +40,5 @@ struct StepMotion {
         heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{}, generation{};
 };
 /// `settings` converted to its step. Expects settings that `configure_motion` accepts.
-StepMotion step_motion(const MotionSettings &settings);
+PerTickSettings per_tick_settings(const MotionSettings &settings);
 } // namespace i4sim::detail

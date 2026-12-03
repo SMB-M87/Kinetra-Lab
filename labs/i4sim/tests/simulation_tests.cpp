@@ -48,10 +48,10 @@
 #include <vector>
 
 using namespace i4sim;
-using i4sim::detail::step_motion;
+using i4sim::detail::per_tick_settings;
 namespace {
 /// The rules of the default step, in steps, for the cases that count them.
-const auto default_steps = step_motion(MotionSettings{});
+const auto default_steps = per_tick_settings(MotionSettings{});
 const std::uint64_t stall_steps = default_steps.stall, departure_wait_steps = default_steps.departure_wait,
                     passing_retry_steps = default_steps.passing_retry,
                     shuttle_pause_steps = steps_in(shuttle_pause_seconds, MotionSettings{});
@@ -706,7 +706,7 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
         neighbor.body.position.y = 300;
         expected = StallReason::unknown;
     }
-    const auto motion = step_motion(MotionSettings{});
+    const auto motion = per_tick_settings(MotionSettings{});
     const auto stall_ticks = unsigned(motion.stall);
     for (unsigned tick = 1; tick <= stall_ticks; ++tick) {
         fleet.progress[0].no_progress = tick;
@@ -2474,13 +2474,13 @@ struct MotionBench {
     detail::EventLog log;
     detail::Fleet fleet;
     detail::Production production;
-    detail::StepMotion motion;
+    detail::PerTickSettings motion;
     detail::MotionPipeline pipeline;
     std::uint64_t ticks{};
 
     explicit MotionBench(const Simulation &scene)
         : floor(scene.blueprint()), traffic(floor), fleet(scene.fleet()),
-          production(scene.blueprint(), scene.seed()), motion(step_motion(scene.motion_settings())) {
+          production(scene.blueprint(), scene.seed()), motion(per_tick_settings(scene.motion_settings())) {
         traffic.configure(floor, motion);
     }
     void tick() {
@@ -3525,7 +3525,7 @@ TEST_CASE("a search that found a free producer and chose none is repeated in the
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    const auto step = detail::step_motion(built.motion_settings());
+    const auto step = detail::per_tick_settings(built.motion_settings());
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
     detail::Production production(blueprint, 42);
     production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
@@ -3596,7 +3596,7 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    const auto step = detail::step_motion(MotionSettings{});
+    const auto step = detail::per_tick_settings(MotionSettings{});
     const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
     const auto kuka = floor.processing_goal(blueprint.producers[0].processing_position);
     auto &inner = fleet.movers[0];
@@ -3631,7 +3631,7 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         detail::Traffic traffic(floor);
         detail::PredictivePassing passing;
         detail::EventLog log;
-        const auto step = detail::step_motion(MotionSettings{});
+        const auto step = detail::per_tick_settings(MotionSettings{});
         detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
         detail::Production production(blueprint, 42);
         production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
@@ -4048,7 +4048,7 @@ TEST_CASE("a persistent traffic wait cannot veto an expired make way return") {
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
 
@@ -4093,7 +4093,7 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
     for (unsigned tick = 1; tick <= step.stall; ++tick) {
@@ -4174,7 +4174,7 @@ TEST_CASE("make way shortcuts keep clear of footprints and freshly enabled traff
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
 
     CHECK_FALSE(detail::MakeWay::shortcut_clear(goals, mover, route));
@@ -4200,7 +4200,7 @@ TEST_CASE("make way can withdraw from a traffic zone enabled around the mover") 
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
 
     CHECK(detail::MakeWay::traffic_clear(goals, mover, deeper));
@@ -4244,7 +4244,7 @@ TEST_CASE("make way can help a beneficiary whose route crosses an enabled corrid
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     step.settings.path_planning = false;
     step.settings.corridor_traffic = true;
@@ -4285,7 +4285,7 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     step.settings.path_planning = false;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 120};
@@ -4356,7 +4356,7 @@ TEST_CASE("a newly admitted exit can invalidate a make way leg outside the junct
     detail::Traffic::begin_tick(fleet);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.junction_traffic = true;
     traffic.configure(floor, step);
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
@@ -4393,10 +4393,11 @@ struct PassingBench {
     /// One coordination at `tick`, after the traffic state of the tick was reset.
     void coordinate(std::uint64_t tick) {
         detail::Traffic::begin_tick(fleet);
-        passing.coordinate(*floor, fleet, detail::step_motion(scenario.motion_settings()), tick, log);
+        passing.coordinate(*floor, fleet, detail::per_tick_settings(scenario.motion_settings()), tick, log);
     }
     void cancel(std::size_t mover, std::uint64_t tick) {
-        passing.cancel(*floor, fleet, detail::step_motion(scenario.motion_settings()), mover, tick, log);
+        passing.cancel(*floor, fleet, detail::per_tick_settings(scenario.motion_settings()), mover, tick,
+                       log);
     }
     std::optional<PassingEnd> last_end() const {
         std::optional<PassingEnd> end;
@@ -4462,7 +4463,8 @@ TEST_CASE(
         detail::Traffic::begin_tick(bench.fleet);
         c.change(bench.fleet);
         bench.passing.coordinate(*bench.floor, bench.fleet,
-                                 detail::step_motion(bench.scenario.motion_settings()), tick + 1, bench.log);
+                                 detail::per_tick_settings(bench.scenario.motion_settings()), tick + 1,
+                                 bench.log);
         CHECK(bench.passing.pairs() == 0);
         CHECK(bench.last_end() == c.expected);
     }
@@ -4517,14 +4519,14 @@ TEST_CASE("predictive passing leaves a checked make way route under its existing
     detail::Traffic::begin_tick(fleet);
     detail::EventLog events;
     detail::PredictivePassing ordinary;
-    ordinary.coordinate(floor, fleet, detail::step_motion(scenario.motion_settings()), scenario.ticks(),
+    ordinary.coordinate(floor, fleet, detail::per_tick_settings(scenario.motion_settings()), scenario.ticks(),
                         events);
     REQUIRE(ordinary.pairs() == 1);
 
     detail::Traffic::begin_tick(fleet);
     fleet.movers[0].goal_source = GoalKind::making_way;
     detail::PredictivePassing during_make_way;
-    during_make_way.coordinate(floor, fleet, detail::step_motion(scenario.motion_settings()),
+    during_make_way.coordinate(floor, fleet, detail::per_tick_settings(scenario.motion_settings()),
                                scenario.ticks(), events);
     CHECK(during_make_way.pairs() == 0);
     CHECK_FALSE(fleet.movers[0].coordination.passing);
@@ -4889,7 +4891,7 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
 TEST_CASE("the default step converts every setting and rule to the counts of 200 ticks per second exactly") {
     const MotionSettings defaults;
     CHECK(defaults.steps_per_second == 200);
-    const auto step = step_motion(defaults);
+    const auto step = per_tick_settings(defaults);
     // Exact: the golden and pressure suites pin results that these values produce.
     CHECK(step.speed == 2.0f);
     CHECK(step.acceleration_limit == 0.6f);
@@ -5023,7 +5025,7 @@ TEST_CASE("the workload opens a product every 0.005 seconds at every step") {
 TEST_CASE("a finer step keeps every setting and rule in seconds") {
     MotionSettings fine;
     fine.steps_per_second = 400;
-    const auto step = step_motion(fine);
+    const auto step = per_tick_settings(fine);
     CHECK(step.speed == 1.0f);
     CHECK(step.acceleration_limit == 0.15f);
     CHECK(step.horizon == 64.0f);
@@ -5041,14 +5043,14 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     CHECK(step.negligible_cut == 0.005f);
     CHECK(step.passing_bias == 0.025f);
     // A distance: the same millimeters at every step.
-    CHECK(step.passing_progress == step_motion(MotionSettings{}).passing_progress);
+    CHECK(step.passing_progress == per_tick_settings(MotionSettings{}).passing_progress);
     // A whole number of steps stays whole: in float arithmetic 0.3 s at 50 per second would be
     // 15.000001 steps, and the prediction would count 16.
     MotionSettings fifty;
     fifty.steps_per_second = 50;
     fifty.horizon = 15.0 / 50;
     CHECK(horizon_steps(fifty) == 15.0f);
-    CHECK(step_motion(fifty).horizon == 15.0f);
+    CHECK(per_tick_settings(fifty).horizon == 15.0f);
     MotionSettings coarse;
     coarse.steps_per_second = 1;
     CHECK_MESSAGE(steps_in(0.05, coarse) == 1, "no rule shrinks to zero steps");

@@ -42,7 +42,7 @@ class MoverSteering {
     /// mover limited or steered yet, no aids recorded yet, and the record begun for the
     /// fleet, its movers kept while keep_inputs() is on. Call it once before the first mover
     /// of a tick.
-    void begin_tick(std::size_t movers, const StepMotion &motion);
+    void begin_tick(std::size_t movers, const PerTickSettings &motion);
     /// Chooses mover `step.mover`'s acceleration and records its aids when it is aided.
     void run(MoverStep &step);
     /// Steers every mover of `movers`, the fleet of the last tick, that steered in that tick
@@ -98,7 +98,7 @@ class MoverSteering {
         Vec2 target;
         bool arrival;
         const Surroundings &around;
-        const StepMotion &motion;
+        const PerTickSettings &motion;
     };
 
     /// Steers mover `index`, the fleet's `m`, from `read`: writes `m.forces` and the aids when
@@ -111,7 +111,7 @@ class MoverSteering {
     Record record_;
     /// The motion settings of the last tick, and per mover what its steering read then
     /// besides its surroundings.
-    StepMotion motion_;
+    PerTickSettings motion_;
     std::vector<Kept> kept_;
     /// Per mover, its own body as steering last took it, kept from tick to tick so that
     /// assign_valid() checks only what changed.

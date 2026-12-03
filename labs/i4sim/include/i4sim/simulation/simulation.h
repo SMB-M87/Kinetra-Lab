@@ -10,11 +10,11 @@
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/shuttle.h"
 #include "i4sim/simulation/detail/stall_detector.h"
-#include "i4sim/simulation/detail/step_motion.h"
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/model.h"
@@ -246,7 +246,7 @@ class Simulation {
     bool workload_{true};
     MotionSettings motion_;
     /// `motion_` at its step.
-    detail::StepMotion step_{detail::step_motion(motion_)};
+    detail::PerTickSettings step_{detail::per_tick_settings(motion_)};
     // Declared before the components that are built from it.
     Blueprint blueprint_;
     detail::FloorPlan floor_;

@@ -37,7 +37,7 @@ StallMoverState state(const Mover &mover) {
 
 } // namespace
 
-StallObservation stall_observation(const StepMotion &motion) {
+StallObservation stall_observation(const PerTickSettings &motion) {
     return {.threshold_steps = motion.stall,
             .excursion = excursion_distance_mm,
             .oscillation_reversals = oscillation_reversals,
@@ -53,7 +53,8 @@ StallObservation stall_observation(const StepMotion &motion) {
             .ahead_cosine = ahead_cosine};
 }
 
-void StallDetector::observe(const Fleet &fleet, const StepMotion &motion, std::uint64_t tick, EventLog &log) {
+void StallDetector::observe(const Fleet &fleet, const PerTickSettings &motion, std::uint64_t tick,
+                            EventLog &log) {
     // Each tick the detector reads of a mover only what decides whether it watches it and
     // where it moved; it asks for the bodies and targets only in a tick in which an episode
     // starts, which few ticks are.

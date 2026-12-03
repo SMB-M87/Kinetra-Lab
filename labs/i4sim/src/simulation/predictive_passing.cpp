@@ -20,7 +20,7 @@ constexpr float exit_offset_mm = 16;
 /// Extra longitudinal room in millimeters a plan needs, so both lane changes fit.
 constexpr float formation_room_mm = 32;
 /// The factory's tuning of the coordinator, in millimeters and steps.
-PassingCoordination coordination(const StepMotion &motion) {
+PassingCoordination coordination(const PerTickSettings &motion) {
     return {.margins = {passing_gap_mm, exit_offset_mm, formation_room_mm},
             .prediction = {motion.speed, motion.acceleration_limit, int(std::ceil(motion.horizon)),
                            int(motion.passing_sample)},
@@ -83,7 +83,7 @@ PassingEnd factory_end(PassingOutcome outcome, PassingEnd cancelled, const Fleet
 }
 
 /// Plans the route of a former participant again and resets its progress and control.
-void restore_route(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion, std::size_t id) {
+void restore_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::size_t id) {
     auto &m = fleet.movers[id];
     m.coordination.passing = false;
     m.route = plan_route(floor, fleet, motion, id, m.destination);
@@ -119,7 +119,7 @@ std::optional<PassingDetails> PredictivePassing::details(std::size_t mover) cons
 }
 
 void PredictivePassing::apply(std::span<const PassingEvent> events, PassingEnd cancelled,
-                              const FloorPlan &floor, Fleet &fleet, const StepMotion &motion,
+                              const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
                               std::uint64_t tick, EventLog &log) {
     for (const auto &event : events) {
         if (log.recording()) {
@@ -146,7 +146,7 @@ void PredictivePassing::apply(std::span<const PassingEvent> events, PassingEnd c
     }
 }
 
-void PredictivePassing::cancel(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion,
+void PredictivePassing::cancel(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
                                std::size_t mover, std::uint64_t tick, EventLog &log) {
     // The coordinator's cancel also ends a retry wait, for a new occupant of a slot; a factory
     // mover keeps its index, so a new goal outside a plan must not cut the wait short.
@@ -155,12 +155,12 @@ void PredictivePassing::cancel(const FloorPlan &floor, Fleet &fleet, const StepM
     apply(coordinator_.cancel(mover), PassingEnd::goal_changed, floor, fleet, motion, tick, log);
 }
 
-void PredictivePassing::disable(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion,
+void PredictivePassing::disable(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
                                 std::uint64_t tick, EventLog &log) {
     apply(coordinator_.clear(), PassingEnd::disabled, floor, fleet, motion, tick, log);
 }
 
-void PredictivePassing::coordinate(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion,
+void PredictivePassing::coordinate(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
                                    std::uint64_t tick, EventLog &log) {
     if (!enabled(motion.settings)) {
         disable(floor, fleet, motion, tick, log);

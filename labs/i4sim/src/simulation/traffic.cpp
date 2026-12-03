@@ -35,7 +35,7 @@ Traffic::Traffic(const FloorPlan &floor)
     : zones_(floor.zones().size()), junction_count_(floor.junction_count()) {
 }
 
-void Traffic::configure(const FloorPlan &floor, const StepMotion &motion) {
+void Traffic::configure(const FloorPlan &floor, const PerTickSettings &motion) {
     stall_steps_ = motion.stall;
     retry_steps_ = motion.corridor_retry;
     stop_speed_ = motion.stop_speed;
@@ -242,8 +242,8 @@ void Traffic::steer_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet
     }
 }
 
-void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion, const SpatialGrid &index,
-                    std::span<const Aabb> bodies) {
+void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
+                    const SpatialGrid &index, std::span<const Aabb> bodies) {
     if (!motion.settings.junction_traffic && !motion.settings.corridor_traffic)
         return;
     const float reach = 2 * std::max(floor.cell_size().x, floor.cell_size().y) +
@@ -263,8 +263,8 @@ void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const StepMotion &moti
     protect_exits(requests, fleet, motion, index, bodies, reach, floor);
 }
 
-Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fleet, const StepMotion &motion,
-                                         float reach) const {
+Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fleet,
+                                         const PerTickSettings &motion, float reach) const {
     Requests result;
     result.requests.resize(zones_.size());
     result.occupants.resize(zones_.size());
@@ -333,7 +333,8 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
 }
 
 void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &requests, Fleet &fleet,
-                         const StepMotion &motion, const SpatialGrid &index, std::span<const Aabb> bodies) {
+                         const PerTickSettings &motion, const SpatialGrid &index,
+                         std::span<const Aabb> bodies) {
     auto &zone = zones_[j];
     const auto &shape = floor.zones()[j];
     const auto &waiting = requests.requests[j];
@@ -380,7 +381,7 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
 }
 
 bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet &fleet,
-                        const StepMotion &motion, const SpatialGrid &index,
+                        const PerTickSettings &motion, const SpatialGrid &index,
                         std::span<const Aabb> bodies) const {
     const auto pocket = box_body(exit);
     const float stopping = motion.speed * (motion.speed / motion.acceleration_limit + motion.reaction);
@@ -404,7 +405,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
     return available;
 }
 
-void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMotion &motion,
+void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const PerTickSettings &motion,
                             const SpatialGrid &index, std::span<const Aabb> bodies, float reach,
                             const FloorPlan &floor) const {
     // Keep approaching traffic out of an admitted mover's exit pocket. Agents
@@ -439,7 +440,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMo
 }
 
 std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, const ZoneGeometry &shape,
-                                        const StepMotion &motion) const {
+                                        const PerTickSettings &motion) const {
     Body zone;
     zone.position = shape.center;
     zone.half_extents = shape.half_extents + clearance;

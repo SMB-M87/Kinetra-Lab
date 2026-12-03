@@ -32,7 +32,7 @@ void ChooseTarget::run(MoverStep &step) const {
     step.controlled = make_way_stop || control.has_value();
 }
 
-void MoverSteering::begin_tick(std::size_t movers, const StepMotion &motion) {
+void MoverSteering::begin_tick(std::size_t movers, const PerTickSettings &motion) {
     avoidance_limited_ = 0;
     record_.begin(std::views::iota(std::size_t{0}, movers),
                   keep_inputs_ ? DiagnosticInputs::kept : DiagnosticInputs::dropped);

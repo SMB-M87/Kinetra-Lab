@@ -79,7 +79,7 @@ void Simulation::configure_motion(MotionSettings settings) {
         settings.steps_per_second > most_steps_per_second ||
         horizon_steps(settings) > float(longest_horizon_steps))
         throw std::invalid_argument("Invalid motion settings");
-    const auto step = step_motion(settings);
+    const auto step = per_tick_settings(settings);
     // A speed per step this small or large is no factory; it also keeps the conversions finite.
     if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
         !std::isfinite(step.acceleration_limit))

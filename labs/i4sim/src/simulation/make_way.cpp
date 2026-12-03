@@ -15,7 +15,7 @@ using namespace kinetra;
 /// Search a bounded neighborhood around the blocker for a refuge.
 constexpr int refuge_cell_radius = 2;
 /// The coordinator's tuning at the step of `motion`.
-MakeWaySettings settings(const StepMotion &motion) {
+MakeWaySettings settings(const PerTickSettings &motion) {
     return {
         .timeout_steps = motion.make_way_timeout,
         .retry_steps = motion.make_way_retry,

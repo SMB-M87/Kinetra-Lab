@@ -1,4 +1,4 @@
-#include "i4sim/simulation/detail/step_motion.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/clock.h>
@@ -23,7 +23,7 @@ std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
 } // namespace i4sim
 
 namespace i4sim::detail {
-StepMotion step_motion(const MotionSettings &settings) {
+PerTickSettings per_tick_settings(const MotionSettings &settings) {
     const auto steps = [&](double seconds) { return steps_in(seconds, settings); };
     const double rate = settings.steps_per_second;
     return {.settings = settings,

@@ -1,6 +1,6 @@
 #pragma once
 // Tuning values shared by the i4sim simulation components. Positions are in millimeters,
-// speeds in millimeters per second and durations in seconds; `step_motion()` converts them
+// speeds in millimeters per second and durations in seconds; `per_tick_settings()` converts them
 // to the current step, at 200 steps per second to the tick counts of the factory before the
 // physical time step.
 //
