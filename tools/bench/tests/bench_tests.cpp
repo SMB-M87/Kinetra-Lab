@@ -209,17 +209,19 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         return std::tuple(file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds,
                                                           experiments, file.warmup_seconds));
     };
-    for (const char *name : {"smoke.json", "comparison-smoke.json", "original-reciprocal.json",
-                             "departure-check.json", "standard.json", "head-on.json", "make-way.json",
-                             "convergence.json", "convergence-reciprocal.json", "convergence-smoke.json",
-                             "convergence-profiles.json", "metamorphic.json", "metamorphic-quarter.json"}) {
+    for (const char *name :
+         {"smoke.json", "comparison-smoke.json", "original-reciprocal.json", "departure-check.json",
+          "departure-check-improved.json", "standard.json", "head-on.json", "make-way.json",
+          "convergence.json", "convergence-reciprocal.json", "convergence-smoke.json",
+          "convergence-profiles.json", "metamorphic.json", "metamorphic-quarter.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
     // The experiments of the comparison measure a filled factory, the design's 60 s of 600
     // (D5); the others, the standard experiment among them, measure the whole run.
-    for (const char *name : {"original-reciprocal.json", "departure-check.json", "metamorphic.json",
-                             "metamorphic-quarter.json", "convergence.json", "convergence-reciprocal.json"}) {
+    for (const char *name : {"original-reciprocal.json", "departure-check.json",
+                             "departure-check-improved.json", "metamorphic.json", "metamorphic-quarter.json",
+                             "convergence.json", "convergence-reciprocal.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.seconds == 600);
