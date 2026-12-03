@@ -529,6 +529,13 @@ MotionSettings relative_guards(MotionSettings motion) {
     motion.numerics.relative_guards = true;
     return motion;
 }
+
+/// `motion` with the exact relaxation (#244, step 7): a time constant relaxes over a step as
+/// the continuous model does. The factor depends on times only, so scaling keeps holding.
+MotionSettings exact_relaxation(MotionSettings motion) {
+    motion.numerics.exact_relaxation = true;
+    return motion;
+}
 } // namespace
 
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
@@ -545,6 +552,11 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
 TEST_CASE("with relative rounding guards, unscaled, a scaled pressure scenario runs bit for bit scaled") {
     for (const auto profile : every_profile)
         check_pressure_scaling(relative_guards(pressure_motion(profile)));
+}
+
+TEST_CASE("with the exact relaxation a scaled pressure scenario runs bit for bit scaled") {
+    for (const auto profile : every_profile)
+        check_pressure_scaling(exact_relaxation(pressure_motion(profile)));
 }
 
 TEST_CASE("with relative rounding guards, unscaled, a scaled factory runs bit for bit scaled") {
