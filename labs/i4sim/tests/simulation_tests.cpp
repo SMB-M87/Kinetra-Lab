@@ -2711,7 +2711,7 @@ TEST_CASE("an arrival keeps its trip's count without progress unless its switch 
     // goal's plan and Simulation::stalled() no longer read it; off, it stays as before.
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"arriving", Model::APM4220, {1000, 700}}};
+    b.movers = {{"arriving", Model::apm4220, {1000, 700}}};
     Simulation scene(b);
     scene.set_workload(false);
     MotionBench bench(scene);
