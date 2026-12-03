@@ -67,7 +67,7 @@ flowchart LR
     Player -->|reads| World[Dotio Application and World]
     Stage -->|launcher::applications, create_session| Sessions[kinetra_sessions: Demo, Dotio, i4sim]
     Stage -->|dotio::Session::application| World
-    Stage -->|Runtime::frame| Png[png.cpp: write_png]
+    Stage -->|FrameReader::frame| Png[png.cpp: write_png]
     Png --> Zlib[zlib]
 ```
 
@@ -109,7 +109,7 @@ sequenceDiagram
         T->>St: new Runtime at the scene's size
         St->>S: create as the launcher does (seed 42)
         St->>S: advance(1/60 s, SyntheticInput frame) ...
-        St->>S: render, then Runtime::frame and write_png
+        St->>S: render, then FrameReader::frame and write_png
     end
     Sh->>F: frames to GIF (one palette, no dithering, changed rectangles only)
     Sh->>Sh: copy PNGs and GIFs into docs/media
@@ -127,8 +127,8 @@ sequenceDiagram
 - **The busiest stretch.** How long this floor takes to get busy depends on the simulation, so the scenes measure it: `driving_movers` runs the same floor in a `FactoryController` with the same clicks, seed, rate and step for 150 s and counts the movers that drive after every step, and `busiest_window_start` picks the twelve seconds, starting on a whole second, with the most of them. The clips start there and the screenshots are taken halfway. `apply_menu_clicks`, which the measurement uses for the clicks, stops the tool with the row's name when the menu no longer matches them.
 - **Showcase scenes.** Each loads its file from the catalog's `showcase/` directory and keeps Debug Mode and the default layers on, with the debug menu closed. Before recording, `showcase_cycle_steps` runs the same scene in a `FactoryController`, the headless half of the i4sim session, with the stage's seed, rate (`i4sim_updates_per_second`) and step, running from the load as in the session, and counts the steps until a mover sets off again after the last standstill of the cycle. The clip records that many steps, rounded down to whole clip frames, so its last frame is in the final pause and the GIF loops like the application.
 - **Clicks and keys.** Every `Input` the stage and the tour hand a session comes from a `kinetra::SyntheticInput` they hold, so a key or click acts once and nothing is down that never went down ([scripted input](../../external/Kinetra/docs/engine/runtime.md#scripted-input)). A settings row's point comes from `SettingsOverlay::row_point` of a panel with the same Lab rows, and a debug-menu row's from `DebugMenu::row_point` of a menu at `SettingsOverlay::debug_menu_origin`, where the session's panel places it; neither copies the panels' layout ([rule for tests](../../external/Kinetra/docs/testing.md#rules-for-tests)). The older scenes click a row by its number, the aids screenshots by its label in the session's `debug_rows()`. The panel opens on a tap of Ctrl and the debug menu on a tap of Shift and Ctrl together, a press that is not held, which the overlay treats as complete. A clip frame's script says where the pointer is and what is down (`Stage::aim`, `hold`, `hold_button`); a key or the button that goes down acts in the frame's first step, and what is down stays down until a script changes it. Every other stage call releases what a script held first.
-- **Frame pacing.** The tool switches the runtime's frame limit off: its frames go to files, so nothing has to wait for a display. It also fixes the frame time the runtime records at one 60 Hz step (`Runtime::fix_frame_times`), so a frame-time graph reads 16.7 ms in every capture instead of the time software rendering took.
-- **Frames.** The stage switches on the Runtime's read-back, so `Runtime::end()` copies each frame before it presents it, with rows from the top as PNG stores them, in the same way offscreen and in a window ([runtime contract](../../external/Kinetra/docs/engine/runtime.md#input-and-drawing)): the launcher screenshot comes out byte-identical with SDL's offscreen driver and in an X11 window under Xvfb, and a composited desktop or Windows, where the tool renders in a real window, is not yet checked. The stage drops alpha, which is always 255, and writes the PNG. The tour copies the frame into its canvas of the window's logical size, so it needs a drawable of that size, without display scaling, and stops otherwise.
+- **Frame pacing.** The tool switches the runtime's frame limit off: its frames go to files, so nothing has to wait for a display. It also fixes the frame time the runtime records at one 60 Hz step (`FramePacer::fix_frame_times`), so a frame-time graph reads 16.7 ms in every capture instead of the time software rendering took.
+- **Frames.** The stage switches on the read-back of the Runtime's `FrameReader`, so `Runtime::end()` copies each frame before it presents it, with rows from the top as PNG stores them, in the same way offscreen and in a window ([runtime contract](../../external/Kinetra/docs/engine/runtime.md#input-and-drawing)): the launcher screenshot comes out byte-identical with SDL's offscreen driver and in an X11 window under Xvfb, and a composited desktop or Windows, where the tool renders in a real window, is not yet checked. The stage drops alpha, which is always 255, and writes the PNG. The tour copies the frame into its canvas of the window's logical size, so it needs a drawable of that size, without display scaling, and stops otherwise.
 - **GIFs.** One palette per clip (`palettegen`), no dithering, because the applications draw flat colors, and only the changed rectangle per frame (`diff_mode=rectangle`). The six GIFs of the normal and debug views are about 5.0 MB together, the ten Demo scenario GIFs about 9.4 MB, the six showcase GIFs about 2.9 MB, the five shared-UI GIFs about 2.6 MB.
 - **Tour clips.** Each script in `ui_clips.cpp` builds a `Tour` on the stage's window, at clip size, with a `ClipRecorder` as its frame sink, so the GIF shows the tour's pointer, click rings and keycaps, without captions. It first goes through the launcher to its Demo scenario unrecorded, by clicks on DEMO and the scenario, and checks that the scenario runs; then it starts the recorder, which keeps every fourth frame of the tour's 60 per second, the 15 of a clip. Doorway, with six agents on a calm background, keeps the launcher, settings, debug-menu and inspector GIFs small; the layers clip runs in Terrain with agents that wander by planned routes, and the player stands still, so the camera does not move. The inspector clip finds its X button through the inspector's own layout (`kinetra::inspector_area`, `InspectorView::bounds`). The launcher clip ends with SCENARIOS in Demo's settings panel and the page's LAUNCHER button, and checks that the launcher shows Demo's page with DOORWAY selected and then the application list.
 
@@ -146,7 +146,7 @@ sequenceDiagram
         Sc->>T: move_to, click_row("MOTION"), hold({W}, 0.8), caption(...)
         loop every 1/60 s
             T->>H: advance or menu update with the pointer, buttons and keys
-            T->>H: render, then Runtime::frame
+            T->>H: render, then FrameReader::frame
             T->>T: draw click rings, caption, keycaps and pointer on the frame
             T->>F: raw RGB frame through the pipe
         end
