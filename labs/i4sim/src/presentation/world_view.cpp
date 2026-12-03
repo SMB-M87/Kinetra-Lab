@@ -153,8 +153,9 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
         {Layer::seek_force, forces.seek, seek_force_color, kinetra::force_arrow}};
     for (const auto &steering : steering_arrows)
         if (layers.shows(steering.layer))
-            arrow(flip_y(kinetra::arrow_vector(steering.force, force_per_step(motion), reference)),
-                  steering.color, steering.style);
+            arrow(
+                flip_y(kinetra::arrow_vector(steering.force, acceleration_limit_per_step(motion), reference)),
+                steering.color, steering.style);
     if (const auto *aids = layers.shows(Layer::wanted) ? simulation.motion().aids(index) : nullptr)
         arrow(flip_y(kinetra::arrow_vector(aids->wanted, speed_per_step(motion), reference)), wanted_color,
               kinetra::velocity_arrow);
@@ -254,7 +255,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         const auto &mover = simulation.fleet().movers[i];
         const Vec2 position = shown_position(mover, blend);
         runtime.box(flip_y(position), mover.body.half_extents, 0,
-                    (mover.held || mover.contacting) ? mover_alert_color : mover_color);
+                    (mover.operator_held || mover.contacting) ? mover_alert_color : mover_color);
         const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.

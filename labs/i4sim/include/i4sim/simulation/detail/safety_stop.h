@@ -18,7 +18,7 @@ class SafetyStop {
   public:
     /// Cuts mover `step.mover`'s move of this tick, its velocity and the leftover of its
     /// earlier moves, to the part it can travel without touching; counts a cut of more than
-    /// `StepMotion::negligible_cut` and logs a `safety_stop` event when a stop starts.
+    /// `PerTickSettings::negligible_cut` and logs a `safety_stop` event when a stop starts.
     void run(MoverStep &step);
 
     /// Stops that started, over the whole run: a mover stopped in consecutive ticks counts

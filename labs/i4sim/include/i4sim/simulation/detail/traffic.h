@@ -1,7 +1,7 @@
 #pragma once
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/floor_plan.h"
-#include "i4sim/simulation/detail/step_motion.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
@@ -29,7 +29,7 @@ class Traffic {
     /// Clears the gates, exit reservations and recoveries of every zone whose feature
     /// `motion` turns off, and takes the step counts and the standing speed of its step.
     /// Call it once before the first tick.
-    void configure(const FloorPlan &floor, const StepMotion &motion);
+    void configure(const FloorPlan &floor, const PerTickSettings &motion);
 
     /// Starts a tick's coordination: no stop lines, no controls and no coordination flags.
     static void begin_tick(Fleet &fleet);
@@ -44,12 +44,12 @@ class Traffic {
     /// Admits at most one mover per zone and adds stop lines for the others, and keeps
     /// approaching movers out of admitted exit pockets. `index` and `bodies` hold the movers'
     /// bounds. Does nothing when neither junction nor corridor traffic is on.
-    void admit(const FloorPlan &floor, Fleet &fleet, const StepMotion &motion,
+    void admit(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
                const kinetra::SpatialGrid &index, std::span<const kinetra::Aabb> bodies);
 
     /// Ends every corridor recovery that `mover` takes part in, releasing both movers, and
     /// delays the next attempt in that corridor.
-    void cancel_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tick);
+    void cancel_corridor_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tick);
 
     /// The exit space reserved behind the mover admitted to `zone`, if any.
     std::optional<kinetra::Aabb> exit_reservation(std::size_t zone) const;
@@ -60,7 +60,7 @@ class Traffic {
     /// std::out_of_range for an unknown corridor.
     std::optional<kinetra::Aabb> corridor_exit_reservation(std::size_t index) const;
     /// Number of corridors with an active recovery.
-    std::size_t recovering() const;
+    std::size_t corridor_recoveries() const;
     /// Where `mover` retreats in an active corridor recovery, if it is the yielding mover;
     /// nothing for any other index.
     std::optional<Vec2> retreat_target(std::size_t mover) const;
@@ -100,24 +100,26 @@ class Traffic {
     std::uint64_t stall_steps_{}, retry_steps_{};
     float stop_speed_{};
 
-    void release_recovery(std::size_t zone, Fleet &fleet, std::uint64_t tick, const kinetra::Body &corridor);
-    void start_recovery(const FloorPlan &floor, std::size_t zone, const Fleet &fleet, std::uint64_t tick,
-                        const kinetra::SpatialGrid &index, const kinetra::Body &corridor);
+    void release_corridor_recovery(std::size_t zone, Fleet &fleet, std::uint64_t tick,
+                                   const kinetra::Body &corridor);
+    void start_corridor_recovery(const FloorPlan &floor, std::size_t zone, const Fleet &fleet,
+                                 std::uint64_t tick, const kinetra::SpatialGrid &index,
+                                 const kinetra::Body &corridor);
     bool refuge_clear(std::size_t zone, std::size_t mover, const std::vector<Vec2> &route, const Fleet &fleet,
                       const kinetra::SpatialGrid &index) const;
-    void steer_recovery(const FloorPlan &floor, std::size_t zone, Fleet &fleet);
-    Requests find_requests(const FloorPlan &floor, const Fleet &fleet, const StepMotion &motion,
+    void steer_corridor_recovery(const FloorPlan &floor, std::size_t zone, Fleet &fleet);
+    Requests find_requests(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                            float reach) const;
     void admit_zone(const FloorPlan &floor, std::size_t zone, const Requests &requests, Fleet &fleet,
-                    const StepMotion &motion, const kinetra::SpatialGrid &index,
+                    const PerTickSettings &motion, const kinetra::SpatialGrid &index,
                     std::span<const kinetra::Aabb> bodies);
     bool exit_free(std::size_t zone, std::size_t mover, kinetra::Aabb exit, const Fleet &fleet,
-                   const StepMotion &motion, const kinetra::SpatialGrid &index,
+                   const PerTickSettings &motion, const kinetra::SpatialGrid &index,
                    std::span<const kinetra::Aabb> bodies) const;
-    void protect_exits(const Requests &requests, Fleet &fleet, const StepMotion &motion,
+    void protect_exits(const Requests &requests, Fleet &fleet, const PerTickSettings &motion,
                        const kinetra::SpatialGrid &index, std::span<const kinetra::Aabb> bodies, float reach,
                        const FloorPlan &floor) const;
     std::optional<kinetra::Aabb> exit_space(const FloorPlan &floor, const Mover &mover,
-                                            const ZoneGeometry &zone, const StepMotion &motion) const;
+                                            const ZoneGeometry &zone, const PerTickSettings &motion) const;
 };
 } // namespace i4sim::detail

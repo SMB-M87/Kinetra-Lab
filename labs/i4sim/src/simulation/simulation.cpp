@@ -73,15 +73,16 @@ std::uint64_t Simulation::finishing_tick() const {
 void Simulation::configure_motion(MotionSettings settings) {
     if (int(settings.profile) < int(SteeringProfile::improved) ||
         int(settings.profile) > int(SteeringProfile::reciprocal) || !std::isfinite(settings.speed) ||
-        settings.speed <= 0 || !std::isfinite(settings.force) || settings.force <= 0 ||
-        !std::isfinite(settings.horizon) || settings.horizon <= 0 ||
+        settings.speed <= 0 || !std::isfinite(settings.acceleration_limit) ||
+        settings.acceleration_limit <= 0 || !std::isfinite(settings.horizon) || settings.horizon <= 0 ||
         settings.steps_per_second < fewest_steps_per_second ||
         settings.steps_per_second > most_steps_per_second ||
         horizon_steps(settings) > float(longest_horizon_steps))
         throw std::invalid_argument("Invalid motion settings");
-    const auto step = step_motion(settings);
+    const auto step = per_tick_settings(settings);
     // A speed per step this small or large is no factory; it also keeps the conversions finite.
-    if (!(step.speed > 0) || !(step.force > 0) || !std::isfinite(step.speed) || !std::isfinite(step.force))
+    if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
+        !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
     // Only these two settings change what a route is. Replanning for any other change sent
     // movers onto routes planned from mid-aisle with the heatmap of that moment, sometimes
@@ -130,16 +131,16 @@ void Simulation::configure_motion(MotionSettings settings) {
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {
         m.body.velocity = limited(m.body.velocity, step_.speed);
-        if (!settings.parking_traffic && m.goal == GoalKind::parking_staging)
+        if (!settings.parking_traffic && m.goal_source == GoalKind::parking_staging)
             goals().set(m, m.parking);
-        else if (m.moving() && m.goal != GoalKind::making_way &&
-                 (routes_change || (m.detour && !settings.recovery))) {
+        else if (m.moving() && m.goal_source != GoalKind::making_way &&
+                 (routes_change || (m.detour && !settings.route_recovery))) {
             // Setting the same goal again replans the route but keeps its origin. A recovery
             // detour ends with recovery: a mover keeping one would skip its own obstruction
             // replanning, and nothing else would free it.
-            const auto goal = m.goal;
+            const auto goal = m.goal_source;
             goals().set(m, m.destination);
-            m.goal = goal;
+            m.goal_source = goal;
         }
     }
 }
@@ -192,8 +193,8 @@ std::uint64_t Simulation::add_product(ProductKind kind) {
 }
 void Simulation::toggle_mover(std::size_t index) {
     auto &m = fleet_.movers.at(index);
-    m.held = !m.held;
-    if (m.held)
+    m.operator_held = !m.operator_held;
+    if (m.operator_held)
         m.body.velocity = {};
 }
 void Simulation::toggle_producer(std::size_t index) {
@@ -220,7 +221,7 @@ void Simulation::turn_shuttle() {
 GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     auto &m = fleet_.movers.at(index);
     const auto &grid = floor_.grid();
-    if (m.held)
+    if (m.operator_held)
         return {GoalRejection::held};
     if (m.product)
         return {GoalRejection::carrying};
@@ -233,7 +234,7 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
         return {GoalRejection::unreachable};
     goals().set(m, *goal);
-    m.goal = GoalKind::manual;
+    m.goal_source = GoalKind::manual;
     return {};
 }
 void Simulation::tick() {
@@ -291,7 +292,7 @@ void Simulation::dump(const std::filesystem::path &directory) const {
                                   {"idleTicks", m.idle_ticks},
                                   {"transportTicks", m.transport_ticks},
                                   {"interactions", m.interactions},
-                                  {"blocked", m.held}});
+                                  {"blocked", m.operator_held}});
     for (const auto &p : production_.producers())
         data["producers"].push_back({{"id", p.definition.id},
                                      {"interactions", p.interactions},

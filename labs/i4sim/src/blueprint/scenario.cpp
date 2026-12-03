@@ -87,7 +87,7 @@ MotionSettings motion(const Json &object, std::string_view where) {
         settings.profile = profile(object.at("profile"));
     settings.path_planning = flag(object, "pathplanning", settings.path_planning);
     settings.heatmap = flag(object, "heatmap", settings.heatmap);
-    settings.recovery = flag(object, "recovery", settings.recovery);
+    settings.route_recovery = flag(object, "recovery", settings.route_recovery);
     settings.parking_traffic = flag(object, "parkingtraffic", settings.parking_traffic);
     settings.junction_traffic = flag(object, "junctiontraffic", settings.junction_traffic);
     settings.corridor_traffic = flag(object, "corridortraffic", settings.corridor_traffic);
@@ -97,7 +97,7 @@ MotionSettings motion(const Json &object, std::string_view where) {
     settings.right_of_way = flag(object, "rightofway", settings.right_of_way);
     settings.safety_stop = flag(object, "safetystop", settings.safety_stop);
     settings.speed = parameter(object, "speed", settings.speed);
-    settings.force = parameter(object, "force", settings.force);
+    settings.acceleration_limit = parameter(object, "force", settings.acceleration_limit);
     settings.horizon = parameter(object, "horizon", settings.horizon);
     settings.steps_per_second = steps_per_second(object, settings.steps_per_second);
     if (horizon_steps(settings) > float(longest_horizon_steps))

@@ -33,7 +33,7 @@ MotionSettings fullest_motion() {
     motion.profile = SteeringProfile::reciprocal;
     motion.path_planning = true;
     motion.heatmap = false;
-    motion.recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
     return motion;
 }
@@ -73,7 +73,7 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
                 ended[events[seen].movers[1]] = standing[events[seen].movers[1]] = events[seen].tick;
         for (std::size_t i = 0; i < count; ++i) {
             const auto &m = simulation.fleet().movers[i];
-            if (m.goal != GoalKind::making_way) {
+            if (m.goal_source != GoalKind::making_way) {
                 ended[i].reset();
                 standing[i].reset();
                 continue;
@@ -81,7 +81,7 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
             if (!ended[i])
                 continue;
             outcome.longest_yielding = std::max(outcome.longest_yielding, simulation.ticks() - *ended[i]);
-            if (m.moving() || m.held)
+            if (m.moving() || m.operator_held)
                 standing[i] = simulation.ticks();
             else
                 outcome.longest_stranded =

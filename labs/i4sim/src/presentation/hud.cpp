@@ -36,7 +36,7 @@ std::string totals_text(const Simulation &simulation, double measured_ups) {
     if (motion.predictive_passing && supports_predictive_passing(motion.profile))
         text << " PASS " << simulation.passing().pairs();
     if (motion.corridor_traffic)
-        text << " RETREAT " << simulation.traffic().recovering();
+        text << " RETREAT " << simulation.traffic().corridor_recoveries();
     return text.str();
 }
 
@@ -45,7 +45,7 @@ std::string motion_text(const Simulation &simulation) {
     const auto &motion = simulation.motion_settings();
     std::ostringstream text;
     text << (simulation.running() ? "RUNNING" : "PAUSED") << " SPEED " << motion.speed << " FORCE "
-         << motion.force << " HORIZON " << motion.horizon << " STEP " << motion.steps_per_second;
+         << motion.acceleration_limit << " HORIZON " << motion.horizon << " STEP " << motion.steps_per_second;
     if (motion.profile == SteeringProfile::reciprocal)
         text << " AVOID LIMIT " << simulation.motion().avoidance_limited();
     if (motion.parking_traffic)

@@ -17,11 +17,11 @@ namespace {
 bool follow_route(Goals &goals, std::size_t i) {
     auto &m = goals.fleet.movers[i];
     auto &tracking = goals.fleet.progress[i];
-    if (m.held || !m.moving())
+    if (m.operator_held || !m.moving())
         return false;
     // Congestion includes this mover's footprint; it is not evidence that
     // its route is obstructed. Replan only after sustained lack of progress.
-    const bool temporary = m.goal == GoalKind::making_way;
+    const bool temporary = m.goal_source == GoalKind::making_way;
     if (!temporary && !m.detour && ++tracking.replan >= goals.motion.replan &&
         tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
@@ -37,11 +37,11 @@ bool follow_route(Goals &goals, std::size_t i) {
             return false;
     }
     if (++tracking.no_progress >=
-            goals.motion.stall + std::min(recovery_backoff_limit, tracking.recovery_attempts) *
-                                     goals.motion.recovery_backoff &&
-        goals.motion.settings.recovery && !temporary) {
+            goals.motion.stall + std::min(route_recovery_backoff_limit, tracking.route_recovery_attempts) *
+                                     goals.motion.route_recovery_backoff &&
+        goals.motion.settings.route_recovery && !temporary) {
         recover_route(goals.floor, goals.fleet, i);
-        ++tracking.recovery_attempts;
+        ++tracking.route_recovery_attempts;
     }
     while (m.route.size() > 1 && distance(m.body.position, m.route.front()) < waypoint_reach_mm &&
            goals.floor.grid().clear(m.body.position, m.route[1], m.body.half_extents) &&
@@ -91,7 +91,7 @@ void MoveMovers::run(MotionTick &tick) {
         auto &m = fleet.movers[i];
         if (!m.product)
             ++m.idle_ticks;
-        if (m.held || !m.moving())
+        if (m.operator_held || !m.moving())
             continue;
         if (!tick.routes_prepared && !follow_route(goals, i))
             continue;

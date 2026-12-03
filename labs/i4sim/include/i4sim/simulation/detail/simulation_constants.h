@@ -1,6 +1,6 @@
 #pragma once
 // Tuning values shared by the i4sim simulation components. Positions are in millimeters,
-// speeds in millimeters per second and durations in seconds; `step_motion()` converts them
+// speeds in millimeters per second and durations in seconds; `per_tick_settings()` converts them
 // to the current step, at 200 steps per second to the tick counts of the factory before the
 // physical time step.
 //
@@ -47,9 +47,9 @@ inline constexpr double replan_seconds = 0.5;
 inline constexpr double stall_seconds = 0.6;
 /// Extra seconds route recovery waits per earlier attempt, so a mover that keeps failing
 /// does not plan a Navigation route every step.
-inline constexpr double recovery_backoff_seconds = 0.15;
+inline constexpr double route_recovery_backoff_seconds = 0.15;
 /// Number of earlier attempts after which the route recovery wait stops growing.
-inline constexpr unsigned recovery_backoff_limit = 10;
+inline constexpr unsigned route_recovery_backoff_limit = 10;
 /// Seconds DEPARTURE CHECK keeps a queued mover waiting for a checked route. Longer than any
 /// wait measured on the bundled floors (3.36 s), and as long as a make-way trip may last,
 /// so a mover sealed in for good still departs and its stall can be observed.
@@ -81,9 +81,9 @@ inline constexpr double right_of_way_seconds = 4 * stall_seconds;
 inline constexpr double stranded_seconds = 2 * stall_seconds;
 /// Longest make-way trip, and the wait before a blocker may be asked again, in seconds.
 inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;
-/// Time constant in seconds of the steering's approach to its desired velocity: of the
-/// recovery steering under every profile, and of the seek of Original and RVO, which closed
-/// the gap in one step of the factory before the physical time step.
+/// Time constant in seconds of the steering's approach to its desired velocity: of
+/// kinetra::steer() (Improved, and the seek of Reciprocal), and of the seek of Original and
+/// RVO, which closed the gap in one step of the factory before the physical time step.
 inline constexpr double response_seconds = 0.005;
 /// Seconds a mover is taken to coast before it brakes, in the stopping distances of junction
 /// and corridor traffic, and the seconds within which Reciprocal's avoidance takes an

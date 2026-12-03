@@ -101,7 +101,7 @@ TEST_CASE("a sweep file is read as written") {
     CHECK(set.profile == SteeringProfile::reciprocal);
     CHECK_FALSE(set.path_planning);
     CHECK_FALSE(set.heatmap);
-    CHECK(set.recovery);
+    CHECK(set.route_recovery);
     CHECK(set.parking_traffic);
     CHECK(set.junction_traffic);
     CHECK(set.corridor_traffic);
@@ -111,7 +111,7 @@ TEST_CASE("a sweep file is read as written") {
     CHECK(set.right_of_way);
     CHECK_FALSE(set.safety_stop);
     CHECK(set.speed == 300);
-    CHECK(set.force == 2500);
+    CHECK(set.acceleration_limit == 2500);
     CHECK(set.horizon == 0.08);
     CHECK(set.steps_per_second == 400);
     const MotionSettings defaults;
@@ -296,11 +296,12 @@ TEST_CASE(
         const auto &m = mode.settings;
         const MotionSettings d;
         CHECK(m.profile == d.profile);
-        CHECK(std::tuple(m.speed, m.force, m.horizon) == std::tuple(d.speed, d.force, d.horizon));
-        CHECK(std::tuple(m.path_planning, m.heatmap, m.recovery, m.parking_traffic, m.junction_traffic,
+        CHECK(std::tuple(m.speed, m.acceleration_limit, m.horizon) ==
+              std::tuple(d.speed, d.acceleration_limit, d.horizon));
+        CHECK(std::tuple(m.path_planning, m.heatmap, m.route_recovery, m.parking_traffic, m.junction_traffic,
                          m.corridor_traffic, m.predictive_passing, m.make_way, m.departure_check,
                          m.right_of_way, m.safety_stop) ==
-              std::tuple(d.path_planning, d.heatmap, d.recovery, d.parking_traffic, d.junction_traffic,
+              std::tuple(d.path_planning, d.heatmap, d.route_recovery, d.parking_traffic, d.junction_traffic,
                          d.corridor_traffic, d.predictive_passing, d.make_way, d.departure_check,
                          d.right_of_way, d.safety_stop));
         steps.push_back(m.steps_per_second);
@@ -319,12 +320,14 @@ TEST_CASE(
         CHECK(mode.steps_per_second == steps[m % steps.size()]);
         const auto &first = profiles.modes[m - m % steps.size()].settings;
         mode.steps_per_second = first.steps_per_second;
-        CHECK(std::tuple(mode.profile, mode.speed, mode.force, mode.horizon, mode.steps_per_second) ==
-              std::tuple(first.profile, first.speed, first.force, first.horizon, first.steps_per_second));
-        CHECK(std::tuple(mode.path_planning, mode.heatmap, mode.recovery, mode.parking_traffic,
+        CHECK(std::tuple(mode.profile, mode.speed, mode.acceleration_limit, mode.horizon,
+                         mode.steps_per_second) == std::tuple(first.profile, first.speed,
+                                                              first.acceleration_limit, first.horizon,
+                                                              first.steps_per_second));
+        CHECK(std::tuple(mode.path_planning, mode.heatmap, mode.route_recovery, mode.parking_traffic,
                          mode.junction_traffic, mode.corridor_traffic, mode.predictive_passing, mode.make_way,
                          mode.departure_check, mode.right_of_way, mode.safety_stop) ==
-              std::tuple(first.path_planning, first.heatmap, first.recovery, first.parking_traffic,
+              std::tuple(first.path_planning, first.heatmap, first.route_recovery, first.parking_traffic,
                          first.junction_traffic, first.corridor_traffic, first.predictive_passing,
                          first.make_way, first.departure_check, first.right_of_way, first.safety_stop));
     }

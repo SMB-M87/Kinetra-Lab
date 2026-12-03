@@ -48,21 +48,13 @@
 #include <vector>
 
 using namespace i4sim;
-using i4sim::detail::step_motion;
+using i4sim::detail::per_tick_settings;
 namespace {
 /// The rules of the default step, in steps, for the cases that count them.
-const auto default_steps = step_motion(MotionSettings{});
+const auto default_steps = per_tick_settings(MotionSettings{});
 const std::uint64_t stall_steps = default_steps.stall, departure_wait_steps = default_steps.departure_wait,
                     passing_retry_steps = default_steps.passing_retry,
                     shuttle_pause_steps = steps_in(shuttle_pause_seconds, MotionSettings{});
-
-/// Holds `mover`, or with `held` false releases it, as the operator does
-/// (Simulation::toggle_mover). Through a reference, because check_test_input.py takes an
-/// assignment to a field named `held` for one to Input::held, which no test may fill.
-void hold(Mover &mover, bool held = true) {
-    bool &flag = mover.held;
-    flag = held;
-}
 } // namespace
 
 namespace {
@@ -220,7 +212,7 @@ void check_large_factory_recovery(const char *name) {
     const auto large = load_blueprint(default_blueprint_directory() / name);
     Simulation recovery(large, 915839214);
     auto recovery_settings = recovery.motion_settings();
-    recovery_settings.recovery = true;
+    recovery_settings.route_recovery = true;
     recovery.configure_motion(recovery_settings);
     recovery.run();
     bool recovered = false;
@@ -291,7 +283,7 @@ TEST_CASE("reciprocal control keeps physical tick units at any update rate") {
     CHECK_MESSAGE((kinetra::distance(normal.fleet().movers[0].body.position,
                                      accelerated.fleet().movers[0].body.position) == 0 &&
                    std::abs(kinetra::length(normal.fleet().movers[0].body.velocity) -
-                            force_per_step(normal.motion_settings())) < 0.00001f),
+                            acceleration_limit_per_step(normal.motion_settings())) < 0.00001f),
                   "Reciprocal controller changed physical tick units with UPS");
     CHECK_MESSAGE(normal.motion().avoidance_limited() == 0,
                   "Unobstructed reciprocal control reported a limitation");
@@ -313,10 +305,10 @@ TEST_CASE("reciprocal departure through a narrow gap stays bounded and leaves pa
     const auto parked = narrow.fleet().movers[1].body.position;
     REQUIRE_MESSAGE(narrow.move_to(0, Vec2{800, 950} + size / 2), "Reciprocal departure goal rejected");
     narrow.single_step();
-    CHECK_MESSAGE(
-        (narrow.motion().avoidance_limited() == 0 &&
-         kinetra::length(narrow.fleet().movers[0].body.acceleration) <= force_per_step(config) + 0.00001f),
-        "Valid rectangular gap was rejected or exceeded acceleration bounds");
+    CHECK_MESSAGE((narrow.motion().avoidance_limited() == 0 &&
+                   kinetra::length(narrow.fleet().movers[0].body.acceleration) <=
+                       acceleration_limit_per_step(config) + 0.00001f),
+                  "Valid rectangular gap was rejected or exceeded acceleration bounds");
     CHECK_MESSAGE(kinetra::distance(parked, narrow.fleet().movers[1].body.position) == 0,
                   "Reciprocal avoidance displaced a parked mover");
 }
@@ -339,7 +331,7 @@ TEST_CASE("junction admission resolves the narrow crossing exclusively and deter
             CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                           "Junction traffic was nondeterministic");
             CHECK_MESSAGE(kinetra::length(m.body.acceleration) <=
-                              force_per_step(trial.motion_settings()) + 0.00001f,
+                              acceleration_limit_per_step(trial.motion_settings()) + 0.00001f,
                           "Junction stopping exceeded acceleration bounds");
             const auto goal = i == 0 ? Vec2{1100, 700} : Vec2{700, 1100};
             CHECK_MESSAGE(m.destination == goal, "Junction admission changed a manual goal");
@@ -500,7 +492,8 @@ TEST_CASE("a mover waits outside a junction until its blocked exit clears in eve
             const auto approach = kinetra::rotated({1, 0}, angle);
             CHECK_MESSAGE(kinetra::dot(west.body.position - Vec2{700, 700}, approach) + half.x <= -101.999f,
                           "Mover entered a junction with a blocked exit");
-            CHECK_MESSAGE(kinetra::length(west.body.acceleration) <= force_per_step(config) + 0.00001f,
+            CHECK_MESSAGE(kinetra::length(west.body.acceleration) <=
+                              acceleration_limit_per_step(config) + 0.00001f,
                           "Blocked-exit wait bypassed bounded acceleration");
         }
         CHECK_MESSAGE((saw_exit_wait && saw_free_exit && !trial.traffic().junction_exit_reservation(0)),
@@ -551,7 +544,8 @@ TEST_CASE("an exit reservation keeps an opposing approach outside its pocket") {
         const auto &other = protected_exit.fleet().movers[2];
         CHECK_MESSAGE(other.body.position.x - other.body.half_extents.x >= area->max.x - 0.001f,
                       "Another approach occupied reserved exit space");
-        CHECK_MESSAGE(kinetra::length(other.body.acceleration) <= force_per_step(config) + 0.00001f,
+        CHECK_MESSAGE(kinetra::length(other.body.acceleration) <=
+                          acceleration_limit_per_step(config) + 0.00001f,
                       "Reserved-exit stop exceeded the acceleration limit");
         held_outside_exit = held_outside_exit || other.coordination.exit_waiting;
     }
@@ -712,7 +706,7 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
         neighbor.body.position.y = 300;
         expected = StallReason::unknown;
     }
-    const auto motion = step_motion(MotionSettings{});
+    const auto motion = per_tick_settings(MotionSettings{});
     const auto stall_ticks = unsigned(motion.stall);
     for (unsigned tick = 1; tick <= stall_ticks; ++tick) {
         fleet.progress[0].no_progress = tick;
@@ -798,7 +792,7 @@ TEST_CASE("corridor admission passes opposing movers one at a time in every orie
                 CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                               "Corridor coordination was nondeterministic");
                 CHECK_MESSAGE(kinetra::length(m.body.acceleration) <=
-                                  force_per_step(trial.motion_settings()) + 0.00001f,
+                                  acceleration_limit_per_step(trial.motion_settings()) + 0.00001f,
                               "Corridor admission exceeded acceleration bounds");
                 const auto goal = rotate(i == 0 ? Vec2{1900, 700} : Vec2{300, 700});
                 CHECK_MESSAGE(kinetra::distance(m.destination, goal) == 0,
@@ -943,10 +937,11 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                 const auto &m = trial.fleet().movers[i];
                 CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                               "Retreat recovery was nondeterministic");
-                CHECK_MESSAGE((kinetra::length(m.body.acceleration) <= force_per_step(config) + 0.00001f &&
-                               kinetra::distance(m.destination,
-                                                 rotate(i == 0 ? Vec2{1900, 700} : Vec2{300, 700})) == 0),
-                              "Retreat exceeded acceleration limits or replaced a goal");
+                CHECK_MESSAGE(
+                    (kinetra::length(m.body.acceleration) <= acceleration_limit_per_step(config) + 0.00001f &&
+                     kinetra::distance(m.destination, rotate(i == 0 ? Vec2{1900, 700} : Vec2{300, 700})) ==
+                         0),
+                    "Retreat exceeded acceleration limits or replaced a goal");
                 if (!m.coordination.corridor_retreating)
                     continue;
                 CHECK(inspection_value(inspect_mover(trial, i), "COORDINATION") == "CORRIDOR RETREAT");
@@ -959,7 +954,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                     continue;
                 auto cancelled = trial;
                 CHECK_MESSAGE(
-                    (cancelled.move_to(i, m.destination) && cancelled.traffic().recovering() == 0 &&
+                    (cancelled.move_to(i, m.destination) && cancelled.traffic().corridor_recoveries() == 0 &&
                      !cancelled.traffic().retreat_target(i) &&
                      kinetra::distance(cancelled.fleet().movers[i].body.position, m.body.position) == 0),
                     "New manual goal failed to cancel retreat without teleporting");
@@ -969,7 +964,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                 off.corridor_traffic = false;
                 disabled.configure_motion(off);
                 CHECK_MESSAGE(
-                    (disabled.traffic().recovering() == 0 &&
+                    (disabled.traffic().corridor_recoveries() == 0 &&
                      !disabled.fleet().movers[i].coordination.corridor_retreating &&
                      kinetra::distance(disabled.fleet().movers[i].body.position, m.body.position) == 0),
                     "Disabling traffic retained retreat state or moved a body");
@@ -989,9 +984,10 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                 checked_lifecycle = true;
             }
         }
-        CHECK_MESSAGE((saw_retreat && saw_reverse && checked_lifecycle && trial.traffic().recovering() == 0 &&
-                       !trial.fleet().movers[0].moving() && !trial.fleet().movers[1].moving() &&
-                       trial.motion().collisions() == 0 && trial.motion().contact_ticks() == 0),
+        CHECK_MESSAGE((saw_retreat && saw_reverse && checked_lifecycle &&
+                       trial.traffic().corridor_recoveries() == 0 && !trial.fleet().movers[0].moving() &&
+                       !trial.fleet().movers[1].moving() && trial.motion().collisions() == 0 &&
+                       trial.motion().contact_ticks() == 0),
                       "Retreat failed to restore both original goals without contact");
     }
 }
@@ -1018,7 +1014,7 @@ TEST_CASE("retreat refuges fit long rectangular movers") {
     bool long_recovery = false;
     for (int t = 0; t < 8000; ++t) {
         long_movers.tick();
-        long_recovery = long_recovery || long_movers.traffic().recovering() > 0;
+        long_recovery = long_recovery || long_movers.traffic().corridor_recoveries() > 0;
     }
     CHECK_MESSAGE((long_recovery && !long_movers.fleet().movers[0].moving() &&
                    !long_movers.fleet().movers[1].moving() && long_movers.motion().collisions() == 0),
@@ -1041,13 +1037,14 @@ TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
     obstructed.run();
     for (int t = 0; t < 1500; ++t) {
         obstructed.tick();
-        CHECK_MESSAGE(obstructed.traffic().recovering() == 0, "Recovery selected an occupied refuge");
+        CHECK_MESSAGE(obstructed.traffic().corridor_recoveries() == 0,
+                      "Recovery selected an occupied refuge");
     }
     CHECK_MESSAGE(obstructed.move_to(2, {100, 300}), "Refuge blocker could not move away");
     bool recovered = false;
     for (int t = 0; t < 8000; ++t) {
         obstructed.tick();
-        recovered = recovered || obstructed.traffic().recovering() > 0;
+        recovered = recovered || obstructed.traffic().corridor_recoveries() > 0;
     }
     CHECK_MESSAGE((recovered && !obstructed.fleet().movers[0].moving() &&
                    !obstructed.fleet().movers[1].moving() && obstructed.motion().collisions() == 0),
@@ -1089,7 +1086,8 @@ TEST_CASE("predictive passing completes open-floor encounters in every orientati
                         kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
                         "Predictive passing was nondeterministic");
                     CHECK_MESSAGE((kinetra::distance(m.destination, i == 0 ? second : first) == 0 &&
-                                   kinetra::length(m.body.acceleration) <= force_per_step(config) + 0.00001f),
+                                   kinetra::length(m.body.acceleration) <=
+                                       acceleration_limit_per_step(config) + 0.00001f),
                                   "Passing changed a goal or exceeded acceleration bounds");
                     CHECK_MESSAGE(!m.coordination.corridor_retreating,
                                   "Open-floor passing invoked corridor retreat");
@@ -1463,10 +1461,10 @@ TEST_CASE("a motion change that does not shape routes keeps every route and its 
     using Change = void (*)(MotionSettings &);
     const std::array<std::pair<const char *, Change>, 6> changes{{
         {"speed", [](MotionSettings &m) { m.speed *= 1.25; }},
-        {"force", [](MotionSettings &m) { m.force /= 1.25; }},
+        {"force", [](MotionSettings &m) { m.acceleration_limit /= 1.25; }},
         {"horizon", [](MotionSettings &m) { m.horizon = 0.08; }},
         {"profile", [](MotionSettings &m) { m.profile = SteeringProfile::reciprocal; }},
-        {"recovery", [](MotionSettings &m) { m.recovery = true; }},
+        {"recovery", [](MotionSettings &m) { m.route_recovery = true; }},
         {"junction traffic", [](MotionSettings &m) { m.junction_traffic = true; }},
     }};
     for (const auto &[label, change] : changes) {
@@ -1510,7 +1508,7 @@ TEST_CASE("setting the same motion settings again changes nothing") {
 TEST_CASE("turning recovery off replans a mover on a recovery detour") {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "3840x2400.json"), 915839214);
     auto settings = simulation.motion_settings();
-    settings.recovery = true;
+    settings.route_recovery = true;
     simulation.configure_motion(settings);
     simulation.run();
     const auto detouring = [&]() -> std::optional<std::size_t> {
@@ -1523,7 +1521,7 @@ TEST_CASE("turning recovery off replans a mover on a recovery detour") {
         simulation.tick();
     const auto mover = detouring();
     REQUIRE_MESSAGE(mover.has_value(), "No mover took a recovery detour");
-    settings.recovery = false;
+    settings.route_recovery = false;
     simulation.configure_motion(settings);
     // A kept detour would also stop the mover's own replanning, with nothing left to free it.
     CHECK_FALSE(simulation.fleet().movers[*mover].detour);
@@ -1665,7 +1663,7 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
         // On until several movers steer.
         const auto moving = [&] {
             return std::ranges::count_if(paused.fleet().movers,
-                                         [](const auto &m) { return m.moving() && !m.held; });
+                                         [](const auto &m) { return m.moving() && !m.operator_held; });
         };
         for (int tick = 0; tick < 4000 && (tick < 400 || moving() < 3); ++tick)
             paused.tick();
@@ -1976,20 +1974,20 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
         for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
             const auto &m = simulation.fleet().movers[i];
             const auto &copy = replay.fleet().movers[i];
-            CHECK_MESSAGE(
-                (kinetra::distance(m.body.position, copy.body.position) == 0 && m.goal == copy.goal),
-                "Parking traffic replay was nondeterministic");
+            CHECK_MESSAGE((kinetra::distance(m.body.position, copy.body.position) == 0 &&
+                           m.goal_source == copy.goal_source),
+                          "Parking traffic replay was nondeterministic");
             CHECK_MESSAGE(kinetra::distance(m.parking, blueprint.movers[i].position + m.body.half_extents) ==
                               0,
                           "Parking traffic changed an owned reservation");
             CHECK_MESSAGE(kinetra::length(m.body.acceleration) <=
-                              force_per_step(simulation.motion_settings()) + 0.00001f,
+                              acceleration_limit_per_step(simulation.motion_settings()) + 0.00001f,
                           "Parking traffic bypassed bounded movement");
-            if (waiting[i] && m.goal != GoalKind::parking_staging &&
+            if (waiting[i] && m.goal_source != GoalKind::parking_staging &&
                 kinetra::distance(m.destination, m.parking) < 0.05f)
                 saw_return = true;
-            waiting[i] = m.goal == GoalKind::parking_staging;
-            if (m.goal != GoalKind::parking_staging)
+            waiting[i] = m.goal_source == GoalKind::parking_staging;
+            if (m.goal_source != GoalKind::parking_staging)
                 continue;
             saw_wait = true;
             if (!checked_release) {
@@ -2007,18 +2005,18 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
                 blocked.set_workload(false);
                 blocked.pause();
                 for (std::size_t j = 0; j < blocked.fleet().movers.size(); ++j)
-                    if (j != i && !blocked.fleet().movers[j].held)
+                    if (j != i && !blocked.fleet().movers[j].operator_held)
                         blocked.toggle_mover(j);
                 blocked.single_step();
-                CHECK_MESSAGE(blocked.fleet().movers[i].goal != GoalKind::parking_staging,
+                CHECK_MESSAGE(blocked.fleet().movers[i].goal_source != GoalKind::parking_staging,
                               "A blocked departure retained a stale parking interlock");
                 checked_release = true;
             }
             if (!checked_manual && !m.product) {
                 auto manual = simulation;
                 CHECK_MESSAGE((manual.move_to(i, m.destination) &&
-                               manual.fleet().movers[i].goal == GoalKind::manual &&
-                               manual.fleet().movers[i].goal != GoalKind::parking_staging),
+                               manual.fleet().movers[i].goal_source == GoalKind::manual &&
+                               manual.fleet().movers[i].goal_source != GoalKind::parking_staging),
                               "Manual command did not replace an automatic parking wait");
                 checked_manual = true;
             }
@@ -2072,7 +2070,7 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
     probe.set_workload(false);
     const auto start = probe.fleet().movers[0].body.position;
     REQUIRE_MESSAGE(probe.move_to(0, {1300, 800}), "Manual goal rejected");
-    CHECK_MESSAGE(probe.fleet().movers[0].goal == GoalKind::manual, "Manual mover not reserved");
+    CHECK_MESSAGE(probe.fleet().movers[0].goal_source == GoalKind::manual, "Manual mover not reserved");
     probe.add_product(ProductKind::trimmer);
     probe.single_step();
     CHECK_MESSAGE(!probe.fleet().movers[0].product, "Manual mover allocated by factory");
@@ -2143,9 +2141,10 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
                 for (int tick = 0; tick < 8000 && parking.fleet().movers[0].moving(); ++tick) {
                     parking.tick();
                     const auto &m = parking.fleet().movers[0];
-                    CHECK_MESSAGE((kinetra::finite(m.forces.border) &&
-                                   kinetra::length(m.body.acceleration) <= force_per_step(config) + 1e-5f),
-                                  "Parking produced an invalid acceleration");
+                    CHECK_MESSAGE(
+                        (kinetra::finite(m.forces.border) &&
+                         kinetra::length(m.body.acceleration) <= acceleration_limit_per_step(config) + 1e-5f),
+                        "Parking produced an invalid acceleration");
                 }
                 const auto &m = parking.fleet().movers[0];
                 INFO("pos=" << m.body.position.x << ',' << m.body.position.y << " goal=" << goal.x << ','
@@ -2429,7 +2428,7 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
         auto motion = s.motion_settings();
         motion.profile = SteeringProfile::original;
         motion.speed = 6 * 200;
-        motion.force = 6 * 200 * 200;
+        motion.acceleration_limit = 6 * 200 * 200;
         motion.horizon = 4.0 / 200;
         motion.safety_stop = safety_stop;
         s.configure_motion(motion);
@@ -2477,13 +2476,13 @@ struct MotionBench {
     detail::EventLog log;
     detail::Fleet fleet;
     detail::Production production;
-    detail::StepMotion motion;
+    detail::PerTickSettings motion;
     detail::MotionPipeline pipeline;
     std::uint64_t ticks{};
 
     explicit MotionBench(const Simulation &scene)
         : floor(scene.blueprint()), traffic(floor), fleet(scene.fleet()),
-          production(scene.blueprint(), scene.seed()), motion(step_motion(scene.motion_settings())) {
+          production(scene.blueprint(), scene.seed()), motion(per_tick_settings(scene.motion_settings())) {
         traffic.configure(floor, motion);
     }
     void tick() {
@@ -2559,7 +2558,7 @@ TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
         auto motion = s.motion_settings();
         motion.profile = SteeringProfile::original;
         motion.speed = 6 * 200;
-        motion.force = 6 * 200 * 200;
+        motion.acceleration_limit = 6 * 200 * 200;
         motion.horizon = 4.0 / 200;
         motion.safety_stop = safety_stop;
         s.configure_motion(motion);
@@ -2788,8 +2787,8 @@ TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
     settings.safety_stop = false;
     settings.profile = SteeringProfile::reciprocal;
     settings.heatmap = false;
-    settings.recovery = settings.parking_traffic = settings.junction_traffic = settings.corridor_traffic =
-        true;
+    settings.route_recovery = settings.parking_traffic = settings.junction_traffic =
+        settings.corridor_traffic = true;
     settings.predictive_passing = settings.make_way = settings.departure_check = settings.right_of_way = true;
     simulation.configure_motion(settings);
     simulation.record_events(true);
@@ -2804,9 +2803,9 @@ TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
             if (events[seen].kind == EventKind::make_way_ended && events[seen].movers[1] == 4)
                 ended = events[seen].tick;
         const auto &m = simulation.fleet().movers[4];
-        if (m.goal != GoalKind::making_way)
+        if (m.goal_source != GoalKind::making_way)
             ended.reset();
-        else if (ended && (m.moving() || m.held))
+        else if (ended && (m.moving() || m.operator_held))
             ended = simulation.ticks();
         else if (ended)
             longest = std::max(longest, simulation.ticks() - *ended);
@@ -2942,7 +2941,7 @@ TEST_CASE("the bundled showcase holds six scenes whose scenarios load and apply"
         std::size_t sent = 0;
         for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover) {
             CAPTURE(mover);
-            const bool has_goal = simulation.fleet().movers[mover].goal == GoalKind::manual;
+            const bool has_goal = simulation.fleet().movers[mover].goal_source == GoalKind::manual;
             sent += has_goal;
             CHECK_MESSAGE(simulation.shuttle().contains(mover) == (shuttles && has_goal),
                           "Scenario repeat mode not applied");
@@ -2993,7 +2992,7 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
          [](MotionSettings &m) {
              m.path_planning = false;
              m.heatmap = false;
-             m.force = 20000;
+             m.acceleration_limit = 20000;
              m.horizon = 0.08;
          },
          {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
@@ -3159,7 +3158,7 @@ TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
             for (const auto &m : s.fleet().movers) {
                 const auto &c = m.coordination;
                 coordinated = coordinated || c.junction_waiting || c.exit_waiting || c.corridor_waiting ||
-                              c.corridor_retreating || c.passing || m.goal == GoalKind::making_way;
+                              c.corridor_retreating || c.passing || m.goal_source == GoalKind::making_way;
             }
             const bool idle = std::all_of(s.fleet().movers.begin(), s.fleet().movers.end(),
                                           [](const Mover &m) { return m.lifecycle == MoverLifecycle::idle; });
@@ -3232,7 +3231,7 @@ TEST_CASE("a restarting scene is due once its movers have stood still for the pa
     bool retreated = false;
     while (!settled() && s.ticks() < 20000) {
         s.tick();
-        retreated = retreated || s.traffic().recovering() > 0;
+        retreated = retreated || s.traffic().corridor_recoveries() > 0;
         REQUIRE_FALSE_MESSAGE(timer.due(s), "Restart due while a mover is under way");
     }
     REQUIRE_MESSAGE(settled(), "The corridor-recovery scene did not settle");
@@ -3348,7 +3347,7 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
     CHECK(load_error(with_scenario(R"({"motion": {"safetyStop": 0}})"))
               .find("safetystop must be true or false") != std::string::npos);
     CHECK(tuned->motion.speed == 500);
-    CHECK(tuned->motion.force == 10000);
+    CHECK(tuned->motion.acceleration_limit == 10000);
     CHECK(tuned->motion.horizon == 0.16);
     CHECK(tuned->motion.steps_per_second == 400);
     CHECK(with_policy.motion_settings().steps_per_second == 400);
@@ -3528,7 +3527,7 @@ TEST_CASE("a search that found a free producer and chose none is repeated in the
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    const auto step = detail::step_motion(built.motion_settings());
+    const auto step = detail::per_tick_settings(built.motion_settings());
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
     detail::Production production(blueprint, 42);
     production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
@@ -3599,7 +3598,7 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    const auto step = detail::step_motion(MotionSettings{});
+    const auto step = detail::per_tick_settings(MotionSettings{});
     const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
     const auto kuka = floor.processing_goal(blueprint.producers[0].processing_position);
     auto &inner = fleet.movers[0];
@@ -3634,7 +3633,7 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         detail::Traffic traffic(floor);
         detail::PredictivePassing passing;
         detail::EventLog log;
-        const auto step = detail::step_motion(MotionSettings{});
+        const auto step = detail::per_tick_settings(MotionSettings{});
         detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
         detail::Production production(blueprint, 42);
         production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
@@ -3725,15 +3724,15 @@ TEST_CASE("a manual goal stays manual until arrival and then returns the mover t
     Simulation simulation(b);
     simulation.set_workload(false);
     const auto &mover = simulation.fleet().movers[0];
-    CHECK((mover.lifecycle == MoverLifecycle::idle && mover.goal == GoalKind::automatic));
+    CHECK((mover.lifecycle == MoverLifecycle::idle && mover.goal_source == GoalKind::automatic));
     REQUIRE(simulation.move_to(0, {1300, 800}));
-    CHECK((mover.lifecycle == MoverLifecycle::moving && mover.goal == GoalKind::manual));
+    CHECK((mover.lifecycle == MoverLifecycle::moving && mover.goal_source == GoalKind::manual));
     REQUIRE(simulation.move_to(0, {1500, 800}));
-    CHECK_MESSAGE(mover.goal == GoalKind::manual, "A second manual goal lost its origin");
+    CHECK_MESSAGE(mover.goal_source == GoalKind::manual, "A second manual goal lost its origin");
     simulation.run();
     for (int tick = 0; tick < 5000 && mover.moving(); ++tick)
         simulation.tick();
-    CHECK((mover.lifecycle == MoverLifecycle::idle && mover.goal == GoalKind::automatic));
+    CHECK((mover.lifecycle == MoverLifecycle::idle && mover.goal_source == GoalKind::automatic));
 }
 
 TEST_CASE("a manual goal names the reason it is refused, held first, and changes nothing") {
@@ -3755,7 +3754,7 @@ TEST_CASE("a manual goal names the reason it is refused, held first, and changes
     simulation.toggle_mover(0);
     CHECK_MESSAGE(rejection({1300, 800}) == GoalRejection::held, "Held is reported before the product");
     CHECK(mover.destination == destination);
-    CHECK(mover.goal == GoalKind::automatic);
+    CHECK(mover.goal_source == GoalKind::automatic);
 
     auto walled = fixture();
     walled.zones.push_back({"wall", {1400, 0}, {200, 1600}});
@@ -3786,7 +3785,7 @@ TEST_CASE("a manual goal where the mover does not fit moves to the nearest point
     REQUIRE(simulation.move_to(0, {1100, 20}));
     CHECK(mover.destination == Vec2{1100, half});
     CHECK(mover.route.back() == mover.destination);
-    CHECK(mover.goal == GoalKind::manual);
+    CHECK(mover.goal_source == GoalKind::manual);
     // East of the Kuka producer's cell: only x moves, to the cell's side.
     REQUIRE(simulation.move_to(0, {250, 150}));
     CHECK(mover.destination == Vec2{200 + half, 150});
@@ -3970,7 +3969,7 @@ TEST_CASE("make way uses a checked refuge and returns the parked mover without c
     CHECK(simulation.motion().collisions() == 0);
     CHECK(kinetra::distance(simulation.fleet().movers[0].body.position, {1100, 300}) == doctest::Approx(0));
     CHECK(kinetra::distance(simulation.fleet().movers[1].body.position, parking) == doctest::Approx(0));
-    CHECK(simulation.fleet().movers[1].goal == GoalKind::automatic);
+    CHECK(simulation.fleet().movers[1].goal_source == GoalKind::automatic);
     CHECK_FALSE(simulation.stalls().details(0));
 }
 
@@ -3993,18 +3992,19 @@ TEST_CASE("make way keeps observing a stall when no refuge can open a route") {
 TEST_CASE("turning make way off returns a yielding mover once its parking route is clear") {
     auto simulation = start_parked_blocker(true, true);
     const auto parking = simulation.fleet().movers[1].parking;
-    for (int tick = 0; tick < 1000 && simulation.fleet().movers[1].goal != GoalKind::making_way; ++tick)
+    for (int tick = 0; tick < 1000 && simulation.fleet().movers[1].goal_source != GoalKind::making_way;
+         ++tick)
         simulation.tick();
-    REQUIRE(simulation.fleet().movers[1].goal == GoalKind::making_way);
+    REQUIRE(simulation.fleet().movers[1].goal_source == GoalKind::making_way);
     for (int tick = 0; tick < 30; ++tick)
         simulation.tick();
     auto settings = simulation.motion_settings();
     settings.make_way = false;
     simulation.configure_motion(settings);
-    for (int tick = 0; tick < 700 && simulation.fleet().movers[1].goal == GoalKind::making_way; ++tick)
+    for (int tick = 0; tick < 700 && simulation.fleet().movers[1].goal_source == GoalKind::making_way; ++tick)
         simulation.tick();
     CHECK(simulation.motion().collisions() == 0);
-    CHECK(simulation.fleet().movers[1].goal == GoalKind::automatic);
+    CHECK(simulation.fleet().movers[1].goal_source == GoalKind::automatic);
     CHECK(kinetra::distance(simulation.fleet().movers[1].body.position, parking) == doctest::Approx(0));
     CHECK(std::any_of(simulation.event_log().events().begin(), simulation.event_log().events().end(),
                       [](const auto &event) { return event.make_way_end == MakeWayEnd::cancelled; }));
@@ -4012,9 +4012,10 @@ TEST_CASE("turning make way off returns a yielding mover once its parking route 
 
 TEST_CASE("make way times out and returns even while the beneficiary needs the parking space") {
     auto simulation = start_parked_blocker(true, true);
-    for (int tick = 0; tick < 1000 && simulation.fleet().movers[1].goal != GoalKind::making_way; ++tick)
+    for (int tick = 0; tick < 1000 && simulation.fleet().movers[1].goal_source != GoalKind::making_way;
+         ++tick)
         simulation.tick();
-    REQUIRE(simulation.fleet().movers[1].goal == GoalKind::making_way);
+    REQUIRE(simulation.fleet().movers[1].goal_source == GoalKind::making_way);
     const auto start = simulation.ticks();
 
     // Both movers are limited to a crawl so the beneficiary still needs the original
@@ -4049,7 +4050,7 @@ TEST_CASE("a persistent traffic wait cannot veto an expired make way return") {
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
 
@@ -4061,14 +4062,14 @@ TEST_CASE("a persistent traffic wait cannot veto an expired make way return") {
     goals.tick = 120;
     make_way.update(goals, {}, shuttle, stalls);
     auto &yielding = fleet.movers[1];
-    REQUIRE(yielding.goal == GoalKind::making_way);
+    REQUIRE(yielding.goal_source == GoalKind::making_way);
     REQUIRE(yielding.destination != yielding.parking);
     yielding.body.position.y += 24;
     yielding.coordination.exit_waiting = true;
     goals.tick += 1200;
     make_way.update(goals, {}, shuttle, stalls);
 
-    CHECK(yielding.goal == GoalKind::making_way);
+    CHECK(yielding.goal_source == GoalKind::making_way);
     CHECK(yielding.destination == yielding.parking);
     CHECK(fleet.movers[0].moving());
     CHECK(std::any_of(log.events().begin(), log.events().end(),
@@ -4094,7 +4095,7 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
     for (unsigned tick = 1; tick <= step.stall; ++tick) {
@@ -4104,7 +4105,7 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
     goals.tick = step.stall;
     make_way.update(goals, {}, shuttle, stalls);
     auto &yielding = fleet.movers[1];
-    REQUIRE(yielding.goal == GoalKind::making_way);
+    REQUIRE(yielding.goal_source == GoalKind::making_way);
     yielding.body.position.y += 24;
     const auto advance = [&](std::uint64_t no_progress) {
         ++goals.tick;
@@ -4115,36 +4116,36 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
     SUBCASE("not while its trip lasts") {
         for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
             advance(step.stranded + tick);
-        CHECK(yielding.goal == GoalKind::making_way);
+        CHECK(yielding.goal_source == GoalKind::making_way);
         CHECK(i4sim::test::count(log.events(), EventKind::make_way_ended) == 0);
     }
     SUBCASE("after it ended") {
         goals.tick += step.make_way_timeout;
         make_way.update(goals, {}, shuttle, stalls);
         REQUIRE(i4sim::test::count(log.events(), EventKind::make_way_ended) == 1);
-        REQUIRE(yielding.goal == GoalKind::making_way);
+        REQUIRE(yielding.goal_source == GoalKind::making_way);
         REQUIRE(yielding.moving());
         REQUIRE(yielding.destination == yielding.parking);
 
         // On its way home with headway it keeps yielding, however long the drive.
         for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
             advance(step.stranded - 1);
-        CHECK(yielding.goal == GoalKind::making_way);
+        CHECK(yielding.goal_source == GoalKind::making_way);
 
         SUBCASE("unless the operator holds it") {
-            hold(yielding);
+            yielding.operator_held = true;
             for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
                 advance(step.stranded + tick);
-            CHECK(yielding.goal == GoalKind::making_way);
+            CHECK(yielding.goal_source == GoalKind::making_way);
         }
         SUBCASE("at once when its route brings it no nearer") {
             advance(step.stranded);
-            CHECK(yielding.goal == GoalKind::automatic);
+            CHECK(yielding.goal_source == GoalKind::automatic);
             CHECK(yielding.moving());
             CHECK(yielding.destination == yielding.parking);
             // The lifecycle forgot the trip: the mover can make way again.
             advance(0);
-            CHECK(yielding.goal == GoalKind::automatic);
+            CHECK(yielding.goal_source == GoalKind::automatic);
             CHECK(i4sim::test::count(log.events(), EventKind::make_way_ended) == 1);
         }
     }
@@ -4175,7 +4176,7 @@ TEST_CASE("make way shortcuts keep clear of footprints and freshly enabled traff
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
 
     CHECK_FALSE(detail::MakeWay::shortcut_clear(goals, mover, route));
@@ -4201,7 +4202,7 @@ TEST_CASE("make way can withdraw from a traffic zone enabled around the mover") 
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
 
     CHECK(detail::MakeWay::traffic_clear(goals, mover, deeper));
@@ -4213,7 +4214,7 @@ TEST_CASE("make way can withdraw from a traffic zone enabled around the mover") 
     CHECK_FALSE(detail::MakeWay::traffic_clear(goals, mover, deeper));
     CHECK_FALSE(detail::MakeWay::traffic_clear(goals, mover, reentry));
 
-    mover.goal = GoalKind::making_way;
+    mover.goal_source = GoalKind::making_way;
     mover.lifecycle = MoverLifecycle::moving;
     mover.route.assign(withdrawal.begin(), withdrawal.end());
     mover.destination = withdrawal.back();
@@ -4245,7 +4246,7 @@ TEST_CASE("make way can help a beneficiary whose route crosses an enabled corrid
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     step.settings.path_planning = false;
     step.settings.corridor_traffic = true;
@@ -4259,7 +4260,7 @@ TEST_CASE("make way can help a beneficiary whose route crosses an enabled corrid
     REQUIRE(stalls.details(0));
     REQUIRE_FALSE(detail::MakeWay::traffic_clear(goals, beneficiary, beneficiary.route));
     make_way.update(goals, {}, shuttle, stalls);
-    REQUIRE(yielding.goal == GoalKind::making_way);
+    REQUIRE(yielding.goal_source == GoalKind::making_way);
     CHECK(detail::MakeWay::traffic_clear(goals, yielding, yielding.route));
 }
 
@@ -4286,7 +4287,7 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     detail::Shuttle shuttle;
     detail::MakeWay make_way;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.make_way = true;
     step.settings.path_planning = false;
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 120};
@@ -4297,7 +4298,7 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     }
     REQUIRE(stalls.details(0));
     make_way.update(goals, {}, shuttle, stalls);
-    REQUIRE(yielding.goal == GoalKind::making_way);
+    REQUIRE(yielding.goal_source == GoalKind::making_way);
     REQUIRE(yielding.destination != yielding.parking);
 
     // The outbound leg now heads deeper into the corridor, and a third mover
@@ -4357,7 +4358,7 @@ TEST_CASE("a newly admitted exit can invalidate a make way leg outside the junct
     detail::Traffic::begin_tick(fleet);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    auto step = detail::step_motion(scenario.motion_settings());
+    auto step = detail::per_tick_settings(scenario.motion_settings());
     step.settings.junction_traffic = true;
     traffic.configure(floor, step);
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
@@ -4394,10 +4395,11 @@ struct PassingBench {
     /// One coordination at `tick`, after the traffic state of the tick was reset.
     void coordinate(std::uint64_t tick) {
         detail::Traffic::begin_tick(fleet);
-        passing.coordinate(*floor, fleet, detail::step_motion(scenario.motion_settings()), tick, log);
+        passing.coordinate(*floor, fleet, detail::per_tick_settings(scenario.motion_settings()), tick, log);
     }
     void cancel(std::size_t mover, std::uint64_t tick) {
-        passing.cancel(*floor, fleet, detail::step_motion(scenario.motion_settings()), mover, tick, log);
+        passing.cancel(*floor, fleet, detail::per_tick_settings(scenario.motion_settings()), mover, tick,
+                       log);
     }
     std::optional<PassingEnd> last_end() const {
         std::optional<PassingEnd> end;
@@ -4422,7 +4424,7 @@ TEST_CASE(
     const std::vector<Case> cases{
         {"stopped", [](detail::Fleet &f) { f.movers[0].lifecycle = MoverLifecycle::idle; },
          PassingEnd::participant_stopped},
-        {"held", [](detail::Fleet &f) { hold(f.movers[1]); }, PassingEnd::participant_held},
+        {"held", [](detail::Fleet &f) { f.movers[1].operator_held = true; }, PassingEnd::participant_held},
         {"control", [&](detail::Fleet &f) { control(f, 1); }, PassingEnd::traffic_control},
         {"retreating", [](detail::Fleet &f) { f.movers[1].coordination.corridor_retreating = true; },
          PassingEnd::traffic_control},
@@ -4449,7 +4451,7 @@ TEST_CASE(
          PassingEnd::participant_stopped},
         {"held and controlled",
          [&](detail::Fleet &f) {
-             hold(f.movers[0]);
+             f.movers[0].operator_held = true;
              control(f, 0);
          },
          PassingEnd::participant_held},
@@ -4463,7 +4465,8 @@ TEST_CASE(
         detail::Traffic::begin_tick(bench.fleet);
         c.change(bench.fleet);
         bench.passing.coordinate(*bench.floor, bench.fleet,
-                                 detail::step_motion(bench.scenario.motion_settings()), tick + 1, bench.log);
+                                 detail::per_tick_settings(bench.scenario.motion_settings()), tick + 1,
+                                 bench.log);
         CHECK(bench.passing.pairs() == 0);
         CHECK(bench.last_end() == c.expected);
     }
@@ -4476,10 +4479,10 @@ TEST_CASE("a new goal outside a plan keeps a failed pair's retry wait; one insid
         bench.coordinate(tick);
         REQUIRE(bench.passing.pairs() == 1);
         // The plan fails: a participant is held, so both wait passing_retry_steps.
-        hold(bench.fleet.movers[1]);
+        bench.fleet.movers[1].operator_held = true;
         bench.coordinate(tick + 1);
         REQUIRE(bench.last_end() == PassingEnd::participant_held);
-        hold(bench.fleet.movers[1], false);
+        bench.fleet.movers[1].operator_held = false;
         // A goal for a mover in no plan reaches the adapter as a cancel; it must not end the
         // wait of either.
         bench.cancel(0, tick + 2);
@@ -4518,14 +4521,14 @@ TEST_CASE("predictive passing leaves a checked make way route under its existing
     detail::Traffic::begin_tick(fleet);
     detail::EventLog events;
     detail::PredictivePassing ordinary;
-    ordinary.coordinate(floor, fleet, detail::step_motion(scenario.motion_settings()), scenario.ticks(),
+    ordinary.coordinate(floor, fleet, detail::per_tick_settings(scenario.motion_settings()), scenario.ticks(),
                         events);
     REQUIRE(ordinary.pairs() == 1);
 
     detail::Traffic::begin_tick(fleet);
-    fleet.movers[0].goal = GoalKind::making_way;
+    fleet.movers[0].goal_source = GoalKind::making_way;
     detail::PredictivePassing during_make_way;
-    during_make_way.coordinate(floor, fleet, detail::step_motion(scenario.motion_settings()),
+    during_make_way.coordinate(floor, fleet, detail::per_tick_settings(scenario.motion_settings()),
                                scenario.ticks(), events);
     CHECK(during_make_way.pairs() == 0);
     CHECK_FALSE(fleet.movers[0].coordination.passing);
@@ -4537,7 +4540,7 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
     auto settings = simulation.motion_settings();
     // The smallest normal float: at the default speed of 2 the braking distance, 4 / force,
     // is 2^128 and overflows, without a denormal that flush-to-zero would read as 0.
-    settings.force = double(std::numeric_limits<float>::min()) * 200 * 200;
+    settings.acceleration_limit = double(std::numeric_limits<float>::min()) * 200 * 200;
     REQUIRE_NOTHROW(simulation.configure_motion(settings));
     REQUIRE(simulation.move_to(0, {1900, 750}));
     simulation.run();
@@ -4702,7 +4705,7 @@ TEST_CASE("a held mover loses the right of way in the next tick") {
     const auto holder = first_holder(simulation);
     REQUIRE(holder);
     simulation.toggle_mover(*holder);
-    REQUIRE(simulation.fleet().movers[*holder].held);
+    REQUIRE(simulation.fleet().movers[*holder].operator_held);
     const auto before = simulation.event_log().events().size();
     simulation.tick();
     // A held mover stands, so it is no longer pushed from a route of its own.
@@ -4793,9 +4796,9 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     simulation.run();
 
     const auto &blocker = simulation.fleet().movers[yielding];
-    for (int tick = 0; tick < 40000 && blocker.goal != GoalKind::making_way; ++tick)
+    for (int tick = 0; tick < 40000 && blocker.goal_source != GoalKind::making_way; ++tick)
         simulation.tick();
-    REQUIRE(blocker.goal == GoalKind::making_way);
+    REQUIRE(blocker.goal_source == GoalKind::making_way);
     REQUIRE(blocker.product);
     const auto product = *blocker.product;
     const auto carries_product = [&](const Product &p) { return p.id == product; };
@@ -4819,7 +4822,7 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     auto queue_head = simulation;
     for (int tick = 0; tick < 1200 && queue_head.fleet().movers[yielding].moving(); ++tick)
         queue_head.tick();
-    REQUIRE(queue_head.fleet().movers[yielding].goal == GoalKind::making_way);
+    REQUIRE(queue_head.fleet().movers[yielding].goal_source == GoalKind::making_way);
     REQUIRE_FALSE(queue_head.fleet().movers[yielding].moving());
     queue_head.toggle_mover(yielding);
     const auto is_front = [&] {
@@ -4832,10 +4835,10 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     queue_head.toggle_mover(yielding);
     queue_head.tick();
     CHECK(is_front());
-    CHECK(queue_head.fleet().movers[yielding].goal == GoalKind::making_way);
+    CHECK(queue_head.fleet().movers[yielding].goal_source == GoalKind::making_way);
     CHECK(queue_head.production().producers()[*producer].product != product);
 
-    for (int tick = 0; tick < 6000 && blocker.goal == GoalKind::making_way; ++tick) {
+    for (int tick = 0; tick < 6000 && blocker.goal_source == GoalKind::making_way; ++tick) {
         CHECK(blocker.product == product);
         const auto current = std::find_if(simulation.production().products().begin(),
                                           simulation.production().products().end(), carries_product);
@@ -4854,7 +4857,7 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
         CHECK(kinetra::distance(blocker.parking, parking) == 0);
         simulation.tick();
     }
-    CHECK(blocker.goal == GoalKind::automatic);
+    CHECK(blocker.goal_source == GoalKind::automatic);
     const auto after = std::find_if(simulation.production().products().begin(),
                                     simulation.production().products().end(), carries_product);
     REQUIRE(after != simulation.production().products().end());
@@ -4890,10 +4893,10 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
 TEST_CASE("the default step converts every setting and rule to the counts of 200 ticks per second exactly") {
     const MotionSettings defaults;
     CHECK(defaults.steps_per_second == 200);
-    const auto step = step_motion(defaults);
+    const auto step = per_tick_settings(defaults);
     // Exact: the golden and pressure suites pin results that these values produce.
     CHECK(step.speed == 2.0f);
-    CHECK(step.force == 0.6f);
+    CHECK(step.acceleration_limit == 0.6f);
     CHECK(step.horizon == 32.0f);
     CHECK(step.stop_speed == 0.05f);
     CHECK(step.response_time == 1.0f);
@@ -4901,7 +4904,7 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(step.obstruction == 100);
     CHECK(step.replan == 100);
     CHECK(step.stall == 120);
-    CHECK(step.recovery_backoff == 30);
+    CHECK(step.route_recovery_backoff == 30);
     CHECK(step.departure_wait == 1200);
     CHECK(step.corridor_retry == 120);
     CHECK(step.passing_retry == 120);
@@ -4929,9 +4932,9 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(steps_in(shuttle_pause_seconds, defaults) == 400);
     // h-crossing's force and horizon, the only others a bundled file sets.
     MotionSettings h_crossing;
-    h_crossing.force = 20000;
+    h_crossing.acceleration_limit = 20000;
     h_crossing.horizon = 0.08;
-    CHECK(force_per_step(h_crossing) == 0.5f);
+    CHECK(acceleration_limit_per_step(h_crossing) == 0.5f);
     CHECK(horizon_steps(h_crossing) == 16.0f);
 }
 
@@ -4991,7 +4994,7 @@ TEST_CASE("Original and RVO close the gap to their wanted speed in 0.005 seconds
             auto settings = simulation.motion_settings();
             settings.profile = profile;
             settings.steps_per_second = rate;
-            settings.force = 100 * settings.force;
+            settings.acceleration_limit = 100 * settings.acceleration_limit;
             simulation.configure_motion(settings);
             REQUIRE(simulation.move_to(0, {1900, 750}));
             simulation.run();
@@ -5024,9 +5027,9 @@ TEST_CASE("the workload opens a product every 0.005 seconds at every step") {
 TEST_CASE("a finer step keeps every setting and rule in seconds") {
     MotionSettings fine;
     fine.steps_per_second = 400;
-    const auto step = step_motion(fine);
+    const auto step = per_tick_settings(fine);
     CHECK(step.speed == 1.0f);
-    CHECK(step.force == 0.15f);
+    CHECK(step.acceleration_limit == 0.15f);
     CHECK(step.horizon == 64.0f);
     CHECK(step.stop_speed == 0.025f);
     CHECK(step.stall == 240);
@@ -5042,14 +5045,14 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     CHECK(step.negligible_cut == 0.005f);
     CHECK(step.passing_bias == 0.025f);
     // A distance: the same millimeters at every step.
-    CHECK(step.passing_progress == step_motion(MotionSettings{}).passing_progress);
+    CHECK(step.passing_progress == per_tick_settings(MotionSettings{}).passing_progress);
     // A whole number of steps stays whole: in float arithmetic 0.3 s at 50 per second would be
     // 15.000001 steps, and the prediction would count 16.
     MotionSettings fifty;
     fifty.steps_per_second = 50;
     fifty.horizon = 15.0 / 50;
     CHECK(horizon_steps(fifty) == 15.0f);
-    CHECK(step_motion(fifty).horizon == 15.0f);
+    CHECK(per_tick_settings(fifty).horizon == 15.0f);
     MotionSettings coarse;
     coarse.steps_per_second = 1;
     CHECK_MESSAGE(steps_in(0.05, coarse) == 1, "no rule shrinks to zero steps");
@@ -5189,7 +5192,7 @@ TEST_CASE("the step and the horizon in steps are checked") {
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 6401; }));
     CHECK(rejected([](MotionSettings &m) { m.horizon = 5.125; }));
     CHECK(rejected([](MotionSettings &m) { m.speed = std::numeric_limits<double>::infinity(); }));
-    CHECK(rejected([](MotionSettings &m) { m.force = 1e300; }));
+    CHECK(rejected([](MotionSettings &m) { m.acceleration_limit = 1e300; }));
     CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 1600; }));
     CHECK_FALSE(rejected([](MotionSettings &m) { m.steps_per_second = 6400; }));
     CHECK_FALSE(rejected([](MotionSettings &m) {

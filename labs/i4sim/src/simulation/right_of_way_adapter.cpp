@@ -11,10 +11,10 @@ namespace {
 /// has no controls yet.
 StallMoverState right_of_way_state(const Fleet &fleet, std::size_t id) {
     const auto &m = fleet.movers[id];
-    if (!m.moving() || m.held)
+    if (!m.moving() || m.operator_held)
         return StallMoverState::standing;
     const auto &coord = m.coordination;
-    if (m.goal == GoalKind::making_way || (id < fleet.controls.size() && fleet.controls[id]) ||
+    if (m.goal_source == GoalKind::making_way || (id < fleet.controls.size() && fleet.controls[id]) ||
         m.route.empty() || coord.junction_waiting || coord.exit_waiting || coord.corridor_waiting ||
         coord.corridor_retreating || coord.passing)
         return StallMoverState::busy;

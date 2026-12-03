@@ -27,7 +27,7 @@ inline bool waiting_for_progress(const Mover &mover, unsigned steps_per_second,
                                  const FlowLimits &limits = {}) {
     // The speed limit converted to the step, as the mover's velocity is per step.
     const auto waiting_speed = float(limits.waiting_speed / steps_per_second);
-    return mover.moving() && !mover.held && kinetra::length(mover.body.velocity) < waiting_speed &&
+    return mover.moving() && !mover.operator_held && kinetra::length(mover.body.velocity) < waiting_speed &&
            kinetra::distance(mover.body.position, mover.destination) > limits.arrival_distance;
 }
 

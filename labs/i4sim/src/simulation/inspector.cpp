@@ -45,7 +45,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
     const auto per_second_squared = [rate](Vec2 value) { return value * float(rate * rate); };
     InspectorGroup route{"ROUTE",
                          {{"GOAL", inspector_vector(mover.destination, " MM")},
-                          {"GOAL TYPE", goal_name(mover.goal)},
+                          {"GOAL TYPE", goal_name(mover.goal_source)},
                           {"WAYPOINTS LEFT", std::to_string(mover.route.size())}}};
     for (std::size_t i = 0; i < mover.route.size(); ++i)
         route.rows.push_back({std::to_string(i + 1), inspector_vector(mover.route[i], " MM")});
@@ -69,7 +69,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
                                            : mover.coordination.passing           ? "PASSING DETOUR"
                                            : mover.coordination.right_of_way      ? "RIGHT OF WAY"
                                                                                   : "NONE"},
-                          {"HELD", mover.held ? "YES" : "NO"},
+                          {"HELD", mover.operator_held ? "YES" : "NO"},
                           {"PRODUCT", mover.product ? std::to_string(*mover.product) : "NONE"},
                           {"STALLED", stall ? "YES" : "NO"},
                           {"CURRENT WAIT", std::to_string(mover.current_wait_ticks) + " TICKS"},
@@ -90,7 +90,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
           {{"PROFILE", profile_name(settings.profile)},
            {"STEP", std::to_string(settings.steps_per_second) + " STEPS/S"},
            {"SPEED LIMIT", inspector_number(settings.speed) + " MM/S"},
-           {"FORCE LIMIT", inspector_number(settings.force) + acceleration_unit},
+           {"FORCE LIMIT", inspector_number(settings.acceleration_limit) + acceleration_unit},
            {"HORIZON", inspector_number(settings.horizon) + " S"},
            {"SPEED", inspector_number(kinetra::length(per_second(mover.body.velocity))) + " MM/S"},
            {"ACCELERATION", inspector_vector(per_second_squared(mover.body.acceleration), acceleration_unit)},

@@ -10,11 +10,11 @@
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/shuttle.h"
 #include "i4sim/simulation/detail/stall_detector.h"
-#include "i4sim/simulation/detail/step_motion.h"
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/model.h"
@@ -130,14 +130,14 @@ class Simulation {
     /// coordination state of the features it turns off: junction and corridor state, and
     /// passing plans, which end as `PassingEnd::disabled`. Only a change of `path_planning`
     /// or `heatmap` plans every moving mover's route again, which also ends its passing
-    /// plan and corridor recovery; turning `recovery` off does so for movers on a recovery
+    /// plan and corridor recovery; turning `route_recovery` off does so for movers on a recovery
     /// detour. Every other change keeps routes, plans and progress, so
     /// setting the same settings again changes nothing. A change of `steps_per_second`
     /// converts each mover's velocity and acceleration to the new step, so it keeps its
     /// speed in millimeters per second; every count of steps that runs across it (progress,
     /// a stall, a wait, a retry, an interaction, a right of way) counts its earlier steps at
-    /// the new length. Throws std::invalid_argument for an unknown profile, a speed, force
-    /// or horizon that is not finite and positive, a step outside
+    /// the new length. Throws std::invalid_argument for an unknown profile, a speed, acceleration
+    /// limit or horizon that is not finite and positive, a step outside
     /// `fewest_steps_per_second..most_steps_per_second`, or a horizon of more than
     /// `longest_horizon_steps` steps; the settings are then unchanged.
     void configure_motion(MotionSettings settings);
@@ -246,7 +246,7 @@ class Simulation {
     bool workload_{true};
     MotionSettings motion_;
     /// `motion_` at its step.
-    detail::StepMotion step_{detail::step_motion(motion_)};
+    detail::PerTickSettings step_{detail::per_tick_settings(motion_)};
     // Declared before the components that are built from it.
     Blueprint blueprint_;
     detail::FloorPlan floor_;

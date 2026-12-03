@@ -57,8 +57,9 @@ struct MotionSettings {
     bool path_planning{true};
     /// Route costs grow where movers stand, so A* routes around crowds.
     bool heatmap{true};
-    /// Movers that make no progress get a Navigation route around blocked cells and movers.
-    bool recovery{};
+    /// Route recovery: movers that make no progress get a Navigation route around blocked
+    /// cells and movers. The scenario and sweep field `recovery` and the RECOVERY row.
+    bool route_recovery{};
     /// Movers returning to park wait at a staging place while their parking place lies on
     /// another mover's route.
     bool parking_traffic{};
@@ -70,8 +71,9 @@ struct MotionSettings {
     bool predictive_passing{};
     /// Maximum speed in millimeters per second, maximum acceleration in millimeters per
     /// second squared, and prediction horizon in seconds: 2 mm, 0.6 mm and 32 steps at the
-    /// default step. In `double`, so that the default step converts them exactly.
-    double speed{400}, force{24000}, horizon{0.16};
+    /// default step. In `double`, so that the default step converts them exactly. The acceleration
+    /// limit is `force` in a scenario or sweep file and the FORCE row of the debug menu.
+    double speed{400}, acceleration_limit{24000}, horizon{0.16};
     /// Steps per simulated second: one step lasts `1 / steps_per_second` seconds. Every
     /// duration of the simulation (stalls, waits, retries, processing) is in seconds and
     /// counts `round(seconds * steps_per_second)` steps, at least one. In
@@ -106,7 +108,7 @@ struct MotionSettings {
 float speed_per_step(const MotionSettings &settings);
 /// Acceleration limit of `settings` in millimeters per step squared, the unit of a mover's
 /// `body.acceleration`.
-float force_per_step(const MotionSettings &settings);
+float acceleration_limit_per_step(const MotionSettings &settings);
 /// Prediction horizon of `settings` in steps.
 float horizon_steps(const MotionSettings &settings);
 /// Steps that `seconds` last at the step of `settings`: `round(seconds * steps_per_second)`,
@@ -186,10 +188,10 @@ struct Mover {
     /// Where the mover is in reaching `destination`.
     MoverLifecycle lifecycle{MoverLifecycle::idle};
     /// Who chose `destination`.
-    GoalKind goal{GoalKind::automatic};
+    GoalKind goal_source{GoalKind::automatic};
     /// Held by the operator (`Simulation::toggle_mover`): the mover stands still and keeps
     /// its goal and product.
-    bool held{};
+    bool operator_held{};
     /// Product the mover carries, by id.
     std::optional<std::uint64_t> product;
     /// Remaining waypoints to `destination`; the last one is the destination.

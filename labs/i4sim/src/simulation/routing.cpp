@@ -43,7 +43,7 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::si
     for (std::size_t j = 0; j < fleet.movers.size(); ++j) {
         const auto &other = fleet.movers[j];
         if (j != mover &&
-            (!other.moving() || other.held || fleet.progress[j].no_progress >= obstruction_steps))
+            (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= obstruction_steps))
             obstacles.push_back(&other.body);
     }
     auto refined = refine_route(floor, m, route, obstacles);
@@ -52,7 +52,7 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::si
     return refined;
 }
 } // namespace
-std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const StepMotion &motion,
+std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     auto route = grid_route(floor, fleet, mover, target, require_departure, motion.obstruction);
     // Without path planning the grid still decides reachability and, for a departure,

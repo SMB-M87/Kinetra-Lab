@@ -1,4 +1,4 @@
-#include "i4sim/simulation/detail/step_motion.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/clock.h>
@@ -10,9 +10,9 @@ namespace i4sim {
 float speed_per_step(const MotionSettings &settings) {
     return float(settings.speed / settings.steps_per_second);
 }
-float force_per_step(const MotionSettings &settings) {
+float acceleration_limit_per_step(const MotionSettings &settings) {
     const double rate = settings.steps_per_second;
-    return float(settings.force / (rate * rate));
+    return float(settings.acceleration_limit / (rate * rate));
 }
 float horizon_steps(const MotionSettings &settings) {
     return float(settings.horizon * settings.steps_per_second);
@@ -23,12 +23,12 @@ std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
 } // namespace i4sim
 
 namespace i4sim::detail {
-StepMotion step_motion(const MotionSettings &settings) {
+PerTickSettings per_tick_settings(const MotionSettings &settings) {
     const auto steps = [&](double seconds) { return steps_in(seconds, settings); };
     const double rate = settings.steps_per_second;
     return {.settings = settings,
             .speed = speed_per_step(settings),
-            .force = force_per_step(settings),
+            .acceleration_limit = acceleration_limit_per_step(settings),
             .horizon = horizon_steps(settings),
             .stop_speed = float(stop_speed_mm_s / rate),
             .response_time = float(response_seconds * rate),
@@ -44,7 +44,7 @@ StepMotion step_motion(const MotionSettings &settings) {
             .obstruction = steps(obstruction_seconds),
             .replan = steps(replan_seconds),
             .stall = steps(stall_seconds),
-            .recovery_backoff = steps(recovery_backoff_seconds),
+            .route_recovery_backoff = steps(route_recovery_backoff_seconds),
             .departure_wait = steps(departure_wait_seconds),
             .corridor_retry = steps(corridor_retry_seconds),
             .passing_retry = steps(passing_retry_seconds),

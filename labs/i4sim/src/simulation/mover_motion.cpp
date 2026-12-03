@@ -86,8 +86,8 @@ void Arrive::run(MoverStep &step) const {
         m.body.acceleration = {};
         tracking.carry = {};
         m.lifecycle = MoverLifecycle::idle;
-        if (m.goal == GoalKind::manual)
-            m.goal = GoalKind::automatic;
+        if (m.goal_source == GoalKind::manual)
+            m.goal_source = GoalKind::automatic;
         m.route.clear();
     }
 }

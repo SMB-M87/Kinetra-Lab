@@ -194,7 +194,7 @@ TEST_CASE("a showcase scene arrives with its description, settings and goals") {
     CHECK_FALSE(simulation.workload());
     for (const auto &mover : simulation.fleet().movers) {
         CHECK(mover.moving());
-        CHECK(mover.goal == i4sim::GoalKind::manual);
+        CHECK(mover.goal_source == i4sim::GoalKind::manual);
     }
     CHECK_MESSAGE(simulation.state() == RunState::running, "a scene plays without waiting for Space");
     CHECK_FALSE(controller.awaiting_start());
@@ -255,7 +255,7 @@ TEST_CASE("a click on the run button starts a paused blueprint and reaches nothi
     frame(controller, camera, click(input, camera, mover_position(controller, 0), true));
     CHECK_MESSAGE(controller.awaiting_start(), "a right click on the button does not start");
     CHECK_FALSE(controller.selected_mover());
-    CHECK_FALSE(controller.simulation().fleet().movers[0].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[0].operator_held);
 
     const auto beside = mover_position(controller, 0) + Vec2{0, 400};
     REQUIRE_FALSE(
@@ -582,7 +582,7 @@ TEST_CASE("while paused, the aids follow the layers and the selected mover at on
     // On until several movers steer.
     const auto moving = [&] {
         return std::ranges::count_if(controller.simulation().fleet().movers,
-                                     [](const auto &m) { return m.moving() && !m.held; });
+                                     [](const auto &m) { return m.moving() && !m.operator_held; });
     };
     for (int f = 0; f < 2000 && moving() < 3; ++f)
         frame(controller, camera, input, 0.1);
@@ -626,11 +626,11 @@ TEST_CASE("a right click holds a mover or blocks a producer and keeps the select
     SyntheticInput input;
     frame(controller, camera, click(input, camera, mover_position(controller, 1), true));
     CHECK(controller.selected_mover() == 1);
-    CHECK(controller.simulation().fleet().movers[1].held);
+    CHECK(controller.simulation().fleet().movers[1].operator_held);
     frame(controller, camera, click(input, camera, {1900, 600}, true));
     CHECK_MESSAGE(controller.selected_mover() == 1, "a right click on empty floor keeps the selection");
     frame(controller, camera, click(input, camera, mover_position(controller, 1), true));
-    CHECK_FALSE(controller.simulation().fleet().movers[1].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[1].operator_held);
 
     frame(controller, camera, click(input, camera, {360, 120}, true));
     CHECK(controller.selected_producer() == 0);
@@ -646,7 +646,7 @@ TEST_CASE("a shift right click selects like a left click and holds or blocks not
     const auto shift_right_click = [&](Vec2 point) { return shift_click(input, camera, point, true); };
     frame(controller, camera, shift_right_click(mover_position(controller, 1)));
     CHECK(controller.selected_mover() == 1);
-    CHECK_FALSE(controller.simulation().fleet().movers[1].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[1].operator_held);
 
     frame(controller, camera, shift_right_click({360, 120}));
     CHECK(controller.selected_producer() == 0);
@@ -657,7 +657,7 @@ TEST_CASE("a shift right click selects like a left click and holds or blocks not
     CHECK_MESSAGE(!controller.selected_producer(),
                   "on empty floor it clears the producer, as a left click does");
     CHECK(controller.selected_mover() == 1);
-    CHECK_MESSAGE(controller.simulation().fleet().movers[1].goal != i4sim::GoalKind::manual,
+    CHECK_MESSAGE(controller.simulation().fleet().movers[1].goal_source != i4sim::GoalKind::manual,
                   "a goal needs a left click");
 }
 
@@ -672,12 +672,12 @@ TEST_CASE("shift-click sends the selected mover and a rejected goal shows a mess
     const auto &west = controller.simulation().fleet().movers[0];
     CHECK(west.destination.x == doctest::Approx(1200));
     CHECK(west.destination.y == doctest::Approx(400));
-    CHECK(west.goal == i4sim::GoalKind::manual);
+    CHECK(west.goal_source == i4sim::GoalKind::manual);
     CHECK(controller.message().empty());
     CHECK_MESSAGE(controller.selected_mover() == 0, "a goal keeps the selection");
 
     frame(controller, camera, click(input, camera, mover_position(controller, 0), true));
-    REQUIRE(west.held);
+    REQUIRE(west.operator_held);
     frame(controller, camera, shift_click(input, camera, {1200, 1200}));
     CHECK(controller.message() == "GOAL REJECTED: MOVER HELD");
     CHECK(west.destination.y == doctest::Approx(400));
@@ -705,7 +705,7 @@ TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it t
     const Vec2 near_wall{mover.body.position.x, 930};
     frame(controller, camera, shift_click(input, camera, near_wall));
     CHECK(controller.message().empty());
-    CHECK(mover.goal == i4sim::GoalKind::manual);
+    CHECK(mover.goal_source == i4sim::GoalKind::manual);
     CHECK(mover.destination.x == doctest::Approx(near_wall.x));
     CHECK(mover.destination.y == doctest::Approx(960 - 77.5f));
 
@@ -1082,9 +1082,9 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     CHECK(motion.speed == 400);
     CHECK(entry(controller, "FORCE").value() == "24000");
     step(controller, "FORCE");
-    CHECK(motion.force == 30000);
+    CHECK(motion.acceleration_limit == 30000);
     step(controller, "FORCE", false);
-    CHECK(motion.force == 24000);
+    CHECK(motion.acceleration_limit == 24000);
     CHECK(entry(controller, "HORIZON").value() == "0.16");
     step(controller, "HORIZON", false);
     CHECK_MESSAGE(motion.horizon == doctest::Approx(0.155), "the horizon moves by one step of 5 ms");
@@ -1119,7 +1119,7 @@ TEST_CASE("reset parameters restores the default speed, force, horizon and step"
     const auto &motion = controller.simulation().motion_settings();
     const i4sim::MotionSettings defaults;
     CHECK(motion.speed == defaults.speed);
-    CHECK(motion.force == defaults.force);
+    CHECK(motion.acceleration_limit == defaults.acceleration_limit);
     CHECK(motion.horizon == defaults.horizon);
     CHECK(motion.steps_per_second == defaults.steps_per_second);
     CHECK_MESSAGE(controller.simulation().updates_per_second() == 200, "UPS follows the step back");
@@ -1183,7 +1183,7 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     open_section(controller, "MOTION");
     CHECK_FALSE(entry(controller, "RECOVERY").active());
     choose(controller, "RECOVERY");
-    CHECK(motion.recovery);
+    CHECK(motion.route_recovery);
     CHECK(entry(controller, "RECOVERY").active());
     CHECK(entry(controller, "SAFETY STOP").kind == kinetra::DebugEntryKind::check);
     CHECK_MESSAGE(entry(controller, "SAFETY STOP").active(), "SAFETY STOP is on by default");

@@ -23,12 +23,13 @@ std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::u
     std::erase_if(members_, [&](const Member &member) {
         const auto &m = movers.at(member.mover);
         return m.lifecycle == MoverLifecycle::unreachable || m.product ||
-               m.goal == GoalKind::parking_staging || (m.moving() && m.goal != GoalKind::manual);
+               m.goal_source == GoalKind::parking_staging ||
+               (m.moving() && m.goal_source != GoalKind::manual);
     });
     const bool all_arrived =
         !members_.empty() && std::all_of(members_.begin(), members_.end(), [&](const Member &member) {
             const auto &m = movers[member.mover];
-            return m.lifecycle == MoverLifecycle::idle && !m.held;
+            return m.lifecycle == MoverLifecycle::idle && !m.operator_held;
         });
     if (!all_arrived) {
         arrived_.reset();
