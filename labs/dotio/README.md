@@ -219,7 +219,7 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | --- | --- | --- |
 | [standard.json](experiments/standard.json) | 12 seeds of 180 s at every difficulty | The behavior benchmark's games; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, recorded on Linux with GCC and glibc |
 | [wander.json](experiments/wander.json) | The same, steering and path wander | The two wander modes side by side |
-| [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal |
+| [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal; `compare` refuses the two outputs, as Dotio has no metrics for the comparison |
 | [soak.json](experiments/soak.json) | Seed 1 for 100,020 ticks | `kinetra_dotio_bench_soak` (label `soak`): every update runs one tick |
 
 ```sh
