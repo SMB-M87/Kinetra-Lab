@@ -77,7 +77,8 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
     const auto json = nlohmann::json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object())
         throw std::runtime_error(where + " must be a JSON object");
-    BenchVariant variant{.name = name};
+    BenchVariant variant;
+    variant.name = name;
     for (const auto &[key, value] : json.items()) {
         if (key == "avoidance") {
             if (!value.is_string() || (value != "reciprocal" && value != "legacy"))
@@ -91,6 +92,14 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
             if (!value.is_string() || (value != "steering" && value != "route"))
                 throw std::runtime_error(where + R"(.wander must be "steering" or "route")");
             variant.wander = value == "route" ? WanderMode::route : WanderMode::steering;
+        } else if (key == "numerics") {
+            // Each step of #244's plan adds its switch here, a boolean that defaults to off.
+            if (!value.is_object())
+                throw std::runtime_error(where + ".numerics must be a JSON object");
+            if (!value.empty())
+                throw std::runtime_error("Unknown property in " + where +
+                                         ".numerics: " + value.begin().key() +
+                                         "; no step of the numerical foundation has a switch yet");
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }
@@ -424,6 +433,7 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
     scene->tuning().wander.mode = variant.wander;
     scene->set_reciprocal_avoidance(variant.reciprocal);
     scene->set_passing(variant.passing);
+    scene->tuning().motion.numerics = variant.numerics;
     offset_starts(*scene, seed);
     auto camera = session_camera();
     Observer observer(*scene, events);

@@ -3,6 +3,8 @@
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/showcase.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -68,6 +70,17 @@ void write_file(const std::filesystem::path &path, const std::string &text) {
 }
 } // namespace
 
+NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context) {
+    const auto object = nlohmann::json::parse(json, nullptr, false);
+    if (!object.is_object())
+        throw std::runtime_error(context + " must be a JSON object");
+    // Each step of #244's plan adds its switch here, a boolean that defaults to off.
+    if (!object.empty())
+        throw std::runtime_error("Unknown property in " + context + ": " + object.begin().key() +
+                                 "; no step of the numerical foundation has a switch yet");
+    return {};
+}
+
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
                            std::span<const std::string> variant_settings, double seconds,
                            const std::filesystem::path &base, double warmup_seconds)
@@ -96,8 +109,10 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         const auto &name = experiment.variants[v];
         const auto context = "variants." + name;
         const auto parts = split_variant(variant_settings[v]);
-        variants_.push_back({name, parse_motion_settings(parts.motion, context),
-                             parse_variant_transform(parts.transform, context + ".transform")});
+        auto settings = parse_motion_settings(parts.motion, context);
+        settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
+        variants_.push_back(
+            {name, std::move(settings), parse_variant_transform(parts.transform, context + ".transform")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
         // A transform that does not apply to a floor fails here, before any run: the order a
@@ -221,11 +236,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const double rate = steps_per_second_[std::size_t(variant - variants_.begin())];
     const auto field = [&](std::string_view name) { return number_field(fields, name); };
     const double goal_hours = field("active_goal_mover_s") / 3600;
+    // Tier 1 leaves out the negligible cuts, a mover flush with a neighbor or border that
+    // rounding puts a hair inside the gap (settled with the user on 2026-12-03, against D6's
+    // every cut); they stay a descriptive metric.
+    const double steering_contacts = field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
     const std::array<double, metrics.size()> values{
-        // Tier 1 leaves out the negligible cuts, a mover flush with a neighbor or border that
-        // rounding puts a hair inside the gap (settled with the user on 2026-12-03, against
-        // D6's every cut); they stay a descriptive metric.
-        field("safety_cuts") - field("negligible_cuts") + field("contact_ticks"),
+        steering_contacts,
         field("products_per_hour"),
         goal_hours > 0 ? field("waiting_mover_s") / goal_hours : 0,
         field("waiting_mover_s"),
@@ -241,6 +257,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("stuck_at_end"),
         field("acceleration_change"),
         field("ticks_per_second"),
+        steering_contacts / rate,
     };
     return {values.begin(), values.end()};
 }

@@ -192,6 +192,25 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
     // The long movers of 3840x2400 cannot turn by a quarter.
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
+    // The numerical foundation's switches are an object; no step has one yet (#244).
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
+           "variants.a.numerics must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": true}})"}}),
+           "Unknown property in variants.a.numerics: exactRelaxation");
+}
+
+TEST_CASE("a variant's numerics object is read apart from its motion settings") {
+    // An empty object keeps every switch at its default, and the variant's other settings read
+    // as without it.
+    const auto bench = adapter({"test-environment"}, {{"with", R"({"numerics": {}, "stepsPerSecond": 400})"},
+                                                      {"without", R"({"stepsPerSecond": 400})"}});
+    CHECK(bench.variants()[0].settings.steps_per_second == 400);
+    CHECK(bench.variants()[0].transform.identity());
+    const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
+    CHECK(parts.numerics == "{}");
+    CHECK(parts.transform == R"({"rotate":180})");
+    CHECK(parts.motion == R"({"speed":300})");
+    CHECK(split_variant("{}").numerics == "{}");
 }
 
 TEST_CASE("a variant's transform turns, moves or relabels the floor of each of its runs") {
@@ -436,8 +455,9 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the cuts that are not negligible, 50, and the contact ticks; 720
     // mover-seconds with a goal are a fifth of a mover-hour. At 200 steps per second, 400
-    // waiting ticks are 2 seconds.
-    const std::vector<double> expected{150, 150, 180, 36, 2, 1, 3, 57, 7, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
+    // waiting ticks are 2 seconds, and tier 1's 150 mover- and pair-ticks 0.75 seconds.
+    const std::vector<double> expected{150, 150,  180, 36, 2, 1,   3,      57,  7,
+                                       2,   0.25, 0.5, 6,  4, 2.5, 288000, 0.75};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -450,6 +470,8 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     CHECK(fine[4] == doctest::Approx(0.5));
     CHECK(fine[10] == doctest::Approx(0.0625));
     CHECK(fine[0] == 150);
+    // Tier 1 in ticks counts the same ticks at every step; in seconds it is a quarter.
+    CHECK(fine[16] == doctest::Approx(0.1875));
     // Negligible cuts alone leave tier 1 at the contact ticks; they stay descriptive.
     auto flush = line("default");
     flush[17] = "7";

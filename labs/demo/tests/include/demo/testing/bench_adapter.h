@@ -103,6 +103,9 @@ struct BenchVariant {
     bool passing{};
     /// `"wander": "steering"` (the default) or `"route"`.
     WanderMode wander{WanderMode::steering};
+    /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
+    /// object turns it on; no step has a switch yet, so only `{}` is accepted.
+    NumericsSettings numerics;
 };
 
 /// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.
