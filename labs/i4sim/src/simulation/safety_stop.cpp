@@ -111,7 +111,11 @@ void SafetyStop::run(MoverStep &step) {
         }
         stopped_until_[i] = goals.tick + 1;
         ++stop_ticks_;
+    } else if (move != wanted) {
+        ++negligible_cuts_;
     }
+    if (move != wanted)
+        ++cuts_;
     // The mover brakes at once, harder than its force allows, as a safety stop does. The
     // cut move is the whole move: nothing is left over for the next one.
     if (move != wanted) {
