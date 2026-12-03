@@ -11,7 +11,7 @@
 - [Changing this tool](#changing-this-tool)
 - [Tests](#tests)
 
-[Agent rules](../../.agents/README.md#verification-in-lab) · [CI](../../.github/workflows/ci.yml) · [Kinetra's static analysis](../../external/Kinetra/docs/development.md#static-analysis)
+[Agent rules](../../.agents/README.md#verification-in-lab) · [CI](../../.github/workflows/ci.yml) · [Kinetra's editor and tools](../../external/Kinetra/docs/development.md#editor-and-tools)
 
 ## Use
 
