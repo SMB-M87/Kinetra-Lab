@@ -31,7 +31,8 @@ current labs/dotio/src/navigation/grid.cpp random 7
 current labs/dotio/src/presentation/presentation.cpp raster 6
 current labs/dotio/src/presentation/presentation.cpp trig 3
 current labs/dotio/src/simulation.cpp raster 1
-current labs/i4sim/src/controller.cpp raster 3
+current labs/i4sim/src/control/blueprint_session.cpp raster 1
+current labs/i4sim/src/control/controller_menu.cpp raster 2
 current labs/i4sim/src/main.cpp raster 1
 current labs/i4sim/src/presentation/hud.cpp raster 1
 current labs/i4sim/src/simulation/mover_steering.cpp raster 1

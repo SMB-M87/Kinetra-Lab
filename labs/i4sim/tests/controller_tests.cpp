@@ -1344,3 +1344,143 @@ TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRA
     CHECK(camera.position == standing);
     CHECK(controller.camera_locked());
 }
+
+// The controller's parts on their own: the loaded blueprint, the view and the menu, without a
+// FactoryController ordering them.
+
+TEST_CASE("a BlueprintSession loads, waits for its start, restarts and closes on its own") {
+    CHECK_THROWS_AS(i4sim::BlueprintSession(42, false, 0), std::invalid_argument);
+    i4sim::BlueprintSession session(42, false, 200);
+    CHECK_FALSE(session.loaded());
+    CHECK_FALSE(session.begin_frame(0));
+    CHECK_FALSE(session.load(factory.parent_path() / "missing.json"));
+    CHECK_FALSE(session.loaded());
+    CHECK_FALSE(session.message().empty());
+    REQUIRE(session.load(factory));
+    CHECK(session.message().empty());
+    CHECK(session.awaiting_start());
+    CHECK(session.simulation().updates_per_second() == 200);
+    CHECK_FALSE(session.advance(1));
+    CHECK_MESSAGE(session.simulation().ticks() == 0, "a blueprint awaiting its start stands still");
+    session.toggle_pause();
+    CHECK_FALSE(session.awaiting_start());
+    session.limit_ticks(3);
+    CHECK_FALSE(session.advance(1));
+    CHECK(session.simulation().ticks() == 3);
+    // R: a floor is built anew and waits for RUN again, with its rate.
+    session.double_update_rate();
+    session.restart();
+    CHECK(session.simulation().ticks() == 0);
+    CHECK(session.awaiting_start());
+    CHECK(session.simulation().updates_per_second() == 400);
+    session.halve_update_rate();
+    CHECK(session.simulation().updates_per_second() == 200);
+    // A message shown for a while expires; a reported error stays.
+    session.show_for_a_while("REFUSED");
+    REQUIRE(session.begin_frame(3.9));
+    CHECK(session.message() == "REFUSED");
+    REQUIRE(session.begin_frame(0.2));
+    CHECK(session.message().empty());
+    session.report_error("STAYS");
+    REQUIRE(session.begin_frame(10));
+    CHECK(session.message() == "STAYS");
+    // An open panel pauses, and its close restores the run.
+    session.toggle_pause();
+    session.suspend(true);
+    CHECK_FALSE(session.simulation().running());
+    session.suspend(false);
+    CHECK(session.simulation().running());
+    session.close_later();
+    CHECK(session.loaded());
+    CHECK_FALSE(session.begin_frame(0));
+    CHECK_FALSE(session.loaded());
+}
+
+TEST_CASE("a ViewControl keeps the selection, the camera's fit and lock, and the trails") {
+    i4sim::ViewControl view;
+    CHECK(view.layers().selected(Layer::grid));
+    CHECK_FALSE(view.layers().selected(Layer::aids));
+    view.toggle_layer(Layer::grid);
+    CHECK_FALSE(view.layers().selected(Layer::grid));
+
+    view.select_producer(2);
+    view.select_mover(1);
+    CHECK(view.selected_mover() == 1u);
+    CHECK_FALSE(view.selected_producer());
+    view.select_producer(3);
+    CHECK_MESSAGE(view.selected_mover() == 1u, "a producer keeps the mover for the next Shift+click");
+    view.forget_selection();
+    CHECK_FALSE(view.selected_mover());
+    CHECK_FALSE(view.selected_producer());
+
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.position = {5, 5};
+    view.update_camera(camera, {2000, 1000});
+    CHECK_MESSAGE((camera.position == Vec2{5, 5}), "no fit without a request");
+    view.toggle_camera_lock();
+    view.frame_scene();
+    CHECK_FALSE(view.camera_locked());
+    view.update_camera(camera, {2000, 1000});
+    CHECK((camera.position == Vec2{1000, -500}));
+    view.toggle_camera_lock();
+    view.move_camera(camera, 0, {}, 1);
+    CHECK_MESSAGE(view.camera_locked(), "standing still keeps LOCKED");
+    view.move_camera(camera, 0, {1, 0}, 1);
+    CHECK_FALSE(view.camera_locked());
+    CHECK(camera.position.x > 1000);
+
+    // The AIDS layer decides whose aids and trails show: none outside debug mode.
+    CHECK(view.aided_movers(true) == kinetra::AidedBodies::none);
+    view.toggle_layer(Layer::aids);
+    CHECK(view.aided_movers(false) == kinetra::AidedBodies::none);
+    CHECK(view.aided_movers(true) == kinetra::AidedBodies::selected);
+    view.toggle_layer(Layer::all_movers);
+    CHECK(view.aided_movers(true) == kinetra::AidedBodies::all);
+    view.toggle_layer(Layer::all_movers);
+
+    i4sim::BlueprintSession session(42, true, 200);
+    REQUIRE(session.load(open_floor));
+    view.select_mover(0);
+    for (int i = 0; i < 20; ++i) {
+        session.advance(1.0 / 60);
+        view.update_trails(session.simulation(), true);
+    }
+    REQUIRE(view.trail(0));
+    CHECK(view.trail(0)->points().size() > 1);
+    CHECK_MESSAGE(view.trail(1) == nullptr, "only the selected mover keeps a trail");
+    view.toggle_layer(Layer::trail);
+    view.update_trails(session.simulation(), true);
+    CHECK(view.trail(0) == nullptr);
+}
+
+TEST_CASE("a ControllerMenu's rows change the session and the view it was built with") {
+    i4sim::BlueprintSession session(42, false, 200);
+    i4sim::ViewControl view;
+    i4sim::ControllerMenu menu(session, view);
+    REQUIRE(session.load(factory));
+    const auto row = [&menu](std::string_view label) {
+        for (auto &candidate : menu.entries())
+            if (candidate.label == label)
+                return candidate;
+        FAIL("The menu has no entry " << label);
+        return DebugEntry{};
+    };
+    row("RUNNING").action();
+    CHECK(session.simulation().running());
+    CHECK_FALSE(session.awaiting_start());
+    row("UPS").increase();
+    CHECK(session.simulation().updates_per_second() > 200);
+    row("LAYERS").action();
+    row("GRID").action();
+    CHECK_FALSE(view.layers().selected(Layer::grid));
+    view.toggle_camera_lock();
+    row("FRAME SCENE").action();
+    CHECK_FALSE(view.camera_locked());
+    row("MOTION").action();
+    const double speed = session.simulation().motion_settings().speed;
+    row("SPEED").increase();
+    CHECK(session.simulation().motion_settings().speed > speed);
+    row("SIMULATION").action();
+    CHECK_MESSAGE(row("FPS").set, "the FPS row types into the menu's own setting");
+}

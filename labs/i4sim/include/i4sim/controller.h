@@ -1,35 +1,29 @@
 #pragma once
-// The headless half of an i4sim session: it owns the loaded simulation and turns input
-// into commands. It needs no window, so every rule of the session's behavior is testable
-// from plain input values. The graphical session (src/session.cpp) adds the panels and
-// the drawing.
-#include "i4sim/blueprint/scenario.h"
+// The headless half of an i4sim session: it orders a frame over the loaded blueprint, the
+// view and the debug menu, and turns input into commands. It needs no window, so every rule
+// of the session's behavior is testable from plain input values. The graphical session
+// (src/presentation/session.cpp) adds the panels and the drawing.
+#include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/controller_menu.h"
+#include "i4sim/control/view_control.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
 
-#include "kinetra_lab/debug.h"
-#include "kinetra_lab/input.h"
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/input.h>
-#include <kinetra/view/modal_pause.h>
 #include <kinetra/view/trail.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace i4sim {
-/// Gives the color a debug layer is drawn in, for the swatch of its menu row; empty for a
-/// layer without one color. The drawing code owns the colors (layer_color in world_view.h).
-using LayerColors = std::function<std::optional<kinetra::Color>(Layer)>;
-
 /// What the panels in front of the world did with a frame's input.
 struct PanelState {
     /// The pointer is on a panel or its button, so clicks and the wheel are not for the world.
@@ -51,7 +45,11 @@ kinetra::Aabb start_button(Vec2 viewport);
 /// product or pick another place.
 std::string goal_rejection_message(GoalRejection rejection);
 
-/// Owns the simulation of the loaded blueprint and applies the operator's commands to it.
+/// Orders a frame of the i4sim session and turns the operator's input into commands: it owns
+/// the loaded blueprint (BlueprintSession), the view (ViewControl) and the debug menu
+/// (ControllerMenu), maps keys and clicks to them, and forgets the view's selection whenever
+/// the simulation it indexes is replaced or closed. Its other functions pass on to those
+/// parts, so the session and the tools need only this class.
 ///
 /// A controller starts without a blueprint. load() gives it one; close_later(), which the
 /// settings panel's BLUEPRINTS calls, or a scene that cannot be replayed, takes it away again. Every call
@@ -82,49 +80,47 @@ class FactoryController {
     /// cause, and the function returns false.
     bool load(const std::filesystem::path &path);
     /// Whether a blueprint is loaded.
-    bool loaded() const { return simulation_.has_value(); }
+    bool loaded() const { return blueprint_.loaded(); }
     /// The simulation of the loaded blueprint. The reference is valid until the next
     /// load(), begin_frame() or handle_input().
-    const Simulation &simulation() const { return *simulation_; }
+    const Simulation &simulation() const { return blueprint_.simulation(); }
     /// The scenario's description line; empty without a scenario or a description.
-    std::string_view description() const;
+    std::string_view description() const { return blueprint_.description(); }
     /// Whether the blueprint waits for its first run: a load() or an R restart left it paused
     /// and it has not run since. The session shows start_button() while it does; a left
     /// click on the button, Space, P and the RUNNING entry end the wait.
     /// A finished simulation, which nothing starts again, does not wait.
-    bool awaiting_start() const { return awaiting_start_ && simulation_->state() == RunState::paused; }
+    bool awaiting_start() const { return blueprint_.awaiting_start(); }
 
     /// Which debug layers are selected.
-    const ViewLayers &layers() const { return layers_; }
+    const ViewLayers &layers() const { return view_.layers(); }
     /// The mover that is inspected, by index into Simulation::fleet().movers.
-    std::optional<std::size_t> selected_mover() const { return selected_mover_; }
+    std::optional<std::size_t> selected_mover() const { return view_.selected_mover(); }
     /// Close the inspector and forget the mover targeted by the next Shift+click.
-    void clear_selected_mover() { selected_mover_.reset(); }
+    void clear_selected_mover() { view_.clear_selected_mover(); }
     /// The inspector's check LOCKED, for the session: while it is on and a mover is selected,
     /// each frame centers the camera on where that mover is drawn. Panning by hand, F and
     /// FRAME SCENE clear it.
-    bool camera_locked() const { return camera_locked_; }
+    bool camera_locked() const { return view_.camera_locked(); }
     /// Turns LOCKED over, as a click on the inspector's check does.
-    void toggle_camera_lock() { camera_locked_ = !camera_locked_; }
+    void toggle_camera_lock() { view_.toggle_camera_lock(); }
     /// How long a trail of the AIDS layer is, in simulated seconds.
-    static constexpr double trail_seconds = 3;
+    static constexpr double trail_seconds = ViewControl::trail_seconds;
     /// Where mover `index` was drawn in the last trail_seconds of simulated time, while the
     /// AIDS layer keeps its trail in debug mode: the selected mover's, or with ALL BODIES every
     /// mover's. Null for another mover. Valid until the next handle_input().
-    const kinetra::Trail *trail(std::size_t index) const {
-        return index < trails_.size() && trails_[index] ? &*trails_[index] : nullptr;
-    }
+    const kinetra::Trail *trail(std::size_t index) const { return view_.trail(index); }
     /// The producer that is inspected, by index into Simulation::production().producers().
-    std::optional<std::size_t> selected_producer() const { return selected_producer_; }
+    std::optional<std::size_t> selected_producer() const { return view_.selected_producer(); }
 
     /// The message for the operator; empty for none. A rejected command sets one that
     /// expires after four seconds of begin_frame() time.
-    const std::string &message() const { return message_; }
+    const std::string &message() const { return blueprint_.message(); }
     /// Shows `message` until a load, a restart or a command replaces or clears it, and
     /// writes it to standard error.
-    void report_error(const std::string &message);
+    void report_error(const std::string &message) { blueprint_.report_error(message); }
     /// Removes the message.
-    void clear_message();
+    void clear_message() { blueprint_.clear_message(); }
 
     /// Starts a frame: closes the blueprint on request and ages any transient message by
     /// `elapsed` seconds. Returns whether a blueprint remains loaded for simulation input.
@@ -132,10 +128,10 @@ class FactoryController {
     /// Closes the blueprint at the next begin_frame(), so the frame that asked still
     /// finishes with its simulation. The settings panel's BLUEPRINTS asks for it. Without a
     /// blueprint, or when a load() comes first, nothing closes.
-    void close_later() { close_requested_ = true; }
+    void close_later() { blueprint_.close_later(); }
     /// Pauses the simulation while a modal panel is `open` and restores the run state it
     /// had when the panel closes (kinetra::ModalPause). Call once per frame.
-    void suspend(bool open);
+    void suspend(bool open) { blueprint_.suspend(open); }
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION
     /// and TRAFFIC, each followed by its rows while it is open, then, below a rule, ZOOM
     /// and FRAME SCENE. At most one section is open; SIMULATION is open at the
@@ -146,10 +142,10 @@ class FactoryController {
     std::vector<kinetra::DebugEntry> menu(const LayerColors &colors = {});
     /// The most ticks the next handle_input() may run; a longer backlog is dropped. The
     /// session sets it from its kinetra::TickBudget; default_tick_limit until then.
-    void limit_ticks(std::uint64_t ticks) { tick_limit_ = ticks; }
+    void limit_ticks(std::uint64_t ticks) { blueprint_.limit_ticks(ticks); }
     /// The FPS row's setting, in the SIMULATION section after UPS; the session applies it to
     /// the runtime once per drawn frame. It outlives every loaded blueprint.
-    kinetra::FrameRateSetting &frame_rate() { return frame_rate_; }
+    kinetra::FrameRateSetting &frame_rate() { return menu_.frame_rate(); }
     /// Applies a frame of input and then advances the simulation by `elapsed` seconds.
     ///
     /// Space or P pause and resume. R restarts the blueprint with the current tick rate and
@@ -178,64 +174,16 @@ class FactoryController {
     void update_camera(kinetra::Camera2D &camera);
 
   private:
-    void close();
-    /// Builds the blueprint anew and runs it when `running`. Leaves awaiting_start() false;
-    /// R sets it for a blueprint it restarted paused.
-    void restart(bool running);
-    /// Restarts a restarting scene when its RestartTimer says so; see handle_input().
-    void restart_when_due();
-    void toggle_pause();
-    /// The menu's way to the motion settings: a copy from the simulation, and a changed copy
-    /// back through configure_motion(), with the simulation's message when it refuses one.
-    kinetra::DebugSetter<MotionSettings> motion_setter();
-    void change_update_rate(bool faster);
-    /// Sets the step to `steps_per_second` with the rest of `settings`, and scales UPS by the
-    /// same factor within its bounds, so the factory plays at the same speed on screen. Shows
-    /// a message and changes nothing when the simulation refuses the settings.
-    void change_step(MotionSettings settings, unsigned steps_per_second);
-    void fit(kinetra::Camera2D &camera);
     void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
-    void show_for_a_while(std::string message);
 
-    void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries);
-    void add_layer_entries(std::vector<kinetra::DebugEntry> &entries, const LayerColors &colors);
-    void add_motion_entries(std::vector<kinetra::DebugEntry> &entries);
-    void add_traffic_entries(std::vector<kinetra::DebugEntry> &entries);
-
-    std::uint32_t seed_;
-    bool start_running_;
-    /// Set while a simulation that a load or a restart left paused has not run yet.
-    bool awaiting_start_{};
-    unsigned updates_per_second_;
-    std::uint64_t tick_limit_{default_tick_limit};
-    kinetra::FrameRateSetting frame_rate_;
-    std::optional<Simulation> simulation_;
-    /// Setup of the loaded blueprint; R replays it.
-    std::optional<Scenario> scenario_;
-    /// When a restarting scene starts again; replaced with every new simulation.
-    RestartTimer restart_timer_;
-    ViewLayers layers_;
-    std::optional<std::size_t> selected_mover_, selected_producer_;
-    bool camera_locked_{};
-    /// Per mover, its trail while the AIDS layer keeps one (trail()).
-    std::vector<std::optional<kinetra::Trail>> trails_;
-    /// Which movers the AIDS layer shows in `debug_mode`.
-    kinetra::AidedBodies aided_movers(bool debug_mode) const;
-    /// Adds this frame's drawn positions to the trails of the movers whose aids show in
-    /// `debug_mode`, and forgets the others.
-    void update_trails(bool debug_mode);
-    std::string message_;
-    /// Seconds until the message expires; zero for a message that stays.
-    double message_remaining_{};
-    /// Which section and which list of the debug menu are open.
-    kinetra::DebugFolds folds_{"SIMULATION"};
-    /// The menu's ZOOM row and the steps its buttons asked for.
-    kinetra::ZoomControl zoom_;
-    bool fit_pending_{};
-    /// Set by close_later(); the next begin_frame() closes the blueprint.
-    bool close_requested_{};
-    kinetra::ModalPause modal_pause_;
+    /// The loaded blueprint, its simulation's run and the operator's message.
+    BlueprintSession blueprint_;
+    /// The layers, the selection, the camera's fit, zoom row and lock, and the trails.
+    ViewControl view_;
+    /// The debug menu's rows over both, its open sections and the FPS setting. Declared
+    /// after the two it refers to.
+    ControllerMenu menu_{blueprint_, view_};
 };
 } // namespace i4sim
