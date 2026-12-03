@@ -212,6 +212,8 @@ Offscreen support depends on SDL/Mesa; alternatively use a desktop or Xvfb. Soft
 
 The `headless` preset builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`, which omits the launcher and graphical executables, and with the Lab warnings on, so code that only the headless build compiles is checked as well. The `dev` and `release` test presets skip the `graphics` label.
 
+`KINETRA_LAB_FUZZ=ON`, which the `fuzz` preset sets with Clang, adds libFuzzer targets and their fixed-time smoke runs, CTest label `fuzz`: so far i4sim's blueprint loaders ([blueprint fuzzing](labs/i4sim/tests/README.md#blueprint-fuzzing)). Other compilers skip them with a warning, and no CI job builds them.
+
 CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case and `-LE soak` to skip the Demo crowd, long Dotio behavior and i4sim contact runs.
 
 ```sh
