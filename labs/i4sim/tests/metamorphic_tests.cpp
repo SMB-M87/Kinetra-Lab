@@ -26,6 +26,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,7 @@
 #include <iomanip>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -338,6 +340,195 @@ TEST_CASE("movers in reverse order keep every pressure scenario") {
                                      lane_stop_scenario(), simultaneous_scenario(), narrow_aisle_scenario()})
             check_relation("reverse order", scenario, profile, reversed(scenario.goals.size()),
                            divergence_mm);
+}
+
+// Power-of-two scaling (#243, step 10, design D13): a floor with every length and speed
+// multiplied by 2^k, its blueprint's `length_scale` with them, runs the same factory bit for
+// bit: every position and velocity times 2^k, every event the same. Unlike the relations above
+// it is exact, since floating point multiplies, adds, divides and takes square roots exactly
+// under such a factor. Base and scaled run both run at run time: from literals the compiler
+// could compute one beforehand, and Clang fuses a product and a sum otherwise than at run time
+// (Kinetra's tests/scaling.h).
+namespace {
+/// `value`, read back through a volatile, so that the compiler cannot compute at compile time
+/// what depends on it.
+float opaque(float value) {
+    volatile float stored = value;
+    return stored;
+}
+
+/// The factors each relation runs at, as in Kinetra's scaling suites: down two octaves, up
+/// three and up ten.
+std::vector<float> scale_factors() {
+    return {opaque(0.25f), opaque(8.f), opaque(1024.f)};
+}
+
+/// `blueprint` with every length times `factor`: floor, cells, the processing square, every
+/// unit's position and every zone, and its `length_scale`, which scales the movers' footprints
+/// and the simulation's own lengths.
+Blueprint scaled(Blueprint blueprint, float factor) {
+    blueprint.dimension = blueprint.dimension * factor;
+    blueprint.cell_size = blueprint.cell_size * factor;
+    blueprint.mover_max_extent *= factor;
+    blueprint.length_scale *= factor;
+    for (auto &mover : blueprint.movers)
+        mover.position = mover.position * factor;
+    for (auto &producer : blueprint.producers) {
+        producer.position = producer.position * factor;
+        producer.processing_position = producer.processing_position * factor;
+    }
+    for (auto &zone : blueprint.zones) {
+        zone.position = zone.position * factor;
+        zone.dimension = zone.dimension * factor;
+    }
+    return blueprint;
+}
+
+/// `limits` with every length and speed times `factor`.
+FlowLimits scaled(FlowLimits limits, float factor) {
+    limits.waiting_speed *= factor;
+    limits.arrival_distance *= factor;
+    limits.progress_distance *= factor;
+    limits.waiting_distance *= factor;
+    return limits;
+}
+
+/// A run to compare: every mover's center and velocity per tick, the events and the counts.
+struct ScaledRun {
+    std::vector<Vec2> positions, velocities;
+    std::vector<SimulationEvent> events;
+    std::uint64_t contacts{}, safety_stops{}, completed{}, waiting_ticks{};
+    double waiting_seconds{};
+    std::size_t stuck{};
+};
+
+/// Runs `blueprint` scaled by `factor` for `seconds` under `motion` with its speed and
+/// acceleration scaled alike: with the workload, or each mover sent to its goal of `goals`.
+ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::span<const Vec2> goals,
+                     unsigned seconds, float factor) {
+    Simulation simulation(scaled(blueprint, factor), 7);
+    simulation.set_workload(goals.empty());
+    motion.speed *= factor;
+    motion.acceleration_limit *= factor;
+    simulation.configure_motion(motion);
+    for (std::size_t i = 0; i < goals.size(); ++i)
+        REQUIRE(simulation.move_to(i, goals[i] * factor));
+    simulation.record_events(true);
+    simulation.run();
+    FlowMetrics flow(scaled(FlowLimits{}, factor));
+    ScaledRun result;
+    const auto ticks = std::uint64_t{seconds} * motion.steps_per_second;
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        simulation.tick();
+        flow.observe(simulation);
+        for (const auto &m : simulation.fleet().movers) {
+            result.positions.push_back(m.body.position);
+            result.velocities.push_back(m.body.velocity);
+        }
+    }
+    const auto events = simulation.event_log().events();
+    result.events.assign(events.begin(), events.end());
+    result.contacts = simulation.motion().collisions();
+    result.safety_stops = simulation.motion().safety_stops();
+    result.completed = simulation.production().completed();
+    result.waiting_ticks = flow.waiting_ticks();
+    result.waiting_seconds = flow.waiting_by_displacement();
+    result.stuck = flow.stuck_movers();
+    return result;
+}
+
+/// Whether `a` and `b` have the same bits: unlike ==, it tells -0 from +0.
+bool same_bits(float a, float b) {
+    return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
+}
+
+/// The first index at which `scaled` is not `base` times `factor` bit for bit, if any.
+std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::span<const Vec2> base,
+                                          float factor) {
+    for (std::size_t i = 0; i < base.size(); ++i)
+        if (!same_bits(scaled[i].x, base[i].x * factor) || !same_bits(scaled[i].y, base[i].y * factor))
+            return i;
+    return std::nullopt;
+}
+
+/// Requires the run of `blueprint` scaled by each factor to be the base run scaled.
+void check_scaling(std::string_view label, const Blueprint &blueprint, const MotionSettings &motion,
+                   std::span<const Vec2> goals, unsigned seconds) {
+    const auto base = run_scaled(blueprint, motion, goals, seconds, opaque(1));
+    const auto movers = blueprint.movers.size();
+    for (const float factor : scale_factors()) {
+        INFO(label << " under " << i4sim::profile_name(motion.profile) << " scaled by " << factor);
+        const auto other = run_scaled(blueprint, motion, goals, seconds, factor);
+        REQUIRE(other.positions.size() == base.positions.size());
+        const auto position = first_unscaled(other.positions, base.positions, factor);
+        const auto velocity = first_unscaled(other.velocities, base.velocities, factor);
+        CHECK_MESSAGE(!position, "Mover " << *position % movers << " leaves its scaled path at tick "
+                                          << *position / movers + 1);
+        CHECK_MESSAGE(!velocity, "Mover " << *velocity % movers << " leaves its scaled velocity at tick "
+                                          << *velocity / movers + 1);
+        REQUIRE(other.events.size() == base.events.size());
+        for (std::size_t i = 0; i < base.events.size(); ++i) {
+            const auto &a = base.events[i];
+            const auto &b = other.events[i];
+            INFO("Event " << i << " at tick " << a.tick << ": " << name(a.kind));
+            CHECK((b.tick == a.tick && b.kind == a.kind && b.plan == a.plan && b.movers == a.movers &&
+                   b.end == a.end && b.border == a.border && b.passing == a.passing &&
+                   b.make_way_end == a.make_way_end));
+            for (std::size_t side = 0; side < 2; ++side) {
+                CHECK(!first_unscaled(std::span(&b.entry[side], 1), std::span(&a.entry[side], 1), factor));
+                CHECK(!first_unscaled(std::span(&b.exit[side], 1), std::span(&a.exit[side], 1), factor));
+            }
+        }
+        CHECK(other.contacts == base.contacts);
+        CHECK(other.safety_stops == base.safety_stops);
+        CHECK(other.completed == base.completed);
+        CHECK(other.waiting_ticks == base.waiting_ticks);
+        CHECK(other.waiting_seconds == base.waiting_seconds);
+        CHECK(other.stuck == base.stuck);
+    }
+}
+
+/// The pressure scenarios with their goals, under `motion`.
+void check_pressure_scaling(const MotionSettings &motion) {
+    for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                                 simultaneous_scenario(), narrow_aisle_scenario()})
+        check_scaling(scenario.fixture, load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture)),
+                      motion, scenario.goals, scenario.seconds);
+}
+
+/// `profile` with predictive passing and heatmap costs as in the pressure suite.
+MotionSettings pressure_motion(SteeringProfile profile) {
+    MotionSettings motion;
+    motion.profile = profile;
+    motion.predictive_passing = true;
+    motion.heatmap = false;
+    return motion;
+}
+
+/// `profile` with every traffic and relief policy on, for a factory with its workload.
+MotionSettings factory_motion(SteeringProfile profile) {
+    MotionSettings motion;
+    motion.profile = profile;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
+    motion.make_way = motion.departure_check = motion.right_of_way = true;
+    motion.predictive_passing =
+        profile == SteeringProfile::improved || profile == SteeringProfile::reciprocal;
+    return motion;
+}
+
+constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, SteeringProfile::original,
+                                             SteeringProfile::experimental_rvo, SteeringProfile::reciprocal};
+} // namespace
+
+TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
+    for (const auto profile : every_profile)
+        check_pressure_scaling(pressure_motion(profile));
+}
+
+TEST_CASE("a factory with its workload and every policy, scaled by a power of two, runs bit for bit scaled") {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : every_profile)
+        check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so
