@@ -1,0 +1,11 @@
+{
+  "lab": "dotio",
+  "description": "Standard experiment: the behavior benchmark's games, every difficulty, twelve seeds of three minutes",
+  "seconds": 180,
+  "budgetSeconds": 30,
+  "scenarios": ["easy", "medium", "hard"],
+  "seeds": {"from": 1, "count": 12},
+  "variants": {
+    "steering": {}
+  }
+}

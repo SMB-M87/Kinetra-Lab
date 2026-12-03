@@ -1,0 +1,11 @@
+{
+  "lab": "dotio",
+  "description": "Soak experiment: one seed of 100,020 ticks at every difficulty, for its checks alone",
+  "seconds": 1667,
+  "budgetSeconds": 120,
+  "scenarios": ["easy", "medium", "hard"],
+  "seeds": [1],
+  "variants": {
+    "steering": {}
+  }
+}

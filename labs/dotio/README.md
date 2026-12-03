@@ -167,7 +167,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 
 ## Changing this module
 
-- **Change how an enemy plans or follows a route.** Edit [route.cpp](src/navigation/route.cpp) or the helpers at the top of [state.cpp](src/ai/state.cpp), and keep the **Trips** invariant. Run the route cases, then the golden fingerprint and the characterization: they change, so record the new values and say why. Compare with the [behavior benchmark](#behavior-benchmark).
+- **Change how an enemy plans or follows a route.** Edit [route.cpp](src/navigation/route.cpp) or the helpers at the top of [state.cpp](src/ai/state.cpp), and keep the **Trips** invariant. Run the route cases, then the golden fingerprint and the characterization: they change, so record the new values and say why. Compare with the [standard experiment](#experiments).
 - **Add a random decision.** Draw from the stream of its purpose, or a new stream with its own tag, through Kinetra's random.h; never a standard distribution.
 - **Change how the maze is carved.** Edit `Grid::terrain_cell` with raw generator bits only. Every draw it adds or reorders changes every seed's terrain: `a seed carves its recorded terrain` shows it first; record the new values, check that the characterization's seeds still form passing events, and refresh Dotio's captures.
 - **Add an AI state.** A state type with its `traits` (label, color, force in `EnemyTuning`) in `EnemyStates`, its `execute()` and `decide()`, members for one visit and `Memory` for what outlives it; its name in the suites' helpers (`AiState`, `name()`, `enter()`, `fingerprint_code()`) and a transition test.
@@ -181,7 +181,8 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 | [dotio_tests.cpp](tests/dotio_tests.cpp) | `kinetra_dotio` | Routes and trips, shelters and the remembered failed search, pursuit cycles, determinism, the recorded terrain, fingerprint and a characterization of two Hard games with PASSING, separation order, streaming, combat, fuzzy AI, difficulty, steering wander, the game tick, the debug menu, layers, AIDS and LOCKED |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_dotio` | PASSING at the extreme speeds and forces, a refilled slot, its events, and passing under pressure (head-on, a column, a frozen enemy on an exit, a one-cell corridor); the FORCES record |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (label `graphics`) | Drawing between ticks, rendering, statistics, labels, Ghost, the layering and length of arrows and paths, state colors, the aids |
-| [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio` | Invalid `--frames` and `--seed`; a 120-frame start and exit |
+| [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: difficulties, variants and their faults, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments |
+| [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`; the cornered enemy |
 
 The suites share their worlds and the only access to an enemy's AI state through [dotio/testing/worlds.h](tests/include/dotio/testing/worlds.h), so a change of Dotio's classes changes the helpers, not the cases ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes)).
 
@@ -192,14 +193,35 @@ cmake --preset graphics && cmake --build --preset graphics --target kinetra_doti
 ctest --preset graphics -R '^kinetra_dotio_graphics:'
 ```
 
-### Behavior benchmark
+### Experiments
 
-`kinetra_dotio_behavior_benchmark` plays seeded games headless at every difficulty, with a scripted player that walks and shoots, and reports the time per tick, the slowest tick, a fingerprint per difficulty and headless UPS, plus the time of a cornered enemy whose every shelter search fails. Options: `--ticks N` or `--seconds T`, `--seeds N` (12), `--first-seed S`, `--wander steering|path`, `--per-seed`. CTest runs `kinetra_dotio_behavior_smoke` (600 ticks) and `kinetra_dotio_behavior_soak` (100,000), seed 1. Baselines are in [Dotio restructuring](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-21-dotio-restructuring#baseline).
+Seeded games run as experiments of the harness, [kinetra_bench](../../tools/bench/README.md), through Dotio's adapter ([bench_adapter.h](tests/include/dotio/testing/bench_adapter.h), target `kinetra_dotio_bench_adapter`). A scripted player walks to random free cells and shoots at the nearest enemy in sight; it plans its walks with Kinetra's `WeightedGrid`, so it does not depend on the enemy route planning it measures. The adapter took over the statistics of the behavior benchmark, `kinetra_dotio_behavior_benchmark`: the same game per seed, with the same fingerprint, so that benchmark's tables follow from `runs.csv`. Baselines are in [Dotio restructuring](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-21-dotio-restructuring#baseline).
+
+| In an experiment | For Dotio |
+| --- | --- |
+| Scenario | A difficulty: `easy`, `medium` or `hard` |
+| Variant | An enemy tuning: `{}`, or `{"wander": "path"}` for wandering by path instead of steering |
+| `seconds` | Simulated time at 60 updates per second, rounded up to a whole update |
+| `runs.csv` | Per run the sums the statistics form rates from: ticks, enemy-ticks in each state, spawns, kills, contacts with the player, damage, deaths, arrows, sightings, pursuits found and given up, recoveries, kamikazes, route-following ticks without a route, stuck episodes (two seconds within 25 legacy pixels outside attack), ticks more than 2 legacy pixels into a wall, the attack distance, and `fingerprint`, the positions of the player and every enemy once per simulated second. `elapsed_ms` is the time of the simulation updates alone, without the scripted player |
+| Output | The table of statistics per variant, one column per difficulty, and the fingerprints of the difficulties, which combine their seeds as the benchmark did; `statistics.csv` with `--output` |
+| Event log | `events/VARIANT/DIFFICULTY-SEED.csv`, a line per counted event: `tick,slot,event,detail`, where `event` is `spawn`, `state` (`detail` `from>to`), `stuck`, `contact`, `killed`, `retired` or `death` (no slot) |
+
+| Experiment | Runs | What for |
+| --- | --- | --- |
+| [standard.json](experiments/standard.json) | 12 seeds of 180 s at every difficulty | The behavior benchmark's games; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, recorded on Linux with GCC and glibc |
+| [wander.json](experiments/wander.json) | The same, steering and path wander | The two wander modes side by side |
+| [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal |
+| [soak.json](experiments/soak.json) | Seed 1 for 100,020 ticks | `kinetra_dotio_bench_soak` (label `soak`): every update runs one tick |
 
 ```sh
-cmake --build --preset release --target kinetra_dotio_behavior_benchmark
-./build-release/kinetra_dotio_behavior_benchmark --seeds 24 --ticks 100000
+cmake --build --preset release --target kinetra_bench
+./build-release/kinetra_bench run labs/dotio/experiments/standard.json --output /tmp/dotio-refactor --events \
+    --recorded labs/dotio/experiments/standard.recording.csv   # must end with "Every run equals the recording"
 ```
+
+The game is the same on every platform, but the scripted player picks the direction of each walk with the C library's `sin` and `cos`, as the behavior benchmark did, so another C library can round a goal cell differently and play another game: compare a recording on the toolchain it was recorded with. Kinetra's `sin` and `cos` would hold everywhere, but would change every seed's game and fingerprint.
+
+`kinetra_dotio_cornered_benchmark [--updates N]` times what the experiments do not: a cornered enemy, recovering two cells from a standing or walking player in an arena without a shelter, so that every shelter search finds nothing. CTest runs it for 600 updates as `kinetra_dotio_cornered_smoke`, which fails when the enemy leaves its recovery.
 
 Not covered: balance and desktop feel (a playtest), recovery under real play, and a swept teleport route.
 
@@ -210,6 +232,7 @@ Not covered: balance and desktop feel (a playtest), recovery under real play, an
 - No layer draws passing plans; in a column the trailing enemy drives into the first plan's lane, which ends obstructed.
 - With FORCES, PATHS and AIDS on, the debug menu is 29 rows and runs past a 720-pixel window and over the HUD bars.
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
+- The experiments' scripted player picks its walks with the C library's `sin` and `cos`, so [standard.recording.csv](experiments/standard.recording.csv) holds only with the C library it was recorded with; Kinetra's would hold everywhere, at the price of new games for every seed.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](../../docs/performance.md#dotio)).
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.
 

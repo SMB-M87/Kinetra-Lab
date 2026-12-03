@@ -25,7 +25,7 @@ The times in this page's tables are the baseline's. The shares, in *Where the ti
 | --- | --- | --- | --- | --- |
 | i4sim | Motion benchmark: three layouts, two seeds, 50,000 ticks each | 28.0–28.6 s; 40.1–40.3 s with predictive passing | 0.25 ms on `8640x4800` (106 movers); 0.36 ms with passing | `priority_steer` (26%, 16% with passing); with passing, the spatial queries that form plans (25%). Contact resolution over every pair of movers was 46% until hotspot 2, the queries 32% with passing until hotspot 3, `priority_steer` 48% until hotspot 4 |
 | Demo | Crowd soak: 60 simulated seconds, 7,200 ticks | 20.8–23.2 s at 240 agents; 9.4–10.0 s at 48 | 3.1 ms at 240 agents; 1.3–1.4 ms at 48, the default | Steering (69% at 240 agents) and `World::step` (54% at 48); `SpatialGrid::query` 40% and 32% of the run across both. `World::step` rebuilding its grid 14 times per tick from every body was 35% and 64% until hotspot 1 |
-| Dotio | Behavior benchmark: 12 seeds, three difficulties, `--seconds 180` | 20.7–21.5 s | 0.055 ms, scripted player included | Prop contacts (41%); a shelter search over the whole window that finds nothing costs 7.5 ms |
+| Dotio | Behavior benchmark: 12 seeds, three difficulties, `--seconds 180`; now Dotio's standard experiment | 20.7–21.5 s | 0.055 ms, scripted player included | Prop contacts (41%); a shelter search over the whole window that finds nothing costs 7.5 ms |
 
 What this means for a running application:
 
@@ -40,7 +40,7 @@ Build the workloads in the `release` preset:
 ```sh
 cmake --preset release
 cmake --build --preset release --target kinetra_i4sim_motion_benchmark kinetra_bench kinetra_demo_crowd_tests \
-    kinetra_demo_crowd_characterization_tests kinetra_dotio_behavior_benchmark
+    kinetra_demo_crowd_characterization_tests kinetra_dotio_cornered_benchmark
 ```
 
 | Application | Command | Time it reports |
@@ -49,7 +49,8 @@ cmake --build --preset release --target kinetra_i4sim_motion_benchmark kinetra_b
 | i4sim | `./build-release/kinetra_bench run labs/i4sim/experiments/standard.json` runs 400 runs of 50,000 ticks on every hardware thread; `--compare DIR` checks a change against an earlier output | The wall time against the experiment's budget, 150 s; 90 s on the cloud machine's four threads ([experiments](../labs/i4sim/tests/README.md#experiments)) |
 | Demo | `./build-release/kinetra_demo_crowd_tests --test-case='agents stay around a standing player*' --duration=true` | Doctest's elapsed time for each 100,000-tick case. Divide ticks by seconds for measured UPS |
 | Demo | `./build-release/kinetra_demo_crowd_characterization_tests --duration=true` | the same for the golden scenarios, 1.6–2.2 s each; 90% of it is the simulation, with the same profile as the soak cases |
-| Dotio | `./build-release/kinetra_dotio_behavior_benchmark --seeds 1` runs 100,000 ticks per difficulty. Omit `--seeds 1` for all 12 seeds | Total ticks, elapsed seconds and measured UPS ([behavior benchmark](../labs/dotio/README.md#behavior-benchmark)) |
+| Dotio | `./build-release/kinetra_bench run labs/dotio/experiments/standard.json --jobs 1` plays the behavior benchmark's 36 games of 10,800 ticks one after another | The time per tick and the slowest tick per difficulty, `elapsed_ms` and `ticks_per_second` per run in `runs.csv` (the simulation updates without the scripted player), and the wall time ([experiments](../labs/dotio/README.md#experiments)) |
+| Dotio | `./build-release/kinetra_dotio_cornered_benchmark` | The time per update of a cornered enemy whose every shelter search fails |
 
 For a profile, build a second tree with frame pointers and symbols. It gave the same benchmark results as the release build, within 3% of its time:
 
@@ -122,7 +123,7 @@ The behavior benchmark ran 388,800 ticks in 20.7–21.5 s over two runs: 55 µs 
 | `Simulation::update_enemies` | 20% | Enemy movement, separation and walls |
 | `Simulation::stream_enemies` | 5% | Residency and spawning |
 
-The benchmark's enemies recover for at most 0.1% of the time, so the shelter search does not show in the profile. Its worst case was measured on its own: Kinetra's `WeightedGrid::search` on Dotio's 155 × 155 window, with every fourth cell of every fourth row blocked and a predicate that accepts nothing, offers 22,504 cells and takes 7.5 ms. Dotio's own search ([route.cpp](../labs/dotio/src/navigation/route.cpp)) enters only cells on the enemy's side of the player, a quarter to a half of the window, but casts a ray for every cell it is offered. `RecoverState::update` ([state.cpp](../labs/dotio/src/ai/state.cpp)) searched again at every decision, every third update, while the player is within 2.5 cells, or while the enemy sees the player and has no route. Since hotspot 6 it does not repeat a search that found nothing until the enemy's or the player's cell, the fear or the walls change. The benchmark's cornered table times this case: an enemy recovering two cells from the player in an arena without a shelter, where one failed search takes about 8 ms.
+The benchmark's enemies recover for at most 0.1% of the time, so the shelter search does not show in the profile. Its worst case was measured on its own: Kinetra's `WeightedGrid::search` on Dotio's 155 × 155 window, with every fourth cell of every fourth row blocked and a predicate that accepts nothing, offers 22,504 cells and takes 7.5 ms. Dotio's own search ([route.cpp](../labs/dotio/src/navigation/route.cpp)) enters only cells on the enemy's side of the player, a quarter to a half of the window, but casts a ray for every cell it is offered. `RecoverState::update` ([state.cpp](../labs/dotio/src/ai/state.cpp)) searched again at every decision, every third update, while the player is within 2.5 cells, or while the enemy sees the player and has no route. Since hotspot 6 it does not repeat a search that found nothing until the enemy's or the player's cell, the fear or the walls change. `kinetra_dotio_cornered_benchmark` times this case: an enemy recovering two cells from the player in an arena without a shelter, where one failed search takes about 8 ms.
 
 ## Hotspots
 

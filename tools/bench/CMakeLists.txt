@@ -22,7 +22,8 @@ add_executable(kinetra_bench src/main.cpp)
 add_dependencies(kinetra_bench kinetra_bench_build_info)
 target_include_directories(kinetra_bench PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(kinetra_bench PRIVATE "KINETRA_BENCH_BUILD_TYPE=\"$<IF:$<CONFIG:>,unknown,$<CONFIG>>\"")
-target_link_libraries(kinetra_bench PRIVATE kinetra_bench_core kinetra_i4sim_bench_adapter)
+target_link_libraries(kinetra_bench PRIVATE kinetra_bench_core kinetra_i4sim_bench_adapter
+    kinetra_dotio_bench_adapter)
 kinetra_i4sim_bundle_blueprints(kinetra_bench)
 
 kinetra_add_doctest(kinetra_bench_tests PREFIX kinetra_bench

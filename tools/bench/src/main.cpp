@@ -16,6 +16,7 @@
 #include "bench/run_record.h"
 #include "bench/tables.h"
 #include "bench_build_info.h"
+#include "dotio/testing/bench_adapter.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "kinetra_lab/arguments.h"
 
@@ -367,8 +368,15 @@ int run_command(int argc, char **argv) {
         const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
         return run_with(adapter, experiment, options, &metrics);
     }
+    if (experiment.lab == "dotio") {
+        const auto adapter = in_file([&] {
+            return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
+                                                experiment.seconds);
+        });
+        return run_with(adapter, experiment, options);
+    }
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
-                             "; kinetra_bench knows i4sim");
+                             "; kinetra_bench knows i4sim and dotio");
 }
 
 int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
@@ -452,7 +460,7 @@ int compare_command(int argc, char **argv) {
             "the baseline output");
         return write_comparison(objective_of<i4sim::test::BenchMetrics>(), pairings, context, output);
     }
-    throw std::runtime_error("Unknown lab " + experiment.lab + "; kinetra_bench compares i4sim");
+    throw std::runtime_error("Unknown lab " + experiment.lab + "; kinetra_bench compares i4sim's outputs");
 }
 } // namespace
 
