@@ -155,7 +155,7 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
     CHECK_FALSE(bench.variants()[0].reciprocal);
     CHECK(bench.variants()[0].passing);
     CHECK(bench.variants()[0].wander == WanderMode::route);
-    for (const std::size_t v : {1, 2}) {
+    for (const std::size_t v : {std::size_t{1}, std::size_t{2}}) {
         CHECK(bench.variants()[v].reciprocal);
         CHECK_FALSE(bench.variants()[v].passing);
         CHECK(bench.variants()[v].wander == WanderMode::steering);
