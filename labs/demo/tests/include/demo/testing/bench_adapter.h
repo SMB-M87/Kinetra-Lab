@@ -181,12 +181,17 @@ class BenchAdapter {
 /// and Swarm alone, is descriptive: reported, never part of the verdict.
 class BenchMetrics {
   public:
+    /// How a metric pools over scenarios, as kinetra_bench's bench::Pooling, whose enumerators
+    /// these are: by log ratio for a rate positive in every run, by log ratio over the scenarios
+    /// where a rate occurs, or by difference for a count that can be zero.
+    enum class Pooling { difference, log_ratio, log_ratio_where_defined };
     /// A metric of runs.csv: its name with its unit, its label for a reader, whether a lower
-    /// value is better, whether it is pooled over scenarios by log ratio (a positive rate) rather
-    /// than by difference, and whether it should be zero in every run.
+    /// value is better, how it pools over scenarios, and whether it should be zero in every run.
     struct Metric {
         std::string_view name, label;
-        bool lower_is_better, log_ratio, zero_goal;
+        bool lower_is_better;
+        Pooling pooling;
+        bool zero_goal;
     };
     /// A tier of the objective: a metric by name and its margin, a fraction of the baseline.
     struct Tier {
@@ -199,22 +204,30 @@ class BenchMetrics {
         // tick whose motion the world could not finish sweeping: neither should happen, so
         // tier 1 adds them, in pair-ticks and ticks, as i4sim's tier 1 adds cuts and contacts.
         Metric{"deep_overlaps_and_exhausted_sweeps",
-               "deep overlaps in pair-ticks and exhausted sweep budgets in ticks", true, false, true},
-        Metric{"contact_pair_s", "pair-seconds in contact between moving bodies", true, false, false},
-        // A rate, positive in every scenario that commands legs; in one that commands none,
-        // as Terrain, it is zero, and the comparison then pools it by difference.
-        Metric{"legs_per_min", "legs completed per simulated minute", false, true, false},
-        Metric{"waiting_agent_s", "agent-seconds waiting, by displacement", true, false, false},
+               "deep overlaps in pair-ticks and exhausted sweep budgets in ticks", true, Pooling::difference,
+               true},
+        Metric{"contact_pair_s", "pair-seconds in contact between moving bodies", true, Pooling::difference,
+               false},
+        // A rate, positive in every scenario that commands legs; in one that commands none, as
+        // Terrain, it is zero. So it pools by log ratio over the scenarios that have legs, each
+        // weighing the same, and those without leave it out (settled with the user on
+        // 2026-12-03): by difference, Fleet's and Swarm's thousands of legs per minute would
+        // hide a loss in Maze's tens.
+        Metric{"legs_per_min", "legs completed per simulated minute", false, Pooling::log_ratio_where_defined,
+               false},
+        Metric{"waiting_agent_s", "agent-seconds waiting, by displacement", true, Pooling::difference, false},
         // Fleet and Swarm only, zero in the other scenarios (settled with the user on
         // 2026-12-03: descriptive, so that it needs no tier that some scenarios leave out).
-        Metric{"formation_error", "mean distance of a formation's agent to its slot, in units", true, false,
+        Metric{"formation_error", "mean distance of a formation's agent to its slot, in units", true,
+               Pooling::difference, false},
+        Metric{"deep_overlaps", "deep overlaps, in pair-ticks", true, Pooling::difference, true},
+        Metric{"sweep_exhausted", "ticks with the sweep budget exhausted", true, Pooling::difference, true},
+        Metric{"legs_timed_out", "legs that ran out of time", true, Pooling::difference, true},
+        Metric{"deepest_overlap", "deepest overlap of two moving bodies, in units", true, Pooling::difference,
                false},
-        Metric{"deep_overlaps", "deep overlaps, in pair-ticks", true, false, true},
-        Metric{"sweep_exhausted", "ticks with the sweep budget exhausted", true, false, true},
-        Metric{"legs_timed_out", "legs that ran out of time", true, false, true},
-        Metric{"deepest_overlap", "deepest overlap of two moving bodies, in units", true, false, false},
-        Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true, false, false},
-        Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
+        Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true,
+               Pooling::difference, false},
+        Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio, false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377).
     static constexpr std::array objective{
