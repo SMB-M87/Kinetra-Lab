@@ -107,18 +107,10 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, std::size_t mover) {
             obstacles.push_back(b);
         }
     const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3;
-    // Plan in resolution-sized units: millimeter-scale factory routes otherwise
-    // exceed Navigation's spatial query budget even on a modest factory grid.
-    const float scale = std::min(floor.cell_size().x, floor.cell_size().y) / 4;
-    for (auto &obstacle : obstacles) {
-        obstacle.position = obstacle.position / scale;
-        obstacle.half_extents = obstacle.half_extents / scale;
-    }
-    Navigation navigation(1, radius / scale);
-    navigation.rebuild({{0, 0}, floor.dimension() / scale}, obstacles);
-    auto route = navigation.path(m.body.position / scale, m.destination / scale);
-    for (auto &point : route)
-        point = point * scale;
+    // Plan in millimeters on a grid of a quarter of the smaller cell dimension.
+    Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius);
+    navigation.rebuild({{0, 0}, floor.dimension()}, obstacles);
+    auto route = navigation.path(m.body.position, m.destination);
     if (!route.empty() && distance(route.back(), m.destination) < same_point_mm) {
         m.route.follow(std::move(route));
         m.detour = true;
