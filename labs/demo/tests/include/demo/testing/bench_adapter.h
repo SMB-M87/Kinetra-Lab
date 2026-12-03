@@ -104,7 +104,7 @@ struct BenchVariant {
     /// `"wander": "steering"` (the default) or `"route"`.
     WanderMode wander{WanderMode::steering};
     /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
-    /// object turns it on; no step has a switch yet, so only `{}` is accepted.
+    /// object turns it on: `relativeGuards` (step 4).
     NumericsSettings numerics;
 };
 
