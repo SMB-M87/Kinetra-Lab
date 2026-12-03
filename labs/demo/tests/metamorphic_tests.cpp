@@ -22,11 +22,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iomanip>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -287,6 +290,165 @@ TEST_CASE("scenes moved by one and two chunks") {
 
 TEST_CASE("scenes with their agents added in reverse order") {
     check_every_scene("reverse order", {0, {}, true});
+}
+
+// Power-of-two scaling (#243, step 10, design D13): a scene with every length and speed
+// multiplied by 2^k, the simulation's `length_scale` and the tuning with them, runs bit for bit
+// scaled: every position, velocity and acceleration times 2^k, every angle, turn and passing
+// event the same. Unlike the relations above it is exact. Base and scaled run both run at run
+// time: from literals the compiler could compute one beforehand, and Clang fuses a product and
+// a sum otherwise than at run time (Kinetra's tests/scaling.h).
+namespace {
+/// `value`, read back through a volatile, so that the compiler cannot compute at compile time
+/// what depends on it.
+float opaque(float value) {
+    volatile float stored = value;
+    return stored;
+}
+
+/// `body` with every length and speed times `factor`; angle, turn and materials stay.
+Body scaled(Body body, float factor) {
+    body.position = body.position * factor;
+    body.velocity = body.velocity * factor;
+    body.acceleration = body.acceleration * factor;
+    body.half_extents = body.half_extents * factor;
+    body.radius *= factor;
+    for (auto &vertex : body.vertices)
+        vertex = vertex * factor;
+    return body;
+}
+
+/// The bodies of a scaled run, per tick and mover: position, velocity, acceleration, angle and
+/// turn; and its passing events.
+struct ScaledRun {
+    std::vector<Vec2> positions, velocities, accelerations;
+    std::vector<float> angles, turns;
+    std::vector<kinetra::PassingEvent> events;
+};
+
+/// How the agents of a scaled scene move and look.
+struct ScaledModel {
+    bool reciprocal{true};
+    demo::WanderMode wander{demo::WanderMode::steering};
+    /// Agents alternate a disc, a box and a pentagon rather than all discs.
+    bool mixed_shapes{};
+};
+
+/// Runs `scene` with every length and speed times `factor`.
+ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor) {
+    std::vector walls{wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}),
+                      wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
+    walls.insert(walls.end(), scene.inner.begin(), scene.inner.end());
+    for (auto &body : walls)
+        body = scaled(body, factor);
+    std::vector movers{scaled(demo::testing::mover({-20, -12}, 0.4f), factor)};
+    for (std::size_t i = 0; i < scene.trips.size(); ++i) {
+        auto body = demo::testing::mover(scene.trips[i].from);
+        if (model.mixed_shapes && i % 3 == 1) {
+            body.shape = kinetra::Shape::box;
+            body.half_extents = {0.45f, 0.3f};
+        } else if (model.mixed_shapes && i % 3 == 2) {
+            const auto position = body.position;
+            body = kinetra::regular_polygon(5, 0.45f);
+            body.position = position;
+            body.motion = kinetra::Motion::controlled;
+            body.friction = 0;
+        }
+        movers.push_back(scaled(body, factor));
+    }
+    const auto area = demo::testing::arena_area;
+    demo::Simulation world(0, 7, demo::Scenario::gravity, factor);
+    auto &tuning = world.tuning();
+    tuning.motion.max_speed *= factor;
+    tuning.motion.max_acceleration *= factor;
+    tuning.motion.clearance *= factor;
+    tuning.motion.separation_radius *= factor;
+    tuning.wander.mode = model.wander;
+    tuning.wander.range *= factor;
+    tuning.wander.reach *= factor;
+    world.arrange(std::move(movers), 0, std::move(walls), {area.min * factor, area.max * factor});
+    world.place_agents(world.bodies().movers().subspan(1), 7);
+    world.set_reciprocal_avoidance(model.reciprocal);
+    world.set_passing(true);
+    for (std::size_t i = 0; i < scene.trips.size(); ++i)
+        world.command_agent(i, scene.trips[i].to * factor);
+    ScaledRun result;
+    for (int t = 0; t < scene.ticks; ++t) {
+        world.update(tick, {});
+        for (const auto mover : world.bodies().movers()) {
+            const auto &body = world.bodies().body(mover);
+            result.positions.push_back(body.position);
+            result.velocities.push_back(body.velocity);
+            result.accelerations.push_back(body.acceleration);
+            result.angles.push_back(body.angle);
+            result.turns.push_back(body.angular_velocity);
+        }
+        const auto events = world.passing().events();
+        result.events.insert(result.events.end(), events.begin(), events.end());
+    }
+    return result;
+}
+
+/// Whether `a` and `b` have the same bits: unlike ==, it tells -0 from +0.
+bool same_bits(float a, float b) {
+    return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
+}
+
+/// The first index at which `scaled` is not `base` times `factor` bit for bit, if any.
+std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::span<const Vec2> base,
+                                          float factor) {
+    for (std::size_t i = 0; i < base.size(); ++i)
+        if (!same_bits(scaled[i].x, base[i].x * factor) || !same_bits(scaled[i].y, base[i].y * factor))
+            return i;
+    return std::nullopt;
+}
+
+std::optional<std::size_t> first_changed(std::span<const float> other, std::span<const float> base) {
+    for (std::size_t i = 0; i < base.size(); ++i)
+        if (!same_bits(other[i], base[i]))
+            return i;
+    return std::nullopt;
+}
+
+/// Requires the run of `scene` scaled by 2^-2, 2^3 and 2^10 to be its run at scale 1, scaled.
+void check_scaling(const Scene &scene, const ScaledModel &model) {
+    const auto base = run_scaled(scene, model, opaque(1));
+    const auto movers = scene.trips.size() + 1;
+    for (const float factor : {opaque(0.25f), opaque(8.f), opaque(1024.f)}) {
+        std::ostringstream name;
+        name << scene.name << (model.reciprocal ? " under reciprocal avoidance" : " under legacy steering")
+             << (model.mixed_shapes ? " with mixed shapes" : "")
+             << (model.wander == demo::WanderMode::route ? " wandering by route" : "") << " scaled by "
+             << factor << " (mover 0 is the player)";
+        INFO(name.str());
+        const auto other = run_scaled(scene, model, factor);
+        REQUIRE(other.positions.size() == base.positions.size());
+        const auto report = [&](std::optional<std::size_t> index, std::string_view what) {
+            CHECK_MESSAGE(!index, "Mover " << *index % movers << " changes its " << what << " at tick "
+                                           << *index / movers + 1);
+        };
+        report(first_unscaled(other.positions, base.positions, factor), "scaled position");
+        report(first_unscaled(other.velocities, base.velocities, factor), "scaled velocity");
+        report(first_unscaled(other.accelerations, base.accelerations, factor), "scaled acceleration");
+        report(first_changed(other.angles, base.angles), "angle");
+        report(first_changed(other.turns, base.turns), "turn");
+        REQUIRE(other.events.size() == base.events.size());
+        for (std::size_t i = 0; i < base.events.size(); ++i) {
+            const auto &a = base.events[i];
+            const auto &b = other.events[i];
+            CHECK((b.kind == a.kind && b.plan == a.plan && b.movers == a.movers && b.outcome == a.outcome));
+        }
+    }
+}
+} // namespace
+
+TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
+    for (const auto &scene : {head_on(), column(), crossing(), doorway()})
+        for (const bool reciprocal : {true, false}) {
+            check_scaling(scene, {.reciprocal = reciprocal});
+            check_scaling(scene, {.reciprocal = reciprocal, .mixed_shapes = true});
+        }
+    check_scaling(doorway(), {.wander = demo::WanderMode::route});
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so
