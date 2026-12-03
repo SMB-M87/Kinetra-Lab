@@ -109,7 +109,7 @@
     },
     {
       "name": "ci",
-      "displayName": "CI: Release, engine warnings as errors, Lab warnings reported, every test including graphics (offscreen SDL, software Mesa)",
+      "displayName": "CI: Release, engine and Lab warnings as errors, every test including graphics (offscreen SDL, software Mesa)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -122,7 +122,7 @@
     },
     {
       "name": "windows",
-      "displayName": "Windows executables cross-compiled with MinGW-w64: Release, applications, graphics tests compiled, warnings reported",
+      "displayName": "Windows executables cross-compiled with MinGW-w64: Release, applications, graphics tests compiled, Lab warnings as errors, engine warnings reported",
       "inherits": [
         "base",
         "ccache"
