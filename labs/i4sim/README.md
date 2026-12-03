@@ -352,6 +352,8 @@ A route comes from A* on the weighted grid. With the heatmap, cells where movers
 
 Only Original moves by priority steering's whole result; the other profiles take its collision force alone. Its predictive, seek and border forces, which the FORCES layer draws and the inspector lists, are computed only while Debug Mode is on or a mover is selected (`Simulation::diagnose_forces()`); they then fill from the next tick. A run is the same tick for tick either way, and a headless run skips them ([design](https://github.com/SMB-M87/Kinetra/wiki/2026-11-28-valid-bodies)).
 
+`MotionSettings::profile` is the setting, an enum that files, the menu and the sweeps name; how each profile steers is an alternative of `ProfileSteering` ([mover_steering.h](include/i4sim/simulation/detail/mover_steering.h)), a `std::variant` of `ImprovedSteering`, `OriginalSteering`, `ExperimentalRvoSteering` and `ReciprocalSteering`, which `MoverSteering` visits: every profile but Original starts from priority steering's collision force and ends at the borders, and only Reciprocal's steering can count as limited.
+
 Profiles never switch on their own. No profile alone guarantees a run without contacts; SAFETY STOP, below, does. The [benchmark](tests/README.md#motion-benchmark) shows what each achieves on the large layouts, and with `--no-safety-stop` what steering achieves alone.
 
 ### Safety stop
