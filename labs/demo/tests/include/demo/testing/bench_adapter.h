@@ -3,16 +3,18 @@
 // showcases (Maze to Swarm) and Terrain with an agent count, its variants the agents' motion
 // models (reciprocal avoidance or legacy steering, passing, wander mode), and a run is a
 // seeded Demo played headless for the experiment's simulated seconds, with an idle player and
-// the camera of a new session. kinetra_bench reads the experiment file, runs the matrix on
-// Kinetra's runner and writes the tables; this adapter gives what only Demo knows: the
-// scenarios, the variants' settings, one run with the metrics of Demo's objective, its
-// columns, its event log and the statistics per variant and scenario.
+// the camera of a new session. The seed moves each showcase agent's start by a small offset,
+// so a showcase is measured as a family of runs near its authored scene. kinetra_bench reads the experiment
+// file, runs the matrix on Kinetra's runner and writes the tables; this adapter gives what only Demo knows:
+// the scenarios, the variants' settings, one run with the metrics of Demo's objective, its columns, its event
+// log and the statistics per variant and scenario.
 //
 // Demo's objective
 // (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#demo), tier by tier:
 // no deep overlap and no exhausted sweep budget; then less contact between moving bodies; then more legs
 // completed per minute (in Fleet and Swarm a smaller formation error); then less waiting by displacement.
 #include "demo/scenario.h"
+#include "demo/simulation.h"
 #include "demo/world/tuning.h"
 
 #include <kinetra/experiment/runner.h>
@@ -34,6 +36,10 @@ namespace demo::testing {
 /// 2.5 % of an agent's top speed, as i4sim's 10 mm/s is of its 400 mm/s.
 inline constexpr double waiting_window_seconds = 0.1;
 inline constexpr float waiting_distance = 0.01f;
+/// Largest distance by which a run moves an agent of a showcase from its authored start, in
+/// world units, so that the seed gives every showcase a family of nearby runs: the showcases
+/// but Chaos draw nothing from the seed themselves. Seed 0 keeps the authored starts.
+inline constexpr float start_offset = 0.1f;
 /// Largest overlap between two moving bodies that is not deep, in world units: contact
 /// correction leaves about 0.001, more means the bodies ran into each other (the crowd
 /// invariants' tolerance).
@@ -139,9 +145,8 @@ class BenchAdapter {
     std::uint64_t ticks() const { return ticks_; }
 
     /// Plays `run` (indices into variants() and scenarios(), and its seed), and writes its event
-    /// log to `event_log` when given. Throws std::runtime_error when a frame does not run
-    /// exactly one tick, a moving body's motion becomes nonfinite, or the log cannot be
-    /// written.
+    /// log to `event_log` when given. Throws std::runtime_error when a moving body's motion
+    /// becomes nonfinite or the log cannot be written.
     CrowdRun run(const kinetra::ExperimentRun &run,
                  const std::optional<std::filesystem::path> &event_log) const;
 
@@ -164,10 +169,19 @@ class BenchAdapter {
     std::uint64_t ticks_{};
 };
 
+/// Moves every agent of the showcase `scene` from where it stands, its authored start in a new
+/// simulation, by at most start_offset world units in a direction drawn from `seed`, unless the
+/// moved body would touch another body that it does not touch at its start, or overlap one
+/// deeper: then it keeps its start. Seed 0, and Terrain, whose
+/// world and crowd the seed makes already, move nothing. Deterministic for a scene and seed.
+void offset_starts(Simulation &scene, std::uint32_t seed);
+
 /// Plays `ticks` ticks of `scenario` with `seed` under `variant`, with an idle player and the
-/// camera of a new 1280 by 800 session, one tick per frame, and counts what happens. With
-/// `events`, writes a line per counted event to it: `tick,agent,event,detail` (see the module
-/// README).
+/// camera of a new 1280 by 800 session, one tick per frame as Application::advance() runs it,
+/// and counts what happens. Before the first tick, every agent of a showcase moves from its
+/// authored start by at most start_offset in a direction drawn from `seed` (offset_starts());
+/// seed 0 and Terrain keep the starts. With `events`, writes a line
+/// per counted event to it: `tick,agent,event,detail` (see the module README).
 CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
                     std::uint64_t ticks, std::ostream *events = nullptr);
 

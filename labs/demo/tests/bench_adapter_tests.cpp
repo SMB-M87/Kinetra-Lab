@@ -5,6 +5,10 @@
 // steering against reciprocal avoidance finds a decided one.
 #include "demo/testing/bench_adapter.h"
 
+#include "demo/application.h"
+#include "demo/zoom.h"
+#include "kinetra_lab/testing/test_support.h"
+
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
@@ -15,6 +19,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -224,6 +229,116 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run
         CHECK(alone[i].fingerprint != alone[i + runs.size() / 2].fingerprint);
 }
 
+/// The fingerprint play_crowd() takes of a run, but of `ticks` frames of an Application under
+/// `variant`, as a session without input runs them: the reference for the adapter's own frame.
+std::uint64_t application_fingerprint(const BenchScenario &scenario, const BenchVariant &variant,
+                                      std::uint32_t seed, std::uint64_t ticks) {
+    auto application = std::make_unique<Application>(scenario.agents, seed, scenario.scenario);
+    application->tuning().wander.mode = variant.wander;
+    FrameCommands commands;
+    commands.reciprocal_avoidance = variant.reciprocal;
+    commands.passing = variant.passing;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = initial_zoom;
+    kinetra_lab::testing::Fingerprint fingerprint;
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        application->advance(tick_seconds, commands, camera);
+        REQUIRE(application->ticks_run() == 1);
+        const auto &scene = application->simulation();
+        for (const auto mover : scene.bodies().movers()) {
+            fingerprint.add(scene.bodies().body(mover).position);
+            fingerprint.add(scene.bodies().body(mover).velocity);
+        }
+        fingerprint.add(std::uint64_t{scene.population().agents().size()});
+    }
+    return fingerprint.value();
+}
+
+TEST_CASE("a run without start offsets is a session's run without input") {
+    // Seed 0 keeps a showcase's authored starts, and Terrain never moves them: the adapter's
+    // frame then gives the Application's motion bit for bit.
+    const auto bench =
+        adapter({"corridor", "chaos", "terrain-24"},
+                {{"reciprocal", "{}"}, {"legacy", R"({"avoidance": "legacy", "passing": true})"}}, 1);
+    for (std::size_t v = 0; v < bench.variants().size(); ++v)
+        for (std::size_t s = 0; s < bench.scenarios().size(); ++s)
+            for (const std::uint32_t seed : {0u, 5u}) {
+                if (seed != 0 && bench.scenarios()[s].scenario != Scenario::terrain)
+                    continue;
+                CAPTURE(v);
+                CAPTURE(s);
+                CAPTURE(seed);
+                const auto run = bench.run({.variant = v, .scenario = s, .seed = seed}, std::nullopt);
+                CHECK(run.fingerprint == application_fingerprint(bench.scenarios()[s], bench.variants()[v],
+                                                                 seed, bench.ticks()));
+            }
+}
+
+TEST_CASE("the seed moves each showcase agent's start by at most the start offset, crowding no body") {
+    for (const auto scenario : {Scenario::corridor, Scenario::swarm, Scenario::bottleneck, Scenario::maze}) {
+        CAPTURE(scenario_label(scenario));
+        // Every pair of a mover with another body that touches, and how deep.
+        const auto contacts = [](const Simulation &scene) {
+            std::vector<float> depths;
+            const auto movers = scene.bodies().movers();
+            const auto bodies = scene.bodies().world().bodies();
+            for (const auto mover : movers)
+                for (const auto &other : bodies) {
+                    const auto &body = scene.bodies().body(mover);
+                    if (&other == &body)
+                        continue;
+                    const auto hit = kinetra::collide(body, other);
+                    depths.push_back(hit ? std::max(hit->penetration, 0.f) : -1.f);
+                }
+            return depths;
+        };
+        const auto starts = [&](std::uint32_t seed, std::vector<float> *depths = nullptr) {
+            Simulation scene(0, seed, scenario);
+            offset_starts(scene, seed);
+            if (depths)
+                *depths = contacts(scene);
+            std::vector<kinetra::Vec2> positions;
+            for (const auto &agent : scene.population().agents())
+                positions.push_back(scene.bodies().body(agent.body()).position);
+            return positions;
+        };
+        std::vector<float> authored_depths;
+        const auto authored = starts(0, &authored_depths);
+        Simulation plain(0, 0, scenario);
+        REQUIRE(authored.size() == plain.population().agents().size());
+        for (std::size_t i = 0; i < authored.size(); ++i)
+            CHECK(authored[i] == plain.bodies().body(plain.population().agents()[i].body()).position);
+        for (const std::uint32_t seed : {1u, 2u}) {
+            std::vector<float> depths;
+            const auto moved = starts(seed, &depths);
+            REQUIRE(moved.size() == authored.size());
+            std::size_t changed = 0;
+            for (std::size_t i = 0; i < moved.size(); ++i) {
+                CHECK(kinetra::length(moved[i] - authored[i]) <= start_offset * 1.0001f);
+                changed += !(moved[i] == authored[i]);
+            }
+            CHECK(changed > moved.size() / 2);
+            CHECK(moved == starts(seed));
+            // Agents move in order, each checked against the others where they stand then, so no
+            // pair touches that did not touch at the authored starts.
+            REQUIRE(depths.size() == authored_depths.size());
+            for (std::size_t i = 0; i < depths.size(); ++i)
+                if (authored_depths[i] < 0)
+                    CHECK(depths[i] < 0);
+        }
+        CHECK_FALSE(starts(1) == starts(2));
+    }
+    // Terrain's seed makes its world; its agents keep their places.
+    Simulation terrain(24, 3, Scenario::terrain);
+    std::vector<kinetra::Vec2> before;
+    for (const auto mover : terrain.bodies().movers())
+        before.push_back(terrain.bodies().body(mover).position);
+    offset_starts(terrain, 3);
+    for (std::size_t i = 0; i < before.size(); ++i)
+        CHECK(before[i] == terrain.bodies().body(terrain.bodies().movers()[i]).position);
+}
+
 TEST_CASE("a run counts the legs that arrive and the slots of a formation") {
     const auto bench = adapter({"circle", "fleet"}, {{"reciprocal", "{}"}}, 15);
     const auto circle = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
@@ -346,11 +461,11 @@ TEST_CASE("a variant against itself is equivalent on every tier of Demo's object
 }
 
 TEST_CASE("legacy steering against reciprocal avoidance gives a decided difference") {
-    // Chaos's roaming points come from the seed, so its runs spread over seeds. The tiers are
+    // The seed's start offsets spread Bottleneck's runs over seeds. The tiers are
     // compared in order: a tier whose interval is zero at zero is equivalent and the next one
     // decides; the first other tier must exclude zero, with legacy steering on the worse side.
     const auto bench =
-        adapter({"chaos"}, {{"reciprocal", "{}"}, {"legacy", R"({"avoidance": "legacy"})"}}, 5);
+        adapter({"bottleneck"}, {{"reciprocal", "{}"}, {"legacy", R"({"avoidance": "legacy"})"}}, 10);
     const auto [runs, results] = run_all(bench, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
     std::optional<std::string_view> decided;
     for (const auto &tier : objective) {
@@ -366,9 +481,9 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
         break;
     }
     REQUIRE(decided.has_value());
-    // Measured: neither model overlaps deeply nor exhausts the sweep budget, so contact or the
-    // legs per minute decide.
-    CHECK((*decided == "contact_pair_s" || *decided == "legs_per_min"));
+    // Measured: neither model overlaps deeply nor exhausts the sweep budget; legacy steering
+    // touches in the exit, about 3.5 pair-seconds a run against 0.01.
+    CHECK(*decided == "contact_pair_s");
 }
 
 TEST_CASE("every bundled Demo experiment builds an adapter") {

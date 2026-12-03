@@ -1,5 +1,6 @@
 #include "demo/testing/bench_adapter.h"
-#include "demo/application.h"
+#include "demo/input/commands.h"
+#include "demo/simulation.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/testing/test_support.h"
 
@@ -7,6 +8,7 @@
 #include <kinetra/simulation/broad_phase.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/progress_windows.h>
+#include <kinetra/simulation/random.h>
 
 #include <nlohmann/json.hpp>
 
@@ -19,6 +21,7 @@
 #include <fstream>
 #include <iomanip>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 
@@ -115,8 +118,44 @@ std::string exact(double value) {
     return out.str();
 }
 
-/// The camera of a new Demo session in a 1280 by 800 window; Application::advance() places
-/// it on the player, or at the center in a showcase.
+/// One full turn in radians.
+constexpr float full_turn = 6.283185307f;
+/// Draws of a start offset that would crowd another body before the agent keeps its authored
+/// start.
+constexpr int offset_attempts = 8;
+/// Mixed into the seed of the start offsets, so that they draw apart from the agents' own
+/// sequences, which Demo derives from the same seed.
+constexpr std::uint32_t offset_salt = 0x5354524Bu;
+
+/// How deep `body` overlaps `other`: zero when they do not touch.
+float overlap(const kinetra::Body &body, const kinetra::Body &other) {
+    const auto hit = kinetra::collide(body, other);
+    return hit ? std::max(hit->penetration, 0.f) : 0.f;
+}
+
+/// Whether `moved`, the body of mover `self` at another place, overlaps a body of the world (a
+/// mover or loaded terrain) deeper than the body does where it stands, or touches one that it
+/// does not touch there. Swarm's authored slots overlap, so an offset may keep an overlap but
+/// never deepen one.
+bool crowds_another(const Simulation &scene, kinetra::BodyHandle self, const kinetra::Body &moved) {
+    const auto &body = scene.bodies().body(self);
+    const auto worse = [&](kinetra::BodyHandle other) {
+        const auto &obstacle = scene.bodies().body(other);
+        const auto now = kinetra::collide(body, obstacle);
+        const auto then = kinetra::collide(moved, obstacle);
+        return then && (!now || overlap(moved, obstacle) > overlap(body, obstacle));
+    };
+    for (const auto mover : scene.bodies().movers())
+        if (!(mover == self) && worse(mover))
+            return true;
+    for (const auto terrain : scene.streamer().handles())
+        if (worse(terrain))
+            return true;
+    return false;
+}
+
+/// The camera of a new Demo session in a 1280 by 800 window; the simulation places it on the
+/// player, or at the center in a showcase.
 kinetra::Camera2D session_camera() {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -280,6 +319,28 @@ constexpr std::array<CrowdStatistic, 10> statistic_list{{
 }};
 } // namespace
 
+// The offset of each agent is a seeded distance and direction drawn with Kinetra's random
+// functions in agent order; a draw that would make the agent touch another body, or overlap one
+// deeper, is drawn again, and after offset_attempts draws the agent keeps its start.
+void offset_starts(Simulation &scene, std::uint32_t seed) {
+    if (seed == 0 || scene.scenario() == Scenario::terrain)
+        return;
+    std::mt19937 random(seed ^ offset_salt);
+    for (const auto &agent : scene.population().agents()) {
+        auto &body = scene.moving_body(agent.body());
+        for (int attempt = 0; attempt < offset_attempts; ++attempt) {
+            const float angle = kinetra::uniform_between(random, 0, full_turn);
+            const float distance = kinetra::uniform_between(random, 0, start_offset);
+            auto moved = body;
+            moved.position += kinetra::Vec2{kinetra::cos(angle), kinetra::sin(angle)} * distance;
+            if (!crowds_another(scene, agent.body(), moved)) {
+                body.position = moved.position;
+                break;
+            }
+        }
+    }
+}
+
 double CrowdRun::simulated(std::uint64_t ticks) {
     return double(ticks) / ticks_per_second;
 }
@@ -303,22 +364,26 @@ std::span<const CrowdStatistic> crowd_statistics() {
 CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
                     std::uint64_t ticks, std::ostream *events) {
     // Large: a world, a population and their navigation.
-    auto application = std::make_unique<Application>(scenario.agents, seed, scenario.scenario);
-    application->tuning().wander.mode = variant.wander;
-    FrameCommands commands;
-    commands.reciprocal_avoidance = variant.reciprocal;
-    commands.passing = variant.passing;
+    auto scene = std::make_unique<Simulation>(scenario.agents, seed, scenario.scenario);
+    scene->tuning().wander.mode = variant.wander;
+    scene->set_reciprocal_avoidance(variant.reciprocal);
+    scene->set_passing(variant.passing);
+    offset_starts(*scene, seed);
     auto camera = session_camera();
-    Observer observer(application->simulation(), events);
+    Observer observer(*scene, events);
     CrowdRun run;
+    // A frame of Application::advance() without input, without Debug Mode and with one tick: the
+    // camera follows the player (or the showcase's center), the simulation streams around it,
+    // ticks, and fills its record again, which changes no motion.
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         observer.before();
         const auto started = std::chrono::steady_clock::now();
-        application->advance(tick_seconds, commands, camera);
+        scene->follow(camera);
+        scene->stream(camera);
+        scene->update(float(tick_seconds), PlayerControl{});
+        scene->refill_record();
         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
         run.seconds += took.count();
-        if (application->ticks_run() != 1)
-            throw std::runtime_error("Expected exactly one tick in frame " + std::to_string(tick));
         observer.after(tick, run);
     }
     return run;
