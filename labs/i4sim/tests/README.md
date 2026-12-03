@@ -139,7 +139,7 @@ A rule that counts in steps again changes no recorded line, since those run at t
 
 ## Controller suite
 
-`controller_tests.cpp` drives `FactoryController` with the frames of a `kinetra::SyntheticInput`, one per case, in the order the session uses: `begin_frame`, `suspend`, `handle_input`. It reads its blueprints from the source tree, so it needs no catalog beside the executable.
+`controller_tests.cpp` drives `FactoryController` with the frames of a `kinetra::SyntheticInput`, one per case, in the order the session uses: `begin_frame`, `suspend`, `handle_input`. Three cases drive its parts, `BlueprintSession`, `ViewControl` and `ControllerMenu`, without it. It reads its blueprints from the source tree, so it needs no catalog beside the executable.
 
 | Area | The cases require |
 | --- | --- |
@@ -151,6 +151,7 @@ A rule that counts in steps again changes no recorded line, since those run at t
 | Camera | The fit; panning scaled by frame time (capped at 0.1 s) and zoom; the wheel only in debug mode, and the ZOOM row's buttons, both within the zoom limits; LOCKED keeps the camera on the selected mover until panning, F or FRAME SCENE clears it, and waits without a selection |
 | Modal pause | An open panel pauses a running blueprint and restores it; a paused one stays paused |
 | Debug menu | The menu opens with SIMULATION open; a heading opens its section and closes the other; each section lists its rows in order; layers, WORKLOAD, RUNNING, RECOVERY and the traffic policies are check boxes on the real state; a layer lists its parts only while it is on, and a part draws only while its layer is on; PROFILE and PLANNER open a list that chooses and closes, and a list closes with its section; the number rows show their value and step it while running; RESET PARAMETERS restores the default speed, force and horizon; a rejected setting shows its reason; `close_later()`, which the settings panel's BLUEPRINTS calls, closes the blueprint at the next frame; AIDS lists its parts while it is on and aids the selected mover, or every mover with ALL BODIES, with their trails, and nothing outside debug mode |
+| Parts on their own | `BlueprintSession` loads, waits for its start, runs within the tick limit, restarts a floor awaiting its start at its rate, halves and doubles the rate, expires a message after four seconds but keeps an error, pauses for a panel and closes at the next frame; `ViewControl` keeps a producer's selection apart from the mover's, fits only on request, clears LOCKED on FRAME SCENE and on a pan, aids none outside debug mode, and keeps only the selected mover's trail until TRAIL is off; `ControllerMenu`'s rows run, set UPS, toggle a layer, frame the scene and step a parameter on the session and the view it was built with |
 
 Not covered: a scene that cannot be replayed after `R`, which needs a scenario that applies on load and fails later.
 
