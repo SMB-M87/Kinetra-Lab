@@ -130,8 +130,9 @@ The current wait counts consecutive ticks in which the mover has a goal, is free
 | Producer | A robot or manual station with a processing place where a mover stands while it works, and a bounded queue |
 | Product, recipe | A product needs a fixed sequence of interactions, each at a producer that supports it. It keeps one mover until it is complete |
 | Workload | The generator that opens a random product while fewer products than movers are open |
-| Goal kind | Who chose a mover's goal: the factory (`automatic`), the operator (`manual`), parking traffic (`parking_staging`), or MAKE WAY (`making_way`) |
-| Hold, block | The operator's stop for a mover (it keeps goal and product) and for a producer (it accepts and processes nothing) |
+| Goal kind | Who chose a mover's goal (`Mover::goal_source`): the factory (`automatic`), the operator (`manual`), parking traffic (`parking_staging`), or MAKE WAY (`making_way`) |
+| Hold, block | The operator's stop for a mover (`Mover::operator_held`: it keeps goal and product) and for a producer (it accepts and processes nothing) |
+| Route recovery, corridor recovery | Two policies with one word: route recovery (RECOVERY, `MotionSettings::route_recovery`) gives a mover that makes no progress a Navigation route around blocked cells and movers; corridor recovery, part of corridor traffic, backs one of two facing movers out of a corridor (`Traffic::corridor_recoveries()`, RETREAT in the HUD). Neither is Kinetra's `overlap_recovery`, the push that takes overlapping bodies apart |
 | Steering profile | How movers avoid each other: Improved (default), Original, RVO experiment, Reciprocal |
 | Traffic policy | An optional rule on top of steering: parking, junction or corridor traffic, predictive passing, MAKE WAY, DEPARTURE CHECK or RIGHT OF WAY. All are off by default |
 | Zone | A junction or corridor that a traffic policy admits movers to, one at a time |
