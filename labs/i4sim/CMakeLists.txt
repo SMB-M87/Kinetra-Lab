@@ -125,8 +125,10 @@ if(BUILD_TESTING)
     endif()
     # i4sim's adapter for kinetra_bench (tools/bench): floors as scenarios, motion settings as
     # variants, one run of the motion benchmark per run; tested here for its own small cases.
-    add_library(kinetra_i4sim_bench_adapter STATIC tests/bench_adapter.cpp tests/motion_run.cpp tests/invariants.cpp)
-    target_link_libraries(kinetra_i4sim_bench_adapter PUBLIC kinetra_i4sim_testing Kinetra::Experiment)
+    add_library(kinetra_i4sim_bench_adapter STATIC tests/bench_adapter.cpp tests/motion_run.cpp tests/invariants.cpp
+        tests/transform.cpp)
+    target_link_libraries(kinetra_i4sim_bench_adapter PUBLIC kinetra_i4sim_testing Kinetra::Experiment
+        PRIVATE nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_i4sim_bench_adapter_tests PREFIX kinetra_i4sim_bench_adapter
         SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_bench_adapter_tests)
@@ -144,6 +146,10 @@ if(BUILD_TESTING)
     # Recorded passing outcomes under pressure; reads its fixtures from tests/.
     kinetra_add_doctest(kinetra_i4sim_pressure_tests PREFIX kinetra_i4sim_pressure
         SOURCES tests/pressure_tests.cpp LIBRARIES kinetra_i4sim_testing)
+    # Metamorphic relations on the pressure scenarios: turned, moved and relabeled floors give
+    # the same outcome within a tolerance; reads its fixtures from tests/.
+    kinetra_add_doctest(kinetra_i4sim_metamorphic_tests PREFIX kinetra_i4sim_metamorphic
+        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
     # The session's controller without a window; reads its blueprints from the source tree.
     kinetra_add_doctest(kinetra_i4sim_controller_tests PREFIX kinetra_i4sim_controller
         SOURCES tests/controller_tests.cpp LIBRARIES kinetra_i4sim_testing)
