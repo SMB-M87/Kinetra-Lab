@@ -174,6 +174,9 @@ class FactoryController {
     void update_camera(kinetra::Camera2D &camera);
 
   private:
+    /// Tests reach the BlueprintSession to plant a scene that cannot be replayed.
+    friend struct test::SessionAccess;
+
     void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
