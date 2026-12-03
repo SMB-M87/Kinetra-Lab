@@ -1,6 +1,7 @@
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/invariants.h"
 
 #include <kinetra/simulation/math.h>
 
@@ -12,19 +13,33 @@
 
 namespace i4sim::test {
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,
-                     std::uint64_t ticks, bool keep_events) {
+                     const MotionRunOptions &options) {
+    const auto floor = blueprint.dimension;
     Simulation simulation(std::move(blueprint), seed);
     simulation.configure_motion(settings);
     simulation.record_events(true);
     simulation.run();
     FlowMetrics flow;
+    std::optional<InvariantChecker> checker;
+    if (options.check_invariants)
+        checker.emplace(settings, floor);
     MotionRun result;
+    // What the warm-up's last tick left: throughput and waiting count from there.
+    std::uint64_t warm_completed = 0, warm_active = 0;
+    double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
     std::vector<kinetra::Vec2> previous(simulation.fleet().movers.size());
     // Counted, because a simulation that stops running ends the loop early.
-    for (; result.ticks < ticks && simulation.running(); ++result.ticks) {
+    for (; result.ticks < options.ticks && simulation.running(); ++result.ticks) {
+        if (result.ticks == options.warmup_ticks) {
+            warm_completed = simulation.production().completed();
+            warm_active = flow.active_goal_ticks();
+            warm_waiting = flow.waiting_by_displacement();
+        }
         simulation.tick();
         flow.observe(simulation);
+        if (checker)
+            checker->observe(simulation);
         for (std::size_t i = 0; i < previous.size(); ++i) {
             const auto acceleration = simulation.fleet().movers[i].body.acceleration;
             result.acceleration_change += kinetra::distance(previous[i], acceleration);
@@ -33,6 +48,20 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     }
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
     result.seconds = seconds.count();
+    const double rate = settings.steps_per_second;
+    if (result.ticks > options.warmup_ticks) {
+        result.measured_ticks = result.ticks - options.warmup_ticks;
+        const double hours = double(result.measured_ticks) / rate / 3600;
+        result.products_per_hour = double(simulation.production().completed() - warm_completed) / hours;
+        result.waiting_seconds = flow.waiting_by_displacement() - warm_waiting;
+        result.active_goal_seconds = double(flow.active_goal_ticks() - warm_active) / rate;
+    }
+    if (checker) {
+        for (std::size_t i = 0; i < invariants.size(); ++i)
+            result.violations[i] = checker->violations(invariants[i]);
+        result.first_violation_tick = checker->first_tick();
+        result.first_violation = checker->first_violation();
+    }
     const auto events = simulation.event_log().events();
     result.completed = simulation.production().completed();
     result.contacts = simulation.motion().collisions();
@@ -46,7 +75,9 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.contact_episodes = contact_episodes(events);
     result.safety_stops = simulation.motion().safety_stops();
     result.safety_stop_ticks = simulation.motion().safety_stop_ticks();
-    if (keep_events)
+    result.safety_cuts = simulation.motion().safety_cuts();
+    result.negligible_cuts = simulation.motion().negligible_safety_cuts();
+    if (options.keep_events)
         result.events.assign(events.begin(), events.end());
     return result;
 }

@@ -5,15 +5,31 @@
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/simulation.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <ostream>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace i4sim::test {
+/// What a run does besides its ticks.
+struct MotionRunOptions {
+    /// Ticks to run at most.
+    std::uint64_t ticks{};
+    /// Ticks left out of throughput and waiting, so that they measure a filled factory (D5):
+    /// the measured time starts after this many ticks.
+    std::uint64_t warmup_ticks{};
+    /// Keep the event log in the result.
+    bool keep_events{};
+    /// Check i4sim's invariants after every tick (InvariantChecker); off for timing alone.
+    bool check_invariants{};
+};
+
 /// The outcome of one run: the benchmark's columns but the floor and the seed.
 struct MotionRun {
     std::uint64_t completed{}, contacts{}, contact_ticks{};
@@ -25,18 +41,32 @@ struct MotionRun {
     std::uint64_t safety_stops{}, safety_stop_ticks{};
     /// Ticks run: fewer than asked when the blueprint's time cap ends the run first.
     std::uint64_t ticks{};
-    /// Wall-clock time of the ticks, the flow metrics and the acceleration sum, in seconds.
+    /// SAFETY STOP's every cut, in mover-ticks, and those of a negligible length
+    /// (`MotionStep::safety_cuts()`).
+    std::uint64_t safety_cuts{}, negligible_cuts{};
+    /// Ticks run after the warm-up, and over them: products completed per simulated hour,
+    /// zero without such ticks; mover-seconds waiting by displacement
+    /// (`FlowMetrics::waiting_by_displacement()`); and mover-seconds with an active goal.
+    std::uint64_t measured_ticks{};
+    double products_per_hour{}, waiting_seconds{}, active_goal_seconds{};
+    /// Violations of each invariant, in the order of `invariants` (InvariantChecker), and the
+    /// first one's tick and description; zero and empty when they were not checked.
+    std::array<std::uint64_t, 3> violations{};
+    std::optional<std::uint64_t> first_violation_tick;
+    std::string first_violation;
+    /// Wall-clock time of the ticks, the flow metrics, the acceleration sum and the invariant
+    /// checks, in seconds.
     double seconds{};
     /// The event log, only when the run was asked to keep it.
     std::vector<SimulationEvent> events;
 };
 
-/// Runs `blueprint` with `seed` under `settings` for at most `ticks` ticks, with the event log
-/// recorded, which the passing and contact counts read. Keeps the log in the result when
-/// `keep_events`. Throws what `Simulation` and `configure_motion()` throw for invalid input.
-/// Thread-safe for distinct calls: a run shares no state with another.
+/// Runs `blueprint` with `seed` under `settings` as `options` ask, with the event log recorded,
+/// which the passing and contact counts read. Throws what `Simulation` and
+/// `configure_motion()` throw for invalid input. Thread-safe for distinct calls: a run shares
+/// no state with another.
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,
-                     std::uint64_t ticks, bool keep_events);
+                     const MotionRunOptions &options);
 
 /// Ticks per second of a run, rounded; 0 for a run that took no measurable time.
 long long ticks_per_second(const MotionRun &run);

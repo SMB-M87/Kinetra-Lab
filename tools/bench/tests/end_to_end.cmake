@@ -3,7 +3,9 @@
 # first, and checks that a changed recording, an unknown variant and a bad command are reported.
 # Then the paired comparison: the two outputs against each other with `compare` (equivalent), and
 # COMPARISON, an experiment with a baseline, whose copy of the baseline is equivalent and whose
-# variant at half the speed is worse on throughput.
+# variant at half the speed is worse on throughput. Last VIOLATION, an experiment whose movers
+# start touching, which violates the overlap invariant: the run fails with what it violated and
+# its replay command, which repeats the violation.
 file(REMOVE_RECURSE "${TEST_DIR}")
 
 # Runs kinetra_bench with ARGN and requires `expected_code`; keeps its output and error.
@@ -105,6 +107,26 @@ if(NOT error MATCHES "ran different experiments")
 endif()
 # Comparing with the directory it writes would compare the run with itself.
 bench(2 --output "${TEST_DIR}/first" --compare "${TEST_DIR}/first")
+# A run that violates an invariant fails, after writing its tables, and names the violation and
+# the command that repeats it; the replay fails alike.
+bench_command(2 run "${VIOLATION}" --output "${TEST_DIR}/violation")
+if(NOT output MATCHES "Invariant violated: improved/[^\n]*touching-start\\.json/1: overlap [0-9]+, first overlap at tick 1: 1 pair touching with SAFETY STOP on"
+   OR NOT output MATCHES "replay: kinetra_bench run [^\n]*violation\\.json --variant improved --scenario [^\n]*touching-start\\.json --seed 1"
+   OR NOT output MATCHES "1 runs violated an invariant")
+    message(FATAL_ERROR "The seeded violation was not reported with its replay command:\n${output}")
+endif()
+file(STRINGS "${TEST_DIR}/violation/runs.csv" violated REGEX "^improved,")
+if(NOT violated MATCHES ",[1-9][0-9]*,0,0,1,[0-9]+,[0-9]+,kinetra_bench run ")
+    message(FATAL_ERROR "runs.csv holds no overlap count and first tick for the violation:\n${violated}")
+endif()
+string(REGEX MATCH "replay: ([^\n]*)" replay_line "${output}")
+separate_arguments(replay_command UNIX_COMMAND "${CMAKE_MATCH_1}")
+list(POP_FRONT replay_command)
+bench_command(2 ${replay_command})
+if(NOT output MATCHES "first overlap at tick 1:")
+    message(FATAL_ERROR "The replay command did not repeat the violation:\n${output}")
+endif()
+
 # A command other than run is refused with the usage.
 execute_process(COMMAND "${BENCH}" sweep "${EXPERIMENT}" RESULT_VARIABLE code ERROR_VARIABLE error)
 if(NOT code EQUAL 2 OR NOT error MATCHES "Usage: kinetra_bench run" OR NOT error MATCHES "kinetra_bench compare")

@@ -41,11 +41,11 @@ flowchart TD
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory, under the fullest policy set and under each profile's defaults; products complete, SAFETY STOP stays rare, no mover stays stranded after MAKE WAY; plus the `test-environment` seeds that once locked |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` | The session's rules without a window ([suite](#controller-suite)) |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (label `graphics`) | The session with OpenGL ([suite](#graphics-suite)) |
-| `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs, the summary per variant and the comparison's metrics at each variant's step; the experiment files and `kinetra_bench` itself are tested in [tools/bench](../../../tools/bench/README.md#tests) |
+| `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs, the summary per variant, the comparison's metrics at each variant's step, the warm-up, and the [invariants](#invariants) with a seeded violation each; the experiment files and `kinetra_bench` itself are tested in [tools/bench](../../../tools/bench/README.md#tests) |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` | The catalog found beside a relocated executable, and a usable message without it |
 | `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | Invalid numbers on the command line; the `--inspect` trace; the benchmark's argument checks |
 
-Shared test code is in [include/i4sim/testing/](include/i4sim/testing/) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the experiments), `bench_adapter.h` (the adapter, target `kinetra_i4sim_bench_adapter`) and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it.
+Shared test code is in [include/i4sim/testing/](include/i4sim/testing/) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the experiments), `invariants.h` (the [invariants](#invariants) per tick), `bench_adapter.h` (the adapter, target `kinetra_i4sim_bench_adapter`) and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it. `touching-start.json` is `test-environment` with its second mover moved onto the first, the seeded violation of `kinetra_bench`'s end-to-end test.
 
 ## Running
 
@@ -119,7 +119,7 @@ Options: `--profile` (`improved`, `original`, `rvo`, `reciprocal`), `--planner` 
 | `waiting_ticks` | Mover-ticks with a goal, below 10 mm/s and more than 10 mm from it ([FlowMetrics](../include/i4sim/simulation/flow_metrics.h)) |
 | `stuck_movers`, `stuck_at_end` | Movers that went 10 s without getting 10 mm closer at least once, and at the end |
 | `passing_plans`, `passing_cancelled`, `passing_contacts` | Plans formed, ended without completing, and contacts during a plan |
-| `safety_stops`, `safety_stop_ticks` | SAFETY STOP's stops, and mover-ticks it cut by more than 0.01 mm |
+| `safety_stops`, `safety_stop_ticks` | SAFETY STOP's stops, and mover-ticks it cut by more than 2 mm/s (`negligible_cut_mm_s`, 0.01 mm at the default step) |
 | `elapsed_ms`, `ticks_per_second` | Wall time and throughput with metrics; machine-dependent |
 
 What the baselines established: predictive passing raises throughput without contact under Reciprocal and stays mixed under Improved; parking traffic is no universal gain; junction and corridor traffic change nothing on these floors, which have no zone the detectors accept, so the fixtures establish them. None of these runs proves freedom from contacts or starvation in general.
@@ -135,17 +135,37 @@ What the baselines established: predictive passing raises throughput without con
 ./build-release/kinetra_bench run labs/i4sim/experiments/standard.json --variant rvo --scenario 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-`runs.csv` has the benchmark's columns per run under the names of the sweep the harness replaced (`mode` for the variant, `blueprint` for the floor), so the recording stays comparable; `summary.csv` per variant and `floors.csv` per variant and floor give simulated seconds, so variants at different steps compare. The options, the other files and the exit codes are the [tool's](../../../tools/bench/README.md#use).
+`runs.csv` has the benchmark's columns per run under the names of the sweep the harness replaced (`mode` for the variant, `blueprint` for the floor), so the recording stays comparable, and after them i4sim's new metrics and invariant counts (#243, step 7); `summary.csv` per variant and `floors.csv` per variant and floor give simulated seconds, so variants at different steps compare. The options, the other files and the exit codes are the [tool's](../../../tools/bench/README.md#use).
 
-**The comparison.** An experiment with a `baseline` compares every other variant with it, and `kinetra_bench compare` or `tools/bench/compare_with_main.sh` compares two builds ([tool](../../../tools/bench/README.md#the-comparison)). i4sim's metrics and objective are `BenchMetrics` in `bench_adapter.h`, read from `runs.csv` at each variant's step, so two outputs compare without running anything. The objective is the [design's](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#i4sim), with the columns that exist until i4sim's new metrics:
+| Column | Meaning |
+| --- | --- |
+| `safety_cuts`, `negligible_cuts` | Every cut of SAFETY STOP, in mover-ticks, and those of at most 2 mm/s, a mover flush with a neighbor or border that rounding puts a hair inside the gap; `safety_cuts - negligible_cuts = safety_stop_ticks` |
+| `products_per_hour` | Products completed per simulated hour after the experiment's `warmupSeconds` |
+| `waiting_mover_s` | Mover-seconds waiting by displacement after the warm-up: windows of 0.1 s of simulated time in which a mover with a goal, more than 10 mm from it throughout, moved at most 1 mm net (`FlowMetrics::waiting_by_displacement()`, Kinetra's `ProgressWindows`, D7). It holds at every step, where `waiting_ticks` reads one step's speed, which stays beside it until #244 (D8) |
+| `active_goal_mover_s` | Mover-seconds with a goal after the warm-up: the time waiting is a share of |
+| `overlap_violations`, `motion_violations`, `conservation_violations`, `first_violation_tick` | The [invariants](#invariants)' violations, and the tick of the first one, empty without one |
+
+**The comparison.** An experiment with a `baseline` compares every other variant with it, and `kinetra_bench compare` or `tools/bench/compare_with_main.sh` compares two builds ([tool](../../../tools/bench/README.md#the-comparison)). i4sim's metrics and objective are `BenchMetrics` in `bench_adapter.h`, read from `runs.csv` at each variant's step, so two outputs compare without running anything. The objective is the [design's](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#i4sim):
 
 | Tier | Metric | Better | Margin |
 | --- | --- | --- | --- |
-| 1 | `steering_contacts`: SAFETY STOP's cuts plus contacts, the contacts steering would have made or made | Lower | None |
-| 2 | `products_per_hour`: completed products per simulated hour, pooled over floors by log ratio | Higher | 1 % |
-| 3 | `waiting_mover_s`: mover-seconds waiting by speed (`waiting_ticks` at the variant's step) | Lower | 5 % of the baseline |
+| 1 | `steering_contacts`: every SAFETY STOP cut (`safety_cuts`, negligible ones included, D6) plus pair-ticks in contact: the ticks in which steering would have let movers touch, or let them touch | Lower | None |
+| 2 | `products_per_hour`: completed products per simulated hour after the warm-up, pooled over floors by log ratio | Higher | 1 % |
+| 3 | `waiting_s_per_goal_h`: mover-seconds waiting by displacement per mover-hour with a goal, after the warm-up | Lower | 5 % of the baseline |
 
-Descriptive beside them: contacts, cuts, mover-seconds in SAFETY STOP, pair-seconds in contact, contact episodes, movers stuck at the end, the change in acceleration and ticks per second.
+Descriptive beside them: waiting by displacement and by speed in mover-seconds, invariant violations, contacts, every cut and the negligible ones, SAFETY STOP's stops, mover-seconds in SAFETY STOP, pair-seconds in contact, contact episodes, movers stuck at the end, the change in acceleration and ticks per second.
+
+### Invariants
+
+Every run of an experiment checks i4sim's invariants after every tick (`InvariantChecker` in [invariants.h](include/i4sim/testing/invariants.h)), against the settings the run was asked for, not those the simulation reports. A run that violates one fails: `kinetra_bench` names it, its first violation and the command that repeats it, and exits with 2.
+
+| Invariant | Holds when | Counted in |
+| --- | --- | --- |
+| Overlap | No two movers touch and no mover touches a border while SAFETY STOP is on: the simulation's contact search finds none (with it off, contacts are a metric) | Pair-ticks in contact |
+| Motion | Positions, velocities and accelerations finite; centers on the floor; a mover that touched nothing in the tick at most at the top speed and the acceleration limit, with 1e-5 for rounding and, on the speed, the spacing of floats at the floor's far corner for the leftover a cut move takes along. A contact's impulse may exceed them for its tick | Mover-ticks |
+| Conservation | Open products have distinct ids; open and completed ones are as many as the highest id opened; a mover and its product name each other; a producer's queue and its product are open products assigned to it, each in one queue | Ticks |
+
+On the standard experiment every count is zero. A mutation that lets every 500th tick's moves skip SAFETY STOP was caught on `8640x4800` under Improved, eight runs of ten, each with its replay command, which repeated the violation alone; the adapter's tests seed one violation per invariant that a run's settings can give: the overlap of a run asked for SAFETY STOP whose simulation left it out, and the motion of a run asked for half the speed.
 
 [standard.recording.csv](../experiments/standard.recording.csv) is the standard experiment recorded on `main` before i4sim's classes were split ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#i4sim)), and recorded again when route recovery began to plan in millimeters (2026-12-03; only `reciprocal-relief` changed). Every refactor runs the third command above and must end with `Every run equals the recording`; it is no CTest case because it takes about two minutes. A deliberate behavior change copies the new `recording.csv` over it in the same commit and says why.
 
@@ -153,9 +173,9 @@ Descriptive beside them: contacts, cuts, mover-seconds in SAFETY STOP, pair-seco
 | --- | --- | --- |
 | [standard.json](../experiments/standard.json) | Four profiles and four policy mixes, five floors, ten seeds, 250 s: 400 runs | The refactor safety net; budget 150 s |
 | [smoke.json](../experiments/smoke.json) | Two variants, `test-environment`, two seeds, 10 s | The end-to-end CTest script |
-| [comparison-smoke.json](../experiments/comparison-smoke.json) | Original against itself and at half its speed, `test-environment`, ten seeds, 60 s | The end-to-end CTest script's comparison: the copy equivalent, half the speed worse on throughput |
-| [original-reciprocal.json](../experiments/original-reciprocal.json) | Original as the baseline and Reciprocal, five floors, 30 seeds, 600 s: 300 runs | A known difference: Reciprocal is worse, on every tier |
-| [departure-check.json](../experiments/departure-check.json) | Reciprocal with DEPARTURE CHECK as the baseline and without, the same floors and seeds | What the check still changes |
+| [comparison-smoke.json](../experiments/comparison-smoke.json) | Original against itself and at half its speed, `test-environment`, the first ten seeds in which neither cuts in 60 s | The end-to-end CTest script's comparison: the copy equivalent, half the speed worse on throughput |
+| [original-reciprocal.json](../experiments/original-reciprocal.json) | Original as the baseline and Reciprocal, five floors, 30 seeds, 600 s with 60 s of warm-up (D5): 300 runs | A known difference: Reciprocal is worse, on every tier |
+| [departure-check.json](../experiments/departure-check.json) | Reciprocal with DEPARTURE CHECK as the baseline and without, the same floors, seeds and warm-up | What the check still changes |
 | [head-on.json](../experiments/head-on.json) | Reciprocal with every policy, four floors, ten seeds, 1,500 s | The head-on standstills ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills)) |
 | [make-way.json](../experiments/make-way.json) | The same on `test-environment` at 400 to 1600 steps per second, eight seeds | Movers stranded after making way ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills)) |
 | [convergence.json](../experiments/convergence.json), [convergence-profiles.json](../experiments/convergence-profiles.json) | The defaults, then the other profiles and policies, at 200 to 1600 steps per second | Products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |
@@ -164,5 +184,7 @@ The experiments are reports: nothing fails when a step does not converge; the pr
 
 ## Open points
 
-- The waiting measure reads the speed of one step. Under Original, whose velocity alternates while a mover stands, it misses most of the waiting at the default step, so Original's waiting does not compare across steps; Reciprocal waits half as long at the default step as at finer ones, for a reason only partly known ([convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#design)).
+- `waiting_ticks`, the golden lines' waiting and the inspector's wait rows still read the speed of one step. Under Original, whose velocity alternates while a mover stands, that misses most of the waiting at the default step (on the standard experiment 206 mover-seconds by speed against 1,231 by displacement), so Original's waiting by speed does not compare across steps; Reciprocal waits half as long at the default step as at finer ones, for a reason only partly known ([convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#design)). The measure by displacement replaces it after #244 (D8).
+- Most of SAFETY STOP's cuts are negligible (on the standard experiment 69 % under Improved, 95 % under Reciprocal, 99.5 % under Original), so tier 1, which counts them (D6), mostly counts flush contact with neighbors and borders; with no margin, a variant with fewer such cuts wins tier 1 whatever its throughput.
+- The invariants are checked in every run of an experiment; `kinetra_bench` has no `--no-invariants` for timing alone (they cost about a tenth of a run). Determinism across threads is checked by the end-to-end test, not per run, and the conservation invariant has no seeded violation, as no setting of a run can break it.
 - The golden lines do not reach the heatmap refresh timing or the stalled-pair cancellation of predictive passing; the pressure scenarios do not reach the stall time, a plan's retry and progress distance, the lane check's sample time or traffic's reaction time.

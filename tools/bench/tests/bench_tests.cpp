@@ -89,6 +89,10 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(file.variant_settings == std::vector<std::string>{R"({"profile":"reciprocal","speed":300})", "{}"});
     // No baseline, so `run` compares nothing.
     CHECK_FALSE(file.baseline);
+    // No warm-up unless the file has one.
+    CHECK(file.warmup_seconds == 0);
+    CHECK(bench::parse_experiment_file(experiment_text(R"({"a": {}})", R"(, "warmupSeconds": 0.5)"))
+              .warmup_seconds == 0.5);
     const auto compared =
         bench::parse_experiment_file(experiment_text(R"({"a": {}, "b": {}})", R"(, "baseline": "b")"));
     CHECK(compared.baseline == 1u);
@@ -128,6 +132,11 @@ TEST_CASE("an invalid experiment file names its fault") {
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": ["s"], "seeds": [1], "modes": {"a": {}}})",
            "Unknown property in the experiment: modes");
     expect(experiment_text(R"({"a": {}})", R"(, "budgetSeconds": 0)"), "budgetSeconds");
+    // The warm-up lies within a run: from 0 up to, not including, its 1.5 seconds.
+    for (const char *warmup : {"1.5", "2", "-0.5", "\"1\"", "null"})
+        expect(experiment_text(R"({"a": {}})", std::string(R"(, "warmupSeconds": )") + warmup),
+               "warmupSeconds must be a number from 0 to less than seconds");
+    CHECK(fault(experiment_text(R"({"a": {}})", R"(, "warmupSeconds": 0)")).empty());
     expect(experiment_text(R"({"a": {}})", R"(, "description": 1)"), "description must be a string");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [], "seeds": [1], "variants": {"a": {}}})",
            "scenarios");
@@ -169,8 +178,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     const auto load = [](const char *name) {
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.lab == "i4sim");
-        return std::tuple(
-            file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds, experiments));
+        return std::tuple(file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds,
+                                                          experiments, file.warmup_seconds));
     };
     for (const char *name : {"smoke.json", "comparison-smoke.json", "original-reciprocal.json",
                              "departure-check.json", "standard.json", "head-on.json", "make-way.json",
@@ -178,7 +187,16 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
+    // The experiments of the comparison measure a filled factory, the design's 60 s of 600
+    // (D5); the others, the standard experiment among them, measure the whole run.
+    for (const char *name : {"original-reciprocal.json", "departure-check.json"}) {
+        CAPTURE(name);
+        const auto file = bench::load_experiment_file(experiments / name);
+        CHECK(file.seconds == 600);
+        CHECK(file.warmup_seconds == 60);
+    }
     const auto [standard, standard_adapter] = load("standard.json");
+    CHECK(standard.warmup_seconds == 0);
     // The committed recording of the standard experiment has a line for each of its runs, in
     // the order of Kinetra's runner.
     {
@@ -193,7 +211,16 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             return true;
         };
         REQUIRE(next());
-        CHECK(line == bench::recording_header(i4sim::test::BenchAdapter::columns));
+        // It was recorded before i4sim's new metrics and invariant counts (#243, step 7), which
+        // it therefore does not compare until it is recorded anew; its own columns compare.
+        CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
+              std::vector<std::string>{"safety_cuts", "negligible_cuts", "products_per_hour",
+                                       "waiting_mover_s", "active_goal_mover_s", "overlap_violations",
+                                       "motion_violations", "conservation_violations",
+                                       "first_violation_tick"});
+        CHECK_NOTHROW(bench::compare_recordings(
+            i4sim::test::BenchAdapter::columns, line + '\n',
+            bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));
         const auto runs = kinetra::experiment_runs(standard.matrix);
         CHECK(runs.size() == 400);
         for (const auto &run : runs) {
@@ -328,6 +355,42 @@ TEST_CASE("a recording holds each run's columns and the fingerprint of its event
     CHECK_THROWS_AS(
         bench::recording(columns, table, std::vector<std::filesystem::path>{root / "none", logs[1]}),
         std::runtime_error);
+    std::filesystem::remove_all(root);
+}
+
+TEST_CASE("an earlier table without the lab's newer columns compares in the columns it has") {
+    // The lab added `cuts` after `completed`, and its tables now hold it; earlier ones do not.
+    constexpr std::string_view newer = "mode,blueprint,seed,completed,cuts,stops";
+    const auto earlier = runs_csv({{1, 3, 0}, {2, 5, 0}});
+    const std::string current = bench::runs_header(newer) + "\na,floor,1,3,7,0,12,3400,x\n"
+                                                            "a,floor,2,6,8,0,12,3400,x\n";
+    const auto differences = bench::compare_runs(newer, earlier, current, true);
+    REQUIRE(differences.size() == 1);
+    CHECK(differences[0] == "a/floor/2: completed 5 -> 6");
+    CHECK(bench::unrecorded_columns(newer, earlier) == std::vector<std::string>{"cuts"});
+    CHECK(bench::unrecorded_columns(newer, current).empty());
+    // A recording alike: its columns compare, by name.
+    const auto root = std::filesystem::temp_directory_path() / "kinetra_bench_partial";
+    std::filesystem::remove_all(root);
+    write(root / "log.csv", "tick,event\n");
+    const std::vector<std::filesystem::path> logs{root / "log.csv", root / "log.csv"};
+    const auto recorded = bench::recording(columns, earlier, logs);
+    const auto now = bench::recording(newer, current, logs);
+    const auto changes = bench::compare_recordings(newer, recorded, now, true);
+    REQUIRE(changes.size() == 1);
+    CHECK(changes[0] == "a/floor/2: completed 5 -> 6");
+    CHECK(bench::unrecorded_columns(newer, recorded) == std::vector<std::string>{"cuts"});
+    // The current table must have every column, an earlier one the key and only the lab's
+    // columns, in their order.
+    CHECK_THROWS_AS(bench::compare_runs(newer, current, earlier, true), std::runtime_error);
+    CHECK_THROWS_AS(bench::compare_recordings(newer, now, recorded, true), std::runtime_error);
+    for (const char *header :
+         {"blueprint,seed,completed", "mode,blueprint,seed,other", "mode,blueprint,seed,stops,completed",
+          "mode,blueprint,seed,completed,completed"}) {
+        CAPTURE(header);
+        CHECK_THROWS_AS(bench::compare_runs(newer, std::string(header) + "\n", current, true),
+                        std::runtime_error);
+    }
     std::filesystem::remove_all(root);
 }
 

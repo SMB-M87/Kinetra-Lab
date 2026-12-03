@@ -101,7 +101,7 @@ if(BUILD_TESTING)
         INTERFACE KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/blueprints"
                   KINETRA_I4SIM_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
     # Explicit benchmark target: comparisons are useful, but too slow for every CTest run.
-    add_executable(kinetra_i4sim_motion_benchmark tests/motion_benchmark.cpp tests/motion_run.cpp)
+    add_executable(kinetra_i4sim_motion_benchmark tests/motion_benchmark.cpp tests/motion_run.cpp tests/invariants.cpp)
     target_link_libraries(kinetra_i4sim_motion_benchmark PRIVATE kinetra_i4sim_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_motion_benchmark)
     add_test(NAME kinetra_i4sim_benchmark_duplicate_blueprint_stems COMMAND ${CMAKE_COMMAND}
@@ -125,7 +125,7 @@ if(BUILD_TESTING)
     endif()
     # i4sim's adapter for kinetra_bench (tools/bench): floors as scenarios, motion settings as
     # variants, one run of the motion benchmark per run; tested here for its own small cases.
-    add_library(kinetra_i4sim_bench_adapter STATIC tests/bench_adapter.cpp tests/motion_run.cpp)
+    add_library(kinetra_i4sim_bench_adapter STATIC tests/bench_adapter.cpp tests/motion_run.cpp tests/invariants.cpp)
     target_link_libraries(kinetra_i4sim_bench_adapter PUBLIC kinetra_i4sim_testing Kinetra::Experiment)
     kinetra_add_doctest(kinetra_i4sim_bench_adapter_tests PREFIX kinetra_i4sim_bench_adapter
         SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
