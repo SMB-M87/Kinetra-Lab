@@ -86,6 +86,9 @@ constexpr unsigned improved = 4, original = 5, reciprocal = 7;
 constexpr unsigned plain_a_star = 6;
 /// TRAFFIC open: heading on row 3, then its check boxes, of which the cases use these four.
 constexpr unsigned corridor = 4, junction = 5, parking = 6, predictive = 7;
+/// The SYSTEMS heading while SIMULATION is open; SYSTEMS open: heading on row 4, then
+/// PREPARE ROUTES and RESOLVE CONTACTS.
+constexpr unsigned systems_below_simulation = 9, prepare_routes = 5, resolve_contacts = 6;
 } // namespace menu_row
 
 /// A settings panel with the same Lab rows as a session's, its help collapsed as the
@@ -348,6 +351,34 @@ TEST_CASE("the inspector and frame graph fit alongside debug in a narrow window"
     CHECK(menu.update(click, viewport, entries));
     CHECK_FALSE(running);
     CHECK(view.update(click_at(input, {box.max.x - 12, box.min.y + 12}), snapshot, area).close);
+}
+
+TEST_CASE("a SYSTEMS row switches a motion system off, and the summary names it only meanwhile") {
+    Runtime runtime("i4sim systems", 640, 480);
+    runtime.reader().read_back(true);
+    auto session = i4sim::create_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, input.tap(Key::down).next_frame(), runtime.camera); // the first blueprint
+    session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
+    const auto ordinary = session->status();
+    REQUIRE(ordinary.ends_with("PAUSED"));
+    session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto click_row = [&](unsigned row) {
+        session->advance(0, click_at(input, placed_menu().row_point(runtime.camera.viewport, row)),
+                         runtime.camera);
+    };
+    click_row(menu_row::systems_below_simulation);
+    click_row(menu_row::resolve_contacts);
+    CHECK(session->status() == ordinary + " | systems off: RESOLVE CONTACTS");
+    click_row(menu_row::prepare_routes);
+    CHECK(session->status() == ordinary + " | systems off: PREPARE ROUTES, RESOLVE CONTACTS");
+    click_row(menu_row::prepare_routes);
+    click_row(menu_row::resolve_contacts);
+    CHECK(session->status() == ordinary);
+    session->render(runtime);
+    CHECK(glGetError() == GL_NO_ERROR);
 }
 
 TEST_CASE("the session renders its overlays and handles input and catalog recovery") {
