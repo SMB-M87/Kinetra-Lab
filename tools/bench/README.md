@@ -53,6 +53,12 @@ tools/bench/compare_with_main.sh labs/i4sim/experiments/smoke.json --base HEAD -
 - **Within one build.** An experiment with `baseline` compares every other variant with that one; `run` writes `comparison.csv` and `report.md` with the runs. Without `baseline` it compares nothing, as the standard experiment, the refactor's safety net, does.
 - **Across two builds.** `compare BASELINE_DIR CANDIDATE_DIR [--output DIR]` pairs two outputs of `run`, each variant with the same variant of the other output, by scenario and seed. Both must hold the same runs of the same experiment, by the fingerprint of its text in `run.json`; the experiment's own `baseline` plays no part. `compare_with_main.sh EXPERIMENT [--base REF] [--output DIR] [-- RUN OPTIONS]` does it all: it checks out the base (`origin/main`, fetched) as a worktree in `build-compare/base`, builds `kinetra_bench` there and in this checkout with the `release` preset, runs this checkout's experiment file with both, and compares; the outputs go to `build-compare/<experiment>/`. `--base HEAD` compares a commit with itself.
 
+### The verdict rule
+
+Settled with the user on 2026-12-03: a tier is *worse* only when its whole interval lies above zero, on the worse side, and past the margin. An interval that straddles zero is *inconclusive* on that tier, not *worse*, and the next tier decides: for i4sim products per hour, then waiting. The rule holds for every tier alike. It ends the case in which two variants whose cuts differ by chance were each *worse* than the other on tier 1, which has no margin: the departure-check experiment's cuts, [−3.4 %, +5.8 %], were *worse*, and are now *inconclusive*, so throughput and waiting decide.
+
+**What the comparison has shown** (step 6 of #243, its acceptance met, the user agreed on 2026-12-03): the known worse variant is Reciprocal against Original ([original-reciprocal.json](../../labs/i4sim/experiments/original-reciprocal.json), 30 seeds of 600 s), decided on tier 1, the cuts, with its throughput also lower, −4.8 % [−5.1, −4.4]; the example decided by throughput alone, on tier 2, is Original at half its speed ([comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json), in the end-to-end test). An A/A comparison is *equivalent* within and across builds.
+
 `report.md` is written for a pull request's *Verification* (D15): the verdict per candidate and the tier that decided, each tier pooled over the scenarios, the tiers per scenario, the counts that should be zero with the rule-of-three bound, the candidate's worst seed per scenario in the deciding metric with its replay command, and the descriptive metrics. `comparison.csv` has one line per candidate, metric and scenario, and one pooled over the scenarios (scenario `*`):
 
 | Columns | Meaning |
@@ -79,7 +85,7 @@ tools/bench/compare_with_main.sh labs/i4sim/experiments/smoke.json --base HEAD -
 | Invariant | A rule every state of a correct run keeps, checked by the lab's adapter after every tick (`violation()` of a result); a run that breaks one fails, whatever its metrics |
 | Metric | A number per run that the lab reads from `runs.csv`, with a direction (lower or higher is better), a pooling over scenarios (log ratio for a positive rate, difference for a count that can be zero) and, for counts that should be zero, the rule of three |
 | Objective, tier | The lab's ordered list of tiers, each a metric and a margin, a fraction of the baseline; the other metrics are descriptive |
-| Verdict | Per tier, from its interval pooled over the scenarios: *better* when it lies wholly on the better side of zero, *worse* when it reaches past the margin on the worse side, *equivalent* when it lies within the margin, *inconclusive* otherwise. A candidate's verdict is its first tier that is not equivalent, or *equivalent* |
+| Verdict | Per tier, from its interval pooled over the scenarios: *better* when it lies wholly on the better side of zero, *worse* when it lies wholly on the worse side and reaches past the margin, *equivalent* when it lies within the margin, *inconclusive* otherwise, an interval that straddles zero beyond the margin among them. A candidate's verdict is its first tier that is *better* or *worse*: an *equivalent* or *inconclusive* tier passes to the next. With none decisive it is *inconclusive* when a tier is, otherwise *equivalent* ([rule](#the-verdict-rule)) |
 
 ## Structure
 
@@ -126,6 +132,7 @@ The file is read and the adapter built before any run, so a fault stops the tool
 - A run that violates an invariant fails: `run` names it with its first violation and replay command after writing every table, and exits with 2.
 - A recording is the same on every machine and operating system, Dotio's only with the same C library ([why](../../labs/dotio/README.md#experiments)); a refactor keeps it, a deliberate behavior change records it anew in a commit of its own.
 - `compare` judges only outputs of the same experiment text, by fingerprint, with the same runs; anything else is refused.
+- A tier is *worse* only on an interval wholly on the worse side; one that straddles zero is *inconclusive* and passes to the next tier ([rule](#the-verdict-rule)).
 - Too few pairs give no interval, never a narrow one: such a tier is *inconclusive*. An A/A comparison (a variant against an equal copy, or one build against itself) gives every difference zero and every interval [0, 0], so every tier is *equivalent*.
 - Ticks per second are reported, never decisive (D12): they depend on the machine and its load.
 
@@ -152,9 +159,8 @@ ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|dotio_bench_adapter:|
 ## Open points
 
 - Demo has no adapter yet, and Dotio no metrics for the comparison: a Dotio experiment with a `baseline` runs, but compares nothing until Dotio's objective (D10) has a metrics type.
-- i4sim's tier 1 counts every SAFETY STOP cut (D6), and most are negligible flush cuts ([i4sim's experiments](../../labs/i4sim/tests/README.md#open-points)); with no margin, fewer of them win tier 1 whatever the throughput.
+- i4sim's tier 1 counts every SAFETY STOP cut (D6), and most are negligible flush cuts ([i4sim's experiments](../../labs/i4sim/tests/README.md#open-points)); with no margin, a variant with clearly fewer of them wins tier 1 whatever its throughput.
 - `standard.recording.csv` predates i4sim's new columns, which it therefore does not compare; recording it anew is the user's decision.
 - No `--no-invariants`: every run checks its lab's invariants, at about a tenth of its time.
 - The design's `summary.csv` per variant, scenario and metric is not written: i4sim's adapter writes its own `summary.csv` per variant. The comparison has the candidate's worst seed per scenario.
-- With no margin on tier 1, two variants whose cuts differ only by chance are each *worse* than the other, so a change to steering is decided on tier 1 unless its cuts are equal; whether the rule should call that *inconclusive* is open with the user.
 - `compare_with_main.sh` needs a base with `run.json`, so `origin/main` serves as a base once this comparison has merged.
