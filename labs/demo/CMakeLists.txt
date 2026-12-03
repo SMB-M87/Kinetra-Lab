@@ -44,10 +44,11 @@ if(BUILD_TESTING)
     target_compile_definitions(kinetra_demo_bench_adapter_tests PRIVATE
         KINETRA_DEMO_EXPERIMENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/experiments")
     # Seeded runs through kinetra_bench: the smoke experiment twice, on two threads and on one,
-    # equal.
+    # equal; the comparison smoke experiment by Demo's objective, and two outputs of it compared.
     add_test(NAME kinetra_demo_bench_smoke COMMAND ${CMAKE_COMMAND}
         "-DBENCH=$<TARGET_FILE:kinetra_bench>"
         "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/experiments/smoke.json"
+        "-DCOMPARISON=${CMAKE_CURRENT_SOURCE_DIR}/experiments/comparison-smoke.json"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
     set_tests_properties(kinetra_demo_bench_smoke PROPERTIES LABELS unit)

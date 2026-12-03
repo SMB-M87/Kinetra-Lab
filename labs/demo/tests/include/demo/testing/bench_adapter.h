@@ -12,13 +12,15 @@
 // Demo's objective
 // (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#demo), tier by tier:
 // no deep overlap and no exhausted sweep budget; then less contact between moving bodies; then more legs
-// completed per minute (in Fleet and Swarm a smaller formation error); then less waiting by displacement.
+// completed per minute; then less waiting by displacement. BenchMetrics gives it to kinetra_bench's
+// comparison; the formation error of Fleet and Swarm is reported there and decides nothing.
 #include "demo/scenario.h"
 #include "demo/simulation.h"
 #include "demo/world/tuning.h"
 
 #include <kinetra/experiment/runner.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -167,6 +169,66 @@ class BenchAdapter {
     std::vector<BenchVariant> variants_;
     std::vector<BenchScenario> scenarios_;
     std::uint64_t ticks_{};
+};
+
+/// Demo's metrics and objective for kinetra_bench's paired comparison, read from runs.csv, so
+/// that two outputs compare without running anything. Every variant runs at Demo's 120 ticks per
+/// second, so a line of runs.csv alone gives its values. Thread-safe.
+///
+/// The objective, with its margins settled with the user on 2026-12-03 (#377): tier 1, deep
+/// overlaps and exhausted sweep budgets, with no margin; tier 2, contact, 5 %; tier 3, legs per
+/// minute, 1 %; tier 4, waiting by displacement, 5 %. The formation error, a measure of Fleet
+/// and Swarm alone, is descriptive: reported, never part of the verdict.
+class BenchMetrics {
+  public:
+    /// A metric of runs.csv: its name with its unit, its label for a reader, whether a lower
+    /// value is better, whether it is pooled over scenarios by log ratio (a positive rate) rather
+    /// than by difference, and whether it should be zero in every run.
+    struct Metric {
+        std::string_view name, label;
+        bool lower_is_better, log_ratio, zero_goal;
+    };
+    /// A tier of the objective: a metric by name and its margin, a fraction of the baseline.
+    struct Tier {
+        std::string_view metric;
+        double margin;
+    };
+
+    static constexpr std::array metrics{
+        // A deep overlap is two moving bodies run into each other, an exhausted sweep budget a
+        // tick whose motion the world could not finish sweeping: neither should happen, so
+        // tier 1 adds them, in pair-ticks and ticks, as i4sim's tier 1 adds cuts and contacts.
+        Metric{"deep_overlaps_and_exhausted_sweeps",
+               "deep overlaps in pair-ticks and exhausted sweep budgets in ticks", true, false, true},
+        Metric{"contact_pair_s", "pair-seconds in contact between moving bodies", true, false, false},
+        // A rate, positive in every scenario that commands legs; in one that commands none,
+        // as Terrain, it is zero, and the comparison then pools it by difference.
+        Metric{"legs_per_min", "legs completed per simulated minute", false, true, false},
+        Metric{"waiting_agent_s", "agent-seconds waiting, by displacement", true, false, false},
+        // Fleet and Swarm only, zero in the other scenarios (settled with the user on
+        // 2026-12-03: descriptive, so that it needs no tier that some scenarios leave out).
+        Metric{"formation_error", "mean distance of a formation's agent to its slot, in units", true, false,
+               false},
+        Metric{"deep_overlaps", "deep overlaps, in pair-ticks", true, false, true},
+        Metric{"sweep_exhausted", "ticks with the sweep budget exhausted", true, false, true},
+        Metric{"legs_timed_out", "legs that ran out of time", true, false, true},
+        Metric{"deepest_overlap", "deepest overlap of two moving bodies, in units", true, false, false},
+        Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true, false, false},
+        Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
+    };
+    /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377).
+    static constexpr std::array objective{
+        Tier{"deep_overlaps_and_exhausted_sweeps", 0},
+        Tier{"contact_pair_s", 0.05},
+        Tier{"legs_per_min", 0.01},
+        Tier{"waiting_agent_s", 0.05},
+    };
+
+    /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
+    /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
+    /// `ticks_per_second` and `replay`. Throws std::runtime_error for another number of fields
+    /// or a field that is not a number.
+    std::vector<double> values(std::span<const std::string> fields) const;
 };
 
 /// Moves every agent of the showcase `scene` from where it stands, its authored start in a new

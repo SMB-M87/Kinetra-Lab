@@ -224,8 +224,8 @@ All suites but the graphics one run without a window and share [demo/testing/sce
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_demo_passing` | Plans ending on a new goal, PASSING off and `place_agents`; four pressure situations under both models, asserting outcomes |
 | [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_demo_metamorphic` | Metamorphic relations (#243, step 11): arranged scenes (head-on, a column, a crossing, a doorway) turned about the arena's center, moved by whole chunks and with their agents added in reverse order give each agent's arrival within 6 ticks, the same passing plans, no deep overlap and the closest approach within 0.02 units, under both models; the relations that fail are `finding:` cases marked `should_fail` ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_demo_graphics` (label `graphics`) | The inspector, the length and layering of arrows and routes, the aids |
-| [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_demo_bench_adapter` | The experiments' adapter: scenarios, variants and their faults, a run without offsets equal to the `Application`'s, the start offsets, runs equal on one thread and on four, legs and formation, the event log, `runs.csv` and the statistics; a variant against itself equivalent on every tier, and legacy steering against reciprocal avoidance decided, through Kinetra's paired statistics ([experiments](#experiments)) |
-| [bench_smoke.cmake](tests/bench_smoke.cmake) | `kinetra_demo_bench_smoke` | The smoke experiment through `kinetra_bench` on two threads and on one, equal by runs and event logs |
+| [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_demo_bench_adapter` | The experiments' adapter: scenarios, variants and their faults, a run without offsets equal to the `Application`'s, the start offsets, runs equal on one thread and on four, legs and formation, the event log, `runs.csv` and the statistics, the comparison's metrics read from a line of `runs.csv` with the objective's tiers and margins; a variant against itself equivalent on every tier, and legacy steering against reciprocal avoidance decided, through Kinetra's paired statistics ([experiments](#experiments)) |
+| [bench_smoke.cmake](tests/bench_smoke.cmake) | `kinetra_demo_bench_smoke` | The smoke experiment through `kinetra_bench` on two threads and on one, equal by runs and event logs; the comparison smoke experiment, the copy *equivalent* and legacy steering *worse* on tier 2, and two outputs of it *equivalent* by `compare` |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_demo_arguments`, `kinetra_smoke:demo` | Invalid `--frames`; a 120-frame start and exit |
 
 ```sh
@@ -252,7 +252,7 @@ A turn by quarters only swaps and negates coordinates, which floating point does
 
 ### Experiments
 
-Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/README.md), through Demo's adapter ([bench_adapter.h](tests/include/demo/testing/bench_adapter.h), target `kinetra_demo_bench_adapter`): Demo's first benchmark. A run is a `Simulation` driven as `Application::advance` drives it without input (the camera follows, the world streams, one tick per frame), with the camera of a new 1280 by 800 session, the default settings but the variant's, and an observer that reads the simulation after every tick; a case checks that it gives the `Application`'s motion bit for bit. It measures [Demo's objective](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#demo), tier by tier: no deep overlap and no exhausted sweep budget, then less contact, then more legs per minute (in Fleet and Swarm a smaller formation error), then less waiting.
+Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/README.md), through Demo's adapter ([bench_adapter.h](tests/include/demo/testing/bench_adapter.h), target `kinetra_demo_bench_adapter`): Demo's first benchmark. A run is a `Simulation` driven as `Application::advance` drives it without input (the camera follows, the world streams, one tick per frame), with the camera of a new 1280 by 800 session, the default settings but the variant's, and an observer that reads the simulation after every tick; a case checks that it gives the `Application`'s motion bit for bit. It measures [Demo's objective](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#demo), tier by tier: no deep overlap and no exhausted sweep budget, then less contact, then more legs per minute, then less waiting; and in Fleet and Swarm the formation error, which decides nothing ([comparison](#the-comparison)).
 
 | In an experiment | For Demo |
 | --- | --- |
@@ -269,8 +269,9 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | Experiment | Runs | What for |
 | --- | --- | --- |
 | [standard.json](experiments/standard.json) | Every showcase and `terrain-48` (the default crowd), 30 seeds of 60 s, reciprocal avoidance | Demo's benchmark; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, recorded on Linux with GCC |
-| [avoidance.json](experiments/avoidance.json) | The same, reciprocal avoidance and legacy steering | The two avoidance models side by side |
+| [avoidance.json](experiments/avoidance.json) | The same, reciprocal avoidance and legacy steering, with reciprocal avoidance as the `baseline` | The two avoidance models compared: legacy steering is *worse*, on tier 2 |
 | [smoke.json](experiments/smoke.json) | Corridor, Chaos, Fleet and `terrain-24`, 2 seeds of 2 s, both models | `kinetra_demo_bench_smoke`: run on two threads and on one, equal |
+| [comparison-smoke.json](experiments/comparison-smoke.json) | Bottleneck, 10 seeds of 10 s: reciprocal avoidance as the `baseline`, a copy of it and legacy steering | `kinetra_demo_bench_smoke`: the copy *equivalent*, legacy steering *worse* on tier 2, and two outputs of it equivalent by `compare` |
 
 ```sh
 cmake --build --preset release --target kinetra_bench
@@ -281,6 +282,21 @@ cmake --build --preset release --target kinetra_bench
 **Start offsets.** Of the showcases only Chaos draws from the seed (its roaming points); the others hold their agents on arrival from the start and draw nothing, so every seed would run them alike. The adapter therefore moves each showcase agent, before the first tick, from its authored start by at most `start_offset` (0.1 world units) in a direction and by a distance drawn from the seed with Kinetra's random functions; a draw that would make the agent touch a body it did not touch, or overlap one deeper, is drawn again, and after eight draws the agent keeps its start. The benchmark so measures a family of runs near each authored scene, not the scene itself. Seed 0 keeps every authored start, and Terrain, whose world and crowd the seed makes, is never moved.
 
 Not covered: the player's input and clicks, the debug menu's tuning, and a crowd that streams while the player walks.
+
+#### The comparison
+
+`kinetra_bench` judges a candidate against a baseline by Demo's objective ([the comparison](../../tools/bench/README.md#the-comparison)), through `BenchMetrics` in [bench_adapter.h](tests/include/demo/testing/bench_adapter.h), which reads every value from `runs.csv`: within one output when the experiment names a `baseline`, as `avoidance.json` does, and across two outputs of the same experiment with `kinetra_bench compare`. The tiers and margins were settled with the user on 2026-12-03 ([#377](https://github.com/SMB-M87/Kinetra-Lab/issues/377)):
+
+| Tier | Metric | Better | Margin |
+| --- | --- | --- | --- |
+| 1 | `deep_overlaps_and_exhausted_sweeps`: deep overlaps in pair-ticks plus ticks with the sweep budget exhausted | lower | none |
+| 2 | `contact_pair_s` | lower | 5 % of the baseline |
+| 3 | `legs_per_min` | higher | 1 % |
+| 4 | `waiting_agent_s`, by displacement | lower | 5 % of the baseline |
+
+The verdict rule is the one every lab shares ([rule](../../tools/bench/README.md#the-verdict-rule)): a tier is *worse* when its whole interval lies above zero and reaches past the margin, *better* only when it lies wholly past the negative margin, *equivalent* within the margin, and otherwise *inconclusive*, and the next tier decides. The formation error, a measure of Fleet and Swarm alone, is descriptive: the report shows it, per scenario and pooled, and it never decides, so no tier has to leave scenarios out. The other columns are descriptive too, each with its direction; the deep overlaps, exhausted sweeps and timed-out legs are listed with the rule-of-three bound when no run shows one. Legs per minute is a rate pooled by log ratio, but Terrain commands no legs, so in an experiment with Terrain it is pooled by difference, where Fleet's and Swarm's thousands of legs per minute outweigh the other showcases' tens. An experiment may name a `gate` on one of these tiers; Demo still refuses `warmupSeconds`.
+
+Measured on 2026-12-03 (Linux, GCC, Release): the standard experiment against itself, two outputs by `compare`, is *equivalent* on every tier, every interval [0, 0]; `avoidance.json` finds legacy steering *worse* on tier 2, contact 0.024 against 1.083 pair-seconds per run, +4508 % [+4024, +5021], after tier 1 equivalent (no deep overlap and no exhausted sweep in either); tier 3 is also worse (−60.3 % [−62.3, −58.4] legs per minute) and tier 4 better (−27.4 % [−33.7, −21.0] waiting), and the formation error is 0.32 against 0.76 units, +140 %.
 
 ## Open points
 
