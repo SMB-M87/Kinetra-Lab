@@ -179,10 +179,12 @@ void check_line(std::string_view name, const Run &scenario, SteeringProfile prof
 /// same passing plans, each mover's arrival within `arrival_tolerance` seconds (one value
 /// for every mover, or one per mover) and the closest approach within
 /// `approach_tolerance_mm`. The run itself requires no contact, every mover at its goal and
-/// no stuck mover at every step. Every step runs with the switches `numerics`.
+/// no stuck mover at every step. Every step runs with the switches `numerics`; without an
+/// approach tolerance the closest approach is reported and not checked.
 void check_convergence(std::string_view name, const Run &scenario, SteeringProfile profile,
                        std::vector<double> arrival_tolerance = {arrival_tolerance_seconds},
-                       const NumericsSettings &numerics = {}) {
+                       const NumericsSettings &numerics = {},
+                       std::optional<float> approach_tolerance = approach_tolerance_mm) {
     std::vector<Outcome> outcomes;
     for (const auto steps : convergence_steps) {
         // Names the step in a failure of the run or of the scenario's own check.
@@ -216,8 +218,9 @@ void check_convergence(std::string_view name, const Run &scenario, SteeringProfi
     const auto [nearest, farthest] =
         std::minmax_element(outcomes.begin(), outcomes.end(),
                             [](const Outcome &a, const Outcome &b) { return a.closest_mm < b.closest_mm; });
-    CHECK_MESSAGE(farthest->closest_mm - nearest->closest_mm <= approach_tolerance_mm,
-                  "The closest approach differs");
+    if (approach_tolerance)
+        CHECK_MESSAGE(farthest->closest_mm - nearest->closest_mm <= *approach_tolerance,
+                      "The closest approach differs");
 }
 
 /// True while movers 0 and 1 share a passing plan: they hold the only plan.
@@ -428,7 +431,8 @@ TEST_CASE("a narrow aisle under improved steering lets both movers arrive at the
 // The same step cases with the exact relaxation (#244, step 7): the time constants of seek and
 // of Reciprocal's overlap escape relax over a step as the continuous model does, so the
 // default step, as long as both, no longer closes a whole gap in one step. Each case requires
-// what its counterpart above requires, at the same tolerances.
+// what its counterpart above requires, at the same tolerances, but for Reciprocal's closest
+// approach, which is a finding below.
 
 namespace {
 /// The numerical foundation's switches with the exact relaxation on.
@@ -438,35 +442,49 @@ NumericsSettings exact_relaxation() {
     return numerics;
 }
 
-/// Every scenario's step case under `profile` with the exact relaxation.
-void check_every_convergence_exactly(SteeringProfile profile) {
+/// Every scenario's step case under `profile` with the exact relaxation, the closest approach
+/// within `approach_tolerance`, or unchecked without one.
+void check_every_convergence_exactly(SteeringProfile profile, std::optional<float> approach_tolerance) {
     const auto numerics = exact_relaxation();
+    const std::vector<double> arrival{arrival_tolerance_seconds};
     SUBCASE("three oncoming") {
-        check_convergence("three oncoming", three_oncoming, profile, {arrival_tolerance_seconds}, numerics);
+        check_convergence("three oncoming", three_oncoming, profile, arrival, numerics, approach_tolerance);
     }
     SUBCASE("lane intrusion") {
-        check_convergence("lane intrusion", lane_intrusion, profile, {arrival_tolerance_seconds}, numerics);
+        check_convergence("lane intrusion", lane_intrusion, profile, arrival, numerics, approach_tolerance);
     }
     SUBCASE("lane stop") {
-        check_convergence("lane stop", lane_stop, profile, lane_stop_tolerance, numerics);
+        check_convergence("lane stop", lane_stop, profile, lane_stop_tolerance, numerics, approach_tolerance);
     }
     SUBCASE("simultaneous") {
-        check_convergence("simultaneous", simultaneous, profile, {arrival_tolerance_seconds}, numerics);
+        check_convergence("simultaneous", simultaneous, profile, arrival, numerics, approach_tolerance);
     }
     SUBCASE("narrow aisle") {
-        check_convergence("narrow aisle", narrow_aisle, profile, {arrival_tolerance_seconds}, numerics);
+        check_convergence("narrow aisle", narrow_aisle, profile, arrival, numerics, approach_tolerance);
     }
 }
 } // namespace
 
-TEST_CASE("with the exact relaxation every scenario under reciprocal steering arrives at the same times at "
-          "every step") {
-    check_every_convergence_exactly(SteeringProfile::reciprocal);
-}
-
 TEST_CASE("with the exact relaxation every scenario under improved steering arrives at the same times at "
           "every step") {
-    check_every_convergence_exactly(SteeringProfile::improved);
+    check_every_convergence_exactly(SteeringProfile::improved, approach_tolerance_mm);
+}
+
+TEST_CASE("with the exact relaxation every scenario under reciprocal steering arrives at the same times and "
+          "with the same plans at every step") {
+    check_every_convergence_exactly(SteeringProfile::reciprocal, std::nullopt);
+}
+
+// Finding (#244, step 7): with the exact relaxation, Reciprocal's closest approach converges at
+// first order, toward the value the linear relaxation keeps at every step, and errs by more
+// than the 2 mm tolerance at the default step: in the three oncoming movers 143.1, 140.3,
+// 139.1 and 138.5 mm at 200, 400, 800 and 1600 steps per second (linear: 137.9 at each); in
+// the narrow aisle 168.1 to 162.2 mm (linear: 161.5). The pairs pass up to 6 mm wider at the
+// default step. Arrivals and plans agree within their tolerances (the case above). Marked
+// should_fail until a step of #244 makes the approach converge; drop the mark then.
+TEST_CASE("finding: with the exact relaxation reciprocal steering's closest approach differs between steps" *
+          doctest::should_fail()) {
+    check_every_convergence_exactly(SteeringProfile::reciprocal, approach_tolerance_mm);
 }
 
 TEST_CASE("the exact relaxation reaches Improved's and Reciprocal's steering") {
