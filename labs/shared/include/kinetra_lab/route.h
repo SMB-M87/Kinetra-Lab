@@ -1,6 +1,6 @@
 #pragma once
 
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/engine.h>
 
 #include <span>

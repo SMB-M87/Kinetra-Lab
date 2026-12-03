@@ -11,7 +11,7 @@
 #include "kinetra_lab/inspector_trace.h"
 
 // The header-only panel, to click the rows the way the session does; it needs no window.
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>

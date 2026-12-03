@@ -10,7 +10,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
@@ -99,7 +99,7 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     void render(Runtime &runtime) override {
-        controller_.frame_rate().apply(runtime);
+        controller_.frame_rate().apply(runtime.pacer());
         if (!controller_.loaded()) {
             screen_.draw(runtime, controller_.message());
             return;
@@ -125,7 +125,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (snapshot)
             snapshot->lock = controller_.camera_locked();
         kinetra::draw_inspector(runtime, menu_, &inspector_, snapshot ? &*snapshot : nullptr,
-                                frame_times_ ? &runtime.frame_times() : nullptr,
+                                frame_times_ ? &runtime.pacer().frame_times() : nullptr,
                                 kinetra_lab::statistics_space);
         settings_.draw(runtime);
         runtime.end();

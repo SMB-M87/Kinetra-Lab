@@ -1,7 +1,7 @@
 #include "i4sim/presentation/detail/world_view.h"
 #include "kinetra_lab/route.h"
 
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/view/inspector.h>
 
 #include <algorithm>
@@ -64,22 +64,24 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
     const auto &blueprint = simulation.blueprint();
     const auto &grid = simulation.floor_plan().grid();
     const float line_width = runtime.camera.world_length(1);
-    runtime.box(flip_y(blueprint.dimension / 2), blueprint.dimension / 2, 0, floor_color);
+    runtime.renderer().box(flip_y(blueprint.dimension / 2), blueprint.dimension / 2, 0, floor_color);
     for (int id = 0; id < grid.width() * grid.height(); ++id) {
         const auto center = flip_y(grid.center(id));
         if (grid.blocked(id))
-            runtime.box(center, blueprint.cell_size / 2, 0, blocked_cell_color);
+            runtime.renderer().box(center, blueprint.cell_size / 2, 0, blocked_cell_color);
         else if (layers.shows(Layer::heatmap)) {
             const float weight = std::min(1.f, grid.weight(id) / full_heat_weight);
-            runtime.box(center, blueprint.cell_size / 2, 0, {0.13f + weight * 0.6f, 0.15f, 0.2f});
+            runtime.renderer().box(center, blueprint.cell_size / 2, 0, {0.13f + weight * 0.6f, 0.15f, 0.2f});
         }
         if (layers.shows(Layer::grid)) {
             // The top and left edge of every cell make the grid; the floor's far edges
             // stay open.
             const auto corner = grid.center(id) - blueprint.cell_size / 2,
                        opposite = corner + blueprint.cell_size;
-            runtime.line(flip_y(corner), flip_y({opposite.x, corner.y}), line_width, grid_line_color);
-            runtime.line(flip_y(corner), flip_y({corner.x, opposite.y}), line_width, grid_line_color);
+            runtime.renderer().line(flip_y(corner), flip_y({opposite.x, corner.y}), line_width,
+                                    grid_line_color);
+            runtime.renderer().line(flip_y(corner), flip_y({corner.x, opposite.y}), line_width,
+                                    grid_line_color);
         }
     }
 }
@@ -92,14 +94,14 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
         const auto &definition = producer.definition;
         const Color color = producer.blocked ? blocked_producer_color : producer_color(definition.model);
         if (definition.rectangular)
-            runtime.box(flip_y(definition.position), {radius, radius}, 0, color);
+            runtime.renderer().box(flip_y(definition.position), {radius, radius}, 0, color);
         else
-            runtime.circle(flip_y(definition.position), radius, color);
+            runtime.renderer().circle(flip_y(definition.position), radius, color);
         // The processing place, darker, with a dot while a product is being processed.
         const auto processing = flip_y(definition.processing_position + extent / 2);
-        runtime.box(processing, extent / 2, 0, {color.r * 0.4f, color.g * 0.4f, color.b * 0.4f});
+        runtime.renderer().box(processing, extent / 2, 0, {color.r * 0.4f, color.g * 0.4f, color.b * 0.4f});
         if (producer.product)
-            runtime.circle(processing, radius / 4, color);
+            runtime.renderer().circle(processing, radius / 4, color);
     }
 }
 
@@ -196,13 +198,13 @@ void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewL
                                movers[other].body.half_extents, 0, sensing_color);
             const auto borders = simulation.floor_plan().borders();
             for (const auto border : aids->borders)
-                runtime.line(flip_y(borders[border].start), flip_y(borders[border].end), 2 * width,
-                             sensing_color);
+                runtime.renderer().line(flip_y(borders[border].start), flip_y(borders[border].end), 2 * width,
+                                        sensing_color);
         }
         if (layers.shows(Layer::encounter) && aids->encounter)
-            runtime.line(flip_y(shown_position(movers[i], blend)),
-                         flip_y(shown_position(movers[aids->encounter->neighbor], blend)), width,
-                         encounter_color);
+            runtime.renderer().line(flip_y(shown_position(movers[i], blend)),
+                                    flip_y(shown_position(movers[aids->encounter->neighbor], blend)), width,
+                                    encounter_color);
     }
 }
 
@@ -254,8 +256,8 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
         const auto &mover = simulation.fleet().movers[i];
         const Vec2 position = shown_position(mover, blend);
-        runtime.box(flip_y(position), mover.body.half_extents, 0,
-                    (mover.operator_held || mover.contacting) ? mover_alert_color : mover_color);
+        runtime.renderer().box(flip_y(position), mover.body.half_extents, 0,
+                               (mover.operator_held || mover.contacting) ? mover_alert_color : mover_color);
         const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.
@@ -266,7 +268,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         }
         draw_mover_arrows(runtime, simulation, i, position, layers, inner, MoverArrows::targets);
         if (selected == i) {
-            runtime.circle(flip_y(position), runtime.camera.world_length(6), selection_color);
+            runtime.renderer().circle(flip_y(position), runtime.camera.world_length(6), selection_color);
             // Where an arrow of the selected mover ends at its limit, while one shows.
             if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) || layers.shows(Layer::wanted))
                 draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
@@ -357,8 +359,8 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
         draw_traffic_zones(runtime, simulation);
     if (layers.shows(Layer::walls))
         for (const auto &segment : simulation.floor_plan().borders())
-            runtime.line(flip_y(segment.start), flip_y(segment.end), runtime.camera.world_length(2),
-                         border_color);
+            runtime.renderer().line(flip_y(segment.start), flip_y(segment.end),
+                                    runtime.camera.world_length(2), border_color);
     // Names in screen space above their bodies, each moved up until it is clear of the
     // earlier ones, so dense parking rows stay readable. Kinetra's defaults are i4sim's look.
     DebugLabels labels(runtime);

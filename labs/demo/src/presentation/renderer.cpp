@@ -2,6 +2,8 @@
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
 #include <kinetra/runtime/body_view.h>
+#include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/view/camera.h>
@@ -38,7 +40,7 @@ void draw_polyline(Runtime &runtime, std::span<const Vec2> points, Color color) 
 void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route, Color color) {
     kinetra_lab::draw_route(runtime, start, route, color, std::identity{});
     if (!route.empty())
-        runtime.circle(route.back(), 0.2f, color);
+        runtime.renderer().circle(route.back(), 0.2f, color);
 }
 
 void draw_collision_shape(Runtime &runtime, const Body &body) {
@@ -46,9 +48,10 @@ void draw_collision_shape(Runtime &runtime, const Body &body) {
         draw_debug_circle(runtime, body.position, body.radius, layer_color::collisions);
     else if (body.shape == Shape::polygon) {
         for (std::size_t i = 0; i < body.vertices.size(); ++i)
-            runtime.line(body.position + rotated(body.vertices[i], body.angle),
-                         body.position + rotated(body.vertices[(i + 1) % body.vertices.size()], body.angle),
-                         runtime.camera.world_length(1), layer_color::collisions);
+            runtime.renderer().line(body.position + rotated(body.vertices[i], body.angle),
+                                    body.position +
+                                        rotated(body.vertices[(i + 1) % body.vertices.size()], body.angle),
+                                    runtime.camera.world_length(1), layer_color::collisions);
     } else
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, layer_color::collisions);
 }
@@ -59,9 +62,10 @@ void draw_outline(Runtime &runtime, const Body &body, Color color) {
         draw_debug_circle(runtime, body.position, body.radius, color);
     else if (body.shape == Shape::polygon)
         for (std::size_t i = 0; i < body.vertices.size(); ++i)
-            runtime.line(body.position + rotated(body.vertices[i], body.angle),
-                         body.position + rotated(body.vertices[(i + 1) % body.vertices.size()], body.angle),
-                         runtime.camera.world_length(2), color);
+            runtime.renderer().line(body.position + rotated(body.vertices[i], body.angle),
+                                    body.position +
+                                        rotated(body.vertices[(i + 1) % body.vertices.size()], body.angle),
+                                    runtime.camera.world_length(2), color);
     else
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, color);
 }
@@ -247,7 +251,8 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                 draw_debug_circle(runtime, sensed.center, sensed.radius, layer_color::sensing);
         }
         if (layers.shows(Layer::encounter) && aids->encounter)
-            runtime.line(position(handle), aids->encounter->neighbor, aid_width, layer_color::encounter);
+            runtime.renderer().line(position(handle), aids->encounter->neighbor, aid_width,
+                                    layer_color::encounter);
     }
     draw_bodies(Bodies::moving);
     // Over the bodies: each moving body's velocity, the parts of its steering and the velocity
@@ -287,8 +292,8 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         for (const auto &agent : simulation.population().agents()) {
             if (!agent.active())
                 continue;
-            runtime.line(position(agent.body()), agent.home(), width, layer_color::home_range);
-            runtime.circle(agent.home(), 3 * width, layer_color::home_range);
+            runtime.renderer().line(position(agent.body()), agent.home(), width, layer_color::home_range);
+            runtime.renderer().circle(agent.home(), 3 * width, layer_color::home_range);
             if (simulation.selection().home() &&
                 length(agent.home() - *simulation.selection().home()) < 0.001f)
                 draw_debug_circle(runtime, agent.home(), application.tuning().wander.range,
@@ -307,7 +312,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     if (layers.shows(Layer::active_agents))
         for (const auto &agent : simulation.population().agents())
             if (agent.active())
-                runtime.circle(position(agent.body()), 0.18f, layer_color::active_agents);
+                runtime.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
 
     if (overlays.statistics) {
         const auto active =
@@ -329,8 +334,9 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                     std::to_string(overlays.target_ups);
         const float width =
             std::min(runtime.camera.viewport.x, 2 * hud::margin + float(text.size()) * 6 * hud::text_scale);
-        runtime.box(runtime.camera.screen_to_world({width / 2, runtime.camera.viewport.y - 15}),
-                    Vec2{width / 2, 13} / runtime.camera.pixels_per_unit, 0, {0.025f, 0.035f, 0.06f});
+        runtime.renderer().box(runtime.camera.screen_to_world({width / 2, runtime.camera.viewport.y - 15}),
+                               Vec2{width / 2, 13} / runtime.camera.pixels_per_unit, 0,
+                               {0.025f, 0.035f, 0.06f});
         hud::draw_line(runtime, text, 1, hud::statistics_color);
     }
     if (overlays.menu)

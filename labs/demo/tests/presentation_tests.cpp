@@ -5,7 +5,7 @@
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
 
-#include <kinetra/runtime/debug_view.h>
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/debug_arrow.h>
@@ -83,7 +83,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
 
 TEST_CASE("routes and steering forces render at different camera zoom levels") {
     Runtime runtime("Demo graphics", 160, 120);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 73;
     demo::Application application(0, 42);
     application.advance(0, {}, runtime.camera);
@@ -114,7 +114,7 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
         // The middle of the shaft at the window's center.
         runtime.camera.position = lerp(arrow->start, arrow->shaft_end, 0.5f);
         demo::render(runtime, application, layers);
-        const auto &frame = runtime.frame();
+        const auto &frame = runtime.reader().frame();
         const auto pixel = frame.pixel(frame.width / 2, frame.height / 2);
         CHECK_MESSAGE((pixel[1] > 200 && pixel[0] < 60 && pixel[2] < 60),
                       "Seek force disappeared at camera zoom");
@@ -123,7 +123,7 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
 
 TEST_CASE("a route passes under the agents it crosses and starts over its own body") {
     Runtime runtime("Demo routes under bodies", 1280, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 30;
     // The doorway scenario places its own six agents, in two groups of three.
     demo::Application application(0, 7, demo::Scenario::doorway);
@@ -189,7 +189,7 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     }
     REQUIRE_MESSAGE(crossing, "No route of the player crossed an agent");
     demo::render(runtime, application, {demo::Layer::paths});
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     const auto [x, y] = screen(*crossing);
     CHECK_MESSAGE(!player_color(frame.pixel(x, y)), "The player's route covers an agent it crosses");
     // The route starts over the player itself: a pixel on its first segment, inside its body.
@@ -202,7 +202,7 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
 
 TEST_CASE("steering forces go over the agents they cross") {
     Runtime runtime("Demo forces over bodies", 1280, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
     const auto &scene = application.simulation();
@@ -256,7 +256,7 @@ TEST_CASE("steering forces go over the agents they cross") {
     }
     REQUIRE_MESSAGE(!crossings.empty(), "No seek force crossed an agent");
     demo::render(runtime, application, layers);
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     for (const auto point : crossings) {
         CAPTURE(point.x);
         CAPTURE(point.y);
@@ -269,7 +269,7 @@ TEST_CASE("steering forces go over the agents they cross") {
 
 TEST_CASE("velocity vectors go over the agents they cross") {
     Runtime runtime("Demo vectors over bodies", 1280, 800);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 30;
     demo::Application application(48, 123);
     const auto &scene = application.simulation();
@@ -315,7 +315,7 @@ TEST_CASE("velocity vectors go over the agents they cross") {
     }
     REQUIRE_MESSAGE(!crossings.empty(), "No vector crossed an agent");
     demo::render(runtime, application, {demo::Layer::velocity});
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     for (const auto point : crossings) {
         CAPTURE(point.x);
         CAPTURE(point.y);
@@ -327,7 +327,7 @@ TEST_CASE("velocity vectors go over the agents they cross") {
 
 TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit at every zoom") {
     Runtime runtime("Demo arrow lengths", 320, 240);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 40;
     // No agents: the player's arrows are the only ones.
     demo::Application application(0, 42);
@@ -355,7 +355,8 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     const auto pixel_at = [&](Vec2 point, const demo::Layers &layers) {
         runtime.camera.position = point;
         demo::render(runtime, application, layers);
-        return runtime.frame().pixel(runtime.frame().width / 2, runtime.frame().height / 2);
+        return runtime.reader().frame().pixel(runtime.reader().frame().width / 2,
+                                              runtime.reader().frame().height / 2);
     };
     const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
         // VELOCITY, {0.8, 0.95, 0.4}.
@@ -401,7 +402,7 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
 
 TEST_CASE("a ring around the selected agent shows where an arrow at its limit ends") {
     Runtime runtime("Demo limit ring", 320, 240);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 40;
     demo::Application application(48, 123);
     application.advance(0, {}, runtime.camera);
@@ -420,7 +421,7 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
             const float angle = 6.2831853f * float(i) / float(brightness.size());
             const auto at = runtime.camera.world_to_screen(center + Vec2{std::cos(angle), std::sin(angle)} *
                                                                         demo::arrow_reference);
-            const auto pixel = runtime.frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
+            const auto pixel = runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
             brightness[i] = pixel[0] + pixel[1] + pixel[2];
         }
         return brightness;
@@ -456,7 +457,7 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
 namespace {
 /// The pixels of the last frame within a small distance of `color`.
 int pixels_of(const Runtime &runtime, Color color) {
-    const auto &frame = runtime.frame();
+    const auto &frame = runtime.reader().frame();
     int count = 0;
     for (int y = 0; y < frame.height; ++y)
         for (int x = 0; x < frame.width; ++x) {
@@ -472,7 +473,7 @@ int pixels_of(const Runtime &runtime, Color color) {
 
 TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, trail and sensing range") {
     Runtime runtime("Demo aids", 640, 480);
-    runtime.read_back(true);
+    runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 40;
     demo::Application application(48, 123);
     application.advance(0, {}, runtime.camera);

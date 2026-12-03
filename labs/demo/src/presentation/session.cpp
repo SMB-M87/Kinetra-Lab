@@ -91,7 +91,7 @@ class DemoSession final : public Session {
         choices_.zoom.observe(camera);
     }
     void render(kinetra::Runtime &runtime) override {
-        choices_.frame_rate.apply(runtime);
+        choices_.frame_rate.apply(runtime.pacer());
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         demo::render(runtime, application_, choices_.drawn_layers(debug_),
@@ -102,7 +102,7 @@ class DemoSession final : public Session {
                       .ups = ups_.rate(),
                       .target_ups = choices_.ups,
                       .settings = &settings_,
-                      .frame_times = frame_times_ ? &runtime.frame_times() : nullptr,
+                      .frame_times = frame_times_ ? &runtime.pacer().frame_times() : nullptr,
                       .inspector = &inspector_,
                       .inspection = snapshot ? &*snapshot : nullptr});
     }
