@@ -1,6 +1,7 @@
 #include "demo/presentation/renderer.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
+#include <kinetra/runtime/body_view.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/view/camera.h>
@@ -65,26 +66,17 @@ void draw_outline(Runtime &runtime, const Body &body, Color color) {
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, color);
 }
 
-void draw_body(Runtime &runtime, const Body &body, bool is_player) {
+/// Draws `body` in the color of its motion, the player's own, with its heading over a body
+/// that moves.
+void draw_scene_body(Runtime &runtime, const Body &body, bool is_player) {
     Color color = body.motion == Motion::fixed        ? Color{0.3f, 0.36f, 0.45f}
                   : body.motion == Motion::controlled ? Color{0.18f, 0.75f, 0.82f}
                                                       : Color{0.95f, 0.53f, 0.2f};
     if (is_player)
         color = {0.55f, 1.f, 0.35f};
-    if (body.shape == Shape::circle)
-        runtime.circle(body.position, body.radius, color);
-    else if (body.shape == Shape::polygon) {
-        std::vector<Vec2> vertices;
-        for (auto vertex : body.vertices)
-            vertices.push_back(body.position + rotated(vertex, body.angle));
-        runtime.polygon(vertices, color);
-    } else
-        runtime.box(body.position, body.half_extents, body.angle, color);
-    if (body.motion != Motion::fixed) {
-        const float size = local_extents(body).x;
-        runtime.line(body.position, body.position + rotated({size, 0}, body.angle), 0.05f,
-                     {0.03f, 0.08f, 0.1f});
-    }
+    draw_body(runtime, body, color);
+    if (body.motion != Motion::fixed)
+        draw_heading(runtime, body, 0.05f, {0.03f, 0.08f, 0.1f});
 }
 
 std::string_view action_text(ActionResult result) {
@@ -148,7 +140,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
             for (const auto &[coordinate, bodies] : simulation.streamer().preview().chunks())
                 for (const auto &body : bodies)
                     if (simulation.view().overlaps(bounds(body)) && !resident.overlaps(bounds(body)))
-                        draw_body(runtime, body, false);
+                        draw_scene_body(runtime, body, false);
         }
     }
     // Each route the PATHS layer shows, by the mover index of the body that follows it, which
@@ -212,7 +204,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                 !simulation.view().overlaps(bounds(simulated)))
                 continue;
             const Body body = presented(handle, simulated);
-            draw_body(runtime, body, handle == player);
+            draw_scene_body(runtime, body, handle == player);
             if (layers.shows(Layer::collision_shapes))
                 draw_collision_shape(runtime, body);
             // The start of the body's own route, over this body only, up to its inner radius so
