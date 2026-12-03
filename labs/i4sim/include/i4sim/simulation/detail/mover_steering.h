@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <variant>
 #include <vector>
 
 namespace i4sim::detail {
@@ -19,6 +20,26 @@ struct ChooseTarget {
     /// Sets `step.target`, `step.arrival` and `step.controlled` for mover `step.mover`.
     void run(MoverStep &step) const;
 };
+
+/// Improved: priority steering's collision force, then Kinetra's seek and avoidance
+/// (kinetra::steer) toward the target, with the borders after.
+struct ImprovedSteering {};
+/// Original: priority steering alone, as in the original factory, without the border step.
+struct OriginalSteering {};
+/// Experimental RVO: priority steering's collision force, then tangent steering around the
+/// neighbors' predicted conflicts, with the borders after.
+struct ExperimentalRvoSteering {};
+/// Reciprocal: priority steering's collision force, then a seek corrected by Kinetra's
+/// reciprocal avoidance (kinetra::avoid_collisions), with the borders after; the only profile
+/// whose avoidance can be limited.
+struct ReciprocalSteering {};
+/// The steering of each SteeringProfile, a closed set: one alternative per profile, which
+/// MoverSteering visits. The alternatives carry no data; the setting stays the enum, which
+/// files, the menu and the sweeps name.
+using ProfileSteering =
+    std::variant<ImprovedSteering, OriginalSteering, ExperimentalRvoSteering, ReciprocalSteering>;
+/// The alternative that steers under `profile`.
+ProfileSteering profile_steering(SteeringProfile profile);
 
 /// The steering of a mover, a step of its move: the acceleration the mover takes in this tick
 /// under the selected profile, written to its `forces`.
@@ -101,9 +122,24 @@ class MoverSteering {
         const PerTickSettings &motion;
     };
 
-    /// Steers mover `index`, the fleet's `m`, from `read`: writes `m.forces` and the aids when
-    /// it is aided. Returns whether it counts as limited.
+    /// Steers mover `index`, the fleet's `m`, from `read` under its profile's alternative of
+    /// ProfileSteering: writes `m.forces` and the aids when it is aided. Returns whether it
+    /// counts as limited.
     bool steer(std::size_t index, Mover &m, const SteeringRead &read);
+    /// One mover's steering in a tick or a replay: what steer() hands every profile.
+    struct Call;
+    /// The steering of each profile, which steer() visits; each returns whether the mover
+    /// counts as limited.
+    bool steer_as(const ImprovedSteering &, Call &call);
+    bool steer_as(const OriginalSteering &, Call &call);
+    bool steer_as(const ExperimentalRvoSteering &, Call &call);
+    bool steer_as(const ReciprocalSteering &, Call &call);
+    /// The start of every profile but Original: priority steering's forces where a view reads
+    /// them or the mover is aided, and otherwise its collision force alone.
+    void collision_force(Call &call);
+    /// The end of every profile but Original: the collision force overrides the acceleration,
+    /// and the borders constrain it (kinetra::constrain_borders).
+    void constrain(Call &call);
 
     std::size_t avoidance_limited_{};
     bool keep_inputs_{};
