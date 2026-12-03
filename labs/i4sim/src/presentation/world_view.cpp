@@ -246,7 +246,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
     const bool routes = layers.shows(Layer::routes);
     if (routes)
         for (const auto &mover : simulation.fleet().movers)
-            draw_route(runtime, shown_position(mover, blend), mover.route);
+            draw_route(runtime, shown_position(mover, blend), mover.route.route());
     draw_aids_under(runtime, simulation, layers, trails, blend);
     for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
         draw_mover_arrows(runtime, simulation, i, shown_position(simulation.fleet().movers[i], blend), layers,
@@ -260,7 +260,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.
             const auto start = kinetra::polyline_within(
-                position, mover.route,
+                position, mover.route.route(),
                 inner - runtime.camera.world_length(kinetra_lab::route_line_pixels / 2));
             draw_route(runtime, start.front(), std::span(start).subspan(1));
         }

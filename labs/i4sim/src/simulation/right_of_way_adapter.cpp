@@ -15,7 +15,7 @@ StallMoverState right_of_way_state(const Fleet &fleet, std::size_t id) {
         return StallMoverState::standing;
     const auto &coord = m.coordination;
     if (m.goal_source == GoalKind::making_way || (id < fleet.controls.size() && fleet.controls[id]) ||
-        m.route.empty() || coord.junction_waiting || coord.exit_waiting || coord.corridor_waiting ||
+        m.route.route().empty() || coord.junction_waiting || coord.exit_waiting || coord.corridor_waiting ||
         coord.corridor_retreating || coord.passing)
         return StallMoverState::busy;
     return StallMoverState::observed;
@@ -55,7 +55,7 @@ void RightOfWayAdapter::run(MotionTick &tick) {
         const auto &m = fleet.movers[i];
         auto &observed = movers[i];
         assign_valid(observed.body, m.body);
-        observed.target = m.route.empty() ? m.body.position : m.route.front();
+        observed.target = m.route.route().empty() ? m.body.position : m.route.route().front();
         observed.destination = m.destination;
         observed.no_progress = fleet.progress[i].no_progress;
         observed.state = right_of_way_state(fleet, i);

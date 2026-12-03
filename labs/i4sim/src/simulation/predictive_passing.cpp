@@ -86,11 +86,11 @@ PassingEnd factory_end(PassingOutcome outcome, PassingEnd cancelled, const Fleet
 void restore_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::size_t id) {
     auto &m = fleet.movers[id];
     m.coordination.passing = false;
-    m.route = plan_route(floor, fleet, motion, id, m.destination);
-    m.lifecycle = m.route.empty() ? MoverLifecycle::unreachable : MoverLifecycle::moving;
+    m.route.follow(plan_route(floor, fleet, motion, id, m.destination));
+    m.lifecycle = m.route.following() ? MoverLifecycle::moving : MoverLifecycle::unreachable;
     auto &tracking = fleet.progress[id];
     tracking.no_progress = tracking.replan = 0;
-    tracking.best_remaining = polyline_length(m.body.position, m.route);
+    tracking.best_remaining = polyline_length(m.body.position, m.route.route());
     if (id < fleet.controls.size())
         fleet.controls[id].reset();
 }
@@ -174,8 +174,9 @@ void PredictivePassing::coordinate(const FloorPlan &floor, Fleet &fleet, const P
         // heading: a mover whose plan ends in this step forms its next plan in the next step,
         // from the route planned again when the plan ended.
         const bool in_plan = coordinator_.target(id).has_value();
-        const Vec2 heading =
-            in_plan || m.route.empty() ? Vec2{} : normalized(m.route.front() - m.body.position);
+        const Vec2 heading = in_plan || m.route.route().empty()
+                                 ? Vec2{}
+                                 : normalized(m.route.route().front() - m.body.position);
         movers.push_back({m.body, heading, m.destination, state(fleet, id)});
     }
     // Lanes keep to the floor and stay out of every traffic zone, whether or not its

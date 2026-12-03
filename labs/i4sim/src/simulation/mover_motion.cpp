@@ -35,7 +35,7 @@ void TrackProgress::run(MoverStep &step) const {
     const auto &goals = step.tick.goals;
     auto &m = goals.fleet.movers[step.mover];
     auto &tracking = goals.fleet.progress[step.mover];
-    const float remaining = polyline_length(m.body.position, m.route);
+    const float remaining = polyline_length(m.body.position, m.route.route());
     // Arrival slows continuously; a fixed 2 mm threshold would classify
     // the final approach as stalled even while it is still converging.
     const float progress_step = std::clamp(remaining * progress_step_fraction, 0.001f, 2.f);
@@ -60,11 +60,11 @@ void Arrive::run(MoverStep &step) const {
         m.body.velocity = {};
         m.body.acceleration = {};
         m.lifecycle = MoverLifecycle::idle;
-        m.route.clear();
+        m.route.stop();
         return;
     }
     // Snap to the destination once the mover is there, slow, and the snap touches nothing.
-    if (!controlled && m.route.size() == 1 &&
+    if (!controlled && m.route.route().size() == 1 &&
         distance(m.body.position, m.destination) < arrival_distance_mm &&
         length(m.body.velocity) < goals.motion.stop_speed &&
         goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents) && [&] {
@@ -88,7 +88,7 @@ void Arrive::run(MoverStep &step) const {
         m.lifecycle = MoverLifecycle::idle;
         if (m.goal_source == GoalKind::manual)
             m.goal_source = GoalKind::automatic;
-        m.route.clear();
+        m.route.stop();
     }
 }
 } // namespace i4sim::detail

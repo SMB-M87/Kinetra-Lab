@@ -120,10 +120,10 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, std::size_t mover) {
     for (auto &point : route)
         point = point * scale;
     if (!route.empty() && distance(route.back(), m.destination) < same_point_mm) {
-        m.route = std::move(route);
+        m.route.follow(std::move(route));
         m.detour = true;
     }
     fleet.progress[mover].no_progress = 0;
-    fleet.progress[mover].best_remaining = polyline_length(m.body.position, m.route);
+    fleet.progress[mover].best_remaining = polyline_length(m.body.position, m.route.route());
 }
 } // namespace i4sim::detail

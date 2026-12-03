@@ -77,7 +77,7 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
         if (other == index || !at_parking(candidate) || candidate.operator_held)
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
-        if (separation < nearest && crosses_route(m, m.route, candidate.body)) {
+        if (separation < nearest && crosses_route(m, m.route.route(), candidate.body)) {
             nearest = separation;
             blocker = other;
         }
@@ -159,10 +159,10 @@ void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, Goa
     auto &m = goals.fleet.movers[index];
     goals.set(m, route.back());
     m.goal_source = kind;
-    m.route = std::move(route);
+    m.route.follow(std::move(route));
     m.lifecycle = MoverLifecycle::moving;
     auto &progress = goals.fleet.progress[index];
-    progress.best_remaining = polyline_length(m.body.position, m.route);
+    progress.best_remaining = polyline_length(m.body.position, m.route.route());
 }
 MakeWayMotion motion(const Mover &mover) {
     if (mover.operator_held)
@@ -231,19 +231,19 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         auto parking = goals_.fleet.movers[blocker].body;
         parking.position = goals_.fleet.movers[blocker].parking;
         const auto &m = goals_.fleet.movers[beneficiary];
-        return crosses_route(m, m.route, parking);
+        return crosses_route(m, m.route.route(), parking);
     }
 
     bool route_forbidden(std::size_t blocker) const override {
         const auto &m = goals_.fleet.movers[blocker];
-        return !i4sim::detail::MakeWay::traffic_clear(goals_, m, m.route);
+        return !i4sim::detail::MakeWay::traffic_clear(goals_, m, m.route.route());
     }
 
     bool route_obstructed(std::size_t blocker) const override {
         const auto &m = goals_.fleet.movers[blocker];
         return std::any_of(goals_.fleet.movers.begin(), goals_.fleet.movers.end(), [&](const Mover &other) {
             return &other != &m && (!other.moving() || other.operator_held) &&
-                   crosses_route(m, m.route, other.body);
+                   crosses_route(m, m.route.route(), other.body);
         });
     }
 
