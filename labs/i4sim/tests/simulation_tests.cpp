@@ -2721,7 +2721,7 @@ TEST_CASE("an arrival keeps its trip's count without progress unless its switch 
     arriving.route.follow({place});
     arriving.lifecycle = MoverLifecycle::moving;
     arriving.body.position = place + Vec2{0.05f, 0};
-    const unsigned stale = bench.motion.stall + 1;
+    const auto stale = static_cast<unsigned>(bench.motion.stall + 1);
     bench.fleet.progress[0].no_progress = stale;
     bench.fleet.progress[0].best_remaining = 0.05f;
     detail::Surroundings around;
