@@ -434,9 +434,10 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    // Tier 1 adds the cuts and the contact ticks; 720 mover-seconds with a goal are a fifth of
-    // a mover-hour. At 200 steps per second, 400 waiting ticks are 2 seconds.
-    const std::vector<double> expected{157, 150, 180, 36, 2, 1, 3, 57, 7, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
+    // Tier 1 adds the cuts that are not negligible, 50, and the contact ticks; 720
+    // mover-seconds with a goal are a fifth of a mover-hour. At 200 steps per second, 400
+    // waiting ticks are 2 seconds.
+    const std::vector<double> expected{150, 150, 180, 36, 2, 1, 3, 57, 7, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -448,7 +449,14 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     CHECK(fine[2] == 180);
     CHECK(fine[4] == doctest::Approx(0.5));
     CHECK(fine[10] == doctest::Approx(0.0625));
-    CHECK(fine[0] == 157);
+    CHECK(fine[0] == 150);
+    // Negligible cuts alone leave tier 1 at the contact ticks; they stay descriptive.
+    auto flush = line("default");
+    flush[17] = "7";
+    const auto flush_values = metrics.values(flush);
+    CHECK(flush_values[0] == 100);
+    CHECK(flush_values[7] == 7);
+    CHECK(flush_values[8] == 7);
     // Every tier names a metric, the first two in the design's order and margins.
     for (const auto &tier : BenchMetrics::objective)
         CHECK(std::any_of(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),

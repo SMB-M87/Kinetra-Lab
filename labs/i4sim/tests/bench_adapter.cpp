@@ -222,7 +222,10 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const auto field = [&](std::string_view name) { return number_field(fields, name); };
     const double goal_hours = field("active_goal_mover_s") / 3600;
     const std::array<double, metrics.size()> values{
-        field("safety_cuts") + field("contact_ticks"),
+        // Tier 1 leaves out the negligible cuts, a mover flush with a neighbor or border that
+        // rounding puts a hair inside the gap (settled with the user on 2026-12-03, against
+        // D6's every cut); they stay a descriptive metric.
+        field("safety_cuts") - field("negligible_cuts") + field("contact_ticks"),
         field("products_per_hour"),
         goal_hours > 0 ? field("waiting_mover_s") / goal_hours : 0,
         field("waiting_mover_s"),

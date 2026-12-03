@@ -126,8 +126,9 @@ class BenchAdapter {
 /// without loading a floor. Thread-safe once built.
 ///
 /// The objective is the design's (#243): tier 1 counts the contacts steering made or would have
-/// made, every cut of SAFETY STOP among them (D6), tier 2 throughput and tier 3 waiting by
-/// displacement per mover-hour with an active goal, both after the warm-up (D5, D7).
+/// made, SAFETY STOP's cuts above `negligible_cut_mm_s` among them (not D6's every cut: settled
+/// with the user on 2026-12-03), tier 2 throughput and tier 3 waiting by displacement per
+/// mover-hour with an active goal, both after the warm-up (D5, D7).
 class BenchMetrics {
   public:
     /// A metric of runs.csv: its name with its unit, its label for a reader, whether a lower
@@ -145,10 +146,13 @@ class BenchMetrics {
 
     static constexpr std::array metrics{
         // SAFETY STOP cuts every move that would touch, so contacts stay zero by construction:
-        // each cut is a tick in which steering would have let a mover touch. With SAFETY STOP
-        // off the cuts are zero and the contacts count, in pair-ticks.
-        Metric{"steering_contacts", "SAFETY STOP cuts and contacts, in mover- and pair-ticks", true, false,
-               true},
+        // each cut is a tick in which steering would have let a mover touch. A negligible cut
+        // (at most `negligible_cut_mm_s`) is a mover flush with a neighbor or border that
+        // rounding puts a hair inside the gap, and does not count. With SAFETY STOP off the
+        // cuts are zero and the contacts count, in pair-ticks.
+        Metric{"steering_contacts",
+               "SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-ticks", true,
+               false, true},
         Metric{"products_per_hour", "products per simulated hour", false, true, false},
         Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
                false},
