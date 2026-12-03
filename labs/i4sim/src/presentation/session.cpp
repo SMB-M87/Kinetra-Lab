@@ -86,6 +86,9 @@ class FactorySession final : public kinetra_lab::Session {
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             controller_.handle_input(elapsed, keys, camera, {captured || inspection.captured, debug_});
+            // A restart that failed to replay its scene closed the blueprint: no ticks to count.
+            if (!controller_.loaded())
+                return std::uint64_t{0};
             // A restart (R, or a repeating scene) starts the count again.
             const auto last_tick = controller_.simulation().ticks();
             return last_tick >= first_tick ? last_tick - first_tick : last_tick;

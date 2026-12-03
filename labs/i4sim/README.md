@@ -472,7 +472,7 @@ With the head-on rule, over 300,000 ticks of Reciprocal with every policy (`swee
 - **Only goals move goals.** A mover's destination changes only through the `Goals` view, which also cancels the corridor recovery and passing plan that depended on the old goal.
 - **Only two functions change a queue.** A producer's queue changes only through `Production::enqueue()` and `dequeue()`, which count the change, as `toggle_producer()` counts a blocked or unblocked producer. A product that found every producer of its step blocked or full is scheduled again only when that count moved, so a queue changed elsewhere would leave it waiting.
 - **Controller preconditions.** Every `FactoryController` call that reads or commands the simulation requires `loaded()`. `simulation()` returns a reference that a load, a restart or a close invalidates; the drawing code takes it anew each frame.
-- **Frame order.** `begin_frame`, `suspend`, menu actions, `handle_input`, and `update_camera` before drawing. Menu entries borrow the controller's `BlueprintSession`, `ViewControl` and `ControllerMenu` and are built anew for every update and every draw, because the open section, the open list and the selected layers decide which entries exist.
+- **Frame order.** `begin_frame`, `suspend`, menu actions, `handle_input`, and `update_camera` before drawing. A frame whose R or scheduled replay fails, and so closes the blueprint, ends there: neither the controller nor the session reads the closed simulation afterwards, and the next `begin_frame` returns false. Menu entries borrow the controller's `BlueprintSession`, `ViewControl` and `ControllerMenu` and are built anew for every update and every draw, because the open section, the open list and the selected layers decide which entries exist.
 - **Failed loads change nothing.** `load_blueprint` never loads partially, and `BlueprintSession::load` builds the new simulation aside, so a failure leaves the loaded blueprint as it was.
 - **Layers.** The headless library depends on `Kinetra::Simulation` and the headless `kinetra_lab/input.h` only; the presentation adds `Kinetra::Runtime`, the Lab session helpers and `Kinetra::Launcher` for the blueprint screen ([Lab boundaries](../../.agents/README.md#lab-boundaries)).
 
@@ -522,7 +522,7 @@ ctest --preset release -R '^kinetra_i4sim'
 cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
 ```
 
-Not covered: desktop feel and real-time performance, which software rendering cannot show, and the path where a scene cannot be replayed after `R`. The [test guide](tests/README.md) describes each suite, the demonstrations and the motion benchmark with its baseline.
+Not covered: desktop feel and real-time performance, which software rendering cannot show. The [test guide](tests/README.md) describes each suite, the demonstrations and the motion benchmark with its baseline.
 
 ## Provenance and differences
 

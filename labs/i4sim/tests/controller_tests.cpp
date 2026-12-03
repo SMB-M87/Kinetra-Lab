@@ -26,6 +26,15 @@ using i4sim::RunState;
 using kinetra::DebugEntry;
 using kinetra::flip_y;
 
+namespace i4sim::test {
+/// Reaches the scene a session replays. A blueprint that loads also replays, because a
+/// replay builds the same blueprint with settings the simulation already accepted; so a test
+/// plants a scene that cannot be replayed here.
+struct SessionAccess {
+    static Scenario &scenario(FactoryController &controller) { return *controller.blueprint_.scenario_; }
+};
+} // namespace i4sim::test
+
 namespace {
 /// The test environment (the reference's MAS demonstrator), a test fixture outside the catalog.
 const auto factory = i4sim::test::fixture_blueprint("test-environment");
@@ -528,6 +537,42 @@ TEST_CASE("a shuttling scene does not restart") {
     for (int f = 0; f < 50; ++f)
         frame(controller, camera, input, 0.5);
     CHECK_MESSAGE(controller.simulation().ticks() == 5000, "A shuttling scene was restarted");
+}
+
+TEST_CASE("a restarting scene that cannot be replayed closes, and its frame reads nothing of it after") {
+    FactoryController controller(42, true, 200);
+    REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-recovery")));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    // With the trails of every mover and a locked selection, the rest of the frame reads the
+    // simulation (ViewControl::update_trails, follow_selected); the sanitizers catch a read
+    // of the closed one.
+    open_section(controller, "LAYERS");
+    choose(controller, "AIDS");
+    if (!entry(controller, "ALL BODIES").active())
+        choose(controller, "ALL BODIES");
+    frame(controller, camera, click(input, camera, mover_position(controller, 0)));
+    REQUIRE(controller.selected_mover() == 0u);
+    controller.toggle_camera_lock();
+    i4sim::test::SessionAccess::scenario(controller).goals.push_back({"missing", {100, 100}});
+
+    // The scene settles and, after its pause, replays on its own: that replay fails.
+    for (int f = 0; f < 20000 && controller.loaded(); ++f) {
+        REQUIRE(controller.begin_frame(0.01));
+        controller.suspend(false);
+        controller.handle_input(0.01, input.next_frame(), camera, {});
+    }
+    REQUIRE_MESSAGE(!controller.loaded(), "The scheduled replay did not close the blueprint");
+    CHECK(controller.message() == "Scenario goal names no mover: missing");
+    CHECK_FALSE(controller.selected_mover());
+    CHECK_FALSE(controller.begin_frame(0));
+
+    // R fails the same way, in the frame's keys.
+    REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-recovery")));
+    i4sim::test::SessionAccess::scenario(controller).goals.push_back({"missing", {100, 100}});
+    frame(controller, camera, input.tap(Key::r));
+    CHECK_FALSE(controller.loaded());
+    CHECK(controller.message() == "Scenario goal names no mover: missing");
 }
 
 TEST_CASE("a mover stays selected until the inspector closes or selects another mover") {

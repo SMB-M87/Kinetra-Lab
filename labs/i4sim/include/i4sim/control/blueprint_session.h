@@ -16,6 +16,10 @@
 #include <string_view>
 
 namespace i4sim {
+namespace test {
+struct SessionAccess;
+}
+
 /// Owns the simulation of the loaded blueprint, with its scenario, and runs it.
 ///
 /// It starts without a blueprint. load() gives it one; close_later() or a scene that cannot
@@ -111,6 +115,9 @@ class BlueprintSession {
     kinetra::DebugSetter<MotionSettings> motion_setter();
 
   private:
+    /// Tests plant a scene that cannot be replayed, which no blueprint that loads makes.
+    friend struct test::SessionAccess;
+
     void close();
     /// Builds the blueprint anew and runs it when `running`. Leaves awaiting_start() false;
     /// restart() sets it for a blueprint it restarted paused.

@@ -165,8 +165,9 @@ class FactoryController {
     ///
     /// A scene with `ScenarioRepeat::restart` replays once its movers have stood still for the
     /// pause (RestartTimer) and keeps its run state. If either restart fails to replay a
-    /// scenario, the blueprint closes and displays the cause. Throws std::invalid_argument for a
-    /// negative or non-finite `elapsed`, before any input is applied.
+    /// scenario, the blueprint closes and displays the cause, and the frame ends there: it
+    /// reads nothing of the closed simulation, and loaded() is false on return. Throws
+    /// std::invalid_argument for a negative or non-finite `elapsed`, before any input is applied.
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels);
     /// Fits the camera to the floor when a fit is pending: after a load and after the
@@ -174,6 +175,9 @@ class FactoryController {
     void update_camera(kinetra::Camera2D &camera);
 
   private:
+    /// Tests reach the BlueprintSession to plant a scene that cannot be replayed.
+    friend struct test::SessionAccess;
+
     void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
