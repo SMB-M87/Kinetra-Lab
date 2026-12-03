@@ -1,10 +1,9 @@
 #pragma once
 
+#include <kinetra/simulation/chunk_cache.h>
 #include <kinetra/simulation/physics.h>
 
 #include <cstdint>
-#include <map>
-#include <utility>
 #include <vector>
 
 namespace demo {
@@ -14,8 +13,9 @@ namespace demo {
 ///
 /// Each chunk is a square of chunk_size world units holding up to 9 fixed circles and
 /// rotated boxes, none overlapping another of the same chunk. The area around the
-/// player's start (x within ±32, y within ±19) stays free. A value type: copies share
-/// nothing.
+/// player's start (x within ±32, y within ±19) stays free. Which chunks are resident is
+/// Kinetra's kinetra::ChunkCache; the Demo adds only what a chunk holds. A value type:
+/// copies share nothing.
 class Terrain {
   public:
     /// Side of a chunk in world units.
@@ -25,14 +25,16 @@ class Terrain {
     /// Most chunks one update() may load, which bounds memory for a far-out zoom.
     static constexpr int maximum_chunks = 4096;
     /// Chunk index: world x and y divided by chunk_size, rounded down.
-    using Coordinate = std::pair<int, int>;
-    /// The loaded chunks and their fixed obstacles, ordered by coordinate.
-    using Chunks = std::map<Coordinate, std::vector<kinetra::Body>>;
+    using Coordinate = kinetra::ChunkCoordinate;
+    /// The loaded chunks and their fixed obstacles, ordered by coordinate: by x, then y.
+    using Chunks = kinetra::ChunkCache<std::vector<kinetra::Body>>::Chunks;
 
     /// Terrain generated from `seed`; no chunk is loaded until update().
     explicit Terrain(std::uint32_t seed) : seed_(seed) {}
     /// The chunks the last update() loaded.
-    const Chunks &chunks() const { return chunks_; }
+    const Chunks &chunks() const { return cache_.chunks(); }
+    /// The world area of chunk `coordinate`: chunk_size units square from its corner.
+    kinetra::Aabb area(Coordinate coordinate) const { return cache_.area(coordinate); }
     /// The seed every chunk is generated from.
     std::uint32_t seed() const { return seed_; }
 
@@ -44,13 +46,14 @@ class Terrain {
     /// Load the chunks that `view` touches plus `margin` chunks around them; evict all
     /// others. Returns whether a chunk was loaded or evicted, so physics needs new
     /// obstacles. Throws std::invalid_argument, before changing anything, for a
-    /// non-finite or unordered view, one beyond coordinate_limit, or one that needs more
-    /// than maximum_chunks; negative coordinates are fine.
+    /// non-finite or unordered view, one beyond coordinate_limit, one that needs more
+    /// than maximum_chunks, or a negative margin (kinetra::ChunkCache::update()); negative
+    /// coordinates are fine.
     bool update(kinetra::Aabb view, int margin = 1);
 
   private:
     std::uint32_t seed_;
-    Chunks chunks_;
+    kinetra::ChunkCache<std::vector<kinetra::Body>> cache_{chunk_size, coordinate_limit, maximum_chunks};
 
     /// Seed each chunk separately so exploration order cannot affect generation.
     /// Keep shapes inside their chunk and preserve an obstacle-free spawn clearing.

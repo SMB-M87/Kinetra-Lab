@@ -169,11 +169,10 @@ TEST_CASE("generated obstacles are static and disjoint inside their chunk and ou
             validate(body);
             CHECK_MESSAGE(body.motion == Motion::fixed, "Terrain must be static");
             const auto area = bounds(body);
-            CHECK_MESSAGE((area.min.x >= float(coordinate.first * 32) &&
-                           area.max.x <= float((coordinate.first + 1) * 32) &&
-                           area.min.y >= float(coordinate.second * 32) &&
-                           area.max.y <= float((coordinate.second + 1) * 32)),
-                          "Obstacle crosses chunk boundary");
+            CHECK_MESSAGE(
+                (area.min.x >= float(coordinate.x * 32) && area.max.x <= float((coordinate.x + 1) * 32) &&
+                 area.min.y >= float(coordinate.y * 32) && area.max.y <= float((coordinate.y + 1) * 32)),
+                "Obstacle crosses chunk boundary");
             CHECK_MESSAGE((area.max.x < -32 || area.min.x > 32 || area.max.y < -19 || area.min.y > 19),
                           "Obstacle inside spawn clearing");
             for (std::size_t j = 0; j < i; ++j)

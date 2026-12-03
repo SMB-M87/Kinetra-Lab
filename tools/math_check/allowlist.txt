@@ -17,7 +17,6 @@ current labs/demo/src/world/scenarios.cpp root 1
 current labs/demo/src/world/showcase_scripts.cpp wrap 3
 current labs/demo/src/world/terrain.cpp pi 1
 current labs/demo/src/world/terrain.cpp random 2
-current labs/demo/src/world/terrain.cpp raster 6
 current labs/dotio/include/dotio/simulation.h interpolation 2
 current labs/dotio/src/ai/state.cpp pi 1
 current labs/dotio/src/ai/state.cpp root 1

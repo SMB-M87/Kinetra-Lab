@@ -29,19 +29,19 @@ void Population::populate_initial(int count, std::uint32_t seed, BodyStore &bodi
     // Initial agents already populate these chunks; exploration adds agents elsewhere.
     for (int y = -2; count > 0 && y <= 0; ++y)
         for (int x = -2; x <= 1; ++x)
-            populated_.emplace(x, y);
+            populated_.insert({x, y});
 }
 
 bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyStore &bodies) {
     bool added = false;
     for (const auto &[coordinate, obstacles] : terrain.chunks()) {
-        const Vec2 corner{float(coordinate.first) * Terrain::chunk_size,
-                          float(coordinate.second) * Terrain::chunk_size};
-        if (!active_view.overlaps({corner, corner + Vec2{32, 32}}) || agents_.size() >= maximum_agents ||
+        const Aabb area = terrain.area(coordinate);
+        const Vec2 corner = area.min;
+        if (!active_view.overlaps(area) || agents_.size() >= maximum_agents ||
             !populated_.insert(coordinate).second)
             continue;
-        std::seed_seq sequence{terrain.seed(), std::uint32_t(coordinate.first),
-                               std::uint32_t(coordinate.second), 12345u};
+        std::seed_seq sequence{terrain.seed(), std::uint32_t(coordinate.x), std::uint32_t(coordinate.y),
+                               12345u};
         std::mt19937 random(sequence);
         added = true;
         for (int attempt = 0, made = 0; attempt < 160 && made < 12 && agents_.size() < maximum_agents;
@@ -57,7 +57,7 @@ bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyS
 void Population::forget_chunks(Aabb retained) {
     // Remember only resident chunks, allowing bounded state and fresh populations on return.
     std::erase_if(populated_, [&](const auto &coordinate) {
-        const Vec2 corner{float(coordinate.first) * 32.f, float(coordinate.second) * 32.f};
+        const Vec2 corner{float(coordinate.x) * 32.f, float(coordinate.y) * 32.f};
         return !retained.overlaps({corner, corner + Vec2{32, 32}});
     });
 }
