@@ -269,11 +269,16 @@ void Simulation::set_passing(bool passing) {
     passing_.set(passing, get_enemies(), grid_);
 }
 
-void Simulation::update_enemies(const float delta, const bool invulnerable) {
+void Simulation::pass_enemies() {
     passing_.clear_events();
-    projectiles_.record_enemies(get_enemies());
     if (passing_.on())
         passing_.step(get_enemies(), player_, grid_, balance_.tuning, balance_.settings);
+}
+
+void Simulation::update_enemies(const float delta, const bool invulnerable) {
+    // The passing step before this moves no enemy, so the bolts' sweep starts from the same
+    // positions whether it ran or not.
+    projectiles_.record_enemies(get_enemies());
     neighbors_.index(get_enemies());
     for (auto &enemy : get_enemies()) {
         if (!enemy.is_active || enemy.frozen)

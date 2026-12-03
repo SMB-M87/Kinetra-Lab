@@ -170,7 +170,7 @@ float travelled(float movement_multiplier, bool pursuing) {
         enemy.route.follow({cell_center(5, 60)});
     }
     for (int update = 0; update < 60; ++update)
-        world->update_enemies(1, false);
+        enemy_update(*world);
     return kinetra::length(enemy.body.position - start);
 }
 } // namespace
@@ -858,8 +858,9 @@ TEST_CASE("a pursuer whose target moved where no route leads keeps the route it 
 TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
     dotio::GameTick tick;
     CHECK(tick.all_enabled());
-    static_assert(dotio::GameTick::size == 10);
+    static_assert(dotio::GameTick::size == 11);
     static_assert(std::remove_cvref_t<decltype(tick.system<4>())>::interval == 3);
+    static_assert(std::is_same_v<std::remove_cvref_t<decltype(tick.system<5>())>, dotio::PassEnemies>);
     auto world = std::make_unique<dotio::Simulation>();
     world->initialize(42);
     // One enemy awake, far from the player and behind a long cooldown, so that the only thing
@@ -1753,7 +1754,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     CHECK_MESSAGE((enemy.is_active && enemy.frozen), "Enemy beyond normal view did not freeze");
     const auto cooldown = enemy.weapon().cooldown();
     enemy.tick();
-    world->update_enemies(1, false);
+    enemy_update(*world);
     CHECK_MESSAGE((enemy.body.position == before && enemy.weapon().cooldown() == cooldown),
                   "Frozen enemy advanced motion or AI timer");
     world->stream_enemies({10000, 10000}, {50, 50}, {100, 100}, {1000, 1000});
@@ -1955,7 +1956,7 @@ TEST_CASE("the largest accepted speed does not carry an enemy through a wall") {
         enemy.body.velocity = {};
         for (int update = 0; update < 120; ++update) {
             const auto before = enemy.body.position;
-            world->update_enemies(1, false);
+            enemy_update(*world);
             fastest = std::max(fastest, kinetra::length(enemy.body.position - before));
             deepest = std::max(deepest, enemy.body.position.x + enemy.body.radius - wall);
         }
@@ -2222,7 +2223,7 @@ TEST_CASE("path mode still plans wander paths and steering drops them again") {
                   "The enemy left its wander state without seeing the player");
     world->enemy_tuning().wander = dotio::WanderMode::steering;
     enemy.route.follow({cell_center(15, 15)});
-    world->update_enemies(1, false);
+    enemy_update(*world);
     CHECK_MESSAGE(!enemy.route.following(), "Steering wander kept a path from path mode");
 }
 TEST_CASE("the inspector selection expires when a live enemy is replaced in its slot") {

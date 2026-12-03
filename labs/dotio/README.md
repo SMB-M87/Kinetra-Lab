@@ -97,7 +97,7 @@ flowchart LR
 
 ### A frame and its ticks
 
-`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
+`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 
 ### Simulation and residency
 
@@ -133,7 +133,7 @@ The AI starts a trip with `follow(route)` only for a route it found, so a failed
 
 ### Passing
 
-With PASSING on (off by default), `Simulation::update_enemies` first hands every pool slot and the player to Kinetra's [`PassingCoordinator`](../../external/Kinetra/docs/engine/navigation.md#predictive-passing). Route followers are free, frozen enemies standing, attackers, kamikazes and the player busy; a slot's plan is cancelled when a new lifetime starts in it (`Enemy::generation()`). While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement; when the plan ends it replans to the same destination. `Simulation::passing_events()` reports what happened in the update. The tuning is in [passing.cpp](src/ai/passing.cpp). Pursuers converging on the player find no lanes, so passing matters for recovering enemies and path wanderers. With PASSING off an update computes exactly what it did before.
+With PASSING on (off by default), the tick's `PassEnemies` (`Simulation::pass_enemies`) hands every pool slot and the player, before the enemies move, to Kinetra's [`PassingCoordinator`](../../external/Kinetra/docs/engine/navigation.md#predictive-passing). Route followers are free, frozen enemies standing, attackers, kamikazes and the player busy; a slot's plan is cancelled when a new lifetime starts in it (`Enemy::generation()`). While an enemy is in a plan, `Enemy::passing_target` replaces its state's movement; when the plan ends it replans to the same destination. `Simulation::passing_events()` reports what happened in the update. The setting is the system's switch: with PASSING off, `PassEnemies` only forgets the last update's events. The tuning is in [passing.cpp](src/ai/passing.cpp). Pursuers converging on the player find no lanes, so passing matters for recovering enemies and path wanderers. With PASSING off an update computes exactly what it did before.
 
 ### Steering wander
 

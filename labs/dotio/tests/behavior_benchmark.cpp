@@ -419,7 +419,7 @@ Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
         const auto started = std::chrono::steady_clock::now();
         if (update % 3 == 0 && enemy.is_active && !enemy.frozen)
             enemy.tick();
-        world.update_enemies(1, true);
+        dotio::testing::enemy_update(world, 1, true);
         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
         timing.seconds += took.count();
         timing.slowest = std::max(timing.slowest, took.count());
