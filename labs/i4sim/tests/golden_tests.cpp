@@ -285,3 +285,26 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
         "make_way_unavailable=0 make_way_ended=1 stall_started=33 safety_stop=0 events=90 "
         "log=b1b465e787e00f77");
 }
+
+TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary") {
+    Recorder recorder;
+    auto motion = profile_motion(SteeringProfile::reciprocal);
+    motion.route_recovery = motion.make_way = motion.right_of_way = true;
+    motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
+    // The subject: RIGHT OF WAY decides on a floor whose junctions and corridors make the
+    // motion tick prepare every route first, so it must decide from the routes of the last
+    // tick, before they are followed.
+    REQUIRE(simulation.floor_plan().junction_count() + simulation.floor_plan().corridor_count() > 0);
+    const auto events = simulation.event_log().events();
+    REQUIRE(count(events, EventKind::right_of_way_granted) >= 5);
+    REQUIRE(count(events, EventKind::right_of_way_ended) >= 5);
+    i4sim::test::check_line(
+        "factory relief policies with traffic",
+        summary_with_events(recorder, simulation,
+                            {EventKind::right_of_way_granted, EventKind::right_of_way_ended,
+                             EventKind::stall_started, EventKind::safety_stop}),
+        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=71 distance_mm=149557.524 "
+        "trajectory=b405a14c19324387 right_of_way_granted=7 right_of_way_ended=6 stall_started=11 "
+        "safety_stop=0 events=35 log=bee7e3d157314962");
+}
