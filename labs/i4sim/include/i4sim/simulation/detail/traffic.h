@@ -5,6 +5,7 @@
 #include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/traffic.h>
 
@@ -72,11 +73,12 @@ class Traffic {
         kinetra::Aabb area;
     };
     /// One corridor standstill being resolved: `yielding` backs out to `refuge` along
-    /// `route` while `passing` waits at `hold`; once `yielded`, `passing` drives through.
+    /// `route`, whose waypoints it passes by i4sim's rule (`PassWithinReach`), while `passing`
+    /// waits at `hold`; once `yielded`, `passing` drives through.
     struct CorridorRecovery {
         std::size_t yielding, passing;
         Vec2 refuge, hold;
-        std::vector<Vec2> route;
+        kinetra::RouteFollower route{route_settings};
         bool yielded{};
     };
     /// Runtime state of one zone.

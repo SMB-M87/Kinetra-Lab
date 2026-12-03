@@ -82,7 +82,7 @@ std::size_t Traffic::corridor_recoveries() const {
 std::optional<Vec2> Traffic::retreat_target(std::size_t mover) const {
     for (const auto &zone : zones_)
         if (zone.recovery && zone.recovery->yielding == mover)
-            return zone.recovery->route.front();
+            return zone.recovery->route.route().front();
     return std::nullopt;
 }
 
@@ -194,8 +194,13 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
                 (cost < best - cost_tolerance_mm || (std::abs(cost - best) <= cost_tolerance_mm &&
                                                      zone.recovery && id > zone.recovery->yielding))) {
                 const auto passing = id == occupants[0] ? occupants[1] : occupants[0];
-                zone.recovery = CorridorRecovery{
-                    id, passing, refuge, fleet.movers[passing].body.position, std::move(route), false};
+                zone.recovery = CorridorRecovery{id,
+                                                 passing,
+                                                 refuge,
+                                                 fleet.movers[passing].body.position,
+                                                 kinetra::RouteFollower(route_settings),
+                                                 false};
+                zone.recovery->route.follow(std::move(route));
                 best = cost;
             }
         }
@@ -227,11 +232,15 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<V
 void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
     auto &recovery = *zones_[j].recovery;
     auto &yielding = fleet.movers[recovery.yielding];
-    PassWithinReach<>{floor.grid(), yielding.body.half_extents}(yielding.body.position, recovery.route);
+    // At a position that is not finite no waypoint is within reach, and advance() would throw.
+    if (finite(yielding.body.position))
+        recovery.route.advance(yielding.body.position, 1,
+                               PassWithinReach<>{floor.grid(), yielding.body.half_extents});
     recovery.yielded =
         recovery.yielded || (distance(yielding.body.position, recovery.refuge) < arrival_distance_mm &&
                              length(yielding.body.velocity) < stop_speed_);
-    fleet.controls[recovery.yielding] = TrafficControl{j, recovery.route.front(), recovery.route.size() == 1};
+    fleet.controls[recovery.yielding] =
+        TrafficControl{j, recovery.route.route().front(), recovery.route.route().size() == 1};
     yielding.coordination.corridor_retreating = true;
     if (recovery.yielded)
         yielding.coordination.corridor_waiting = true;
