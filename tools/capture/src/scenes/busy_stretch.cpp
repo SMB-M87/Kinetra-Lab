@@ -29,12 +29,10 @@ std::vector<int> driving_movers(const std::filesystem::path &blueprint, int step
         throw std::runtime_error(controller.message());
     apply_menu_clicks(controller, i4sim_motion_clicks);
     kinetra::Camera2D camera;
-    // The session's frame without open panels: begin, no modal pause, input and advance.
+    // The session's frame without open panels, in debug mode as in the capture.
     const auto advance = [&](const kinetra::Input &input) {
-        controller.begin_frame(Stage::step_seconds);
-        controller.suspend(false);
-        controller.handle_input(Stage::step_seconds, input, camera,
-                                {.pointer_captured = false, .debug_mode = true});
+        controller.run_frame(Stage::step_seconds, input, camera,
+                             {.pointer_captured = false, .debug_mode = true});
     };
     // Space starts the floor, as in the capture: down for one step, up for the next.
     kinetra::SyntheticInput input;
