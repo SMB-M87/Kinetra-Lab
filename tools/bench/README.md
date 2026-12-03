@@ -79,7 +79,7 @@ Settled with the user on 2026-12-03: a tier is *worse* only when its whole inter
 | --- | --- |
 | Experiment | A JSON file: `lab`, `seconds` (simulated per run, at each variant's own step), `scenarios`, `seeds` (a list, or a range `{"from": 1, "count": 30}`), `variants` (named JSON objects that the lab reads), and optionally `description`, `budgetSeconds`, `warmupSeconds` (simulated seconds at the start of each run that throughput and waiting leave out, D5; from 0 to less than `seconds`; Dotio and Demo refuse one) and `baseline`. Unknown properties are errors |
 | Scenario | What a run is played on: for i4sim a floor (a catalog name, `test-environment` or a path relative to the file), for Dotio a difficulty, for Demo a showcase or Terrain with an agent count |
-| Variant | What is compared: for i4sim a `motion` object in the [scenario format](../../labs/i4sim/blueprints/README.md#scenario-section-format), for Dotio an enemy tuning, for Demo the agents' avoidance model, passing and wander mode |
+| Variant | What is compared: for i4sim a `motion` object in the [scenario format](../../labs/i4sim/blueprints/README.md#scenario-section-format), optionally with a `transform` that turns, moves or relabels the floor of each run (the [metamorphic relations](../../labs/i4sim/tests/README.md#metamorphic-relations)), for Dotio an enemy tuning, for Demo the agents' avoidance model, passing and wander mode |
 | Run | One variant, scenario and seed; every variant runs every scenario with every seed, which pairs the variants |
 | Adapter | A lab's side: its scenarios, variants, one run, its columns, its event log and its summary |
 | Recording | `recording.csv`: the compared columns of each run, the number of events in its log and an FNV-1a fingerprint of the log's bytes without carriage returns; small enough to commit |
@@ -160,6 +160,8 @@ ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|(dotio|demo)_bench_ad
 ```
 
 ## Open points
+
+- The metamorphic relations run long only for i4sim ([metamorphic.json](../../labs/i4sim/experiments/metamorphic.json)): Dotio's streamed world neither turns nor moves, and Demo's adapter does not transform a showcase. Their verdicts use the tiers of an improvement; whether an equivalence on cuts and waiting, heavy-tailed over seeds, needs its own margins is the user's decision.
 
 - Dotio and Demo have no metrics for the comparison: an experiment of theirs with a `baseline` runs, but compares nothing until their objective (D10, D11) has a metrics type.
 - No `--no-invariants`: every run checks its lab's invariants, at about a tenth of its time.

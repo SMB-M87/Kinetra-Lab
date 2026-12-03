@@ -11,6 +11,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/motion_run.h"
+#include "i4sim/testing/transform.h"
 
 #include <kinetra/experiment/runner.h>
 
@@ -26,11 +27,14 @@
 #include <vector>
 
 namespace i4sim::test {
-/// A variant of an experiment: a named motion configuration.
+/// A variant of an experiment: a named motion configuration, and the transformation of every
+/// floor it runs on, for the metamorphic relations (#243, step 11).
 struct BenchVariant {
     /// Letters, digits, `-` and `_`.
     std::string name;
     MotionSettings settings;
+    /// The identity unless the variant's object has a `transform` (parse_variant_transform()).
+    VariantTransform transform;
 };
 
 /// A scenario of an experiment: a floor, its name as the experiment file writes it, and the
@@ -62,15 +66,17 @@ class BenchAdapter {
 
     /// Loads the floor of every scenario of `experiment` and reads the motion settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
-    /// `experiment.variants`, as a scenario writes `motion` (see parse_motion_settings()). A
+    /// `experiment.variants`, as a scenario writes `motion` (see parse_motion_settings()), but
+    /// for an optional `transform` object, which turns, moves or relabels the floor of each of
+    /// the variant's runs (parse_variant_transform(); a shuffle draws from the run's seed). A
     /// floor is a catalog name (`3840x2400`), the test fixture `test-environment`, or a path
     /// ending in `.json`, relative to `base`. Each run simulates `seconds` at its variant's step
     /// (see ticks()), and measures throughput and waiting after its first `warmup_seconds`,
     /// at least zero and less than `seconds`. Every run checks the invariants after every tick.
     /// Throws std::runtime_error naming the problem: invalid settings, two floors whose files
     /// share a name in any case (their event logs would be one file), a blueprint that does
-    /// not load, a warm-up outside its range, or seconds that would give some variant more
-    /// than 100,000,000 ticks.
+    /// not load, a transform that does not apply to some floor (transformed()), a warm-up
+    /// outside its range, or seconds that would give some variant more than 100,000,000 ticks.
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
 
@@ -85,7 +91,8 @@ class BenchAdapter {
     /// Ticks of the warm-up of a run of `variant`, rounded up as ticks().
     std::uint64_t warmup_ticks(const BenchVariant &variant) const;
 
-    /// Runs `run` (indices into variants() and floors(), and its seed) with run_motion(), and
+    /// Runs `run` (indices into variants() and floors(), and its seed) with run_motion(), on its
+    /// floor transformed as its variant says, and
     /// writes its event log to `event_log` when given, which the result then does not keep.
     /// Throws what run_motion() and write_events() throw.
     MotionRun run(const kinetra::ExperimentRun &run,
@@ -176,7 +183,8 @@ class BenchMetrics {
     };
 
     /// Reads the steps per second of every variant from `variant_settings`, parallel to
-    /// `variants`, as BenchAdapter does. Throws std::runtime_error as parse_motion_settings().
+    /// `variants`, as BenchAdapter does, leaving out a `transform`. Throws std::runtime_error as
+    /// parse_motion_settings().
     BenchMetrics(std::span<const std::string> variants, std::span<const std::string> variant_settings);
 
     /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`

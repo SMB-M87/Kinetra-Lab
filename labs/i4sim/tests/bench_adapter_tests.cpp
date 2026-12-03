@@ -181,6 +181,49 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "horizon must be at most 1024 steps");
     expect(fault({"test-environment"}, {{"a", R"({"speed": -1})"}}), "speed");
     expect(fault({"test-environment"}, {{"a", "[]"}}), "variants.a must be an object");
+    expect(fault({"test-environment"}, {{"a", R"({"transform": {"rotate": 45}})"}}),
+           "variants.a.transform: rotate must be 0, 90, 180 or 270");
+    expect(fault({"test-environment"}, {{"a", R"({"transform": {"turn": 90}})"}}),
+           "variants.a.transform: unknown property turn");
+    expect(fault({"test-environment"}, {{"a", R"({"transform": {"relabel": "random"}})"}}),
+           "variants.a.transform: relabel must be");
+    expect(fault({"test-environment"}, {{"a", R"({"transform": {"translate": {"x": 100, "y": 0}}})"}}),
+           "variants.a.transform on test-environment: An offset must be a whole number of cells");
+    // The long movers of 3840x2400 cannot turn by a quarter.
+    expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
+           "variants.a.transform on 3840x2400: A quarter turn needs square movers");
+}
+
+TEST_CASE("a variant's transform turns, moves or relabels the floor of each of its runs") {
+    const auto bench =
+        adapter({"test-environment"},
+                {{"floor", "{}"},
+                 {"same", R"({"transform": {}})"},
+                 {"half-turn", R"({"transform": {"rotate": 180}})"},
+                 {"shuffled", R"({"transform": {"relabel": "shuffle"}, "profile": "reciprocal"})"}},
+                15);
+    CHECK(bench.variants()[1].transform.identity());
+    CHECK(bench.variants()[2].transform.quarter_turns == 2);
+    // The motion settings beside a transform are read as without it.
+    CHECK(bench.variants()[3].settings.profile == SteeringProfile::reciprocal);
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    const auto results = kinetra::run_experiment(
+        runs, 4, [&](const kinetra::ExperimentRun &r) { return bench.run(r, std::nullopt); });
+    REQUIRE(results.size() == 8);
+    // Runs are listed variant by variant, seeds 1 and 2 each.
+    check_same(results[0], results[2]);
+    check_same(results[1], results[3]);
+    // A transformed floor is another run, and the one run_motion() gives on that floor.
+    CHECK(results[0].acceleration_change != results[4].acceleration_change);
+    const auto &floor = bench.floors()[0].blueprint;
+    const auto direct = run_motion(transformed(floor, {2, {}, {}}), 1, bench.variants()[2].settings,
+                                   {.ticks = bench.ticks(bench.variants()[2]), .check_invariants = true});
+    check_same(direct, results[4]);
+    // A shuffle draws its order from the run's seed.
+    const auto shuffled = run_motion(transformed(floor, {0, {}, shuffled_order(floor.movers.size(), 2)}), 2,
+                                     bench.variants()[3].settings,
+                                     {.ticks = bench.ticks(bench.variants()[3]), .check_invariants = true});
+    check_same(shuffled, results[7]);
 }
 
 TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_motion()'s") {

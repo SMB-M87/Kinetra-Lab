@@ -8,6 +8,7 @@ The suites that pin i4sim's behavior, the demonstrations that double as fixtures
 - [Running](#running)
 - [What the simulation suite covers](#what-the-simulation-suite-covers)
 - [Golden and pressure lines](#golden-and-pressure-lines)
+- [Metamorphic relations](#metamorphic-relations)
 - [Controller suite](#controller-suite)
 - [Graphics suite](#graphics-suite)
 - [Demonstrations](#demonstrations)
@@ -24,7 +25,7 @@ The C++ programs are doctest suites: each `TEST_CASE` is one behavior, named aft
 ```mermaid
 flowchart TD
     Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim"]
-    Logic --> Golden["kinetra_i4sim_golden<br/>kinetra_i4sim_pressure"]
+    Logic --> Golden["kinetra_i4sim_golden<br/>kinetra_i4sim_pressure<br/>kinetra_i4sim_metamorphic"]
     Logic --> Contact["kinetra_i4sim_contact"]
     Logic --> Controller["kinetra_i4sim_controller"]
     Logic --> Bench["kinetra_i4sim_bench_adapter<br/>kinetra_bench"]
@@ -38,6 +39,7 @@ flowchart TD
 | --- | --- | --- |
 | `simulation_tests.cpp` | `kinetra_i4sim` | The loaders and the simulation's rules ([coverage](#what-the-simulation-suite-covers)) |
 | `golden_tests.cpp`, `pressure_tests.cpp` | `kinetra_i4sim_golden`, `kinetra_i4sim_pressure` | Whole seeded runs pinned to one line each, the safety net of every refactor ([lines](#golden-and-pressure-lines)) |
+| `metamorphic_tests.cpp` | `kinetra_i4sim_metamorphic` | The pressure scenarios turned, moved and relabeled give the same plans and arrivals; the relations that fail are `finding:` cases marked `should_fail` ([relations](#metamorphic-relations)) |
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory, under the fullest policy set and under each profile's defaults; products complete, SAFETY STOP stays rare, no mover stays stranded after MAKE WAY; plus the `test-environment` seeds that once locked |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` | The session's rules without a window ([suite](#controller-suite)) |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (label `graphics`) | The session with OpenGL ([suite](#graphics-suite)) |
@@ -45,13 +47,13 @@ flowchart TD
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` | The catalog found beside a relocated executable, and a usable message without it |
 | `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | Invalid numbers on the command line; the `--inspect` trace; the benchmark's argument checks |
 
-Shared test code is in [include/i4sim/testing/](include/i4sim/testing/) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the experiments), `invariants.h` (the [invariants](#invariants) per tick), `bench_adapter.h` (the adapter, target `kinetra_i4sim_bench_adapter`) and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it. `touching-start.json` is `test-environment` with its second mover moved onto the first, the seeded violation of `kinetra_bench`'s end-to-end test.
+Shared test code is in [include/i4sim/testing/](include/i4sim/testing/) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the experiments), `invariants.h` (the [invariants](#invariants) per tick), `bench_adapter.h` (the adapter, target `kinetra_i4sim_bench_adapter`), `transform.h` (a blueprint turned, moved or relabeled, for the [metamorphic relations](#metamorphic-relations); in the adapter's target), `pressure.h` (the pressure scenarios, shared by the pressure and metamorphic suites) and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it. `touching-start.json` is `test-environment` with its second mover moved onto the first, the seeded violation of `kinetra_bench`'s end-to-end test.
 
 ## Running
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_bench_adapter_tests kinetra_bench
+cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_metamorphic_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_bench_adapter_tests kinetra_bench
 ctest --preset release -R '^kinetra_i4sim' --output-on-failure
 cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
 ```
@@ -86,6 +88,41 @@ The case names say what each requires; by area:
 `pressure_tests.cpp` keeps predictive passing safe under pressure, under Reciprocal and Improved, with manual goals and heatmap costs off: one mover against two oncoming, a mover crossing a passing pair, a mover stopping at a participant's exit, two simultaneous pairs, and two movers in a narrow aisle. Each case first checks that its situation occurs, then requires no contact, every mover at its goal, no stuck mover, and its recorded line ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-21-i4sim-passing-under-pressure)).
 
 A second case per scenario runs it at 200, 400, 800 and 1600 steps per second and requires the same plans, arrival times within 0.05 s and a closest approach within 2 mm. These cases, not the recorded lines (which run at the default step), are what fails when a rule counts in steps again; one mover of the stopping scenario has its own 0.5 s tolerance ([review](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#review)).
+
+## Metamorphic relations
+
+A metamorphic relation transforms a floor and states what the run must then give, without knowing the right answer ([design, D13](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#metamorphic-tests); #243, step 11). `transform.h` turns a blueprint by quarter turns clockwise as drawn, moves it by whole cells, or puts its movers in another order:
+
+- **Turn.** A point (x, y) of a W by H floor goes to (H - y, x) of an H by W floor; a half turn goes at once, to (W - x, H - y). A mover model's footprint does not turn, so a quarter turn needs square movers: not the APM4230 of `3840x2400`, `4320x2400` and `8640x4800`, nor the APM4350 of the narrow aisle. Turns keep handedness, so a passing side, which a mirror would flip, stays the same.
+- **Move.** Every position moves by the offset, a whole number of cells, so the route grid moves onto itself; the floor grows by the offset and the strips it adds along the top and left are forbidden zones, so the movers meet walls where the floor's edges were (i4sim has no origin of its own). Far moves, about 2^20 mm, put the floor where floats step by 1/8 mm.
+- **Relabel.** The movers in another order: the same factory with other ties and priorities, ids kept.
+
+`metamorphic_tests.cpp` runs each pressure scenario, under Reciprocal and Improved, on its fixture and transformed, at the default step, and requires the pressure suite's outcome and the convergence checks' tolerances between the two: the same passing plans and how they end, each mover's arrival within ten steps (0.05 s), the closest approach within 2 mm, no contact, every mover at its goal and none stuck; for the three quarter turns, the near move and the reverse order also every mover within 1 mm of its transformed path throughout. Each report names the tick where the two runs part by more than 1 mm (`KINETRA_PRINT_GOLDEN=1`).
+
+| Relation | Holds | Fails (a `finding:` case) |
+| --- | --- | --- |
+| Quarter turn | Three oncoming, simultaneous pairs, by plans and arrivals | Lane intrusion and lane stop: the plans end otherwise, arrivals up to 2.2 s apart; and every head-on pair passes on the other side from the second tick, its movers up to 200 mm (the two mirrored lanes) from their turned paths |
+| Half turn | Three oncoming, simultaneous pairs, narrow aisle, by plans and arrivals | As the quarter turn |
+| Three quarter turns | Every scenario of square movers, to within 0.1 mm of the turned path | |
+| Move by 5 and 3 cells | Every scenario, to within 0.02 mm | |
+| Move by 2^20 mm along x | Every scenario but the lane stop, arrivals up to ten steps late | Lane stop: 13 (Improved) to 51 (Reciprocal) steps late |
+| Move by 2^20 mm along y | Three oncoming, simultaneous pairs | Lane intrusion, lane stop and narrow aisle: 13 to 88 steps late |
+| Reverse order | Every scenario, to within 0.001 mm of the path | |
+
+So which side a head-on pair passes on depends on the floor's orientation: the base and three quarter turns agree, a quarter and a half turn agree with each other. In a symmetric meeting that changes nothing but the side; where a third mover crosses the lanes, it changes the outcome.
+
+**Long runs.** In an experiment a variant may carry a `transform` object beside its motion settings: `rotate` (0, 90, 180 or 270), `translate` (`{"x": mm, "y": mm}`, whole cells of every floor) and `relabel` (`"reverse"`, or `"shuffle"`, an order drawn from the run's seed). [metamorphic.json](../experiments/metamorphic.json) compares, against the floor itself under the default profile on 30 seeds of 600 s after 60 s of warm-up, the floor turned by a half, moved by 960 mm on each axis, moved by 1,049,280 mm along x, and with its movers shuffled; [metamorphic-quarter.json](../experiments/metamorphic-quarter.json) turns `test-environment` and `1680x960+`, whose movers are square, by a quarter and three quarters. Measured on 2026-12-03, pooled over the floors:
+
+| Candidate | Tier 1, cuts | Tier 2, products per hour | Tier 3, waiting | Verdict |
+| --- | --- | --- | --- | --- |
+| Half turn | -21.6 % [-47.0, -2.1] | -0.6 % [-1.0, -0.1], equivalent | -12.8 % [-61.3, +12.3] | better on tier 1 |
+| Move by 960 mm | +15.8 % [-22.4, +59.7] | -0.5 % [-1.5, +0.3] | +23.9 % [-76.4, +119.3] | inconclusive |
+| Move by 2^20 mm | -44.0 % [-69.2, -24.1] | -0.2 % [-0.6, +0.2], equivalent | -29.9 % [-81.2, +2.7] | better on tier 1 |
+| Shuffled movers | -16.7 % [-41.6, +2.3] | +0.1 % [-0.3, +0.5], equivalent | -21.7 % [-92.3, +11.9] | inconclusive |
+| Quarter turn | +82.3 % [-17.4, +343.0] | +0.1 % [-0.4, +0.8], equivalent | +6.0 % [-21.9, +43.6] | inconclusive |
+| Three quarter turns | +84.3 % [-3.0, +317.9] | -0.2 % [-0.9, +0.6], equivalent | -4.7 % [-29.4, +12.1] | inconclusive |
+
+Throughput holds within its 1 % margin under every transform but the near move, whose interval reaches past it. Cuts and waiting, heavy-tailed over seeds, decide nothing at 30 seeds, but where a floor shows a difference beyond chance it is a finding: turned by a half, `8640x4800` makes 1.9 % fewer products [-2.4, -1.5] (27 losses of 30) with 42 % fewer cuts; moved 2^20 mm, `4320x2400` cuts 57 % less [-63.1, -51.2] (d_z -3.3); moved by 960 mm, `3840x2400` cuts 277 % more [+3.6, +772], and seven runs of 150 end with a stuck mover against three of the floor's (a difference per run of [+0.007, +0.15]). No run of any transform violated an invariant.
 
 ## Controller suite
 
@@ -126,7 +163,7 @@ What the baselines established: predictive passing raises throughput without con
 
 ## Experiments
 
-`kinetra_bench` ([tool](../../../tools/bench/README.md)) runs every variant × floor × seed of an experiment file in [experiments/](../experiments/), each run its own `Simulation`, on Kinetra's runner (`--jobs`, by default one per hardware thread). i4sim's side is its adapter, `bench_adapter.h`: a scenario is a floor (a catalog name, `test-environment` or a path), a variant a `motion` object in the [scenario format](../blueprints/README.md#scenario-section-format), and a run `run_motion()` for the experiment's seconds at the variant's own step.
+`kinetra_bench` ([tool](../../../tools/bench/README.md)) runs every variant × floor × seed of an experiment file in [experiments/](../experiments/), each run its own `Simulation`, on Kinetra's runner (`--jobs`, by default one per hardware thread). i4sim's side is its adapter, `bench_adapter.h`: a scenario is a floor (a catalog name, `test-environment` or a path), a variant a `motion` object in the [scenario format](../blueprints/README.md#scenario-section-format), optionally with a `transform` of the floor ([relations](#metamorphic-relations)), and a run `run_motion()` for the experiment's seconds at the variant's own step.
 
 ```sh
 ./build-release/kinetra_bench run labs/i4sim/experiments/standard.json --output /tmp/bench-main
@@ -180,6 +217,7 @@ On the standard experiment every count is zero. A mutation that lets every 500th
 | [departure-check.json](../experiments/departure-check.json) | Reciprocal with DEPARTURE CHECK as the baseline and without, the same floors, seeds and warm-up | What the check still changes |
 | [head-on.json](../experiments/head-on.json) | Reciprocal with every policy, four floors, ten seeds, 1,500 s | The head-on standstills ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills)) |
 | [make-way.json](../experiments/make-way.json) | The same on `test-environment` at 400 to 1600 steps per second, eight seeds | Movers stranded after making way ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills)) |
+| [metamorphic.json](../experiments/metamorphic.json), [metamorphic-quarter.json](../experiments/metamorphic-quarter.json) | The floor against itself turned, moved and relabeled, 30 seeds, 600 s with 60 s of warm-up: 750 and 180 runs | The [metamorphic relations](#metamorphic-relations) on long runs; budget 600 and 60 s (measured about 400 and 8 s on four threads) |
 | [convergence.json](../experiments/convergence.json), [convergence-profiles.json](../experiments/convergence-profiles.json) | The defaults, then the other profiles and policies, at 200 to 1600 steps per second | Products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |
 
 The experiments are reports: nothing fails when a step does not converge; the pressure suite's step cases do.
@@ -188,4 +226,5 @@ The experiments are reports: nothing fails when a step does not converge; the pr
 
 - `waiting_ticks`, the golden lines' waiting and the inspector's wait rows still read the speed of one step. Under Original, whose velocity alternates while a mover stands, that misses most of the waiting at the default step (on the standard experiment 206 mover-seconds by speed against 1,231 by displacement), so Original's waiting by speed does not compare across steps; Reciprocal waits half as long at the default step as at finer ones, for a reason only partly known ([convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#design)). The measure by displacement replaces it after #244 (D8).
 - The invariants are checked in every run of an experiment; `kinetra_bench` has no `--no-invariants` for timing alone (they cost about a tenth of a run). Determinism across threads is checked by the end-to-end test, not per run, and the conservation invariant has no seeded violation, as no setting of a run can break it.
+- Metamorphic findings ([relations](#metamorphic-relations)): a head-on pair's passing side depends on the floor's orientation; 2^20 mm from the origin movers arrive up to 88 steps late; on long runs, a half turn costs `8640x4800` 1.9 % of its products, a far move cuts 57 % less on `4320x2400`, a near move cuts more on `3840x2400`. Whether tier 1 and tier 3 can hold an equivalence on long runs, and with which margins, is the user's decision; at 30 seeds they decide nothing.
 - The golden lines do not reach the heatmap refresh timing or the stalled-pair cancellation of predictive passing; the pressure scenarios do not reach the stall time, a plan's retry and progress distance, the lane check's sample time or traffic's reaction time.
