@@ -203,6 +203,21 @@ void PrepareTick::run(TickContext &context) {
         tick.largest_speed = std::max(tick.largest_speed, length(tick.bodies[id].velocity));
     }
     tick.neighbors.rebuild(boxes);
+    // The bodies the steering systems steer start the tick without acceleration and turn, so
+    // with STEER AGENTS or STEER PLAYER switched off (Simulation::tick_systems) StepWorld does
+    // not integrate the last tick's steering again: they coast. Those systems set both for
+    // every such body, and nothing before them reads them, so with every system on this
+    // changes nothing.
+    BodyStore &world = context.bodies;
+    for (const auto &agent : context.agents)
+        if (agent.active()) {
+            auto &body = world.body(agent.body());
+            body.acceleration = {};
+            body.angular_velocity = 0;
+        }
+    auto &player = world.body(world.player());
+    player.acceleration = {};
+    player.angular_velocity = 0;
     AvoidanceSettings &avoidance = tick.avoidance;
     avoidance.max_speed = steering.max_speed;
     avoidance.max_acceleration = steering.max_acceleration;

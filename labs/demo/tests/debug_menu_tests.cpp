@@ -2,9 +2,13 @@
 // which rows it lists, what they change in the application's tuning and in the choices, and
 // which commands a frame gets from them.
 #include "demo/debug/menu.h"
+#include "kinetra_lab/inspector_trace.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -67,13 +71,13 @@ FrameCommands applied(demo::DebugChoices &choices, bool debug_mode = true, bool 
 TEST_CASE("the menu starts with the simulation section open and ends with zoom ghost camera and reset") {
     Fixture f;
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS", "FPS",
-                                                 "GRAVITY", "LAYERS", "MOTION", "AGENTS", "ZOOM",
+                                                 "GRAVITY", "LAYERS", "MOTION", "AGENTS", "SYSTEMS", "ZOOM",
                                                  "GHOST CAMERA", "RESET PARAMETERS"});
     const auto menu = demo::debug_menu(f.application, f.choices);
     CHECK((menu[0].kind == DebugEntryKind::group && menu[0].active() && menu[0].depth == 0));
     CHECK(menu[1].depth == 1);
-    CHECK_MESSAGE((menu[9].rule_above && menu[9].depth == 0), "a rule sets the commands apart");
-    CHECK((menu[10].kind == DebugEntryKind::check && menu[10].depth == 0 && !menu[10].active()));
+    CHECK_MESSAGE((menu[10].rule_above && menu[10].depth == 0), "a rule sets the commands apart");
+    CHECK((menu[11].kind == DebugEntryKind::check && menu[11].depth == 0 && !menu[11].active()));
 }
 
 TEST_CASE("a section heading opens its rows and closes the open section") {
@@ -81,11 +85,11 @@ TEST_CASE("a section heading opens its rows and closes the open section") {
     f.row("LAYERS").action();
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS",
                                                  "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE",
-                                                 "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA",
+                                                 "MOTION", "AGENTS", "SYSTEMS", "ZOOM", "GHOST CAMERA",
                                                  "RESET PARAMETERS"});
     f.row("LAYERS").action();
-    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "ZOOM",
-                                                 "GHOST CAMERA", "RESET PARAMETERS"});
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "SYSTEMS",
+                                                 "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
 }
 
 TEST_CASE("the layer rows carry their colors and start as the session shows them") {
@@ -250,8 +254,8 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     // Reciprocal avoidance, the default, has no separation to show.
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK",
                                                  "AVOIDANCE", "RESULT", "AIDS", "PATHS", "COLLISION SHAPES",
-                                                 "ACTIVE AGENTS", "HOME RANGE", "MOTION", "AGENTS", "ZOOM",
-                                                 "GHOST CAMERA", "RESET PARAMETERS"});
+                                                 "ACTIVE AGENTS", "HOME RANGE", "MOTION", "AGENTS", "SYSTEMS",
+                                                 "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
     // RESULT, the acceleration that is applied, is a part like the others and starts on.
     for (const auto &[label, color] : {std::pair{"SEEK", demo::layer_color::seek_force},
                                        std::pair{"AVOIDANCE", demo::layer_color::avoidance_force},
@@ -295,7 +299,7 @@ TEST_CASE("the motion section lists the rows of the chosen avoidance model") {
     f.open("MOTION");
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AVOIDANCE", "MAX SPEED",
                                                  "ACCELERATION", "RESPONSE", "CLEARANCE", "HORIZON",
-                                                 "PASSING BIAS", "AGENTS", "ZOOM", "GHOST CAMERA",
+                                                 "PASSING BIAS", "AGENTS", "SYSTEMS", "ZOOM", "GHOST CAMERA",
                                                  "RESET PARAMETERS"});
     CHECK(f.row("AVOIDANCE").value() == "RECIPROCAL");
     CHECK(applied(f.choices).reciprocal_avoidance);
@@ -308,8 +312,8 @@ TEST_CASE("the motion section lists the rows of the chosen avoidance model") {
     CHECK_FALSE(applied(f.choices).reciprocal_avoidance);
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AVOIDANCE", "MAX SPEED",
                                                  "ACCELERATION", "RESPONSE", "CLEARANCE", "LOOKAHEAD",
-                                                 "SEPARATION", "SEP WEIGHT", "AGENTS", "ZOOM", "GHOST CAMERA",
-                                                 "RESET PARAMETERS"});
+                                                 "SEPARATION", "SEP WEIGHT", "AGENTS", "SYSTEMS", "ZOOM",
+                                                 "GHOST CAMERA", "RESET PARAMETERS"});
 }
 
 TEST_CASE("the agents section chooses the wander mode and lists the steering rows only for steering") {
@@ -317,16 +321,16 @@ TEST_CASE("the agents section chooses the wander mode and lists the steering row
     f.open("AGENTS");
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "WANDER",
                                                  "HOME RANGE", "WANDER REACH", "WANDER JITTER",
-                                                 "CLICK SETS GOAL", "PASSING", "ZOOM", "GHOST CAMERA",
-                                                 "RESET PARAMETERS"});
+                                                 "CLICK SETS GOAL", "PASSING", "SYSTEMS", "ZOOM",
+                                                 "GHOST CAMERA", "RESET PARAMETERS"});
     CHECK(f.row("WANDER").value() == "STEERING");
     f.row("WANDER").action();
     f.row("ROUTE").action();
     CHECK(f.application.tuning().wander.mode == demo::WanderMode::route);
     CHECK(f.row("WANDER").value() == "ROUTE");
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "WANDER",
-                                                 "HOME RANGE", "CLICK SETS GOAL", "PASSING", "ZOOM",
-                                                 "GHOST CAMERA", "RESET PARAMETERS"});
+                                                 "HOME RANGE", "CLICK SETS GOAL", "PASSING", "SYSTEMS",
+                                                 "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
 }
 
 TEST_CASE("PASSING starts off, reaches the scene through the commands and is reset by RESET PARAMETERS") {
@@ -564,10 +568,12 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     f.open("LAYERS");
     CHECK(applied(f.choices).aids == kinetra::AidedBodies::none);
     f.row("AIDS").action();
-    CHECK(f.labels() == std::vector<std::string>{
-                            "SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "ENCOUNTER", "WANTED",
-                            "TRAIL", "SENSING", "ALL BODIES", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS",
-                            "HOME RANGE", "MOTION", "AGENTS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+    CHECK(f.labels() ==
+          std::vector<std::string>{"SIMULATION",    "LAYERS",     "VELOCITY",     "FORCES",
+                                   "AIDS",          "ENCOUNTER",  "WANTED",       "TRAIL",
+                                   "SENSING",       "ALL BODIES", "PATHS",        "COLLISION SHAPES",
+                                   "ACTIVE AGENTS", "HOME RANGE", "MOTION",       "AGENTS",
+                                   "SYSTEMS",       "ZOOM",       "GHOST CAMERA", "RESET PARAMETERS"});
     // The four aids start on with their colors; ALL BODIES starts off and has none.
     for (const auto &[label, color] :
          {std::pair{"ENCOUNTER", demo::layer_color::encounter},
@@ -645,4 +651,77 @@ TEST_CASE("the choices decide a frame's commands without a menu or an applicatio
     CHECK_FALSE(choices.passing);
     CHECK(choices.ups == demo::real_time_ups);
     CHECK(choices.layers.selected(demo::Layer::forces));
+}
+
+TEST_CASE("the systems section lists every system that may be switched off in tick order, all on") {
+    // tick_systems names every system of the tick pipeline once, at its index.
+    static_assert(demo::tick_systems.size() == demo::Simulation::TickPipeline::size);
+    for (std::size_t index = 0; index < demo::tick_systems.size(); ++index)
+        CHECK(demo::tick_systems[index].index == index);
+    Fixture f;
+    f.open("SYSTEMS");
+    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "SYSTEMS",
+                                                 "SHOWCASE RUNNER", "STEER AGENTS", "STEER PLAYER",
+                                                 "STEP WORLD", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+    for (const auto *label : {"SHOWCASE RUNNER", "STEER AGENTS", "STEER PLAYER", "STEP WORLD"}) {
+        CAPTURE(label);
+        const auto row = f.row(label);
+        CHECK((row.kind == DebugEntryKind::check && row.depth == 1 && row.active()));
+    }
+    CHECK(f.application.tick_pipeline().all_enabled());
+    CHECK(f.application.systems_off().empty());
+}
+
+TEST_CASE("a systems row switches its system off and on, and the trace says so while it is off") {
+    Fixture f;
+    const auto &scene = f.application.simulation();
+    const auto trace = [&f] {
+        std::ostringstream record;
+        kinetra_lab::write_inspector_tick(record, 1, "AGENT 0,0", nullptr, f.application.systems_off());
+        return record.str();
+    };
+    // The largest acceleration of an awake agent after the last tick.
+    const auto steered = [&scene] {
+        float largest = 0;
+        for (const auto &agent : scene.population().agents())
+            if (agent.active())
+                largest = std::max(largest, kinetra::length(scene.bodies().body(agent.body()).acceleration));
+        return largest;
+    };
+    const auto run = [&f](int ticks) {
+        for (int tick = 0; tick < ticks; ++tick)
+            f.advance({}, demo::tick_seconds);
+    };
+    run(30);
+    REQUIRE(steered() > 0);
+    CHECK(trace().find("systems off") == std::string::npos);
+
+    f.open("SYSTEMS");
+    f.row("STEER AGENTS").action();
+    CHECK_FALSE(f.row("STEER AGENTS").active());
+    CHECK(f.application.systems_off() == std::vector<std::string_view>{"STEER AGENTS"});
+    CHECK(trace().find(R"("systems off":["STEER AGENTS"])") != std::string::npos);
+    run(30);
+    CHECK_MESSAGE(steered() == 0, "an agent was steered with STEER AGENTS off");
+
+    f.row("STEER AGENTS").action();
+    CHECK(f.application.tick_pipeline().all_enabled());
+    CHECK(trace().find("systems off") == std::string::npos);
+    run(30);
+    CHECK_MESSAGE(steered() > 0, "STEER AGENTS did not run again once on");
+}
+
+TEST_CASE("RESET PARAMETERS switches every system back on") {
+    Fixture f;
+    f.open("SYSTEMS");
+    f.row("STEER AGENTS").action();
+    f.row("STEP WORLD").action();
+    // PASSING ADAPTER has no row; a reset switches it on as well.
+    f.application.tick_pipeline().disable(3);
+    REQUIRE(f.application.systems_off() ==
+            std::vector<std::string_view>{"PASSING ADAPTER", "STEER AGENTS", "STEP WORLD"});
+    f.row("RESET PARAMETERS").action();
+    CHECK(f.application.tick_pipeline().all_enabled());
+    CHECK(f.application.systems_off().empty());
+    CHECK(f.row("STEP WORLD").active());
 }

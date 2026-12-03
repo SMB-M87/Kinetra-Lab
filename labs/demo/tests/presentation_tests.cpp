@@ -525,6 +525,18 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
         CHECK(pixels_of(runtime, color) == 0);
 }
 
+TEST_CASE("the summary names the systems that are off, and only while one is") {
+    demo::Application application(4, 42);
+    const auto ordinary = demo::status_text(application, {});
+    CHECK(ordinary.find("systems off") == std::string::npos);
+    application.tick_pipeline().disable(4);
+    application.tick_pipeline().disable(6);
+    CHECK(demo::status_text(application, {}) == ordinary + " | systems off: STEER AGENTS, STEP WORLD");
+    application.tick_pipeline().enable(4);
+    application.tick_pipeline().enable(6);
+    CHECK(demo::status_text(application, {}) == ordinary);
+}
+
 TEST_CASE("the status says whether the paths show, which the PATHS row switches") {
     Runtime runtime("Demo status", 1280, 800);
     auto session = demo::create_session(4, 42);

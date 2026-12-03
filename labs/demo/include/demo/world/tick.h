@@ -106,7 +106,9 @@ struct TickContext {
 // (between NavigateAgents and SteerAgents).
 
 /// The steering settings from the tuning, and the snapshot of the moving bodies with their
-/// neighbor index; sleeping agents enter it as fixed, still bodies.
+/// neighbor index; sleeping agents enter it as fixed, still bodies. Then the awake agents' and
+/// the player's bodies lose their acceleration and turn, which SteerAgents and SteerPlayer set
+/// again, so a steering system switched off leaves its bodies coasting.
 struct PrepareTick {
     void run(TickContext &tick);
 };

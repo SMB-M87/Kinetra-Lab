@@ -118,6 +118,7 @@ void add_agent_entries(Application &application, DebugChoices &choices, std::vec
 void reset_parameters(Application &application, DebugChoices &choices) {
     application.tuning() = Tuning{};
     choices.reset_parameters();
+    kinetra_lab::enable_systems(application.tick_pipeline(), tick_systems);
 }
 } // namespace
 
@@ -129,8 +130,10 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
           [&application, &choices](auto &rows) { add_simulation_entries(application, choices, rows); }},
          {"LAYERS", [&choices](auto &rows) { add_layer_entries(choices, rows); }},
          {"MOTION", [&application, &choices](auto &rows) { add_motion_entries(application, choices, rows); }},
-         {"AGENTS",
-          [&application, &choices](auto &rows) { add_agent_entries(application, choices, rows); }}});
+         {"AGENTS", [&application, &choices](auto &rows) { add_agent_entries(application, choices, rows); }},
+         {std::string(kinetra_lab::systems_section), [&application](auto &rows) {
+              kinetra_lab::add_system_rows(rows, application.tick_pipeline(), tick_systems);
+          }}});
     entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
     auto ghost = kinetra::debug_check("GHOST CAMERA", choices.ghost, 0);
     entries.push_back(std::move(ghost));

@@ -16,6 +16,7 @@
 // the line and says why in the commit message. Set KINETRA_PRINT_GOLDEN=1 to print the
 // current lines; the run still compares. The lines hold on every platform CI tests, as
 // the crowd characterization's do.
+#include "demo/debug/menu.h"
 #include "demo/testing/scenes.h"
 
 #include <kinetra/simulation/physics.h>
@@ -250,11 +251,16 @@ struct Run {
     int frames{authored_frames};
     /// Fills the intent of one frame, seeing the state before it; none is an idle player.
     std::function<void(int frame, const Application &, const Camera2D &, FrameCommands &)> script{};
+    /// Changes the new application before the first frame, as a debug-menu click would; none
+    /// leaves it as constructed.
+    std::function<void(Application &)> prepare{};
 };
 
 /// Runs `run` with the invariant checks and adds the state after every frame.
 Recording record(const Run &run) {
     Application application(run.agent_count, run.seed, run.scenario);
+    if (run.prepare)
+        run.prepare(application);
     auto camera = demo::testing::session_camera();
     Recording recording;
     std::size_t bodies = application.simulation().bodies().world().bodies().size();
@@ -336,9 +342,10 @@ void passing(int, const Application &, const Camera2D &, FrameCommands &commands
     commands.aids = kinetra::AidedBodies::all;
 }
 
-/// `scenario` with PASSING on, under legacy steering too with `also_legacy`; requires that
-/// plans formed and ended.
-void check_passing(Scenario scenario, bool also_legacy, const std::string &expected) {
+/// `scenario` with PASSING on, under legacy steering too with `also_legacy`, after `prepare`;
+/// requires that plans formed and ended.
+void check_passing(Scenario scenario, bool also_legacy, const std::string &expected,
+                   const std::function<void(Application &)> &prepare = {}) {
     const auto recording = check(std::string(demo::scenario_label(scenario)) + ", passing" +
                                      (also_legacy ? ", legacy steering" : ""),
                                  {.scenario = scenario,
@@ -347,7 +354,8 @@ void check_passing(Scenario scenario, bool also_legacy, const std::string &expec
                                                     const Camera2D &camera, FrameCommands &commands) {
                                           passing(frame, application, camera, commands);
                                           commands.reciprocal_avoidance = !also_legacy;
-                                      }},
+                                      },
+                                  .prepare = prepare},
                                  expected);
     CHECK_MESSAGE((recording.formed > 0 && recording.ended > 0 && recording.plans > 0),
                   "The run must form and end the passing plans its line mixes");
@@ -456,6 +464,31 @@ void maze_route(int frame, const Application &, const Camera2D &camera, FrameCom
             commands.pointer =
                 click(PointerAction::walk, camera, Vec2{-16.f + float(frame - 600) * 0.5f, -8});
     }
+}
+
+/// The recorded line of Corridor with PASSING on.
+const std::string corridor_passing =
+    "agents=12 bodies=19 renumbered=0 waypoints=25290 limited=985 formed=10 ended=10 plans=34 "
+    "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=ec8cfe0deba66124";
+
+/// Opens the debug menu's SYSTEMS section of `application` and clicks every system row twice,
+/// as a user would before the first frame.
+void click_system_rows_twice(Application &application) {
+    demo::DebugChoices choices;
+    const auto click = [&application, &choices](std::string_view label) {
+        for (const auto &row : demo::debug_menu(application, choices))
+            if (row.label == label) {
+                row.action();
+                return;
+            }
+        FAIL("The debug menu has no row " << label);
+    };
+    click(kinetra_lab::systems_section);
+    for (const auto &system : demo::tick_systems)
+        if (system.row) {
+            click(system.label);
+            click(system.label);
+        }
 }
 } // namespace
 
@@ -569,9 +602,7 @@ TEST_CASE("Fleet under legacy steering reproduces its recorded characterization"
 // lanes. Each run must form and end plans.
 
 TEST_CASE("Corridor with passing reproduces its recorded characterization") {
-    check_passing(Scenario::corridor, false,
-                  "agents=12 bodies=19 renumbered=0 waypoints=25290 limited=985 formed=10 ended=10 plans=34 "
-                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=ec8cfe0deba66124");
+    check_passing(Scenario::corridor, false, corridor_passing);
 }
 
 TEST_CASE("Doorway with passing reproduces its recorded characterization") {
@@ -623,4 +654,82 @@ TEST_CASE("the player's route through the Maze with a teleport reproduces its re
               "walked=2022 teleports=9 selected=0 locked=0 forces=0 aids=0 state=62deadcf17aaf86f");
     CHECK_MESSAGE((recording.walked > 0 && recording.teleports > 0),
                   "The player must walk a route and teleport");
+}
+
+// The debug menu's SYSTEMS rows (demo::tick_systems): a system switched off is a debug
+// function, so these runs pin only that a run goes on and that switching back changes nothing.
+
+TEST_CASE("a seeded run keeps the crowd invariants with each system off alone") {
+    for (const auto &system : demo::tick_systems) {
+        if (!system.row)
+            continue;
+        CAPTURE(system.label);
+        const auto prepare = [&system](Application &application) {
+            application.tick_pipeline().disable(system.index);
+            REQUIRE(application.systems_off() == std::vector<std::string_view>{system.label});
+        };
+        // A showcase with PASSING on, and streamed Terrain with commands, a walk and a selection.
+        CHECK_NOTHROW(
+            record({.scenario = Scenario::corridor, .frames = 600, .script = passing, .prepare = prepare}));
+        CHECK_NOTHROW(
+            record({.agent_count = 48, .frames = 600, .script = terrain_passing, .prepare = prepare}));
+    }
+}
+
+TEST_CASE("every systems row clicked twice gives the recorded characterization") {
+    check_passing(Scenario::corridor, false, corridor_passing, [](Application &application) {
+        click_system_rows_twice(application);
+        REQUIRE(application.tick_pipeline().all_enabled());
+    });
+}
+
+// The pipeline's rule for a setting that switches a behavior: PASSING off and its system off
+// give the same run (refactor program, "The pipeline").
+TEST_CASE("PASSING off and the passing system off give the same run") {
+    constexpr std::size_t passing_system = 3;
+    REQUIRE(demo::tick_systems[passing_system].label == "PASSING ADAPTER");
+    // The motion of every mover after every frame of Corridor, and how many plans and events
+    // there were, with the PASSING setting and the passing system as given.
+    const auto run = [](bool setting, bool system) {
+        Application application(0, authored_seed, Scenario::corridor);
+        if (!system)
+            application.tick_pipeline().disable(passing_system);
+        auto camera = demo::testing::session_camera();
+        Fingerprint motion;
+        std::size_t passing = 0;
+        for (int frame = 0; frame < authored_frames; ++frame) {
+            FrameCommands commands;
+            commands.passing = setting;
+            application.advance(demo::testing::frame_seconds, commands, camera);
+            const auto &scene = application.simulation();
+            demo::testing::add_motion(motion, scene);
+            passing += scene.passing().plans().size() + scene.passing().events().size();
+        }
+        return std::pair{motion.value(), passing};
+    };
+    const auto setting_off = run(false, true);
+    CHECK(setting_off.second == 0);
+    CHECK(run(true, false) == setting_off);
+    CHECK(run(false, false) == setting_off);
+    // With both on, agents agree on lanes and move otherwise.
+    const auto both_on = run(true, true);
+    CHECK(both_on.second > 0);
+    CHECK(both_on.first != setting_off.first);
+}
+
+TEST_CASE("with the showcase system off, PASSING off still forgets the last tick's passing events") {
+    constexpr std::size_t showcase_system = 0;
+    REQUIRE(demo::tick_systems[showcase_system].label == "SHOWCASE RUNNER");
+    Application application(0, authored_seed, Scenario::corridor);
+    auto camera = demo::testing::session_camera();
+    FrameCommands commands;
+    commands.passing = true;
+    for (int frame = 0; frame < authored_frames && application.simulation().passing().events().empty();
+         ++frame)
+        application.advance(demo::testing::frame_seconds, commands, camera);
+    REQUIRE_FALSE(application.simulation().passing().events().empty());
+    application.tick_pipeline().disable(showcase_system);
+    commands.passing = false;
+    application.advance(demo::testing::frame_seconds, commands, camera);
+    CHECK(application.simulation().passing().events().empty());
 }
