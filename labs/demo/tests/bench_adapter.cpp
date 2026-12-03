@@ -1,0 +1,490 @@
+#include "demo/testing/bench_adapter.h"
+#include "demo/input/commands.h"
+#include "demo/simulation.h"
+#include "demo/zoom.h"
+#include "kinetra_lab/testing/test_support.h"
+
+#include <kinetra/experiment/statistics.h>
+#include <kinetra/simulation/broad_phase.h>
+#include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/progress_windows.h>
+#include <kinetra/simulation/random.h>
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iomanip>
+#include <memory>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+
+namespace demo::testing {
+namespace {
+/// Ticks per simulated second and per minute.
+constexpr double ticks_per_second = double(real_time_ups);
+constexpr double ticks_per_minute = 60 * ticks_per_second;
+/// Most ticks a run may take, as in Dotio's adapter: about 9.6 simulated days.
+constexpr double most_ticks = 100'000'000;
+/// Most initial agents of Terrain, as Simulation takes them.
+constexpr int most_terrain_agents = 300;
+
+/// The showcases by their command-line names. Gravity is no scenario of the benchmark: its
+/// falling shapes are no agents, and it stays out of Demo's objective.
+constexpr std::array showcases{Scenario::maze,     Scenario::doorway, Scenario::corridor,
+                               Scenario::crossing, Scenario::circle,  Scenario::bottleneck,
+                               Scenario::chaos,    Scenario::fleet,   Scenario::swarm};
+
+/// The scenarios a file may name, for an error message.
+constexpr std::string_view known_scenarios =
+    "maze, doorway, corridor, crossing, circle, bottleneck, chaos, fleet, swarm and terrain-N with N from 0 "
+    "to 300";
+
+/// The scenario a file names.
+BenchScenario scenario_of(const std::string &name) {
+    constexpr std::string_view terrain = "terrain-";
+    if (name.starts_with(terrain) || name == "terrain") {
+        const std::string_view count = std::string_view(name).substr(std::min(name.size(), terrain.size()));
+        int agents = -1;
+        const auto [end, error] = std::from_chars(count.data(), count.data() + count.size(), agents);
+        if (count.empty() || error != std::errc{} || end != count.data() + count.size() || agents < 0 ||
+            agents > most_terrain_agents || (count.size() > 1 && count.front() == '0'))
+            throw std::runtime_error("Terrain needs 0 to 300 agents: " + name);
+        return {name, Scenario::terrain, agents};
+    }
+    Scenario scenario{};
+    try {
+        scenario = parse_scenario(name);
+    } catch (const std::invalid_argument &) {
+        throw std::runtime_error("Unknown scenario " + name + "; Demo's experiments know " +
+                                 std::string(known_scenarios));
+    }
+    if (std::find(showcases.begin(), showcases.end(), scenario) == showcases.end())
+        throw std::runtime_error("Scenario " + name + " has no agents to measure; Demo's experiments know " +
+                                 std::string(known_scenarios));
+    return {name, scenario, 0};
+}
+
+/// A variant's settings from its JSON object.
+BenchVariant parse_variant(const std::string &name, const std::string &text) {
+    const std::string where = "variants." + name;
+    const auto json = nlohmann::json::parse(text, nullptr, false);
+    if (json.is_discarded() || !json.is_object())
+        throw std::runtime_error(where + " must be a JSON object");
+    BenchVariant variant{.name = name};
+    for (const auto &[key, value] : json.items()) {
+        if (key == "avoidance") {
+            if (!value.is_string() || (value != "reciprocal" && value != "legacy"))
+                throw std::runtime_error(where + R"(.avoidance must be "reciprocal" or "legacy")");
+            variant.reciprocal = value == "reciprocal";
+        } else if (key == "passing") {
+            if (!value.is_boolean())
+                throw std::runtime_error(where + ".passing must be true or false");
+            variant.passing = value.get<bool>();
+        } else if (key == "wander") {
+            if (!value.is_string() || (value != "steering" && value != "route"))
+                throw std::runtime_error(where + R"(.wander must be "steering" or "route")");
+            variant.wander = value == "route" ? WanderMode::route : WanderMode::steering;
+        } else {
+            throw std::runtime_error("Unknown property in " + where + ": " + key);
+        }
+    }
+    return variant;
+}
+
+void write_file(const std::filesystem::path &path, const std::string &text) {
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+    if (!out)
+        throw std::runtime_error("Cannot write " + path.string());
+}
+
+std::string hex(std::uint64_t value) {
+    std::ostringstream out;
+    out << std::hex << std::setw(16) << std::setfill('0') << value;
+    return out.str();
+}
+
+/// `value` with 17 significant digits: its text reads back as the same double.
+std::string exact(double value) {
+    std::ostringstream out;
+    out << std::setprecision(17) << value;
+    return out.str();
+}
+
+/// One full turn in radians.
+constexpr float full_turn = 6.283185307f;
+/// Draws of a start offset that would crowd another body before the agent keeps its authored
+/// start.
+constexpr int offset_attempts = 8;
+/// Mixed into the seed of the start offsets, so that they draw apart from the agents' own
+/// sequences, which Demo derives from the same seed.
+constexpr std::uint32_t offset_salt = 0x5354524Bu;
+
+/// How deep `body` overlaps `other`: zero when they do not touch.
+float overlap(const kinetra::Body &body, const kinetra::Body &other) {
+    const auto hit = kinetra::collide(body, other);
+    return hit ? std::max(hit->penetration, 0.f) : 0.f;
+}
+
+/// Whether `moved`, the body of mover `self` at another place, overlaps a body of the world (a
+/// mover or loaded terrain) deeper than the body does where it stands, or touches one that it
+/// does not touch there. Swarm's authored slots overlap, so an offset may keep an overlap but
+/// never deepen one.
+bool crowds_another(const Simulation &scene, kinetra::BodyHandle self, const kinetra::Body &moved) {
+    const auto &body = scene.bodies().body(self);
+    const auto worse = [&](kinetra::BodyHandle other) {
+        const auto &obstacle = scene.bodies().body(other);
+        const auto now = kinetra::collide(body, obstacle);
+        const auto then = kinetra::collide(moved, obstacle);
+        return then && (!now || overlap(moved, obstacle) > overlap(body, obstacle));
+    };
+    for (const auto mover : scene.bodies().movers())
+        if (!(mover == self) && worse(mover))
+            return true;
+    for (const auto terrain : scene.streamer().handles())
+        if (worse(terrain))
+            return true;
+    return false;
+}
+
+/// The camera of a new Demo session in a 1280 by 800 window; the simulation places it on the
+/// player, or at the center in a showcase.
+kinetra::Camera2D session_camera() {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = initial_zoom;
+    return camera;
+}
+
+/// What the observer remembers of one agent from before a tick.
+struct Before {
+    kinetra::BodyHandle body;
+    kinetra::Vec2 position, goal;
+    bool travelling{};
+};
+
+/// Counts what the moving bodies of one run do, tick by tick, from what the simulation shows
+/// before and after each tick; with an event stream, writes a line per counted event.
+class Observer {
+  public:
+    Observer(const Simulation &scene, std::ostream *events)
+        : scene_(scene), events_(events),
+          waiting_({.window = waiting_window_seconds, .distance = waiting_distance}),
+          follows_(scene.scenario() == Scenario::fleet || scene.scenario() == Scenario::swarm) {
+        if (events_)
+            *events_ << "tick,agent,event,detail\n";
+    }
+
+    /// Remembers each agent's body, position, goal and whether it travels, to tell how a leg
+    /// ends.
+    void before() {
+        before_.clear();
+        for (const auto &agent : scene_.population().agents())
+            before_.push_back({agent.body(), scene_.bodies().body(agent.body()).position, agent.goal(),
+                               !agent.wandering()});
+    }
+
+    /// Counts tick `tick` (from zero) after it ran.
+    void after(std::uint64_t tick, CrowdRun &run) {
+        ++run.ticks;
+        const auto agents = scene_.population().agents();
+        run.agents = agents.size();
+        run.avoidance_limited += scene_.avoidance_limited();
+        if (scene_.bodies().world().sweep_budget_exhausted()) {
+            ++run.sweep_exhausted;
+            event(tick, -1, "sweep_exhausted", "");
+        }
+        observe_movers(tick, run);
+        samples_.clear();
+        for (std::size_t i = 0; i < agents.size(); ++i) {
+            const auto &agent = agents[i];
+            const auto position = scene_.bodies().body(agent.body()).position;
+            run.awake_ticks += agent.active();
+            if (i < before_.size() && before_[i].body == agent.body())
+                observe_leg(tick, i, agent, before_[i], run);
+            if (follows_ && agent.active()) {
+                run.formation_distance +=
+                    kinetra::length(position - scene_.showcase().showcase()->slot_target(i));
+                ++run.formation_ticks;
+            }
+            // A travelling agent heads for its goal; a wanderer, which aims at a point that
+            // moves every tick, is expected to leave the place it stands at, so its home is
+            // the destination that must not change. A holding agent expects no progress.
+            const bool travelling = !agent.wandering();
+            samples_.push_back({.position = position,
+                                .destination = travelling ? agent.goal() : agent.home(),
+                                .expects_progress = agent.active() && !agent.holding()});
+        }
+        // The time of the tick's end, computed from the count, not summed, as ProgressWindows
+        // asks.
+        waiting_.observe(samples_, double(tick + 1) / ticks_per_second);
+        run.waiting_windows = waiting_.total_waiting_windows();
+    }
+
+  private:
+    /// Counts a commanded leg that the tick ended. One that ran out of time holds where the
+    /// agent stood before the tick, instead of at the goal it missed; one that arrived holds at
+    /// the goal of its trip, which may lie where the agent stood (a slot it never left) or be
+    /// a new goal that a script gave it in this tick.
+    void observe_leg(std::uint64_t tick, std::size_t index, const Agent &agent, const Before &before,
+                     CrowdRun &run) {
+        if (!before.travelling || !agent.holding())
+            return;
+        if (agent.goal() != before.goal && agent.goal() == before.position) {
+            ++run.legs_timed_out;
+            event(tick, int(index), "timeout", "");
+        } else {
+            ++run.legs;
+            event(tick, int(index), "arrive", "");
+        }
+    }
+
+    /// Counts the pairs of moving bodies that touch or overlap deeply, through the broad phase,
+    /// and adds every moving body's motion to the fingerprint.
+    void observe_movers(std::uint64_t tick, CrowdRun &run) {
+        const auto movers = scene_.bodies().movers();
+        boxes_.clear();
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            const auto &body = scene_.bodies().body(movers[i]);
+            if (!kinetra::finite(body.position) || !kinetra::finite(body.velocity))
+                throw std::runtime_error("Nonfinite motion of mover " + std::to_string(i) + " after tick " +
+                                         std::to_string(tick));
+            boxes_.push_back(bounds_.of(i, body));
+            fingerprint_.add(body.position);
+            fingerprint_.add(body.velocity);
+        }
+        fingerprint_.add(std::uint64_t{scene_.population().agents().size()});
+        run.fingerprint = fingerprint_.value();
+        for (const auto pair : sweep_.pairs(boxes_)) {
+            const auto hit = kinetra::collide(scene_.bodies().body(movers[pair.first]),
+                                              scene_.bodies().body(movers[pair.second]));
+            if (!hit)
+                continue;
+            ++run.contact_ticks;
+            run.deepest_overlap = std::max(run.deepest_overlap, hit->penetration);
+            if (hit->penetration <= deep_overlap)
+                continue;
+            ++run.deep_overlaps;
+            event(tick, -1, "deep_overlap",
+                  std::to_string(pair.first) + '-' + std::to_string(pair.second) + ' ' +
+                      exact(double(hit->penetration)));
+        }
+    }
+
+    void event(std::uint64_t tick, int agent, const char *what, const std::string &detail) {
+        if (!events_)
+            return;
+        *events_ << tick << ',';
+        if (agent >= 0)
+            *events_ << agent;
+        *events_ << ',' << what << ',' << detail << '\n';
+    }
+
+    const Simulation &scene_;
+    std::ostream *events_;
+    kinetra::ProgressWindows waiting_;
+    bool follows_;
+    std::vector<Before> before_;
+    std::vector<kinetra::ProgressSample> samples_;
+    std::vector<kinetra::Aabb> boxes_;
+    kinetra::BoundsCache bounds_;
+    kinetra::OverlapSweep sweep_;
+    kinetra_lab::testing::Fingerprint fingerprint_;
+};
+
+/// The statistics in the order of Demo's objective, then the descriptive ones.
+constexpr std::array<CrowdStatistic, 10> statistic_list{{
+    {"Deep overlaps (pair-ticks)", "deep_overlaps",
+     [](const CrowdRun &r) { return double(r.deep_overlaps); }},
+    {"Exhausted sweep budgets (ticks)", "sweep_exhausted",
+     [](const CrowdRun &r) { return double(r.sweep_exhausted); }},
+    {"Contact (pair-s)", "contact_pair_s", [](const CrowdRun &r) { return r.contact_seconds(); }},
+    {"Legs / min", "legs_per_min", [](const CrowdRun &r) { return r.legs_per_minute(); }},
+    {"Formation error (units)", "formation_error", [](const CrowdRun &r) { return r.formation_error(); }},
+    {"Waiting (agent-s)", "waiting_agent_s", [](const CrowdRun &r) { return r.waiting_seconds(); }},
+    {"Legs timed out", "legs_timed_out", [](const CrowdRun &r) { return double(r.legs_timed_out); }},
+    {"Deepest overlap (units)", "deepest_overlap",
+     [](const CrowdRun &r) { return double(r.deepest_overlap); }},
+    {"Avoidance at its limit (agent-s)", "avoidance_limited_agent_s",
+     [](const CrowdRun &r) { return CrowdRun::simulated(r.avoidance_limited); }},
+    {"Time per tick (µs)", "tick_us",
+     [](const CrowdRun &r) { return r.ticks > 0 ? 1e6 * r.seconds / double(r.ticks) : 0; }},
+}};
+} // namespace
+
+// The offset of each agent is a seeded distance and direction drawn with Kinetra's random
+// functions in agent order; a draw that would make the agent touch another body, or overlap one
+// deeper, is drawn again, and after offset_attempts draws the agent keeps its start.
+void offset_starts(Simulation &scene, std::uint32_t seed) {
+    if (seed == 0 || scene.scenario() == Scenario::terrain)
+        return;
+    std::mt19937 random(seed ^ offset_salt);
+    for (const auto &agent : scene.population().agents()) {
+        auto &body = scene.moving_body(agent.body());
+        for (int attempt = 0; attempt < offset_attempts; ++attempt) {
+            const float angle = kinetra::uniform_between(random, 0, full_turn);
+            const float distance = kinetra::uniform_between(random, 0, start_offset);
+            auto moved = body;
+            moved.position += kinetra::Vec2{kinetra::cos(angle), kinetra::sin(angle)} * distance;
+            if (!crowds_another(scene, agent.body(), moved)) {
+                body.position = moved.position;
+                break;
+            }
+        }
+    }
+}
+
+double CrowdRun::simulated(std::uint64_t ticks) {
+    return double(ticks) / ticks_per_second;
+}
+
+double CrowdRun::legs_per_minute() const {
+    return ticks > 0 ? double(legs) * ticks_per_minute / double(ticks) : 0;
+}
+
+double CrowdRun::formation_error() const {
+    return formation_ticks > 0 ? formation_distance / double(formation_ticks) : 0;
+}
+
+double CrowdRun::waiting_seconds() const {
+    return double(waiting_windows) * waiting_window_seconds;
+}
+
+std::span<const CrowdStatistic> crowd_statistics() {
+    return statistic_list;
+}
+
+CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
+                    std::uint64_t ticks, std::ostream *events) {
+    // Large: a world, a population and their navigation.
+    auto scene = std::make_unique<Simulation>(scenario.agents, seed, scenario.scenario);
+    scene->tuning().wander.mode = variant.wander;
+    scene->set_reciprocal_avoidance(variant.reciprocal);
+    scene->set_passing(variant.passing);
+    offset_starts(*scene, seed);
+    auto camera = session_camera();
+    Observer observer(*scene, events);
+    CrowdRun run;
+    // A frame of Application::advance() without input, without Debug Mode and with one tick: the
+    // camera follows the player (or the showcase's center), the simulation streams around it,
+    // ticks, and fills its record again, which changes no motion.
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        observer.before();
+        const auto started = std::chrono::steady_clock::now();
+        scene->follow(camera);
+        scene->stream(camera);
+        scene->update(float(tick_seconds), PlayerControl{});
+        scene->refill_record();
+        const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+        run.seconds += took.count();
+        observer.after(tick, run);
+    }
+    return run;
+}
+
+BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
+                           std::span<const std::string> variant_settings, double seconds) {
+    if (variant_settings.size() != experiment.variants.size())
+        throw std::invalid_argument("Every variant needs its settings");
+    for (const auto &name : experiment.scenarios)
+        scenarios_.push_back(scenario_of(name));
+    for (std::size_t v = 0; v < experiment.variants.size(); ++v)
+        variants_.push_back(parse_variant(experiment.variants[v], variant_settings[v]));
+    const double ticks = seconds * ticks_per_second;
+    if (!(ticks > 0) || ticks > most_ticks)
+        throw std::runtime_error("seconds must give 1 to 100000000 ticks");
+    // Rounded up, so a run lasts at least the seconds asked; the tolerance keeps 60 s at 7,200
+    // ticks.
+    ticks_ = std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
+}
+
+CrowdRun BenchAdapter::run(const kinetra::ExperimentRun &run,
+                           const std::optional<std::filesystem::path> &event_log) const {
+    const auto &variant = variants_.at(run.variant);
+    const auto &scenario = scenarios_.at(run.scenario);
+    if (!event_log)
+        return play_crowd(scenario, variant, run.seed, ticks_);
+    std::ostringstream events;
+    auto result = play_crowd(scenario, variant, run.seed, ticks_, &events);
+    write_file(*event_log, events.str());
+    return result;
+}
+
+void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
+    out << r.ticks << ',' << r.agents << ',' << exact(CrowdRun::simulated(r.awake_ticks)) << ','
+        << r.deep_overlaps << ',' << exact(double(r.deepest_overlap)) << ',' << r.sweep_exhausted << ','
+        << exact(r.contact_seconds()) << ',' << r.legs << ',' << r.legs_timed_out << ','
+        << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
+        << exact(r.waiting_seconds()) << ',' << exact(CrowdRun::simulated(r.avoidance_limited)) << ','
+        << hex(r.fingerprint);
+}
+
+std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {
+    return std::filesystem::path(variants_.at(run.variant).name) /
+           (scenarios_.at(run.scenario).name + '-' + std::to_string(run.seed) + ".csv");
+}
+
+void BenchAdapter::report(std::ostream &out, const std::optional<std::filesystem::path> &output,
+                          std::span<const kinetra::ExperimentRun> runs,
+                          std::span<const CrowdRun> results) const {
+    // The runs of each variant and scenario, in run order.
+    std::vector<std::vector<std::vector<const CrowdRun *>>> grouped(
+        variants_.size(), std::vector<std::vector<const CrowdRun *>>(scenarios_.size()));
+    for (std::size_t i = 0; i < runs.size(); ++i)
+        grouped.at(runs[i].variant).at(runs[i].scenario).push_back(&results[i]);
+    // The mean of a statistic over a group's runs, through Kinetra's statistics.
+    const auto mean = [](const std::vector<const CrowdRun *> &group, const CrowdStatistic &statistic) {
+        std::vector<double> values;
+        for (const auto *run : group)
+            values.push_back(statistic.value(*run));
+        return kinetra::describe(values).mean;
+    };
+    const auto formatted = [](double value) {
+        char text[32];
+        std::snprintf(text, sizeof text, "%.3f", value);
+        return std::string(text);
+    };
+    std::ostringstream csv;
+    csv << "variant,scenario,runs";
+    for (const auto &statistic : statistic_list)
+        csv << ',' << statistic.column;
+    csv << '\n';
+    for (std::size_t v = 0; v < variants_.size(); ++v) {
+        std::vector<std::size_t> scenarios;
+        for (std::size_t s = 0; s < scenarios_.size(); ++s)
+            if (!grouped[v][s].empty())
+                scenarios.push_back(s);
+        if (scenarios.empty())
+            continue;
+        out << "\nVariant " << variants_[v].name << ", " << grouped[v][scenarios.front()].size()
+            << " seeds per scenario, means\n\n| Statistic |";
+        for (const auto s : scenarios)
+            out << ' ' << scenarios_[s].name << " |";
+        out << "\n| --- |";
+        for (std::size_t i = 0; i < scenarios.size(); ++i)
+            out << " --- |";
+        out << '\n';
+        for (const auto &statistic : statistic_list) {
+            out << "| " << statistic.label << " |";
+            for (const auto s : scenarios)
+                out << ' ' << formatted(mean(grouped[v][s], statistic)) << " |";
+            out << '\n';
+        }
+        for (const auto s : scenarios) {
+            csv << variants_[v].name << ',' << scenarios_[s].name << ',' << grouped[v][s].size();
+            for (const auto &statistic : statistic_list)
+                csv << ',' << formatted(mean(grouped[v][s], statistic));
+            csv << '\n';
+        }
+    }
+    if (output)
+        write_file(*output / "statistics.csv", csv.str());
+}
+} // namespace demo::testing

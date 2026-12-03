@@ -1,6 +1,6 @@
 # Experiment harness
 
-`kinetra_bench` runs an experiment: every variant × scenario × seed of one lab, headless, each run on its own on every hardware thread, and writes one line per run that a later run, on any machine, compares equal or not. It compares a candidate with a baseline on the same seeds, within one build or across two, with confidence intervals and a verdict by the lab's objective. It is the harness of the optimization track ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)); today it runs i4sim and Dotio, through the adapters in their test helpers, and replaces i4sim's sweep, whose files became [i4sim's experiments](../../labs/i4sim/tests/README.md#experiments), and the statistics of Dotio's behavior benchmark, now [Dotio's experiments](../../labs/dotio/README.md#experiments).
+`kinetra_bench` runs an experiment: every variant × scenario × seed of one lab, headless, each run on its own on every hardware thread, and writes one line per run that a later run, on any machine, compares equal or not. It compares a candidate with a baseline on the same seeds, within one build or across two, with confidence intervals and a verdict by the lab's objective. It is the harness of the optimization track ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)); today it runs i4sim, Dotio and Demo, through the adapters in their test helpers, and replaces i4sim's sweep, whose files became [i4sim's experiments](../../labs/i4sim/tests/README.md#experiments), and the statistics of Dotio's behavior benchmark, now [Dotio's experiments](../../labs/dotio/README.md#experiments); [Demo's experiments](../../labs/demo/README.md#experiments) are its first benchmark.
 
 ## Table of contents
 
@@ -15,11 +15,11 @@
 - [Tests](#tests)
 - [Open points](#open-points)
 
-[i4sim's experiments](../../labs/i4sim/tests/README.md#experiments) · [Dotio's experiments](../../labs/dotio/README.md#experiments) · [Kinetra's runner](../../external/Kinetra/src/experiment/README.md) · [Design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#the-statistical-harness)
+[i4sim's experiments](../../labs/i4sim/tests/README.md#experiments) · [Dotio's experiments](../../labs/dotio/README.md#experiments) · [Demo's experiments](../../labs/demo/README.md#experiments) · [Kinetra's runner](../../external/Kinetra/src/experiment/README.md) · [Design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#the-statistical-harness)
 
 ## Purpose and scope
 
-A refactor must keep every result, and an optimization must be judged on many seeds: both need the same runs, fast and repeatable. The runner and the statistics know no lab and live in Kinetra (`Kinetra::Experiment`); this tool reads the experiment file, asks the lab's adapter for each run, writes and compares the tables, and judges a candidate against a baseline by the lab's objective. A lab's adapter may also check invariants after every tick, as i4sim's does: a run that violates one fails. Dotio's objective and invariants and the Demo adapter are later steps of the [plan](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#plan-in-pull-requests).
+A refactor must keep every result, and an optimization must be judged on many seeds: both need the same runs, fast and repeatable. The runner and the statistics know no lab and live in Kinetra (`Kinetra::Experiment`); this tool reads the experiment file, asks the lab's adapter for each run, writes and compares the tables, and judges a candidate against a baseline by the lab's objective. A lab's adapter may also check invariants after every tick, as i4sim's does: a run that violates one fails. Dotio's and Demo's objectives in the comparison and their invariants per tick are later steps of the [plan](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#plan-in-pull-requests).
 
 ## Use
 
@@ -33,7 +33,7 @@ cmake --build --preset release --target kinetra_bench
 | Option | Effect |
 | --- | --- |
 | `--jobs N` | Threads, at least 1; by default the hardware's |
-| `--output DIR` | Writes `runs.csv`, `run.json` and the lab's summaries (i4sim: `summary.csv`, `floors.csv`; Dotio: `statistics.csv`); with a `baseline`, `comparison.csv` and `report.md` |
+| `--output DIR` | Writes `runs.csv`, `run.json` and the lab's summaries (i4sim: `summary.csv`, `floors.csv`; Dotio and Demo: `statistics.csv`); with a `baseline`, `comparison.csv` and `report.md` |
 | `--events` | With `--output`: each run's event log under `events/VARIANT/`, and `recording.csv` |
 | `--compare DIR` | Every column of `runs.csv` but the times equal to an earlier output's, and with `--events` the logs byte for byte; an output from before the lab added columns compares in those it has, and the others are named |
 | `--recorded FILE` | With `--events`: `recording.csv` equal to a committed recording, such as `standard.recording.csv`, in every column the recording has; columns the lab added since are named and not compared until it is recorded anew |
@@ -75,9 +75,9 @@ Settled with the user on 2026-12-03: a tier is *worse* only when its whole inter
 
 | Term | Meaning |
 | --- | --- |
-| Experiment | A JSON file: `lab`, `seconds` (simulated per run, at each variant's own step), `scenarios`, `seeds` (a list, or a range `{"from": 1, "count": 30}`), `variants` (named JSON objects that the lab reads), and optionally `description`, `budgetSeconds`, `warmupSeconds` (simulated seconds at the start of each run that throughput and waiting leave out, D5; from 0 to less than `seconds`; Dotio refuses one) and `baseline`. Unknown properties are errors |
-| Scenario | What a run is played on: for i4sim a floor (a catalog name, `test-environment` or a path relative to the file), for Dotio a difficulty |
-| Variant | What is compared: for i4sim a `motion` object in the [scenario format](../../labs/i4sim/blueprints/README.md#scenario-section-format), for Dotio an enemy tuning |
+| Experiment | A JSON file: `lab`, `seconds` (simulated per run, at each variant's own step), `scenarios`, `seeds` (a list, or a range `{"from": 1, "count": 30}`), `variants` (named JSON objects that the lab reads), and optionally `description`, `budgetSeconds`, `warmupSeconds` (simulated seconds at the start of each run that throughput and waiting leave out, D5; from 0 to less than `seconds`; Dotio and Demo refuse one) and `baseline`. Unknown properties are errors |
+| Scenario | What a run is played on: for i4sim a floor (a catalog name, `test-environment` or a path relative to the file), for Dotio a difficulty, for Demo a showcase or Terrain with an agent count |
+| Variant | What is compared: for i4sim a `motion` object in the [scenario format](../../labs/i4sim/blueprints/README.md#scenario-section-format), for Dotio an enemy tuning, for Demo the agents' avoidance model, passing and wander mode |
 | Run | One variant, scenario and seed; every variant runs every scenario with every seed, which pairs the variants |
 | Adapter | A lab's side: its scenarios, variants, one run, its columns, its event log and its summary |
 | Recording | `recording.csv`: the compared columns of each run, the number of events in its log and an FNV-1a fingerprint of the log's bytes without carriage returns; small enough to commit |
@@ -100,6 +100,7 @@ Settled with the user on 2026-12-03: a tier is *worse* only when its whole inter
 | [compare_with_main.sh](compare_with_main.sh) | The comparison with `origin/main`, or another base |
 | [bench_adapter.h](../../labs/i4sim/tests/include/i4sim/testing/bench_adapter.h) | i4sim's adapter and its metrics and objective (`BenchMetrics`), target `kinetra_i4sim_bench_adapter` in i4sim's test helpers |
 | [bench_adapter.h](../../labs/dotio/tests/include/dotio/testing/bench_adapter.h) | Dotio's adapter, target `kinetra_dotio_bench_adapter` in Dotio's test helpers |
+| [bench_adapter.h](../../labs/demo/tests/include/demo/testing/bench_adapter.h) | Demo's adapter, target `kinetra_demo_bench_adapter` in Demo's test helpers |
 
 ## How it works
 
@@ -148,17 +149,17 @@ The file is read and the adapter built before any run, so a fault stops the tool
 
 ## Tests
 
-`kinetra_bench_tests` (`kinetra_bench:*`) checks the experiment file and its faults, the warm-up among them, that every bundled i4sim experiment loads and that the standard recording lists its runs in the runner's order, and the comparison and recording of tables, also of earlier tables without the newer columns; [comparison_tests.cpp](tests/comparison_tests.cpp) checks the verdict rule at its bounds, A/A (zero differences, *equivalent*), a candidate worse or better on throughput alone, a higher tier deciding before a lower one and a change within the margin passing to the next, Holm's confidence for two candidates, too few pairs, a rate with a zero pooled by difference, the worst seed, the pairing and its faults, `comparison.csv`, `report.md`, the rule of three and `run.json`. `kinetra_bench_end_to_end` runs [smoke.json](../../labs/i4sim/experiments/smoke.json) twice with event logs and compares the two by output and by recording, repeats one run by its replay command, and checks that a changed recording, an unknown variant, `--jobs 0` and an unknown command are refused; then it compares the two outputs with `compare` (zero differences), runs [comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json) (Original's copy *equivalent*, Original at half the speed *worse* on throughput) and checks that `compare` refuses an output without `run.json` and two different experiments. Last it runs [violation.json](tests/violation.json), whose two movers start touching: the run fails with exit code 2, names the overlap at tick 1 and its replay command, writes its counts to `runs.csv`, and the replay fails alike. `compare_with_main.sh` builds a second tree and is run by hand. The adapters' tests are `kinetra_i4sim_bench_adapter` ([i4sim's tests](../../labs/i4sim/tests/README.md#suites)) and `kinetra_dotio_bench_adapter`, beside `kinetra_dotio_bench_smoke`, which runs Dotio's smoke experiment twice ([Dotio's tests](../../labs/dotio/README.md#tests)).
+`kinetra_bench_tests` (`kinetra_bench:*`) checks the experiment file and its faults, the warm-up among them, that every bundled i4sim experiment loads and that the standard recording lists its runs in the runner's order, and the comparison and recording of tables, also of earlier tables without the newer columns; [comparison_tests.cpp](tests/comparison_tests.cpp) checks the verdict rule at its bounds, A/A (zero differences, *equivalent*), a candidate worse or better on throughput alone, a higher tier deciding before a lower one and a change within the margin passing to the next, Holm's confidence for two candidates, too few pairs, a rate with a zero pooled by difference, the worst seed, the pairing and its faults, `comparison.csv`, `report.md`, the rule of three and `run.json`. `kinetra_bench_end_to_end` runs [smoke.json](../../labs/i4sim/experiments/smoke.json) twice with event logs and compares the two by output and by recording, repeats one run by its replay command, and checks that a changed recording, an unknown variant, `--jobs 0` and an unknown command are refused; then it compares the two outputs with `compare` (zero differences), runs [comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json) (Original's copy *equivalent*, Original at half the speed *worse* on throughput) and checks that `compare` refuses an output without `run.json` and two different experiments. Last it runs [violation.json](tests/violation.json), whose two movers start touching: the run fails with exit code 2, names the overlap at tick 1 and its replay command, writes its counts to `runs.csv`, and the replay fails alike. `compare_with_main.sh` builds a second tree and is run by hand. The adapters' tests are `kinetra_i4sim_bench_adapter` ([i4sim's tests](../../labs/i4sim/tests/README.md#suites)), `kinetra_dotio_bench_adapter`, beside `kinetra_dotio_bench_smoke`, which runs Dotio's smoke experiment twice ([Dotio's tests](../../labs/dotio/README.md#tests)), and `kinetra_demo_bench_adapter`, beside `kinetra_demo_bench_smoke` ([Demo's tests](../../labs/demo/README.md#tests)); Demo's also compare a variant with itself and legacy steering with reciprocal avoidance through Kinetra's paired statistics.
 
 ```sh
 cmake --build --preset dev --target kinetra_bench kinetra_bench_tests kinetra_i4sim_bench_adapter_tests \
-    kinetra_dotio_bench_adapter_tests
-ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|dotio_bench_adapter:|dotio_bench_smoke$)'
+    kinetra_dotio_bench_adapter_tests kinetra_demo_bench_adapter_tests
+ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|(dotio|demo)_bench_adapter:|(dotio|demo)_bench_smoke$)'
 ```
 
 ## Open points
 
-- Demo has no adapter yet, and Dotio no metrics for the comparison: a Dotio experiment with a `baseline` runs, but compares nothing until Dotio's objective (D10) has a metrics type.
+- Dotio and Demo have no metrics for the comparison: an experiment of theirs with a `baseline` runs, but compares nothing until their objective (D10, D11) has a metrics type.
 - i4sim's tier 1 counts every SAFETY STOP cut (D6), and most are negligible flush cuts ([i4sim's experiments](../../labs/i4sim/tests/README.md#open-points)); with no margin, a variant with clearly fewer of them wins tier 1 whatever its throughput.
 - `standard.recording.csv` predates i4sim's new columns, which it therefore does not compare; recording it anew is the user's decision.
 - No `--no-invariants`: every run checks its lab's invariants, at about a tenth of its time.
