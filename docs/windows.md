@@ -83,7 +83,7 @@ git clone --recurse-submodules https://github.com/SMB-M87/Kinetra-Lab.git
 cd Kinetra-Lab
 ```
 
-Build and test with the `windows-native` workflow. It uses the `ci` settings: Release, engine warnings as errors, Lab warnings reported.
+Build and test with the `windows-native` workflow. It uses the `ci` settings: Release, engine and Lab warnings as errors.
 
 ```sh
 cmake --workflow --preset windows-native
@@ -121,14 +121,14 @@ Their recorded summaries hash exact floating-point trajectories, and the math fu
 
 ## Continuous integration
 
-The `windows` job in [ci.yml](../.github/workflows/ci.yml) runs on `windows-latest` with MSYS2, as two entries that the required `checks` status both needs: UCRT64 (GCC, libstdc++) and CLANG64 (Clang, libc++). Each installs its environment's compiler, CMake, Ninja, ccache, SDL2 (`sdl2-compat` over SDL3), nlohmann_json, zlib and Mesa, restores its compiler cache from the newest one of `main` ([how](../external/Kinetra/docs/testing.md#continuous-integration)), copies Mesa's `opengl32.dll` beside the executables, where Windows loads it before its own, and runs `cmake --workflow --preset windows-native`. That builds everything with the `ci` settings (engine and warning-free modules' warnings as errors, other Lab warnings reported) and runs every test, the graphics tests and the smoke runs of every executable on Mesa's software OpenGL in real windows. Two tests are Linux-only by design: `kinetra_verify_impact` (the verification tool runs on Linux) and `kinetra_i4sim_benchmark_unicode_log_names` (UTF-8 arguments, `UNIX` only). The cross build itself is not run in CI; the release workflow builds it.
+The `windows` job in [ci.yml](../.github/workflows/ci.yml) runs on `windows-latest` with MSYS2, as two entries that the required `checks` status both needs: UCRT64 (GCC, libstdc++) and CLANG64 (Clang, libc++). Each installs its environment's compiler, CMake, Ninja, ccache, SDL2 (`sdl2-compat` over SDL3), nlohmann_json, zlib and Mesa, restores its compiler cache from the newest one of `main` ([how](../external/Kinetra/docs/testing.md#continuous-integration)), copies Mesa's `opengl32.dll` beside the executables, where Windows loads it before its own, and runs `cmake --workflow --preset windows-native`. That builds everything with the `ci` settings (engine and Lab warnings as errors) and runs every test, the graphics tests and the smoke runs of every executable on Mesa's software OpenGL in real windows. Two tests are Linux-only by design: `kinetra_verify_impact` (the verification tool runs on Linux) and `kinetra_i4sim_benchmark_unicode_log_names` (UTF-8 arguments, `UNIX` only). The cross build itself is not run in CI; the release workflow builds it.
 
 ## Limits
 
 - **Frame rate.** The Windows build presents with VSync, so it runs at the monitor's refresh rate. WSLg does not apply VSync, which makes a frame count look higher there even though the compositor shows fewer frames. Simulation rates (i4sim UPS) do not depend on either.
 - **Smooth motion.** In WSLg, motion can stutter on screen while the Windows build of the same commit runs smoothly: the frames pass XWayland, WSLg's compositor and RDP, each with its own clock. The measurements, the cause and the options are in [frame pacing in WSLg](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-20-wslg-frame-pacing); the choice is still open.
 - **Console window.** The executables use the console subsystem, so starting one from Explorer also opens a console. It shows the messages the applications print (seed, errors).
-- **Warnings.** Windows is LLP64 (`long` is 32-bit), so `-Wconversion` reports more Lab warnings there than on Linux. They are reported, not errors, like on Linux; the engine has none on either platform.
+- **Warnings.** Windows is LLP64 (`long` is 32-bit), so `-Wconversion` can report conversions there that Linux does not. Lab and the engine have none on either platform, and both CI entries treat them as errors, as on Linux.
 - **Not covered.** MSVC and clang-cl builds are not supported: the warning flags are those of GCC and Clang, and the cross build's `-static` is GCC's.
 
 ## How to change it
