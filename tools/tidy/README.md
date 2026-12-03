@@ -31,11 +31,11 @@ python3 tools/tidy/tidy_changed.py --all                  # every first-party fi
 | `--clang-tidy PROGRAM` | The clang-tidy to run; the tests give a stand-in |
 | `--list` | Print the files and exit |
 
-The exit status is 0 when every file is clean, 1 when one has a finding, and 2 on a usage or Git error, or without compile commands. It needs Python 3, Git and clang-tidy 18 or later (Ubuntu 24.04's `clang-tidy`). A file takes about half a minute, most of it parsing the headers it includes.
+The exit status is 0 when every file is clean, 1 when one has a finding, and 2 on a usage or Git error, or without compile commands. It needs Python 3, Git and clang-tidy 18 or later (Ubuntu 24.04's `clang-tidy`). A file takes about half a minute, most of it parsing the headers it includes; all of Lab's take about six minutes on four processors.
 
 ## What it checks
 
-The `.h` and `.cpp` files under `labs/`, `launcher/` and `tools/`; Kinetra in `external/` has its own checks. A source file is checked with its compile command from the `tidy` preset: Clang, Debug, the applications and every test, graphics included, so every file of the tree has one; the preset only configures, and the tool generates the one header the build writes (`launcher/preview_pixels.h`). A header is checked on its own with the compile command of the nearest source file, and the findings in the Lab headers a source file includes count too (`HeaderFilterRegex`); Kinetra's and the system's do not.
+The `.h` and `.cpp` files under `labs/`, `launcher/` and `tools/`; Kinetra in `external/` has its own checks. A source file is checked with its compile command from the `tidy` preset: Clang, Debug, the applications and every test, graphics included, so every file of the tree has one; the preset only configures, and the tool first generates the headers the build writes (`launcher/preview_pixels.h`, `tools/bench/generated/bench_build_info.h`), which it reads from `build.ninja`. A changed header is checked through a source file that includes it, one of its own module when there is one, so it is parsed with that file's include paths and definitions; a header no source includes is checked on its own. The findings in the Lab headers a source file includes count too (`HeaderFilterRegex`); Kinetra's and the system's do not.
 
 ## The checks
 
@@ -55,7 +55,7 @@ Each file with a finding is printed with clang-tidy's message, the check's name 
 
 ## Tests
 
-`kinetra_tidy_changed` (`tests/test_tidy_changed.py`, unit) covers the selection of files, the merge base, uncommitted and untracked files, and the exit status with a stand-in clang-tidy in a temporary repository. It runs on Linux.
+`kinetra_tidy_changed` (`tests/test_tidy_changed.py`, unit) covers the selection of files, the merge base, uncommitted and untracked files, the generated headers of a `build.ninja`, the source a header runs through, and the exit status with a stand-in clang-tidy in a temporary repository. It runs on Linux.
 
 ```sh
 ctest --preset dev -R '^kinetra_tidy_changed$'
