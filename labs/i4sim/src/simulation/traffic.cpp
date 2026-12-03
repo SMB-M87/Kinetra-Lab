@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
@@ -226,10 +227,7 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<V
 void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
     auto &recovery = *zones_[j].recovery;
     auto &yielding = fleet.movers[recovery.yielding];
-    while (recovery.route.size() > 1 &&
-           distance(yielding.body.position, recovery.route.front()) < waypoint_reach_mm &&
-           floor.grid().clear(yielding.body.position, recovery.route[1], yielding.body.half_extents))
-        recovery.route.erase(recovery.route.begin());
+    PassWithinReach<>{floor.grid(), yielding.body.half_extents}(yielding.body.position, recovery.route);
     recovery.yielded =
         recovery.yielded || (distance(yielding.body.position, recovery.refuge) < arrival_distance_mm &&
                              length(yielding.body.velocity) < stop_speed_);

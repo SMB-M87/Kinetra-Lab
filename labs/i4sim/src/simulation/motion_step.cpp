@@ -43,10 +43,10 @@ bool follow_route(Goals &goals, std::size_t i) {
         recover_route(goals.floor, goals.fleet, i);
         ++tracking.route_recovery_attempts;
     }
-    while (m.route.size() > 1 && distance(m.body.position, m.route.front()) < waypoint_reach_mm &&
-           goals.floor.grid().clear(m.body.position, m.route[1], m.body.half_extents) &&
-           (!temporary || MakeWay::shortcut_clear(goals, m, std::span(m.route).subspan(1))))
-        m.route.erase(m.route.begin());
+    // A mover on a temporary trip passes a waypoint only where the shorter way stays clear.
+    PassWithinReach{goals.floor.grid(), m.body.half_extents, [&](std::span<const Vec2> remaining) {
+                        return !temporary || MakeWay::shortcut_clear(goals, m, remaining);
+                    }}(m.body.position, m.route);
     return true;
 }
 } // namespace
