@@ -131,46 +131,73 @@ ComparisonRow scenario_row(const Metric &metric, std::size_t m, const Pairing &p
     return row;
 }
 
-/// The row of metric `m` pooled over every scenario of `pairing`, and its bootstrap.
+/// The row of metric `m` pooled over every scenario of `pairing`, and its bootstrap. Pooled by
+/// log ratio where defined, over the scenarios in which no pair lacks the metric on both sides.
 std::pair<ComparisonRow, kinetra::Bootstrap>
 pooled_row(const Metric &metric, std::size_t m, const Pairing &pairing, const ComparisonSettings &settings) {
     ComparisonRow row;
     row.metric = m;
     row.confidence = 1 - settings.alpha;
-    // Pooled by log ratio only when every value is positive; otherwise by difference.
-    bool positive = metric.pooling == Pooling::log_ratio;
-    for (const auto &pairs : pairing.pairs)
-        for (const auto &pair : pairs)
-            positive = positive && pair.baseline.at(m) > 0 && pair.candidate.at(m) > 0;
-    row.statistic = positive ? Pooling::log_ratio : Pooling::difference;
+    const bool where_defined = metric.pooling == Pooling::log_ratio_where_defined;
+    std::vector<bool> held(pairing.pairs.size(), true);
+    if (where_defined)
+        for (std::size_t s = 0; s < pairing.pairs.size(); ++s)
+            if (std::any_of(pairing.pairs[s].begin(), pairing.pairs[s].end(), [m](const Pair &pair) {
+                    return !(pair.baseline.at(m) > 0) && !(pair.candidate.at(m) > 0);
+                })) {
+                held[s] = false;
+                row.left_out.push_back(pairing.scenarios[s]);
+            }
+    bool positive = true;
+    for (std::size_t s = 0; s < pairing.pairs.size(); ++s)
+        for (const auto &pair : pairing.pairs[s])
+            positive = positive && (!held[s] || (pair.baseline.at(m) > 0 && pair.candidate.at(m) > 0));
+    // Pooled by log ratio only when every value is positive; otherwise by difference, or, where
+    // defined, without an interval.
+    row.statistic = where_defined || (metric.pooling == Pooling::log_ratio && positive) ? Pooling::log_ratio
+                                                                                        : Pooling::difference;
+    row.undefined = where_defined && !positive;
+    const bool logs = row.statistic == Pooling::log_ratio && !row.undefined;
     std::vector<std::vector<double>> strata;
     std::vector<double> all;
     double baseline_sum = 0, candidate_sum = 0;
-    for (const auto &pairs : pairing.pairs) {
+    std::size_t scenarios = 0;
+    for (std::size_t s = 0; s < pairing.pairs.size(); ++s) {
+        if (!held[s])
+            continue;
+        const auto &pairs = pairing.pairs[s];
         const auto baseline = side(pairs, m, false), candidate = side(pairs, m, true);
         const auto summary = kinetra::summarize_pairs(baseline, candidate);
         count_outcomes(row, summary, metric.direction);
         row.pairs += summary.pairs;
         baseline_sum += summary.baseline_mean;
         candidate_sum += summary.candidate_mean;
+        ++scenarios;
         for (const double value : candidate)
             row.candidate_nonzero += value != 0 ? 1u : 0u;
-        strata.push_back(positive ? kinetra::log_ratios(baseline, candidate)
-                                  : kinetra::differences(baseline, candidate));
+        if (row.undefined)
+            continue;
+        strata.push_back(logs ? kinetra::log_ratios(baseline, candidate)
+                              : kinetra::differences(baseline, candidate));
         all.insert(all.end(), strata.back().begin(), strata.back().end());
     }
-    row.baseline_mean = baseline_sum / double(strata.size());
-    row.candidate_mean = candidate_sum / double(strata.size());
-    auto bootstrap = kinetra::stratified_bootstrap(strata, settings.bootstrap);
+    if (scenarios > 0) {
+        row.baseline_mean = baseline_sum / double(scenarios);
+        row.candidate_mean = candidate_sum / double(scenarios);
+    }
+    // An undefined log ratio, or no scenario left, gives no distribution and so no interval.
+    auto bootstrap = row.undefined || strata.empty()
+                         ? kinetra::Bootstrap{.pairs = row.pairs}
+                         : kinetra::stratified_bootstrap(strata, settings.bootstrap);
     row.estimate = bootstrap.estimate.value_or(0);
     row.p_value = kinetra::bootstrap_p_value(bootstrap);
     // Log ratios are dimensionless, so their d_z over every scenario means something; differences
     // of scenarios whose values differ by orders of magnitude mix their scales.
-    if (positive)
+    if (logs)
         row.effect_size = kinetra::standardized_difference(all);
-    if (positive)
+    if (logs && bootstrap.estimate)
         row.relative_change = std::exp(row.estimate) - 1;
-    else if (row.baseline_mean != 0)
+    else if (!logs && !row.undefined && row.baseline_mean != 0)
         row.relative_change = row.estimate / row.baseline_mean;
     return {row, std::move(bootstrap)};
 }
@@ -191,6 +218,9 @@ void set_interval(ComparisonRow &row, const kinetra::Bootstrap &bootstrap, doubl
 /// The tier's verdict on its pooled row: the interval oriented so that positive is worse, in
 /// relative terms for a log ratio and in the metric's units for a difference.
 void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
+    // Every scenario left out: the tier says nothing.
+    if (row.pairs == 0)
+        return;
     std::optional<kinetra::Interval> interval =
         row.statistic == Pooling::log_ratio ? row.relative_interval : row.interval;
     row.margin =
@@ -265,6 +295,8 @@ std::string direction_name(Direction direction) {
 
 /// The change of a row for a reader: relative when the baseline is not zero, else the difference.
 std::string change_text(const ComparisonRow &row) {
+    if (row.pairs == 0 || row.undefined)
+        return "";
     if (row.relative_change)
         return percent(*row.relative_change);
     return (row.estimate > 0 ? "+" : "") + readable(row.estimate);
@@ -273,14 +305,14 @@ std::string change_text(const ComparisonRow &row) {
 /// The interval of a row for a reader, relative when the change is.
 std::string interval_text(const ComparisonRow &row) {
     if (!row.interval)
-        return "too few pairs";
+        return row.pairs == 0 ? "no scenario" : row.undefined ? "undefined" : "too few pairs";
     if (row.relative_change && row.relative_interval)
         return "[" + percent(row.relative_interval->low) + ", " + percent(row.relative_interval->high) + "]";
     return "[" + readable(row.interval->low) + ", " + readable(row.interval->high) + "]";
 }
 
 std::string margin_text(const Objective &objective, const Tier &tier) {
-    const bool relative = objective.metrics[tier.metric].pooling == Pooling::log_ratio;
+    const bool relative = objective.metrics[tier.metric].pooling != Pooling::difference;
     std::ostringstream out;
     out << tier.margin * 100 << " %" << (relative ? "" : " of the baseline");
     return tier.margin == 0 ? "none" : out.str();
@@ -318,11 +350,26 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
             << readable(row.baseline_mean) << " | " << readable(row.candidate_mean) << " | "
             << change_text(row) << " | " << interval_text(row) << " | " << confidence_text(row.confidence)
             << " | " << (row.effect_size ? readable(*row.effect_size) : "") << " | " << outcomes_text(row)
-            << " | " << (row.verdict ? verdict_name(*row.verdict) : "")
+            << " | " << (row.verdict ? verdict_name(*row.verdict) : "left out")
             << (objective.gate == t ? ", the gate"
                 : objective.gate    ? ", reported"
                                     : "")
             << " |\n";
+    }
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+        const auto &metric = objective.metrics[objective.tiers[t].metric];
+        const auto &row = pooled(result, objective.tiers[t].metric);
+        std::string names;
+        for (const auto &scenario : row.left_out)
+            names += (names.empty() ? "" : ", ") + scenario;
+        if (!row.left_out.empty())
+            out << "\nTier " << t + 1 << " leaves out " << names << ": a run there has `" << metric.name
+                << "` zero on both sides, where its log ratio is not defined"
+                << (row.pairs == 0 ? "; with no scenario left, the tier says nothing." : ".") << '\n';
+        if (row.undefined)
+            out << "\nTier " << t + 1 << " has no interval: a run has `" << metric.name
+                << "` zero on one side only, where its log ratio is not defined; the scenarios' rows below "
+                   "show where.\n";
     }
 }
 
@@ -532,20 +579,25 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             // Under a gate its verdict is the candidate's; the other tiers are only reported.
             result.gated = true;
             result.deciding_tier = *objective.gate;
-            result.verdict = *result.rows[objective.tiers[*objective.gate].metric].verdict;
+            // A gate whose tier says nothing, every scenario left out, cannot show equivalence.
+            result.verdict =
+                result.rows[objective.tiers[*objective.gate].metric].verdict.value_or(Verdict::inconclusive);
             for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-                const auto verdict = *result.rows[objective.tiers[t].metric].verdict;
+                const auto verdict = result.rows[objective.tiers[t].metric].verdict;
                 if (t != *objective.gate && (verdict == Verdict::better || verdict == Verdict::worse))
                     result.findings.push_back(t);
             }
             continue;
         }
         // The first tier that is better or worse decides. An equivalent or inconclusive tier
-        // passes to the next; with none decisive, an inconclusive tier leaves the candidate
-        // inconclusive, named by the first such tier.
+        // passes to the next, as does one that says nothing; with none decisive, an inconclusive
+        // tier leaves the candidate inconclusive, named by the first such tier.
         std::optional<std::size_t> open;
         for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-            const auto verdict = *result.rows[objective.tiers[t].metric].verdict;
+            const auto row_verdict = result.rows[objective.tiers[t].metric].verdict;
+            if (!row_verdict)
+                continue;
+            const auto verdict = *row_verdict;
             if (verdict == Verdict::better || verdict == Verdict::worse) {
                 result.verdict = verdict;
                 result.deciding_tier = t;
@@ -626,6 +678,11 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                 << (result.gated ? ", the gate" : "");
         } else {
             out << "every tier equivalent";
+            for (const auto &tier : objective.tiers)
+                if (!result.rows[tier.metric].verdict) {
+                    out << " or left out";
+                    break;
+                }
         }
         out << " |\n";
     }
