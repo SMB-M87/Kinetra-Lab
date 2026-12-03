@@ -18,6 +18,7 @@
 python3 tools/verify/verify_impact.py                 # the plan for this branch against origin/main
 python3 tools/verify/verify_impact.py --run           # run it; exit 1 when a check failed
 python3 tools/verify/verify_impact.py --run --graphics   # also the optional graphics tests
+python3 tools/verify/verify_impact.py --run --fuzz      # also the fuzz rows (needs Clang with libFuzzer)
 python3 tools/verify/verify_impact.py --files labs/dotio/src/simulation.cpp   # classify given paths
 ```
 
@@ -27,6 +28,7 @@ python3 tools/verify/verify_impact.py --files labs/dotio/src/simulation.cpp   # 
 | `--files PATH ...` | Classify these paths instead of the branch's changes |
 | `--run` | Run the checks: `check_docs.py`, `check_copies.py`, then per preset a configure when its build directory is missing, the build and the tests |
 | `--graphics` | With `--run`, also run the tests of `graphics` rows, which are optional quick feedback |
+| `--fuzz` | With `--run`, also configure, build and test the `fuzz` rows in the `fuzz` preset, which needs Clang with libFuzzer |
 | `--preset NAME` | Preset for the `dev` rows, for example `release` for a quick run of the long i4sim and Demo suites |
 | `--term TEXT` | An old wording for `check_copies.py`; repeat it for every wording the change rewords |
 
