@@ -149,17 +149,26 @@ flowchart TD
     Main --> Simulation
     Launcher["bundled launcher"] --> Session
     Session --> Screen["BlueprintScreen<br/>catalog as a menu"]
-    Session --> Controller["FactoryController<br/>input to commands"]
+    Session --> Controller["FactoryController<br/>frame order, input to commands"]
     Session --> World["draw_world"]
     Session --> Hud["draw_hud"]
-    Controller --> Loaders["load_blueprint<br/>load_scenario, apply_scenario"]
-    Controller --> Simulation["Simulation<br/>commands, tick order"]
+    Controller --> Blueprint["BlueprintSession<br/>load, restart, run, message"]
+    Controller --> View["ViewControl<br/>layers, selection, camera, trails"]
+    Controller --> Menu["ControllerMenu<br/>debug-menu rows"]
+    Menu --> Blueprint
+    Menu --> View
+    Blueprint --> Loaders["load_blueprint<br/>load_scenario, apply_scenario"]
+    Blueprint --> Simulation["Simulation<br/>commands, tick order"]
+    View --> Simulation
     World --> Simulation
     Hud --> Simulation
     Simulation --> Core["Components<br/>Fleet, Traffic, Production, ...<br/>read through views"]
     Flow["FlowMetrics"] --> Simulation
     subgraph headless ["kinetra_i4sim_logic: no window"]
         Controller
+        Blueprint
+        View
+        Menu
         Loaders
         Simulation
         Core
@@ -173,20 +182,21 @@ flowchart TD
     end
 ```
 
-*Takeaway:* everything that decides something is in the headless library and is tested without a window: the simulation, the loaders and the controller that turns input into commands. The presentation only orders a frame, shows panels and draws; the world view and the HUD read the simulation and never change it.
+*Takeaway:* everything that decides something is in the headless library and is tested without a window: the simulation, the loaders and the controller that turns input into commands. The controller orders a frame over three parts, each with one reason to change: `BlueprintSession` (the loaded blueprint and the run of its simulation), `ViewControl` (what the view shows and from where) and `ControllerMenu` (the debug menu's rows over both). The presentation only orders a frame, shows panels and draws; the world view and the HUD read the simulation and never change it.
 
 The files follow the [directory layout](../../external/Kinetra/docs/conventions.md#directory-layout), by topic: `simulation/` is the rules and their components, `blueprint/` the file formats, `presentation/` the window side. Each topic keeps its private headers in `detail/`; `src/` mirrors the topics.
 
 ```text
 include/i4sim/
   controller.h
+  control/      blueprint_session.h view_control.h controller_menu.h
   simulation/   simulation.h model.h events.h flow_metrics.h view.h
     detail/     the components (fleet, traffic, production, ...), routing, constants
   blueprint/    blueprint.h scenario.h
     detail/     json_fields.h
   presentation/ session.h
     detail/     world_view.h hud.h blueprint_screen.h
-src/            controller.cpp main.cpp simulation/ blueprint/ presentation/
+src/            controller.cpp main.cpp control/ simulation/ blueprint/ presentation/
 tests/include/i4sim/testing/   recorder.h event_counts.h showcase.h
 ```
 
@@ -200,7 +210,10 @@ Public headers, in [include/i4sim/](include/i4sim/):
 | [model.h](include/i4sim/simulation/model.h) | The data model: `MotionSettings`, the mover, producer and product types, `GoalResult` and `PassingDetails` |
 | [events.h](include/i4sim/simulation/events.h), [flow_metrics.h](include/i4sim/simulation/flow_metrics.h) | The event log's types; waiting and stuck movers measured from outside |
 | [view.h](include/i4sim/simulation/view.h) | `Layer`, `parent_layer` and `ViewLayers` and the zoom limits: view state as plain data |
-| [controller.h](include/i4sim/controller.h) | `FactoryController`: the loaded simulation, selection, messages, camera, keys, pointer and debug-menu entries |
+| [controller.h](include/i4sim/controller.h) | `FactoryController`: the frame order, the keys and the pointer over its three parts, and the functions the session and the tools call |
+| [blueprint_session.h](include/i4sim/control/blueprint_session.h) | `BlueprintSession`: loading, closing, restarting and replaying a scene, the wait for RUN, the modal pause, the tick rate and step, the motion setter and the operator's message |
+| [view_control.h](include/i4sim/control/view_control.h) | `ViewControl`: the debug layers, the selection, the camera's fit, pan, zoom row and lock, and the trails of the AIDS layer |
+| [controller_menu.h](include/i4sim/control/controller_menu.h) | `ControllerMenu`: the debug menu's rows over a `BlueprintSession` and a `ViewControl`, its open sections and the FPS setting |
 | [session.h](include/i4sim/presentation/session.h) | `create_session`: the only entry to the graphical session |
 
 Sources and private headers, in [src/](src/) and the `detail/` folders:
@@ -216,7 +229,7 @@ Sources and private headers, in [src/](src/) and the `detail/` folders:
 | [stall_detector.cpp](src/simulation/stall_detector.cpp) | Feeds Kinetra's `StallDetector` the movers' states and route progress after the tick and records its episodes |
 | [make_way.cpp](src/simulation/make_way.cpp) | Optional parking relief for active stall episodes |
 | [flow_metrics.cpp](src/simulation/flow_metrics.cpp) | `FlowMetrics` |
-| [controller.cpp](src/controller.cpp) | `FactoryController` |
+| [controller.cpp](src/controller.cpp), [control/](src/control/) | `FactoryController`; `BlueprintSession`, `ViewControl` and `ControllerMenu` |
 | [session.cpp](src/presentation/session.cpp) | `FactorySession`: the frame order, the settings overlay and the debug menu |
 | [blueprint_screen.cpp](src/presentation/blueprint_screen.cpp) | `BlueprintScreen`: the catalog on Kinetra's `LaunchMenu`, with the SHOWCASE page, the error panel over it and the load-error screen |
 | [world_view.cpp](src/presentation/world_view.cpp), [hud.cpp](src/presentation/hud.cpp) | Drawing in the world, with the names of movers and producers stacked by Kinetra's `DebugLabels`, and the screen-space text in Kinetra's HUD style (`hud_lines` places it) |
@@ -243,11 +256,11 @@ sequenceDiagram
     S->>C: suspend(panel open)
     S->>C: close_later() after BLUEPRINTS, which the session clears in the panel
     Note over S: an open panel ends the frame here
-    S->>C: menu()
+    S->>C: menu() (ControllerMenu's rows)
     S->>P: update_debug(rows)
     P-->>C: action of a clicked entry
     S->>C: handle_input(elapsed, input, camera, panels)
-    C->>Sim: commands, then advance(elapsed)
+    C->>Sim: commands; BlueprintSession advances, ViewControl moves the camera and the trails
     H->>S: render(runtime)
     S->>C: update_camera
     S->>Sim: draw_world, draw_hud (read only)
@@ -257,7 +270,8 @@ sequenceDiagram
 *Takeaway:* the panels see the input first. An open settings panel takes the whole frame; the debug menu takes the pointer while it is over the menu. Only then does the controller map what is left to commands and advance the simulation.
 
 - **Why the controller is separate.** Which key does what, when a click selects, how long a message stays and how the camera fits are rules, and rules need tests. In the controller they are tested from the frames of a `kinetra::SyntheticInput`, without a window ([controller tests](tests/controller_tests.cpp)).
-- **Menu entries.** The controller describes each debug-menu row as a `kinetra::DebugEntry`: a label, a kind (button, check box, list choice or heading), a nesting depth, and optionally an action, a state, a value text, `[-]` / `[+]` functions and a swatch. A `kinetra::DebugFolds` keeps which section and which list are open and builds the PROFILE and PLANNER lists (`DebugFolds::choices`); the sections and the RUNNING and SINGLE TICK rows come from `kinetra_lab/debug.h`, as in Demo and Dotio, and a `kinetra::ZoomControl` collects the steps of the ZOOM row for the next camera update. The motion and traffic rows go through `motion_setter()`, a `kinetra::DebugSetter<MotionSettings>`: it reads a copy of the motion settings, and a check box or a `[-]` / `[+]` passes a changed copy to `configure_motion`, which may refuse it; the refusal shows as a message and changes nothing. STEP and RESET PARAMETERS go through `change_step` instead, which scales UPS with the step. The engine's menu draws marks, indentation and values, so the session passes the entries on unchanged. The colors stay with the drawing code: the session hands `layer_color` to `menu()`, which asks it for the swatch of every layer row. Every action changes the state where it lives, so no flag has to be mirrored between the menu and the simulation.
+- **The controller's parts.** `FactoryController` maps keys and clicks and orders the frame; what it changes lives in three parts. `BlueprintSession` owns the simulation of the loaded blueprint and its scenario: load, close, R, a scene's scheduled replay, the wait for RUN, the modal pause, the tick rate, the step and the message. `ViewControl` holds the view's choices: the layers, the selected mover and producer, the camera's fit, pan, ZOOM row and LOCKED, and the trails; it reads a simulation passed to it and never commands one. `ControllerMenu` builds the rows over both and keeps the open sections and the FPS setting. A selection indexes the simulation it was made in, so the controller forgets it wherever `BlueprintSession` replaces or closes that simulation (a load, R, a replay, a close).
+- **Menu entries.** `ControllerMenu` describes each debug-menu row as a `kinetra::DebugEntry`: a label, a kind (button, check box, list choice or heading), a nesting depth, and optionally an action, a state, a value text, `[-]` / `[+]` functions and a swatch. A `kinetra::DebugFolds` keeps which section and which list are open and builds the PROFILE and PLANNER lists (`DebugFolds::choices`); the sections and the RUNNING and SINGLE TICK rows come from `kinetra_lab/debug.h`, as in Demo and Dotio, and a `kinetra::ZoomControl` collects the steps of the ZOOM row for the next camera update. The motion and traffic rows go through `BlueprintSession::motion_setter()`, a `kinetra::DebugSetter<MotionSettings>`: it reads a copy of the motion settings, and a check box or a `[-]` / `[+]` passes a changed copy to `configure_motion`, which may refuse it; the refusal shows as a message and changes nothing. STEP and RESET PARAMETERS go through `BlueprintSession::change_step` instead, which scales UPS with the step. The engine's menu draws marks, indentation and values, so the session passes the entries on unchanged. The colors stay with the drawing code: the session hands `layer_color` to `menu()`, which asks it for the swatch of every layer row. Every action changes the state where it lives, so no flag has to be mirrored between the menu and the simulation.
 - **Deferred close.** BLUEPRINTS, the settings panel's first button, asks for `SessionRequest::configurations`. i4sim's configuration page is its own blueprint screen, so the session serves the request instead of its host: it calls `close_later()` and clears the panel's request, which would otherwise close the next blueprint too. The frame that clicked it still finishes with its simulation; the next `begin_frame` closes it.
 - **Drawing between ticks.** Movers are drawn between their last two ticks (`Mover::previous_position`, `Simulation::interpolation()`), so motion stays even at 60 frames and 200 ticks per second ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 
@@ -455,8 +469,8 @@ With the head-on rule, over 300,000 ticks of Reciprocal with every policy (`swee
 - **Only goals move goals.** A mover's destination changes only through the `Goals` view, which also cancels the corridor recovery and passing plan that depended on the old goal.
 - **Only two functions change a queue.** A producer's queue changes only through `Production::enqueue()` and `dequeue()`, which count the change, as `toggle_producer()` counts a blocked or unblocked producer. A product that found every producer of its step blocked or full is scheduled again only when that count moved, so a queue changed elsewhere would leave it waiting.
 - **Controller preconditions.** Every `FactoryController` call that reads or commands the simulation requires `loaded()`. `simulation()` returns a reference that a load, a restart or a close invalidates; the drawing code takes it anew each frame.
-- **Frame order.** `begin_frame`, `suspend`, menu actions, `handle_input`, and `update_camera` before drawing. Menu entries borrow the controller and are built anew for every update and every draw, because the open section, the open list and the selected layers decide which entries exist.
-- **Failed loads change nothing.** `load_blueprint` never loads partially, and `FactoryController::load` builds the new simulation aside, so a failure leaves the loaded blueprint as it was.
+- **Frame order.** `begin_frame`, `suspend`, menu actions, `handle_input`, and `update_camera` before drawing. Menu entries borrow the controller's `BlueprintSession`, `ViewControl` and `ControllerMenu` and are built anew for every update and every draw, because the open section, the open list and the selected layers decide which entries exist.
+- **Failed loads change nothing.** `load_blueprint` never loads partially, and `BlueprintSession::load` builds the new simulation aside, so a failure leaves the loaded blueprint as it was.
 - **Layers.** The headless library depends on `Kinetra::Simulation` and the headless `kinetra_lab/input.h` only; the presentation adds `Kinetra::Runtime`, the Lab session helpers and `Kinetra::Launcher` for the blueprint screen ([Lab boundaries](../../.agents/README.md#lab-boundaries)).
 
 ## Changing this module
@@ -464,8 +478,8 @@ With the head-on rule, over 300,000 ticks of Reciprocal with every policy (`swee
 | To | Change | Test with |
 | --- | --- | --- |
 | Add a key | `FactoryController::handle_keys`; the help lines in `session.cpp`; the [controls](#controls) table | A case in `controller_tests.cpp` |
-| Add a debug-menu entry | The `add_*_entries` function of its section in `controller.cpp`; keep a row with `[-] [+]` within 21 characters | The section-listing cases in `controller_tests.cpp`. The graphics test clicks rows by number (`menu_row` in `presentation_tests.cpp`), so a new row above a clicked one moves those numbers |
-| Add a debug layer or part | A `Layer` value (and `parent_layer` for a part), a row in `layer_rows` in `controller.cpp`, the drawing in `world_view.cpp` and its color in `layer_color`; a key in `handle_keys` for a top-level layer | Controller cases for the rows and `ViewLayers::shows`; the graphics suite for the drawing |
+| Add a debug-menu entry | The `add_*_entries` function of its section in `control/controller_menu.cpp`; keep a row with `[-] [+]` within 21 characters | The section-listing cases in `controller_tests.cpp`. The graphics test clicks rows by number (`menu_row` in `presentation_tests.cpp`), so a new row above a clicked one moves those numbers |
+| Add a debug layer or part | A `Layer` value (and `parent_layer` for a part), a row in `layer_rows` in `control/controller_menu.cpp`, the drawing in `world_view.cpp` and its color in `layer_color`; a key in `handle_keys` for a top-level layer | Controller cases for the rows and `ViewLayers::shows`; the graphics suite for the drawing |
 | Change what the HUD shows | `hud.cpp`; its scale, line height and colors are Kinetra's `hud_text.h` | The graphics suite compares the statistics lines and checks `hud_lines` |
 | Change simulation behavior | The component that owns it ([simulation structure](../../docs/factory-simulation-architecture.md#simulation-structure)) | The golden and pressure lines change: print them with `KINETRA_PRINT_GOLDEN=1`, update them, and explain the change in the commit |
 | Restructure without changing behavior | Anything | The golden and pressure lines must stay identical after every commit, and the standard sweep must equal its recording, `--recorded sweeps/standard.recording.csv` ([sweeps](tests/README.md#sweeps)) |
@@ -491,7 +505,7 @@ Pitfalls:
 | `kinetra_i4sim` | Blueprints, recipes, production, motion and every traffic policy, the event log, flow metrics, scenarios | Nothing |
 | `kinetra_i4sim_golden`, `kinetra_i4sim_pressure` | Twelve seeded runs, among them one without SAFETY STOP whose movers touch and one under RIGHT OF WAY and MAKE WAY, both with their event log, and ten passing cases under pressure (five scenarios, two profiles), each pinned to one recorded line; the pressure cases also require no contact and every mover arrived. Ten more pressure cases run each scenario at 200, 400, 800 and 1600 steps per second and require the same plans, arrival times within 0.05 s and a closest approach within 2 mm | Exact floating point for the recorded lines |
 | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory under the fullest motion configuration and under every profile's defaults; products complete, SAFETY STOP stays rare and no mover stays stranded after MAKE WAY, or under it for more than 10 seconds after its trip; `test-environment` keeps producing for 250,000 ticks, and for 500 seconds at 400 steps per second with the seed that locked under MAKE WAY | Nothing; about 30 seconds in Release |
-| `kinetra_i4sim_controller` | Loading, keys, pointer, camera, modal pause and the debug-menu entries | Nothing |
+| `kinetra_i4sim_controller` | Loading, keys, pointer, camera, modal pause and the debug-menu entries, and the controller's three parts on their own | Nothing |
 | `kinetra_i4sim_graphics` | The session as a whole: blueprint screen, panels, rendered overlays, catalog recovery, showcase scenes | An OpenGL context |
 | `kinetra_smoke:i4sim`, `kinetra_smoke:i4sim-run` | `kinetra_i4sim --frames 120` on the blueprint screen, and with `3840x2400.json` running, starts, draws and exits with 0; the running one also fails when its blueprint does not load | An OpenGL context |
 | `kinetra_i4sim_relocation` | The catalog is found beside a relocated executable | Nothing |
