@@ -37,6 +37,10 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
+    # Metamorphic relations on authored arenas: turned, moved and relabeled arenas give the same
+    # arrivals and passing within a tolerance.
+    kinetra_add_doctest(kinetra_dotio_metamorphic_tests PREFIX kinetra_dotio_metamorphic
+        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_dotio_testing)
     # The time of a cornered enemy whose every shelter search fails. CTest runs it short, for
     # its check that the enemy stays in recovery.
     add_executable(kinetra_dotio_cornered_benchmark tests/cornered_benchmark.cpp)

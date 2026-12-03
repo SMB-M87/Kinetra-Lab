@@ -180,6 +180,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 | --- | --- | --- |
 | [dotio_tests.cpp](tests/dotio_tests.cpp) | `kinetra_dotio` | Routes and trips, shelters and the remembered failed search, pursuit cycles, determinism, the recorded terrain, fingerprint and a characterization of two Hard games with PASSING, separation order, streaming, combat, fuzzy AI, difficulty, steering wander, the game tick, the debug menu, layers, AIDS and LOCKED |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_dotio` | PASSING at the extreme speeds and forces, a refilled slot, its events, and passing under pressure (head-on, a column, a frozen enemy on an exit, a one-cell corridor); the FORCES record |
+| [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_dotio_metamorphic` | Metamorphic relations (#243, step 11): authored arenas of pursuers turned by quarter turns about the grid's center, moved by a 16-cell window step and by 64 and 80 cells, and with the enemies in reverse pool slots give each enemy's sighting within 3 updates, the same passing plans and contacts, and the closest approach within 2 legacy pixels ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (label `graphics`) | Drawing between ticks, rendering, statistics, labels, Ghost, the layering and length of arrows and paths, state colors, the aids |
 | [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: difficulties, variants and their faults, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`; the cornered enemy |
@@ -187,11 +188,19 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 The suites share their worlds and the only access to an enemy's AI state through [dotio/testing/worlds.h](tests/include/dotio/testing/worlds.h), so a change of Dotio's classes changes the helpers, not the cases ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes)).
 
 ```sh
-cmake --preset headless && cmake --build --preset headless --target kinetra_dotio_tests
-ctest --preset headless -R '^kinetra_dotio:'
+cmake --preset headless && cmake --build --preset headless --target kinetra_dotio_tests kinetra_dotio_metamorphic_tests
+ctest --preset headless -R '^kinetra_dotio(_metamorphic)?:'
 cmake --preset graphics && cmake --build --preset graphics --target kinetra_dotio_presentation_tests
 ctest --preset graphics -R '^kinetra_dotio_graphics:'
 ```
+
+### Metamorphic relations
+
+A metamorphic relation transforms a world and states what the run must then give ([design, D13](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#metamorphic-tests)). `metamorphic_tests.cpp` builds arenas of rooms carved into a grid of walls, with the player standing out of sight, wakes enemies in pursuit and runs them update by update: one pursuer around two corners, two in a column, and two from both ends of a corridor into a bending niche, with PASSING on and off. Each arena runs as authored and transformed, and the pursuit (until every enemy attacks) must agree; each enemy's fear goes with it, not with its slot. Every relation holds: turns and moves keep every enemy within 3 legacy pixels of its transformed path through the pursuit, and reverse slots give the authored run within 0.001 legacy pixels. A move by whole 16-cell steps is what a shift of the resident window does to every position an enemy sees, so it stands for the design's window shift.
+
+One `finding:` case, marked `should_fail`: a path wanderer aims at a random point around its waypoint every update, 100 legacy pixels across and 40 high whatever its heading, drawn from one stream in pool order, so a turned arena of wanderers parts from the third update. It is a rule of the original game; pursuit, recovery and kamikaze are deterministic and turn with the arena.
+
+The relations have no long runs in the harness: the experiments' world is streamed terrain generated per absolute cell, which neither turns nor moves with a transform, and a game fills its pool's slots in its own order, so neither a turned world nor permuted slots can be played without changing the game.
 
 ### Experiments
 
@@ -226,6 +235,8 @@ The game is the same on every platform, but the scripted player picks the direct
 Not covered: balance and desktop feel (a playtest), recovery under real play, and a swept teleport route.
 
 ## Open points
+
+- Path wander sways 100 legacy pixels across and 40 high whatever the heading, so a turned arena of wanderers is another game ([metamorphic relations](#metamorphic-relations)); whether that rule of the original game stays, and whether long games get metamorphic relations (a turned terrain generator, slots filled in another order), is the user's decision.
 
 - Route following passes waypoints by distance and does not skip those in sight; Kinetra's `route_target` would, as a target policy of the same follower ([#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)).
 - `Tracker::add_instance` overwrites the next slot whether it is in use or not.
