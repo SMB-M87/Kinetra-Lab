@@ -1,0 +1,14 @@
+{
+  "lab": "demo",
+  "description": "Comparison smoke experiment: reciprocal avoidance against itself and against legacy steering on Bottleneck, ten seeds of ten seconds, for the CTest run",
+  "seconds": 10,
+  "budgetSeconds": 30,
+  "scenarios": ["bottleneck"],
+  "seeds": {"from": 1, "count": 10},
+  "baseline": "reciprocal",
+  "variants": {
+    "reciprocal": {},
+    "reciprocal-again": {"avoidance": "reciprocal"},
+    "legacy": {"avoidance": "legacy"}
+  }
+}

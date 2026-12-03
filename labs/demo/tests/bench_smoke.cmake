@@ -1,13 +1,22 @@
 # Runs Demo's smoke experiment with event logs on two threads, then again on one thread against
-# the first, and checks that the second equals the first, by its runs and its event logs.
+# the first, and checks that the second equals the first, by its runs and its event logs. Then
+# the comparison by Demo's objective: the comparison smoke experiment finds reciprocal avoidance's
+# copy equivalent and legacy steering worse on contact, and `compare` finds two outputs of it
+# equivalent, each variant against itself.
 file(REMOVE_RECURSE "${TEST_DIR}")
 
-function(bench)
-    execute_process(COMMAND "${BENCH}" run "${EXPERIMENT}" ${ARGN}
+# Runs kinetra_bench with ARGN and fails unless it exits with `expected`.
+function(bench_command expected)
+    execute_process(COMMAND "${BENCH}" ${ARGN}
         RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
-    if(NOT code EQUAL 0)
-        message(FATAL_ERROR "kinetra_bench run ${ARGN} exited with ${code}:\n${output}${error}")
+    if(NOT code EQUAL expected)
+        message(FATAL_ERROR "kinetra_bench ${ARGN} exited with ${code}, not ${expected}:\n${output}${error}")
     endif()
+    set(output "${output}" PARENT_SCOPE)
+endfunction()
+
+function(bench)
+    bench_command(0 run "${EXPERIMENT}" ${ARGN})
     set(output "${output}" PARENT_SCOPE)
 endfunction()
 
@@ -25,3 +34,22 @@ bench(--jobs 1 --output "${TEST_DIR}/second" --events --compare "${TEST_DIR}/fir
 if(NOT output MATCHES "Every run equals the earlier output's")
     message(FATAL_ERROR "The second run did not equal the first:\n${output}")
 endif()
+
+# A candidate worse exits with 1; the copy is equivalent, legacy steering decided on tier 2.
+bench_command(1 run "${COMPARISON}" --output "${TEST_DIR}/comparison")
+file(READ "${TEST_DIR}/comparison/report.md" report)
+if(NOT report MATCHES "\\| reciprocal-again \\| reciprocal \\| \\*\\*equivalent\\*\\* \\| every tier equivalent \\|"
+   OR NOT report MATCHES "\\| legacy \\| reciprocal \\| \\*\\*worse\\*\\* \\| tier 2, pair-seconds in contact")
+    message(FATAL_ERROR "The comparison did not find the copy equivalent and legacy steering worse on contact:\n${report}")
+endif()
+if(NOT EXISTS "${TEST_DIR}/comparison/comparison.csv")
+    message(FATAL_ERROR "The comparison wrote no comparison.csv")
+endif()
+# Two outputs of one build: every variant equivalent to itself, exit 0.
+bench_command(1 run "${COMPARISON}" --jobs 1 --output "${TEST_DIR}/comparison-again")
+bench_command(0 compare "${TEST_DIR}/comparison" "${TEST_DIR}/comparison-again" --output "${TEST_DIR}/compared")
+foreach(variant reciprocal reciprocal-again legacy)
+    if(NOT output MATCHES "\n${variant} against ${variant} in the baseline output: equivalent")
+        message(FATAL_ERROR "compare did not find ${variant} equivalent to itself:\n${output}")
+    endif()
+endforeach()

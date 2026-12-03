@@ -73,7 +73,7 @@ std::string seconds_text(double seconds) {
     return out.str();
 }
 
-/// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's
+/// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's and Demo's
 /// BenchMetrics), with the experiment's gate when it has one.
 template <class Metrics> bench::Objective objective_of(const std::optional<bench::Gate> &gate) {
     bench::Objective objective;
@@ -93,6 +93,17 @@ template <class Metrics> bench::Objective objective_of(const std::optional<bench
             {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
     }
     return gate ? bench::with_gate(std::move(objective), gate->metric, gate->margin) : objective;
+}
+
+/// The objective of `Metrics` with the experiment's gate, for `run`: built before the runs, so a
+/// gate that names no tier stops the tool at once, naming the experiment `file`.
+template <class Metrics>
+bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
+    try {
+        return objective_of<Metrics>(experiment.gate);
+    } catch (const std::invalid_argument &e) {
+        throw std::runtime_error(file.string() + ": " + e.what());
+    }
 }
 
 /// Every run of a runs.csv text under `columns`, with its metrics' values; `which` names the
@@ -422,14 +433,7 @@ int run_command(int argc, char **argv) {
                                              experiment.seconds, base, experiment.warmup_seconds);
         });
         const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
-        // Built before the runs, so a gate that names no tier stops the tool at once.
-        const auto objective = in_file([&] {
-            try {
-                return objective_of<i4sim::test::BenchMetrics>(experiment.gate);
-            } catch (const std::invalid_argument &e) {
-                throw std::runtime_error(e.what());
-            }
-        });
+        const auto objective = gated_objective<i4sim::test::BenchMetrics>(experiment, options.file);
         return run_with(adapter, experiment, options, &metrics, &objective);
     }
     if (experiment.lab == "dotio") {
@@ -448,13 +452,13 @@ int run_command(int argc, char **argv) {
         if (experiment.warmup_seconds > 0)
             throw std::runtime_error(options.file.string() +
                                      ": Demo measures no warm-up; leave out warmupSeconds");
-        if (experiment.gate)
-            throw std::runtime_error(options.file.string() + ": Demo has no tiers to gate; leave out gate");
         const auto adapter = in_file([&] {
             return demo::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                experiment.seconds);
         });
-        return run_with(adapter, experiment, options);
+        const demo::testing::BenchMetrics metrics;
+        const auto objective = gated_objective<demo::testing::BenchMetrics>(experiment, options.file);
+        return run_with(adapter, experiment, options, &metrics, &objective);
     }
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
                              "; kinetra_bench knows i4sim, dotio and demo");
@@ -507,6 +511,20 @@ std::string build_fact(std::string_view side, const std::filesystem::path &direc
            ", started " + record.started + ".";
 }
 
+/// The comparison of two outputs of `experiment` (`directories`: the baseline's, then the
+/// candidate's) by the metrics of the lab whose adapter is `Adapter`; returns
+/// write_comparison()'s status.
+template <class Adapter, class Metrics>
+int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experiment, const Output &baseline,
+                    const Output &candidate, const std::vector<std::filesystem::path> &directories,
+                    const bench::ReportContext &context, const std::optional<std::filesystem::path> &output) {
+    const auto pairings = bench::pair_outputs(
+        run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
+        run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
+        "the baseline output");
+    return write_comparison(objective_of<Metrics>(experiment.gate), pairings, context, output);
+}
+
 /// `compare`: two outputs of the same experiment, each variant against itself.
 int compare_command(int argc, char **argv) {
     std::vector<std::filesystem::path> directories;
@@ -541,15 +559,14 @@ int compare_command(int argc, char **argv) {
     context.facts.push_back(build_fact("Candidate", directories[1], candidate.record));
     if (experiment.lab == "i4sim") {
         const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
-        const auto columns = i4sim::test::BenchAdapter::columns;
-        const auto pairings = bench::pair_outputs(
-            run_values(metrics, columns, baseline.runs, directories[0].string() + "/runs.csv"),
-            run_values(metrics, columns, candidate.runs, directories[1].string() + "/runs.csv"),
-            "the baseline output");
-        return write_comparison(objective_of<i4sim::test::BenchMetrics>(experiment.gate), pairings, context,
-                                output);
+        return compare_outputs<i4sim::test::BenchAdapter>(metrics, experiment, baseline, candidate,
+                                                          directories, context, output);
     }
-    throw std::runtime_error("Unknown lab " + experiment.lab + "; kinetra_bench compares i4sim's outputs");
+    if (experiment.lab == "demo")
+        return compare_outputs<demo::testing::BenchAdapter>(
+            demo::testing::BenchMetrics{}, experiment, baseline, candidate, directories, context, output);
+    throw std::runtime_error("Lab " + experiment.lab +
+                             " has no metrics to compare; kinetra_bench compares i4sim's and Demo's outputs");
 }
 } // namespace
 

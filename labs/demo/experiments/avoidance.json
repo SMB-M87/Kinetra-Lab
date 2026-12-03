@@ -5,6 +5,7 @@
   "budgetSeconds": 240,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-48"],
   "seeds": {"from": 1, "count": 30},
+  "baseline": "reciprocal",
   "variants": {
     "reciprocal": {},
     "legacy": {"avoidance": "legacy"}
