@@ -1,8 +1,9 @@
 // Tests of Demo's adapter for kinetra_bench: its scenarios and variants, the faults it names,
 // runs on Kinetra's runner that do not depend on the threads, the event log of a run, the
-// columns of runs.csv, the statistics per variant and scenario, and two comparisons through
-// Kinetra's paired statistics: a variant against itself finds no difference, and legacy
-// steering against reciprocal avoidance finds a decided one.
+// columns of runs.csv, the statistics per variant and scenario, the metrics and objective that
+// kinetra_bench's comparison reads from runs.csv, and two comparisons through Kinetra's paired
+// statistics: a variant against itself finds no difference, and legacy steering against
+// reciprocal avoidance finds a decided one.
 #include "demo/testing/bench_adapter.h"
 
 #include "demo/application.h"
@@ -97,7 +98,8 @@ run_all(const BenchAdapter &bench, std::vector<std::uint32_t> seeds) {
     return {std::move(runs), std::move(results)};
 }
 
-/// The tiers of Demo's objective, each a statistic and whether more of it is better.
+/// The tiers of Demo's objective as statistics of a run, tier 1 split into its two counts, each
+/// with whether more of it is better (BenchMetrics::objective adds the two).
 struct Tier {
     std::string_view column;
     bool higher_is_better;
@@ -486,6 +488,63 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
     CHECK(*decided == "contact_pair_s");
 }
 
+TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
+    const auto bench = adapter({"fleet"}, {{"reciprocal", "{}"}});
+    // A minute of 7,200 ticks: 3 deep overlaps and 2 exhausted sweeps, 240 contact pair-ticks,
+    // 30 legs and 1 timed out, a formation 0.5 units off its slots, 50 waiting windows of 0.1 s
+    // and 120 agent-ticks of avoidance at its limit; then elapsed_ms, ticks_per_second, replay.
+    const CrowdRun result{.ticks = 7200,
+                          .agents = 10,
+                          .awake_ticks = 72000,
+                          .deep_overlaps = 3,
+                          .deepest_overlap = 0.25f,
+                          .sweep_exhausted = 2,
+                          .contact_ticks = 240,
+                          .legs = 30,
+                          .legs_timed_out = 1,
+                          .formation_distance = 360,
+                          .formation_ticks = 720,
+                          .waiting_windows = 50,
+                          .avoidance_limited = 120,
+                          .fingerprint = 0xabc};
+    auto line = fields("reciprocal,fleet,1," + values(bench, result) + ",1440,5000,kinetra_bench run x.json");
+    const BenchMetrics metrics;
+    const auto read = metrics.values(line);
+    REQUIRE(read.size() == BenchMetrics::metrics.size());
+    // Tier 1 adds the deep overlaps and the exhausted sweeps.
+    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000};
+    for (std::size_t m = 0; m < expected.size(); ++m) {
+        CAPTURE(BenchMetrics::metrics[m].name);
+        CHECK(read[m] == doctest::Approx(expected[m]));
+    }
+    // The tiers and margins settled with the user on 2026-12-03, each naming a metric; the
+    // formation error is no tier.
+    for (const auto &tier : BenchMetrics::objective)
+        CHECK(std::any_of(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
+                          [&](const BenchMetrics::Metric &metric) { return metric.name == tier.metric; }));
+    REQUIRE(BenchMetrics::objective.size() == 4);
+    CHECK(BenchMetrics::objective[0].metric == "deep_overlaps_and_exhausted_sweeps");
+    CHECK(BenchMetrics::objective[1].metric == "contact_pair_s");
+    CHECK(BenchMetrics::objective[2].metric == "legs_per_min");
+    CHECK(BenchMetrics::objective[3].metric == "waiting_agent_s");
+    CHECK(BenchMetrics::objective[0].margin == 0);
+    CHECK(BenchMetrics::objective[1].margin == 0.05);
+    CHECK(BenchMetrics::objective[2].margin == 0.01);
+    CHECK(BenchMetrics::objective[3].margin == 0.05);
+    CHECK(std::none_of(BenchMetrics::objective.begin(), BenchMetrics::objective.end(),
+                       [](const BenchMetrics::Tier &tier) { return tier.metric == "formation_error"; }));
+    // More legs are better; less contact and waiting.
+    CHECK_FALSE(BenchMetrics::metrics[2].lower_is_better);
+    CHECK(BenchMetrics::metrics[1].lower_is_better);
+    CHECK(BenchMetrics::metrics[3].lower_is_better);
+
+    auto bad = line;
+    bad[12] = "30x";
+    CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
+    line.pop_back();
+    CHECK_THROWS_AS(metrics.values(line), std::runtime_error);
+}
+
 TEST_CASE("every bundled Demo experiment builds an adapter") {
     std::size_t files = 0;
     for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DEMO_EXPERIMENT_DIR)) {
@@ -503,7 +562,11 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
             settings.push_back(variant.dump());
         }
         CHECK_NOTHROW(BenchAdapter(experiment, settings, json.at("seconds").get<double>()));
+        // A baseline names one of the variants.
+        if (json.contains("baseline"))
+            CHECK(std::find(experiment.variants.begin(), experiment.variants.end(),
+                            json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 3);
+    CHECK(files == 4);
 }

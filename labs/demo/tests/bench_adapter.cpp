@@ -118,6 +118,41 @@ std::string exact(double value) {
     return out.str();
 }
 
+/// The index of `name` among the comma-separated `columns`.
+std::size_t column(std::string_view columns, std::string_view name) {
+    std::size_t index = 0, start = 0;
+    while (true) {
+        const auto end = columns.find(',', start);
+        if (columns.substr(start, end - start) == name)
+            return index;
+        if (end == std::string_view::npos)
+            throw std::logic_error("No column " + std::string(name));
+        start = end + 1;
+        ++index;
+    }
+}
+
+/// Columns of runs.csv: the compared ones, then elapsed_ms, ticks_per_second and replay.
+const std::size_t compared_columns =
+    std::size_t(std::count(BenchAdapter::columns.begin(), BenchAdapter::columns.end(), ',')) + 1;
+const std::size_t runs_columns = compared_columns + 3;
+
+/// The number in the field of column `name` of a runs.csv line.
+double number_field(std::span<const std::string> fields, std::string_view name) {
+    const auto &field =
+        fields[name == "ticks_per_second" ? compared_columns + 1 : column(BenchAdapter::columns, name)];
+    std::size_t used = 0;
+    double value = 0;
+    try {
+        value = std::stod(field, &used);
+    } catch (const std::exception &) {
+        used = 0;
+    }
+    if (used == 0 || used != field.size() || !std::isfinite(value))
+        throw std::runtime_error("Column " + std::string(name) + " holds no number: " + field);
+    return value;
+}
+
 /// One full turn in radians.
 constexpr float full_turn = 6.283185307f;
 /// Draws of a start offset that would crowd another body before the agent keeps its authored
@@ -355,6 +390,27 @@ double CrowdRun::formation_error() const {
 
 double CrowdRun::waiting_seconds() const {
     return double(waiting_windows) * waiting_window_seconds;
+}
+
+std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {
+    if (fields.size() != runs_columns)
+        throw std::runtime_error("A line of runs.csv has " + std::to_string(fields.size()) + " fields, not " +
+                                 std::to_string(runs_columns));
+    const auto field = [&](std::string_view name) { return number_field(fields, name); };
+    const std::array<double, metrics.size()> values{
+        field("deep_overlaps") + field("sweep_exhausted"),
+        field("contact_pair_s"),
+        field("legs_per_min"),
+        field("waiting_agent_s"),
+        field("formation_error"),
+        field("deep_overlaps"),
+        field("sweep_exhausted"),
+        field("legs_timed_out"),
+        field("deepest_overlap"),
+        field("avoidance_limited_agent_s"),
+        field("ticks_per_second"),
+    };
+    return {values.begin(), values.end()};
 }
 
 std::span<const CrowdStatistic> crowd_statistics() {
