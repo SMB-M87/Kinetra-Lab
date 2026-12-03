@@ -86,6 +86,13 @@ struct Blueprint {
     Vec2 dimension, cell_size;
     /// Side of the square a processing place reserves: the largest mover that may use it.
     float mover_max_extent{};
+    /// World units per millimeter of the simulation's own lengths: every mover footprint of
+    /// `mover_spec`, clearance, gap, margin and tolerance, and the lengths and speeds it passes
+    /// to Kinetra, are multiplied by it. 1 for every blueprint file, which holds no such field.
+    /// A floor whose coordinates are all multiplied by a power of two, with this scale and the
+    /// motion settings' speed and acceleration multiplied alike, runs the same factory bit for
+    /// bit (power-of-two scaling, #243).
+    float length_scale{1};
     /// Products a producer may have assigned at once, in 1..100000.
     unsigned producer_max_queue{};
     /// Single units and expanded groups, in file order: units before groups.

@@ -24,11 +24,12 @@ constexpr std::size_t refine_node_budget = 256;
 /// center or a conservative circular recovery envelope cannot fit.
 std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span<const Vec2> route,
                                std::span<const Body *const> obstacles) {
-    return route_around_boxes(floor.grid(), m.body.position, route, obstacles,
-                              {.half_extents = m.body.half_extents,
-                               .clearance = clearance,
-                               .corner_margin = {corner_margin_mm, corner_margin_mm},
-                               .max_nodes = refine_node_budget});
+    return route_around_boxes(
+        floor.grid(), m.body.position, route, obstacles,
+        {.half_extents = m.body.half_extents,
+         .clearance = floor.clearance(),
+         .corner_margin = Vec2{corner_margin_mm, corner_margin_mm} * floor.length_scale(),
+         .max_nodes = refine_node_budget});
 }
 
 /// The grid route of plan_route, refined around stationary movers where needed.
@@ -36,8 +37,9 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::si
                              bool require_departure, std::uint64_t obstruction_steps) {
     const auto &m = fleet.movers[mover];
     auto route = floor.grid().path(m.body.position, target, m.body.half_extents);
-    if (route.empty() || (!require_departure && distance(target, m.parking) > same_point_mm &&
-                          fleet.progress[mover].no_progress < obstruction_steps))
+    if (route.empty() ||
+        (!require_departure && distance(target, m.parking) > same_point_mm * floor.length_scale() &&
+         fleet.progress[mover].no_progress < obstruction_steps))
         return route;
     std::vector<const Body *> obstacles;
     for (std::size_t j = 0; j < fleet.movers.size(); ++j) {
@@ -67,7 +69,8 @@ std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 t
     if (grid.clear(m.body.position, target, m.body.half_extents)) {
         const std::vector<Vec2> direct{target};
         if (std::none_of(obstacles.begin(), obstacles.end(), [&](const Body *other) {
-                return swept_box_overlaps(m.body.position, target, m.body.half_extents + clearance, *other);
+                return swept_box_overlaps(m.body.position, target, m.body.half_extents + floor.clearance(),
+                                          *other);
             }))
             return direct;
     }
@@ -106,12 +109,12 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, std::size_t mover) {
             b.motion = Motion::fixed;
             obstacles.push_back(b);
         }
-    const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3;
-    // Plan in millimeters on a grid of a quarter of the smaller cell dimension.
+    const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
+    // Plan on a grid of a quarter of the smaller cell dimension.
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius);
     navigation.rebuild({{0, 0}, floor.dimension()}, obstacles);
     auto route = navigation.path(m.body.position, m.destination);
-    if (!route.empty() && distance(route.back(), m.destination) < same_point_mm) {
+    if (!route.empty() && distance(route.back(), m.destination) < same_point_mm * floor.length_scale()) {
         m.route.follow(std::move(route));
         m.detour = true;
     }

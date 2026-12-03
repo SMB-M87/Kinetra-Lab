@@ -46,11 +46,12 @@ bool follow_route(Goals &goals, std::size_t i) {
     // A mover on a temporary trip passes a waypoint only where the shorter way stays clear.
     // At a position that is not finite no waypoint is within reach, and advance() would throw.
     if (finite(m.body.position))
-        m.route.advance(
-            m.body.position, 1,
-            PassWithinReach{goals.floor.grid(), m.body.half_extents, [&](std::span<const Vec2> remaining) {
-                                return !temporary || MakeWay::shortcut_clear(goals, m, remaining);
-                            }});
+        m.route.advance(m.body.position, 1,
+                        PassWithinReach{goals.floor.grid(), m.body.half_extents,
+                                        goals.motion.scaled(waypoint_reach_mm),
+                                        [&](std::span<const Vec2> remaining) {
+                                            return !temporary || MakeWay::shortcut_clear(goals, m, remaining);
+                                        }});
     return true;
 }
 } // namespace

@@ -23,24 +23,25 @@ std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
 } // namespace i4sim
 
 namespace i4sim::detail {
-PerTickSettings per_tick_settings(const MotionSettings &settings) {
+PerTickSettings per_tick_settings(const MotionSettings &settings, float length_scale) {
     const auto steps = [&](double seconds) { return steps_in(seconds, settings); };
     const double rate = settings.steps_per_second;
     return {.settings = settings,
             .speed = speed_per_step(settings),
             .acceleration_limit = acceleration_limit_per_step(settings),
             .horizon = horizon_steps(settings),
-            .stop_speed = float(stop_speed_mm_s / rate),
+            .stop_speed = float(stop_speed_mm_s * length_scale / rate),
             .response_time = float(response_seconds * rate),
             .border_lookahead = float(border_lookahead_seconds * rate),
             .reaction = float(reaction_seconds * rate),
-            .travel_speed = float(travel_speed_mm_s / rate),
-            .border_strength = float(border_strength_mm_s / rate),
-            .push_acceleration = float(push_acceleration_mm_s2 / (rate * rate)),
-            .negligible_cut = float(negligible_cut_mm_s / rate),
+            .travel_speed = float(travel_speed_mm_s * length_scale / rate),
+            .border_strength = float(border_strength_mm_s * length_scale / rate),
+            .push_acceleration = float(push_acceleration_mm_s2 * length_scale / (rate * rate)),
+            .negligible_cut = float(negligible_cut_mm_s * length_scale / rate),
             // A distance: the speed in millimeters per second times seconds.
             .passing_progress = float(settings.speed * passing_progress_seconds),
             .passing_bias = float(passing_bias_share / (reaction_seconds * rate)),
+            .length_scale = length_scale,
             .obstruction = steps(obstruction_seconds),
             .replan = steps(replan_seconds),
             .stall = steps(stall_seconds),

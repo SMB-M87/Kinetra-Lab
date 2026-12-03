@@ -29,7 +29,12 @@ namespace demo {
 class TerrainStreamer {
   public:
     /// Terrain from `seed`; nothing is loaded until update() and load().
-    explicit TerrainStreamer(std::uint32_t seed) : terrain_(seed), preview_(seed) {}
+    /// A streamer whose navigation has a resolution of 1 unit and a radius of 0.85, and whose
+    /// index a cell of 4, each times `length_scale`, the simulation's; the generated terrain
+    /// is not scaled.
+    explicit TerrainStreamer(std::uint32_t seed, float length_scale = 1)
+        : terrain_(seed), preview_(seed), navigation_(length_scale, 0.85f * length_scale),
+          index_(4 * length_scale) {}
 
     /// The terrain chunks that physics uses, around the player.
     const Terrain &terrain() const { return terrain_; }
@@ -75,7 +80,7 @@ class TerrainStreamer {
     kinetra::Navigation navigation_;
     /// The loaded terrain bodies, and an index of their bounds: index i is loaded_[i].
     std::vector<kinetra::Body> loaded_;
-    kinetra::SpatialGrid index_{4};
+    kinetra::SpatialGrid index_;
     /// Per loaded body: where in the chunks it comes from, none for an arranged obstacle,
     /// and its handle (handles()).
     std::vector<std::optional<Source>> sources_;

@@ -5,7 +5,10 @@
 // physical time step.
 //
 // Each value replaces a literal that was repeated in the code. The golden and pressure
-// suites pin the exact results, so a changed value is a behavior change.
+// suites pin the exact results, so a changed value is a behavior change. Every length and
+// speed here is in millimeters of a blueprint at `Blueprint::length_scale` 1; the components
+// multiply them by the scale (`PerTickSettings::scaled`, `FloorPlan::length_scale`), so that a
+// floor scaled by a power of two runs bit for bit alike.
 #include <kinetra/simulation/math.h>
 
 #include <cstdint>
@@ -14,8 +17,6 @@ namespace i4sim::detail {
 /// Clearance in millimeters added per axis around a footprint when checking routes, zones
 /// and parking places; also the steering clearance between movers.
 inline constexpr float clearance_mm = 2;
-/// `clearance_mm` on both axes.
-inline constexpr kinetra::Vec2 clearance{clearance_mm, clearance_mm};
 
 /// Speed in millimeters per second below which a mover counts as standing still.
 inline constexpr double stop_speed_mm_s = 10;

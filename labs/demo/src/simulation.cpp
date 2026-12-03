@@ -1,5 +1,6 @@
 #include "demo/simulation.h"
 
+#include <cmath>
 #include <cstddef>
 #include <kinetra/simulation/math.h>
 #include <stdexcept>
@@ -8,8 +9,11 @@
 
 namespace demo {
 using namespace kinetra;
-Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario)
-    : scenario_(scenario), streamer_(seed) {
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
+    : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario), streamer_(seed, length_scale),
+      walker_(length_scale), population_(length_scale) {
+    if (!std::isfinite(length_scale) || !(length_scale > 0))
+        throw std::invalid_argument("The length scale must be finite and positive");
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
     if (scenario_ != Scenario::terrain) {
@@ -200,6 +204,7 @@ std::optional<BodyHandle> Simulation::selected_body() const {
 
 TickContext Simulation::tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance) {
     return {.dt = dt,
+            .length_scale = length_scale_,
             .control = control,
             .tuning = tuning_,
             .reciprocal_avoidance = reciprocal_avoidance,

@@ -9,6 +9,7 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
+/// The constants below are in millimeters at length scale 1 (`PerTickSettings::scaled`).
 /// SAFETY STOP keeps a mover this far, in millimeters, from every neighbor: more than the
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
 constexpr float safety_gap_mm = 0.05f;
@@ -29,9 +30,11 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
     // Movers are unrotated boxes, so a box is its position and half extents.
     const Vec2 center = movers[i].body.position, half = movers[i].body.half_extents;
     const auto borders = goals.floor.borders();
+    const float safety_gap = goals.motion.scaled(safety_gap_mm),
+                border_gap = goals.motion.scaled(border_gap_mm), flush = goals.motion.scaled(flush_mm);
     // An obstacle farther than the move and the gap on either axis cannot be reached in this
     // tick; most are, so the test skips them first.
-    const float reach = std::max(std::abs(move.x), std::abs(move.y)) + safety_gap_mm;
+    const float reach = std::max(std::abs(move.x), std::abs(move.y)) + safety_gap;
     // Each obstacle cuts the move or a component of it. A cut can turn the move toward an
     // obstacle tested before, so the tests repeat until nothing changes, and a move still
     // changing after a few rounds becomes no move, which is always safe.
@@ -42,7 +45,7 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
                 const Vec2 offset = center - position, extent = half + extents;
                 if (std::abs(offset.x) - extent.x > reach || std::abs(offset.y) - extent.y > reach)
                     return;
-                const auto next = clear_box_move(offset, wanted, extent, gap, flush_mm);
+                const auto next = clear_box_move(offset, wanted, extent, gap, flush);
                 if (next != wanted) {
                     wanted = next;
                     by = id;
@@ -51,12 +54,12 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
             };
             // Every neighbor where it stands now: those that moved this tick at their new place.
             for (const auto id : around.neighbor_ids)
-                keep_clear(movers[id].body.position, movers[id].body.half_extents, id, safety_gap_mm);
+                keep_clear(movers[id].body.position, movers[id].body.half_extents, id, safety_gap);
             for (const auto id : around.border_ids) {
                 const auto &edge = borders[id];
                 keep_clear((edge.start + edge.end) / 2,
                            {std::abs(edge.end.x - edge.start.x) / 2, std::abs(edge.end.y - edge.start.y) / 2},
-                           movers.size() + id, border_gap_mm);
+                           movers.size() + id, border_gap);
             }
             if (!changed)
                 return wanted;

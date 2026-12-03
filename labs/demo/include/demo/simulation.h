@@ -68,7 +68,17 @@ class Simulation {
     /// passive props. Its seeded terrain loads with the first stream(). Authored layouts
     /// start with their own bodies. Throws std::invalid_argument for a count outside the
     /// range or an unknown scenario, and std::runtime_error when an agent cannot spawn.
-    explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
+    ///
+    /// `length_scale` is world units per unit of the simulation's own lengths: the world's
+    /// broad-phase cell and contact tolerances, the navigation's resolution and radius, the
+    /// arrival distances, the route lookahead and passing geometry, the steering's slow and
+    /// stop radii, neighbor range and avoidance tolerances, and the speeds among them. Bodies,
+    /// goals, areas, gravity and `tuning()` are the caller's to scale; the authored layouts
+    /// and the generated terrain are not scaled. An arranged scene (arrange()) scaled by a
+    /// power of two, with this scale and the tuning scaled alike, runs bit for bit scaled
+    /// (#243). Throws std::invalid_argument unless it is finite and positive.
+    explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain,
+                        float length_scale = 1);
 
     // Views of the parts, each with the part's own queries. A reference stays valid as long
     // as the simulation, what it returns until the next stream(), arrange() or update().
@@ -234,6 +244,8 @@ class Simulation {
     /// Navigation and teleport limits for all authored scenarios, in world units.
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
 
+    /// World units per unit of the simulation's own lengths; before the parts built with it.
+    float length_scale_;
     /// The world: the movers and the loaded terrain.
     BodyStore bodies_;
     Scenario scenario_;

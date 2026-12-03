@@ -12,7 +12,8 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
     : grid_(blueprint.dimension, blueprint.cell_size),
       zone_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)),
       border_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)), cell_size_(blueprint.cell_size),
-      dimension_(blueprint.dimension), mover_max_extent_(blueprint.mover_max_extent) {
+      dimension_(blueprint.dimension), mover_max_extent_(blueprint.mover_max_extent),
+      length_scale_(blueprint.length_scale) {
     auto block_area = [&](Vec2 p, Vec2 size) {
         for (float y = p.y; y < p.y + size.y; y += cell_size_.y)
             for (float x = p.x; x < p.x + size.x; x += cell_size_.x) {
@@ -38,8 +39,9 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         wall.shape = Shape::box;
         wall.motion = Motion::fixed;
         wall.position = (edge.start + edge.end) / 2;
-        wall.half_extents = {std::max(0.001f, std::abs(edge.end.x - edge.start.x) / 2),
-                             std::max(0.001f, std::abs(edge.end.y - edge.start.y) / 2)};
+        const float thinnest = 0.001f * length_scale_;
+        wall.half_extents = {std::max(thinnest, std::abs(edge.end.x - edge.start.x) / 2),
+                             std::max(thinnest, std::abs(edge.end.y - edge.start.y) / 2)};
     }
     border_index_.rebuild(border_boxes_);
     find_junctions();
@@ -47,7 +49,7 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
     find_corridors();
     std::vector<Aabb> boxes;
     for (const auto &zone : zones_) {
-        const auto extent = zone.half_extents + clearance;
+        const auto extent = zone.half_extents + clearance();
         boxes.push_back({zone.center - extent, zone.center + extent});
     }
     zone_index_.rebuild(boxes);

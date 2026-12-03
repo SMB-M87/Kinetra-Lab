@@ -101,6 +101,9 @@ class Traffic {
     /// The stall threshold, the corridor retry and the standing speed of the current step.
     std::uint64_t stall_steps_{}, retry_steps_{};
     float stop_speed_{};
+    /// The blueprint's length scale, from the last configure(): world units per millimeter of
+    /// the margins and tolerances below.
+    float length_scale_{1};
 
     void release_corridor_recovery(std::size_t zone, Fleet &fleet, std::uint64_t tick,
                                    const kinetra::Body &corridor);

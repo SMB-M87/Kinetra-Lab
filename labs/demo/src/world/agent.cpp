@@ -9,8 +9,10 @@
 #include <optional>
 
 namespace demo {
-Agent::Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed)
-    : body_(body), home_(home), goal_(home), random_(seed ^ (std::uint32_t(mover) * 2654435761u)) {
+Agent::Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed,
+             float length_scale)
+    : body_(body), home_(home), goal_(home), length_scale_(length_scale),
+      trip_(scaled(trip_settings, length_scale)), random_(seed ^ (std::uint32_t(mover) * 2654435761u)) {
     heading_ = unit() * full_turn;
 }
 
@@ -99,7 +101,7 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body,
     steers_without_route_ = wandering && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
-    const auto target = visible_route_target(navigation);
+    const auto target = visible_route_target(navigation, length_scale_);
     // A leg is chosen when the last one is over, or when its route was lost and is due again.
     const bool lost_leg = trip_.following() && trip_.route().empty() && trip_.replan_in() - dt <= 0;
     if (wandering && (wandering->leg_left <= 0 || lost_leg)) {
@@ -156,10 +158,10 @@ void Agent::choose_wander_goal(Wandering &wandering, const kinetra::Body &body,
         kinetra::length(to_home) > wander.range ? kinetra::atan2(to_home.y, to_home.x) : heading_;
     for (int attempt = 0; attempt < 12; ++attempt) {
         const float turn = kinetra::uniform_signed_unit(random_) * (attempt < 6 ? 0.7f : 3.14159265f);
-        const float distance = 4 + unit() * 4;
+        const float distance = (4 + unit() * 4) * length_scale_;
         auto candidate = body.position + kinetra::rotated({distance, 0}, heading + turn);
         auto path = navigation.path(body.position, candidate);
-        if (path.empty() || kinetra::length(path.back() - body.position) < 2)
+        if (path.empty() || kinetra::length(path.back() - body.position) < 2 * length_scale_)
             continue;
         trip_.follow(std::move(path));
         heading_ = heading + turn;

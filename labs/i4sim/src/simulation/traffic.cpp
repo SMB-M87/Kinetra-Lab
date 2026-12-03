@@ -26,9 +26,10 @@ bool inside(const Mover &mover, const Body &corridor) {
 /// edge, where the rounding of a position on the largest floor leaves it a thousandth of a
 /// millimeter to either side: it waits outside and is no occupant.
 constexpr float pocket_depth_mm = 0.01f;
-/// Whether the box `body` reaches into `pocket` by more than `pocket_depth_mm` on both axes.
-bool in_pocket(Aabb body, Aabb pocket) {
-    return body.overlaps(pocket.expanded({-pocket_depth_mm, -pocket_depth_mm}));
+/// Whether the box `body` reaches into `pocket` by more than `depth` (`pocket_depth_mm` in
+/// world units) on both axes.
+bool in_pocket(Aabb body, Aabb pocket, float depth) {
+    return body.overlaps(pocket.expanded({-depth, -depth}));
 }
 } // namespace
 
@@ -40,6 +41,7 @@ void Traffic::configure(const FloorPlan &floor, const PerTickSettings &motion) {
     stall_steps_ = motion.stall;
     retry_steps_ = motion.corridor_retry;
     stop_speed_ = motion.stop_speed;
+    length_scale_ = motion.length_scale;
     for (std::size_t j = 0; j < zones_.size(); ++j)
         if (!(floor.zones()[j].corridor ? motion.settings.corridor_traffic
                                         : motion.settings.junction_traffic)) {
@@ -110,7 +112,7 @@ void Traffic::recover_corridors(const FloorPlan &floor, Fleet &fleet, std::uint6
         const auto &shape = floor.zones()[j];
         Body corridor;
         corridor.position = shape.center;
-        corridor.half_extents = shape.half_extents + clearance;
+        corridor.half_extents = shape.half_extents + floor.clearance();
         if (zones_[j].recovery)
             release_corridor_recovery(j, fleet, tick, corridor);
         if (!zones_[j].recovery && tick >= zones_[j].retry_at)
@@ -174,25 +176,25 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
         for (float side : {-1.f, 1.f}) {
             Vec2 refuge = shape.center;
             if (shape.vertical) {
-                refuge.y +=
-                    backwards * (shape.half_extents.y +
-                                 std::max(floor.cell_size().y / 2, m.body.half_extents.y + refuge_margin_mm));
+                refuge.y += backwards * (shape.half_extents.y +
+                                         std::max(floor.cell_size().y / 2,
+                                                  m.body.half_extents.y + refuge_margin_mm * length_scale_));
                 refuge.x += side * floor.cell_size().x;
             } else {
-                refuge.x +=
-                    backwards * (shape.half_extents.x +
-                                 std::max(floor.cell_size().x / 2, m.body.half_extents.x + refuge_margin_mm));
+                refuge.x += backwards * (shape.half_extents.x +
+                                         std::max(floor.cell_size().x / 2,
+                                                  m.body.half_extents.x + refuge_margin_mm * length_scale_));
                 refuge.y += side * floor.cell_size().y;
             }
-            auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + clearance);
+            auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + floor.clearance());
             if (route.empty())
                 continue;
             const bool clear = refuge_clear(j, id, route, fleet, index);
             const float cost = polyline_length(m.body.position, route);
+            const float cost_tolerance = cost_tolerance_mm * length_scale_;
             // The shorter retreat yields; on a tie the higher mover index does.
-            if (clear &&
-                (cost < best - cost_tolerance_mm || (std::abs(cost - best) <= cost_tolerance_mm &&
-                                                     zone.recovery && id > zone.recovery->yielding))) {
+            if (clear && (cost < best - cost_tolerance || (std::abs(cost - best) <= cost_tolerance &&
+                                                           zone.recovery && id > zone.recovery->yielding))) {
                 const auto passing = id == occupants[0] ? occupants[1] : occupants[0];
                 zone.recovery = CorridorRecovery{id,
                                                  passing,
@@ -212,7 +214,7 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
 bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<Vec2> &route,
                            const Fleet &fleet, const SpatialGrid &index) const {
     const auto &m = fleet.movers[mover];
-    const auto extent = m.body.half_extents + clearance;
+    const auto extent = m.body.half_extents + Vec2{clearance_mm, clearance_mm} * length_scale_;
     // The exit pockets reserved at the other corridors' mouths.
     for (std::size_t k = 0; k < zones_.size(); ++k)
         if (k != j && zones_[k].exit &&
@@ -235,10 +237,11 @@ void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fle
     // At a position that is not finite no waypoint is within reach, and advance() would throw.
     if (finite(yielding.body.position))
         recovery.route.advance(yielding.body.position, 1,
-                               PassWithinReach<>{floor.grid(), yielding.body.half_extents});
-    recovery.yielded =
-        recovery.yielded || (distance(yielding.body.position, recovery.refuge) < arrival_distance_mm &&
-                             length(yielding.body.velocity) < stop_speed_);
+                               PassWithinReach<>{floor.grid(), yielding.body.half_extents,
+                                                 waypoint_reach_mm * floor.length_scale()});
+    recovery.yielded = recovery.yielded || (distance(yielding.body.position, recovery.refuge) <
+                                                arrival_distance_mm * length_scale_ &&
+                                            length(yielding.body.velocity) < stop_speed_);
     fleet.controls[recovery.yielding] =
         TrafficControl{j, recovery.route.route().front(), recovery.route.route().size() == 1};
     yielding.coordination.corridor_retreating = true;
@@ -285,7 +288,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
             const auto &shape = floor.zones()[j];
             if (!(shape.corridor ? motion.settings.corridor_traffic : motion.settings.junction_traffic))
                 continue;
-            const Vec2 half = shape.half_extents + clearance;
+            const Vec2 half = shape.half_extents + floor.clearance();
             const auto offset = m.body.position - shape.center;
             const auto extent = m.body.half_extents + half;
             if (std::abs(offset.x) < extent.x && std::abs(offset.y) < extent.y)
@@ -368,12 +371,12 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
         if (admission.agent == id || requests.occupied[id] ||
             (fleet.controls[id] && fleet.controls[id]->zone == j))
             continue;
-        auto half = shape.half_extents + clearance;
+        auto half = shape.half_extents + floor.clearance();
         if (shape.corridor) {
             // Leave a body-length exit pocket free at either mouth, even
             // when a parked occupant has no route indicating its exit yet.
             const float braking =
-                braking_distance(motion.speed, motion.acceleration_limit) + pocket_margin_mm;
+                braking_distance(motion.speed, motion.acceleration_limit) + motion.scaled(pocket_margin_mm);
             if (!shape.vertical)
                 half.x += 2 * fleet.max_half.x + braking;
             else
@@ -404,7 +407,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
         const auto velocity = moving.moving() && !moving.operator_held ? moving.body.velocity : Vec2{};
         const auto coast = moving.body.position +
                            velocity * (length(velocity) / motion.acceleration_limit + motion.reaction);
-        if (in_pocket(bodies[other], exit) ||
+        if (in_pocket(bodies[other], exit, pocket_depth_mm * length_scale_) ||
             swept_box_overlaps(moving.body.position, coast, moving.body.half_extents, pocket))
             available = false;
     }
@@ -429,7 +432,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const PerTic
             auto &m = fleet.movers[id];
             if ((fleet.controls[id] && fleet.controls[id]->zone == j) || id == exit.agent ||
                 requests.occupied[id] || m.operator_held || !m.moving() || m.route.route().empty() ||
-                in_pocket(bodies[id], exit.area))
+                in_pocket(bodies[id], exit.area, pocket_depth_mm * length_scale_))
                 continue;
             const auto coast =
                 m.body.position +
@@ -452,7 +455,7 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
                                         const PerTickSettings &motion) const {
     Body zone;
     zone.position = shape.center;
-    zone.half_extents = shape.half_extents + clearance;
+    zone.half_extents = shape.half_extents + floor.clearance();
     const Vec2 extent = zone.half_extents + m.body.half_extents;
     const Vec2 low = zone.position - extent, high = zone.position + extent;
     bool entered = false;
@@ -475,9 +478,9 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
                 leave = std::min(leave, (low.y - from.y) / travel.y);
             const auto cleared = from + travel * std::clamp(leave, 0.f, 1.f);
             const float braking_space =
-                braking_distance(motion.speed, motion.acceleration_limit) + clearance_mm;
+                braking_distance(motion.speed, motion.acceleration_limit) + motion.scaled(clearance_mm);
             const auto end = cleared + limited(to - cleared, braking_space);
-            const auto footprint = m.body.half_extents + clearance;
+            const auto footprint = m.body.half_extents + floor.clearance();
             if (!floor.grid().clear(cleared, end, footprint))
                 return std::nullopt;
             return Aabb{{std::min(cleared.x, end.x) - footprint.x, std::min(cleared.y, end.y) - footprint.y},

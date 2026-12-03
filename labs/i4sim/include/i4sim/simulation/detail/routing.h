@@ -17,18 +17,20 @@ struct AnyShortcut {
 };
 /// i4sim's waypoint rule, a target policy of kinetra::RouteFollower: a mover at `position`
 /// passes the next waypoint of `route` while another one follows it, it lies within
-/// waypoint_reach_mm of the next one, the leg from `position` to the one after it is clear
-/// for its footprint `half_extents` on `grid`, and `shortcut` allows the waypoints that would
-/// remain. Returns the next waypoint left. It never passes the last waypoint, and never one
-/// out of reach: waypoints in sight are not skipped. `route` must hold a waypoint.
+/// `reach` (waypoint_reach_mm in world units) of the next one, the leg from `position` to the one after it is
+/// clear for its footprint `half_extents` on `grid`, and `shortcut` allows the waypoints that would remain.
+/// Returns the next waypoint left. It never passes the last waypoint, and never one out of reach: waypoints
+/// in sight are not skipped. `route` must hold a waypoint.
 template <class Shortcut = AnyShortcut> struct PassWithinReach {
     const kinetra::WeightedGrid &grid;
     kinetra::Vec2 half_extents;
+    /// waypoint_reach_mm in world units: `PerTickSettings::scaled(waypoint_reach_mm)`.
+    float reach;
     /// Called with the waypoints after the next one, at least one; true allows passing it.
     Shortcut shortcut{};
 
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
-        while (route.size() > 1 && kinetra::distance(position, route.front()) < waypoint_reach_mm &&
+        while (route.size() > 1 && kinetra::distance(position, route.front()) < reach &&
                grid.clear(position, route[1], half_extents) &&
                shortcut(std::span<const kinetra::Vec2>(route).subspan(1)))
             route.erase(route.begin());
@@ -36,7 +38,7 @@ template <class Shortcut = AnyShortcut> struct PassWithinReach {
     }
 };
 template <class Shortcut>
-PassWithinReach(const kinetra::WeightedGrid &, kinetra::Vec2, Shortcut) -> PassWithinReach<Shortcut>;
+PassWithinReach(const kinetra::WeightedGrid &, kinetra::Vec2, float, Shortcut) -> PassWithinReach<Shortcut>;
 
 /// Plans a grid route for `mover` to `destination`; empty when there is none.
 ///

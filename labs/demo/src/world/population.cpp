@@ -74,7 +74,8 @@ void Population::place(std::span<const BodyHandle> movers, std::uint32_t seed, c
     agents_.clear();
     for (const auto mover : movers) {
         const auto &body = bodies.body(mover);
-        auto &agent = agents_.emplace_back(mover, bodies.mover_index(mover), body.position, seed);
+        auto &agent =
+            agents_.emplace_back(mover, bodies.mover_index(mover), body.position, seed, length_scale_);
         agent.update_visibility(bounds(body), body);
     }
 }
@@ -145,7 +146,7 @@ bool Population::spawn(Vec2 position, const Terrain::Chunks &chunks, BodyStore &
             if (collide(b, obstacle))
                 return false;
     const std::size_t mover = bodies.moving_count();
-    agents_.emplace_back(bodies.add_mover(b), mover, position, seed);
+    agents_.emplace_back(bodies.add_mover(b), mover, position, seed, length_scale_);
     return true;
 }
 } // namespace demo

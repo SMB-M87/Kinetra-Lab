@@ -1,6 +1,7 @@
 #pragma once
 
 #include "demo/input/player_control.h"
+#include "demo/world/route.h"
 
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/route_follower.h>
@@ -20,6 +21,11 @@ class PlayerWalker {
     /// The settings of the walk, as the class describes them.
     static constexpr kinetra::RouteFollowerSettings settings{2, 0.4f, kinetra::ReplanGoal::kept,
                                                              kinetra::FailedReplan::drops_route};
+
+    /// A walker whose arrival distance and route lookahead are times `length_scale`, the
+    /// simulation's.
+    explicit PlayerWalker(float length_scale = 1)
+        : length_scale_(length_scale), walk_{scaled(settings, length_scale)} {}
 
     /// Waypoints of the route; empty while the player has no goal.
     std::span<const kinetra::Vec2> route() const { return walk_.route(); }
@@ -47,6 +53,7 @@ class PlayerWalker {
 
   private:
     /// The walk; follows nothing while the player does not walk.
-    kinetra::RouteFollower walk_{settings};
+    float length_scale_;
+    kinetra::RouteFollower walk_;
 };
 } // namespace demo

@@ -42,8 +42,10 @@ class Agent {
     /// An agent driving world body `body`, wandering around `home`. Its random sequence is
     /// derived from `seed` and `mover`, its body's mover index when it was added
     /// (BodyStore::movers()), so agents of one simulation wander differently but repeatably.
-    /// It starts dormant: update_visibility() wakes it.
-    Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed = 0);
+    /// It starts dormant: update_visibility() wakes it. Its arrival distance, route lookahead
+    /// and wander legs are times `length_scale`, the simulation's.
+    Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed = 0,
+          float length_scale = 1);
 
     /// Handle of the agent's body in the simulation's world; it names the body for the
     /// agent's whole life.
@@ -182,8 +184,10 @@ class Agent {
     kinetra::BodyHandle body_;
     /// `goal_`: the point goal() reports outside a trip.
     kinetra::Vec2 home_, goal_;
+    /// The simulation's length scale.
+    float length_scale_;
     /// Commanded travel or the current wander leg; follows nothing otherwise.
-    kinetra::RouteFollower trip_{trip_settings};
+    kinetra::RouteFollower trip_;
     bool active_{};
     Activity activity_{Wandering{}};
     /// What steers_without_route() reports: a record of the last active tick.

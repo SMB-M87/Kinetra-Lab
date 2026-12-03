@@ -32,7 +32,8 @@ struct TickSnapshot {
     std::vector<kinetra::Body> bodies;
     /// Per moving body: whether it shares the avoidance effort (an awake agent).
     std::vector<bool> cooperative;
-    /// The snapshot's bounds, for neighbor queries.
+    /// The snapshot's bounds, for neighbor queries; PrepareTick gives it a cell of 4 units
+    /// times the length scale.
     kinetra::SpatialGrid neighbors{4};
     /// Largest bounding radius and speed in the snapshot (the speed at least the top
     /// speed), which bound how far away a neighbor can still matter.
@@ -72,6 +73,8 @@ struct SteeringInputs {
 struct TickContext {
     /// The tick's length.
     float dt;
+    /// World units per unit of the simulation's own lengths (Simulation's `length_scale`).
+    float length_scale{1};
     /// The player's input of this tick.
     const PlayerControl &control;
     /// The motion and wander values, validated before the tick.
