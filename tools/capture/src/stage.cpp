@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -200,13 +201,13 @@ void Stage::point_at(Vec2 point) {
     step();
 }
 
-Vec2 Stage::settings_point(SettingsRow row) const {
+Vec2 Stage::settings_point(std::string_view label) const {
     // A panel with the same Lab rows has the same layout; the flags and help lines do not
     // move collapsed rows.
     bool statistics{}, debug{}, frame_times{};
     const kinetra::SettingsOverlay panel(
         kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
-    return panel.row_point(viewport(), std::size_t(row));
+    return panel.row_point(viewport(), kinetra_lab::settings_row(label));
 }
 
 void Stage::toggle_debug_menu() {
@@ -223,35 +224,27 @@ void Stage::open_settings() {
     advance();
 }
 
-void Stage::click_setting(SettingsRow row) {
-    click(settings_point(row));
+void Stage::click_setting(std::string_view label) {
+    click(settings_point(label));
 }
 
-void Stage::toggle_setting(SettingsRow row) {
+void Stage::toggle_setting(std::string_view label) {
     const Vec2 rest = pointer_;
     open_settings();
-    click_setting(row);
+    click_setting(label);
     open_settings();
     pointer_ = rest;
-}
-
-void Stage::click_debug_row(std::size_t row) {
-    // Where SettingsOverlay::update_debug() places the session's menu; the row point does not
-    // depend on the rows.
-    kinetra::DebugMenu menu;
-    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
-    click(menu.row_point(viewport(), row));
 }
 
 void Stage::click_debug_label(std::string_view label) {
     auto *lab = dynamic_cast<kinetra_lab::Session *>(&session());
     if (!lab)
         throw std::logic_error("Scene " + scene_ + " clicked a row by label in a session without labels");
-    const auto rows = lab->debug_rows();
-    const auto found = std::ranges::find(rows, label, &kinetra::DebugRowLabel::label);
-    if (found == rows.end())
-        throw std::runtime_error("Scene " + scene_ + " found no debug-menu row " + std::string(label));
-    click_debug_row(std::size_t(found - rows.begin()));
+    try {
+        click(kinetra_lab::debug_row_point(viewport(), lab->debug_rows(), label));
+    } catch (const std::runtime_error &error) {
+        throw std::runtime_error("Scene " + scene_ + ": " + error.what());
+    }
 }
 
 void Stage::shot() {

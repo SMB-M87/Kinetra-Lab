@@ -33,10 +33,6 @@ using FrameSink = std::function<void(const Canvas &)>;
 /// Size and rate of the tour video.
 inline constexpr int tour_width = 1920, tour_height = 1080, tour_frames_per_second = 60;
 
-/// Index of the row with `label` in `rows`. Throws std::runtime_error that lists the labels
-/// present when there is none: the menu changed, or the wrong section is open.
-std::size_t row_with_label(std::span<const kinetra::DebugRowLabel> rows, std::string_view label);
-
 /// A scripted user in front of the bundled launcher.
 ///
 /// The tour owns the launcher's session host and menu and drives them as
@@ -140,8 +136,11 @@ class Tour {
     /// Shows or hides the debug menu with Shift+Ctrl.
     void toggle_debug_menu();
     /// Clicks the label of the row `label`, found through kinetra_lab::Session::debug_rows().
+    /// Throws std::runtime_error as kinetra_lab::debug_row_point() does: no such row, or one below the
+    /// window.
     void click_row(std::string_view label);
-    /// Clicks the `[+]` button of the row `label` `times` times, or with `up` false its `[-]`.
+    /// Clicks the `[+]` button of the row `label` `times` times, or with `up` false its `[-]`;
+    /// throws as click_row() does.
     void step_row(std::string_view label, bool up, int times = 1);
 
     // The settings panel of the running session.
@@ -150,8 +149,9 @@ class Tour {
     /// help lines of the session's SIM CONTROLS and DEBUG CONTROLS sections, which decide
     /// where the rows and buttons below an open section are.
     void open_settings(std::size_t sim_lines, std::size_t debug_lines);
-    /// Clicks `row` of the open settings panel.
-    void click_setting(SettingsRow row);
+    /// Clicks the row labelled `label` of the open settings panel
+    /// (kinetra_lab::settings_row). Throws std::runtime_error when no settings row has it.
+    void click_setting(std::string_view label);
     /// Clicks the action button of the open panel whose center is at panel x `x`:
     /// SettingsOverlay::leave_x (SCENARIOS, DIFFICULTY or BLUEPRINTS), resume_x or exit_x. The
     /// panel is closed afterwards.
@@ -176,7 +176,6 @@ class Tour {
     void read_frame();
     void draw_overlays();
     void press_button(bool right);
-    kinetra::Vec2 row_point(std::size_t row, float panel_x) const;
 
     kinetra::Runtime &runtime_;
     FrameSink sink_;

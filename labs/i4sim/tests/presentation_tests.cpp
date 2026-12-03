@@ -37,6 +37,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -67,29 +68,14 @@ std::filesystem::path without_scenario(std::string_view name, const std::filesys
     return file;
 }
 
-/// Rows of the debug menu (FactoryController::menu), counted from 0 below its heading. The
-/// menu opens with SIMULATION open; opening a section closes the open one, so the open
-/// section's rows always start right below its heading.
-namespace menu_row {
-/// The SIMULATION heading, and the LAYERS and MOTION headings while SIMULATION, with its
-/// five rows, is open.
-constexpr unsigned simulation = 0, layers_below_simulation = 6, motion_below_simulation = 7;
-/// LAYERS open: heading on row 1, then GRID, HEATMAP and PATHS.
-constexpr unsigned layers = 1, paths = 4;
-/// MOTION open: heading on row 2, then PROFILE, PLANNER, RECOVERY, SAFETY STOP, SPEED, FORCE,
-/// HORIZON, STEP and RESET PARAMETERS, then the TRAFFIC heading.
-constexpr unsigned motion = 2, profile = 3, planner = 4, speed = 7, force = 8, horizon = 9,
-                   traffic_below_motion = 12;
-/// The values of the open PROFILE list, below its row.
-constexpr unsigned improved = 4, original = 5, reciprocal = 7;
-/// The values of the open PLANNER list, below its row.
-constexpr unsigned plain_a_star = 6;
-/// TRAFFIC open: heading on row 3, then its check boxes, of which the cases use these four.
-constexpr unsigned corridor = 4, junction = 5, parking = 6, predictive = 7;
-/// The SYSTEMS heading while SIMULATION is open; SYSTEMS open: heading on row 4, then
-/// PREPARE ROUTES and RESOLVE CONTACTS.
-constexpr unsigned systems_below_simulation = 9, prepare_routes = 5, resolve_contacts = 6;
-} // namespace menu_row
+/// Where a click acts on the debug-menu row labelled `label` of `session`, as the session
+/// lists its rows now (kinetra_lab::Session::debug_rows), with the menu where sessions place
+/// it: on its label, or at panel x `x`. Throws, naming the rows, when no row has the label or
+/// it lies below the window (kinetra_lab::debug_row_point).
+Vec2 row_point(kinetra_lab::Session &session, Vec2 viewport, std::string_view label,
+               std::optional<float> x = std::nullopt) {
+    return kinetra_lab::debug_row_point(viewport, session.debug_rows(), label, x);
+}
 
 /// A settings panel with the same Lab rows as a session's, its help collapsed as the
 /// session's panel opens: the tests find the session's rows and buttons through it, so they
@@ -231,9 +217,9 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
-    // The button is the settings panel's, so it works with the debug mode off: STATISTICS is
-    // row 0 and DEBUG MODE row 1 of the Lab rows.
-    click_in_settings(*session, input, camera, settings_mirror().row_point(camera.viewport, 1));
+    // The button is the settings panel's, so it works with the debug mode off.
+    click_in_settings(*session, input, camera,
+                      settings_mirror().row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE")));
     session->advance(0, click_at(input, settings_action(camera.viewport, SettingsOverlay::resume_x)), camera);
     click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
     CHECK_MESSAGE(session->request() == SessionRequest::none, "BLUEPRINTS stays in i4sim");
@@ -305,8 +291,7 @@ TEST_CASE("the mover inspector and debug pause work together") {
     CHECK(title_visible());
     click(runtime.camera.world_to_screen({1300, -700}), true);
     CHECK(title_visible());
-    // RUNNING, the first row below SIMULATION.
-    const auto running = placed_menu().row_point(runtime.camera.viewport, 1);
+    const auto running = row_point(*session, runtime.camera.viewport, "RUNNING");
     // A showcase scene loads running.
     click(running);
     CHECK(session->status().ends_with("PAUSED"));
@@ -365,17 +350,17 @@ TEST_CASE("a SYSTEMS row switches a motion system off, and the summary names it 
     REQUIRE(ordinary.ends_with("PAUSED"));
     session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), runtime.camera);
     session->render(runtime);
-    const auto click_row = [&](unsigned row) {
-        session->advance(0, click_at(input, placed_menu().row_point(runtime.camera.viewport, row)),
+    const auto click_row = [&](std::string_view label) {
+        session->advance(0, click_at(input, row_point(*session, runtime.camera.viewport, label)),
                          runtime.camera);
     };
-    click_row(menu_row::systems_below_simulation);
-    click_row(menu_row::resolve_contacts);
+    click_row("SYSTEMS");
+    click_row("RESOLVE CONTACTS");
     CHECK(session->status() == ordinary + " | systems off: RESOLVE CONTACTS");
-    click_row(menu_row::prepare_routes);
+    click_row("PREPARE ROUTES");
     CHECK(session->status() == ordinary + " | systems off: PREPARE ROUTES, RESOLVE CONTACTS");
-    click_row(menu_row::prepare_routes);
-    click_row(menu_row::resolve_contacts);
+    click_row("PREPARE ROUTES");
+    click_row("RESOLVE CONTACTS");
     CHECK(session->status() == ordinary);
     session->render(runtime);
     CHECK(glGetError() == GL_NO_ERROR);
@@ -421,16 +406,17 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos, "Pause control failed");
     // Shift+Ctrl opens and closes the debug menu.
     session->advance(0, debug_menu(), runtime.camera);
-    // A click on menu row `row`, where it runs the row's action.
-    auto click_row = [&](unsigned row) {
-        session->advance(0, click_at(input, placed_menu().row_point(runtime.camera.viewport, row)),
+    // A click on the menu row labelled `label`, where it runs the row's action.
+    auto click_row = [&](std::string_view label) {
+        session->advance(0, click_at(input, row_point(*session, runtime.camera.viewport, label)),
                          runtime.camera);
     };
-    // A click on the [+] button of menu row `row`, or with `up` false on its [-] button.
-    auto click_step = [&](unsigned row, bool up = true) {
+    // A click on the [+] button of the menu row labelled `label`, or with `up` false on its
+    // [-] button.
+    auto click_step = [&](std::string_view label, bool up = true) {
         const float x =
             (up ? DebugMenu::increase_left : DebugMenu::decrease_left) + DebugMenu::stepper_width / 2;
-        session->advance(0, click_at(input, placed_menu().row_point(runtime.camera.viewport, row, x)),
+        session->advance(0, click_at(input, row_point(*session, runtime.camera.viewport, label, x)),
                          runtime.camera);
     };
     // Pixels inside the debug menu panel that match `color`, in the 16 rows below its heading.
@@ -456,15 +442,15 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         return r > 150 && r < 200 && g > 80 && g < 125 && b > 230;
     };
     // The keys above turned PATHS off: its parts are not listed until it is on again.
-    click_row(menu_row::layers_below_simulation);
+    click_row("LAYERS");
     CHECK_MESSAGE(menu_pixels(contact_red) > 50, "The CONTACT SHAPES row has no color swatch");
     CHECK_MESSAGE(menu_pixels(route_purple) == 0, "PATHS lists its parts while it is off");
-    click_row(menu_row::paths);
+    click_row("PATHS");
     CHECK_MESSAGE(menu_pixels(route_purple) > 50, "PATHS does not list ROUTES with its swatch");
-    click_row(menu_row::paths);
-    click_row(menu_row::layers);
-    click_row(menu_row::simulation);
-    click_row(menu_row::motion_below_simulation);
+    click_row("PATHS");
+    click_row("LAYERS");
+    click_row("SIMULATION");
+    click_row("MOTION");
     // The bottom 40 rows, where the statistics lines are.
     auto statistics_pixels = [&] {
         session->render(runtime);
@@ -472,48 +458,48 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         return std::vector<std::uint8_t>(rgba.end() - 640 * 40 * 4, rgba.end());
     };
     const auto before_motion = statistics_pixels();
-    click_step(menu_row::speed); // Speed + must apply while running.
+    click_step("SPEED"); // Speed + must apply while running.
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Running Motion edit did not update statistics");
-    click_step(menu_row::speed, false); // Speed - restores the initial speed.
+    click_step("SPEED", false); // Speed - restores the initial speed.
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Inverse Motion edit did not restore speed");
-    click_row(menu_row::profile);
-    click_row(menu_row::reciprocal);
+    click_row("PROFILE");
+    click_row("RECIPROCAL");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Reciprocal profile did not expose avoidance limits");
-    click_row(menu_row::profile);
-    click_row(menu_row::improved);
+    click_row("PROFILE");
+    click_row("IMPROVED");
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Profile list did not restore Improved");
-    click_row(menu_row::traffic_below_motion);
-    click_row(menu_row::parking);
+    click_row("TRAFFIC");
+    click_row("PARKING TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Parking traffic did not expose wait statistics");
-    click_row(menu_row::parking);
+    click_row("PARKING TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() == before_motion,
                   "Parking traffic did not restore disabled statistics");
-    click_row(menu_row::junction);
+    click_row("JUNCTION TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Junction traffic did not expose wait statistics");
-    click_row(menu_row::junction);
+    click_row("JUNCTION TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Junction traffic did not clear disabled statistics");
-    click_row(menu_row::corridor);
+    click_row("CORRIDOR TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Corridor traffic did not expose wait statistics");
-    click_row(menu_row::corridor);
+    click_row("CORRIDOR TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Corridor traffic did not clear disabled statistics");
-    click_row(menu_row::predictive); // Predictive passing is an explicit scene policy.
+    click_row("PREDICTIVE PASS"); // Predictive passing is an explicit scene policy.
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Passing toggle did not update statistics");
-    click_row(menu_row::predictive);
+    click_row("PREDICTIVE PASS");
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Passing toggle did not restore disabled statistics");
-    for (unsigned row = menu_row::corridor; row <= menu_row::predictive; ++row) {
-        click_row(row);
+    for (const auto label : {"CORRIDOR TRAFFIC", "JUNCTION TRAFFIC", "PARKING TRAFFIC", "PREDICTIVE PASS"}) {
+        click_row(label);
         CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos,
                       "Traffic edit did not preserve running state");
     }
-    click_row(menu_row::motion);
-    for (const unsigned row : {menu_row::speed, menu_row::force, menu_row::horizon}) {
-        click_step(row);
+    click_row("MOTION");
+    for (const auto label : {"SPEED", "FORCE", "HORIZON"}) {
+        click_step(label);
         CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos,
                       "Motion edit did not preserve running state");
     }
     session->advance(0, run(), runtime.camera);
-    click_row(menu_row::profile);
-    click_row(menu_row::original);
+    click_row("PROFILE");
+    click_row("ORIGINAL");
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Motion edit resumed a paused simulation");
     session->advance(0, run(), runtime.camera);
@@ -589,11 +575,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     input = SyntheticInput{};
     session->render(runtime);
     session->advance(0, debug_menu(), runtime.camera);
-    click_row(menu_row::motion_below_simulation);
-    click_row(menu_row::profile);
-    click_row(menu_row::reciprocal);
-    click_row(menu_row::traffic_below_motion);
-    click_row(menu_row::junction);
+    click_row("MOTION");
+    click_row("PROFILE");
+    click_row("RECIPROCAL");
+    click_row("TRAFFIC");
+    click_row("JUNCTION TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
@@ -627,11 +613,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     input = SyntheticInput{};
     session->render(runtime);
     session->advance(0, debug_menu(), runtime.camera);
-    click_row(menu_row::motion_below_simulation);
-    click_row(menu_row::profile);
-    click_row(menu_row::reciprocal);
-    click_row(menu_row::traffic_below_motion);
-    click_row(menu_row::corridor);
+    click_row("MOTION");
+    click_row("PROFILE");
+    click_row("RECIPROCAL");
+    click_row("TRAFFIC");
+    click_row("CORRIDOR TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
@@ -666,11 +652,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     input = SyntheticInput{};
     session->render(runtime);
     session->advance(0, debug_menu(), runtime.camera);
-    click_row(menu_row::motion_below_simulation);
-    click_row(menu_row::profile);
-    click_row(menu_row::reciprocal);
-    click_row(menu_row::traffic_below_motion);
-    click_row(menu_row::corridor);
+    click_row("MOTION");
+    click_row("PROFILE");
+    click_row("RECIPROCAL");
+    click_row("TRAFFIC");
+    click_row("CORRIDOR TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
@@ -702,13 +688,13 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     input = SyntheticInput{};
     session->render(runtime);
     session->advance(0, debug_menu(), runtime.camera);
-    click_row(menu_row::motion_below_simulation);
-    click_row(menu_row::profile);
-    click_row(menu_row::reciprocal);
-    click_row(menu_row::planner); // Plain A* keeps this controlled encounter head-on.
-    click_row(menu_row::plain_a_star);
-    click_row(menu_row::traffic_below_motion);
-    click_row(menu_row::predictive);
+    click_row("MOTION");
+    click_row("PROFILE");
+    click_row("RECIPROCAL");
+    click_row("PLANNER"); // Plain A* keeps this controlled encounter head-on.
+    click_row("A*");
+    click_row("TRAFFIC");
+    click_row("PREDICTIVE PASS");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
     for (int i = 0; i < 2; ++i) {
