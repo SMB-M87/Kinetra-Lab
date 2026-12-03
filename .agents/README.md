@@ -39,11 +39,11 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 | --- | --- | --- |
 | Logic: headless rules, state, window-free input mapping and debug-menu rows | `kinetra_demo_logic`, `kinetra_dotio_logic`, `kinetra_i4sim_logic` | `Kinetra::Simulation`, and `kinetra_lab/input.h` and `kinetra_lab/debug.h` |
 | Presentation: session, panels, drawing | `kinetra_demo_presentation`, `kinetra_dotio_presentation`, `kinetra_i4sim_presentation` | Its own logic, `Kinetra::Runtime`, shared Lab helpers, `Kinetra::Launcher` for its menu widgets |
-| Composition roots | `kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_sessions`, `kinetra_capture` | Presentation libraries, `Kinetra::Launcher`; `kinetra_capture` also `kinetra_sessions` and zlib |
+| Composition roots | `kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_sessions`, `kinetra_capture`, `kinetra_bench` | Presentation libraries, `Kinetra::Launcher`; `kinetra_capture` also `kinetra_sessions` and zlib; `kinetra_bench` only the labs' experiment adapters in their test helpers (`kinetra_i4sim_bench_adapter`) and `Kinetra::Experiment` |
 
 - Input mapping that needs no window and the rows of a debug menu (`kinetra::DebugEntry` values) belong in logic, where they are tested headless. From `kinetra_lab`, logic includes only `input.h` and `debug.h`; `settings.h` and `session.h` need the runtime.
 - A presentation never depends on the bundled launcher in `launcher/`. Applications never include each other's headers; shared Lab code is application-neutral: [labs/shared](../labs/shared/include/kinetra_lab/) (`kinetra_lab`) and its test helpers (`kinetra_lab_testing`).
-- Every module has one `include/<name>/` (`demo`, `dotio`, `i4sim`, `kinetra_lab`, `launcher`, `capture`) and a `src/` that mirrors it, by the [directory layout](../external/Kinetra/docs/conventions.md#directory-layout). Include as `"i4sim/simulation/simulation.h"`, never `../`.
+- Every module has one `include/<name>/` (`demo`, `dotio`, `i4sim`, `kinetra_lab`, `launcher`, `capture`, `bench`) and a `src/` that mirrors it, by the [directory layout](../external/Kinetra/docs/conventions.md#directory-layout). Include as `"i4sim/simulation/simulation.h"`, never `../`.
 - Logic builds and tests with `-DKINETRA_LAB_BUILD_RUNTIME=OFF`.
 - i4sim needs nlohmann JSON (3.11+). Its blueprints in `labs/i4sim/blueprints/` are a data format: changing their fields is a contract change. CMake copies them to `i4sim-blueprints/` next to each executable that opens them.
 
@@ -91,5 +91,6 @@ Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#g
 | Build | [CMakeLists.txt](../CMakeLists.txt), [tools/build.sh](../tools/build.sh) | `ctest --test-dir build` | [README](../README.md#quick-start) |
 | Windows release zip | [tools/release](../tools/release/), [release.yml](../.github/workflows/release.yml) | the workflow's DLL import check | [release tool](../tools/release/README.md) |
 | Media capture | [tools/capture](../tools/capture/) | [capture tests](../tools/capture/tests/) | [capture tool](../tools/capture/README.md), [media guide](../docs/media/README.md) |
+| Experiment harness | [tools/bench](../tools/bench/), [i4sim adapter](../labs/i4sim/tests/include/i4sim/testing/bench_adapter.h), [experiments](../labs/i4sim/experiments/) | [bench tests](../tools/bench/tests/), [adapter tests](../labs/i4sim/tests/bench_adapter_tests.cpp) | [harness](../tools/bench/README.md), [i4sim's experiments](../labs/i4sim/tests/README.md#experiments) |
 | Verification by impact | [tools/verify](../tools/verify/), [table](../tools/verify/impact.md) | [tool tests](../tools/verify/tests/) | [verification tool](../tools/verify/README.md) |
 | Mathematics check | [tools/math_check](../tools/math_check/), [allowlist](../tools/math_check/allowlist.txt) | [tool tests](../tools/math_check/tests/) | [mathematics check](../tools/math_check/README.md) |

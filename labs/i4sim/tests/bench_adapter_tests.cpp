@@ -1,0 +1,292 @@
+// Tests of i4sim's adapter for kinetra_bench: its floors and variants, the faults it names,
+// runs on Kinetra's runner that do not depend on the threads, the event log of a run, and the
+// summary per variant.
+#include "i4sim/testing/bench_adapter.h"
+#include "i4sim/testing/showcase.h"
+
+#include <doctest/doctest.h>
+
+#include <kinetra/experiment/runner.h>
+
+#include <cstddef>
+#include <filesystem>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace i4sim;
+using namespace i4sim::test;
+
+namespace {
+/// An adapter on `floors` with the named `variants` (name, JSON object) for `seconds`, with the
+/// fixture's directory as the base of relative floor paths.
+BenchAdapter adapter(const std::vector<std::string> &floors,
+                     const std::vector<std::pair<std::string, std::string>> &variants, double seconds = 1.5) {
+    // The adapter reads the variants and scenarios; the seeds are kinetra_bench's.
+    kinetra::Experiment experiment{.variants = {}, .scenarios = floors, .seeds = {1}};
+    std::vector<std::string> settings;
+    for (const auto &[name, json] : variants) {
+        experiment.variants.push_back(name);
+        settings.push_back(json);
+    }
+    return BenchAdapter(experiment, settings, seconds, fixture_blueprint("test-environment").parent_path());
+}
+
+/// The experiment of an adapter built by adapter(), for experiment_runs().
+kinetra::Experiment matrix(const BenchAdapter &bench, std::vector<std::uint32_t> seeds = {1, 2}) {
+    kinetra::Experiment experiment{.variants = {}, .scenarios = {}, .seeds = std::move(seeds)};
+    for (const auto &variant : bench.variants())
+        experiment.variants.push_back(variant.name);
+    for (const auto &floor : bench.floors())
+        experiment.scenarios.push_back(floor.name);
+    return experiment;
+}
+
+/// The message of the std::runtime_error that building an adapter throws, or "" when it does not.
+std::string fault(const std::vector<std::string> &floors,
+                  const std::vector<std::pair<std::string, std::string>> &variants, double seconds = 0.045) {
+    try {
+        adapter(floors, variants, seconds);
+    } catch (const std::runtime_error &e) {
+        return e.what();
+    }
+    return "";
+}
+
+/// Every counter of two runs but the time.
+void check_same(const MotionRun &a, const MotionRun &b) {
+    CHECK(a.completed == b.completed);
+    CHECK(a.contacts == b.contacts);
+    CHECK(a.contact_ticks == b.contact_ticks);
+    CHECK(a.acceleration_change == b.acceleration_change);
+    CHECK(a.waiting_ticks == b.waiting_ticks);
+    CHECK(a.stuck_movers == b.stuck_movers);
+    CHECK(a.stuck_at_end == b.stuck_at_end);
+    CHECK(a.passing_plans == b.passing_plans);
+    CHECK(a.passing_cancelled == b.passing_cancelled);
+    CHECK(a.passing_contacts == b.passing_contacts);
+    CHECK(a.contact_episodes == b.contact_episodes);
+    CHECK(a.safety_stops == b.safety_stops);
+    CHECK(a.safety_stop_ticks == b.safety_stop_ticks);
+    CHECK(a.ticks == b.ticks);
+}
+} // namespace
+
+TEST_CASE("an adapter reads its floors and variants as written") {
+    const auto bench =
+        adapter({"test-environment", "3840x2400", "../blueprints/showcase/corridor-passing.json"},
+                {{"zz-first",
+                  R"({"profile": "reciprocal", "pathPlanning": false, "heatMap": false,
+                                     "recovery": true, "parkingTraffic": true, "junctionTraffic": true,
+                                     "corridorTraffic": true, "predictivePassing": true, "makeWay": true,
+                                     "departureCheck": true, "rightOfWay": true, "safetyStop": false,
+                                     "speed": 300, "force": 2500, "horizon": 0.08, "stepsPerSecond": 400})"},
+                 {"a_second", "{}"}},
+                6.17);
+    CHECK(bench.seconds() == 6.17);
+    CHECK_MESSAGE(bench.ticks(bench.variants()[1]) == 1234, "6.17 s at 200 steps per second");
+    CHECK_MESSAGE(bench.ticks(bench.variants()[0]) == 2468, "and at 400");
+    REQUIRE(bench.floors().size() == 3);
+    CHECK(bench.floors()[0].path == fixture_blueprint("test-environment"));
+    CHECK(bench.floors()[1].path == default_blueprint_directory() / "3840x2400.json");
+    CHECK(bench.floors()[2].path.filename() == "corridor-passing.json");
+    CHECK(bench.floors()[2].name == "../blueprints/showcase/corridor-passing.json");
+    // The variants keep the experiment's order, not the alphabet's.
+    REQUIRE(bench.variants().size() == 2);
+    CHECK(bench.variants()[0].name == "zz-first");
+    CHECK(bench.variants()[1].name == "a_second");
+    const auto &set = bench.variants()[0].settings;
+    CHECK(set.profile == SteeringProfile::reciprocal);
+    CHECK_FALSE(set.path_planning);
+    CHECK_FALSE(set.heatmap);
+    CHECK(set.route_recovery);
+    CHECK(set.parking_traffic);
+    CHECK(set.junction_traffic);
+    CHECK(set.corridor_traffic);
+    CHECK(set.predictive_passing);
+    CHECK(set.make_way);
+    CHECK(set.departure_check);
+    CHECK(set.right_of_way);
+    CHECK_FALSE(set.safety_stop);
+    CHECK(set.speed == 300);
+    CHECK(set.acceleration_limit == 2500);
+    CHECK(set.horizon == 0.08);
+    CHECK(set.steps_per_second == 400);
+    const MotionSettings defaults;
+    const auto &plain = bench.variants()[1].settings;
+    CHECK(plain.profile == defaults.profile);
+    CHECK(plain.safety_stop == defaults.safety_stop);
+    CHECK(plain.speed == defaults.speed);
+}
+
+TEST_CASE("an adapter names the faults of its floors and variants") {
+    const auto expect = [](const std::string &message, const std::string &part) {
+        CAPTURE(message);
+        CHECK(message.find(part) != std::string::npos);
+    };
+    const std::vector<std::pair<std::string, std::string>> plain{{"a", "{}"}};
+    expect(fault({"test-environment"}, plain, 500001), "seconds give variant a more than 100000000 ticks");
+    expect(fault({"test-environment"}, {{"a", "{}"}, {"fine", R"({"stepsPerSecond": 400})"}}, 250001),
+           "seconds give variant fine more than 100000000 ticks");
+    expect(fault({"no-such-floor"}, plain), "Blueprint no-such-floor");
+    // Event logs are named by the floor's file name, which a file system may compare without case.
+    expect(fault({"test-environment", "Test-Environment.json"}, plain), "Duplicate blueprint");
+    expect(fault({"test-environment"}, {{"a", R"({"profle": "reciprocal"})"}}), "variants.a: profle");
+    expect(fault({"test-environment"}, {{"a", R"({"profile": "quick"})"}}), "Unknown profile: quick");
+    expect(fault({"test-environment"}, {{"a", R"({"makeWay": 1})"}}), "makeway must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"horizon": 5.125})"}}),
+           "horizon must be at most 1024 steps");
+    expect(fault({"test-environment"}, {{"a", R"({"speed": -1})"}}), "speed");
+    expect(fault({"test-environment"}, {{"a", "[]"}}), "variants.a must be an object");
+}
+
+TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_motion()'s") {
+    // Long enough for the two profiles to steer apart.
+    const auto bench = adapter({"test-environment"},
+                               {{"improved", "{}"}, {"reciprocal", R"({"profile": "reciprocal"})"}}, 15);
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    REQUIRE(runs.size() == 4);
+    const auto run = [&](const kinetra::ExperimentRun &r) { return bench.run(r, std::nullopt); };
+    const auto alone = kinetra::run_experiment(runs, 1, run);
+    const auto pooled = kinetra::run_experiment(runs, 4, run);
+    REQUIRE(alone.size() == runs.size());
+    REQUIRE(pooled.size() == runs.size());
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        CAPTURE(i);
+        check_same(alone[i], pooled[i]);
+        const auto &variant = bench.variants()[runs[i].variant];
+        const auto direct = run_motion(bench.floors()[runs[i].scenario].blueprint, runs[i].seed,
+                                       variant.settings, bench.ticks(variant), false);
+        check_same(direct, pooled[i]);
+        CHECK(pooled[i].ticks == 3000);
+    }
+    // The profiles give the slots something to tell apart, so a run in the wrong slot shows.
+    CHECK(alone[0].acceleration_change != alone[2].acceleration_change);
+    CHECK(alone[1].acceleration_change != alone[3].acceleration_change);
+}
+
+TEST_CASE("a run writes its event log when asked and keeps none") {
+    const auto bench = adapter({"test-environment"}, {{"a", R"({"profile": "reciprocal"})"}});
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    CHECK(bench.event_file(runs[1]) == std::filesystem::path("a") / "test-environment-2.csv");
+    const auto root = std::filesystem::temp_directory_path() / "kinetra_i4sim_bench_adapter_events";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "a");
+    const auto logged = bench.run(runs[0], root / bench.event_file(runs[0]));
+    CHECK(logged.events.empty());
+    REQUIRE(std::filesystem::exists(root / bench.event_file(runs[0])));
+    CHECK(std::filesystem::file_size(root / bench.event_file(runs[0])) > 0);
+    check_same(logged, bench.run(runs[0], std::nullopt));
+    std::filesystem::remove_all(root);
+}
+
+TEST_CASE("the result columns follow the compared header and write the movement exactly") {
+    const auto bench = adapter({"test-environment"}, {{"a", "{}"}});
+    MotionRun result;
+    result.completed = 3;
+    result.acceleration_change = 1.0000000001;
+    result.ticks = 300;
+    std::ostringstream out;
+    bench.write_values(out, result);
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,0,300");
+    // As many values as columns after the key: variant, scenario and seed.
+    std::size_t columns = 1, values = 1;
+    for (const char c : BenchAdapter::columns)
+        columns += c == ',';
+    for (const char c : out.str())
+        values += c == ',';
+    CHECK(values == columns - 3);
+}
+
+TEST_CASE("the summary adds up and bounds the runs of each variant") {
+    const auto bench = adapter({"test-environment"}, {{"a", "{}"}, {"b", "{}"}, {"c", "{}"}});
+    const auto runs =
+        kinetra::experiment_runs(matrix(bench), {.variants = {"a", "c"}, .scenarios = {}, .seeds = {}});
+    REQUIRE(runs.size() == 4);
+    std::vector<MotionRun> results(4);
+    results[0].completed = 10;
+    results[0].contacts = 2;
+    results[0].contact_episodes = 1;
+    results[0].stuck_at_end = 1;
+    results[1].completed = 4;
+    results[1].safety_stops = 3;
+    results[2].completed = 7;
+    results[3].completed = 7;
+    results[3].contacts = 5;
+    results[3].ticks = 300;
+    results[3].seconds = 1.5;
+    const auto summaries = summarize_runs(bench, runs, results);
+    REQUIRE(summaries.size() == 2);
+    CHECK(summaries[0].mode == "a");
+    CHECK(summaries[0].runs == 2);
+    CHECK(summaries[0].completed_mean == 7.0);
+    CHECK(summaries[0].completed_min == 4);
+    CHECK(summaries[0].completed_max == 10);
+    CHECK(summaries[0].contacts == 2);
+    CHECK(summaries[0].contact_episodes == 1);
+    CHECK(summaries[0].runs_with_contacts == 1);
+    CHECK(summaries[0].safety_stops == 3);
+    CHECK(summaries[0].stuck_at_end == 1);
+    CHECK(summaries[1].mode == "c");
+    CHECK(summaries[1].completed_min == 7);
+    CHECK(summaries[1].completed_max == 7);
+    CHECK(summaries[1].runs_with_contacts == 1);
+    CHECK(summaries[1].ticks == 300);
+    CHECK(summaries[1].run_seconds == 1.5);
+    std::ostringstream csv, table;
+    write_summary_csv(csv, summaries);
+    write_summary_table(table, summaries);
+    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0.000,0.000,0.000,0,0.0\n") != std::string::npos);
+    CHECK(table.str().find("7.0 (4-10)") != std::string::npos);
+}
+
+TEST_CASE("the summary gives the times in seconds at each variant's step, over every floor and per floor") {
+    // The same simulated seconds at 200 and 1600 steps per second are eight times the ticks.
+    const auto bench = adapter({"test-environment", "1680x960+"},
+                               {{"coarse", "{}"}, {"fine", R"({"stepsPerSecond": 1600})"}});
+    const auto runs = kinetra::experiment_runs(matrix(bench, {1}));
+    REQUIRE(runs.size() == 4);
+    std::vector<MotionRun> results(4);
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const std::uint64_t scale = runs[i].variant == 0 ? 1 : 8;
+        // 0.5 s in SAFETY STOP on the first floor, 1 s on the second; contact and waiting alike.
+        results[i].safety_stop_ticks = (runs[i].scenario + 1) * 100 * scale;
+        results[i].contact_ticks = (runs[i].scenario + 1) * 20 * scale;
+        results[i].waiting_ticks = (runs[i].scenario + 1) * 300 * scale;
+        results[i].completed = runs[i].scenario == 0 ? 2 : 6;
+    }
+    const auto variants = summarize_runs(bench, runs, results);
+    REQUIRE(variants.size() == 2);
+    for (const auto &variant : variants) {
+        CAPTURE(variant.mode);
+        CHECK(variant.blueprint.empty());
+        CHECK(variant.runs == 2);
+        CHECK(variant.safety_stop_seconds == doctest::Approx(1.5));
+        CHECK(variant.contact_seconds == doctest::Approx(0.3));
+        CHECK(variant.waiting_seconds == doctest::Approx(4.5));
+    }
+    const auto floors = summarize_runs(bench, runs, results, true);
+    REQUIRE(floors.size() == 4);
+    CHECK(floors[0].mode == "coarse");
+    CHECK(floors[0].blueprint == "test-environment");
+    CHECK(floors[1].mode == "coarse");
+    CHECK(floors[1].blueprint == "1680x960+");
+    CHECK(floors[2].mode == "fine");
+    CHECK(floors[2].blueprint == "test-environment");
+    for (const auto &floor : floors) {
+        CAPTURE(floor.mode);
+        CAPTURE(floor.blueprint);
+        const double share = floor.blueprint == "test-environment" ? 1 : 2;
+        CHECK(floor.runs == 1);
+        CHECK(floor.completed_mean == (share == 1 ? 2.0 : 6.0));
+        CHECK(floor.safety_stop_seconds == doctest::Approx(0.5 * share));
+        CHECK(floor.contact_seconds == doctest::Approx(0.1 * share));
+        CHECK(floor.waiting_seconds == doctest::Approx(1.5 * share));
+    }
+    std::ostringstream csv;
+    write_summary_csv(csv, floors, true);
+    CHECK(csv.str().rfind("mode,blueprint,runs,", 0) == 0);
+    CHECK(csv.str().find("\nfine,1680x960+,1,6.00,6,6,0,0,0,0,0,1.000,0.200,3.000,0,0.0\n") !=
+          std::string::npos);
+}

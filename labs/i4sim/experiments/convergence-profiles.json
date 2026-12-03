@@ -1,10 +1,11 @@
 {
-  "description": "Convergence sweep of the other profiles and policies: Original, RVO, Reciprocal, Reciprocal with traffic, passing and no SAFETY STOP at 2, 1, 0.5 and 0.25 mm per step on five floors and three seeds",
+  "lab": "i4sim",
+  "description": "Convergence experiment of the other profiles and policies: Original, RVO, Reciprocal, Reciprocal with traffic, passing and no SAFETY STOP at 2, 1, 0.5 and 0.25 mm per step on five floors and three seeds",
   "seconds": 250,
   "budgetSeconds": 600,
-  "blueprints": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
-  "seeds": [1, 2, 3],
-  "modes": {
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 3},
+  "variants": {
     "original-200": {"profile": "original"},
     "original-400": {"profile": "original", "stepsPerSecond": 400},
     "original-800": {"profile": "original", "stepsPerSecond": 800},

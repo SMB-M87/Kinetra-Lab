@@ -111,6 +111,7 @@ Kinetra-Lab/
 │   ├── dotio/
 │   ├── i4sim/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
+├── tools/bench/         # kinetra_bench: experiments over seeds, the optimization harness
 ├── tools/capture/       # media capture tool
 ├── tools/verify/        # verification by impact: the table and its script
 ├── tools/math_check/    # CI's check that keeps mathematics out of the applications

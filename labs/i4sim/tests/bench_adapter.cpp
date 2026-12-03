@@ -1,0 +1,196 @@
+#include "i4sim/testing/bench_adapter.h"
+#include "i4sim/blueprint/scenario.h"
+#include "i4sim/testing/showcase.h"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iomanip>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+
+namespace i4sim::test {
+namespace {
+/// Most ticks a run of an experiment takes, as for the motion benchmark.
+constexpr std::uint64_t most_ticks = 100000000;
+
+/// The blueprint file a floor's name names.
+std::filesystem::path floor_path(const std::string &name, const std::filesystem::path &base) {
+    if (name.size() > 5 && name.ends_with(".json"))
+        return base / name;
+    if (name == "test-environment")
+        return fixture_blueprint(name);
+    return default_blueprint_directory() / (name + ".json");
+}
+
+void write_file(const std::filesystem::path &path, const std::string &text) {
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+    if (!out)
+        throw std::runtime_error("Cannot write " + path.string());
+}
+} // namespace
+
+BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
+                           std::span<const std::string> variant_settings, double seconds,
+                           const std::filesystem::path &base)
+    : seconds_(seconds) {
+    if (variant_settings.size() != experiment.variants.size())
+        throw std::invalid_argument("Every variant needs its settings");
+    std::set<std::string> stems;
+    for (const auto &name : experiment.scenarios) {
+        const auto path = floor_path(name, base);
+        // Event logs are named by the floor's stem, so two floors may not share one, in any
+        // case: a file system that ignores case would make the two logs one file.
+        std::string stem;
+        for (const char c : path.stem().string())
+            stem += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        if (!stems.insert(stem).second)
+            throw std::runtime_error("Duplicate blueprint: " + name);
+        try {
+            floors_.push_back({name, path, load_blueprint(path)});
+        } catch (const std::exception &e) {
+            throw std::runtime_error("Blueprint " + name + ": " + e.what());
+        }
+    }
+    for (std::size_t v = 0; v < experiment.variants.size(); ++v) {
+        const auto &name = experiment.variants[v];
+        variants_.push_back({name, parse_motion_settings(variant_settings[v], "variants." + name)});
+        if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
+            throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
+    }
+}
+
+std::uint64_t BenchAdapter::ticks(const BenchVariant &variant) const {
+    // Rounded up, so a run lasts at least the seconds asked; the tolerance keeps 250 s at 200
+    // steps per second at 50,000 ticks.
+    const double ticks = seconds_ * variant.settings.steps_per_second;
+    return std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
+}
+
+MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
+                            const std::optional<std::filesystem::path> &event_log) const {
+    const auto &variant = variants_.at(run.variant);
+    auto result = run_motion(floors_.at(run.scenario).blueprint, run.seed, variant.settings, ticks(variant),
+                             event_log.has_value());
+    if (event_log) {
+        write_events(*event_log, result.events);
+        result.events = {};
+    }
+    return result;
+}
+
+void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) const {
+    out << result.completed << ',' << result.contacts << ',' << result.contact_ticks << ','
+        << std::setprecision(17) << result.acceleration_change << std::setprecision(6) << ','
+        << result.waiting_ticks << ',' << result.stuck_movers << ',' << result.stuck_at_end << ','
+        << result.passing_plans << ',' << result.passing_cancelled << ',' << result.passing_contacts << ','
+        << result.contact_episodes << ',' << result.safety_stops << ',' << result.safety_stop_ticks << ','
+        << result.ticks;
+}
+
+std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {
+    return std::filesystem::path(variants_.at(run.variant).name) /
+           (floors_.at(run.scenario).path.stem().string() + '-' + std::to_string(run.seed) + ".csv");
+}
+
+void BenchAdapter::report(std::ostream &out, const std::optional<std::filesystem::path> &output,
+                          std::span<const kinetra::ExperimentRun> runs,
+                          std::span<const MotionRun> results) const {
+    const auto summaries = summarize_runs(*this, runs, results);
+    write_summary_table(out, summaries);
+    if (!output)
+        return;
+    std::ostringstream summary;
+    write_summary_csv(summary, summaries);
+    write_file(*output / "summary.csv", summary.str());
+    std::ostringstream floors;
+    write_summary_csv(floors, summarize_runs(*this, runs, results, true), true);
+    write_file(*output / "floors.csv", floors.str());
+}
+
+std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
+                                        std::span<const kinetra::ExperimentRun> runs,
+                                        std::span<const MotionRun> results, bool per_floor) {
+    std::vector<ModeSummary> summaries;
+    const auto &variants = adapter.variants();
+    const auto &floors = adapter.floors();
+    for (std::size_t v = 0; v < variants.size(); ++v) {
+        // Without `per_floor`, one summary takes the runs of every floor.
+        const std::size_t floor_count = per_floor ? floors.size() : 1;
+        for (std::size_t f = 0; f < floor_count; ++f) {
+            ModeSummary summary{.mode = variants[v].name,
+                                .blueprint = per_floor ? floors[f].name : std::string{}};
+            // The counters in ticks become seconds at this variant's step.
+            const double rate = variants[v].settings.steps_per_second;
+            double completed = 0;
+            for (std::size_t i = 0; i < runs.size(); ++i) {
+                if (runs[i].variant != v || (per_floor && runs[i].scenario != f))
+                    continue;
+                const auto &result = results[i];
+                summary.completed_min =
+                    summary.runs == 0 ? result.completed : std::min(summary.completed_min, result.completed);
+                summary.completed_max = std::max(summary.completed_max, result.completed);
+                ++summary.runs;
+                completed += double(result.completed);
+                summary.contacts += result.contacts;
+                summary.contact_episodes += result.contact_episodes;
+                summary.safety_stops += result.safety_stops;
+                summary.runs_with_contacts += result.contacts > 0 ? 1 : 0;
+                summary.stuck_at_end += result.stuck_at_end;
+                summary.safety_stop_seconds += double(result.safety_stop_ticks) / rate;
+                summary.contact_seconds += double(result.contact_ticks) / rate;
+                summary.waiting_seconds += double(result.waiting_ticks) / rate;
+                summary.ticks += result.ticks;
+                summary.run_seconds += result.seconds;
+            }
+            if (summary.runs == 0)
+                continue;
+            summary.completed_mean = completed / double(summary.runs);
+            summaries.push_back(std::move(summary));
+        }
+    }
+    return summaries;
+}
+
+void write_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries, bool per_floor) {
+    out << (per_floor ? "mode,blueprint," : "mode,")
+        << "runs,completed_mean,completed_min,completed_max,contacts,contact_episodes,runs_with_contacts,"
+           "safety_stops,stuck_at_end,safety_stop_seconds,contact_seconds,waiting_seconds,ticks,run_"
+           "seconds\n";
+    for (const auto &s : summaries) {
+        write_csv_field(out, s.mode);
+        if (per_floor) {
+            out << ',';
+            write_csv_field(out, s.blueprint);
+        }
+        out << ',' << s.runs << ',' << std::fixed << std::setprecision(2) << s.completed_mean
+            << std::defaultfloat << ',' << s.completed_min << ',' << s.completed_max << ',' << s.contacts
+            << ',' << s.contact_episodes << ',' << s.runs_with_contacts << ',' << s.safety_stops << ','
+            << s.stuck_at_end << ',' << std::fixed << std::setprecision(3) << s.safety_stop_seconds << ','
+            << s.contact_seconds << ',' << s.waiting_seconds << std::defaultfloat << ',' << s.ticks << ','
+            << std::fixed << std::setprecision(1) << s.run_seconds << std::defaultfloat << '\n';
+    }
+}
+
+void write_summary_table(std::ostream &out, std::span<const ModeSummary> summaries) {
+    std::size_t width = 4;
+    for (const auto &s : summaries)
+        width = std::max(width, s.mode.size());
+    out << std::left << std::setw(int(width)) << "mode" << std::right << std::setw(6) << "runs"
+        << std::setw(26) << "products mean (min-max)" << std::setw(10) << "contacts" << std::setw(10)
+        << "episodes" << std::setw(12) << "touch runs" << std::setw(8) << "stops" << std::setw(9) << "stop s"
+        << std::setw(8) << "stuck" << '\n';
+    for (const auto &s : summaries) {
+        std::ostringstream products;
+        products << std::fixed << std::setprecision(1) << s.completed_mean << " (" << s.completed_min << '-'
+                 << s.completed_max << ')';
+        out << std::left << std::setw(int(width)) << s.mode << std::right << std::setw(6) << s.runs
+            << std::setw(26) << products.str() << std::setw(10) << s.contacts << std::setw(10)
+            << s.contact_episodes << std::setw(12) << s.runs_with_contacts << std::setw(8) << s.safety_stops
+            << std::fixed << std::setprecision(1) << std::setw(9) << s.safety_stop_seconds
+            << std::defaultfloat << std::setw(8) << s.stuck_at_end << '\n';
+    }
+}
+} // namespace i4sim::test

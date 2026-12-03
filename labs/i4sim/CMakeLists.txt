@@ -123,22 +123,13 @@ if(BUILD_TESTING)
             -DFIRST_STEM=Étage -DSECOND_STEM=étage
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark_log_names.cmake")
     endif()
-    # Sweeps: modes × floors × seeds of benchmark runs on a pool of threads (outside CTest but
-    # for its own small cases and one end-to-end run).
-    find_package(Threads REQUIRED)
-    add_executable(kinetra_i4sim_sweep tests/sweep_main.cpp tests/sweep.cpp tests/motion_run.cpp)
-    target_link_libraries(kinetra_i4sim_sweep PRIVATE kinetra_i4sim_testing nlohmann_json::nlohmann_json
-        Threads::Threads)
-    kinetra_i4sim_bundle_blueprints(kinetra_i4sim_sweep)
-    kinetra_add_doctest(kinetra_i4sim_sweep_tests PREFIX kinetra_i4sim_sweep
-        SOURCES tests/sweep_tests.cpp tests/sweep.cpp tests/motion_run.cpp
-        LIBRARIES kinetra_i4sim_testing nlohmann_json::nlohmann_json Threads::Threads)
-    kinetra_i4sim_bundle_blueprints(kinetra_i4sim_sweep_tests)
-    add_test(NAME kinetra_i4sim_sweep_end_to_end COMMAND ${CMAKE_COMMAND}
-        "-DSWEEP=$<TARGET_FILE:kinetra_i4sim_sweep>"
-        "-DSWEEP_FILE=${CMAKE_CURRENT_SOURCE_DIR}/sweeps/smoke.json"
-        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/sweep-end-to-end"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/sweep_end_to_end.cmake")
+    # i4sim's adapter for kinetra_bench (tools/bench): floors as scenarios, motion settings as
+    # variants, one run of the motion benchmark per run; tested here for its own small cases.
+    add_library(kinetra_i4sim_bench_adapter STATIC tests/bench_adapter.cpp tests/motion_run.cpp)
+    target_link_libraries(kinetra_i4sim_bench_adapter PUBLIC kinetra_i4sim_testing Kinetra::Experiment)
+    kinetra_add_doctest(kinetra_i4sim_bench_adapter_tests PREFIX kinetra_i4sim_bench_adapter
+        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
+    kinetra_i4sim_bundle_blueprints(kinetra_i4sim_bench_adapter_tests)
     kinetra_add_doctest(kinetra_i4sim_tests PREFIX kinetra_i4sim
         SOURCES tests/simulation_tests.cpp LIBRARIES kinetra_i4sim_testing nlohmann_json::nlohmann_json)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)

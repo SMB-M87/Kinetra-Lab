@@ -1,0 +1,12 @@
+{
+  "lab": "i4sim",
+  "description": "Smoke experiment: two variants, one floor, two seeds, for the end-to-end test",
+  "seconds": 10,
+  "budgetSeconds": 60,
+  "scenarios": ["test-environment"],
+  "seeds": [1, 2],
+  "variants": {
+    "improved": {},
+    "reciprocal": {"profile": "reciprocal"}
+  }
+}

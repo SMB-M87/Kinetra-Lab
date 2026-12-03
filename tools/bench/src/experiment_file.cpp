@@ -1,0 +1,159 @@
+#include "bench/experiment_file.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <set>
+#include <stdexcept>
+
+namespace bench {
+namespace {
+/// Keeps an object's keys in the file's order, so the variants run in the order written.
+using Json = nlohmann::ordered_json;
+
+constexpr std::uint64_t largest_seed = std::numeric_limits<std::uint32_t>::max();
+
+const Json &member(const Json &root, const char *key) {
+    if (!root.contains(key))
+        throw std::runtime_error(std::string("An experiment needs ") + key);
+    return root.at(key);
+}
+
+double positive_number(const Json &value, const char *key) {
+    if (!value.is_number() || !std::isfinite(value.get<double>()) || value.get<double>() <= 0)
+        throw std::runtime_error(std::string(key) + " must be a positive number");
+    return value.get<double>();
+}
+
+bool valid_variant_name(std::string_view name) {
+    return !name.empty() && std::all_of(name.begin(), name.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+               c == '_';
+    });
+}
+
+std::string lowered(std::string_view text) {
+    std::string lower;
+    for (const char c : text)
+        lower += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    return lower;
+}
+
+std::uint32_t seed_value(const Json &entry) {
+    if (!entry.is_number_unsigned() || entry.get<std::uint64_t>() > largest_seed)
+        throw std::runtime_error("Every seed must be a whole number from 0 to 4294967295");
+    return entry.get<std::uint32_t>();
+}
+
+std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
+    std::vector<std::uint32_t> list;
+    if (seeds.is_object()) {
+        for (auto it = seeds.begin(); it != seeds.end(); ++it)
+            if (it.key() != "from" && it.key() != "count")
+                throw std::runtime_error("Unknown property in the seed range: " + it.key());
+        if (!seeds.contains("from") || !seeds.contains("count"))
+            throw std::runtime_error("A seed range needs from and count");
+        const auto from = seed_value(seeds.at("from"));
+        const auto &count = seeds.at("count");
+        if (!count.is_number_unsigned() || count.get<std::uint64_t>() == 0 ||
+            from + count.get<std::uint64_t>() - 1 > largest_seed)
+            throw std::runtime_error("A seed range's count must be at least 1 and end at 4294967295 at most");
+        for (std::uint64_t i = 0; i < count.get<std::uint64_t>(); ++i)
+            list.push_back(std::uint32_t(from + i));
+        return list;
+    }
+    if (!seeds.is_array() || seeds.empty())
+        throw std::runtime_error(
+            "seeds must be a list of at least one seed or a range {\"from\", \"count\"}");
+    for (const auto &entry : seeds) {
+        const auto seed = seed_value(entry);
+        if (std::find(list.begin(), list.end(), seed) != list.end())
+            throw std::runtime_error("Duplicate seed: " + std::to_string(seed));
+        list.push_back(seed);
+    }
+    return list;
+}
+} // namespace
+
+ExperimentFile parse_experiment_file(std::string_view text) {
+    Json root;
+    try {
+        root = Json::parse(text);
+    } catch (const nlohmann::json::exception &e) {
+        throw std::runtime_error(std::string("Not a JSON experiment: ") + e.what());
+    }
+    if (!root.is_object())
+        throw std::runtime_error("An experiment must be a JSON object");
+    for (auto it = root.begin(); it != root.end(); ++it)
+        if (it.key() != "lab" && it.key() != "description" && it.key() != "seconds" &&
+            it.key() != "budgetSeconds" && it.key() != "scenarios" && it.key() != "seeds" &&
+            it.key() != "variants")
+            throw std::runtime_error("Unknown property in the experiment: " + it.key());
+    ExperimentFile file;
+    const auto &lab = member(root, "lab");
+    if (!lab.is_string() || lab.get<std::string>().empty())
+        throw std::runtime_error("lab must name a lab");
+    file.lab = lab.get<std::string>();
+    if (root.contains("description")) {
+        if (!root.at("description").is_string())
+            throw std::runtime_error("description must be a string");
+        file.description = root.at("description").get<std::string>();
+    }
+    file.seconds = positive_number(member(root, "seconds"), "seconds");
+    if (root.contains("budgetSeconds"))
+        file.budget_seconds = positive_number(root.at("budgetSeconds"), "budgetSeconds");
+
+    const auto &scenarios = member(root, "scenarios");
+    if (!scenarios.is_array() || scenarios.empty())
+        throw std::runtime_error("scenarios must be a list of at least one scenario");
+    for (const auto &entry : scenarios) {
+        if (!entry.is_string() || entry.get<std::string>().empty())
+            throw std::runtime_error("Every scenario must be a nonempty name");
+        const auto name = entry.get<std::string>();
+        if (std::find(file.matrix.scenarios.begin(), file.matrix.scenarios.end(), name) !=
+            file.matrix.scenarios.end())
+            throw std::runtime_error("Duplicate scenario: " + name);
+        file.matrix.scenarios.push_back(name);
+    }
+
+    file.matrix.seeds = parse_seeds(member(root, "seeds"));
+
+    const auto &variants = member(root, "variants");
+    if (!variants.is_object() || variants.empty())
+        throw std::runtime_error("variants must be an object of at least one named variant");
+    // Names that differ only in case would name the same variant to a reader, and the same
+    // directory of event logs on a file system that ignores case.
+    std::set<std::string> lower_names;
+    for (auto it = variants.begin(); it != variants.end(); ++it) {
+        if (!valid_variant_name(it.key()))
+            throw std::runtime_error("Variant names use letters, digits, - and _: " + it.key());
+        if (!lower_names.insert(lowered(it.key())).second)
+            throw std::runtime_error("Duplicate variant: " + it.key());
+        if (!it.value().is_object())
+            throw std::runtime_error("variants." + it.key() + " must be an object");
+        file.matrix.variants.push_back(it.key());
+        file.variant_settings.push_back(it.value().dump());
+    }
+    return file;
+}
+
+ExperimentFile load_experiment_file(const std::filesystem::path &path) {
+    try {
+        return parse_experiment_file(read_file(path));
+    } catch (const std::exception &e) {
+        throw std::runtime_error(path.string() + ": " + e.what());
+    }
+}
+
+std::string read_file(const std::filesystem::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("Cannot open " + path.string());
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+} // namespace bench
