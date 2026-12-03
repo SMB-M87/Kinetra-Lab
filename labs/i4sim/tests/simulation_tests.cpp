@@ -2034,6 +2034,53 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
                   "Parking traffic failed the test-environment throughput/contact regression");
 }
 
+TEST_CASE("a mover passes a waypoint within reach when the leg beyond it is clear, never its last") {
+    // In the H the top-left corner reaches the bottom-right one only through the middle bar:
+    // a route with corners, which a rule that skips waypoints in sight would shorten.
+    Simulation s(load_blueprint(i4sim::test::showcase_blueprint("h-crossing")));
+    s.set_workload(false);
+    // The bottom-right mover first clears the corner the top-left one drives to.
+    REQUIRE(s.move_to(3, {1323.75f, 480}));
+    s.run();
+    for (int tick = 0; tick < 1000 && s.fleet().movers[3].moving(); ++tick)
+        s.tick();
+    REQUIRE(s.fleet().movers[3].lifecycle == MoverLifecycle::idle);
+    s.pause();
+    const Vec2 goal{1323.75f, 843.75f};
+    REQUIRE(s.move_to(0, goal));
+    const auto &mover = s.fleet().movers[0];
+    const std::vector<Vec2> planned(mover.route.begin(), mover.route.end());
+    REQUIRE(planned.size() > 2);
+    s.run();
+    std::size_t passed = 0;
+    for (int tick = 0; tick < 20000 && mover.moving(); ++tick) {
+        CAPTURE(tick);
+        const Vec2 position = mover.body.position;
+        const std::vector<Vec2> before(mover.route.begin(), mover.route.end());
+        s.tick();
+        if (!mover.moving())
+            break;
+        // Alone on a free floor the mover never plans again: its route only loses waypoints
+        // at the front, and always keeps its last.
+        REQUIRE(!mover.route.empty());
+        REQUIRE(mover.route.size() <= before.size());
+        const std::size_t dropped = before.size() - mover.route.size();
+        REQUIRE(std::equal(mover.route.begin(), mover.route.end(), before.begin() + std::ptrdiff_t(dropped)));
+        for (std::size_t k = 0; k < dropped; ++k) {
+            // Each passed waypoint lay within reach of where the mover stood when the tick
+            // began, and the leg from there to the waypoint after it was clear.
+            CHECK(kinetra::distance(position, before[k]) < detail::waypoint_reach_mm);
+            CHECK(s.floor_plan().grid().clear(position, before[k + 1], mover.body.half_extents));
+        }
+        passed += dropped;
+    }
+    CHECK(mover.lifecycle == MoverLifecycle::idle);
+    CHECK(mover.route.empty());
+    CHECK(kinetra::distance(mover.body.position, goal) == 0);
+    // Every waypoint but the last was passed, one at a time as the mover reached it.
+    CHECK(passed == planned.size() - 1);
+}
+
 TEST_CASE("without path planning a mover steers straight at its goal and still needs a route") {
     // In the H the top-left corner reaches the bottom-right one only through the middle bar,
     // round two convex corners where a mover sliding along a wall must not stick.
