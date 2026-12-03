@@ -1,0 +1,13 @@
+{
+  "lab": "i4sim",
+  "description": "Reciprocal without DEPARTURE CHECK against Reciprocal with it, on 30 seeds of 600 s",
+  "seconds": 600,
+  "budgetSeconds": 300,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "departure-check",
+  "variants": {
+    "departure-check": {"profile": "reciprocal", "departureCheck": true},
+    "reciprocal": {"profile": "reciprocal"}
+  }
+}
