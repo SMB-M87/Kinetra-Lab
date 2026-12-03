@@ -13,11 +13,11 @@
 #include <string>
 
 namespace capture {
-void apply_menu_clicks(i4sim::FactoryController &controller, std::span<const MenuClick> clicks) {
-    for (const auto &click : clicks) {
+void apply_menu_clicks(i4sim::FactoryController &controller, std::span<const std::string_view> labels) {
+    for (const auto label : labels) {
         // Built anew for every click: a click opens and closes sections and lists.
         const auto menu = controller.menu();
-        apply_menu_click(menu, click, "i4sim");
+        apply_menu_click(menu, label, "i4sim");
     }
 }
 
