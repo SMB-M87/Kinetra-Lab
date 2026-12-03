@@ -1183,7 +1183,7 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     open_section(controller, "MOTION");
     CHECK_FALSE(entry(controller, "RECOVERY").active());
     choose(controller, "RECOVERY");
-    CHECK(motion.recovery);
+    CHECK(motion.route_recovery);
     CHECK(entry(controller, "RECOVERY").active());
     CHECK(entry(controller, "SAFETY STOP").kind == kinetra::DebugEntryKind::check);
     CHECK_MESSAGE(entry(controller, "SAFETY STOP").active(), "SAFETY STOP is on by default");

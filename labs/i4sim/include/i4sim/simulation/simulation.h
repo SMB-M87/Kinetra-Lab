@@ -130,7 +130,7 @@ class Simulation {
     /// coordination state of the features it turns off: junction and corridor state, and
     /// passing plans, which end as `PassingEnd::disabled`. Only a change of `path_planning`
     /// or `heatmap` plans every moving mover's route again, which also ends its passing
-    /// plan and corridor recovery; turning `recovery` off does so for movers on a recovery
+    /// plan and corridor recovery; turning `route_recovery` off does so for movers on a recovery
     /// detour. Every other change keeps routes, plans and progress, so
     /// setting the same settings again changes nothing. A change of `steps_per_second`
     /// converts each mover's velocity and acceleration to the new step, so it keeps its

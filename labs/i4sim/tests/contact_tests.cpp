@@ -33,7 +33,7 @@ MotionSettings fullest_motion() {
     motion.profile = SteeringProfile::reciprocal;
     motion.path_planning = true;
     motion.heatmap = false;
-    motion.recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
     return motion;
 }

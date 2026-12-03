@@ -212,7 +212,7 @@ void check_large_factory_recovery(const char *name) {
     const auto large = load_blueprint(default_blueprint_directory() / name);
     Simulation recovery(large, 915839214);
     auto recovery_settings = recovery.motion_settings();
-    recovery_settings.recovery = true;
+    recovery_settings.route_recovery = true;
     recovery.configure_motion(recovery_settings);
     recovery.run();
     bool recovered = false;
@@ -1462,7 +1462,7 @@ TEST_CASE("a motion change that does not shape routes keeps every route and its 
         {"force", [](MotionSettings &m) { m.acceleration_limit /= 1.25; }},
         {"horizon", [](MotionSettings &m) { m.horizon = 0.08; }},
         {"profile", [](MotionSettings &m) { m.profile = SteeringProfile::reciprocal; }},
-        {"recovery", [](MotionSettings &m) { m.recovery = true; }},
+        {"recovery", [](MotionSettings &m) { m.route_recovery = true; }},
         {"junction traffic", [](MotionSettings &m) { m.junction_traffic = true; }},
     }};
     for (const auto &[label, change] : changes) {
@@ -1506,7 +1506,7 @@ TEST_CASE("setting the same motion settings again changes nothing") {
 TEST_CASE("turning recovery off replans a mover on a recovery detour") {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "3840x2400.json"), 915839214);
     auto settings = simulation.motion_settings();
-    settings.recovery = true;
+    settings.route_recovery = true;
     simulation.configure_motion(settings);
     simulation.run();
     const auto detouring = [&]() -> std::optional<std::size_t> {
@@ -1519,7 +1519,7 @@ TEST_CASE("turning recovery off replans a mover on a recovery detour") {
         simulation.tick();
     const auto mover = detouring();
     REQUIRE_MESSAGE(mover.has_value(), "No mover took a recovery detour");
-    settings.recovery = false;
+    settings.route_recovery = false;
     simulation.configure_motion(settings);
     // A kept detour would also stop the mover's own replanning, with nothing left to free it.
     CHECK_FALSE(simulation.fleet().movers[*mover].detour);
@@ -2785,8 +2785,8 @@ TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
     settings.safety_stop = false;
     settings.profile = SteeringProfile::reciprocal;
     settings.heatmap = false;
-    settings.recovery = settings.parking_traffic = settings.junction_traffic = settings.corridor_traffic =
-        true;
+    settings.route_recovery = settings.parking_traffic = settings.junction_traffic =
+        settings.corridor_traffic = true;
     settings.predictive_passing = settings.make_way = settings.departure_check = settings.right_of_way = true;
     simulation.configure_motion(settings);
     simulation.record_events(true);
@@ -4902,7 +4902,7 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(step.obstruction == 100);
     CHECK(step.replan == 100);
     CHECK(step.stall == 120);
-    CHECK(step.recovery_backoff == 30);
+    CHECK(step.route_recovery_backoff == 30);
     CHECK(step.departure_wait == 1200);
     CHECK(step.corridor_retry == 120);
     CHECK(step.passing_retry == 120);

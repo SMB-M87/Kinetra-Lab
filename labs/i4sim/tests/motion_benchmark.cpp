@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
                 settings.make_way = make_way;
                 settings.departure_check = departure_check;
                 settings.right_of_way = right_of_way;
-                settings.recovery = recovery;
+                settings.route_recovery = recovery;
                 settings.parking_traffic = parking_traffic;
                 settings.junction_traffic = junction_traffic;
                 settings.corridor_traffic = corridor_traffic;

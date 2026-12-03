@@ -87,7 +87,7 @@ MotionSettings motion(const Json &object, std::string_view where) {
         settings.profile = profile(object.at("profile"));
     settings.path_planning = flag(object, "pathplanning", settings.path_planning);
     settings.heatmap = flag(object, "heatmap", settings.heatmap);
-    settings.recovery = flag(object, "recovery", settings.recovery);
+    settings.route_recovery = flag(object, "recovery", settings.route_recovery);
     settings.parking_traffic = flag(object, "parkingtraffic", settings.parking_traffic);
     settings.junction_traffic = flag(object, "junctiontraffic", settings.junction_traffic);
     settings.corridor_traffic = flag(object, "corridortraffic", settings.corridor_traffic);

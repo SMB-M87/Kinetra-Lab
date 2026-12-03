@@ -44,7 +44,7 @@ PerTickSettings per_tick_settings(const MotionSettings &settings) {
             .obstruction = steps(obstruction_seconds),
             .replan = steps(replan_seconds),
             .stall = steps(stall_seconds),
-            .recovery_backoff = steps(recovery_backoff_seconds),
+            .route_recovery_backoff = steps(route_recovery_backoff_seconds),
             .departure_wait = steps(departure_wait_seconds),
             .corridor_retry = steps(corridor_retry_seconds),
             .passing_retry = steps(passing_retry_seconds),

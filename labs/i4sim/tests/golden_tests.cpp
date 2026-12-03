@@ -46,7 +46,7 @@ using i4sim::test::showcase_blueprint;
 MotionSettings coordinated_motion() {
     MotionSettings motion;
     motion.profile = SteeringProfile::reciprocal;
-    motion.recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.predictive_passing = true;
     return motion;
 }
@@ -190,7 +190,7 @@ TEST_CASE("the improved profile with recovery reproduces its recorded summary") 
     Recorder recorder;
     const auto simulation = run_factory(
         recorder, catalog_blueprint("1680x960+"), 7,
-        profile_motion(SteeringProfile::improved, [](MotionSettings &m) { m.recovery = true; }), 10000);
+        profile_motion(SteeringProfile::improved, [](MotionSettings &m) { m.route_recovery = true; }), 10000);
     check_summary("improved profile with recovery", recorder, simulation,
                   "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8948.611 "
                   "trajectory=22adc7dbcb41ab42");
@@ -262,7 +262,7 @@ TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contac
 TEST_CASE("a factory under the relief policies reproduces its recorded summary") {
     Recorder recorder;
     auto motion = profile_motion(SteeringProfile::reciprocal);
-    motion.recovery = motion.make_way = motion.right_of_way = true;
+    motion.route_recovery = motion.make_way = motion.right_of_way = true;
     const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
     // The subject: a stalled mover gets the right of way and loses it again, and a parked
     // mover leaves for a refuge and is released.

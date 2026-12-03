@@ -47,9 +47,9 @@ inline constexpr double replan_seconds = 0.5;
 inline constexpr double stall_seconds = 0.6;
 /// Extra seconds route recovery waits per earlier attempt, so a mover that keeps failing
 /// does not plan a Navigation route every step.
-inline constexpr double recovery_backoff_seconds = 0.15;
+inline constexpr double route_recovery_backoff_seconds = 0.15;
 /// Number of earlier attempts after which the route recovery wait stops growing.
-inline constexpr unsigned recovery_backoff_limit = 10;
+inline constexpr unsigned route_recovery_backoff_limit = 10;
 /// Seconds DEPARTURE CHECK keeps a queued mover waiting for a checked route. Longer than any
 /// wait measured on the bundled floors (3.36 s), and as long as a make-way trip may last,
 /// so a mover sealed in for good still departs and its stall can be observed.

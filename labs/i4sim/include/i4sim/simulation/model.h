@@ -57,8 +57,9 @@ struct MotionSettings {
     bool path_planning{true};
     /// Route costs grow where movers stand, so A* routes around crowds.
     bool heatmap{true};
-    /// Movers that make no progress get a Navigation route around blocked cells and movers.
-    bool recovery{};
+    /// Route recovery: movers that make no progress get a Navigation route around blocked
+    /// cells and movers. The scenario and sweep field `recovery` and the RECOVERY row.
+    bool route_recovery{};
     /// Movers returning to park wait at a staging place while their parking place lies on
     /// another mover's route.
     bool parking_traffic{};

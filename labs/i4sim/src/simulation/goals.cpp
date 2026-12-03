@@ -24,7 +24,7 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     tracking.replan = tracking.no_progress = 0;
     tracking.best_remaining = polyline_length(m.body.position, m.route);
     m.detour = false;
-    tracking.recovery_attempts = 0;
+    tracking.route_recovery_attempts = 0;
     tracking.make_way_braking = false;
 }
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {

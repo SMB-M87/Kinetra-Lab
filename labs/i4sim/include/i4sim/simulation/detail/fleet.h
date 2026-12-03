@@ -31,7 +31,7 @@ struct RouteProgress {
     /// Shortest remaining route length seen since the route changed, in millimeters.
     float best_remaining{};
     /// Route recoveries since the last goal; lengthens the wait before the next one.
-    unsigned recovery_attempts{};
+    unsigned route_recovery_attempts{};
     /// An invalidated make-way leg is braking in place until a checked return opens.
     bool make_way_braking{};
     /// The part of the mover's moves that its float position could not hold yet, in

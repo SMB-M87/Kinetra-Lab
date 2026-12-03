@@ -37,11 +37,11 @@ bool follow_route(Goals &goals, std::size_t i) {
             return false;
     }
     if (++tracking.no_progress >=
-            goals.motion.stall + std::min(recovery_backoff_limit, tracking.recovery_attempts) *
-                                     goals.motion.recovery_backoff &&
-        goals.motion.settings.recovery && !temporary) {
+            goals.motion.stall + std::min(route_recovery_backoff_limit, tracking.route_recovery_attempts) *
+                                     goals.motion.route_recovery_backoff &&
+        goals.motion.settings.route_recovery && !temporary) {
         recover_route(goals.floor, goals.fleet, i);
-        ++tracking.recovery_attempts;
+        ++tracking.route_recovery_attempts;
     }
     while (m.route.size() > 1 && distance(m.body.position, m.route.front()) < waypoint_reach_mm &&
            goals.floor.grid().clear(m.body.position, m.route[1], m.body.half_extents) &&

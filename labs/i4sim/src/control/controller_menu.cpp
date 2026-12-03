@@ -153,7 +153,7 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                           if (planner(motion()) != choice)
                               rows.change([choice](MotionSettings &m) { choose_planner(m, choice); });
                       }});
-    entries.push_back(rows.check("RECOVERY", &MotionSettings::recovery));
+    entries.push_back(rows.check("RECOVERY", &MotionSettings::route_recovery));
     entries.push_back(rows.check("SAFETY STOP", &MotionSettings::safety_stop));
     entries.push_back(rows.number(
         "SPEED", [](const MotionSettings &m) { return number_text(m.speed); },
