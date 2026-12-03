@@ -87,16 +87,23 @@ template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
 }
 
 /// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's and Demo's
-/// BenchMetrics), with the experiment's gate when it has one.
-template <class Metrics> bench::Objective objective_of(const std::optional<bench::Gate> &gate) {
+/// BenchMetrics), with the experiment's gate when it has one; `seconds`, the simulated seconds
+/// of each run, gives a metric's continuity when the lab has one (Demo's `continuity()`).
+template <class Metrics>
+bench::Objective objective_of(const std::optional<bench::Gate> &gate, double seconds) {
     bench::Objective objective;
-    for (const auto &metric : Metrics::metrics)
+    for (const auto &metric : Metrics::metrics) {
+        double continuity = 0;
+        if constexpr (requires { Metrics::continuity(metric, seconds); })
+            continuity = Metrics::continuity(metric, seconds);
         objective.metrics.push_back({.name = std::string(metric.name),
                                      .label = std::string(metric.label),
                                      .direction = metric.lower_is_better ? bench::Direction::lower_is_better
                                                                          : bench::Direction::higher_is_better,
                                      .pooling = pooling_of(metric),
-                                     .zero_goal = metric.zero_goal});
+                                     .zero_goal = metric.zero_goal,
+                                     .continuity = continuity});
+    }
     for (const auto &tier : Metrics::objective) {
         const auto match =
             std::find_if(objective.metrics.begin(), objective.metrics.end(),
@@ -112,7 +119,7 @@ template <class Metrics> bench::Objective objective_of(const std::optional<bench
 template <class Metrics>
 bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
     try {
-        return objective_of<Metrics>(experiment.gate);
+        return objective_of<Metrics>(experiment.gate, experiment.seconds);
     } catch (const std::invalid_argument &e) {
         throw std::runtime_error(file.string() + ": " + e.what());
     }
@@ -534,7 +541,8 @@ int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experim
         run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
         run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
         "the baseline output");
-    return write_comparison(objective_of<Metrics>(experiment.gate), pairings, context, output);
+    return write_comparison(objective_of<Metrics>(experiment.gate, experiment.seconds), pairings, context,
+                            output);
 }
 
 /// `compare`: two outputs of the same experiment, each variant against itself.

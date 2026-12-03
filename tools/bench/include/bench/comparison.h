@@ -36,10 +36,11 @@ enum class Pooling {
     /// The stratified mean of `log(candidate / baseline)` over the scenarios where the metric
     /// occurs, each weighing the same: for a rate that some scenarios lack, such as Demo's legs
     /// per minute, zero in Terrain, which commands no legs. A scenario in which a pair has the
-    /// metric zero on both sides leaves the pooled row. Never falls back to `difference`, so
+    /// metric zero on both sides leaves the pooled row. A pair with it zero on one side only
+    /// adds the metric's `continuity` to both sides before its log ratio (Haldane's
+    /// correction), so that a total loss shows as a loss. Never falls back to `difference`, so
     /// that a scenario with a large rate does not outweigh one with a small rate (settled with
-    /// the user on 2026-12-03). A pair with it zero on one side only leaves the log ratio
-    /// undefined, and the pooled row without an interval (an open point of the README).
+    /// the user on 2026-12-03).
     log_ratio_where_defined,
 };
 
@@ -54,6 +55,10 @@ struct Metric {
     /// A count that should be zero in every run (contacts, cuts): the report gives how many runs
     /// show one, or the rule-of-three bound when none does.
     bool zero_goal{};
+    /// Pooled by log ratio where defined: what a pair with the metric zero on one side only adds
+    /// to both of its sides before the log ratio, in the metric's units; positive. For Demo's
+    /// legs per minute, half a leg per run.
+    double continuity{};
 };
 
 /// A tier of an objective: a metric and its margin.
@@ -152,9 +157,9 @@ struct ComparisonRow {
     /// the metric zero on both sides. Its pairs, means and counts are those of the other
     /// scenarios; with none left, the row has no pair and its tier no verdict.
     std::vector<std::string> left_out;
-    /// Pooled by log ratio where defined: a pair of a scenario the row holds has the metric zero
-    /// on one side only, where the log ratio is undefined, so the row has no interval.
-    bool undefined{};
+    /// Pooled by log ratio where defined: the pairs with the metric zero on one side only, whose
+    /// log ratio takes the metric's continuity on both sides.
+    std::size_t corrected{};
     /// The estimate, and its interval at `confidence`; no interval with too few pairs.
     double estimate{};
     std::optional<kinetra::Interval> interval;
@@ -220,6 +225,7 @@ struct ComparisonSettings {
 /// gate it leaves the candidate inconclusive. Under a gate, the verdict
 /// is the gate's, and the other tiers that are better or worse are findings. Throws
 /// std::invalid_argument for an objective whose tier names no metric or has a negative margin,
+/// a metric pooled by log ratio where defined without a positive finite continuity,
 /// a gate that names no tier, a run with another number of values than the objective has
 /// metrics, or a nonfinite value.
 std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,

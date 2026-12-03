@@ -149,15 +149,14 @@ pooled_row(const Metric &metric, std::size_t m, const Pairing &pairing, const Co
                 row.left_out.push_back(pairing.scenarios[s]);
             }
     bool positive = true;
-    for (std::size_t s = 0; s < pairing.pairs.size(); ++s)
-        for (const auto &pair : pairing.pairs[s])
-            positive = positive && (!held[s] || (pair.baseline.at(m) > 0 && pair.candidate.at(m) > 0));
-    // Pooled by log ratio only when every value is positive; otherwise by difference, or, where
-    // defined, without an interval.
+    for (const auto &pairs : pairing.pairs)
+        for (const auto &pair : pairs)
+            positive = positive && pair.baseline.at(m) > 0 && pair.candidate.at(m) > 0;
+    // Pooled by log ratio only when every value is positive, otherwise by difference; where
+    // defined always by log ratio.
     row.statistic = where_defined || (metric.pooling == Pooling::log_ratio && positive) ? Pooling::log_ratio
                                                                                         : Pooling::difference;
-    row.undefined = where_defined && !positive;
-    const bool logs = row.statistic == Pooling::log_ratio && !row.undefined;
+    const bool logs = row.statistic == Pooling::log_ratio;
     std::vector<std::vector<double>> strata;
     std::vector<double> all;
     double baseline_sum = 0, candidate_sum = 0;
@@ -175,20 +174,30 @@ pooled_row(const Metric &metric, std::size_t m, const Pairing &pairing, const Co
         ++scenarios;
         for (const double value : candidate)
             row.candidate_nonzero += value != 0 ? 1u : 0u;
-        if (row.undefined)
-            continue;
-        strata.push_back(logs ? kinetra::log_ratios(baseline, candidate)
-                              : kinetra::differences(baseline, candidate));
+        if (where_defined) {
+            // A pair with the metric zero on one side only takes the continuity on both sides
+            // (Haldane's correction), so that its log ratio exists and a total loss shows.
+            auto corrected_baseline = baseline, corrected_candidate = candidate;
+            for (std::size_t i = 0; i < baseline.size(); ++i)
+                if (!(baseline[i] > 0) || !(candidate[i] > 0)) {
+                    corrected_baseline[i] += metric.continuity;
+                    corrected_candidate[i] += metric.continuity;
+                    ++row.corrected;
+                }
+            strata.push_back(kinetra::log_ratios(corrected_baseline, corrected_candidate));
+        } else {
+            strata.push_back(logs ? kinetra::log_ratios(baseline, candidate)
+                                  : kinetra::differences(baseline, candidate));
+        }
         all.insert(all.end(), strata.back().begin(), strata.back().end());
     }
     if (scenarios > 0) {
         row.baseline_mean = baseline_sum / double(scenarios);
         row.candidate_mean = candidate_sum / double(scenarios);
     }
-    // An undefined log ratio, or no scenario left, gives no distribution and so no interval.
-    auto bootstrap = row.undefined || strata.empty()
-                         ? kinetra::Bootstrap{.pairs = row.pairs}
-                         : kinetra::stratified_bootstrap(strata, settings.bootstrap);
+    // No scenario left gives no distribution and so no interval.
+    auto bootstrap = strata.empty() ? kinetra::Bootstrap{.pairs = row.pairs, .estimate = {}, .resampled = {}}
+                                    : kinetra::stratified_bootstrap(strata, settings.bootstrap);
     row.estimate = bootstrap.estimate.value_or(0);
     row.p_value = kinetra::bootstrap_p_value(bootstrap);
     // Log ratios are dimensionless, so their d_z over every scenario means something; differences
@@ -197,7 +206,7 @@ pooled_row(const Metric &metric, std::size_t m, const Pairing &pairing, const Co
         row.effect_size = kinetra::standardized_difference(all);
     if (logs && bootstrap.estimate)
         row.relative_change = std::exp(row.estimate) - 1;
-    else if (!logs && !row.undefined && row.baseline_mean != 0)
+    else if (!logs && row.baseline_mean != 0)
         row.relative_change = row.estimate / row.baseline_mean;
     return {row, std::move(bootstrap)};
 }
@@ -231,6 +240,11 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
 }
 
 void validate(const Objective &objective, std::span<const Pairing> pairings) {
+    for (const auto &metric : objective.metrics)
+        if (metric.pooling == Pooling::log_ratio_where_defined &&
+            !(metric.continuity > 0 && std::isfinite(metric.continuity)))
+            throw std::invalid_argument("The metric " + metric.name +
+                                        ", pooled by log ratio where defined, needs a positive continuity");
     for (const auto &tier : objective.tiers)
         if (tier.metric >= objective.metrics.size() || !(tier.margin >= 0) || !std::isfinite(tier.margin))
             throw std::invalid_argument("A tier must name a metric and have a margin of zero or more");
@@ -295,7 +309,7 @@ std::string direction_name(Direction direction) {
 
 /// The change of a row for a reader: relative when the baseline is not zero, else the difference.
 std::string change_text(const ComparisonRow &row) {
-    if (row.pairs == 0 || row.undefined)
+    if (row.pairs == 0)
         return "";
     if (row.relative_change)
         return percent(*row.relative_change);
@@ -305,7 +319,7 @@ std::string change_text(const ComparisonRow &row) {
 /// The interval of a row for a reader, relative when the change is.
 std::string interval_text(const ComparisonRow &row) {
     if (!row.interval)
-        return row.pairs == 0 ? "no scenario" : row.undefined ? "undefined" : "too few pairs";
+        return row.pairs == 0 ? "no scenario" : "too few pairs";
     if (row.relative_change && row.relative_interval)
         return "[" + percent(row.relative_interval->low) + ", " + percent(row.relative_interval->high) + "]";
     return "[" + readable(row.interval->low) + ", " + readable(row.interval->high) + "]";
@@ -366,10 +380,10 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
             out << "\nTier " << t + 1 << " leaves out " << names << ": a run there has `" << metric.name
                 << "` zero on both sides, where its log ratio is not defined"
                 << (row.pairs == 0 ? "; with no scenario left, the tier says nothing." : ".") << '\n';
-        if (row.undefined)
-            out << "\nTier " << t + 1 << " has no interval: a run has `" << metric.name
-                << "` zero on one side only, where its log ratio is not defined; the scenarios' rows below "
-                   "show where.\n";
+        if (row.corrected > 0)
+            out << "\nTier " << t + 1 << " adds " << readable(metric.continuity) << " to both sides of "
+                << row.corrected << " pair" << (row.corrected == 1 ? "" : "s") << " with `" << metric.name
+                << "` zero on one side only, so that their log ratio exists.\n";
     }
 }
 

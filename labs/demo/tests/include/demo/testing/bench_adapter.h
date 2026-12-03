@@ -237,6 +237,14 @@ class BenchMetrics {
         Tier{"waiting_agent_s", 0.05},
     };
 
+    /// What a pair with `metric` zero on one side only adds to both sides before its log ratio,
+    /// in the metric's units, for runs of `seconds` simulated seconds: for legs per minute half
+    /// a leg per run (Haldane's correction, settled on 2026-12-03), so that a seed in which the
+    /// candidate completes no leg shows as a loss. Zero for every other metric.
+    static constexpr double continuity(const Metric &metric, double seconds) {
+        return metric.name == "legs_per_min" ? 0.5 * 60 / seconds : 0;
+    }
+
     /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
     /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
     /// `ticks_per_second` and `replay`. Throws std::runtime_error for another number of fields
