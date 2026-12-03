@@ -73,18 +73,37 @@ std::string seconds_text(double seconds) {
     return out.str();
 }
 
+/// How a lab's metric pools over scenarios: by its `pooling` (Demo's BenchMetrics), whose
+/// enumerators are named as bench::Pooling's, or by its `log_ratio` flag (i4sim's).
+template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
+    if constexpr (requires { metric.pooling; }) {
+        using Lab = decltype(metric.pooling);
+        return metric.pooling == Lab::log_ratio_where_defined ? bench::Pooling::log_ratio_where_defined
+               : metric.pooling == Lab::log_ratio             ? bench::Pooling::log_ratio
+                                                              : bench::Pooling::difference;
+    } else {
+        return metric.log_ratio ? bench::Pooling::log_ratio : bench::Pooling::difference;
+    }
+}
+
 /// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's and Demo's
-/// BenchMetrics), with the experiment's gate when it has one.
-template <class Metrics> bench::Objective objective_of(const std::optional<bench::Gate> &gate) {
+/// BenchMetrics), with the experiment's gate when it has one; `seconds`, the simulated seconds
+/// of each run, gives a metric's continuity when the lab has one (Demo's `continuity()`).
+template <class Metrics>
+bench::Objective objective_of(const std::optional<bench::Gate> &gate, double seconds) {
     bench::Objective objective;
-    for (const auto &metric : Metrics::metrics)
-        objective.metrics.push_back(
-            {.name = std::string(metric.name),
-             .label = std::string(metric.label),
-             .direction = metric.lower_is_better ? bench::Direction::lower_is_better
-                                                 : bench::Direction::higher_is_better,
-             .pooling = metric.log_ratio ? bench::Pooling::log_ratio : bench::Pooling::difference,
-             .zero_goal = metric.zero_goal});
+    for (const auto &metric : Metrics::metrics) {
+        double continuity = 0;
+        if constexpr (requires { Metrics::continuity(metric, seconds); })
+            continuity = Metrics::continuity(metric, seconds);
+        objective.metrics.push_back({.name = std::string(metric.name),
+                                     .label = std::string(metric.label),
+                                     .direction = metric.lower_is_better ? bench::Direction::lower_is_better
+                                                                         : bench::Direction::higher_is_better,
+                                     .pooling = pooling_of(metric),
+                                     .zero_goal = metric.zero_goal,
+                                     .continuity = continuity});
+    }
     for (const auto &tier : Metrics::objective) {
         const auto match =
             std::find_if(objective.metrics.begin(), objective.metrics.end(),
@@ -100,7 +119,7 @@ template <class Metrics> bench::Objective objective_of(const std::optional<bench
 template <class Metrics>
 bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
     try {
-        return objective_of<Metrics>(experiment.gate);
+        return objective_of<Metrics>(experiment.gate, experiment.seconds);
     } catch (const std::invalid_argument &e) {
         throw std::runtime_error(file.string() + ": " + e.what());
     }
@@ -522,7 +541,8 @@ int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experim
         run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
         run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
         "the baseline output");
-    return write_comparison(objective_of<Metrics>(experiment.gate), pairings, context, output);
+    return write_comparison(objective_of<Metrics>(experiment.gate, experiment.seconds), pairings, context,
+                            output);
 }
 
 /// `compare`: two outputs of the same experiment, each variant against itself.

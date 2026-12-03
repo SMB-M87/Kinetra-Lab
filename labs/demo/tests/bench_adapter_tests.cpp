@@ -535,6 +535,13 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                        [](const BenchMetrics::Tier &tier) { return tier.metric == "formation_error"; }));
     // More legs are better; less contact and waiting.
     CHECK_FALSE(BenchMetrics::metrics[2].lower_is_better);
+    // Legs per minute pools by log ratio over the scenarios with legs, and a seed in which one
+    // side completes none takes half a leg per run on both sides: 0.5 legs per minute in a
+    // minute, 3 in ten seconds.
+    CHECK(BenchMetrics::metrics[2].pooling == BenchMetrics::Pooling::log_ratio_where_defined);
+    CHECK(BenchMetrics::continuity(BenchMetrics::metrics[2], 60) == 0.5);
+    CHECK(BenchMetrics::continuity(BenchMetrics::metrics[2], 10) == 3);
+    CHECK(BenchMetrics::continuity(BenchMetrics::metrics[1], 60) == 0);
     CHECK(BenchMetrics::metrics[1].lower_is_better);
     CHECK(BenchMetrics::metrics[3].lower_is_better);
 
