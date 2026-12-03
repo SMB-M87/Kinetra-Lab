@@ -44,6 +44,66 @@ class FirstPartyTest(unittest.TestCase):
         )
 
 
+class GeneratedHeadersTest(unittest.TestCase):
+    def test_finds_the_headers_build_ninja_writes(self):
+        ninja = textwrap.dedent(
+            """\
+            build launcher/preview_pixels.h: CUSTOM_COMMAND /src/launcher/previews/demo.rgba
+            build tools/bench/bench_build_info.h | ${cmake_ninja_workdir}tools/bench/bench_build_info.h: phony
+            build labs/demo/CMakeFiles/x.dir/a.cpp.o: CXX_COMPILER__x_Debug /src/labs/demo/a.h
+            build kinetra: CXX_EXECUTABLE_LINKER__kinetra_Debug
+            """
+        )
+        self.assertEqual(
+            tidy_changed.generated_headers(ninja), ["launcher/preview_pixels.h", "tools/bench/bench_build_info.h"]
+        )
+
+
+class ThroughSourcesTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.directory.name)
+        files = {
+            "labs/a/include/a/thing.h": "int thing();\n",
+            "labs/a/src/private.h": "int hidden();\n",
+            "labs/a/src/thing.cpp": '#include "a/thing.h"\n#include "private.h"\nint thing() { return 1; }\n',
+            "labs/b/src/user.cpp": '#include <a/thing.h>\n',
+            "labs/a/include/a/unused.h": "int unused();\n",
+        }
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.sources = ["labs/a/src/thing.cpp", "labs/b/src/user.cpp"]
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_a_header_runs_through_a_source_of_its_module_that_includes_it(self):
+        self.assertEqual(
+            tidy_changed.through_sources(["labs/a/include/a/thing.h"], self.sources, self.root),
+            ["labs/a/src/thing.cpp"],
+        )
+        self.assertEqual(
+            tidy_changed.through_sources(["labs/a/src/private.h"], self.sources, self.root), ["labs/a/src/thing.cpp"]
+        )
+
+    def test_sources_run_themselves_once_and_an_unused_header_alone(self):
+        self.assertEqual(
+            tidy_changed.through_sources(
+                ["labs/a/include/a/thing.h", "labs/a/src/thing.cpp", "labs/a/include/a/unused.h", "labs/b/src/user.cpp"],
+                self.sources,
+                self.root,
+            ),
+            ["labs/a/src/thing.cpp", "labs/a/include/a/unused.h", "labs/b/src/user.cpp"],
+        )
+
+    def test_includes_matches_whole_path_parts(self):
+        self.assertTrue(tidy_changed.includes("labs/a/include/a/thing.h", '#include "a/thing.h"', "x/y.cpp"))
+        self.assertFalse(tidy_changed.includes("labs/a/include/a/thing.h", '#include "ba/thing.h"', "x/y.cpp"))
+        self.assertFalse(tidy_changed.includes("labs/a/src/private.h", '#include "private.h"', "labs/b/src/y.cpp"))
+
+
 class RepositoryTest(unittest.TestCase):
     """A repository with a commit on main and a branch that changes, adds and deletes files."""
 
@@ -132,7 +192,7 @@ class RepositoryTest(unittest.TestCase):
         script = self.stand_in("nothing")
         status, out, _ = self.run_main("--base", "main", "--clang-tidy", str(script))
         self.assertEqual(status, 0)
-        self.assertIn("4 file(s) clean", out)
+        self.assertIn("4 run(s) clean", out)
 
     def test_no_compile_commands_is_a_usage_error(self):
         status, _, err = self.run_main("--base", "main", "--build", "missing")

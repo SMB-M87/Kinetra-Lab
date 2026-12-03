@@ -3,17 +3,20 @@
 
 The files are the `.h` and `.cpp` files under labs/, launcher/ and tools/ that differ
 between the merge base of --base and the working tree, or every such file with --all.
-Each runs through clang-tidy with the compile commands of --build, which the `tidy`
-preset configures; a header without a compile command of its own borrows the nearest
-file's. Any finding is an error. See tools/tidy/README.md.
+Each source file runs through clang-tidy with the compile commands of --build, which the
+`tidy` preset configures; a header is checked through a source file that includes it, so
+it is parsed with that file's include paths and definitions. Any finding is an error. See
+tools/tidy/README.md.
 """
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -22,8 +25,10 @@ from collections.abc import Iterable, Sequence
 #: Directories whose C++ is Lab's own; external/ holds Kinetra, which checks its own.
 FIRST_PARTY = ("labs/", "launcher/", "tools/")
 SUFFIXES = (".h", ".cpp")
-#: Written at build time and read by launcher/src/applications.cpp; generated before a run.
-GENERATED_HEADER = "launcher/preview_pixels.h"
+#: A header the build writes, such as launcher/preview_pixels.h: an output of build.ninja.
+GENERATED = re.compile(r"^build ([^:$ ]+\.h)[ :]", re.MULTILINE)
+#: A quoted or angled include.
+INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
 
 
 def first_party_cpp(paths: Iterable[str]) -> list[str]:
@@ -47,6 +52,58 @@ def changed_files(root: pathlib.Path, base: str) -> list[str]:
 def all_files(root: pathlib.Path) -> list[str]:
     """Every tracked C++ file of Lab's own."""
     return first_party_cpp(git(root, "ls-files", *FIRST_PARTY).splitlines())
+
+
+def generated_headers(build_ninja: str) -> list[str]:
+    """The headers that `build_ninja`, the text of a build.ninja, writes."""
+    return sorted(set(GENERATED.findall(build_ninja)))
+
+
+def compiled_sources(build: pathlib.Path, root: pathlib.Path) -> list[str]:
+    """Lab's own source files with a compile command in `build`, relative to `root`."""
+    entries = json.loads((build / "compile_commands.json").read_text())
+    sources = set()
+    for entry in entries:
+        path = pathlib.Path(entry["directory"], entry["file"]).resolve()
+        try:
+            sources.add(path.relative_to(root.resolve()).as_posix())
+        except ValueError:
+            continue
+    return first_party_cpp(sources)
+
+
+def includes(header: str, source_text: str, source: str) -> bool:
+    """Whether `source_text`, the text of `source`, includes `header` (a path from the root):
+    by a path that ends the header's, or by its name from the same directory."""
+    for name in INCLUDE.findall(source_text):
+        if "/" in name and header.endswith("/" + name):
+            return True
+        if "/" not in name and pathlib.PurePosixPath(source).parent / name == pathlib.PurePosixPath(header):
+            return True
+    return False
+
+
+def through_sources(files: Sequence[str], sources: Sequence[str], root: pathlib.Path) -> list[str]:
+    """The files to run: each source file of `files` itself, and for each header a source of
+    `sources` that includes it, preferring one in the header's own module (its first two
+    directories), then the first by name. A header that no source includes runs on its own."""
+    texts: dict[str, str] = {}
+
+    def text(source: str) -> str:
+        if source not in texts:
+            texts[source] = (root / source).read_text(errors="replace")
+        return texts[source]
+
+    chosen: list[str] = []
+    for path in files:
+        if path.endswith(".cpp"):
+            chosen.append(path)
+            continue
+        module = "/".join(path.split("/")[:2]) + "/"
+        candidates = [source for source in sources if includes(path, text(source), source)]
+        candidates.sort(key=lambda source: (not source.startswith(module), source))
+        chosen.append(candidates[0] if candidates else path)
+    return list(dict.fromkeys(chosen))
 
 
 def tidy(clang_tidy: str, build: pathlib.Path, root: pathlib.Path, path: str) -> tuple[str, int, str]:
@@ -109,17 +166,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if shutil.which(args.clang_tidy) is None and not pathlib.Path(args.clang_tidy).is_file():
         print(f"tidy_changed: {args.clang_tidy} not found", file=sys.stderr)
         return 2
-    # The generated header exists only after a build; applications.cpp cannot be parsed without it.
-    if (build / "build.ninja").is_file() and GENERATED_HEADER in (build / "build.ninja").read_text():
-        subprocess.run(["cmake", "--build", str(build), "--target", GENERATED_HEADER], check=True,
-                       capture_output=True)
+    # Generated headers exist only after a build, and the files that include them cannot be
+    # parsed without them.
+    if (build / "build.ninja").is_file():
+        generated = generated_headers((build / "build.ninja").read_text())
+        if generated:
+            subprocess.run(["cmake", "--build", str(build), "--target", *generated], check=True, capture_output=True)
 
-    print(f"tidy_changed: {len(files)} file(s), {args.jobs} at once")
-    failed = run(args.clang_tidy, build, root, files, max(1, args.jobs))
+    runs = through_sources(files, compiled_sources(build, root), root)
+    print(f"tidy_changed: {len(files)} changed file(s) through {len(runs)} run(s), {args.jobs} at once")
+    failed = run(args.clang_tidy, build, root, runs, max(1, args.jobs))
     if failed:
-        print(f"tidy_changed: findings in {failed} of {len(files)} file(s)", file=sys.stderr)
+        print(f"tidy_changed: findings in {failed} of {len(runs)} run(s)", file=sys.stderr)
         return 1
-    print(f"tidy_changed: {len(files)} file(s) clean")
+    print(f"tidy_changed: {len(runs)} run(s) clean")
     return 0
 
 
