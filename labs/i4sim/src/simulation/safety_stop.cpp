@@ -14,11 +14,16 @@ namespace {
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
 constexpr float safety_gap_mm = 0.05f;
 /// The same for a border, which a mover may touch, as at a parking place against a wall, but
-/// not cross: twice the rounding of a position on the largest floor.
+/// not cross: twice the rounding of a position on the largest floor. Sized as a rounding guard,
+/// it acts as a model threshold, so it stays in millimeters with relative rounding guards
+/// (`NumericsSettings::relative_guards`, #244 step 4): derived from the coordinates, as
+/// half a float epsilon of them, it changes results beyond rounding, Improved's products per
+/// hour on 4320x2400 by -4 % [-7, -1] over ten seeds, where with it absolute every other guard
+/// relative leaves Improved's runs on 4320x2400 and 8640x4800 bit for bit as they were.
 constexpr float border_gap_mm = 0.001f;
 /// Distance in millimeters within which a box counts as flush with an obstacle on one axis
 /// although rounding put it slightly inside: it slides along without a stop (the `flush` of
-/// `kinetra::clear_box_move`).
+/// `kinetra::clear_box_move`). With relative rounding guards Kinetra derives it instead.
 constexpr float flush_mm = 0.001f;
 
 /// The part of `move` that mover `i` can travel this tick without coming closer than
@@ -32,6 +37,7 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
     const auto borders = goals.floor.borders();
     const float safety_gap = goals.motion.scaled(safety_gap_mm),
                 border_gap = goals.motion.scaled(border_gap_mm), flush = goals.motion.scaled(flush_mm);
+    const bool relative = goals.motion.relative_guards();
     // An obstacle farther than the move and the gap on either axis cannot be reached in this
     // tick; most are, so the test skips them first.
     const float reach = std::max(std::abs(move.x), std::abs(move.y)) + safety_gap;
@@ -45,7 +51,10 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
                 const Vec2 offset = center - position, extent = half + extents;
                 if (std::abs(offset.x) - extent.x > reach || std::abs(offset.y) - extent.y > reach)
                     return;
-                const auto next = clear_box_move(offset, wanted, extent, gap, flush);
+                // With relative rounding guards Kinetra derives the flush from both centers and
+                // the extent.
+                const auto next = relative ? clear_box_move(center, position, wanted, extent, gap)
+                                           : clear_box_move(offset, wanted, extent, gap, flush);
                 if (next != wanted) {
                     wanted = next;
                     by = id;

@@ -202,12 +202,14 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"maze"}, {{"a", R"({"passing": "yes"})"}}) == "variants.a.passing must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"wander": "path"})"}}) ==
           R"(variants.a.wander must be "steering" or "route")");
-    // The numerical foundation's switches are an object; no step has one yet (#244).
+    // The numerical foundation's switches are an object of booleans (#244).
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {}})"}}) == "");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": true}})"}}) == "");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": true})"}}) == "variants.a.numerics must be a JSON object");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": true}})"}}) ==
-          "Unknown property in variants.a.numerics: localOrigin; no step of the numerical foundation has a "
-          "switch yet");
+          "Unknown property in variants.a.numerics: localOrigin");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": "on"}})"}}) ==
+          "variants.a.numerics.relativeGuards must be true or false");
     CHECK(fault({"maze"}, {{"a", "{}"}}, 1000000) == "seconds must give 1 to 100000000 ticks");
     CHECK(fault({"maze"}, {{"a", "{}"}}, 0) == "seconds must give 1 to 100000000 ticks");
     CHECK(fault({"maze"}, {{"a", "{}"}}, 60) == "");

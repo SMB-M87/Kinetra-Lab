@@ -332,6 +332,9 @@ struct ScaledModel {
     demo::WanderMode wander{demo::WanderMode::steering};
     /// Agents alternate a disc, a box and a pentagon rather than all discs.
     bool mixed_shapes{};
+    /// The numerical foundation's relative rounding guards (#244, step 4), which no length
+    /// scales.
+    bool relative_guards{};
 };
 
 /// Runs `scene` with every length and speed times `factor`.
@@ -366,6 +369,7 @@ ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor)
     tuning.wander.mode = model.wander;
     tuning.wander.range *= factor;
     tuning.wander.reach *= factor;
+    tuning.motion.numerics.relative_guards = model.relative_guards;
     world.arrange(std::move(movers), 0, std::move(walls), {area.min * factor, area.max * factor});
     world.place_agents(world.bodies().movers().subspan(1), 7);
     world.set_reciprocal_avoidance(model.reciprocal);
@@ -418,8 +422,9 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
         std::ostringstream name;
         name << scene.name << (model.reciprocal ? " under reciprocal avoidance" : " under legacy steering")
              << (model.mixed_shapes ? " with mixed shapes" : "")
-             << (model.wander == demo::WanderMode::route ? " wandering by route" : "") << " scaled by "
-             << factor << " (mover 0 is the player)";
+             << (model.wander == demo::WanderMode::route ? " wandering by route" : "")
+             << (model.relative_guards ? " with relative guards" : "") << " scaled by " << factor
+             << " (mover 0 is the player)";
         INFO(name.str());
         const auto other = run_scaled(scene, model, factor);
         REQUIRE(other.positions.size() == base.positions.size());
@@ -449,6 +454,13 @@ TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
             check_scaling(scene, {.reciprocal = reciprocal, .mixed_shapes = true});
         }
     check_scaling(doorway(), {.wander = demo::WanderMode::route});
+}
+
+TEST_CASE("with relative rounding guards, unscaled, scenes scaled by a power of two run bit for bit scaled") {
+    for (const auto &scene : {head_on(), column(), crossing(), doorway()})
+        for (const bool reciprocal : {true, false})
+            check_scaling(scene, {.reciprocal = reciprocal, .mixed_shapes = true, .relative_guards = true});
+    check_scaling(doorway(), {.wander = demo::WanderMode::route, .relative_guards = true});
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so

@@ -75,10 +75,17 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     if (!object.is_object())
         throw std::runtime_error(context + " must be a JSON object");
     // Each step of #244's plan adds its switch here, a boolean that defaults to off.
-    if (!object.empty())
-        throw std::runtime_error("Unknown property in " + context + ": " + object.begin().key() +
-                                 "; no step of the numerical foundation has a switch yet");
-    return {};
+    NumericsSettings settings;
+    for (const auto &[key, value] : object.items()) {
+        if (key == "relativeGuards") {
+            if (!value.is_boolean())
+                throw std::runtime_error(context + ".relativeGuards must be true or false");
+            settings.relative_guards = value.get<bool>();
+        } else {
+            throw std::runtime_error("Unknown property in " + context + ": " + key);
+        }
+    }
+    return settings;
 }
 
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
