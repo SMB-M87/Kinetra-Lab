@@ -128,6 +128,14 @@ std::vector<std::string_view> systems_off(const Pipeline &pipeline, std::span<co
     return off;
 }
 
+/// Switches every system of `systems` on again in `pipeline`, those without a row included:
+/// what RESET PARAMETERS does to the SYSTEMS rows, so a reset run names no system off.
+template <SwitchablePipeline Pipeline>
+void enable_systems(Pipeline &pipeline, std::span<const SystemSwitch> systems) {
+    for (const auto &system : systems)
+        pipeline.enable(system.index);
+}
+
 /// The line a run's summary carries while a system of its tick is off: `systems off: ` and
 /// the labels, separated by `, `. Empty when `off` is, so an ordinary run's summary does not
 /// change.

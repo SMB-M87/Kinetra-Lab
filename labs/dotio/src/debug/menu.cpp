@@ -117,6 +117,7 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
                            application.simulation().reset_tuning();
                            application.simulation().set_passing(false);
                            application.ups = Application::real_time_ups;
+                           kinetra_lab::enable_systems(application.game_tick(), game_systems);
                        }});
     return entries;
 }

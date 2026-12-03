@@ -19,6 +19,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -178,6 +179,22 @@ TEST_CASE(
     rows[1].action();
     CHECK(rows[1].active());
     CHECK(kinetra_lab::systems_off(pipeline, three_systems) == std::vector<std::string_view>{"SECOND"});
+}
+
+TEST_CASE("enable_systems switches every listed system on again, those without a row included") {
+    ThreeSystems pipeline;
+    pipeline.disable(0);
+    pipeline.disable(1);
+    pipeline.disable(2);
+    REQUIRE(kinetra_lab::systems_off(pipeline, three_systems).size() == 3);
+    kinetra_lab::enable_systems(pipeline, three_systems);
+    CHECK(pipeline.all_enabled());
+    CHECK(kinetra_lab::systems_off(pipeline, three_systems).empty());
+    // Only the listed systems: a list that names the first alone leaves the others as they are.
+    pipeline.disable(1);
+    pipeline.disable(2);
+    kinetra_lab::enable_systems(pipeline, std::span(three_systems).first(1));
+    CHECK((pipeline.enabled(0) && !pipeline.enabled(1) && !pipeline.enabled(2)));
 }
 
 TEST_CASE("an inspector trace record names the systems that are off, and has no such field otherwise") {

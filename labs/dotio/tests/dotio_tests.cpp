@@ -2392,6 +2392,21 @@ TEST_CASE("a systems row switches its system off and on, and the trace says so w
     CHECK_MESSAGE(enemy.body.position != still, "MOVE ENEMIES did not run again once on");
 }
 
+TEST_CASE("RESET PARAMETERS switches every system back on") {
+    dotio::Application application(42);
+    menu_row(application, "SYSTEMS").action();
+    menu_row(application, "DECIDE").action();
+    menu_row(application, "MOVE ENEMIES").action();
+    // PASS ENEMIES has no row; a reset switches it on as well.
+    application.game_tick().disable(5);
+    REQUIRE(application.systems_off() ==
+            std::vector<std::string_view>{"DECIDE", "PASS ENEMIES", "MOVE ENEMIES"});
+    menu_row(application, "RESET PARAMETERS").action();
+    CHECK(application.game_tick().all_enabled());
+    CHECK(application.systems_off().empty());
+    CHECK(menu_row(application, "DECIDE").active());
+}
+
 TEST_CASE("a seeded game runs with each system off alone, and a system switched off and on changes nothing") {
     for (const auto &system : dotio::game_systems) {
         if (!system.row)
