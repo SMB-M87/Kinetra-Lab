@@ -1,16 +1,14 @@
 #pragma once
-// The headless half of an i4sim session: it owns the loaded simulation and turns input
-// into commands. It needs no window, so every rule of the session's behavior is testable
-// from plain input values. The graphical session (src/session.cpp) adds the panels and
-// the drawing.
-#include "i4sim/blueprint/scenario.h"
+// The headless half of an i4sim session: it orders a frame over the loaded blueprint, the
+// view and the debug menu, and turns input into commands. It needs no window, so every rule
+// of the session's behavior is testable from plain input values. The graphical session
+// (src/presentation/session.cpp) adds the panels and the drawing.
 #include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/controller_menu.h"
 #include "i4sim/control/view_control.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
 
-#include "kinetra_lab/debug.h"
-#include "kinetra_lab/input.h"
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
@@ -20,17 +18,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace i4sim {
-/// Gives the color a debug layer is drawn in, for the swatch of its menu row; empty for a
-/// layer without one color. The drawing code owns the colors (layer_color in world_view.h).
-using LayerColors = std::function<std::optional<kinetra::Color>(Layer)>;
-
 /// What the panels in front of the world did with a frame's input.
 struct PanelState {
     /// The pointer is on a panel or its button, so clicks and the wheel are not for the world.
@@ -52,7 +45,11 @@ kinetra::Aabb start_button(Vec2 viewport);
 /// product or pick another place.
 std::string goal_rejection_message(GoalRejection rejection);
 
-/// Owns the simulation of the loaded blueprint and applies the operator's commands to it.
+/// Orders a frame of the i4sim session and turns the operator's input into commands: it owns
+/// the loaded blueprint (BlueprintSession), the view (ViewControl) and the debug menu
+/// (ControllerMenu), maps keys and clicks to them, and forgets the view's selection whenever
+/// the simulation it indexes is replaced or closed. Its other functions pass on to those
+/// parts, so the session and the tools need only this class.
 ///
 /// A controller starts without a blueprint. load() gives it one; close_later(), which the
 /// settings panel's BLUEPRINTS calls, or a scene that cannot be replayed, takes it away again. Every call
@@ -148,7 +145,7 @@ class FactoryController {
     void limit_ticks(std::uint64_t ticks) { blueprint_.limit_ticks(ticks); }
     /// The FPS row's setting, in the SIMULATION section after UPS; the session applies it to
     /// the runtime once per drawn frame. It outlives every loaded blueprint.
-    kinetra::FrameRateSetting &frame_rate() { return frame_rate_; }
+    kinetra::FrameRateSetting &frame_rate() { return menu_.frame_rate(); }
     /// Applies a frame of input and then advances the simulation by `elapsed` seconds.
     ///
     /// Space or P pause and resume. R restarts the blueprint with the current tick rate and
@@ -181,18 +178,12 @@ class FactoryController {
     void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
 
-    void add_simulation_entries(std::vector<kinetra::DebugEntry> &entries);
-    void add_layer_entries(std::vector<kinetra::DebugEntry> &entries, const LayerColors &colors);
-    void add_motion_entries(std::vector<kinetra::DebugEntry> &entries);
-    void add_traffic_entries(std::vector<kinetra::DebugEntry> &entries);
-
     /// The loaded blueprint, its simulation's run and the operator's message.
     BlueprintSession blueprint_;
     /// The layers, the selection, the camera's fit, zoom row and lock, and the trails.
     ViewControl view_;
-    /// The FPS row's setting, which outlives every loaded blueprint.
-    kinetra::FrameRateSetting frame_rate_;
-    /// Which section and which list of the debug menu are open.
-    kinetra::DebugFolds folds_{"SIMULATION"};
+    /// The debug menu's rows over both, its open sections and the FPS setting. Declared
+    /// after the two it refers to.
+    ControllerMenu menu_{blueprint_, view_};
 };
 } // namespace i4sim
