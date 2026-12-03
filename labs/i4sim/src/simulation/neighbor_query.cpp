@@ -91,14 +91,15 @@ void NeighborQuery::run(MoverStep &step) {
     // A border within `limit` of the mover has its bounding box within `limit` too, so the
     // index skips only borders the distance test would reject, and returns the others in
     // ascending order, as the loop over every border did.
-    const float limit = length(m.body.half_extents) + motion.speed * motion.horizon + border_search_margin_mm;
+    const float limit =
+        length(m.body.half_extents) + motion.speed * motion.horizon + motion.scaled(border_search_margin_mm);
     around.border_limit = limit;
     const auto borders = goals.floor.borders();
     if (borders_.size() <= i)
         borders_.resize(i + 1);
     borders_[i].query(goals.floor.border_index(),
                       {m.body.position - Vec2{limit, limit}, m.body.position + Vec2{limit, limit}},
-                      border_slack_mm, ids);
+                      motion.scaled(border_slack_mm), ids);
     for (auto id : ids) {
         const auto &edge = borders[id];
         if (distance_to_segment(m.body.position, edge.start, edge.end) <= limit) {

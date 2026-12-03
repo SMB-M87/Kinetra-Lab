@@ -38,7 +38,8 @@ void TrackProgress::run(MoverStep &step) const {
     const float remaining = polyline_length(m.body.position, m.route.route());
     // Arrival slows continuously; a fixed 2 mm threshold would classify
     // the final approach as stalled even while it is still converging.
-    const float progress_step = std::clamp(remaining * progress_step_fraction, 0.001f, 2.f);
+    const float progress_step =
+        std::clamp(remaining * progress_step_fraction, goals.motion.scaled(0.001f), goals.motion.scaled(2));
     if (remaining + progress_step < tracking.best_remaining) {
         tracking.best_remaining = remaining;
         tracking.no_progress = 0;
@@ -65,13 +66,13 @@ void Arrive::run(MoverStep &step) const {
     }
     // Snap to the destination once the mover is there, slow, and the snap touches nothing.
     if (!controlled && m.route.route().size() == 1 &&
-        distance(m.body.position, m.destination) < arrival_distance_mm &&
+        distance(m.body.position, m.destination) < goals.motion.scaled(arrival_distance_mm) &&
         length(m.body.velocity) < goals.motion.stop_speed &&
         goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents) && [&] {
             Body parked = m.body;
             parked.position = m.destination;
             auto touches = [&](const Body &other) {
-                const auto contact = collide(parked, other);
+                const auto contact = collide(parked, other, goals.motion.contact());
                 return contact && contact->penetration > 0;
             };
             // SAFETY STOP stops short of the gap, so the snap closes it; it only checks that

@@ -28,12 +28,13 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
       stalls_(blueprint_.movers.size()), seed_(seed) {
     // Recording is opt-in (record_events); Kinetra's log records from the start.
     log_.stop();
+    step_ = per_tick_settings(motion_, blueprint_.length_scale);
     for (const auto &definition : blueprint_.movers) {
         Mover m;
         m.definition = definition;
         m.body.shape = Shape::box;
         m.body.motion = Motion::controlled;
-        m.body.half_extents = mover_spec(definition.model).dimension / 2;
+        m.body.half_extents = mover_spec(definition.model).dimension * blueprint_.length_scale / 2;
         fleet_.max_half.x = std::max(fleet_.max_half.x, m.body.half_extents.x);
         fleet_.max_half.y = std::max(fleet_.max_half.y, m.body.half_extents.y);
         m.body.position = definition.position + m.body.half_extents;
@@ -79,7 +80,7 @@ void Simulation::configure_motion(MotionSettings settings) {
         settings.steps_per_second > most_steps_per_second ||
         horizon_steps(settings) > float(longest_horizon_steps))
         throw std::invalid_argument("Invalid motion settings");
-    const auto step = per_tick_settings(settings);
+    const auto step = per_tick_settings(settings, blueprint_.length_scale);
     // A speed per step this small or large is no factory; it also keeps the conversions finite.
     if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
         !std::isfinite(step.acceleration_limit))

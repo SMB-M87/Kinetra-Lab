@@ -20,7 +20,7 @@ MakeWaySettings settings(const PerTickSettings &motion) {
         .timeout_steps = motion.make_way_timeout,
         .retry_steps = motion.make_way_retry,
         .max_searches = 2,
-        .home_tolerance = same_point_mm,
+        .home_tolerance = motion.scaled(same_point_mm),
     };
 }
 
@@ -29,18 +29,22 @@ bool coordinated(const Mover &m) {
     return c.corridor_retreating || c.corridor_waiting || c.passing || c.junction_waiting || c.exit_waiting;
 }
 
-bool at_parking(const Mover &m) {
+/// Whether `m` stands idle on its parking place, within `same_point` (`same_point_mm` in world
+/// units).
+bool at_parking(const Mover &m, float same_point) {
     return m.goal_source == GoalKind::automatic && m.lifecycle == MoverLifecycle::idle &&
-           distance(m.body.position, m.parking) < same_point_mm;
+           distance(m.body.position, m.parking) < same_point;
 }
 
-bool crosses_route(const Mover &m, std::span<const Vec2> route, const Body &body) {
+/// Whether `m`'s footprint grown by `clearance` crosses `body` along `route`.
+bool crosses_route(const Mover &m, std::span<const Vec2> route, const Body &body, Vec2 clearance) {
     return swept_path_overlaps(m.body.position, route, m.body.half_extents + clearance, body);
 }
 
 /// A live policy change can enclose a mover. Allow it to leave by moving outward
-/// along one face of the expanded box, then keep off the reserved area.
-bool can_leave_region(const Mover &m, std::span<const Vec2> route, const Body &region) {
+/// along one face of the expanded box, then keep off the reserved area. `clearance` grows the
+/// mover's footprint.
+bool can_leave_region(const Mover &m, std::span<const Vec2> route, const Body &region, Vec2 clearance) {
     const Vec2 extent = m.body.half_extents + clearance;
     const Vec2 from = m.body.position;
     if (!swept_box_overlaps(from, from, extent, region))
@@ -74,10 +78,12 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     float nearest = reach;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &candidate = fleet.movers[other];
-        if (other == index || !at_parking(candidate) || candidate.operator_held)
+        if (other == index || !at_parking(candidate, goals.motion.scaled(same_point_mm)) ||
+            candidate.operator_held)
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
-        if (separation < nearest && crosses_route(m, m.route.route(), candidate.body)) {
+        if (separation < nearest &&
+            crosses_route(m, m.route.route(), candidate.body, goals.motion.clearance())) {
             nearest = separation;
             blocker = other;
         }
@@ -120,7 +126,7 @@ bool refuge_free(const Goals &goals, std::size_t index, int cell) {
     if (grid.blocked(cell) || goals.floor.processing_cell(cell) || cell == grid.cell(m.parking))
         return false;
     const auto center = grid.center(cell);
-    const auto extent = m.body.half_extents + clearance;
+    const auto extent = m.body.half_extents + goals.motion.clearance();
     if (!goals.floor.processing_clear({center - extent, center + extent}))
         return false;
     for (const auto &other : goals.fleet.movers) {
@@ -231,7 +237,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         auto parking = goals_.fleet.movers[blocker].body;
         parking.position = goals_.fleet.movers[blocker].parking;
         const auto &m = goals_.fleet.movers[beneficiary];
-        return crosses_route(m, m.route.route(), parking);
+        return crosses_route(m, m.route.route(), parking, goals_.motion.clearance());
     }
 
     bool route_forbidden(std::size_t blocker) const override {
@@ -243,7 +249,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         const auto &m = goals_.fleet.movers[blocker];
         return std::any_of(goals_.fleet.movers.begin(), goals_.fleet.movers.end(), [&](const Mover &other) {
             return &other != &m && (!other.moving() || other.operator_held) &&
-                   crosses_route(m, m.route.route(), other.body);
+                   crosses_route(m, m.route.route(), other.body, goals_.motion.clearance());
         });
     }
 
@@ -294,13 +300,15 @@ bool MakeWay::traffic_clear(const Goals &goals, const Mover &mover, std::span<co
             continue;
         if (!can_leave_region(
                 mover, route,
-                Body{.position = zone.center, .half_extents = zone.half_extents, .vertices = {}}))
+                Body{.position = zone.center, .half_extents = zone.half_extents, .vertices = {}},
+                goals.motion.clearance()))
             return false;
         if (const auto exit = goals.traffic.exit_reservation(i);
             exit && !can_leave_region(mover, route,
                                       Body{.position = (exit->max + exit->min) / 2,
                                            .half_extents = (exit->max - exit->min) / 2,
-                                           .vertices = {}}))
+                                           .vertices = {}},
+                                      goals.motion.clearance()))
             return false;
     }
     return true;
@@ -310,7 +318,7 @@ bool MakeWay::shortcut_clear(const Goals &goals, const Mover &mover, std::span<c
     const auto leg = remaining.first(1);
     return traffic_clear(goals, mover, remaining) &&
            std::none_of(goals.fleet.movers.begin(), goals.fleet.movers.end(), [&](const Mover &other) {
-               return &other != &mover && crosses_route(mover, leg, other.body);
+               return &other != &mover && crosses_route(mover, leg, other.body, goals.motion.clearance());
            });
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/model.h"
 
 #include <kinetra/simulation/math.h>
@@ -43,7 +44,8 @@ class FloorPlan {
     /// The boxes border_index() holds, by border index.
     std::span<const kinetra::Aabb> border_boxes() const { return border_boxes_; }
     /// Every border as the fixed box that contact resolution pushes a mover out of, by border
-    /// index: centered on the segment, at least 0.001 mm thick on each axis.
+    /// index: centered on the segment, at least 0.001 mm (times the length scale) thick on each
+    /// axis.
     std::span<const kinetra::Body> border_walls() const { return border_walls_; }
     /// All traffic zones: junctions first, then corridors.
     std::span<const ZoneGeometry> zones() const { return zones_; }
@@ -64,6 +66,10 @@ class FloorPlan {
     Vec2 dimension() const { return dimension_; }
     /// The blueprint's largest mover extent, in millimeters.
     float mover_max_extent() const { return mover_max_extent_; }
+    /// The blueprint's `length_scale`: world units per millimeter of the simulation's own lengths.
+    float length_scale() const { return length_scale_; }
+    /// `clearance_mm` in world units, on both axes.
+    Vec2 clearance() const { return {clearance_mm * length_scale_, clearance_mm * length_scale_}; }
     /// Where a mover stands to be processed at a producer whose processing corner is
     /// `processing_position`.
     Vec2 processing_goal(Vec2 processing_position) const {
@@ -92,7 +98,7 @@ class FloorPlan {
     std::vector<bool> processing_cells_;
     std::vector<kinetra::Aabb> processing_reservations_;
     Vec2 cell_size_, dimension_;
-    float mover_max_extent_{};
+    float mover_max_extent_{}, length_scale_{1};
     void find_junctions();
     void find_corridors();
 };

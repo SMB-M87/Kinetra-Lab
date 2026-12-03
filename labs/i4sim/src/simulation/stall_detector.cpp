@@ -39,14 +39,14 @@ StallMoverState state(const Mover &mover) {
 
 StallObservation stall_observation(const PerTickSettings &motion) {
     return {.threshold_steps = motion.stall,
-            .excursion = excursion_distance_mm,
+            .excursion = motion.scaled(excursion_distance_mm),
             .oscillation_reversals = oscillation_reversals,
             // A tiny force accepted by configure_motion can make the braking distance
             // infinite; the whole leg is then within reach, as it was before the engine.
             .lookahead = std::min(motion.speed * motion.horizon +
                                       braking_distance(motion.speed, motion.acceleration_limit),
                                   std::numeric_limits<float>::max()),
-            .clearance = clearance,
+            .clearance = motion.clearance(),
             .stop_speed = motion.stop_speed,
             .opposing_cosine = opposing_cosine,
             .pushing_reach = pushing_reach,

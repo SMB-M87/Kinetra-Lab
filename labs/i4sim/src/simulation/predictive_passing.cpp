@@ -21,11 +21,12 @@ constexpr float exit_offset_mm = 16;
 constexpr float formation_room_mm = 32;
 /// The factory's tuning of the coordinator, in millimeters and steps.
 PassingCoordination coordination(const PerTickSettings &motion) {
-    return {.margins = {passing_gap_mm, exit_offset_mm, formation_room_mm},
+    return {.margins = {motion.scaled(passing_gap_mm), motion.scaled(exit_offset_mm),
+                        motion.scaled(formation_room_mm)},
             .prediction = {motion.speed, motion.acceleration_limit, int(std::ceil(motion.horizon)),
                            int(motion.passing_sample)},
-            .clearance = clearance,
-            .arrival_distance = arrival_distance_mm,
+            .clearance = motion.clearance(),
+            .arrival_distance = motion.scaled(arrival_distance_mm),
             .stop_speed = motion.stop_speed,
             .resume_steps = motion.passing_resume,
             .timeout_steps = motion.passing_timeout,
@@ -181,6 +182,7 @@ void PredictivePassing::coordinate(const FloorPlan &floor, Fleet &fleet, const P
     }
     // Lanes keep to the floor and stay out of every traffic zone, whether or not its
     // admission policy is on; the coordinator checks the other movers and plans itself.
+    const auto contact = motion.contact();
     const auto lanes_clear = [&](std::size_t, Vec2 from, Vec2 to, Vec2 half) {
         if (!floor.grid().clear(from, to, half))
             return false;
@@ -193,8 +195,8 @@ void PredictivePassing::coordinate(const FloorPlan &floor, Fleet &fleet, const P
             obstacle.shape = Shape::box;
             obstacle.motion = Motion::fixed;
             obstacle.position = zone.center;
-            obstacle.half_extents = zone.half_extents + clearance;
-            if (sweep_translation(moving, to, obstacle))
+            obstacle.half_extents = zone.half_extents + motion.clearance();
+            if (sweep_translation(moving, to, obstacle, contact))
                 return false;
         }
         return true;

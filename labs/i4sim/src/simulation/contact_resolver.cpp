@@ -24,7 +24,7 @@ void ContactResolver::list_borders(const FloorPlan &floor, std::size_t mover, Ne
     near.borders.clear();
     const auto borders = floor.borders();
     // The index returns the borders in ascending order, as a loop over every border would.
-    borders_[mover].query(floor.border_index(), near.area(), border_slack_mm, ids_);
+    borders_[mover].query(floor.border_index(), near.area(), border_slack_mm * floor.length_scale(), ids_);
     for (const std::size_t j : ids_)
         if (distance_to_segment(near.position, borders[j].start, borders[j].end) <= near.reach)
             near.borders.push_back(j);
@@ -34,6 +34,8 @@ void ContactResolver::list_borders(const FloorPlan &floor, std::size_t mover, Ne
 void ContactResolver::run(MotionTick &tick) {
     auto &goals = tick.goals;
     auto &movers = goals.fleet.movers;
+    const auto &motion = goals.motion;
+    const auto settings = motion.contact();
     const auto walls = goals.floor.border_walls();
     const auto borders = goals.floor.borders();
     const auto border_boxes = goals.floor.border_boxes();
@@ -72,16 +74,16 @@ void ContactResolver::run(MotionTick &tick) {
         ++movers[a].collision_ticks;
     };
     auto border_contact = [&](std::size_t i, std::size_t j) {
-        if (auto c = collide(body(i), walls[j]); c && c->penetration > 0.0011f) {
+        if (auto c = collide(body(i), walls[j], settings); c && c->penetration > motion.scaled(0.0011f)) {
             // The thin collision proxy extends 0.001 mm into free space;
             // touching that artificial skin is not a physical wall contact.
-            c->penetration -= 0.001f;
+            c->penetration -= motion.scaled(0.001f);
             keep_integrated();
             contact(i, movers.size() + j);
             if (!movers[i].operator_held) {
                 // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
                 Body wall = walls[j];
-                resolve_contact(movers[i].body, wall, *c);
+                resolve_contact(movers[i].body, wall, *c, settings);
                 // The contact set the position: what its moves left over belongs to the old one.
                 goals.fleet.progress[i].carry = {};
             }
@@ -96,7 +98,7 @@ void ContactResolver::run(MotionTick &tick) {
         for (; next < pairs.size() && pairs[next].first == i; ++next) {
             const std::size_t j = pairs[next].second;
             if (!apart(body(i), body(j)))
-                if (auto c = collide(body(i), body(j)); c && c->penetration > 0) {
+                if (auto c = collide(body(i), body(j), settings); c && c->penetration > 0) {
                     keep_integrated();
                     contact(i, j);
                     ++movers[j].collision_ticks;
@@ -107,7 +109,7 @@ void ContactResolver::run(MotionTick &tick) {
                         a.motion = Motion::fixed;
                     if (movers[j].operator_held || !movers[j].moving())
                         b.motion = Motion::fixed;
-                    resolve_contact(a, b, *c);
+                    resolve_contact(a, b, *c, settings);
                     goals.fleet.progress[i].carry = goals.fleet.progress[j].carry = {};
                     a.motion = b.motion = Motion::controlled;
                 }
@@ -135,8 +137,8 @@ void ContactResolver::run(MotionTick &tick) {
         if (!same_extents) {
             // The margin covers the rounding of the distance to a segment.
             near.half_extents = half_extents;
-            near.reach = length(half_extents) + .01f;
-            near.limit = near.reach + border_search_margin_mm;
+            near.reach = length(half_extents) + motion.scaled(.01f);
+            near.limit = near.reach + motion.scaled(border_search_margin_mm);
         }
         near.valid = true;
         near.listed = false;
@@ -146,8 +148,9 @@ void ContactResolver::run(MotionTick &tick) {
         // and the call of candidates() costs more than the walk over the few borders it finds.
         auto &known = borders_[i];
         const auto &near_candidates =
-            known.covers(area) ? known.ids()
-                               : known.candidates(goals.floor.border_index(), area, border_slack_mm, ids_);
+            known.covers(area)
+                ? known.ids()
+                : known.candidates(goals.floor.border_index(), area, motion.scaled(border_slack_mm), ids_);
         for (const std::size_t j : near_candidates)
             if (!apart(body(i), walls[j]) && border_boxes[j].overlaps(area) &&
                 distance_to_segment(position, borders[j].start, borders[j].end) <= near.reach)

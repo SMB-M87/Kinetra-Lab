@@ -113,7 +113,7 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
                       .max_speed = motion.speed,
                       .max_acceleration = motion.acceleration_limit,
                       .arrival_radius = length(read.body.half_extents * 2) * 0.45f,
-                      .border_distance = border_distance_mm,
+                      .border_distance = motion.scaled(border_distance_mm),
                       .border_strength = motion.border_strength,
                       .border_lookahead = motion.border_lookahead,
                       .prediction_steps = int(std::ceil(motion.horizon)),
@@ -121,6 +121,8 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
                       .safety_multiplier = 1.025f,
                       .response_time = motion.response_time,
                       .push_acceleration = motion.push_acceleration,
+                      .push_range = motion.scaled(PrioritySteering{}.push_range),
+                      .push_normal_distance = motion.scaled(PrioritySteering{}.push_normal_distance),
                   },
               .agent = valid_agents_[index],
               .aids = nullptr};
@@ -162,7 +164,8 @@ void MoverSteering::collision_force(Call &call) {
     else {
         m.forces = {};
         m.forces.collision =
-            overlap_recovery(call.agent, around.neighbors, call.read.motion.push_acceleration);
+            overlap_recovery(call.agent, around.neighbors, call.read.motion.push_acceleration,
+                             call.settings.push_range, call.settings.push_normal_distance);
     }
     if (call.aids)
         call.aids->wanted = m.forces.desired;
@@ -175,12 +178,14 @@ Steering steer_settings(const PerTickSettings &motion, bool arrival, float arriv
     settings.max_speed = motion.speed;
     settings.max_acceleration = motion.acceleration_limit;
     settings.response_time = motion.response_time;
-    settings.slow_radius = arrival ? arrival_radius : 3;
-    settings.stop_radius = 0.01f;
+    settings.slow_radius = arrival ? arrival_radius : motion.scaled(3);
+    settings.stop_radius = motion.scaled(0.01f);
     settings.lookahead = motion.horizon;
-    settings.clearance = clearance_mm;
+    settings.clearance = motion.scaled(clearance_mm);
     settings.rectangular_clearance = true;
     settings.travel_speed = motion.travel_speed;
+    settings.min_avoidance_speed = motion.scaled(settings.min_avoidance_speed);
+    settings.parallel_speed = motion.scaled(settings.parallel_speed);
     return settings;
 }
 } // namespace
@@ -212,7 +217,10 @@ bool MoverSteering::steer_as(const ExperimentalRvoSteering &, Call &call) {
     const auto &motion = read.motion;
     call.m.forces.acceleration =
         tangent_steer(read.body, read.target, plain_neighbors(read.around), motion.speed,
-                      motion.acceleration_limit, motion.horizon, read.arrival, motion.response_time);
+                      motion.acceleration_limit, motion.horizon, read.arrival, motion.response_time,
+                      {.push_gain = TangentSteering{}.push_gain / motion.length_scale,
+                       .degenerate_distance = motion.scaled(TangentSteering{}.degenerate_distance),
+                       .min_slow_radius = motion.scaled(TangentSteering{}.min_slow_radius)});
     constrain(call);
     return false;
 }
@@ -231,6 +239,11 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     avoidance.clearance = settings.clearance;
     avoidance.overlap_horizon = motion.reaction;
     avoidance.passing_bias = motion.passing_bias;
+    // The tolerances, in world units by default, scale with the floor: a velocity by the
+    // length scale, a squared speed by its square.
+    avoidance.velocity_tolerance *= motion.length_scale;
+    avoidance.disc_line_tolerance *= double(motion.length_scale) * motion.length_scale;
+    avoidance.feasibility_tolerance = motion.scaled(avoidance.feasibility_tolerance);
     // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
     // velocity of the aids.
     if (call.aids) {
@@ -252,7 +265,8 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     m.forces.acceleration = result.acceleration;
     m.forces.predictive = result.acceleration - m.forces.seek;
     constrain(call);
-    return !result.feasible || length(m.forces.collision) > 0 || length(m.forces.border) > 0.00001f;
+    return !result.feasible || length(m.forces.collision) > 0 ||
+           length(m.forces.border) > motion.scaled(0.00001f);
 }
 
 void MoverSteering::constrain(Call &call) {

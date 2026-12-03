@@ -1,7 +1,10 @@
 #pragma once
 // The motion settings in the units of one step, which the simulation components and Kinetra
 // read. Private to the i4sim library.
+#include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/model.h"
+
+#include <kinetra/simulation/physics.h>
 
 #include <cstdint>
 
@@ -34,12 +37,32 @@ struct PerTickSettings {
     float passing_progress{};
     /// Share of the preferred speed that Reciprocal's avoidance adds to the right in one step.
     float passing_bias{};
+    /// The blueprint's `length_scale`: world units per millimeter of every length and speed
+    /// of `simulation_constants.h` and of the components' own constants.
+    float length_scale{1};
+    /// `millimeters` of a constant in world units.
+    float scaled(float millimeters) const { return millimeters * length_scale; }
+    /// `clearance_mm` in world units, on both axes.
+    Vec2 clearance() const { return {scaled(clearance_mm), scaled(clearance_mm)}; }
+    /// Kinetra's contact tolerances (`kinetra::ContactSettings`, in millimeters by default)
+    /// in world units, for collide() and resolve_contact().
+    kinetra::ContactSettings contact() const {
+        kinetra::ContactSettings result;
+        result.penetration_slop *= length_scale;
+        result.bounce_speed *= length_scale;
+        result.coincident_distance *= length_scale;
+        result.clip_depth *= length_scale;
+        result.sweep_length_floor *= length_scale;
+        result.closing_speed_floor *= length_scale;
+        return result;
+    }
     /// The rules of `simulation_constants.h`, in steps, under the names of their durations.
     std::uint64_t obstruction{}, replan{}, stall{}, route_recovery_backoff{}, departure_wait{},
         corridor_retry{}, passing_retry{}, passing_timeout{}, passing_resume{}, passing_sample{},
         processing{}, heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{},
         generation{};
 };
-/// `settings` converted to its step. Expects settings that `configure_motion` accepts.
-PerTickSettings per_tick_settings(const MotionSettings &settings);
+/// `settings` converted to its step, with the lengths of `simulation_constants.h` in world
+/// units of `length_scale` per millimeter. Expects settings that `configure_motion` accepts.
+PerTickSettings per_tick_settings(const MotionSettings &settings, float length_scale = 1);
 } // namespace i4sim::detail
