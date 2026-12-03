@@ -74,7 +74,7 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     float nearest = reach;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &candidate = fleet.movers[other];
-        if (other == index || !at_parking(candidate) || candidate.held)
+        if (other == index || !at_parking(candidate) || candidate.operator_held)
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
         if (separation < nearest && crosses_route(m, m.route, candidate.body)) {
@@ -165,7 +165,7 @@ void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, Goa
     progress.best_remaining = polyline_length(m.body.position, m.route);
 }
 MakeWayMotion motion(const Mover &mover) {
-    if (mover.held)
+    if (mover.operator_held)
         return MakeWayMotion::held;
     if (mover.moving())
         return MakeWayMotion::moving;
@@ -242,7 +242,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     bool route_obstructed(std::size_t blocker) const override {
         const auto &m = goals_.fleet.movers[blocker];
         return std::any_of(goals_.fleet.movers.begin(), goals_.fleet.movers.end(), [&](const Mover &other) {
-            return &other != &m && (!other.moving() || other.held) && crosses_route(m, m.route, other.body);
+            return &other != &m && (!other.moving() || other.operator_held) &&
+                   crosses_route(m, m.route, other.body);
         });
     }
 
@@ -323,7 +324,7 @@ void MakeWay::release_stranded(Goals &goals) {
         if (!ended_[i])
             continue;
         // Standing still on its own counts from the tick the mover last drove or was held.
-        if (m.held) {
+        if (m.operator_held) {
             ended_[i] = goals.tick;
             continue;
         }

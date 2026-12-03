@@ -28,7 +28,7 @@ std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::u
     const bool all_arrived =
         !members_.empty() && std::all_of(members_.begin(), members_.end(), [&](const Member &member) {
             const auto &m = movers[member.mover];
-            return m.lifecycle == MoverLifecycle::idle && !m.held;
+            return m.lifecycle == MoverLifecycle::idle && !m.operator_held;
         });
     if (!all_arrived) {
         arrived_.reset();

@@ -255,7 +255,7 @@ TEST_CASE("a click on the run button starts a paused blueprint and reaches nothi
     frame(controller, camera, click(input, camera, mover_position(controller, 0), true));
     CHECK_MESSAGE(controller.awaiting_start(), "a right click on the button does not start");
     CHECK_FALSE(controller.selected_mover());
-    CHECK_FALSE(controller.simulation().fleet().movers[0].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[0].operator_held);
 
     const auto beside = mover_position(controller, 0) + Vec2{0, 400};
     REQUIRE_FALSE(
@@ -582,7 +582,7 @@ TEST_CASE("while paused, the aids follow the layers and the selected mover at on
     // On until several movers steer.
     const auto moving = [&] {
         return std::ranges::count_if(controller.simulation().fleet().movers,
-                                     [](const auto &m) { return m.moving() && !m.held; });
+                                     [](const auto &m) { return m.moving() && !m.operator_held; });
     };
     for (int f = 0; f < 2000 && moving() < 3; ++f)
         frame(controller, camera, input, 0.1);
@@ -626,11 +626,11 @@ TEST_CASE("a right click holds a mover or blocks a producer and keeps the select
     SyntheticInput input;
     frame(controller, camera, click(input, camera, mover_position(controller, 1), true));
     CHECK(controller.selected_mover() == 1);
-    CHECK(controller.simulation().fleet().movers[1].held);
+    CHECK(controller.simulation().fleet().movers[1].operator_held);
     frame(controller, camera, click(input, camera, {1900, 600}, true));
     CHECK_MESSAGE(controller.selected_mover() == 1, "a right click on empty floor keeps the selection");
     frame(controller, camera, click(input, camera, mover_position(controller, 1), true));
-    CHECK_FALSE(controller.simulation().fleet().movers[1].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[1].operator_held);
 
     frame(controller, camera, click(input, camera, {360, 120}, true));
     CHECK(controller.selected_producer() == 0);
@@ -646,7 +646,7 @@ TEST_CASE("a shift right click selects like a left click and holds or blocks not
     const auto shift_right_click = [&](Vec2 point) { return shift_click(input, camera, point, true); };
     frame(controller, camera, shift_right_click(mover_position(controller, 1)));
     CHECK(controller.selected_mover() == 1);
-    CHECK_FALSE(controller.simulation().fleet().movers[1].held);
+    CHECK_FALSE(controller.simulation().fleet().movers[1].operator_held);
 
     frame(controller, camera, shift_right_click({360, 120}));
     CHECK(controller.selected_producer() == 0);
@@ -677,7 +677,7 @@ TEST_CASE("shift-click sends the selected mover and a rejected goal shows a mess
     CHECK_MESSAGE(controller.selected_mover() == 0, "a goal keeps the selection");
 
     frame(controller, camera, click(input, camera, mover_position(controller, 0), true));
-    REQUIRE(west.held);
+    REQUIRE(west.operator_held);
     frame(controller, camera, shift_click(input, camera, {1200, 1200}));
     CHECK(controller.message() == "GOAL REJECTED: MOVER HELD");
     CHECK(west.destination.y == doctest::Approx(400));

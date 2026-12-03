@@ -81,7 +81,7 @@ Outcome run(const std::string &name, std::uint32_t seed, MotionSettings motion,
             if (!ended[i])
                 continue;
             outcome.longest_yielding = std::max(outcome.longest_yielding, simulation.ticks() - *ended[i]);
-            if (m.moving() || m.held)
+            if (m.moving() || m.operator_held)
                 standing[i] = simulation.ticks();
             else
                 outcome.longest_stranded =

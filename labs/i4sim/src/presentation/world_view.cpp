@@ -254,7 +254,7 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         const auto &mover = simulation.fleet().movers[i];
         const Vec2 position = shown_position(mover, blend);
         runtime.box(flip_y(position), mover.body.half_extents, 0,
-                    (mover.held || mover.contacting) ? mover_alert_color : mover_color);
+                    (mover.operator_held || mover.contacting) ? mover_alert_color : mover_color);
         const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.

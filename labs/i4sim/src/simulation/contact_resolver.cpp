@@ -78,7 +78,7 @@ void ContactResolver::run(MotionTick &tick) {
             c->penetration -= 0.001f;
             keep_integrated();
             contact(i, movers.size() + j);
-            if (!movers[i].held) {
+            if (!movers[i].operator_held) {
                 // resolve_contact() takes both bodies to change; the floor's wall stays as it is.
                 Body wall = walls[j];
                 resolve_contact(movers[i].body, wall, *c);
@@ -103,9 +103,9 @@ void ContactResolver::run(MotionTick &tick) {
                     auto &a = movers[i].body;
                     auto &b = movers[j].body;
                     // Held and parked movers are immovable: only the moving one is pushed out.
-                    if (movers[i].held || !movers[i].moving())
+                    if (movers[i].operator_held || !movers[i].moving())
                         a.motion = Motion::fixed;
-                    if (movers[j].held || !movers[j].moving())
+                    if (movers[j].operator_held || !movers[j].moving())
                         b.motion = Motion::fixed;
                     resolve_contact(a, b, *c);
                     goals.fleet.progress[i].carry = goals.fleet.progress[j].carry = {};

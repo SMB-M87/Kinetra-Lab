@@ -26,7 +26,7 @@ constexpr float ahead_cosine = 0.2f;
 /// is a stationary blocker to others; one under any other control moves without being
 /// observed.
 StallMoverState state(const Mover &mover) {
-    if (!mover.moving() || mover.held)
+    if (!mover.moving() || mover.operator_held)
         return StallMoverState::standing;
     const auto &coord = mover.coordination;
     if (mover.goal == GoalKind::making_way || mover.route.empty() || coord.junction_waiting ||

@@ -31,7 +31,7 @@ void FlowMetrics::observe(const Simulation &simulation) {
     for (std::size_t i = 0; i < movers.size(); ++i) {
         const auto &mover = movers[i];
         auto &track = tracks_[i];
-        if (!mover.moving() || mover.held) {
+        if (!mover.moving() || mover.operator_held) {
             track.active = track.stuck = false;
             continue;
         }

@@ -15,7 +15,7 @@ const char *profile_name(SteeringProfile profile) {
 }
 
 MoverStatus mover_status(const Mover &m) {
-    if (m.held)
+    if (m.operator_held)
         return MoverStatus::held;
     if (m.coordination.corridor_retreating)
         return MoverStatus::corridor_retreat;

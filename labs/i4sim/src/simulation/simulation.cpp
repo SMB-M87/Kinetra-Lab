@@ -192,8 +192,8 @@ std::uint64_t Simulation::add_product(ProductKind kind) {
 }
 void Simulation::toggle_mover(std::size_t index) {
     auto &m = fleet_.movers.at(index);
-    m.held = !m.held;
-    if (m.held)
+    m.operator_held = !m.operator_held;
+    if (m.operator_held)
         m.body.velocity = {};
 }
 void Simulation::toggle_producer(std::size_t index) {
@@ -220,7 +220,7 @@ void Simulation::turn_shuttle() {
 GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     auto &m = fleet_.movers.at(index);
     const auto &grid = floor_.grid();
-    if (m.held)
+    if (m.operator_held)
         return {GoalRejection::held};
     if (m.product)
         return {GoalRejection::carrying};
@@ -291,7 +291,7 @@ void Simulation::dump(const std::filesystem::path &directory) const {
                                   {"idleTicks", m.idle_ticks},
                                   {"transportTicks", m.transport_ticks},
                                   {"interactions", m.interactions},
-                                  {"blocked", m.held}});
+                                  {"blocked", m.operator_held}});
     for (const auto &p : production_.producers())
         data["producers"].push_back({{"id", p.definition.id},
                                      {"interactions", p.interactions},

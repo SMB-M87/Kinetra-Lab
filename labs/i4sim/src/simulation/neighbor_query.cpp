@@ -17,7 +17,7 @@ void SnapshotBodies::run(MotionTick &tick) {
         const auto &m = fleet.movers[i];
         auto &body = snapshot[i];
         assign_body(body, m.body);
-        if (m.held || !m.moving()) {
+        if (m.operator_held || !m.moving()) {
             body.motion = Motion::fixed;
             body.velocity = {};
         } else if (tick.holds_right_of_way(i)) {

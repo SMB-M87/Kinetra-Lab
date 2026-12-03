@@ -43,7 +43,7 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, std::si
     for (std::size_t j = 0; j < fleet.movers.size(); ++j) {
         const auto &other = fleet.movers[j];
         if (j != mover &&
-            (!other.moving() || other.held || fleet.progress[j].no_progress >= obstruction_steps))
+            (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= obstruction_steps))
             obstacles.push_back(&other.body);
     }
     auto refined = refine_route(floor, m, route, obstacles);

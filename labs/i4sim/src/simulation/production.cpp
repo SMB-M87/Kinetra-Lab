@@ -129,7 +129,7 @@ void Production::schedule(Product &product, Goals &goals) {
         fleet.movers[*product.mover].product = product.id;
     }
     auto &m = fleet.movers[*product.mover];
-    if (m.held)
+    if (m.operator_held)
         return;
     // A rescheduled product whose mover waits away from a processing place, at its parking
     // place after a blocked producer for example, leaves the way a queued one does: approach()
@@ -170,7 +170,7 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     candidates.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
-        if (m.held || m.product || m.goal != GoalKind::automatic)
+        if (m.operator_held || m.product || m.goal != GoalKind::automatic)
             continue;
         if (const float cost = distance(m.body.position, goal); cost < std::numeric_limits<float>::infinity())
             candidates.emplace_back(fleet.parks_enclosed(i) ? cost + enclosed_cost : cost, i);
@@ -197,7 +197,7 @@ void Production::update_product(Product &p, Goals &goals) {
     }
     auto &m = goals.fleet.movers.at(*p.mover);
     auto &producer = producers_.at(*p.producer);
-    if (m.held || m.goal == GoalKind::making_way) {
+    if (m.operator_held || m.goal == GoalKind::making_way) {
         // A held or yielding mover does not wait for its departure; its wait starts again
         // when it is back, so the limit never lets it leave unchecked at once.
         departure_waits_.erase(p.id);

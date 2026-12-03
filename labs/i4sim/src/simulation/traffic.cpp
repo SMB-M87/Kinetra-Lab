@@ -149,8 +149,9 @@ void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet 
     auto axis = [&](Vec2 value) { return shape.vertical ? value.y : value.x; };
     const auto &a = fleet.movers[occupants[0]], &b = fleet.movers[occupants[1]];
     // Only two stalled movers that stand still and want to pass each other.
-    if (a.goal == GoalKind::making_way || b.goal == GoalKind::making_way || a.held || b.held || !a.moving() ||
-        !b.moving() || fleet.progress[occupants[0]].no_progress < stall_steps_ ||
+    if (a.goal == GoalKind::making_way || b.goal == GoalKind::making_way || a.operator_held ||
+        b.operator_held || !a.moving() || !b.moving() ||
+        fleet.progress[occupants[0]].no_progress < stall_steps_ ||
         fleet.progress[occupants[1]].no_progress < stall_steps_ || length(a.body.velocity) > stop_speed_ ||
         length(b.body.velocity) > stop_speed_ ||
         axis(a.destination - a.body.position) * axis(b.destination - b.body.position) >= 0)
@@ -283,7 +284,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
                 result.occupants[j].push_back(i);
             // A temporary parking trip can leave a zone enabled around it, but
             // cannot request entry or reserve the exit it is already avoiding.
-            if (m.goal == GoalKind::making_way || m.held || !m.moving() || m.route.empty())
+            if (m.goal == GoalKind::making_way || m.operator_held || !m.moving() || m.route.empty())
                 continue;
             Body zone;
             zone.position = shape.center;
@@ -389,7 +390,7 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
         if (other == mover)
             continue;
         const auto &moving = fleet.movers[other];
-        const auto velocity = moving.moving() && !moving.held ? moving.body.velocity : Vec2{};
+        const auto velocity = moving.moving() && !moving.operator_held ? moving.body.velocity : Vec2{};
         const auto coast =
             moving.body.position + velocity * (length(velocity) / motion.force + motion.reaction);
         if (in_pocket(bodies[other], exit) ||
@@ -416,7 +417,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const StepMo
              index.query({exit.area.min - Vec2{reach, reach}, exit.area.max + Vec2{reach, reach}})) {
             auto &m = fleet.movers[id];
             if ((fleet.controls[id] && fleet.controls[id]->zone == j) || id == exit.agent ||
-                requests.occupied[id] || m.held || !m.moving() || m.route.empty() ||
+                requests.occupied[id] || m.operator_held || !m.moving() || m.route.empty() ||
                 in_pocket(bodies[id], exit.area))
                 continue;
             const auto coast = m.body.position +

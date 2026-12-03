@@ -17,7 +17,7 @@ namespace {
 bool follow_route(Goals &goals, std::size_t i) {
     auto &m = goals.fleet.movers[i];
     auto &tracking = goals.fleet.progress[i];
-    if (m.held || !m.moving())
+    if (m.operator_held || !m.moving())
         return false;
     // Congestion includes this mover's footprint; it is not evidence that
     // its route is obstructed. Replan only after sustained lack of progress.
@@ -91,7 +91,7 @@ void MoveMovers::run(MotionTick &tick) {
         auto &m = fleet.movers[i];
         if (!m.product)
             ++m.idle_ticks;
-        if (m.held || !m.moving())
+        if (m.operator_held || !m.moving())
             continue;
         if (!tick.routes_prepared && !follow_route(goals, i))
             continue;

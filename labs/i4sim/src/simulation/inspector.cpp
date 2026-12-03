@@ -69,7 +69,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
                                            : mover.coordination.passing           ? "PASSING DETOUR"
                                            : mover.coordination.right_of_way      ? "RIGHT OF WAY"
                                                                                   : "NONE"},
-                          {"HELD", mover.held ? "YES" : "NO"},
+                          {"HELD", mover.operator_held ? "YES" : "NO"},
                           {"PRODUCT", mover.product ? std::to_string(*mover.product) : "NONE"},
                           {"STALLED", stall ? "YES" : "NO"},
                           {"CURRENT WAIT", std::to_string(mover.current_wait_ticks) + " TICKS"},

@@ -189,7 +189,7 @@ struct Mover {
     GoalKind goal{GoalKind::automatic};
     /// Held by the operator (`Simulation::toggle_mover`): the mover stands still and keeps
     /// its goal and product.
-    bool held{};
+    bool operator_held{};
     /// Product the mover carries, by id.
     std::optional<std::uint64_t> product;
     /// Remaining waypoints to `destination`; the last one is the destination.

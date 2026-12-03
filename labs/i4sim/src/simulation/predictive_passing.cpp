@@ -38,7 +38,7 @@ PassingCoordination coordination(const StepMotion &motion) {
 /// another control and joins no plan.
 PassingMoverState state(const Fleet &fleet, std::size_t id) {
     const auto &m = fleet.movers[id];
-    if (!m.moving() || m.held)
+    if (!m.moving() || m.operator_held)
         return PassingMoverState::standing;
     if (fleet.controls[id] || m.coordination.corridor_retreating || m.goal == GoalKind::making_way)
         return PassingMoverState::busy;
@@ -52,7 +52,7 @@ PassingEnd unavailable_reason(const Fleet &fleet, const std::array<std::size_t, 
         const auto &m = fleet.movers[id];
         if (!m.moving())
             return PassingEnd::participant_stopped;
-        if (m.held)
+        if (m.operator_held)
             return PassingEnd::participant_held;
         if (fleet.controls[id] || m.coordination.corridor_retreating)
             return PassingEnd::traffic_control;
