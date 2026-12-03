@@ -37,13 +37,31 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
-    # Seeded statistics of enemy behavior. CTest uses one seed for each duration.
-    add_executable(kinetra_dotio_behavior_benchmark tests/behavior_benchmark.cpp)
-    target_link_libraries(kinetra_dotio_behavior_benchmark PRIVATE kinetra_dotio_testing)
-    add_test(NAME kinetra_dotio_behavior_smoke
-        COMMAND kinetra_dotio_behavior_benchmark --seeds 1 --seconds 10)
-    add_test(NAME kinetra_dotio_behavior_soak COMMAND kinetra_dotio_behavior_benchmark --seeds 1)
-    set_tests_properties(kinetra_dotio_behavior_soak PROPERTIES LABELS soak TIMEOUT 600)
+    # The time of a cornered enemy whose every shelter search fails. CTest runs it short, for
+    # its check that the enemy stays in recovery.
+    add_executable(kinetra_dotio_cornered_benchmark tests/cornered_benchmark.cpp)
+    target_link_libraries(kinetra_dotio_cornered_benchmark PRIVATE kinetra_dotio_testing)
+    add_test(NAME kinetra_dotio_cornered_smoke COMMAND kinetra_dotio_cornered_benchmark --updates 600)
+    # Dotio's adapter for kinetra_bench (tools/bench): difficulties as scenarios, enemy tunings as
+    # variants, one scripted game per run; tested here for its own small cases.
+    add_library(kinetra_dotio_bench_adapter STATIC tests/bench_adapter.cpp)
+    target_link_libraries(kinetra_dotio_bench_adapter
+        PUBLIC kinetra_dotio_testing Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
+    kinetra_add_doctest(kinetra_dotio_bench_adapter_tests PREFIX kinetra_dotio_bench_adapter
+        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_dotio_bench_adapter nlohmann_json::nlohmann_json)
+    target_compile_definitions(kinetra_dotio_bench_adapter_tests PRIVATE
+        KINETRA_DOTIO_EXPERIMENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/experiments")
+    # Seeded games through kinetra_bench: the smoke experiment twice, on two threads and on one,
+    # equal; the soak experiment, 100,020 ticks per difficulty, for its checks alone.
+    add_test(NAME kinetra_dotio_bench_smoke COMMAND ${CMAKE_COMMAND}
+        "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+        "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/experiments/smoke.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
+    set_tests_properties(kinetra_dotio_bench_smoke PROPERTIES LABELS unit)
+    add_test(NAME kinetra_dotio_bench_soak
+        COMMAND kinetra_bench run "${CMAKE_CURRENT_SOURCE_DIR}/experiments/soak.json")
+    set_tests_properties(kinetra_dotio_bench_soak PROPERTIES LABELS soak TIMEOUT 600)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/session.cpp)

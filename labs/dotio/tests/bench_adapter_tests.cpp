@@ -1,0 +1,265 @@
+// Tests of Dotio's adapter for kinetra_bench: its difficulties and variants, the faults it
+// names, runs on Kinetra's runner that do not depend on the threads, the event log of a run, the
+// columns of runs.csv and the statistics per variant and difficulty.
+#include "dotio/testing/bench_adapter.h"
+
+#include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
+
+#include <kinetra/experiment/runner.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace dotio;
+using namespace dotio::testing;
+
+namespace {
+/// An adapter on the difficulties `scenarios` with the named `variants` (name, JSON object).
+BenchAdapter adapter(const std::vector<std::string> &scenarios,
+                     const std::vector<std::pair<std::string, std::string>> &variants, double seconds = 2) {
+    // The adapter reads the variants and scenarios; the seeds are kinetra_bench's.
+    kinetra::Experiment experiment{.variants = {}, .scenarios = scenarios, .seeds = {1}};
+    std::vector<std::string> settings;
+    for (const auto &[name, json] : variants) {
+        experiment.variants.push_back(name);
+        settings.push_back(json);
+    }
+    return BenchAdapter(experiment, settings, seconds);
+}
+
+/// The experiment of an adapter built by adapter(), for experiment_runs().
+kinetra::Experiment matrix(const BenchAdapter &bench, std::vector<std::uint32_t> seeds = {1, 2}) {
+    kinetra::Experiment experiment{.variants = {}, .scenarios = bench.scenarios(), .seeds = std::move(seeds)};
+    for (const auto &variant : bench.variants())
+        experiment.variants.push_back(variant.name);
+    return experiment;
+}
+
+/// The message of the std::runtime_error that building an adapter throws, or "" when it does not.
+std::string fault(const std::vector<std::string> &scenarios,
+                  const std::vector<std::pair<std::string, std::string>> &variants, double seconds = 2) {
+    try {
+        adapter(scenarios, variants, seconds);
+    } catch (const std::runtime_error &e) {
+        return e.what();
+    }
+    return "";
+}
+
+/// The comma-separated fields of `line`.
+std::vector<std::string> fields(const std::string &line) {
+    std::vector<std::string> result;
+    std::istringstream in(line);
+    for (std::string field; std::getline(in, field, ',');)
+        result.push_back(field);
+    return result;
+}
+
+/// The result columns of `result` as runs.csv writes them.
+std::string values(const BenchAdapter &bench, const BehaviorRun &result) {
+    std::ostringstream out;
+    bench.write_values(out, result);
+    return out.str();
+}
+
+std::string read(const std::filesystem::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+} // namespace
+
+TEST_CASE("an adapter reads its difficulties and variants as written") {
+    const auto bench = adapter(
+        {"hard", "easy"},
+        {{"zz-first", R"({"wander": "path"})"}, {"plain", "{}"}, {"steer", R"({"wander": "steering"})"}});
+    REQUIRE(bench.scenarios() == std::vector<std::string>{"hard", "easy"});
+    REQUIRE(bench.difficulties() == std::vector<Difficulty>{Difficulty::hard, Difficulty::easy});
+    REQUIRE(bench.variants().size() == 3);
+    CHECK(bench.variants()[0].name == "zz-first");
+    CHECK(bench.variants()[0].wander == WanderMode::path);
+    CHECK(bench.variants()[1].wander == WanderMode::steering);
+    CHECK(bench.variants()[2].wander == WanderMode::steering);
+    CHECK(bench.event_file({.variant = 0, .scenario = 1, .seed = 7}) ==
+          std::filesystem::path("zz-first") / "easy-7.csv");
+}
+
+TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
+    CHECK(adapter({"easy"}, {{"a", "{}"}}, 180).ticks() == 10800);
+    CHECK(adapter({"easy"}, {{"a", "{}"}}, 10).ticks() == 600);
+    CHECK(adapter({"easy"}, {{"a", "{}"}}, 1667).ticks() == 100020);
+    CHECK(adapter({"easy"}, {{"a", "{}"}}, 0.01).ticks() == 1);
+    CHECK(adapter({"easy"}, {{"a", "{}"}}, 0.1).ticks() == 6);
+}
+
+TEST_CASE("an adapter names what is wrong with its experiment") {
+    CHECK(fault({"nightmare"}, {{"a", "{}"}}) ==
+          "Unknown difficulty nightmare; Dotio knows easy, medium and hard");
+    CHECK(fault({"Easy"}, {{"a", "{}"}}) == "Unknown difficulty Easy; Dotio knows easy, medium and hard");
+    CHECK(fault({"easy"}, {{"a", "[]"}}) == "variants.a must be a JSON object");
+    CHECK(fault({"easy"}, {{"a", R"({"speed": 2})"}}) == "Unknown property in variants.a: speed");
+    CHECK(fault({"easy"}, {{"a", R"({"wander": "fly"})"}}) ==
+          R"(variants.a.wander must be "steering" or "path")");
+    CHECK(fault({"easy"}, {{"a", R"({"wander": 1})"}}) ==
+          R"(variants.a.wander must be "steering" or "path")");
+    CHECK(fault({"easy"}, {{"a", "{}"}}, 2000000) == "seconds must give 1 to 100000000 ticks");
+    CHECK(fault({"easy"}, {{"a", "{}"}}, 0) == "seconds must give 1 to 100000000 ticks");
+    CHECK(fault({"easy"}, {{"a", "{}"}}, 180) == "");
+}
+
+TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a game played alone") {
+    const auto bench = adapter({"easy", "hard"}, {{"steering", "{}"}, {"path", R"({"wander": "path"})"}}, 3);
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    const auto play = [&](const kinetra::ExperimentRun &run) { return bench.run(run, std::nullopt); };
+    const auto alone = kinetra::run_experiment(runs, 1, play);
+    const auto together = kinetra::run_experiment(runs, 4, play);
+    REQUIRE(alone.size() == runs.size());
+    REQUIRE(together.size() == runs.size());
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        CAPTURE(i);
+        CHECK(values(bench, alone[i]) == values(bench, together[i]));
+        const auto &run = runs[i];
+        const auto direct = play_behavior(run.seed, bench.difficulties()[run.scenario], bench.ticks(),
+                                          bench.variants()[run.variant].wander);
+        CHECK(values(bench, direct) == values(bench, alone[i]));
+        CHECK(alone[i].ticks == 180);
+    }
+    // The variant takes effect: path wander plays another game than steering on some run.
+    bool differs = false;
+    for (std::size_t i = 0; i < runs.size(); ++i)
+        for (std::size_t j = 0; j < runs.size(); ++j)
+            differs =
+                differs || (runs[i].variant != runs[j].variant && runs[i].scenario == runs[j].scenario &&
+                            runs[i].seed == runs[j].seed && alone[i].fingerprint != alone[j].fingerprint);
+    CHECK(differs);
+}
+
+TEST_CASE("a run's event log lists the events it counted and does not change the run") {
+    const auto bench = adapter({"hard"}, {{"steering", "{}"}}, 20);
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_events";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const kinetra::ExperimentRun run{.variant = 0, .scenario = 0, .seed = 3};
+    const auto log = directory / "hard-3.csv";
+    const auto logged = bench.run(run, log);
+    const auto quiet = bench.run(run, std::nullopt);
+    CHECK(values(bench, logged) == values(bench, quiet));
+
+    std::istringstream text(read(log));
+    std::string line;
+    REQUIRE(std::getline(text, line));
+    CHECK(line == "tick,slot,event,detail");
+    std::uint64_t spawns = 0, states = 0, deaths = 0, stuck = 0, contacts = 0, retired = 0, previous = 0;
+    while (std::getline(text, line)) {
+        const auto field = fields(line + ",");
+        REQUIRE(field.size() == 4);
+        const auto tick = std::stoull(field[0]);
+        CHECK(tick >= previous);
+        CHECK(tick < logged.ticks);
+        previous = tick;
+        spawns += field[2] == "spawn";
+        states += field[2] == "state";
+        deaths += field[2] == "death";
+        stuck += field[2] == "stuck";
+        contacts += field[2] == "contact";
+        retired += field[2] == "retired";
+        CHECK(field[1].empty() == (field[2] == "death"));
+    }
+    CHECK(spawns == logged.spawns);
+    CHECK(deaths == logged.deaths);
+    CHECK(stuck == logged.stuck);
+    CHECK(contacts == logged.contacts);
+    CHECK(retired == logged.retired);
+    CHECK(spawns > 0);
+    CHECK(states >= logged.pursuits + logged.recoveries + logged.kamikazes + logged.sightings);
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("runs.csv holds a value for every result column, the fingerprint in sixteen digits") {
+    const auto bench = adapter({"medium"}, {{"steering", "{}"}}, 5);
+    const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto row = fields(values(bench, result));
+    const auto header = fields(std::string(BenchAdapter::columns));
+    REQUIRE(header.size() == 35);
+    REQUIRE(row.size() == header.size() - 3);
+    CHECK(row.front() == std::to_string(result.ticks));
+    CHECK(row.back().size() == 16);
+    CHECK(row.back().find_first_not_of("0123456789abcdef") == std::string::npos);
+    // The two distances with 17 digits: their text reads back as the same double.
+    CHECK(std::stod(row[13]) == result.damage);
+    CHECK(std::stod(row[29]) == result.attack_distance);
+}
+
+TEST_CASE("the statistics sum the seeds of each variant and difficulty, and combine their fingerprints") {
+    const auto bench = adapter({"easy", "medium"}, {{"steering", "{}"}}, 2);
+    const auto runs = kinetra::experiment_runs(matrix(bench, {4, 5}));
+    const auto results = kinetra::run_experiment(
+        runs, 2, [&](const kinetra::ExperimentRun &run) { return bench.run(run, {}); });
+    const auto totals = total_runs(bench, runs, results);
+    REQUIRE(totals.size() == 1);
+    REQUIRE(totals[0].size() == 2);
+    for (std::size_t s = 0; s < 2; ++s) {
+        CAPTURE(s);
+        // Runs are in matrix order: scenario, then seed.
+        const auto &first = results[2 * s], &second = results[2 * s + 1];
+        const auto &total = totals[0][s];
+        CHECK(total.runs == 2);
+        CHECK(total.sum.ticks == first.ticks + second.ticks);
+        CHECK(total.sum.spawns == first.spawns + second.spawns);
+        CHECK(total.sum.damage == first.damage + second.damage);
+        CHECK(total.sum.fingerprint ==
+              (1469598103934665603ull * 31 + first.fingerprint) * 31 + second.fingerprint);
+    }
+
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_report";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    std::ostringstream out;
+    bench.report(out, directory, runs, results);
+    CHECK(out.str().find("Variant steering, 2 seeds per difficulty") != std::string::npos);
+    CHECK(out.str().find("| Statistic | easy | medium |") != std::string::npos);
+    CHECK(out.str().find("| Pursuits that find the player (%) |") != std::string::npos);
+    std::istringstream csv(read(directory / "statistics.csv"));
+    std::string header, line;
+    REQUIRE(std::getline(csv, header));
+    CHECK(header.starts_with("variant,scenario,runs,simulated_enemies,resident_enemies,spawns_per_min,"));
+    CHECK(header.ends_with(",tick_us,slowest_tick_ms,fingerprint"));
+    std::size_t lines = 0;
+    while (std::getline(csv, line)) {
+        CHECK(fields(line).size() == fields(header).size());
+        ++lines;
+    }
+    CHECK(lines == 2);
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("every bundled Dotio experiment builds an adapter") {
+    std::size_t files = 0;
+    for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DOTIO_EXPERIMENT_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        CAPTURE(entry.path().string());
+        std::ifstream in(entry.path());
+        const auto json = nlohmann::json::parse(in);
+        CHECK(json.at("lab") == "dotio");
+        kinetra::Experiment experiment{
+            .variants = {}, .scenarios = json.at("scenarios").get<std::vector<std::string>>(), .seeds = {1}};
+        std::vector<std::string> settings;
+        for (const auto &[name, variant] : json.at("variants").items()) {
+            experiment.variants.push_back(name);
+            settings.push_back(variant.dump());
+        }
+        CHECK_NOTHROW(BenchAdapter(experiment, settings, json.at("seconds").get<double>()));
+        ++files;
+    }
+    CHECK(files == 4);
+}

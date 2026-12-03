@@ -8,6 +8,7 @@
 // failed.
 #include "bench/experiment_file.h"
 #include "bench/tables.h"
+#include "dotio/testing/bench_adapter.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "kinetra_lab/arguments.h"
 
@@ -239,8 +240,15 @@ int run_command(int argc, char **argv) {
         });
         return run_with(adapter, experiment, options);
     }
+    if (experiment.lab == "dotio") {
+        const auto adapter = in_file([&] {
+            return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
+                                                experiment.seconds);
+        });
+        return run_with(adapter, experiment, options);
+    }
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
-                             "; kinetra_bench knows i4sim");
+                             "; kinetra_bench knows i4sim and dotio");
 }
 } // namespace
 
