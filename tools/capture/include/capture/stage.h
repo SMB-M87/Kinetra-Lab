@@ -30,9 +30,6 @@ inline constexpr std::uint32_t capture_seed = 42;
 /// measurement (showcase.h) shares.
 inline constexpr unsigned i4sim_updates_per_second = 200;
 
-/// Rows of the Lab settings panel, in the order of kinetra_lab::settings_rows.
-enum class SettingsRow : std::size_t { statistics, debug_mode, frame_times, sim_controls, debug_controls };
-
 /// Drives one session in a Runtime and writes what it draws.
 ///
 /// Every step advances the session by `step_seconds` with the kinetra::Input of a
@@ -114,19 +111,19 @@ class Stage {
     /// Moves the pointer to `point` for the following steps, without advancing; for a
     /// frame script that aims or clicks somewhere else.
     void aim(kinetra::Vec2 point) { pointer_ = point; }
-    /// Opens the settings panel with Ctrl, clicks `row`, and closes it again. Requires that
-    /// no help section is expanded: the click takes its point from a panel with the same
-    /// rows, collapsed.
-    void toggle_setting(SettingsRow row);
+    /// Opens the settings panel with Ctrl, clicks the row labelled `label`
+    /// (kinetra_lab::settings_row), and closes it again. Requires that no help section is
+    /// expanded: the click takes its point from a panel with the same rows, collapsed.
+    void toggle_setting(std::string_view label);
     /// Opens the settings panel with a tap of Ctrl, or closes an open one, and leaves it so.
     void open_settings();
-    /// Clicks `row` of the open settings panel; same layout requirement as toggle_setting().
-    void click_setting(SettingsRow row);
-    /// Clicks debug-menu row `row` (0 is the first row below the heading) at
-    /// kinetra::DebugMenu::row_point(), with the menu where the settings panel places it.
-    void click_debug_row(std::size_t row);
+    /// Clicks the row labelled `label` of the open settings panel; same layout requirement as
+    /// toggle_setting(). Throws std::runtime_error when no settings row has that label.
+    void click_setting(std::string_view label);
     /// Clicks the first debug-menu row whose label is `label`, as the session lists its rows
-    /// now. Throws std::runtime_error when no row has that label.
+    /// now, on its label. Throws std::runtime_error when no row has that label or the row is
+    /// below the window (kinetra_lab::debug_row_point), and std::logic_error when the session lists no
+    /// rows by label.
     void click_debug_label(std::string_view label);
 
     /// Draws the session and writes `<output>/<scene>.png`.
@@ -156,9 +153,9 @@ class Stage {
     void release();
     /// What is down now, read from a copy of the device, so no event is consumed.
     kinetra::Input state() const;
-    /// Where a click acts on settings row `row` of the collapsed panel, in logical window
-    /// pixels.
-    kinetra::Vec2 settings_point(SettingsRow row) const;
+    /// Where a click acts on the settings row labelled `label` of the collapsed panel, in
+    /// logical window pixels.
+    kinetra::Vec2 settings_point(std::string_view label) const;
     void save(const std::filesystem::path &path) const;
 
     kinetra::Runtime &runtime_;

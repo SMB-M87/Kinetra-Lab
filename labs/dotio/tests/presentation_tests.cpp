@@ -9,6 +9,7 @@
 #include "dotio/presentation/session.h"
 #include "dotio/testing/worlds.h"
 
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -83,11 +84,12 @@ TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays
 
     input.release(Key::shift);
     session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), runtime.camera);
-    // RUNNING, the first row below SIMULATION, in the menu where the session places it.
-    DebugMenu menu;
-    menu.screen_origin = SettingsOverlay::debug_menu_origin;
-    session->advance(0, input.move_to(menu.row_point(runtime.camera.viewport, 1)).click().next_frame(),
-                     runtime.camera);
+    session->advance(
+        0,
+        input.move_to(kinetra_lab::debug_row_point(runtime.camera.viewport, session->debug_rows(), "RUNNING"))
+            .click()
+            .next_frame(),
+        runtime.camera);
     CHECK(application.paused);
     CHECK(application.selected_enemy() == &enemy);
     session->advance(0, input.move_to({1260, 20}).click().next_frame(), runtime.camera);

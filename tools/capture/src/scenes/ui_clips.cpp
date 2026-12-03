@@ -152,11 +152,11 @@ void ui_settings(Stage &stage) {
         tour.wait(0.6);
         tour.open_settings(demo_sim_lines, demo_debug_lines);
         tour.pause(0.4, 0.6);
-        tour.click_setting(SettingsRow::statistics);
+        tour.click_setting("STATISTICS");
         tour.wait(0.6);
-        tour.click_setting(SettingsRow::statistics);
+        tour.click_setting("STATISTICS");
         tour.pause();
-        for (const auto section : {SettingsRow::sim_controls, SettingsRow::debug_controls}) {
+        for (const auto section : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
             tour.click_setting(section);
             tour.wait(1.1);
             tour.click_setting(section);
@@ -204,7 +204,7 @@ void ui_inspector(Stage &stage) {
         tour.wait(1.4);
         tour.open_settings(demo_sim_lines, demo_debug_lines);
         tour.pause();
-        tour.click_setting(SettingsRow::frame_times);
+        tour.click_setting("FRAME TIMES");
         tour.pause();
         tour.click_settings_action(SettingsOverlay::resume_x);
         tour.wait(1.4);

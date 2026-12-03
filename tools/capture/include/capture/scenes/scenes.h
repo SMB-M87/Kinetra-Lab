@@ -13,14 +13,6 @@
 namespace capture {
 class Stage;
 
-/// One click on a row of an application's debug menu: the row, counted from the first row
-/// below the heading in the menu as the click finds it, and the label that row must have
-/// then. The scripts click by row; the label lets a test notice a changed menu.
-struct MenuClick {
-    std::size_t row;
-    std::string_view label;
-};
-
 /// Blueprint of the i4sim screenshots and clips, relative to the catalog: the largest
 /// original floor that stays readable at clip size, with 29 movers and 18 producers.
 inline constexpr std::string_view i4sim_capture_blueprint = "4320x2400.json";
@@ -30,44 +22,35 @@ inline constexpr std::string_view i4sim_preview_blueprint = "1680x960+.json";
 /// Seconds of the preview floor, from Space, that are searched for the moment most of its
 /// movers drive.
 inline constexpr int i4sim_preview_search_seconds = 60;
-/// The clicks that give the i4sim captures their motion settings, starting from the menu of
-/// a newly loaded blueprint (SIMULATION open): the Reciprocal profile, which steers most
-/// evenly, and plain A*, whose routes are straight lines instead of detours around crowds.
-/// PROFILE and PLANNER each open a list below them that the next click chooses from.
-inline constexpr std::array<MenuClick, 5> i4sim_motion_clicks{
-    {{7, "MOTION"}, {3, "PROFILE"}, {7, "RECIPROCAL"}, {4, "PLANNER"}, {6, "A*"}}};
-/// The LAYERS heading in the menu i4sim_motion_clicks leaves behind, with MOTION open.
-inline constexpr MenuClick i4sim_layers_click{1, "LAYERS"};
+/// The rows, by label, that give the i4sim captures their motion settings, starting from
+/// the menu of a newly loaded blueprint (SIMULATION open): the Reciprocal profile, which
+/// steers most evenly, and plain A*, whose routes are straight lines instead of detours
+/// around crowds. PROFILE and PLANNER each open a list below them that the next click
+/// chooses from.
+inline constexpr std::array<std::string_view, 5> i4sim_motion_clicks{"MOTION", "PROFILE", "RECIPROCAL",
+                                                                     "PLANNER", "A*"};
+/// The section the i4sim debug screenshot opens in the menu i4sim_motion_clicks leaves behind.
+inline constexpr std::string_view i4sim_layers_click = "LAYERS";
 
-/// Runs `click` on `menu`, the rows of `application`'s debug menu as the click finds it: the
-/// action of row `click.row`, which is what a session does for a click on that row's label.
-/// Throws std::runtime_error that names the application and the row when the row does not
-/// exist, has another label or has no action: the menu changed, and the clicks here must
+/// Runs the action of the first row labelled `label` in `menu`, the rows of `application`'s
+/// debug menu as the click finds it: what a session does for a click on that row.
+/// Throws std::runtime_error that names the application when no row has the label (and
+/// lists the rows) or the row has no action: the menu changed, and the clicks here must
 /// follow.
-void apply_menu_click(std::span<const kinetra::DebugEntry> menu, const MenuClick &click,
+void apply_menu_click(std::span<const kinetra::DebugEntry> menu, std::string_view label,
                       std::string_view application);
 
-/// The clicks that give the Dotio debug scenes their view, starting from the menu of a new
-/// session (SIMULATION open): INVULNERABLE, then the LAYERS section and every layer in it
-/// but AIDS, which explains one selected enemy and draws nothing without one. FORCES and
-/// PATHS each open their four parts right below them, so the rows after them are clicked in
-/// their new places; the parts of FORCES start on and are left so. GHOST CAMERA stays off.
-inline constexpr std::array<MenuClick, 13> dotio_debug_clicks{{{5, "INVULNERABLE"},
-                                                               {6, "LAYERS"},
-                                                               {2, "VELOCITY"},
-                                                               {3, "FORCES"},
-                                                               {9, "PATHS"},
-                                                               {10, "WANDER"},
-                                                               {11, "PURSUE"},
-                                                               {12, "KAMIKAZE"},
-                                                               {13, "RECOVERY"},
-                                                               {14, "COLLISION SHAPES"},
-                                                               {15, "ACTIVE AGENTS"},
-                                                               {16, "AI STATES"},
-                                                               {17, "HIDING HITS"}}};
-/// The MOTION heading in the debug menu of a new Demo session (SIMULATION open); the Demo
-/// debug screenshot shows that section's tuning rows.
-inline constexpr MenuClick demo_motion_click{7, "MOTION"};
+/// The rows, by label, that give the Dotio debug scenes their view, starting from the menu
+/// of a new session (SIMULATION open): INVULNERABLE, then the LAYERS section and every layer
+/// in it but AIDS, which explains one selected enemy and draws nothing without one. FORCES
+/// and PATHS each open their four parts right below them; the parts of FORCES start on and
+/// are left so, those of PATHS are clicked on. GHOST CAMERA stays off.
+inline constexpr std::array<std::string_view, 13> dotio_debug_clicks{
+    "INVULNERABLE", "LAYERS",   "VELOCITY",         "FORCES",        "PATHS",     "WANDER",     "PURSUE",
+    "KAMIKAZE",     "RECOVERY", "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"};
+/// The section the Demo debug screenshot opens in the debug menu of a new Demo session
+/// (SIMULATION open): MOTION, whose rows are the values that can be tuned while it runs.
+inline constexpr std::string_view demo_motion_click = "MOTION";
 
 /// What a scene writes.
 enum class SceneKind {
