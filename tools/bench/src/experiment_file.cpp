@@ -92,7 +92,7 @@ ExperimentFile parse_experiment_file(std::string_view text) {
     for (auto it = root.begin(); it != root.end(); ++it)
         if (it.key() != "lab" && it.key() != "description" && it.key() != "seconds" &&
             it.key() != "budgetSeconds" && it.key() != "scenarios" && it.key() != "seeds" &&
-            it.key() != "variants")
+            it.key() != "variants" && it.key() != "baseline")
             throw std::runtime_error("Unknown property in the experiment: " + it.key());
     ExperimentFile file;
     const auto &lab = member(root, "lab");
@@ -138,6 +138,16 @@ ExperimentFile parse_experiment_file(std::string_view text) {
             throw std::runtime_error("variants." + it.key() + " must be an object");
         file.matrix.variants.push_back(it.key());
         file.variant_settings.push_back(it.value().dump());
+    }
+    if (root.contains("baseline")) {
+        const auto &baseline = root.at("baseline");
+        const auto &names = file.matrix.variants;
+        const auto match = baseline.is_string()
+                               ? std::find(names.begin(), names.end(), baseline.get<std::string>())
+                               : names.end();
+        if (match == names.end())
+            throw std::runtime_error("baseline must name a variant");
+        file.baseline = std::size_t(match - names.begin());
     }
     return file;
 }

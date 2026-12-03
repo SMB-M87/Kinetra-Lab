@@ -1,19 +1,28 @@
 // kinetra_bench: the harness of the optimization track. `run` reads an experiment file, runs
 // its variants × scenarios × seeds on every hardware thread through the lab's adapter, prints
-// the summary per variant, writes runs.csv and the lab's summaries with --output, and with
-// --events the event logs and recording.csv; it compares with an earlier output with --compare
-// or with a committed recording with --recorded, and repeats one run with --variant,
-// --scenario and --seed. Outside CTest: an experiment is too slow for every test run. Exit
-// codes: 0 done, 1 differences found by --compare or --recorded, 2 invalid input or a run that
+// the summary per variant, writes runs.csv, run.json and the lab's summaries with --output, and
+// with --events the event logs and recording.csv; it compares with an earlier output with
+// --compare or with a committed recording with --recorded, and repeats one run with --variant,
+// --scenario and --seed. When the experiment names a `baseline`, `run` compares every other
+// variant with it and writes comparison.csv and report.md. `compare` pairs two outputs of the
+// same experiment, each variant of the baseline output with the same variant of the candidate
+// output, for two builds. Outside CTest: an experiment is too slow for every test run.
+//
+// Exit codes: 0 done, every candidate better or equivalent; 1 differences found by --compare or
+// --recorded, or a candidate worse; 3 a candidate inconclusive; 2 invalid input or a run that
 // failed.
+#include "bench/comparison.h"
 #include "bench/experiment_file.h"
+#include "bench/run_record.h"
 #include "bench/tables.h"
+#include "bench_build_info.h"
 #include "dotio/testing/bench_adapter.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "kinetra_lab/arguments.h"
 
 #include <kinetra/experiment/runner.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -24,13 +33,82 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace {
 constexpr std::string_view program = "kinetra_bench";
 constexpr std::string_view usage =
     "Usage: kinetra_bench run EXPERIMENT.json [--jobs N] [--output DIR] [--events] [--compare DIR] "
-    "[--recorded FILE] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]";
+    "[--recorded FILE] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]\n"
+    "       kinetra_bench compare BASELINE_DIR CANDIDATE_DIR [--output DIR]";
+
+#ifndef KINETRA_BENCH_BUILD_TYPE
+#define KINETRA_BENCH_BUILD_TYPE "unknown"
+#endif
+
+/// The compiler and its version, for run.json.
+std::string compiler() {
+#if defined(__clang__)
+    return std::string("Clang ") + __clang_version__;
+#elif defined(__GNUC__)
+    return std::string("GCC ") + __VERSION__;
+#elif defined(_MSC_VER)
+    return "MSVC " + std::to_string(_MSC_VER);
+#else
+    return "unknown";
+#endif
+}
+
+/// Simulated seconds as the experiment file may write them (250, 1.5).
+std::string seconds_text(double seconds) {
+    std::ostringstream out;
+    out << seconds;
+    return out.str();
+}
+
+/// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's
+/// BenchMetrics).
+template <class Metrics> bench::Objective objective_of() {
+    bench::Objective objective;
+    for (const auto &metric : Metrics::metrics)
+        objective.metrics.push_back(
+            {.name = std::string(metric.name),
+             .label = std::string(metric.label),
+             .direction = metric.lower_is_better ? bench::Direction::lower_is_better
+                                                 : bench::Direction::higher_is_better,
+             .pooling = metric.log_ratio ? bench::Pooling::log_ratio : bench::Pooling::difference,
+             .zero_goal = metric.zero_goal});
+    for (const auto &tier : Metrics::objective) {
+        const auto match =
+            std::find_if(objective.metrics.begin(), objective.metrics.end(),
+                         [&](const bench::Metric &metric) { return metric.name == tier.metric; });
+        objective.tiers.push_back(
+            {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
+    }
+    return objective;
+}
+
+/// Every run of a runs.csv text under `columns`, with its metrics' values; `which` names the
+/// table in an error.
+template <class Metrics>
+std::vector<bench::RunValues> run_values(const Metrics &metrics, std::string_view columns,
+                                         std::string_view runs_csv, const std::string &which) {
+    std::vector<bench::RunValues> runs;
+    for (const auto &fields : bench::runs_lines(columns, runs_csv, which))
+        runs.push_back({.variant = fields[0],
+                        .scenario = fields[1],
+                        .seed = kinetra_lab::number_argument<std::uint32_t>(fields[2], which + ": bad seed " +
+                                                                                           fields[2]),
+                        .values = metrics.values(fields),
+                        .replay = fields.back()});
+    return runs;
+}
+
+/// Writes report.md and comparison.csv to `output` when given, and the report to the standard
+/// output; returns verdict_status().
+int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
+                     const bench::ReportContext &context, const std::optional<std::filesystem::path> &output);
 
 /// What `run` was asked on the command line.
 struct RunOptions {
@@ -143,9 +221,15 @@ bool report_differences(const std::vector<std::string> &differences, std::string
     return !differences.empty();
 }
 
-/// `run` with a lab's adapter: the experiment's runs, its tables and its comparisons.
-template <class Adapter>
-int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, const RunOptions &options) {
+/// A lab without metrics for the comparison.
+struct NoMetrics {};
+
+/// `run` with a lab's adapter: the experiment's runs, its tables and its comparisons; with the
+/// lab's `metrics`, the comparison with the experiment's baseline.
+template <class Adapter, class Metrics = NoMetrics>
+int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, const RunOptions &options,
+             const Metrics *metrics = nullptr) {
+    const auto text = bench::read_file(options.file);
     // Read before the runs, so a missing recording stops them at once.
     std::optional<std::string> recorded;
     if (options.recorded)
@@ -176,6 +260,7 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     std::cout << (experiment.description.empty() ? options.file.string() : experiment.description) << ": "
               << runs.size() << " runs of " << experiment.seconds << " s on " << options.jobs << " threads"
               << std::endl;
+    const auto started_at = bench::utc_now();
     const auto started = std::chrono::steady_clock::now();
     const auto results = kinetra::run_experiment(runs, options.jobs, [&](const kinetra::ExperimentRun &run) {
         std::optional<std::filesystem::path> log;
@@ -193,8 +278,50 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
         std::cout << " of a budget of " << *experiment.budget_seconds << " s"
                   << (seconds.count() <= *experiment.budget_seconds ? ", within it" : ", over it");
     std::cout << std::defaultfloat << '\n';
-    if (options.output)
+    if (options.output) {
         write_file(*options.output / "runs.csv", table);
+        write_file(*options.output / "run.json",
+                   bench::run_json({.experiment_file = options.file.string(),
+                                    .experiment_fingerprint = bench::fingerprint(text),
+                                    .experiment_text = text,
+                                    .lab_commit = bench::build::lab_commit,
+                                    .kinetra_commit = bench::build::kinetra_commit,
+                                    .build_type = KINETRA_BENCH_BUILD_TYPE,
+                                    .compiler = compiler(),
+                                    .jobs = options.jobs,
+                                    .hardware_threads = kinetra::default_jobs(),
+                                    .started = started_at,
+                                    .wall_seconds = seconds.count(),
+                                    .budget_seconds = experiment.budget_seconds,
+                                    .runs = runs.size()}));
+    }
+    int verdict = 0;
+    if constexpr (!std::is_same_v<Metrics, NoMetrics>) {
+        if (metrics && experiment.baseline) {
+            const auto &baseline = experiment.matrix.variants[*experiment.baseline];
+            const auto values = run_values(*metrics, Adapter::columns, table, "runs.csv");
+            const auto pairings =
+                std::any_of(values.begin(), values.end(),
+                            [&](const bench::RunValues &run) { return run.variant == baseline; })
+                    ? bench::pair_variants(values, baseline)
+                    : std::vector<bench::Pairing>{};
+            if (pairings.empty()) {
+                std::cout << "No comparison: the runs hold no candidate and baseline " << baseline << '\n';
+            } else {
+                bench::ReportContext context;
+                context.title =
+                    experiment.description.empty() ? options.file.string() : experiment.description;
+                context.facts.push_back("Experiment `" + options.file.generic_string() + "` (fingerprint " +
+                                        bench::fingerprint(text) + "), " + std::to_string(runs.size()) +
+                                        " runs of " + seconds_text(experiment.seconds) +
+                                        " simulated seconds; baseline `" + baseline + "`.");
+                context.facts.push_back(std::string("Build: Lab ") + bench::build::lab_commit + ", Kinetra " +
+                                        bench::build::kinetra_commit + ", " + KINETRA_BENCH_BUILD_TYPE +
+                                        ", " + compiler() + ".");
+                verdict = write_comparison(objective_of<Metrics>(), pairings, context, options.output);
+            }
+        }
+    }
     std::optional<std::string> recording;
     if (events) {
         std::vector<std::filesystem::path> logs;
@@ -218,7 +345,7 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
                                      "the earlier output") ||
                   differs;
     }
-    return differs ? 1 : 0;
+    return differs ? 1 : verdict;
 }
 
 int run_command(int argc, char **argv) {
@@ -238,7 +365,8 @@ int run_command(int argc, char **argv) {
             return i4sim::test::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                              experiment.seconds, base);
         });
-        return run_with(adapter, experiment, options);
+        const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
+        return run_with(adapter, experiment, options, &metrics);
     }
     if (experiment.lab == "dotio") {
         const auto adapter = in_file([&] {
@@ -250,12 +378,98 @@ int run_command(int argc, char **argv) {
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
                              "; kinetra_bench knows i4sim and dotio");
 }
+
+int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
+                     const bench::ReportContext &context,
+                     const std::optional<std::filesystem::path> &output) {
+    const auto results = bench::compare(objective, pairings);
+    const auto report = bench::report_markdown(objective, results, context);
+    if (output) {
+        std::filesystem::create_directories(*output);
+        write_file(*output / "comparison.csv", bench::comparison_csv(objective, results));
+        write_file(*output / "report.md", report);
+    }
+    std::cout << '\n' << report << '\n';
+    for (const auto &result : results)
+        std::cout << result.candidate << " against " << result.baseline << ": "
+                  << bench::verdict_name(result.verdict) << '\n';
+    return bench::verdict_status(results);
+}
+
+/// An output directory's run.json and runs.csv.
+struct Output {
+    bench::RunRecord record;
+    std::string runs;
+};
+
+Output read_output(const std::filesystem::path &directory) {
+    try {
+        return {bench::parse_run_json(bench::read_file(directory / "run.json")),
+                bench::read_file(directory / "runs.csv")};
+    } catch (const std::runtime_error &e) {
+        throw std::runtime_error(directory.string() + ": " + e.what());
+    }
+}
+
+/// A line of report.md on the build of one side.
+std::string build_fact(std::string_view side, const std::filesystem::path &directory,
+                       const bench::RunRecord &record) {
+    return std::string(side) + ": `" + directory.generic_string() + "`, Lab " + record.lab_commit +
+           ", Kinetra " + record.kinetra_commit + ", " + record.build_type + ", " + record.compiler +
+           ", started " + record.started + ".";
+}
+
+/// `compare`: two outputs of the same experiment, each variant against itself.
+int compare_command(int argc, char **argv) {
+    std::vector<std::filesystem::path> directories;
+    std::optional<std::filesystem::path> output;
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view option = argv[i];
+        if (option == "--output" && i + 1 < argc)
+            output = std::filesystem::path(argv[++i]);
+        else if (!option.starts_with("--") && directories.size() < 2)
+            directories.emplace_back(option);
+        else
+            throw std::invalid_argument(std::string(usage));
+    }
+    if (directories.size() != 2)
+        throw std::invalid_argument(std::string(usage));
+    const auto baseline = read_output(directories[0]), candidate = read_output(directories[1]);
+    if (baseline.record.experiment_fingerprint != candidate.record.experiment_fingerprint)
+        throw std::runtime_error(
+            "The two outputs ran different experiments: " + baseline.record.experiment_file + " (" +
+            baseline.record.experiment_fingerprint + ") and " + candidate.record.experiment_file + " (" +
+            candidate.record.experiment_fingerprint + ")");
+    const auto experiment = bench::parse_experiment_file(candidate.record.experiment_text);
+    bench::ReportContext context;
+    context.title =
+        experiment.description.empty() ? candidate.record.experiment_file : experiment.description;
+    context.facts.push_back(
+        "Experiment `" + candidate.record.experiment_file + "` (fingerprint " +
+        candidate.record.experiment_fingerprint + "), " + std::to_string(candidate.record.runs) +
+        " runs of " + seconds_text(experiment.seconds) +
+        " simulated seconds on each side; each variant against itself in the baseline output.");
+    context.facts.push_back(build_fact("Baseline", directories[0], baseline.record));
+    context.facts.push_back(build_fact("Candidate", directories[1], candidate.record));
+    if (experiment.lab == "i4sim") {
+        const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
+        const auto columns = i4sim::test::BenchAdapter::columns;
+        const auto pairings = bench::pair_outputs(
+            run_values(metrics, columns, baseline.runs, directories[0].string() + "/runs.csv"),
+            run_values(metrics, columns, candidate.runs, directories[1].string() + "/runs.csv"),
+            "the baseline output");
+        return write_comparison(objective_of<i4sim::test::BenchMetrics>(), pairings, context, output);
+    }
+    throw std::runtime_error("Unknown lab " + experiment.lab + "; kinetra_bench compares i4sim's outputs");
+}
 } // namespace
 
 int main(int argc, char **argv) {
     try {
         if (argc >= 2 && std::string_view(argv[1]) == "run")
             return run_command(argc, argv);
+        if (argc >= 2 && std::string_view(argv[1]) == "compare")
+            return compare_command(argc, argv);
         throw std::invalid_argument(std::string(usage));
     } catch (const std::exception &error) {
         std::cerr << program << ": " << error.what() << '\n';
