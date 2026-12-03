@@ -73,7 +73,7 @@ std::optional<Aabb> Traffic::corridor_exit_reservation(std::size_t index) const 
     return exit_reservation(junction_count_ + index);
 }
 
-std::size_t Traffic::recovering() const {
+std::size_t Traffic::corridor_recoveries() const {
     return std::size_t(std::count_if(zones_.begin(), zones_.end(),
                                      [](const ZoneState &zone) { return zone.recovery.has_value(); }));
 }
@@ -85,7 +85,7 @@ std::optional<Vec2> Traffic::retreat_target(std::size_t mover) const {
     return std::nullopt;
 }
 
-void Traffic::cancel_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tick) {
+void Traffic::cancel_corridor_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tick) {
     for (auto &zone : zones_) {
         if (!zone.recovery)
             continue;
@@ -111,15 +111,16 @@ void Traffic::recover_corridors(const FloorPlan &floor, Fleet &fleet, std::uint6
         corridor.position = shape.center;
         corridor.half_extents = shape.half_extents + clearance;
         if (zones_[j].recovery)
-            release_recovery(j, fleet, tick, corridor);
+            release_corridor_recovery(j, fleet, tick, corridor);
         if (!zones_[j].recovery && tick >= zones_[j].retry_at)
-            start_recovery(floor, j, fleet, tick, index, corridor);
+            start_corridor_recovery(floor, j, fleet, tick, index, corridor);
         if (zones_[j].recovery)
-            steer_recovery(floor, j, fleet);
+            steer_corridor_recovery(floor, j, fleet);
     }
 }
 
-void Traffic::release_recovery(std::size_t j, Fleet &fleet, std::uint64_t tick, const Body &corridor) {
+void Traffic::release_corridor_recovery(std::size_t j, Fleet &fleet, std::uint64_t tick,
+                                        const Body &corridor) {
     auto &zone = zones_[j];
     const auto &recovery = *zone.recovery;
     if (fleet.movers[recovery.yielding].moving() && fleet.movers[recovery.passing].moving() &&
@@ -135,8 +136,8 @@ void Traffic::release_recovery(std::size_t j, Fleet &fleet, std::uint64_t tick, 
     zone.retry_at = tick + retry_steps_;
 }
 
-void Traffic::start_recovery(const FloorPlan &floor, std::size_t j, const Fleet &fleet, std::uint64_t tick,
-                             const SpatialGrid &index, const Body &corridor) {
+void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, const Fleet &fleet,
+                                      std::uint64_t tick, const SpatialGrid &index, const Body &corridor) {
     auto &zone = zones_[j];
     const auto &shape = floor.zones()[j];
     std::vector<std::size_t> occupants;
@@ -222,7 +223,7 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<V
     return true;
 }
 
-void Traffic::steer_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
+void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
     auto &recovery = *zones_[j].recovery;
     auto &yielding = fleet.movers[recovery.yielding];
     while (recovery.route.size() > 1 &&

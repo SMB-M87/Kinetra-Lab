@@ -49,7 +49,7 @@ class Traffic {
 
     /// Ends every corridor recovery that `mover` takes part in, releasing both movers, and
     /// delays the next attempt in that corridor.
-    void cancel_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tick);
+    void cancel_corridor_recovery(Fleet &fleet, std::size_t mover, std::uint64_t tick);
 
     /// The exit space reserved behind the mover admitted to `zone`, if any.
     std::optional<kinetra::Aabb> exit_reservation(std::size_t zone) const;
@@ -60,7 +60,7 @@ class Traffic {
     /// std::out_of_range for an unknown corridor.
     std::optional<kinetra::Aabb> corridor_exit_reservation(std::size_t index) const;
     /// Number of corridors with an active recovery.
-    std::size_t recovering() const;
+    std::size_t corridor_recoveries() const;
     /// Where `mover` retreats in an active corridor recovery, if it is the yielding mover;
     /// nothing for any other index.
     std::optional<Vec2> retreat_target(std::size_t mover) const;
@@ -100,12 +100,14 @@ class Traffic {
     std::uint64_t stall_steps_{}, retry_steps_{};
     float stop_speed_{};
 
-    void release_recovery(std::size_t zone, Fleet &fleet, std::uint64_t tick, const kinetra::Body &corridor);
-    void start_recovery(const FloorPlan &floor, std::size_t zone, const Fleet &fleet, std::uint64_t tick,
-                        const kinetra::SpatialGrid &index, const kinetra::Body &corridor);
+    void release_corridor_recovery(std::size_t zone, Fleet &fleet, std::uint64_t tick,
+                                   const kinetra::Body &corridor);
+    void start_corridor_recovery(const FloorPlan &floor, std::size_t zone, const Fleet &fleet,
+                                 std::uint64_t tick, const kinetra::SpatialGrid &index,
+                                 const kinetra::Body &corridor);
     bool refuge_clear(std::size_t zone, std::size_t mover, const std::vector<Vec2> &route, const Fleet &fleet,
                       const kinetra::SpatialGrid &index) const;
-    void steer_recovery(const FloorPlan &floor, std::size_t zone, Fleet &fleet);
+    void steer_corridor_recovery(const FloorPlan &floor, std::size_t zone, Fleet &fleet);
     Requests find_requests(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                            float reach) const;
     void admit_zone(const FloorPlan &floor, std::size_t zone, const Requests &requests, Fleet &fleet,

@@ -36,7 +36,7 @@ std::string totals_text(const Simulation &simulation, double measured_ups) {
     if (motion.predictive_passing && supports_predictive_passing(motion.profile))
         text << " PASS " << simulation.passing().pairs();
     if (motion.corridor_traffic)
-        text << " RETREAT " << simulation.traffic().recovering();
+        text << " RETREAT " << simulation.traffic().corridor_recoveries();
     return text.str();
 }
 

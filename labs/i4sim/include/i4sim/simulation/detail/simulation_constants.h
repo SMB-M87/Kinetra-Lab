@@ -81,9 +81,9 @@ inline constexpr double right_of_way_seconds = 4 * stall_seconds;
 inline constexpr double stranded_seconds = 2 * stall_seconds;
 /// Longest make-way trip, and the wait before a blocker may be asked again, in seconds.
 inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;
-/// Time constant in seconds of the steering's approach to its desired velocity: of the
-/// recovery steering under every profile, and of the seek of Original and RVO, which closed
-/// the gap in one step of the factory before the physical time step.
+/// Time constant in seconds of the steering's approach to its desired velocity: of
+/// kinetra::steer() (Improved, and the seek of Reciprocal), and of the seek of Original and
+/// RVO, which closed the gap in one step of the factory before the physical time step.
 inline constexpr double response_seconds = 0.005;
 /// Seconds a mover is taken to coast before it brakes, in the stopping distances of junction
 /// and corridor traffic, and the seconds within which Reciprocal's avoidance takes an

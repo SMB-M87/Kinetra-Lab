@@ -118,33 +118,34 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
     }
     if (motion.settings.profile == SteeringProfile::original)
         return false;
-    Steering recovery;
-    recovery.max_speed = motion.speed;
-    recovery.max_acceleration = motion.acceleration_limit;
-    recovery.response_time = motion.response_time;
-    recovery.slow_radius = arrival ? settings.arrival_radius : 3;
-    recovery.stop_radius = 0.01f;
-    recovery.lookahead = motion.horizon;
-    recovery.clearance = clearance_mm;
-    recovery.rectangular_clearance = true;
-    recovery.travel_speed = motion.travel_speed;
+    // The settings of kinetra::steer(), the seek of Reciprocal and the steering of Improved.
+    Steering steer_settings;
+    steer_settings.max_speed = motion.speed;
+    steer_settings.max_acceleration = motion.acceleration_limit;
+    steer_settings.response_time = motion.response_time;
+    steer_settings.slow_radius = arrival ? settings.arrival_radius : 3;
+    steer_settings.stop_radius = 0.01f;
+    steer_settings.lookahead = motion.horizon;
+    steer_settings.clearance = clearance_mm;
+    steer_settings.rectangular_clearance = true;
+    steer_settings.travel_speed = motion.travel_speed;
     bool avoidance_limited = false;
     if (motion.settings.profile == SteeringProfile::reciprocal) {
         AvoidanceSettings avoidance;
         avoidance.max_speed = motion.speed;
         avoidance.max_acceleration = motion.acceleration_limit;
         avoidance.horizon = motion.horizon;
-        avoidance.clearance = recovery.clearance;
+        avoidance.clearance = steer_settings.clearance;
         avoidance.overlap_horizon = motion.reaction;
         avoidance.passing_bias = motion.passing_bias;
         // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
         // velocity of the aids.
         if (aids) {
-            const auto seek = kinetra::steer_forces(start, target, {}, recovery);
+            const auto seek = kinetra::steer_forces(start, target, {}, steer_settings);
             m.forces.seek = seek.acceleration;
             aids->wanted = seek.desired;
         } else {
-            m.forces.seek = kinetra::steer(start, target, {}, recovery);
+            m.forces.seek = kinetra::steer(start, target, {}, steer_settings);
         }
         const auto preferred = start.velocity + m.forces.seek;
         // i4sim velocities and accelerations are per step: one control step is dt = 1.
@@ -163,13 +164,13 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
                           motion.horizon, arrival, motion.response_time);
     } else if (aids) {
         // The same acceleration as steer(), with the encounter and the wanted velocity.
-        const auto steered = kinetra::steer_forces(agent, target, around.neighbors, recovery);
+        const auto steered = kinetra::steer_forces(agent, target, around.neighbors, steer_settings);
         m.forces.acceleration = steered.acceleration;
         aids->wanted = steered.desired;
         if (steered.encounter)
             aids->encounter = encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
     } else {
-        m.forces.acceleration = kinetra::steer(agent, target, around.neighbors, recovery);
+        m.forces.acceleration = kinetra::steer(agent, target, around.neighbors, steer_settings);
     }
     if (length(m.forces.collision) > 0)
         m.forces.acceleration = limited(m.forces.collision, motion.acceleration_limit);

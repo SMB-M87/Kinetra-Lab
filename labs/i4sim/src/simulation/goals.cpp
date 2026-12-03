@@ -12,7 +12,7 @@ void Goals::set(Mover &m, Vec2 target) {
     set(m, target, {});
 }
 void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
-    traffic.cancel_recovery(fleet, fleet.index(m), tick);
+    traffic.cancel_corridor_recovery(fleet, fleet.index(m), tick);
     passing.cancel(floor, fleet, motion, fleet.index(m), tick, log);
     // A manual goal stays manual until arrival; a parking staging goal is replaced.
     if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)

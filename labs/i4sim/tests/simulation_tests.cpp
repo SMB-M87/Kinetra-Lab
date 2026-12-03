@@ -954,7 +954,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                     continue;
                 auto cancelled = trial;
                 CHECK_MESSAGE(
-                    (cancelled.move_to(i, m.destination) && cancelled.traffic().recovering() == 0 &&
+                    (cancelled.move_to(i, m.destination) && cancelled.traffic().corridor_recoveries() == 0 &&
                      !cancelled.traffic().retreat_target(i) &&
                      kinetra::distance(cancelled.fleet().movers[i].body.position, m.body.position) == 0),
                     "New manual goal failed to cancel retreat without teleporting");
@@ -964,7 +964,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                 off.corridor_traffic = false;
                 disabled.configure_motion(off);
                 CHECK_MESSAGE(
-                    (disabled.traffic().recovering() == 0 &&
+                    (disabled.traffic().corridor_recoveries() == 0 &&
                      !disabled.fleet().movers[i].coordination.corridor_retreating &&
                      kinetra::distance(disabled.fleet().movers[i].body.position, m.body.position) == 0),
                     "Disabling traffic retained retreat state or moved a body");
@@ -984,9 +984,10 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
                 checked_lifecycle = true;
             }
         }
-        CHECK_MESSAGE((saw_retreat && saw_reverse && checked_lifecycle && trial.traffic().recovering() == 0 &&
-                       !trial.fleet().movers[0].moving() && !trial.fleet().movers[1].moving() &&
-                       trial.motion().collisions() == 0 && trial.motion().contact_ticks() == 0),
+        CHECK_MESSAGE((saw_retreat && saw_reverse && checked_lifecycle &&
+                       trial.traffic().corridor_recoveries() == 0 && !trial.fleet().movers[0].moving() &&
+                       !trial.fleet().movers[1].moving() && trial.motion().collisions() == 0 &&
+                       trial.motion().contact_ticks() == 0),
                       "Retreat failed to restore both original goals without contact");
     }
 }
@@ -1013,7 +1014,7 @@ TEST_CASE("retreat refuges fit long rectangular movers") {
     bool long_recovery = false;
     for (int t = 0; t < 8000; ++t) {
         long_movers.tick();
-        long_recovery = long_recovery || long_movers.traffic().recovering() > 0;
+        long_recovery = long_recovery || long_movers.traffic().corridor_recoveries() > 0;
     }
     CHECK_MESSAGE((long_recovery && !long_movers.fleet().movers[0].moving() &&
                    !long_movers.fleet().movers[1].moving() && long_movers.motion().collisions() == 0),
@@ -1036,13 +1037,14 @@ TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
     obstructed.run();
     for (int t = 0; t < 1500; ++t) {
         obstructed.tick();
-        CHECK_MESSAGE(obstructed.traffic().recovering() == 0, "Recovery selected an occupied refuge");
+        CHECK_MESSAGE(obstructed.traffic().corridor_recoveries() == 0,
+                      "Recovery selected an occupied refuge");
     }
     CHECK_MESSAGE(obstructed.move_to(2, {100, 300}), "Refuge blocker could not move away");
     bool recovered = false;
     for (int t = 0; t < 8000; ++t) {
         obstructed.tick();
-        recovered = recovered || obstructed.traffic().recovering() > 0;
+        recovered = recovered || obstructed.traffic().corridor_recoveries() > 0;
     }
     CHECK_MESSAGE((recovered && !obstructed.fleet().movers[0].moving() &&
                    !obstructed.fleet().movers[1].moving() && obstructed.motion().collisions() == 0),
@@ -3229,7 +3231,7 @@ TEST_CASE("a restarting scene is due once its movers have stood still for the pa
     bool retreated = false;
     while (!settled() && s.ticks() < 20000) {
         s.tick();
-        retreated = retreated || s.traffic().recovering() > 0;
+        retreated = retreated || s.traffic().corridor_recoveries() > 0;
         REQUIRE_FALSE_MESSAGE(timer.due(s), "Restart due while a mover is under way");
     }
     REQUIRE_MESSAGE(settled(), "The corridor-recovery scene did not settle");
