@@ -1,10 +1,10 @@
 {
   "lab": "i4sim",
-  "description": "Comparison smoke experiment: Original against itself and at half its speed, for the end-to-end test; on the first ten seeds in which neither makes a SAFETY STOP cut in 60 s (5 and 8 make four negligible ones), so that tier 1 is equal and throughput decides",
+  "description": "Comparison smoke experiment: Original against itself and at half its speed, for the end-to-end test",
   "seconds": 60,
   "budgetSeconds": 60,
   "scenarios": ["test-environment"],
-  "seeds": [1, 2, 3, 4, 6, 7, 9, 10, 11, 12],
+  "seeds": {"from": 1, "count": 10},
   "baseline": "original",
   "variants": {
     "original": {"profile": "original"},
