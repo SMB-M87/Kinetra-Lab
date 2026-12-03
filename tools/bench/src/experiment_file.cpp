@@ -91,8 +91,8 @@ ExperimentFile parse_experiment_file(std::string_view text) {
         throw std::runtime_error("An experiment must be a JSON object");
     for (auto it = root.begin(); it != root.end(); ++it)
         if (it.key() != "lab" && it.key() != "description" && it.key() != "seconds" &&
-            it.key() != "budgetSeconds" && it.key() != "scenarios" && it.key() != "seeds" &&
-            it.key() != "variants" && it.key() != "baseline")
+            it.key() != "budgetSeconds" && it.key() != "warmupSeconds" && it.key() != "scenarios" &&
+            it.key() != "seeds" && it.key() != "variants" && it.key() != "baseline")
             throw std::runtime_error("Unknown property in the experiment: " + it.key());
     ExperimentFile file;
     const auto &lab = member(root, "lab");
@@ -107,6 +107,13 @@ ExperimentFile parse_experiment_file(std::string_view text) {
     file.seconds = positive_number(member(root, "seconds"), "seconds");
     if (root.contains("budgetSeconds"))
         file.budget_seconds = positive_number(root.at("budgetSeconds"), "budgetSeconds");
+    if (root.contains("warmupSeconds")) {
+        const auto &warmup = root.at("warmupSeconds");
+        if (!warmup.is_number() || !std::isfinite(warmup.get<double>()) || warmup.get<double>() < 0 ||
+            warmup.get<double>() >= file.seconds)
+            throw std::runtime_error("warmupSeconds must be a number from 0 to less than seconds");
+        file.warmup_seconds = warmup.get<double>();
+    }
 
     const auto &scenarios = member(root, "scenarios");
     if (!scenarios.is_array() || scenarios.empty())

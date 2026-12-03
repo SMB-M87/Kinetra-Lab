@@ -22,6 +22,10 @@ struct ExperimentFile {
     /// The wall time the whole experiment should take, in seconds; reported against, never
     /// enforced.
     std::optional<double> budget_seconds;
+    /// Simulated seconds at the start of each run that its throughput and waiting leave out, so
+    /// that they measure a filled factory (D5); at least 0 and less than `seconds`. A lab
+    /// without such metrics refuses a warm-up.
+    double warmup_seconds{};
     /// The variants in the file's order, the scenarios and the seeds as written; the seeds of a
     /// range in ascending order.
     kinetra::Experiment matrix;
@@ -33,12 +37,13 @@ struct ExperimentFile {
 };
 
 /// Reads an experiment file's JSON text: `lab`, `seconds`, `scenarios`, `seeds` and `variants`,
-/// and optionally `description`, `budgetSeconds` and `baseline`, the name of a variant. `seeds` is a list of
-/// whole numbers or a range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in
-/// the file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a wrong
-/// type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that is not letters,
-/// digits, `-` and `_`, two variant names that differ only in case, a seed or range outside 0 to 4294967295,
-/// seconds that are not positive, or a baseline that names no variant.
+/// and optionally `description`, `budgetSeconds`, `warmupSeconds` and `baseline`, the name of a variant.
+/// `seeds` is a list of whole numbers or a range `{"from": F, "count": N}`; `variants` an object of named
+/// JSON objects, kept in the file's order. Throws std::runtime_error naming the problem: not JSON, an unknown
+/// property, a wrong type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that
+/// is not letters, digits, `-` and `_`, two variant names that differ only in case, a seed or range outside 0
+/// to 4294967295, seconds that are not positive, a warm-up outside 0 to less than seconds, or a baseline that
+/// names no variant.
 ExperimentFile parse_experiment_file(std::string_view text);
 
 /// parse_experiment_file() of the file at `path`; errors name the file.

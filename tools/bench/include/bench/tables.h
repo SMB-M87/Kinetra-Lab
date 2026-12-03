@@ -39,10 +39,13 @@ std::string fingerprint(std::string_view text);
 
 /// Compares an earlier runs.csv text with the current one, run by run, keyed by the first three
 /// columns: every compared column must be equal, the times and the replay command may differ.
-/// Returns one line per difference: a column that differs (`key: column before -> now`), a run
-/// missing from the earlier output, and, when `whole`, a run of the earlier output that this one
-/// did not run. Throws std::runtime_error when a header is not runs_header(`columns`) or a line
-/// has the wrong number of fields.
+/// The earlier text may have only some of the columns, in their order and with the key, as an
+/// output written before the lab added columns: those it has are compared, by name
+/// (unrecorded_columns() names the others). Returns one line per difference: a column that
+/// differs (`key: column before -> now`), a run missing from the earlier output, and, when
+/// `whole`, a run of the earlier output that this one did not run. Throws std::runtime_error
+/// when the current header is not runs_header(`columns`), the earlier one not part of it, or
+/// a line has the wrong number of fields.
 std::vector<std::string> compare_runs(std::string_view columns, std::string_view earlier,
                                       std::string_view current, bool whole);
 
@@ -57,12 +60,20 @@ std::vector<std::string> compare_runs(std::string_view columns, std::string_view
 std::string recording(std::string_view columns, std::string_view runs_csv,
                       std::span<const std::filesystem::path> event_logs);
 
-/// Compares a recording with the current one as compare_runs() does, in every column: one line
-/// per column that differs, per run missing from the recording, and, when `whole`, per run of
-/// the recording that was not run now. Throws std::runtime_error when a header is not
-/// recording_header(`columns`) or a line has the wrong number of fields.
+/// Compares a recording with the current one as compare_runs() does, in every column the
+/// recording has: one line per column that differs, per run missing from the recording, and,
+/// when `whole`, per run of the recording that was not run now. A recording made before the
+/// lab added columns has only some of them, in their order and with the key; the others are
+/// not compared (unrecorded_columns() names them) until the recording is made anew. Throws
+/// std::runtime_error when the current header is not recording_header(`columns`), the
+/// recording's not part of it, or a line has the wrong number of fields.
 std::vector<std::string> compare_recordings(std::string_view columns, std::string_view recorded,
                                             std::string_view current, bool whole);
+
+/// The lab's compared `columns` after the key that the earlier table `earlier` (a runs.csv or a
+/// recording text) does not have, which compare_runs() and compare_recordings() therefore do
+/// not compare; empty for a table with every column.
+std::vector<std::string> unrecorded_columns(std::string_view columns, std::string_view earlier);
 
 /// Compares the event logs `files`, relative paths, under two directories byte for byte; one
 /// line per log that differs or is missing in either.
