@@ -41,7 +41,7 @@ It changes nothing an application or the launcher does: it calls the same `Sessi
 | Step, clip frame | One `advance` by 1/60 s, as one frame of a 60 Hz display; a clip frame is four steps, so clips play at 15 frames per second |
 | Stage | The driver of one session: steps, keys, clicks on overlay rows, frames written |
 | Scripted player | Dotio's player in the captures: it reads the running world between frames and answers with a pointer and the fire button |
-| Menu click | A debug-menu row a script clicks by number, with the label it must have then (`MenuClick`) |
+| Menu click | A debug-menu or settings row a script clicks by its label, found among the rows the session lists at that moment (`kinetra_lab::debug_row_point`, `kinetra_lab::settings_row`) |
 | Tour, tour clip | The launcher and its sessions played by a scripted user, with pointer, keycaps and captions; a tour clip is part of it recorded by a `ClipRecorder`, as Kinetra's `ui-*` clips are |
 
 ## Structure
@@ -73,11 +73,11 @@ flowchart LR
 
 - **Every due tick.** The stage and tour call `run_every_due_tick` on each session, so it runs every tick its UPS owes for the scripted time. A person's session runs only what fits in its tick budget, which depends on how busy the machine is and made captures differ between runs ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-captures)).
 - **Frame pacing.** The tool switches the frame limit off and fixes the recorded frame time at one 60 Hz step (`runtime.pacer().fix_frame_times`), so a frame-time graph reads 16.7 ms in every capture.
-- **Input.** Every `Input` comes from a `kinetra::SyntheticInput`, so a key or click acts once and nothing is down that never went down. Row points come from the panels themselves (`SettingsOverlay::row_point`, `DebugMenu::row_point` at `SettingsOverlay::debug_menu_origin`), never from a copied layout ([rule for tests](../../external/Kinetra/docs/testing.md#rules-for-tests)). Scripts park the pointer in a corner before a shot, so no row is highlighted.
+- **Input.** Every `Input` comes from a `kinetra::SyntheticInput`, so a key or click acts once and nothing is down that never went down. Rows are clicked by label: the stage and the tour find a debug-menu row in the session's `debug_rows()` and a settings row in `kinetra_lab::settings_rows`, and take its point from the panel itself (`kinetra_lab::debug_row_point` over `DebugMenu::row_point` at `SettingsOverlay::debug_menu_origin`, `SettingsOverlay::row_point`), never from a copied layout ([rule for tests](../../external/Kinetra/docs/testing.md#rules-for-tests)). A missing label, or a row below the window's edge, stops the scene and names the rows that were there. Scripts park the pointer in a corner before a shot, so no row is highlighted.
 - **Scripts.** Normal scenes turn Debug Mode off; debug scenes open the menu with Shift+Ctrl. Demo's showcase clips last until their groups turn back, so the GIF loops as the scenario repeats; these lengths are measured constants in `scenes.cpp`.
 - **Dotio's player.** Before every clip frame `dotio_aim` picks the nearest live enemy on screen that a bolt can reach in a straight line (no wall, no crate), leads it by its velocity for the bolt's flight time (Kinetra's `intercept_time`), and holds fire for the first half of every second. It reacts to the world instead of following a timeline, because a timeline would have to be rewritten at every AI change. The debug clip first waits until `dotio_recovery_in_view` finds a recovering enemy, which needs the player to hold fire at first.
 - **i4sim.** The screenshots and clips load `4320x2400.json` and click Reciprocal with plain A* (`i4sim_motion_clicks`). They record the floor's **busiest stretch**: `driving_movers` replays the floor headless in a `FactoryController` for 150 s, and `busiest_window_start` picks the twelve seconds with most movers driving. Each **showcase clip** records exactly one cycle, which `showcase_cycle_steps` measures the same way, so the GIF loops like the application.
-- **Aids screenshots** open LAYERS and AIDS by label (`Stage::click_debug_label`), select a body and wait for a full trail and an encounter.
+- **Aids screenshots** open LAYERS and AIDS (`Stage::click_debug_label`), select a body and wait for a full trail and an encounter.
 - **GIFs.** One palette per clip, no dithering (the applications draw flat colors), and only the changed rectangle per frame.
 - **Tour clips** (`ui_clips.cpp`) build a `Tour` at clip size with a `ClipRecorder` as its frame sink: they go through the launcher to a Demo scenario unrecorded, check that it runs, then keep every fourth frame. Doorway's calm background keeps them small.
 
@@ -86,7 +86,7 @@ flowchart LR
 `Tour` owns the engine's `SessionHost` and `LaunchMenu` with Lab's registrations and drives them as `kinetra::run_launcher` does; `tour_script.cpp` (`play_tour`) is one function per chapter. It shows every application, the settings panel's SCENARIOS, DIFFICULTY and BLUEPRINTS, and EXIT.
 
 - **The pointer** is the tool's: sessions only get a position. `plan_pointer_path` bends each move by a seeded amount and times it by Fitts' law along a minimum-jerk profile, so a move starts and ends at rest. `click_on` follows a moving target; in Dotio the pointer tracks the scripted player's aim as a hand does.
-- **Rows by label.** `click_row("WANDER")` and `step_row` find the label in the session's `debug_rows()`; a missing label stops the tour and names the rows that were there.
+- **Rows by label.** `click_row("WANDER")` and `step_row` find the label in the session's `debug_rows()`, as the stage does; a missing label stops the tour and names the rows that were there.
 - **Overlays** (click rings, caption, keycaps, pointer, fades) are drawn on the read-back frame on a `Canvas`; the applications draw nothing of this.
 - **Frames** are 1920 × 1080 at 60 per second, about 100 MB/s of raw RGB, so they go through a pipe to ffmpeg, never to disk.
 - **The thumbnail.** GitHub plays a README video only up to 10 MB and the tour is about 90 MB, so the README links a picture to the YouTube copy: `tour_thumbnail.sh` takes four fixed moments (`moments`), stacks them 2 × 2 and draws a play button.
@@ -109,7 +109,7 @@ The script converts the three `*-preview.png` screenshots to the 480 × 270 stil
 | Add a showcase clip | An entry that calls `i4sim_showcase` with the file name | The scene-list and cycle cases; look at the first and last frames |
 | Change what a capture or the Dotio player does | Its script in `scenes.cpp`, or `dotio_player.cpp` | The player cases, which place enemies by hand; then look at a clip |
 | Change the i4sim floor or settings | `i4sim_capture_blueprint` and `i4sim_motion_clicks`; the busiest stretch follows | The menu-click cases |
-| Follow a changed menu or settings layout | The rows in `scenes.h` or `SettingsRow` in `stage.h` | The menu cases name the row that moved; then the smoke test and a full refresh |
+| Follow a renamed menu or settings row | Its label in `scenes.h` or in the script | The menu cases name the label and list the rows; then the smoke test and a full refresh |
 | Change the tour or its thumbnail | Its chapter in `tour_script.cpp`, or `moments` in `tour_thumbnail.sh` | Only when the user asks for a video: `capture_tour.sh`, and a look at every chapter and the thumbnail |
 
 Pitfall: no test sees a picture, so look at every refreshed capture before committing it.
@@ -129,5 +129,4 @@ cmake --build --preset graphics --target kinetra_capture && ctest --preset graph
 ## Open points
 
 - The tour is checked only by looking at it, when the user asks for a video ([decisions](https://github.com/SMB-M87/Kinetra-Lab/pull/227)); a change can break it unnoticed, and the thumbnail's fixed moments can drift onto another scene.
-- The clip and screenshot scripts click rows by number, unlike the tour; the settings rows follow `kinetra_lab::settings_rows` by hand.
 - The two i4sim measurements repeat the session's frame order (`begin_frame`, `suspend`, `handle_input`) by hand; a helper in i4sim's logic that runs one frame would serve both.

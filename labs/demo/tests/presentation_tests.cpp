@@ -4,6 +4,7 @@
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/session.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -20,18 +21,18 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 using namespace kinetra;
 
 namespace {
-/// The debug menu where sessions place it (SettingsOverlay::update_debug); its row points do
-/// not depend on its rows.
-DebugMenu placed_menu() {
-    DebugMenu menu;
-    menu.screen_origin = SettingsOverlay::debug_menu_origin;
-    return menu;
+/// Where a click acts on the debug-menu row labelled `label` of `session`, as the session
+/// lists its rows now, with the menu where sessions place it. Throws, naming the rows, when
+/// no row has the label or it lies below the window (kinetra_lab::debug_row_point).
+Vec2 row_point(kinetra_lab::Session &session, Vec2 viewport, std::string_view label) {
+    return kinetra_lab::debug_row_point(viewport, session.debug_rows(), label);
 }
 } // namespace
 
@@ -48,12 +49,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     const auto click = [&](Vec2 point) {
         session->advance(0, input.move_to(point).click().next_frame(), camera);
     };
-    const auto row = [&](std::string_view label) {
-        const auto rows = session->debug_rows();
-        const auto found = std::ranges::find(rows, label, &kinetra::DebugRowLabel::label);
-        REQUIRE(found != rows.end());
-        click(placed_menu().row_point(camera.viewport, std::size_t(found - rows.begin())));
-    };
+    const auto row = [&](std::string_view label) { click(row_point(*session, camera.viewport, label)); };
     const auto agents = scene.population().agents();
     const auto active = std::ranges::find_if(agents, [&](const auto &agent) {
         const auto position = camera.world_to_screen(scene.bodies().world().body(agent.body()).position);
@@ -546,16 +542,16 @@ TEST_CASE("the status says whether the paths show, which the PATHS row switches"
     session->advance(0, input.next_frame(), camera);
     // A session starts in debug mode with PATHS on.
     CHECK(session->status().find("paths ON") != std::string::npos);
-    // A click on debug-menu row `row`, where sessions place the menu.
-    const auto click_row = [&](std::size_t row) {
-        session->advance(0, input.move_to(placed_menu().row_point(camera.viewport, row)).click().next_frame(),
+    // A click on the debug-menu row labelled `label`.
+    const auto click_row = [&](std::string_view label) {
+        session->advance(0, input.move_to(row_point(*session, camera.viewport, label)).click().next_frame(),
                          camera);
     };
     session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), camera);
-    // SIMULATION is open with five rows; LAYERS on row 6 opens VELOCITY, FORCES, AIDS and PATHS.
-    click_row(6);
-    click_row(5);
+    // LAYERS opens VELOCITY, FORCES, AIDS and PATHS.
+    click_row("LAYERS");
+    click_row("PATHS");
     CHECK(session->status().find("paths OFF") != std::string::npos);
-    click_row(5);
+    click_row("PATHS");
     CHECK(session->status().find("paths ON") != std::string::npos);
 }

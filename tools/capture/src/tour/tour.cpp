@@ -5,6 +5,8 @@
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/simulation/random.h>
+#include <kinetra_lab/debug.h>
+#include <kinetra_lab/session.h>
 #include <kinetra_lab/settings.h>
 
 #include <algorithm>
@@ -82,17 +84,6 @@ void draw_caption(Canvas &canvas, std::string_view text, float center, float top
     draw_text(canvas, text, {center - width / 2, top}, scale, {1, 1, 1, strength});
 }
 } // namespace
-
-std::size_t row_with_label(std::span<const kinetra::DebugRowLabel> rows, std::string_view label) {
-    for (std::size_t row = 0; row < rows.size(); ++row)
-        if (rows[row].label == label)
-            return row;
-    std::string present;
-    for (const auto &row : rows)
-        present += (present.empty() ? "" : ", ") + row.label;
-    throw std::runtime_error("The debug menu has no row '" + std::string(label) +
-                             "'; its rows are: " + (present.empty() ? "none" : present));
-}
 
 struct Tour::PanelMirror {
     bool statistics{}, debug{}, frame_times{};
@@ -403,27 +394,20 @@ void Tour::toggle_debug_menu() {
     frame();
 }
 
-Vec2 Tour::row_point(std::size_t row, float panel_x) const {
-    // Where SettingsOverlay::update_debug() places the session's menu; the row point does not
-    // depend on the rows.
-    DebugMenu menu;
-    menu.screen_origin = SettingsOverlay::debug_menu_origin;
-    return menu.row_point(viewport(), row, panel_x);
-}
-
 void Tour::click_row(std::string_view label) {
     const auto rows = session().debug_rows();
-    const std::size_t row = row_with_label(rows, label);
     // On the label's text, a little into it, where a hand would aim.
     const float into = std::min(kinetra::text_width(label) / 2, 34.f);
-    click_at(row_point(row, DebugMenu::label_left(rows[row].depth) + into));
+    const auto row = kinetra_lab::debug_row(rows, label);
+    click_at(
+        kinetra_lab::debug_row_point(viewport(), rows, label, DebugMenu::label_left(rows[row].depth) + into));
 }
 
 void Tour::step_row(std::string_view label, bool up, int times) {
     const auto rows = session().debug_rows();
-    const std::size_t row = row_with_label(rows, label);
-    move_to(row_point(row, (up ? DebugMenu::increase_left : DebugMenu::decrease_left) +
-                               DebugMenu::stepper_width / 2));
+    move_to(kinetra_lab::debug_row_point(viewport(), rows, label,
+                                         (up ? DebugMenu::increase_left : DebugMenu::decrease_left) +
+                                             DebugMenu::stepper_width / 2));
     pause(0.1, 0.22);
     for (int i = 0; i < times; ++i) {
         click();
@@ -436,11 +420,11 @@ void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines) {
     panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, viewport());
 }
 
-void Tour::click_setting(SettingsRow row) {
+void Tour::click_setting(std::string_view label) {
     if (!panel_)
         throw std::logic_error("The tour clicked a settings row without an open panel");
     // On the row's label, right of its mark.
-    const Vec2 point = panel_->screen(64, panel_->overlay.row_y(static_cast<std::size_t>(row)) + 3);
+    const Vec2 point = panel_->screen(64, panel_->overlay.row_y(kinetra_lab::settings_row(label)) + 3);
     click_at(point);
     panel_->click(point);
 }

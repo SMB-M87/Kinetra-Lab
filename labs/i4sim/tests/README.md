@@ -136,7 +136,7 @@ Throughput holds within its 1 % margin under every transform but the near move, 
 
 ## Graphics suite
 
-`presentation_tests.cpp` runs the session with software OpenGL: the HUD layout (`hud_lines`), load errors over the blueprint menu, BLUEPRINTS, LAUNCHER and EXIT, the RUN button, the debug menu's rows and swatches, motion edits compared on the rendered statistics, every layer, the junction, corridor, recovery and passing overlays counted by color, the SHOWCASE page with R, which layers draw under and over the movers, and the AIDS parts. Every frame comes from a new `kinetra::SyntheticInput` per session, and a click on a panel takes its point from the panel (`row_point`, `screen_point`). `I4SIM_CAPTURE=<file.ppm>` saves a frame. Software rendering verifies drawing and input contracts, not desktop feel or performance.
+`presentation_tests.cpp` runs the session with software OpenGL: the HUD layout (`hud_lines`), load errors over the blueprint menu, BLUEPRINTS, LAUNCHER and EXIT, the RUN button, the debug menu's rows and swatches, motion edits compared on the rendered statistics, every layer, the junction, corridor, recovery and passing overlays counted by color, the SHOWCASE page with R, which layers draw under and over the movers, and the AIDS parts. Every frame comes from a new `kinetra::SyntheticInput` per session, and a click on a panel takes its point from the panel (`row_point`, `screen_point`); debug-menu rows are clicked by label, as the session lists them (`kinetra_lab::debug_row_point`). `I4SIM_CAPTURE=<file.ppm>` saves a frame. Software rendering verifies drawing and input contracts, not desktop feel or performance.
 
 ## Demonstrations
 
