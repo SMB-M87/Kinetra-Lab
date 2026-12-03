@@ -1,6 +1,6 @@
 # i4sim tests
 
-The suites that pin i4sim's behavior, the demonstrations that double as fixtures, the motion benchmark and the sweeps. The module itself is explained in the [i4sim guide](../README.md); measurements from earlier dates are in the [benchmark baselines](https://github.com/SMB-M87/Kinetra-Lab/wiki/i4sim-motion-benchmark-baselines).
+The suites that pin i4sim's behavior, the demonstrations that double as fixtures, the motion benchmark and i4sim's experiments for `kinetra_bench`. The module itself is explained in the [i4sim guide](../README.md); measurements from earlier dates are in the [benchmark baselines](https://github.com/SMB-M87/Kinetra-Lab/wiki/i4sim-motion-benchmark-baselines).
 
 ## Table of contents
 
@@ -12,7 +12,7 @@ The suites that pin i4sim's behavior, the demonstrations that double as fixtures
 - [Graphics suite](#graphics-suite)
 - [Demonstrations](#demonstrations)
 - [Motion benchmark](#motion-benchmark)
-- [Sweeps](#sweeps)
+- [Experiments](#experiments)
 - [Open points](#open-points)
 
 [Parent guide](../README.md) · [Project overview](../../../README.md) · [Documentation index](../../../docs/README.md)
@@ -27,7 +27,7 @@ flowchart TD
     Logic --> Golden["kinetra_i4sim_golden<br/>kinetra_i4sim_pressure"]
     Logic --> Contact["kinetra_i4sim_contact"]
     Logic --> Controller["kinetra_i4sim_controller"]
-    Logic --> Sweep["kinetra_i4sim_sweep"]
+    Logic --> Bench["kinetra_i4sim_bench_adapter<br/>kinetra_bench"]
     Logic --> Presentation["kinetra_i4sim_presentation"]
     Presentation --> Graphics["kinetra_i4sim_graphics"]
 ```
@@ -41,22 +41,22 @@ flowchart TD
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory, under the fullest policy set and under each profile's defaults; products complete, SAFETY STOP stays rare, no mover stays stranded after MAKE WAY; plus the `test-environment` seeds that once locked |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` | The session's rules without a window ([suite](#controller-suite)) |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (label `graphics`) | The session with OpenGL ([suite](#graphics-suite)) |
-| `sweep_tests.cpp`, `sweep_end_to_end.cmake` | `kinetra_i4sim_sweep`, `kinetra_i4sim_sweep_end_to_end` | The [sweep](#sweeps) files, run order, thread independence, summaries and comparisons; the script runs `sweeps/smoke.json` twice and compares |
+| `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs and the summary per variant; the experiment files and `kinetra_bench` itself are tested in [tools/bench](../../../tools/bench/README.md#tests) |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` | The catalog found beside a relocated executable, and a usable message without it |
 | `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | Invalid numbers on the command line; the `--inspect` trace; the benchmark's argument checks |
 
-Shared test code is in [include/i4sim/testing/](include/i4sim/testing/) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the sweep), `sweep.h` and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it.
+Shared test code is in [include/i4sim/testing/](include/i4sim/testing/) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the experiments), `bench_adapter.h` (the adapter, target `kinetra_i4sim_bench_adapter`) and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it.
 
 ## Running
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_sweep kinetra_i4sim_sweep_tests
+cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_bench_adapter_tests kinetra_bench
 ctest --preset release -R '^kinetra_i4sim' --output-on-failure
 cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
 ```
 
-Run one case with `ctest -R 'kinetra_i4sim:a T-junction'` or `./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`. The large-factory cases dominate: in a Debug build they take minutes, and the contact suite takes about 30 seconds in Release (`-LE soak` skips it). The benchmark and sweep CTest entries run their programs, so build those too. Renaming the catalog case that `relocation_tests.cmake` runs needs the same change in the script.
+Run one case with `ctest -R 'kinetra_i4sim:a T-junction'` or `./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`. The large-factory cases dominate: in a Debug build they take minutes, and the contact suite takes about 30 seconds in Release (`-LE soak` skips it). The benchmark's CTest entries run its program, so build it too. Renaming the catalog case that `relocation_tests.cmake` runs needs the same change in the script.
 
 ## What the simulation suite covers
 
@@ -124,32 +124,30 @@ Options: `--profile` (`improved`, `original`, `rvo`, `reciprocal`), `--planner` 
 
 What the baselines established: predictive passing raises throughput without contact under Reciprocal and stays mixed under Improved; parking traffic is no universal gain; junction and corridor traffic change nothing on these floors, which have no zone the detectors accept, so the fixtures establish them. None of these runs proves freedom from contacts or starvation in general.
 
-## Sweeps
+## Experiments
 
-`kinetra_i4sim_sweep` runs every mode × floor × seed of a sweep file, each run its own `Simulation`, on a pool of threads (`--jobs`, by default one per hardware thread):
+`kinetra_bench` ([tool](../../../tools/bench/README.md)) runs every variant × floor × seed of an experiment file in [experiments/](../experiments/), each run its own `Simulation`, on Kinetra's runner (`--jobs`, by default one per hardware thread). i4sim's side is its adapter, `bench_adapter.h`: a scenario is a floor (a catalog name, `test-environment` or a path), a variant a `motion` object in the [scenario format](../blueprints/README.md#scenario-section-format), and a run `run_motion()` for the experiment's seconds at the variant's own step.
 
 ```sh
-./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-main
-./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-branch --compare /tmp/sweep-main
-./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --output /tmp/sweep-refactor --events --recorded labs/i4sim/sweeps/standard.recording.csv
-./build-release/kinetra_i4sim_sweep labs/i4sim/sweeps/standard.json --mode rvo --floor 3840x2400 --seed 7 --output /tmp/one --events
+./build-release/kinetra_bench run labs/i4sim/experiments/standard.json --output /tmp/bench-main
+./build-release/kinetra_bench run labs/i4sim/experiments/standard.json --output /tmp/bench-branch --compare /tmp/bench-main
+./build-release/kinetra_bench run labs/i4sim/experiments/standard.json --output /tmp/bench-refactor --events --recorded labs/i4sim/experiments/standard.recording.csv
+./build-release/kinetra_bench run labs/i4sim/experiments/standard.json --variant rvo --scenario 3840x2400 --seed 7 --output /tmp/one --events
 ```
 
-A sweep file is JSON with `seconds` (simulated per run, at each mode's own step), `blueprints` (catalog names, `test-environment` or paths), `seeds`, `modes` (named `motion` objects in the [scenario format](../blueprints/README.md#scenario-section-format)) and optionally `description` and `budgetSeconds`, which it reports against. Any fault stops it before its first run. Runs come out in mode, floor, seed order whatever thread finished first, so equal sweeps give equal tables but for the times.
+`runs.csv` has the benchmark's columns per run under the names of the sweep the harness replaced (`mode` for the variant, `blueprint` for the floor), so the recording stays comparable; `summary.csv` per variant and `floors.csv` per variant and floor give simulated seconds, so variants at different steps compare. The options, the other files and the exit codes are the [tool's](../../../tools/bench/README.md#use).
 
-`--output DIR` writes `runs.csv` (the benchmark's columns per run, plus a `replay` command for that run alone), `summary.csv` per mode and `floors.csv` per mode and floor, in simulated seconds so modes at different steps compare; with `--events` each run's event log and `recording.csv`, which holds only what no machine's speed changes plus a fingerprint of each log. `--compare DIR` requires every column but the times equal, and with `--events` the logs byte for byte; `--recorded FILE` compares with a `recording.csv` alone. Both exit with 1 on a difference and 2 on invalid input; `--mode`, `--floor` and `--seed` filter.
+[standard.recording.csv](../experiments/standard.recording.csv) is the standard experiment recorded on `main` before i4sim's classes were split ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#i4sim)), and recorded again when route recovery began to plan in millimeters (2026-12-03; only `reciprocal-relief` changed). Every refactor runs the third command above and must end with `Every run equals the recording`; it is no CTest case because it takes about two minutes. A deliberate behavior change copies the new `recording.csv` over it in the same commit and says why.
 
-[standard.recording.csv](../sweeps/standard.recording.csv) is the standard sweep recorded on `main` before i4sim's classes were split ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#i4sim)), and recorded again when route recovery began to plan in millimeters (2026-12-03; only `reciprocal-relief` changed). Every refactor runs the third command above and must end with `Every run equals the recording`; it is no CTest case because it takes about two minutes. A deliberate behavior change copies the new `recording.csv` over it in the same commit and says why.
-
-| Sweep | Runs | Purpose |
+| Experiment | Runs | Purpose |
 | --- | --- | --- |
-| [standard.json](../sweeps/standard.json) | Four profiles and four policy mixes, five floors, ten seeds, 250 s: 400 runs | The refactor safety net; budget 150 s |
-| [smoke.json](../sweeps/smoke.json) | Two modes, `test-environment`, two seeds, 10 s | The end-to-end CTest script |
-| [head-on.json](../sweeps/head-on.json) | Reciprocal with every policy, four floors, ten seeds, 1,500 s | The head-on standstills ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills)) |
-| [make-way.json](../sweeps/make-way.json) | The same on `test-environment` at 400 to 1600 steps per second, eight seeds | Movers stranded after making way ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills)) |
-| [convergence.json](../sweeps/convergence.json), [convergence-profiles.json](../sweeps/convergence-profiles.json) | The defaults, then the other profiles and policies, at 200 to 1600 steps per second | Products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |
+| [standard.json](../experiments/standard.json) | Four profiles and four policy mixes, five floors, ten seeds, 250 s: 400 runs | The refactor safety net; budget 150 s |
+| [smoke.json](../experiments/smoke.json) | Two variants, `test-environment`, two seeds, 10 s | The end-to-end CTest script |
+| [head-on.json](../experiments/head-on.json) | Reciprocal with every policy, four floors, ten seeds, 1,500 s | The head-on standstills ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills)) |
+| [make-way.json](../experiments/make-way.json) | The same on `test-environment` at 400 to 1600 steps per second, eight seeds | Movers stranded after making way ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills)) |
+| [convergence.json](../experiments/convergence.json), [convergence-profiles.json](../experiments/convergence-profiles.json) | The defaults, then the other profiles and policies, at 200 to 1600 steps per second | Products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |
 
-The sweeps are reports: nothing fails when a step does not converge; the pressure suite's step cases do.
+The experiments are reports: nothing fails when a step does not converge; the pressure suite's step cases do.
 
 ## Open points
 

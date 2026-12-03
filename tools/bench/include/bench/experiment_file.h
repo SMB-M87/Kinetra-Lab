@@ -1,0 +1,45 @@
+#pragma once
+// The experiment file of kinetra_bench: what every lab's experiment has (its lab, its simulated
+// seconds, its scenarios, seeds and variants), read and checked here; what a scenario name and a
+// variant's settings mean is the lab adapter's.
+#include <kinetra/experiment/runner.h>
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace bench {
+/// An experiment file, read and checked: every variant × scenario × seed of `matrix` is a run.
+struct ExperimentFile {
+    /// The lab whose adapter runs it (`i4sim`), nonempty.
+    std::string lab;
+    std::string description;
+    /// Simulated seconds per run, positive; the lab turns them into ticks at each variant's step.
+    double seconds{};
+    /// The wall time the whole experiment should take, in seconds; reported against, never
+    /// enforced.
+    std::optional<double> budget_seconds;
+    /// The variants in the file's order, the scenarios and the seeds as written; the seeds of a
+    /// range in ascending order.
+    kinetra::Experiment matrix;
+    /// The JSON text of each variant's object, parallel to `matrix.variants`, for the lab to read.
+    std::vector<std::string> variant_settings;
+};
+
+/// Reads an experiment file's JSON text: `lab`, `seconds`, `scenarios`, `seeds` and `variants`,
+/// and optionally `description` and `budgetSeconds`. `seeds` is a list of whole numbers or a
+/// range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in the
+/// file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a
+/// wrong type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name
+/// that is not letters, digits, `-` and `_`, two variant names that differ only in case, a
+/// seed or range outside 0 to 4294967295, or seconds that are not positive.
+ExperimentFile parse_experiment_file(std::string_view text);
+
+/// parse_experiment_file() of the file at `path`; errors name the file.
+ExperimentFile load_experiment_file(const std::filesystem::path &path);
+
+/// The whole file at `path`, byte for byte. Throws std::runtime_error when it cannot be read.
+std::string read_file(const std::filesystem::path &path);
+} // namespace bench

@@ -1,10 +1,11 @@
 {
-  "description": "Standard sweep: every profile, the traffic and relief policies, passing and no SAFETY STOP on five floors and ten seeds",
+  "lab": "i4sim",
+  "description": "Standard experiment: every profile, the traffic and relief policies, passing and no SAFETY STOP on five floors and ten seeds",
   "seconds": 250,
   "budgetSeconds": 150,
-  "blueprints": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
-  "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-  "modes": {
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 10},
+  "variants": {
     "improved": {},
     "original": {"profile": "original"},
     "rvo": {"profile": "experimentalRvo"},
