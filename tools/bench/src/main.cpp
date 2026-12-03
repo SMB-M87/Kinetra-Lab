@@ -11,9 +11,10 @@
 // A lab whose adapter checks invariants fails every run that violated one: `run` names each such
 // run, what it violated first and the command that repeats it, after writing every table.
 //
-// Exit codes: 0 done, every candidate better or equivalent; 1 differences found by --compare or
-// --recorded, or a candidate worse; 3 a candidate inconclusive; 2 invalid input, a run that
-// failed or a run that violated an invariant.
+// Exit codes: 0 done, every candidate better or equivalent (under the experiment's gate:
+// equivalent); 1 differences found by --compare or --recorded, or a candidate worse (under a
+// gate, also better); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run
+// that violated an invariant.
 #include "bench/comparison.h"
 #include "bench/experiment_file.h"
 #include "bench/run_record.h"
@@ -73,8 +74,8 @@ std::string seconds_text(double seconds) {
 }
 
 /// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's
-/// BenchMetrics).
-template <class Metrics> bench::Objective objective_of() {
+/// BenchMetrics), with the experiment's gate when it has one.
+template <class Metrics> bench::Objective objective_of(const std::optional<bench::Gate> &gate) {
     bench::Objective objective;
     for (const auto &metric : Metrics::metrics)
         objective.metrics.push_back(
@@ -91,7 +92,7 @@ template <class Metrics> bench::Objective objective_of() {
         objective.tiers.push_back(
             {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
     }
-    return objective;
+    return gate ? bench::with_gate(std::move(objective), gate->metric, gate->margin) : objective;
 }
 
 /// Every run of a runs.csv text under `columns`, with its metrics' values; `which` names the
@@ -275,10 +276,10 @@ void report_unrecorded(std::string_view columns, std::string_view earlier, std::
 struct NoMetrics {};
 
 /// `run` with a lab's adapter: the experiment's runs, its tables and its comparisons; with the
-/// lab's `metrics`, the comparison with the experiment's baseline.
+/// lab's `metrics` and `objective`, the comparison with the experiment's baseline.
 template <class Adapter, class Metrics = NoMetrics>
 int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, const RunOptions &options,
-             const Metrics *metrics = nullptr) {
+             const Metrics *metrics = nullptr, const bench::Objective *objective = nullptr) {
     const auto text = bench::read_file(options.file);
     // Read before the runs, so a missing recording stops them at once.
     std::optional<std::string> recorded;
@@ -347,7 +348,7 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     }
     int verdict = 0;
     if constexpr (!std::is_same_v<Metrics, NoMetrics>) {
-        if (metrics && experiment.baseline) {
+        if (metrics && objective && experiment.baseline) {
             const auto &baseline = experiment.matrix.variants[*experiment.baseline];
             const auto values = run_values(*metrics, Adapter::columns, table, "runs.csv");
             const auto pairings =
@@ -368,7 +369,7 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
                 context.facts.push_back(std::string("Build: Lab ") + bench::build::lab_commit + ", Kinetra " +
                                         bench::build::kinetra_commit + ", " + KINETRA_BENCH_BUILD_TYPE +
                                         ", " + compiler() + ".");
-                verdict = write_comparison(objective_of<Metrics>(), pairings, context, options.output);
+                verdict = write_comparison(*objective, pairings, context, options.output);
             }
         }
     }
@@ -421,12 +422,22 @@ int run_command(int argc, char **argv) {
                                              experiment.seconds, base, experiment.warmup_seconds);
         });
         const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
-        return run_with(adapter, experiment, options, &metrics);
+        // Built before the runs, so a gate that names no tier stops the tool at once.
+        const auto objective = in_file([&] {
+            try {
+                return objective_of<i4sim::test::BenchMetrics>(experiment.gate);
+            } catch (const std::invalid_argument &e) {
+                throw std::runtime_error(e.what());
+            }
+        });
+        return run_with(adapter, experiment, options, &metrics, &objective);
     }
     if (experiment.lab == "dotio") {
         if (experiment.warmup_seconds > 0)
             throw std::runtime_error(options.file.string() +
                                      ": Dotio measures no warm-up; leave out warmupSeconds");
+        if (experiment.gate)
+            throw std::runtime_error(options.file.string() + ": Dotio has no tiers to gate; leave out gate");
         const auto adapter = in_file([&] {
             return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                 experiment.seconds);
@@ -437,6 +448,8 @@ int run_command(int argc, char **argv) {
         if (experiment.warmup_seconds > 0)
             throw std::runtime_error(options.file.string() +
                                      ": Demo measures no warm-up; leave out warmupSeconds");
+        if (experiment.gate)
+            throw std::runtime_error(options.file.string() + ": Demo has no tiers to gate; leave out gate");
         const auto adapter = in_file([&] {
             return demo::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                experiment.seconds);
@@ -458,9 +471,16 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
         write_file(*output / "report.md", report);
     }
     std::cout << '\n' << report << '\n';
-    for (const auto &result : results)
+    for (const auto &result : results) {
         std::cout << result.candidate << " against " << result.baseline << ": "
-                  << bench::verdict_name(result.verdict) << '\n';
+                  << bench::verdict_name(result.verdict);
+        for (const auto t : result.findings) {
+            const auto &row = result.rows.at(objective.tiers[t].metric);
+            std::cout << "; finding: " << bench::verdict_name(*row.verdict) << " on tier " << t + 1 << " ("
+                      << objective.metrics[objective.tiers[t].metric].name << ')';
+        }
+        std::cout << '\n';
+    }
     return bench::verdict_status(results);
 }
 
@@ -526,7 +546,8 @@ int compare_command(int argc, char **argv) {
             run_values(metrics, columns, baseline.runs, directories[0].string() + "/runs.csv"),
             run_values(metrics, columns, candidate.runs, directories[1].string() + "/runs.csv"),
             "the baseline output");
-        return write_comparison(objective_of<i4sim::test::BenchMetrics>(), pairings, context, output);
+        return write_comparison(objective_of<i4sim::test::BenchMetrics>(experiment.gate), pairings, context,
+                                output);
     }
     throw std::runtime_error("Unknown lab " + experiment.lab + "; kinetra_bench compares i4sim's outputs");
 }

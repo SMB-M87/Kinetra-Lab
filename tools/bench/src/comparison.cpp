@@ -204,6 +204,8 @@ void validate(const Objective &objective, std::span<const Pairing> pairings) {
     for (const auto &tier : objective.tiers)
         if (tier.metric >= objective.metrics.size() || !(tier.margin >= 0) || !std::isfinite(tier.margin))
             throw std::invalid_argument("A tier must name a metric and have a margin of zero or more");
+    if (objective.gate && *objective.gate >= objective.tiers.size())
+        throw std::invalid_argument("A gate must name a tier");
     for (const auto &pairing : pairings)
         for (const auto &pairs : pairing.pairs)
             for (const auto &pair : pairs)
@@ -316,7 +318,11 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
             << readable(row.baseline_mean) << " | " << readable(row.candidate_mean) << " | "
             << change_text(row) << " | " << interval_text(row) << " | " << confidence_text(row.confidence)
             << " | " << (row.effect_size ? readable(*row.effect_size) : "") << " | " << outcomes_text(row)
-            << " | " << (row.verdict ? verdict_name(*row.verdict) : "") << " |\n";
+            << " | " << (row.verdict ? verdict_name(*row.verdict) : "")
+            << (objective.gate == t ? ", the gate"
+                : objective.gate    ? ", reported"
+                                    : "")
+            << " |\n";
     }
 }
 
@@ -358,17 +364,35 @@ void write_zero_counts(std::ostream &out, const Objective &objective, const Cand
     }
 }
 
+/// The candidate's worst seed per scenario in metric `m`, with its replay command.
+void write_worst_seeds_of(std::ostream &out, const CandidateResult &result, std::size_t m) {
+    out << "| Scenario | Seed | Value | Replay |\n| --- | --- | --- | --- |\n";
+    for (const auto &row : result.rows)
+        if (row.metric == m && !row.scenario.empty() && row.worst_seed)
+            out << "| " << row.scenario << " | " << *row.worst_seed << " | " << readable(row.worst_value)
+                << " | `" << row.worst_replay << "` |\n";
+}
+
 void write_worst_seeds(std::ostream &out, const Objective &objective, const CandidateResult &result) {
     if (objective.tiers.empty())
         return;
     const auto m = objective.tiers[result.deciding_tier.value_or(0)].metric;
     out << "\nThe candidate's worst seed per scenario in `" << objective.metrics[m].name
-        << "`, the first runs to look at:\n\n| Scenario | Seed | Value | Replay |\n| --- | --- | --- | --- "
-           "|\n";
-    for (const auto &row : result.rows)
-        if (row.metric == m && !row.scenario.empty() && row.worst_seed)
-            out << "| " << row.scenario << " | " << *row.worst_seed << " | " << readable(row.worst_value)
-                << " | `" << row.worst_replay << "` |\n";
+        << "`, the first runs to look at:\n\n";
+    write_worst_seeds_of(out, result, m);
+}
+
+/// Under a gate: each other tier that is better or worse, a finding with its replay commands.
+void write_findings(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    for (const auto t : result.findings) {
+        const auto m = objective.tiers[t].metric;
+        const auto &row = pooled(result, m);
+        out << "\nFinding, not the verdict: tier " << t + 1 << ", " << objective.metrics[m].label << " (`"
+            << objective.metrics[m].name << "`), is **" << verdict_name(*row.verdict) << "**, "
+            << change_text(row) << ' ' << interval_text(row)
+            << ". The candidate's worst seed per scenario in it:\n\n";
+        write_worst_seeds_of(out, result, m);
+    }
 }
 
 void write_descriptive(std::ostream &out, const Objective &objective, const CandidateResult &result) {
@@ -418,6 +442,22 @@ std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span
     return pairings;
 }
 
+Objective with_gate(Objective objective, std::string_view metric, double margin) {
+    if (!std::isfinite(margin) || margin < 0)
+        throw std::invalid_argument("A gate's margin must be a number of zero or more");
+    std::string names;
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+        const auto &name = objective.metrics.at(objective.tiers[t].metric).name;
+        if (name == metric) {
+            objective.tiers[t].margin = margin;
+            objective.gate = t;
+            return objective;
+        }
+        names += (names.empty() ? "" : ", ") + name;
+    }
+    throw std::invalid_argument("The gate " + std::string(metric) + " names no tier; the tiers are " + names);
+}
+
 std::string_view verdict_name(Verdict verdict) {
     switch (verdict) {
     case Verdict::better:
@@ -435,7 +475,11 @@ std::string_view verdict_name(Verdict verdict) {
 Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double margin) {
     if (!worse_oriented)
         return Verdict::inconclusive;
-    if (worse_oriented->high < 0)
+    // Better only when the whole interval lies past the margin on the better side, below zero
+    // without one; worse as soon as it lies wholly above zero and reaches past the margin. The
+    // asymmetry is deliberate: a real loss is caught quickly, a gain must be shown beyond the
+    // margin (settled with the user on 2026-12-03).
+    if (worse_oriented->high < -margin)
         return Verdict::better;
     // Worse only when the whole interval lies above zero, so that a change shown worse is
     // worse; one that straddles zero is inconclusive on this tier and the next tier decides
@@ -484,6 +528,18 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
         }
     }
     for (auto &result : results) {
+        if (objective.gate) {
+            // Under a gate its verdict is the candidate's; the other tiers are only reported.
+            result.gated = true;
+            result.deciding_tier = *objective.gate;
+            result.verdict = *result.rows[objective.tiers[*objective.gate].metric].verdict;
+            for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+                const auto verdict = *result.rows[objective.tiers[t].metric].verdict;
+                if (t != *objective.gate && (verdict == Verdict::better || verdict == Verdict::worse))
+                    result.findings.push_back(t);
+            }
+            continue;
+        }
         // The first tier that is better or worse decides. An equivalent or inconclusive tier
         // passes to the next; with none decisive, an inconclusive tier leaves the candidate
         // inconclusive, named by the first such tier.
@@ -511,7 +567,10 @@ int verdict_status(std::span<const CandidateResult> results) {
         return std::any_of(results.begin(), results.end(),
                            [&](const CandidateResult &result) { return result.verdict == verdict; });
     };
-    return any(Verdict::worse) ? 1 : any(Verdict::inconclusive) ? 3 : 0;
+    const bool gate_failed = std::any_of(results.begin(), results.end(), [](const CandidateResult &result) {
+        return result.gated && result.verdict == Verdict::better;
+    });
+    return any(Verdict::worse) || gate_failed ? 1 : any(Verdict::inconclusive) ? 3 : 0;
 }
 
 std::string comparison_csv(const Objective &objective, std::span<const CandidateResult> results) {
@@ -563,24 +622,33 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
             << "** | ";
         if (result.deciding_tier) {
             const auto &metric = objective.metrics[objective.tiers[*result.deciding_tier].metric];
-            out << "tier " << *result.deciding_tier + 1 << ", " << metric.label;
+            out << "tier " << *result.deciding_tier + 1 << ", " << metric.label
+                << (result.gated ? ", the gate" : "");
         } else {
             out << "every tier equivalent";
         }
         out << " |\n";
     }
-    out << "\nTier by tier: *better* when the tier's interval lies wholly on the better side of zero; "
-           "*worse* "
-           "when it lies wholly on the worse side and reaches past the margin; *equivalent* when it lies "
-           "within the margin; *inconclusive* otherwise, as when it straddles zero. An equivalent or "
-           "inconclusive tier passes to the next; when none is better or worse, the candidate is "
-           "inconclusive if a tier is: more seeds, or the user decides.\n";
+    out << "\nTier by tier: *better* when the tier's interval lies wholly past the margin on the better "
+           "side (below zero without a margin); *worse* when it lies wholly on the worse side of zero "
+           "and reaches past the margin; *equivalent* when it lies within the margin; *inconclusive* "
+           "otherwise, as when it straddles zero. ";
+    if (objective.gate)
+        out << "This experiment has a gate, tier " << *objective.gate + 1 << ", "
+            << objective.metrics[objective.tiers[*objective.gate].metric].label
+            << ": it asks for equivalence, so its verdict is the candidate's and better fails it as worse "
+               "does; the other tiers are reported, and one that is better or worse is a finding with "
+               "its replay commands, not the verdict.\n";
+    else
+        out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
+               "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";
     for (const auto &result : results) {
         out << "\n## " << result.candidate << " against " << result.baseline << "\n\n";
         write_tiers(out, objective, result);
         write_scenarios(out, objective, result);
         write_zero_counts(out, objective, result);
         write_worst_seeds(out, objective, result);
+        write_findings(out, objective, result);
         write_descriptive(out, objective, result);
     }
     return out.str();

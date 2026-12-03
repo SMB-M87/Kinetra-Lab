@@ -12,6 +12,16 @@
 #include <vector>
 
 namespace bench {
+/// An experiment's gate: the tier of the lab's objective that alone decides, asking for
+/// equivalence within `margin`; the lab's other tiers are reported, and a decided difference
+/// there is a finding. For long metamorphic runs (settled with the user on 2026-12-03).
+struct Gate {
+    /// The metric of one of the lab's tiers, by its name in comparison.csv (`products_per_hour`).
+    std::string metric;
+    /// The margin, a fraction of the baseline as a tier's: zero or more.
+    double margin{};
+};
+
 /// An experiment file, read and checked: every variant × scenario × seed of `matrix` is a run.
 struct ExperimentFile {
     /// The lab whose adapter runs it (`i4sim`), nonempty.
@@ -34,16 +44,21 @@ struct ExperimentFile {
     /// The variant every other variant is compared with, an index into `matrix.variants`; none
     /// when the file names no `baseline`, and `run` then compares nothing.
     std::optional<std::size_t> baseline;
+    /// The gate of the comparison; none: every tier of the lab decides in its order. The lab
+    /// checks that it names one of its tiers.
+    std::optional<Gate> gate;
 };
 
 /// Reads an experiment file's JSON text: `lab`, `seconds`, `scenarios`, `seeds` and `variants`,
-/// and optionally `description`, `budgetSeconds`, `warmupSeconds` and `baseline`, the name of a variant.
+/// and optionally `description`, `budgetSeconds`, `warmupSeconds`, `baseline`, the name of a variant, and
+/// `gate`, an object `{"metric": NAME, "margin": FRACTION}`.
 /// `seeds` is a list of whole numbers or a range `{"from": F, "count": N}`; `variants` an object of named
 /// JSON objects, kept in the file's order. Throws std::runtime_error naming the problem: not JSON, an unknown
 /// property, a wrong type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that
 /// is not letters, digits, `-` and `_`, two variant names that differ only in case, a seed or range outside 0
-/// to 4294967295, seconds that are not positive, a warm-up outside 0 to less than seconds, or a baseline that
-/// names no variant.
+/// to 4294967295, seconds that are not positive, a warm-up outside 0 to less than seconds, a baseline that
+/// names no variant, or a gate without a metric's name or with a margin that is not a finite number of zero
+/// or more.
 ExperimentFile parse_experiment_file(std::string_view text);
 
 /// parse_experiment_file() of the file at `path`; errors name the file.
