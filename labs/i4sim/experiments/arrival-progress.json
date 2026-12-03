@@ -1,0 +1,14 @@
+{
+  "lab": "i4sim",
+  "description": "Improved with an arrival resetting the count without progress (#363) against Improved as before, on 30 seeds of 600 s, measured after 60 s of warm-up",
+  "seconds": 600,
+  "warmupSeconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "improved",
+  "variants": {
+    "improved": {"numerics": {}},
+    "improved-reset": {"numerics": {"arrivalResetsProgress": true}}
+  }
+}
