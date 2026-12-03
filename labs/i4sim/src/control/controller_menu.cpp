@@ -192,8 +192,7 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                                settings.horizon = defaults.horizon;
                                blueprint_.change_step(settings, defaults.steps_per_second);
                                // Every motion system the SYSTEMS rows switched off runs again.
-                               for (const auto &system : detail::motion_systems)
-                                   switches_.enable(system.index);
+                               kinetra_lab::enable_systems(switches_, detail::motion_systems);
                            },
                        .depth = 1});
 }
