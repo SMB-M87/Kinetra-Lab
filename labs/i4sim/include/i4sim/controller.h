@@ -148,13 +148,13 @@ class FactoryController {
     kinetra::FrameRateSetting &frame_rate() { return menu_.frame_rate(); }
     /// Applies a frame of input and then advances the simulation by `elapsed` seconds.
     ///
-    /// Space or P pause and resume. R restarts the blueprint with the current tick rate and
-    /// motion settings: a blueprint with a scenario replays its goals and runs, any other
-    /// waits paused for its start. G toggles the workload, F fits the
-    /// camera, and 1 to 6 toggle grid, heatmap, paths, forces, borders and detection. Q and E
-    /// halve and double the update rate within 1..1,000,000. The simulation runs at most the
-    /// ticks that limit_ticks() allowed. The camera pans with WASD or the
-    /// arrows, and zooms with the wheel as `panels` allows and by the steps the menu's ZOOM
+    /// Space or P pause and resume. R restarts the blueprint with the current tick rate,
+    /// motion settings and motion systems switched off: a blueprint with a scenario replays
+    /// its goals and runs, any other waits paused for its start. G toggles the workload, F
+    /// fits the camera, and 1 to 6 toggle grid, heatmap, paths, forces, borders and detection.
+    /// Q and E halve and double the update rate within 1..1,000,000. The simulation runs at
+    /// most the ticks that limit_ticks() allowed. The camera pans with WASD or the arrows, and
+    /// zooms with the wheel as `panels` allows and by the steps the menu's ZOOM
     /// row collected. While the blueprint awaits its start, a click on start_button() is the
     /// button's: a left click runs the blueprint and neither click reaches the floor.
     /// Otherwise a click selects the mover or producer under it. On empty ground,

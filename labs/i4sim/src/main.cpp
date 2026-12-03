@@ -101,9 +101,11 @@ int main(int argc, char **argv) {
                 simulation.tick();
                 if (mover) {
                     const auto snapshot = i4sim::inspect_mover(simulation, *mover);
+                    // The command line cannot switch a system off, so the records name none;
+                    // the argument keeps the trace's contract (kinetra_lab::systems_off).
                     kinetra_lab::write_inspector_tick(std::cout, simulation.ticks(),
                                                       simulation.fleet().movers[*mover].definition.id,
-                                                      &snapshot);
+                                                      &snapshot, simulation.systems_off());
                 }
             }
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;

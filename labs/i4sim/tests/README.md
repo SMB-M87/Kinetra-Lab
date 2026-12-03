@@ -71,7 +71,7 @@ The case names say what each requires; by area:
 | Steering and stalls | Every profile; head-on and crossing encounters; diagnostics, aids and forces change no run; the stall detector's reasons on recorded stalls |
 | Traffic policies | Junction, corridor, exit pockets, corridor recovery and predictive passing in all directions, with replay, holding, switching off and their limits; parking traffic, MAKE WAY, DEPARTURE CHECK and RIGHT OF WAY on the recorded stalls they fix |
 | Routes, planner off | Waypoints passed within reach with the leg beyond clear, never the last; with path planning off, the destination alone |
-| Motion tick | On a `MotionBench`, the pipeline alone gives the run of `MotionStep`, and SAFETY STOP and RIGHT OF WAY switched off as systems give the run of their setting off |
+| Motion tick | On a `MotionBench`, the pipeline alone gives the run of `MotionStep`, and SAFETY STOP and RIGHT OF WAY switched off as systems give the run of their setting off; in a `Simulation`, RIGHT OF WAY switched off in a run as its setting turned off then, RESOLVE CONTACTS and PREPARE ROUTES off on their own and on every catalog floor, and the trace naming them only while one is off |
 | Event log, metrics, export | Plan, contact and stall events; episodes; flow metrics; `summary.json`; equal runs for equal inputs |
 | Large factories | `3840x2400` and `8640x4800` with route recovery, which guards the spatial query limits |
 

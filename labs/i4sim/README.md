@@ -54,6 +54,7 @@ Ctrl or SETTINGS opens the modal settings panel, with BLUEPRINTS back to the blu
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
+| SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](#a-motion-tick) that may be switched off, a debug function |
 
 | Input | Action |
 | --- | --- |
@@ -152,6 +153,8 @@ By [topic](../../external/Kinetra/docs/conventions.md#directory-layout): `simula
 
 The contexts in [motion_tick.h](include/i4sim/simulation/detail/motion_tick.h) only carry what one system hands the next; state that outlives a tick is a member of its system, held by value, so a copied simulation carries it. Movers move in turn, each through all its steps: SAFETY STOP keeps a mover clear of its neighbors where they stand *now*, and a replan sees the fleet as it stands then. Passes over the fleet would change both.
 
+**Switching a system off** is a debug function of the SYSTEMS section, never a setting ([switching systems off](../../docs/launcher-overlays.md#switching-systems-off)); `detail::motion_systems` lists every system with its label. Two have a row: off, `PrepareRoutes` lets each mover follow its route in its own step, after coordination read the routes as the last tick left them, and `ContactResolver` neither counts nor resolves contacts (no mover shows one). RIGHT OF WAY and SAFETY STOP have none: their settings are their switches and give the same run. The others hand later systems what they read without a guard (the snapshot and its spatial index, a mover's surroundings), or would leave the last tick's stop lines and controls in force. R and a scene's replay keep the switches, as they keep the settings; RESET PARAMETERS switches every system on again (`kinetra_lab::enable_systems`), and a new blueprint starts with every system on. While one is off, the session's summary ends in ` | systems off: …`; the command line cannot switch one, so `--inspect` records never name one.
+
 Diagnostic forces and aids are computed only when shown and never change a run; under `keep_steering()`, which the controller turns on (about 4 % of the ticks per second), a choice made while paused refills them at once ([`RefillDiagnostics`](../../external/Kinetra/src/simulation/README.md#diagnostics-of-a-paused-simulation)).
 
 ### Waiting for a producer
@@ -229,10 +232,10 @@ Reference: [SMB-M87/i4sim](https://github.com/SMB-M87/i4sim) at `47230111b69c535
 
 ## Open points
 
-- With every layer on, the debug menu needs about 680 pixels (790 with AIDS).
+- With every layer on, the debug menu needs about 700 pixels (810 with AIDS).
 - A parked mover can still seal an exit that MAKE WAY cannot open; DEPARTURE CHECK only delays the departure into it.
 - Predictive passing and RIGHT OF WAY stay off by default: passing is mixed under Improved, and RIGHT OF WAY costs a few products ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-27-stall-remedies-in-the-engine)).
 - A free mover whose enclosed place is shut in waits in the aisle, up to 150 s, and RIGHT OF WAY sees a first stall only after a route recovery ([standstills](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills#open-points)).
-- The HUD does not show SAFETY STOP's count, and no debug row switches a pipeline system off ([refactor program](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#the-pipeline)).
+- The HUD does not show SAFETY STOP's count, nor which systems are off; only the SYSTEMS rows do.
 - Waiting under Original and Reciprocal, and Improved's contacts without SAFETY STOP, still move with the step ([convergence](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#open-points)).
 - No result pins two orders of a motion tick. Route preparation before the snapshot changes no run today: preparation changes only routes and progress counts, which the snapshot does not read, as a moving mover always keeps a waypoint. Progress before arrival decides only whether an arriving mover keeps its count of ticks without progress; until its next goal resets it, only `stalled()` and the plan to that goal read it, and that plan only for a manual goal or a holding place, which no recorded run gives right after such an arrival.

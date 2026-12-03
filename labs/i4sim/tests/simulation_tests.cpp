@@ -2516,9 +2516,9 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
 
 namespace {
 /// The motion tick alone, on the components of a scene whose movers have their goals: a
-/// `detail::MotionPipeline` that a case runs tick by tick and can switch a system off in,
-/// which a `Simulation` offers no way to do. Production, the shuttle, the stall observation
-/// and MAKE WAY do not run, so two benches compare with each other, not with a simulation.
+/// `detail::MotionPipeline` that a case runs tick by tick and can switch a step off in, which
+/// a `Simulation` offers no way to do. Production, the shuttle, the stall observation and MAKE
+/// WAY do not run, so two benches compare with each other, not with a simulation.
 struct MotionBench {
     detail::FloorPlan floor;
     detail::Traffic traffic;
@@ -2712,6 +2712,191 @@ TEST_CASE("RIGHT OF WAY off and its system switched off give the same run") {
         CHECK(i4sim::test::count(bench->log.events(), EventKind::right_of_way_granted) == 0);
         CHECK(i4sim::test::count(bench->log.events(), EventKind::right_of_way_ended) == 0);
     }
+}
+
+TEST_CASE("the motion systems are listed at their index, with rows only for those that may be off") {
+    std::vector<std::string_view> rows;
+    for (std::size_t index = 0; index < detail::motion_systems.size(); ++index) {
+        CAPTURE(index);
+        CHECK(detail::motion_systems[index].index == index);
+        if (detail::motion_systems[index].row)
+            rows.push_back(detail::motion_systems[index].label);
+    }
+    CHECK(detail::motion_systems[detail::motion_system::right_of_way].label == "RIGHT OF WAY");
+    CHECK(detail::motion_systems[detail::motion_system::contacts].label == "RESOLVE CONTACTS");
+    // RIGHT OF WAY's setting is its switch; the others hand later systems what they need.
+    CHECK(rows == std::vector<std::string_view>{"PREPARE ROUTES", "RESOLVE CONTACTS"});
+}
+
+TEST_CASE("every motion system runs in a new simulation, and the ones switched off are named in tick order") {
+    Simulation s(fixture());
+    for (std::size_t system = 0; system < detail::MotionPipeline::size; ++system)
+        CHECK(s.system_on(system));
+    CHECK(s.systems_off().empty());
+    s.switch_system(detail::motion_system::contacts, false);
+    s.switch_system(detail::motion_system::prepare_routes, false);
+    s.switch_system(detail::motion_system::contacts, false);
+    CHECK_FALSE(s.system_on(detail::motion_system::contacts));
+    CHECK(s.system_on(detail::motion_system::right_of_way));
+    CHECK(s.systems_off() == std::vector<std::string_view>{"PREPARE ROUTES", "RESOLVE CONTACTS"});
+    const Simulation copy = s;
+    CHECK_MESSAGE(copy.systems_off() == s.systems_off(), "a copy carries the switches");
+    s.switch_system(detail::motion_system::prepare_routes, true);
+    s.switch_system(detail::motion_system::contacts, true);
+    CHECK(s.systems_off().empty());
+    CHECK(copy.systems_off().size() == 2);
+    CHECK_THROWS_AS(s.switch_system(detail::MotionPipeline::size, false), std::out_of_range);
+}
+
+TEST_CASE("RIGHT OF WAY switched off in a run gives the run of its setting turned off then") {
+    // The corridor's head-on standstill, switched once RIGHT OF WAY has granted: both end the
+    // grants at once, with an event per holder, and grant none after.
+    Simulation corridor(corridor_fixture());
+    corridor.set_workload(false);
+    corridor.record_events(true);
+    auto config = corridor.motion_settings();
+    config.profile = SteeringProfile::reciprocal;
+    config.right_of_way = true;
+    corridor.configure_motion(config);
+    REQUIRE((corridor.move_to(0, {1900, 700}) && corridor.move_to(1, {300, 700})));
+    corridor.run();
+    i4sim::test::Recorder before;
+    while (corridor.ticks() < 5000 &&
+           i4sim::test::count(corridor.event_log().events(), EventKind::right_of_way_granted) == 0)
+        before.step(corridor);
+    REQUIRE(corridor.ticks() < 5000);
+    Simulation switched = corridor, set = corridor, granting = corridor;
+    switched.switch_system(detail::motion_system::right_of_way, false);
+    config.right_of_way = false;
+    set.configure_motion(config);
+    for (const auto *s : {&switched, &set}) {
+        const auto events = s->event_log().events();
+        CHECK(i4sim::test::count(events, EventKind::right_of_way_ended) ==
+              i4sim::test::count(events, EventKind::right_of_way_granted));
+        for (const auto &m : s->fleet().movers)
+            CHECK_FALSE(m.coordination.right_of_way);
+    }
+    i4sim::test::Recorder switched_run = before, set_run = before, granting_run = before;
+    switched_run.run(switched, 4000);
+    set_run.run(set, 4000);
+    granting_run.run(granting, 4000);
+    CHECK(switched.systems_off() == std::vector<std::string_view>{"RIGHT OF WAY"});
+    CHECK(switched_run.summary(switched) == set_run.summary(set));
+    CHECK(i4sim::test::event_log_fingerprint(switched.event_log().events()).value() ==
+          i4sim::test::event_log_fingerprint(set.event_log().events()).value());
+    CHECK_MESSAGE(granting_run.summary(granting) != set_run.summary(set), "the scene needs RIGHT OF WAY");
+}
+
+TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact") {
+    // The head-on swap without SAFETY STOP, which touches: with contact resolution off the
+    // movers overlap, uncounted, and no mover shows a contact.
+    auto b = fixture();
+    b.producers.clear();
+    b.movers = {{"west", Model::APM4220, {600, 700}}, {"east", Model::APM4220, {1600, 700}}};
+    Simulation resolved(b);
+    resolved.set_workload(false);
+    resolved.record_events(true);
+    auto motion = resolved.motion_settings();
+    motion.profile = SteeringProfile::original;
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    motion.horizon = 4.0 / 200;
+    motion.safety_stop = false;
+    resolved.configure_motion(motion);
+    REQUIRE(resolved.move_to(0, {1800, 700}));
+    REQUIRE(resolved.move_to(1, {400, 700}));
+    resolved.run();
+    Simulation unresolved = resolved;
+    unresolved.switch_system(detail::motion_system::contacts, false);
+    float deepest = 0;
+    bool switched_while_touching = false;
+    for (int tick = 0; tick < 3000; ++tick) {
+        resolved.tick();
+        unresolved.tick();
+        const auto &movers = unresolved.fleet().movers;
+        if (const auto contact = kinetra::collide(movers[0].body, movers[1].body))
+            deepest = std::max(deepest, contact->penetration);
+        if (!switched_while_touching && resolved.fleet().movers[0].contacting) {
+            // Switched off while touching, no mover shows a contact any more.
+            Simulation switched = resolved;
+            switched.switch_system(detail::motion_system::contacts, false);
+            for (const auto &m : switched.fleet().movers)
+                CHECK_FALSE(m.contacting);
+            switched_while_touching = true;
+        }
+    }
+    REQUIRE(resolved.motion().collisions() > 0);
+    CHECK(switched_while_touching);
+    CHECK(unresolved.motion().collisions() == 0);
+    CHECK(unresolved.motion().contact_ticks() == 0);
+    CHECK(i4sim::test::count(unresolved.event_log().events(), EventKind::contact) == 0);
+    CHECK_MESSAGE(deepest > 1, "unresolved, the movers overlap");
+    for (const auto &m : unresolved.fleet().movers) {
+        CHECK_FALSE(m.contacting);
+        CHECK(m.collision_ticks == 0);
+    }
+}
+
+TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own step") {
+    // Without coordination no route is prepared, so the switch changes nothing; with corridor
+    // traffic coordination reads the routes of the last tick, and the tick still runs.
+    for (const bool coordinated : {false, true}) {
+        CAPTURE(coordinated);
+        Simulation prepared(corridor_fixture()), unprepared(corridor_fixture());
+        for (auto *s : {&prepared, &unprepared})
+            start_corridor(*s, coordinated, {1900, 700}, {300, 700});
+        unprepared.switch_system(detail::motion_system::prepare_routes, false);
+        i4sim::test::Recorder prepared_run, unprepared_run;
+        prepared_run.run(prepared, 6000);
+        unprepared_run.run(unprepared, 6000);
+        if (!coordinated)
+            CHECK(prepared_run.summary(prepared) == unprepared_run.summary(unprepared));
+        for (const auto &m : unprepared.fleet().movers) {
+            CHECK(kinetra::finite(m.body.position));
+            CHECK(m.distance > 100);
+        }
+    }
+}
+
+TEST_CASE("every catalog floor runs with both switchable systems off") {
+    // The rows' promise, that a system with a row leaves a tick that runs: every bundled floor,
+    // under every profile and with the coordination on that reads prepared routes.
+    for (const auto &file : discover_blueprints(default_blueprint_directory())) {
+        for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
+                                   SteeringProfile::experimental_rvo, SteeringProfile::reciprocal}) {
+            CAPTURE(file);
+            CAPTURE(profile_name(profile));
+            Simulation s(load_blueprint(file));
+            auto motion = s.motion_settings();
+            motion.profile = profile;
+            motion.junction_traffic = motion.corridor_traffic = motion.right_of_way = true;
+            s.configure_motion(motion);
+            for (const auto &system : detail::motion_systems)
+                if (system.row)
+                    s.switch_system(system.index, false);
+            s.run();
+            for (int tick = 0; tick < 2000 && s.running(); ++tick)
+                s.tick();
+            for (const auto &m : s.fleet().movers)
+                CHECK(kinetra::finite(m.body.position));
+            CHECK(s.motion().collisions() == 0);
+        }
+    }
+}
+
+TEST_CASE("the inspector trace names the switched-off systems only while one is off") {
+    Simulation s(fixture());
+    s.run();
+    s.tick();
+    const auto snapshot = inspect_mover(s, 0);
+    const auto record = [&] {
+        std::ostringstream trace;
+        kinetra_lab::write_inspector_tick(trace, s.ticks(), "APM4220_1", &snapshot, s.systems_off());
+        return nlohmann::json::parse(trace.str());
+    };
+    CHECK_FALSE(record().contains("systems off"));
+    s.switch_system(detail::motion_system::contacts, false);
+    CHECK(record()["systems off"] == nlohmann::json::array({"RESOLVE CONTACTS"}));
 }
 
 TEST_CASE("a stop line never crosses the mover it stops") {

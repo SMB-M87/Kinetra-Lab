@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace i4sim {
@@ -141,6 +142,23 @@ class Simulation {
     /// `fewest_steps_per_second..most_steps_per_second`, or a horizon of more than
     /// `longest_horizon_steps` steps; the settings are then unchanged.
     void configure_motion(MotionSettings settings);
+    /// Whether the system at `index` of the motion tick's pipeline (`detail::motion_systems`)
+    /// runs in each tick; every one does in a new simulation. Throws std::out_of_range when
+    /// `index >= detail::MotionPipeline::size`.
+    bool system_on(std::size_t index) const;
+    /// Switches the system at `index` of the motion tick's pipeline on or off, in any run
+    /// state, from the next tick on. A debug function (kinetra::Pipeline): only the debug
+    /// menu's SYSTEMS rows switch a system, those with a row in `detail::motion_systems`, and a
+    /// restart carries their switches over; a result with a system off is not a result of
+    /// i4sim. Switching RIGHT OF WAY off ends
+    /// every right of way at once, with an event per holder, as turning its setting off does;
+    /// switching RESOLVE CONTACTS off clears every mover's `contacting`, which nothing updates
+    /// while it is off. Copying the simulation copies the switches. Throws std::out_of_range
+    /// when `index >= detail::MotionPipeline::size`.
+    void switch_system(std::size_t index, bool on);
+    /// The labels of the motion systems that are off (`detail::motion_systems`), in tick
+    /// order; empty while every one runs.
+    std::vector<std::string_view> systems_off() const;
     /// Turns the event log on or off; it is off for a new simulation. Recording only
     /// observes: it never changes a decision. Turning it off keeps the events so far,
     /// and copying the simulation copies its log.

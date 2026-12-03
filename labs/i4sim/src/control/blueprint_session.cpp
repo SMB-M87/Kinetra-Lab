@@ -1,6 +1,7 @@
 #include "i4sim/control/blueprint_session.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -142,6 +143,10 @@ void BlueprintSession::rebuild(bool running) {
     const auto motion = simulation_->motion_settings();
     Simulation fresh(simulation_->blueprint(), seed_);
     fresh.updates_per_second(simulation_->updates_per_second());
+    // Like the motion settings, the systems switched off in the debug menu stay off, so a
+    // replayed scene does not switch them back on unasked.
+    for (std::size_t system = 0; system < detail::MotionPipeline::size; ++system)
+        fresh.switch_system(system, simulation_->system_on(system));
     simulation_ = std::move(fresh);
     restart_timer_ = {};
     clear_message();
