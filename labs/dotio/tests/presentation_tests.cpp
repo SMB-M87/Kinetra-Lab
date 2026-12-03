@@ -243,6 +243,20 @@ int statistics_bands(const Runtime &runtime) {
 }
 } // namespace
 
+TEST_CASE("the summary names the systems that are off, and only while one is") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    const auto summary = [&session] { return session->status(); };
+    const auto ordinary = summary();
+    CHECK(ordinary.find("systems off") == std::string::npos);
+    application.game_tick().disable(4);
+    application.game_tick().disable(6);
+    CHECK(summary() == ordinary + " | systems off: DECIDE, MOVE ENEMIES");
+    application.game_tick().enable(4);
+    application.game_tick().enable(6);
+    CHECK(summary() == ordinary);
+}
+
 TEST_CASE("drawing interpolates the player and leaves the simulation and camera untouched") {
     Runtime reopened("Dotio interpolation", 320, 240);
     dotio::Application application(42);

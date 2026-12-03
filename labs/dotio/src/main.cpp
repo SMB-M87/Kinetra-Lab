@@ -27,7 +27,8 @@ void trace_enemy(std::uint32_t seed, std::size_t difficulty, std::uint64_t ticks
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         application.advance(dotio::Application::tick_seconds, {}, camera);
         const auto snapshot = application.inspect_enemy(slot, generation);
-        kinetra_lab::write_inspector_tick(std::cout, tick + 1, title, snapshot ? &*snapshot : nullptr);
+        kinetra_lab::write_inspector_tick(std::cout, tick + 1, title, snapshot ? &*snapshot : nullptr,
+                                          application.systems_off());
     }
 }
 } // namespace

@@ -58,9 +58,12 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 | LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
 | ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
+| SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
 | Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
 
 ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](#difficulty) at once (HITS only for later spawns), within the limits the world can run with (`tuning_step`). Arrows are a share of each body's top speed or steering limit and scale with the world ([debug arrows](../../docs/architecture.md#session-ownership-and-frame-flow)); FORCES splits an enemy's change of velocity into STATE, PASSING, SEPARATION and RESULT. AIDS shows what an enemy's last update recorded: its passing partner, wanted velocity, trail and the cells its separation searched ([screenshot](../../docs/media/dotio-aids.png)). Recording changes no motion. Debug Mode also colors each enemy by its AI state.
+
+SYSTEMS switches the systems of a [tick](#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](../../docs/launcher-overlays.md#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`). Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch.
 
 ## Structure
 
@@ -205,7 +208,7 @@ Not covered: balance and desktop feel (a playtest), recovery under real play, an
 - Route following passes waypoints by distance and does not skip those in sight; Kinetra's `route_target` would, as a target policy of the same follower ([#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)).
 - `Tracker::add_instance` overwrites the next slot whether it is in use or not.
 - No layer draws passing plans; in a column the trailing enemy drives into the first plan's lane, which ends obstructed.
-- With FORCES, PATHS and AIDS on, the debug menu is 28 rows and runs past a 720-pixel window and over the HUD bars.
+- With FORCES, PATHS and AIDS on, the debug menu is 29 rows and runs past a 720-pixel window and over the HUD bars.
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](../../docs/performance.md#dotio)).
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.

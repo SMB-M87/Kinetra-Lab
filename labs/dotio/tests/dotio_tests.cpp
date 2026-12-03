@@ -19,13 +19,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <numbers>
 #include <random>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -457,14 +460,18 @@ struct Coverage {
 /// With `coverage`, the run is characterized: PASSING is on and enemies wander along paths,
 /// and the hash also mixes every active enemy's remaining route and passing target, the
 /// passing events of the update, the active arrows and bolts and the crates. `coverage`
-/// counts what it mixed.
+/// counts what it mixed. `prepare`, when set, changes the application after that and before
+/// the first update, as a debug-menu click would.
 std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage = nullptr,
-                           dotio::Difficulty difficulty = dotio::Difficulty::medium) {
+                           dotio::Difficulty difficulty = dotio::Difficulty::medium,
+                           const std::function<void(dotio::Application &)> &prepare = {}) {
     auto application = std::make_unique<dotio::Application>(seed, difficulty);
     if (coverage) {
         application->simulation().set_passing(true);
         application->simulation().enemy_tuning().wander = dotio::WanderMode::path;
     }
+    if (prepare)
+        prepare(*application);
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = dotio::initial_zoom;
@@ -925,6 +932,32 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK(second == 0x8e16f4c83013cf2aull);
 }
 
+// The pipeline's rule for a setting that switches a behavior: PASSING off and its system off
+// give the same run (refactor program, "The pipeline").
+TEST_CASE("passing off and the passing system off give the same run") {
+    constexpr std::size_t pass_enemies = 5;
+    REQUIRE(dotio::game_systems[pass_enemies].label == "PASS ENEMIES");
+    const auto run = [](const std::function<void(dotio::Application &)> &prepare) {
+        Coverage coverage;
+        const auto hash = scripted_run(7, 30, &coverage, dotio::Difficulty::hard, prepare);
+        return std::pair{hash, coverage.passing_events};
+    };
+    const auto setting_off =
+        run([](dotio::Application &application) { application.simulation().set_passing(false); });
+    const auto system_off =
+        run([](dotio::Application &application) { application.game_tick().disable(pass_enemies); });
+    const auto both_off = run([](dotio::Application &application) {
+        application.simulation().set_passing(false);
+        application.game_tick().disable(pass_enemies);
+    });
+    CHECK(setting_off.second == 0);
+    CHECK(system_off == setting_off);
+    CHECK(both_off == setting_off);
+    // With both on, the characterization's recorded run, which forms passing plans.
+    CHECK(run({}).first == 0x6ba8cd83429dc836ull);
+    CHECK(setting_off.first != 0x6ba8cd83429dc836ull);
+}
+
 TEST_CASE("two worlds keep their own grids") {
     auto first = std::make_unique<dotio::Simulation>();
     auto second = std::make_unique<dotio::Simulation>();
@@ -1152,7 +1185,7 @@ TEST_CASE("the debug menu starts with the simulation section and ends with zoom 
     dotio::Application application(42);
     CHECK(menu_labels(application) == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS",
                                                                "FPS", "INVULNERABLE", "LAYERS", "ENEMIES",
-                                                               "SPAWNING", "ZOOM", "GHOST CAMERA",
+                                                               "SPAWNING", "SYSTEMS", "ZOOM", "GHOST CAMERA",
                                                                "RESET PARAMETERS"});
     const auto ghost = menu_row(application, "GHOST CAMERA");
     CHECK((ghost.kind == kinetra::DebugEntryKind::check && ghost.depth == 0 && !ghost.active()));
@@ -1226,7 +1259,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     CHECK(menu_labels(application) ==
           std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "PATHS",
                                    "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES",
-                                   "SPAWNING", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+                                   "SPAWNING", "SYSTEMS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
     // FORCES is drawn in the colors of its parts, so its own row has none; the parts are listed
     // while it is on, each on and with its color.
     const auto forces = menu_row(application, "FORCES");
@@ -1288,17 +1321,17 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     const auto preset = world.difficulty_settings();
     menu_row(application, "ENEMIES").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION",     "LAYERS",        "ENEMIES",        "WANDER",
-                                   "MOVE SPEED",     "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
-                                   "PURSUIT CYCLES", "HITS",          "WANDER FORCE",   "ATTACK FORCE",
-                                   "PURSUE FORCE",   "RECOVER FORCE", "KAMIKAZE FORCE", "PASSING",
-                                   "SPAWNING",       "ZOOM",          "GHOST CAMERA",   "RESET PARAMETERS"});
+          std::vector<std::string>{
+              "SIMULATION",   "LAYERS",        "ENEMIES",         "WANDER",  "MOVE SPEED",   "FIRE INTERVAL",
+              "ARROW SPEED",  "PREDICTION",    "PURSUIT CYCLES",  "HITS",    "WANDER FORCE", "ATTACK FORCE",
+              "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE",  "PASSING", "SPAWNING",     "SYSTEMS",
+              "ZOOM",         "GHOST CAMERA",  "RESET PARAMETERS"});
     CHECK(menu_row(application, "WANDER").value() == "STEERING");
     menu_row(application, "WANDER").action();
     menu_row(application, "PATH").action();
     CHECK(world.enemy_tuning().wander == dotio::WanderMode::path);
     CHECK(menu_row(application, "WANDER").value() == "PATH");
-    CHECK_MESSAGE(menu_labels(application).size() == 20, "choosing a value closes the list");
+    CHECK_MESSAGE(menu_labels(application).size() == 21, "choosing a value closes the list");
     const auto passing = menu_row(application, "PASSING");
     CHECK((passing.kind == kinetra::DebugEntryKind::check && passing.depth == 1 && !passing.active()));
     passing.action();
@@ -2303,6 +2336,84 @@ std::size_t select_first(dotio::Application &application) {
     return 0;
 }
 } // namespace
+
+TEST_CASE("the systems section lists every system that may be switched off in tick order, all on") {
+    // game_systems names every system of GameTick once, at its index.
+    static_assert(dotio::game_systems.size() == dotio::GameTick::size);
+    for (std::size_t index = 0; index < dotio::game_systems.size(); ++index)
+        CHECK(dotio::game_systems[index].index == index);
+    dotio::Application application(42);
+    menu_row(application, "SYSTEMS").action();
+    const auto rows = application.debug_entries();
+    const std::vector<std::string> expected{"MOVE PLAYER", "STREAM WINDOW", "CONSTRAIN PLAYER", "SHOOT BOLT",
+                                            "DECIDE",      "MOVE ENEMIES",  "MOVE CRATES",      "MOVE BOLTS",
+                                            "MOVE ARROWS", "CLAMP PLAYER"};
+    const auto heading =
+        std::find_if(rows.begin(), rows.end(), [](const auto &row) { return row.label == "SYSTEMS"; });
+    REQUIRE(heading != rows.end());
+    REQUIRE(rows.end() - heading > std::ptrdiff_t(expected.size()));
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        const auto &row = heading[std::ptrdiff_t(index) + 1];
+        CAPTURE(index);
+        CHECK(row.label == expected[index]);
+        CHECK((row.kind == kinetra::DebugEntryKind::check && row.depth == 1 && row.active()));
+    }
+    CHECK(heading[std::ptrdiff_t(expected.size()) + 1].label == "ZOOM");
+    CHECK(application.game_tick().all_enabled());
+    CHECK(application.systems_off().empty());
+}
+
+TEST_CASE("a systems row switches its system off and on, and the trace says so while it is off") {
+    kinetra::Camera2D camera;
+    auto application = started(camera);
+    const auto &enemy = application->simulation().get_enemies()[select_first(*application)];
+    const auto trace = [&application] {
+        std::ostringstream record;
+        kinetra_lab::write_inspector_tick(record, 1, "ENEMY 0-1", nullptr, application->systems_off());
+        return record.str();
+    };
+    CHECK(trace().find("systems off") == std::string::npos);
+
+    menu_row(*application, "SYSTEMS").action();
+    menu_row(*application, "MOVE ENEMIES").action();
+    CHECK_FALSE(menu_row(*application, "MOVE ENEMIES").active());
+    CHECK(application->systems_off() == std::vector<std::string_view>{"MOVE ENEMIES"});
+    CHECK(trace().find(R"("systems off":["MOVE ENEMIES"])") != std::string::npos);
+    const auto still = enemy.body.position;
+    for (int update = 0; update < 30; ++update)
+        application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK_MESSAGE(enemy.body.position == still, "an enemy moved with MOVE ENEMIES off");
+
+    menu_row(*application, "MOVE ENEMIES").action();
+    CHECK(application->game_tick().all_enabled());
+    CHECK(trace().find("systems off") == std::string::npos);
+    for (int update = 0; update < 30; ++update)
+        application->advance(dotio::Application::tick_seconds, {}, camera);
+    CHECK_MESSAGE(enemy.body.position != still, "MOVE ENEMIES did not run again once on");
+}
+
+TEST_CASE("a seeded game runs with each system off alone, and a system switched off and on changes nothing") {
+    for (const auto &system : dotio::game_systems) {
+        if (!system.row)
+            continue;
+        CAPTURE(system.label);
+        CHECK_NOTHROW(scripted_run(
+            42, 10, nullptr, dotio::Difficulty::hard, [&system](dotio::Application &application) {
+                application.game_tick().disable(system.index);
+                REQUIRE(application.systems_off() == std::vector<std::string_view>{system.label});
+            }));
+    }
+    // Every row clicked twice before the first update: the recorded fingerprint.
+    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, [](dotio::Application &application) {
+              menu_row(application, "SYSTEMS").action();
+              for (const auto &system : dotio::game_systems)
+                  if (system.row) {
+                      menu_row(application, system.label).action();
+                      menu_row(application, system.label).action();
+                  }
+              REQUIRE(application.game_tick().all_enabled());
+          }) == 0x554d8d0ba828357aull);
+}
 
 TEST_CASE("while paused, AIDS shows the last update of the enemy and the bodies chosen now") {
     kinetra::Camera2D camera;
