@@ -14,6 +14,7 @@ The suites that pin i4sim's behavior, the demonstrations that double as fixtures
 - [Demonstrations](#demonstrations)
 - [Motion benchmark](#motion-benchmark)
 - [Experiments](#experiments)
+- [Blueprint fuzzing](#blueprint-fuzzing)
 - [Open points](#open-points)
 
 [Parent guide](../README.md) · [Project overview](../../../README.md) · [Documentation index](../../../docs/README.md)
@@ -44,6 +45,7 @@ flowchart TD
 | `controller_tests.cpp` | `kinetra_i4sim_controller` | The session's rules without a window ([suite](#controller-suite)) |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (label `graphics`) | The session with OpenGL ([suite](#graphics-suite)) |
 | `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs, the summary per variant, the comparison's metrics at each variant's step, the warm-up, and the [invariants](#invariants) with a seeded violation each; the experiment files and `kinetra_bench` itself are tested in [tools/bench](../../../tools/bench/README.md#tests) |
+| `blueprint_fuzz.cpp` | `kinetra_i4sim_blueprint_fuzz:smoke` (label `fuzz`, `fuzz` preset only) | libFuzzer on the blueprint loaders: no input crashes them ([fuzzing](#blueprint-fuzzing)) |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` | The catalog found beside a relocated executable, and a usable message without it |
 | `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | Invalid numbers on the command line; the `--inspect` trace; the benchmark's argument checks |
 
@@ -66,7 +68,7 @@ The case names say what each requires; by area:
 
 | Area | Covered |
 | --- | --- |
-| Blueprints, scenarios | The five originals load without a scenario; groups expand as in the reference; invalid input names path and cause; the six showcase scenes run tick for tick like the same setup built by hand |
+| Blueprints, scenarios | The five originals load without a scenario; groups expand as in the reference; invalid input names path and cause; deeply nested JSON is an error, never a stack overflow; the six showcase scenes run tick for tick like the same setup built by hand |
 | Production | Both recipes; bounded queues; a blocked producer pauses and resumes; an interaction takes exactly its time; a product that found every producer blocked is rescheduled in the tick after one opens |
 | Time step | The default step converts every rule to exactly the counts of before; a finer step keeps them in seconds; a mover reaches a far goal at every step; a change of step keeps speeds and adds up time; horizons above 1024 steps are refused |
 | Goals and parking | Manual goals and their refusal reasons; enclosed parking places and holding places; leaving and returning beside walls and neighbors without contact or drift |
@@ -226,9 +228,29 @@ On the standard experiment every count is zero. A mutation that lets every 500th
 
 The experiments are reports: nothing fails when a step does not converge; the pressure suite's step cases do.
 
+## Blueprint fuzzing
+
+Blueprints are files a user may write, so `load_blueprint`, `load_scenario` and `parse_motion_settings` are an input boundary: every invalid input must end in a `std::runtime_error`. `blueprint_fuzz.cpp` is a [libFuzzer](https://llvm.org/docs/LibFuzzer.html) target that writes each input to a file and hands it to all three; a crash, a sanitizer report (AddressSanitizer and UndefinedBehaviorSanitizer), any other exception, a hang or a run out of memory is a finding. It only reads: it never builds a `Simulation`.
+
+It builds only with Clang and `KINETRA_LAB_FUZZ=ON`, which the `fuzz` preset sets, headless and in Debug at `-O1`; on Ubuntu, libFuzzer and the sanitizers come with `libclang-rt-18-dev`. The preset's tests are the smoke run alone: 20 seconds from seed 1, starting from the catalog in `blueprints/` with the property names, models and values of [fuzz/blueprint.dict](fuzz/blueprint.dict). New inputs it finds go to `blueprint-fuzz/corpus` in the build tree, so later runs start from them.
+
+```sh
+cmake --workflow --preset fuzz     # build-fuzz/: the target and its smoke run
+mkdir -p fuzz-corpus fuzz-findings
+./build-fuzz/kinetra_i4sim_blueprint_fuzz -jobs=4 -workers=4 -max_total_time=1200 -timeout=10 \
+    -rss_limit_mb=2048 -max_len=65536 -dict=labs/i4sim/tests/fuzz/blueprint.dict \
+    -artifact_prefix=fuzz-findings/ fuzz-corpus labs/i4sim/blueprints
+./build-fuzz/kinetra_i4sim_blueprint_fuzz fuzz-findings/crash-<hash>   # replay one finding
+```
+
+Each job writes `fuzz-<n>.log` in the working directory; a finding is saved as `crash-`, `timeout-`, `oom-` or `leak-<hash>` under the artifact prefix. Keep the scratch corpus out of the source tree: libFuzzer adds new inputs to the first directory it is given. `-max_len` raises the input size above the largest seed (about 9 KB), up to the loader's 8 MiB.
+
+A finding is a bug in the loaders: fix it there with a case in `simulation_tests.cpp` that writes the input, or generates it when it is large, and requires the error; a fix must not change how a valid blueprint loads. The deeply nested JSON case is such a finding: run through this target, a million nested arrays overflowed the stack, as lowering the property names recursed once per level. The fuzzer itself does not reach it under its default input sizes, so large inputs need a hand-made seed or `-max_len` with `-len_control=0`. After that fix, 3 workers × 15 minutes (2.7 million inputs up to 9 KB) and 3 × 3 minutes of inputs up to 1 MiB found nothing (2026-12-03).
+
 ## Open points
 
 - `waiting_ticks`, the golden lines' waiting and the inspector's wait rows still read the speed of one step. Under Original, whose velocity alternates while a mover stands, that misses most of the waiting at the default step (on the standard experiment 206 mover-seconds by speed against 1,231 by displacement), so Original's waiting by speed does not compare across steps; Reciprocal waits half as long at the default step as at finer ones, for a reason only partly known ([convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#design)). The measure by displacement replaces it after #244 (D8).
 - The invariants are checked in every run of an experiment; `kinetra_bench` has no `--no-invariants` for timing alone (they cost about a tenth of a run). Determinism across threads is checked by the end-to-end test, not per run, and the conservation invariant has no seeded violation, as no setting of a run can break it.
 - Metamorphic findings ([relations](#metamorphic-relations)): a head-on pair's passing side depends on the floor's orientation; 2^20 mm from the origin movers arrive up to 88 steps late; on long runs, a half turn costs `8640x4800` 1.9 % of its products, a far move cuts 57 % less on `4320x2400`, a near move cuts more on `3840x2400`. On long runs only throughput gates a relation; tiers 1 and 3 are reported, and a difference decided there is a finding (settled with the user on 2026-12-03).
+- No CI job builds the blueprint fuzzer, as CI builds with GCC; its smoke run is local, in the `fuzz` preset.
 - The golden lines do not reach the heatmap refresh timing or the stalled-pair cancellation of predictive passing; the pressure scenarios do not reach the stall time, a plan's retry and progress distance, the lane check's sample time or traffic's reaction time.
