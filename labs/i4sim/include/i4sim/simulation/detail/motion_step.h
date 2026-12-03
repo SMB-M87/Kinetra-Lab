@@ -149,6 +149,10 @@ class MotionStep {
     /// each stop is a tick in which steering would have let it touch.
     std::uint64_t safety_stops() const { return safety_stop().stops(); }
     std::uint64_t safety_stop_ticks() const { return safety_stop().stop_ticks(); }
+    /// SAFETY STOP's every cut, over the whole run: mover-ticks in which it shortened a move
+    /// by any amount, and those of them by a negligible amount (`SafetyStop::cuts()`).
+    std::uint64_t safety_cuts() const { return safety_stop().cuts(); }
+    std::uint64_t negligible_safety_cuts() const { return safety_stop().negligible_cuts(); }
     /// Whether steering fills the diagnostic parts of each mover's forces
     /// (Simulation::diagnose_forces()).
     void diagnose_forces(bool enabled) { steering().diagnose_forces(enabled); }

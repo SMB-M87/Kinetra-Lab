@@ -110,8 +110,9 @@ std::string_view verdict_name(Verdict verdict);
 
 /// The verdict of one tier from its interval oriented so that positive is worse, in the units of
 /// `margin` (zero or more): `better` when the interval lies wholly below zero; `worse` when it
-/// reaches past the margin above zero; `equivalent` when it lies within the margin on both
-/// sides; `inconclusive` otherwise, and when there is no interval.
+/// lies wholly above zero and reaches past the margin; `equivalent` when it lies within the
+/// margin on both sides; `inconclusive` otherwise, an interval that straddles zero beyond the
+/// margin among them, and when there is no interval (rule settled with the user on 2026-12-03).
 Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double margin);
 
 /// One line of comparison.csv: one metric of one candidate, on one scenario or pooled.
@@ -161,7 +162,8 @@ struct CandidateResult {
     /// Pooled rows first, one per metric in the objective's order, then per scenario.
     std::vector<ComparisonRow> rows;
     Verdict verdict{Verdict::equivalent};
-    /// The tier that decided, an index into Objective::tiers; none when every tier is equivalent.
+    /// The tier that decided, an index into Objective::tiers: the first better or worse one, or
+    /// without one the first inconclusive one; none when every tier is equivalent.
     std::optional<std::size_t> deciding_tier;
 };
 
@@ -174,8 +176,10 @@ struct ComparisonSettings {
 };
 
 /// Compares every pairing under `objective`. A tier's verdict uses its pooled interval, at the
-/// confidence Holm's step-down gives it among the candidates (kinetra::holm_levels); a
-/// candidate's verdict is that of its first tier that is not equivalent, or equivalent. Throws
+/// confidence Holm's step-down gives it among the candidates (kinetra::holm_levels). A
+/// candidate's verdict is that of its first tier that is better or worse: an equivalent or
+/// inconclusive tier passes to the next. With none such, it is inconclusive when a tier is,
+/// decided by the first inconclusive tier, and otherwise equivalent. Throws
 /// std::invalid_argument for an objective whose tier names no metric or has a negative margin,
 /// a run with another number of values than the objective has metrics, or a nonfinite value.
 std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,

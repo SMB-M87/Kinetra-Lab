@@ -1865,8 +1865,11 @@ TEST_CASE("flow metrics count no waiting or stuck mover on a free trip") {
     }
     REQUIRE(!solo.fleet().movers[0].moving());
     CHECK(flow.waiting_ticks() == 0);
+    CHECK(flow.waiting_by_displacement() == 0);
     CHECK(flow.stuck_movers() == 0);
     CHECK(flow.stuck_now() == 0);
+    // Every tick of the trip had the goal; the last one ended it.
+    CHECK(flow.active_goal_ticks() + 1 == solo.ticks());
 }
 
 TEST_CASE("corridor snapshots for the inspector trace") {
@@ -1895,6 +1898,11 @@ TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck
     }
     REQUIRE((standstill.fleet().movers[0].moving() && standstill.fleet().movers[1].moving()));
     CHECK(flow.waiting_ticks() > 0);
+    CHECK(flow.active_goal_ticks() == 10000);
+    // Nose to nose the pair shuffles sideways, so speed sees waiting in most ticks; their net
+    // displacement over a tenth of a second stays within a millimeter in more of them.
+    CHECK(flow.waiting_by_displacement() > double(flow.waiting_ticks()) / 200);
+    CHECK(flow.waiting_by_displacement() <= 50);
     CHECK(flow.stuck_movers() == 2);
     CHECK(flow.stuck_now() == 2);
     const auto &a = standstill.fleet().movers[0], &b = standstill.fleet().movers[1];
@@ -1936,10 +1944,14 @@ TEST_CASE("flow metrics ignore a held mover") {
         flow.observe(held);
     }
     CHECK(flow.waiting_ticks() == 0);
+    CHECK(flow.waiting_by_displacement() == 0);
+    CHECK(flow.active_goal_ticks() == 0);
     CHECK(flow.stuck_movers() == 0);
 }
 
 TEST_CASE("flow metrics reject invalid limits and a second simulation") {
+    CHECK_THROWS_AS(FlowMetrics({.waiting_window = 0}), std::invalid_argument);
+    CHECK_THROWS_AS(FlowMetrics({.waiting_distance = -1}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.waiting_speed = 0}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.arrival_distance = -1}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.progress_distance = std::nanf("")}), std::invalid_argument);
@@ -2446,12 +2458,17 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
         });
         CHECK(std::uint64_t(stops) == simulation.motion().safety_stops());
         CHECK(simulation.motion().safety_stop_ticks() >= simulation.motion().safety_stops());
+        // Every cut counts, the negligible ones apart: the others are the stop ticks.
+        CHECK(simulation.motion().safety_cuts() - simulation.motion().negligible_safety_cuts() ==
+              simulation.motion().safety_stop_ticks());
         if (!safety_stop) {
             unguarded = simulation.motion().collisions();
             CHECK(unguarded > 0);
             CHECK(stops == 0);
+            CHECK(simulation.motion().safety_cuts() == 0);
             continue;
         }
+        CHECK(simulation.motion().negligible_safety_cuts() > 0);
         CHECK(simulation.motion().collisions() == 0);
         CHECK(simulation.motion().contact_ticks() == 0);
         CHECK_MESSAGE(simulation.motion().safety_stops() > 0,

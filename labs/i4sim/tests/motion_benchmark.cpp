@@ -173,8 +173,9 @@ int main(int argc, char **argv) {
                 settings.safety_stop = safety_stop;
                 settings.path_planning = path_planning;
                 settings.heatmap = heatmap;
-                const auto run = test::run_motion(load_blueprint(file), seed, settings, ticks,
-                                                  event_directory.has_value());
+                const auto run =
+                    test::run_motion(load_blueprint(file), seed, settings,
+                                     {.ticks = ticks, .keep_events = event_directory.has_value()});
                 const std::chrono::duration<double> seconds(run.seconds);
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(seconds).count();
                 if (event_directory)

@@ -1,5 +1,6 @@
 #include "i4sim/testing/bench_adapter.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/testing/invariants.h"
 #include "i4sim/testing/showcase.h"
 
 #include <algorithm>
@@ -69,10 +70,12 @@ void write_file(const std::filesystem::path &path, const std::string &text) {
 
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
                            std::span<const std::string> variant_settings, double seconds,
-                           const std::filesystem::path &base)
-    : seconds_(seconds) {
+                           const std::filesystem::path &base, double warmup_seconds)
+    : seconds_(seconds), warmup_seconds_(warmup_seconds) {
     if (variant_settings.size() != experiment.variants.size())
         throw std::invalid_argument("Every variant needs its settings");
+    if (!(warmup_seconds >= 0) || !(warmup_seconds < seconds))
+        throw std::runtime_error("The warm-up must be at least 0 and shorter than seconds");
     std::set<std::string> stems;
     for (const auto &name : experiment.scenarios) {
         const auto path = floor_path(name, base);
@@ -97,18 +100,32 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
     }
 }
 
+namespace {
+/// Ticks of `seconds` at `steps_per_second`, rounded up; the tolerance keeps 250 s at 200 steps
+/// per second at 50,000 ticks.
+std::uint64_t ticks_of(double seconds, unsigned steps_per_second) {
+    const double ticks = seconds * steps_per_second;
+    return std::uint64_t(std::ceil(ticks - 1e-9 * ticks));
+}
+} // namespace
+
 std::uint64_t BenchAdapter::ticks(const BenchVariant &variant) const {
-    // Rounded up, so a run lasts at least the seconds asked; the tolerance keeps 250 s at 200
-    // steps per second at 50,000 ticks.
-    const double ticks = seconds_ * variant.settings.steps_per_second;
-    return std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
+    // Rounded up, so a run lasts at least the seconds asked.
+    return std::max<std::uint64_t>(1, ticks_of(seconds_, variant.settings.steps_per_second));
+}
+
+std::uint64_t BenchAdapter::warmup_ticks(const BenchVariant &variant) const {
+    return ticks_of(warmup_seconds_, variant.settings.steps_per_second);
 }
 
 MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                             const std::optional<std::filesystem::path> &event_log) const {
     const auto &variant = variants_.at(run.variant);
-    auto result = run_motion(floors_.at(run.scenario).blueprint, run.seed, variant.settings, ticks(variant),
-                             event_log.has_value());
+    auto result = run_motion(floors_.at(run.scenario).blueprint, run.seed, variant.settings,
+                             {.ticks = ticks(variant),
+                              .warmup_ticks = warmup_ticks(variant),
+                              .keep_events = event_log.has_value(),
+                              .check_invariants = true});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};
@@ -122,7 +139,27 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
         << result.waiting_ticks << ',' << result.stuck_movers << ',' << result.stuck_at_end << ','
         << result.passing_plans << ',' << result.passing_cancelled << ',' << result.passing_contacts << ','
         << result.contact_episodes << ',' << result.safety_stops << ',' << result.safety_stop_ticks << ','
-        << result.ticks;
+        << result.ticks << ',' << result.safety_cuts << ',' << result.negligible_cuts
+        << ','
+        // Ten digits: the rates are deterministic to the bit, and the text stays readable.
+        << std::setprecision(10) << result.products_per_hour << ',' << result.waiting_seconds << ','
+        << result.active_goal_seconds << std::setprecision(6);
+    for (const auto count : result.violations)
+        out << ',' << count;
+    out << ',';
+    if (result.first_violation_tick)
+        out << *result.first_violation_tick;
+}
+
+std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
+    if (!result.first_violation_tick)
+        return std::nullopt;
+    std::string text;
+    for (std::size_t i = 0; i < invariants.size(); ++i)
+        if (result.violations[i] > 0)
+            text += std::string(invariant_name(invariants[i])) + ' ' + std::to_string(result.violations[i]) +
+                    ", ";
+    return text + "first " + result.first_violation;
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {
@@ -164,12 +201,17 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         throw std::runtime_error("runs.csv names an unknown variant: " + fields[0]);
     const double rate = steps_per_second_[std::size_t(variant - variants_.begin())];
     const auto field = [&](std::string_view name) { return number_field(fields, name); };
-    const double hours = field("ticks") / rate / 3600;
+    const double goal_hours = field("active_goal_mover_s") / 3600;
     const std::array<double, metrics.size()> values{
-        field("contacts") + field("safety_stops"),
-        field("completed") / hours,
+        field("safety_cuts") + field("contact_ticks"),
+        field("products_per_hour"),
+        goal_hours > 0 ? field("waiting_mover_s") / goal_hours : 0,
+        field("waiting_mover_s"),
         field("waiting_ticks") / rate,
+        field("overlap_violations") + field("motion_violations") + field("conservation_violations"),
         field("contacts"),
+        field("safety_cuts"),
+        field("negligible_cuts"),
         field("safety_stops"),
         field("safety_stop_ticks") / rate,
         field("contact_ticks") / rate,
@@ -209,6 +251,11 @@ std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
                 summary.contact_episodes += result.contact_episodes;
                 summary.safety_stops += result.safety_stops;
                 summary.runs_with_contacts += result.contacts > 0 ? 1 : 0;
+                summary.safety_cuts += result.safety_cuts;
+                for (const auto count : result.violations)
+                    summary.violations += count;
+                summary.products_per_hour_mean += result.products_per_hour;
+                summary.waiting_displacement_seconds += result.waiting_seconds;
                 summary.stuck_at_end += result.stuck_at_end;
                 summary.safety_stop_seconds += double(result.safety_stop_ticks) / rate;
                 summary.contact_seconds += double(result.contact_ticks) / rate;
@@ -219,6 +266,7 @@ std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
             if (summary.runs == 0)
                 continue;
             summary.completed_mean = completed / double(summary.runs);
+            summary.products_per_hour_mean /= double(summary.runs);
             summaries.push_back(std::move(summary));
         }
     }
@@ -229,7 +277,7 @@ void write_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries
     out << (per_floor ? "mode,blueprint," : "mode,")
         << "runs,completed_mean,completed_min,completed_max,contacts,contact_episodes,runs_with_contacts,"
            "safety_stops,stuck_at_end,safety_stop_seconds,contact_seconds,waiting_seconds,ticks,run_"
-           "seconds\n";
+           "seconds,safety_cuts,products_per_hour_mean,waiting_displacement_seconds,invariant_violations\n";
     for (const auto &s : summaries) {
         write_csv_field(out, s.mode);
         if (per_floor) {
@@ -241,7 +289,10 @@ void write_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries
             << ',' << s.contact_episodes << ',' << s.runs_with_contacts << ',' << s.safety_stops << ','
             << s.stuck_at_end << ',' << std::fixed << std::setprecision(3) << s.safety_stop_seconds << ','
             << s.contact_seconds << ',' << s.waiting_seconds << std::defaultfloat << ',' << s.ticks << ','
-            << std::fixed << std::setprecision(1) << s.run_seconds << std::defaultfloat << '\n';
+            << std::fixed << std::setprecision(1) << s.run_seconds << std::defaultfloat << ','
+            << s.safety_cuts << ',' << std::fixed << std::setprecision(2) << s.products_per_hour_mean << ','
+            << std::setprecision(1) << s.waiting_displacement_seconds << std::defaultfloat << ','
+            << s.violations << '\n';
     }
 }
 
@@ -252,7 +303,7 @@ void write_summary_table(std::ostream &out, std::span<const ModeSummary> summari
     out << std::left << std::setw(int(width)) << "mode" << std::right << std::setw(6) << "runs"
         << std::setw(26) << "products mean (min-max)" << std::setw(10) << "contacts" << std::setw(10)
         << "episodes" << std::setw(12) << "touch runs" << std::setw(8) << "stops" << std::setw(9) << "stop s"
-        << std::setw(8) << "stuck" << '\n';
+        << std::setw(8) << "stuck" << std::setw(9) << "cuts" << std::setw(12) << "violations" << '\n';
     for (const auto &s : summaries) {
         std::ostringstream products;
         products << std::fixed << std::setprecision(1) << s.completed_mean << " (" << s.completed_min << '-'
@@ -261,7 +312,8 @@ void write_summary_table(std::ostream &out, std::span<const ModeSummary> summari
             << std::setw(26) << products.str() << std::setw(10) << s.contacts << std::setw(10)
             << s.contact_episodes << std::setw(12) << s.runs_with_contacts << std::setw(8) << s.safety_stops
             << std::fixed << std::setprecision(1) << std::setw(9) << s.safety_stop_seconds
-            << std::defaultfloat << std::setw(8) << s.stuck_at_end << '\n';
+            << std::defaultfloat << std::setw(8) << s.stuck_at_end << std::setw(9) << s.safety_cuts
+            << std::setw(12) << s.violations << '\n';
     }
 }
 } // namespace i4sim::test

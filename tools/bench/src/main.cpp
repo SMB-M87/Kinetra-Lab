@@ -8,9 +8,12 @@
 // same experiment, each variant of the baseline output with the same variant of the candidate
 // output, for two builds. Outside CTest: an experiment is too slow for every test run.
 //
+// A lab whose adapter checks invariants fails every run that violated one: `run` names each such
+// run, what it violated first and the command that repeats it, after writing every table.
+//
 // Exit codes: 0 done, every candidate better or equivalent; 1 differences found by --compare or
-// --recorded, or a candidate worse; 3 a candidate inconclusive; 2 invalid input or a run that
-// failed.
+// --recorded, or a candidate worse; 3 a candidate inconclusive; 2 invalid input, a run that
+// failed or a run that violated an invariant.
 #include "bench/comparison.h"
 #include "bench/experiment_file.h"
 #include "bench/run_record.h"
@@ -30,6 +33,7 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -180,6 +184,13 @@ void write_file(const std::filesystem::path &path, const std::string &text) {
         throw std::runtime_error("Cannot write " + path.string());
 }
 
+/// The command that repeats one run of the experiment `file` alone.
+std::string replay_command(const std::filesystem::path &file, const std::string &variant,
+                           const std::string &scenario, std::uint32_t seed) {
+    return std::string(program) + " run " + file.string() + " --variant " + variant + " --scenario " +
+           scenario + " --seed " + std::to_string(seed);
+}
+
 /// runs.csv: the lab's columns of each run, its wall time and the command that repeats it alone.
 template <class Adapter>
 std::string runs_table(const Adapter &adapter, const bench::ExperimentFile &experiment,
@@ -203,8 +214,7 @@ std::string runs_table(const Adapter &adapter, const bench::ExperimentFile &expe
         out << ',' << run.seed << ',';
         adapter.write_values(out, result);
         out << ',' << elapsed << ',' << ticks_per_second << ',';
-        bench::write_csv_field(out, std::string(program) + " run " + file.string() + " --variant " + variant +
-                                        " --scenario " + scenario + " --seed " + std::to_string(run.seed));
+        bench::write_csv_field(out, replay_command(file, variant, scenario, run.seed));
         out << '\n';
     }
     return out.str();
@@ -220,6 +230,45 @@ bool report_differences(const std::vector<std::string> &differences, std::string
     else
         std::cout << differences.size() << " differences from " << what << '\n';
     return !differences.empty();
+}
+
+/// Prints every run whose result violated an invariant of the lab, with what it violated and
+/// the command that repeats it; true when there is one. A lab whose adapter has no
+/// `violation()` checks none.
+template <class Adapter>
+bool report_violations(const Adapter &adapter, const bench::ExperimentFile &experiment,
+                       std::span<const kinetra::ExperimentRun> runs,
+                       std::span<const typename Adapter::Result> results, const std::filesystem::path &file) {
+    if constexpr (requires(const Adapter &a, const typename Adapter::Result &r) { a.violation(r); }) {
+        std::size_t failed = 0;
+        for (std::size_t i = 0; i < runs.size(); ++i) {
+            const auto violation = adapter.violation(results[i]);
+            if (!violation)
+                continue;
+            const auto &variant = experiment.matrix.variants[runs[i].variant];
+            const auto &scenario = experiment.matrix.scenarios[runs[i].scenario];
+            std::cout << "Invariant violated: " << variant << '/' << scenario << '/' << runs[i].seed << ": "
+                      << *violation << "\n  replay: " << replay_command(file, variant, scenario, runs[i].seed)
+                      << '\n';
+            ++failed;
+        }
+        if (failed > 0)
+            std::cout << failed << " runs violated an invariant\n";
+        return failed > 0;
+    }
+    return false;
+}
+
+/// Names the lab's columns that an earlier table (`what`) does not have, which are therefore not
+/// compared with it.
+void report_unrecorded(std::string_view columns, std::string_view earlier, std::string_view what) {
+    const auto missing = bench::unrecorded_columns(columns, earlier);
+    if (missing.empty())
+        return;
+    std::cout << "Not in " << what << ", so not compared:";
+    for (const auto &name : missing)
+        std::cout << ' ' << name;
+    std::cout << '\n';
 }
 
 /// A lab without metrics for the comparison.
@@ -271,8 +320,8 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     });
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
 
-    const auto table = runs_table<Adapter>(adapter, experiment, runs,
-                                           std::span<const typename Adapter::Result>(results), options.file);
+    const std::span<const typename Adapter::Result> result_span(results);
+    const auto table = runs_table<Adapter>(adapter, experiment, runs, result_span, options.file);
     adapter.report(std::cout, options.output, runs, results);
     std::cout << std::fixed << std::setprecision(1) << "Wall time " << seconds.count() << " s";
     if (experiment.budget_seconds)
@@ -331,7 +380,12 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
         recording = bench::recording(Adapter::columns, table, logs);
         write_file(*options.output / "recording.csv", *recording);
     }
+    const bool violated = report_violations(adapter, experiment, runs, result_span, options.file);
     bool differs = false;
+    if (recorded)
+        report_unrecorded(Adapter::columns, *recorded, "the recording");
+    if (earlier)
+        report_unrecorded(Adapter::columns, *earlier, "the earlier output");
     if (recorded)
         differs = report_differences(
             bench::compare_recordings(Adapter::columns, *recorded, *recording, !options.filtered()),
@@ -346,7 +400,7 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
                                      "the earlier output") ||
                   differs;
     }
-    return differs ? 1 : verdict;
+    return violated ? 2 : differs ? 1 : verdict;
 }
 
 int run_command(int argc, char **argv) {
@@ -364,12 +418,15 @@ int run_command(int argc, char **argv) {
     if (experiment.lab == "i4sim") {
         const auto adapter = in_file([&] {
             return i4sim::test::BenchAdapter(experiment.matrix, experiment.variant_settings,
-                                             experiment.seconds, base);
+                                             experiment.seconds, base, experiment.warmup_seconds);
         });
         const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
         return run_with(adapter, experiment, options, &metrics);
     }
     if (experiment.lab == "dotio") {
+        if (experiment.warmup_seconds > 0)
+            throw std::runtime_error(options.file.string() +
+                                     ": Dotio measures no warm-up; leave out warmupSeconds");
         const auto adapter = in_file([&] {
             return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                 experiment.seconds);
@@ -377,6 +434,9 @@ int run_command(int argc, char **argv) {
         return run_with(adapter, experiment, options);
     }
     if (experiment.lab == "demo") {
+        if (experiment.warmup_seconds > 0)
+            throw std::runtime_error(options.file.string() +
+                                     ": Demo measures no warm-up; leave out warmupSeconds");
         const auto adapter = in_file([&] {
             return demo::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                experiment.seconds);

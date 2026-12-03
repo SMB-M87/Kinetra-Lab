@@ -17,8 +17,9 @@ namespace i4sim::detail {
 class SafetyStop {
   public:
     /// Cuts mover `step.mover`'s move of this tick, its velocity and the leftover of its
-    /// earlier moves, to the part it can travel without touching; counts a cut of more than
-    /// `PerTickSettings::negligible_cut` and logs a `safety_stop` event when a stop starts.
+    /// earlier moves, to the part it can travel without touching; counts every cut, one of
+    /// more than `PerTickSettings::negligible_cut` also as a stop tick, and logs a
+    /// `safety_stop` event when a stop starts.
     void run(MoverStep &step);
 
     /// Stops that started, over the whole run: a mover stopped in consecutive ticks counts
@@ -26,9 +27,17 @@ class SafetyStop {
     std::uint64_t stops() const { return stops_; }
     /// Ticks summed over every mover that the safety stop shortened.
     std::uint64_t stop_ticks() const { return stop_ticks_; }
+    /// Every cut, over the whole run: mover-ticks in which the safety stop shortened the move
+    /// by any amount, also by `PerTickSettings::negligible_cut` or less, which `stops()` and
+    /// `stop_ticks()` leave out. Each is a tick in which steering would have let the mover
+    /// touch, or come closer than the gap. `cuts() - negligible_cuts() == stop_ticks()`.
+    std::uint64_t cuts() const { return cuts_; }
+    /// The cuts of at most `PerTickSettings::negligible_cut`: a mover flush with its neighbor
+    /// or a border, which rounding puts a hair inside the gap.
+    std::uint64_t negligible_cuts() const { return negligible_cuts_; }
 
   private:
-    std::uint64_t stops_{}, stop_ticks_{};
+    std::uint64_t stops_{}, stop_ticks_{}, cuts_{}, negligible_cuts_{};
     /// Per mover, the last tick in which the safety stop shortened its move, plus one; zero
     /// before the first.
     std::vector<std::uint64_t> stopped_until_;

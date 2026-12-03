@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -75,16 +76,22 @@ const bench::ComparisonRow &pooled(const bench::CandidateResult &result, std::si
 }
 } // namespace
 
-TEST_CASE("a tier is better below zero, worse past the margin, equivalent within it, otherwise "
-          "inconclusive") {
+TEST_CASE("a tier is better below zero, worse above zero and past the margin, equivalent within it, "
+          "otherwise inconclusive") {
     using bench::Verdict;
     using kinetra::Interval;
     CHECK(bench::judge(Interval{-3, -1}, 0) == Verdict::better);
     CHECK(bench::judge(Interval{-0.5, -0.1}, 1) == Verdict::better);
-    // Past the margin on the worse side, whether or not the interval also reaches below zero.
+    // Wholly above zero and past the margin on the worse side.
     CHECK(bench::judge(Interval{2, 3}, 1) == Verdict::worse);
-    CHECK(bench::judge(Interval{-0.5, 1.5}, 1) == Verdict::worse);
-    CHECK(bench::judge(Interval{-1, 0.5}, 0) == Verdict::worse);
+    CHECK(bench::judge(Interval{0.5, 1.5}, 1) == Verdict::worse);
+    CHECK(bench::judge(Interval{0.1, 0.5}, 0) == Verdict::worse);
+    // Straddling zero past the margin is not shown worse: inconclusive, the next tier decides
+    // (the rule settled with the user on 2026-12-03). The departure-check experiment's cuts,
+    // [-3.4 %, +5.8 %] without a margin, are such a tier.
+    CHECK(bench::judge(Interval{-0.5, 1.5}, 1) == Verdict::inconclusive);
+    CHECK(bench::judge(Interval{-1, 0.5}, 0) == Verdict::inconclusive);
+    CHECK(bench::judge(Interval{-0.034, 0.058}, 0) == Verdict::inconclusive);
     // Within the margin on both sides, bounds included.
     CHECK(bench::judge(Interval{-1, 1}, 1) == Verdict::equivalent);
     CHECK(bench::judge(Interval{0.2, 0.8}, 1) == Verdict::equivalent);
@@ -165,6 +172,38 @@ TEST_CASE("a higher tier decides before a lower one, and a change within the mar
     CHECK(pooled(results[1], 1).relative_change == doctest::Approx(-0.005));
     // The margin of a tier pooled by difference is a share of the baseline's mean.
     CHECK(pooled(results[1], 2).margin == doctest::Approx(0.05 * pooled(results[1], 2).baseline_mean));
+}
+
+TEST_CASE("a tier whose interval straddles zero passes to the next, which decides") {
+    // Cuts up or down by one in alternate seeds: a tier-1 interval around zero, no margin.
+    const auto cuts = [](std::vector<double> &v, std::uint32_t seed) { v[0] += seed % 2 == 0 ? 1 : -1; };
+    // With the same products, much less waiting decides on tier 3.
+    const auto less_waiting = changed([&](std::vector<double> &v, std::size_t, std::uint32_t seed) {
+        cuts(v, seed);
+        v[0] = std::max(v[0], 0.0);
+        v[2] *= 0.5;
+    });
+    // With nothing else changed, no tier decides: inconclusive, named by tier 1.
+    const auto alone = changed([&](std::vector<double> &v, std::size_t, std::uint32_t seed) {
+        cuts(v, seed);
+        v[0] = std::max(v[0], 0.0);
+    });
+    const auto results = compare_with_baseline(
+        {runs("base", baseline_values), runs("less-waiting", less_waiting), runs("alone", alone)});
+    REQUIRE(results.size() == 2);
+    for (const auto &result : results) {
+        CAPTURE(result.candidate);
+        REQUIRE(pooled(result, 0).interval);
+        CHECK(pooled(result, 0).interval->low < 0);
+        CHECK(pooled(result, 0).interval->high > 0);
+        CHECK(pooled(result, 0).verdict == bench::Verdict::inconclusive);
+        CHECK(pooled(result, 1).verdict == bench::Verdict::equivalent);
+    }
+    CHECK(results[0].verdict == bench::Verdict::better);
+    CHECK(results[0].deciding_tier == 2);
+    CHECK(results[1].verdict == bench::Verdict::inconclusive);
+    CHECK(results[1].deciding_tier == 0);
+    CHECK(bench::verdict_status(results) == 3);
 }
 
 TEST_CASE("several candidates get Holm-corrected intervals on the tiers, and 95 % elsewhere") {

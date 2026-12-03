@@ -437,7 +437,10 @@ Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double mar
         return Verdict::inconclusive;
     if (worse_oriented->high < 0)
         return Verdict::better;
-    if (worse_oriented->high > margin)
+    // Worse only when the whole interval lies above zero, so that a change shown worse is
+    // worse; one that straddles zero is inconclusive on this tier and the next tier decides
+    // (settled with the user on 2026-12-03).
+    if (worse_oriented->low > 0 && worse_oriented->high > margin)
         return Verdict::worse;
     return kinetra::equivalent(*worse_oriented, margin) ? Verdict::equivalent : Verdict::inconclusive;
 }
@@ -480,15 +483,26 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             judge_tier(row, objective.metrics[tier.metric], tier);
         }
     }
-    for (auto &result : results)
+    for (auto &result : results) {
+        // The first tier that is better or worse decides. An equivalent or inconclusive tier
+        // passes to the next; with none decisive, an inconclusive tier leaves the candidate
+        // inconclusive, named by the first such tier.
+        std::optional<std::size_t> open;
         for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
             const auto verdict = *result.rows[objective.tiers[t].metric].verdict;
-            if (verdict != Verdict::equivalent) {
+            if (verdict == Verdict::better || verdict == Verdict::worse) {
                 result.verdict = verdict;
                 result.deciding_tier = t;
                 break;
             }
+            if (verdict == Verdict::inconclusive && !open)
+                open = t;
         }
+        if (!result.deciding_tier && open) {
+            result.verdict = Verdict::inconclusive;
+            result.deciding_tier = open;
+        }
+    }
     return results;
 }
 
@@ -557,8 +571,10 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
     }
     out << "\nTier by tier: *better* when the tier's interval lies wholly on the better side of zero; "
            "*worse* "
-           "when it reaches past the margin on the worse side; *equivalent* when it lies within the margin, "
-           "and the next tier decides; *inconclusive* otherwise: more seeds, or the user decides.\n";
+           "when it lies wholly on the worse side and reaches past the margin; *equivalent* when it lies "
+           "within the margin; *inconclusive* otherwise, as when it straddles zero. An equivalent or "
+           "inconclusive tier passes to the next; when none is better or worse, the candidate is "
+           "inconclusive if a tier is: more seeds, or the user decides.\n";
     for (const auto &result : results) {
         out << "\n## " << result.candidate << " against " << result.baseline << "\n\n";
         write_tiers(out, objective, result);

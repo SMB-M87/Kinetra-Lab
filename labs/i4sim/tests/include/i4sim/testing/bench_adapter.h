@@ -6,7 +6,8 @@
 // the variants' settings, one run, its columns, its event log and the summary per variant.
 //
 // runs.csv keeps the columns of the sweep this adapter replaced, `mode` and `blueprint` for the
-// variant and the scenario among them, so that its recording compares equal.
+// variant and the scenario among them, and adds i4sim's new metrics and invariant counts after
+// them (#243, step 7), so that a recording made before them still compares in its columns.
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/motion_run.h"
@@ -47,30 +48,42 @@ class BenchAdapter {
     /// What one run gives; kinetra_bench reads its `ticks` and its wall time `seconds`.
     using Result = MotionRun;
 
-    /// The compared columns of runs.csv, the key first.
+    /// The compared columns of runs.csv, the key first. After `ticks`: SAFETY STOP's every cut
+    /// and its negligible ones (mover-ticks); over the time after the warm-up, products per
+    /// simulated hour, mover-seconds waiting by displacement and mover-seconds with an active
+    /// goal; the violations of each invariant (see Invariant) and the first one's tick, empty
+    /// without one.
     static constexpr std::string_view columns =
         "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,waiting_ticks,stuck_movers,"
         "stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,safety_stops,"
-        "safety_stop_ticks,ticks";
+        "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
+        "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
+        "first_violation_tick";
 
     /// Loads the floor of every scenario of `experiment` and reads the motion settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
     /// `experiment.variants`, as a scenario writes `motion` (see parse_motion_settings()). A
     /// floor is a catalog name (`3840x2400`), the test fixture `test-environment`, or a path
     /// ending in `.json`, relative to `base`. Each run simulates `seconds` at its variant's step
-    /// (see ticks()). Throws std::runtime_error naming the problem: invalid settings, two floors
-    /// whose files share a name in any case (their event logs would be one file), a blueprint
-    /// that does not load, or seconds that would give some variant more than 100,000,000 ticks.
+    /// (see ticks()), and measures throughput and waiting after its first `warmup_seconds`,
+    /// at least zero and less than `seconds`. Every run checks the invariants after every tick.
+    /// Throws std::runtime_error naming the problem: invalid settings, two floors whose files
+    /// share a name in any case (their event logs would be one file), a blueprint that does
+    /// not load, a warm-up outside its range, or seconds that would give some variant more
+    /// than 100,000,000 ticks.
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
-                 double seconds, const std::filesystem::path &base);
+                 double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
 
     const std::vector<BenchVariant> &variants() const { return variants_; }
     const std::vector<BenchFloor> &floors() const { return floors_; }
     double seconds() const { return seconds_; }
+    double warmup_seconds() const { return warmup_seconds_; }
 
     /// Ticks a run of `variant` takes to simulate seconds() at its step, rounded up: at the
     /// default 200 steps per second, 250 seconds are 50,000 ticks.
     std::uint64_t ticks(const BenchVariant &variant) const;
+    /// Ticks of the warm-up of a run of `variant`, rounded up as ticks().
+    std::uint64_t warmup_ticks(const BenchVariant &variant) const;
 
     /// Runs `run` (indices into variants() and floors(), and its seed) with run_motion(), and
     /// writes its event log to `event_log` when given, which the result then does not keep.
@@ -80,6 +93,11 @@ class BenchAdapter {
 
     /// Writes the result columns of `result`, those of `columns` after the key, comma-separated.
     void write_values(std::ostream &out, const MotionRun &result) const;
+
+    /// What of `result` violates an invariant, for a reader: the count of each invariant
+    /// violated and the first violation; none for a run without one. kinetra_bench fails such
+    /// a run.
+    std::optional<std::string> violation(const MotionRun &result) const;
 
     /// The event log file of `run` under an events directory: `variant/floor-seed.csv`, the
     /// floor by its file's name without `.json`.
@@ -93,16 +111,16 @@ class BenchAdapter {
   private:
     std::vector<BenchVariant> variants_;
     std::vector<BenchFloor> floors_;
-    double seconds_{};
+    double seconds_{}, warmup_seconds_{};
 };
 
 /// i4sim's metrics and objective for kinetra_bench's paired comparison, read from runs.csv, so
 /// that two outputs compare without running anything. Built from the variants' settings alone,
 /// without loading a floor. Thread-safe once built.
 ///
-/// The objective is the design's (#243), with the columns that exist until i4sim's new metrics:
-/// tier 1 counts the contacts steering made or would have made, tier 2 throughput, tier 3
-/// waiting by speed (`waiting_for_progress()`), which the measure by displacement joins later.
+/// The objective is the design's (#243): tier 1 counts the contacts steering made or would have
+/// made, every cut of SAFETY STOP among them (D6), tier 2 throughput and tier 3 waiting by
+/// displacement per mover-hour with an active goal, both after the warm-up (D5, D7).
 class BenchMetrics {
   public:
     /// A metric of runs.csv: its name with its unit, its label for a reader, whether a lower
@@ -120,15 +138,23 @@ class BenchMetrics {
 
     static constexpr std::array metrics{
         // SAFETY STOP cuts every move that would touch, so contacts stay zero by construction:
-        // each cut is a contact steering would have made. With SAFETY STOP off the cuts are zero
-        // and the contacts count.
-        Metric{"steering_contacts", "contacts and SAFETY STOP cuts", true, false, true},
+        // each cut is a tick in which steering would have let a mover touch. With SAFETY STOP
+        // off the cuts are zero and the contacts count, in pair-ticks.
+        Metric{"steering_contacts", "SAFETY STOP cuts and contacts, in mover- and pair-ticks", true, false,
+               true},
         Metric{"products_per_hour", "products per simulated hour", false, true, false},
-        // Mover-seconds by waiting_for_progress(), the speed of one step: the measure by
-        // displacement comes with i4sim's new metrics.
-        Metric{"waiting_mover_s", "mover-seconds waiting, by speed", true, false, false},
+        Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
+               false},
+        Metric{"waiting_mover_s", "mover-seconds waiting, by displacement", true, false, false},
+        // waiting_for_progress(), the speed of one step, beside the measure by displacement
+        // until #244 (D8); over the whole run, without a warm-up.
+        Metric{"waiting_speed_mover_s", "mover-seconds waiting, by speed", true, false, false},
+        Metric{"invariant_violations", "invariant violations", true, false, true},
         Metric{"contacts", "contacts", true, false, true},
-        Metric{"safety_stops", "SAFETY STOP cuts", true, false, true},
+        Metric{"safety_cuts", "SAFETY STOP cuts, in mover-ticks", true, false, true},
+        Metric{"negligible_cuts", "SAFETY STOP cuts of a negligible length, in mover-ticks", true, false,
+               true},
+        Metric{"safety_stops", "SAFETY STOP stops", true, false, true},
         Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, false},
         Metric{"contact_pair_s", "pair-seconds in contact", true, false, true},
         Metric{"contact_episodes", "contact episodes", true, false, true},
@@ -142,7 +168,7 @@ class BenchMetrics {
     static constexpr std::array objective{
         Tier{"steering_contacts", 0},
         Tier{"products_per_hour", 0.01},
-        Tier{"waiting_mover_s", 0.05},
+        Tier{"waiting_s_per_goal_h", 0.05},
     };
 
     /// Reads the steps per second of every variant from `variant_settings`, parallel to
@@ -151,9 +177,10 @@ class BenchMetrics {
 
     /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
     /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
-    /// `ticks_per_second` and `replay`. Counters in ticks become seconds at the variant's step,
-    /// and products per hour count over the ticks the run made. Throws std::runtime_error for
-    /// another number of fields, an unknown variant or a field that is not a number.
+    /// `ticks_per_second` and `replay`. Counters in ticks become seconds at the variant's step;
+    /// products per hour and waiting by displacement are the run's own, after its warm-up.
+    /// Throws std::runtime_error for another number of fields, an unknown variant or a field
+    /// that is not a number.
     std::vector<double> values(std::span<const std::string> fields) const;
 
   private:
@@ -174,6 +201,11 @@ struct ModeSummary {
     /// Runs with at least one contact.
     std::size_t runs_with_contacts{};
     std::size_t stuck_at_end{};
+    /// SAFETY STOP's every cut, in mover-ticks, and the invariant violations, added up.
+    std::uint64_t safety_cuts{}, violations{};
+    /// The mean over the runs of products per hour after the warm-up, and the mover-seconds
+    /// waiting by displacement after it, added up.
+    double products_per_hour_mean{}, waiting_displacement_seconds{};
     /// Simulated seconds, added up over the runs: mover-seconds in SAFETY STOP, pair-seconds in
     /// contact and mover-seconds waiting (MotionRun's `safety_stop_ticks`, `contact_ticks` and
     /// `waiting_ticks`, each divided by its variant's steps per second), so that variants at

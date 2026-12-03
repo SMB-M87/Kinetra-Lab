@@ -19,10 +19,34 @@ constexpr std::size_t key_columns = 3;
 
 using Rows = std::vector<std::pair<std::string, std::vector<std::string>>>;
 
-/// The runs of a table under `header` by key, in their order; `which` names the table in an
-/// error. A line may end in a carriage return, as a checkout on Windows can give a recording.
-Rows table_rows(std::string_view text, std::string_view header, const std::string &which) {
+/// A table's column names and its runs by key, in their order.
+struct Table {
+    std::vector<std::string> names;
     Rows rows;
+};
+
+/// Whether `header`'s names are some of `full`'s, in `full`'s order, with the key first.
+bool part_of(const std::vector<std::string> &header, const std::vector<std::string> &full) {
+    if (header.size() < key_columns || !std::equal(full.begin(), full.begin() + key_columns, header.begin()))
+        return false;
+    auto at = full.begin();
+    for (const auto &name : header) {
+        at = std::find(at, full.end(), name);
+        if (at == full.end())
+            return false;
+        ++at;
+    }
+    return true;
+}
+
+/// The runs of a table under `header` by key, in their order; `which` names the table in an
+/// error. With `partial`, the table may have only some of `header`'s columns, in its order and
+/// with the key: an earlier table written before columns were added. A line may end in a
+/// carriage return, as a checkout on Windows can give a recording.
+Table read_table(std::string_view text, std::string_view header, const std::string &which,
+                 bool partial = false) {
+    Table table;
+    auto &rows = table.rows;
     std::istringstream in{std::string(text)};
     std::string line;
     const auto next = [&] {
@@ -32,9 +56,14 @@ Rows table_rows(std::string_view text, std::string_view header, const std::strin
             line.pop_back();
         return true;
     };
-    if (!next() || line != header)
+    const bool read = next();
+    if (read && line == header)
+        table.names = csv_fields(header);
+    else if (read && partial && part_of(csv_fields(line), csv_fields(header)))
+        table.names = csv_fields(line);
+    else
         throw std::runtime_error("The " + which + " does not start with the experiment's header");
-    const auto columns = csv_fields(header).size();
+    const auto columns = table.names.size();
     while (next()) {
         if (line.empty())
             continue;
@@ -44,32 +73,60 @@ Rows table_rows(std::string_view text, std::string_view header, const std::strin
                                      " fields: " + line);
         rows.emplace_back(fields[0] + '/' + fields[1] + '/' + fields[2], std::move(fields));
     }
-    return rows;
+    return table;
 }
 
-/// The differences between two tables of runs under `header`, in their columns after the key up
-/// to `columns`: one line per column that differs, per run of `now` that `before` lacks, and,
-/// when `whole`, per run of `before` that `now` lacks. `earlier` names `before` in those lines.
-std::vector<std::string> compare_rows(const Rows &before, const Rows &now, std::string_view header,
-                                      std::size_t columns, bool whole, const std::string &earlier) {
-    const auto names = csv_fields(header);
+/// The differences between two tables of runs, in `before`'s columns after the key that are
+/// among `compared`, each with the column of that name in `now`: one line per column that
+/// differs, per run of `now` that `before` lacks, and, when `whole`, per run of `before` that
+/// `now` lacks. `earlier` names `before` in those lines.
+std::vector<std::string> compare_tables(const Table &before, const Table &now,
+                                        const std::vector<std::string> &compared, bool whole,
+                                        const std::string &earlier) {
+    // Each compared column of `before` with its index in `now`.
+    std::vector<std::pair<std::size_t, std::size_t>> columns;
+    for (std::size_t c = key_columns; c < before.names.size(); ++c)
+        if (std::find(compared.begin(), compared.end(), before.names[c]) != compared.end())
+            columns.emplace_back(c,
+                                 std::size_t(std::find(now.names.begin(), now.names.end(), before.names[c]) -
+                                             now.names.begin()));
     std::vector<std::string> differences;
-    for (const auto &[key, fields] : now) {
-        const auto match =
-            std::find_if(before.begin(), before.end(), [&](const auto &row) { return row.first == key; });
-        if (match == before.end()) {
+    for (const auto &[key, fields] : now.rows) {
+        const auto match = std::find_if(before.rows.begin(), before.rows.end(),
+                                        [&](const auto &row) { return row.first == key; });
+        if (match == before.rows.end()) {
             differences.push_back(key + ": not in the " + earlier);
             continue;
         }
-        for (std::size_t c = key_columns; c < columns; ++c)
-            if (match->second[c] != fields[c])
-                differences.push_back(key + ": " + names[c] + " " + match->second[c] + " -> " + fields[c]);
+        for (const auto &[c, n] : columns)
+            if (match->second[c] != fields[n])
+                differences.push_back(key + ": " + before.names[c] + " " + match->second[c] + " -> " +
+                                      fields[n]);
     }
     if (whole)
-        for (const auto &[key, fields] : before)
-            if (std::none_of(now.begin(), now.end(), [&](const auto &row) { return row.first == key; }))
+        for (const auto &[key, fields] : before.rows)
+            if (std::none_of(now.rows.begin(), now.rows.end(),
+                             [&](const auto &row) { return row.first == key; }))
                 differences.push_back(key + ": not run now");
     return differences;
+}
+
+/// The names of `table`'s columns after the key that `earlier`, a header, lacks.
+std::vector<std::string> missing_columns(std::string_view table, std::string_view earlier) {
+    const auto names = csv_fields(table), had = csv_fields(earlier);
+    std::vector<std::string> missing;
+    for (std::size_t c = key_columns; c < names.size(); ++c)
+        if (std::find(had.begin(), had.end(), names[c]) == had.end())
+            missing.push_back(names[c]);
+    return missing;
+}
+
+/// The first line of `text`, without a carriage return.
+std::string first_line(std::string_view text) {
+    auto line = std::string(text.substr(0, text.find('\n')));
+    if (line.ends_with('\r'))
+        line.pop_back();
+    return line;
 }
 } // namespace
 
@@ -123,7 +180,7 @@ std::string recording_header(std::string_view columns) {
 std::vector<std::vector<std::string>> runs_lines(std::string_view columns, std::string_view runs_csv,
                                                  const std::string &which) {
     std::vector<std::vector<std::string>> lines;
-    for (auto &row : table_rows(runs_csv, runs_header(columns), which))
+    for (auto &row : read_table(runs_csv, runs_header(columns), which).rows)
         lines.push_back(std::move(row.second));
     return lines;
 }
@@ -143,14 +200,18 @@ std::string fingerprint(std::string_view text) {
 std::vector<std::string> compare_runs(std::string_view columns, std::string_view earlier,
                                       std::string_view current, bool whole) {
     const auto header = runs_header(columns);
-    return compare_rows(table_rows(earlier, header, "earlier runs.csv"),
-                        table_rows(current, header, "current runs.csv"), header, csv_fields(columns).size(),
-                        whole, "earlier output");
+    return compare_tables(read_table(earlier, header, "earlier runs.csv", true),
+                          read_table(current, header, "current runs.csv"), csv_fields(columns), whole,
+                          "earlier output");
+}
+
+std::vector<std::string> unrecorded_columns(std::string_view columns, std::string_view earlier) {
+    return missing_columns(columns, first_line(earlier));
 }
 
 std::string recording(std::string_view columns, std::string_view runs_csv,
                       std::span<const std::filesystem::path> event_logs) {
-    const auto rows = table_rows(runs_csv, runs_header(columns), "runs.csv");
+    const auto rows = read_table(runs_csv, runs_header(columns), "runs.csv").rows;
     if (rows.size() != event_logs.size())
         throw std::runtime_error("runs.csv has " + std::to_string(rows.size()) + " runs, but there are " +
                                  std::to_string(event_logs.size()) + " event logs");
@@ -174,9 +235,9 @@ std::string recording(std::string_view columns, std::string_view runs_csv,
 std::vector<std::string> compare_recordings(std::string_view columns, std::string_view recorded,
                                             std::string_view current, bool whole) {
     const auto header = recording_header(columns);
-    return compare_rows(table_rows(recorded, header, "recording"),
-                        table_rows(current, header, "current recording"), header, csv_fields(header).size(),
-                        whole, "recording");
+    return compare_tables(read_table(recorded, header, "recording", true),
+                          read_table(current, header, "current recording"), csv_fields(header), whole,
+                          "recording");
 }
 
 std::vector<std::string> compare_event_logs(std::span<const std::filesystem::path> files,

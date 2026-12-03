@@ -1,0 +1,10 @@
+{
+  "lab": "i4sim",
+  "description": "A seeded invariant violation: test-environment with two movers that start touching, which SAFETY STOP cannot undo",
+  "seconds": 1,
+  "scenarios": ["../../../labs/i4sim/tests/touching-start.json"],
+  "seeds": [1],
+  "variants": {
+    "improved": {}
+  }
+}
