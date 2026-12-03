@@ -4,6 +4,7 @@
 // variant's settings mean is the lab adapter's.
 #include <kinetra/experiment/runner.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -26,15 +27,18 @@ struct ExperimentFile {
     kinetra::Experiment matrix;
     /// The JSON text of each variant's object, parallel to `matrix.variants`, for the lab to read.
     std::vector<std::string> variant_settings;
+    /// The variant every other variant is compared with, an index into `matrix.variants`; none
+    /// when the file names no `baseline`, and `run` then compares nothing.
+    std::optional<std::size_t> baseline;
 };
 
 /// Reads an experiment file's JSON text: `lab`, `seconds`, `scenarios`, `seeds` and `variants`,
-/// and optionally `description` and `budgetSeconds`. `seeds` is a list of whole numbers or a
-/// range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in the
-/// file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a
-/// wrong type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name
-/// that is not letters, digits, `-` and `_`, two variant names that differ only in case, a
-/// seed or range outside 0 to 4294967295, or seconds that are not positive.
+/// and optionally `description`, `budgetSeconds` and `baseline`, the name of a variant. `seeds` is a list of
+/// whole numbers or a range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in
+/// the file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a wrong
+/// type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that is not letters,
+/// digits, `-` and `_`, two variant names that differ only in case, a seed or range outside 0 to 4294967295,
+/// seconds that are not positive, or a baseline that names no variant.
 ExperimentFile parse_experiment_file(std::string_view text);
 
 /// parse_experiment_file() of the file at `path`; errors name the file.

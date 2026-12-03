@@ -120,6 +120,26 @@ std::string recording_header(std::string_view columns) {
     return std::string(columns) + std::string(log_columns);
 }
 
+std::vector<std::vector<std::string>> runs_lines(std::string_view columns, std::string_view runs_csv,
+                                                 const std::string &which) {
+    std::vector<std::vector<std::string>> lines;
+    for (auto &row : table_rows(runs_csv, runs_header(columns), which))
+        lines.push_back(std::move(row.second));
+    return lines;
+}
+
+std::string fingerprint(std::string_view text) {
+    std::uint64_t hash = 0xcbf29ce484222325;
+    for (const char c : text) {
+        if (c == '\r')
+            continue;
+        hash = (hash ^ std::uint8_t(c)) * 0x100000001b3;
+    }
+    std::ostringstream out;
+    out << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return out.str();
+}
+
 std::vector<std::string> compare_runs(std::string_view columns, std::string_view earlier,
                                       std::string_view current, bool whole) {
     const auto header = runs_header(columns);
@@ -142,17 +162,11 @@ std::string recording(std::string_view columns, std::string_view runs_csv,
             write_csv_field(out, rows[i].second[c]);
             out << ',';
         }
-        // FNV-1a over the log's bytes, and its lines but the header. Carriage returns are left
-        // out, so a log written on Windows gives the same two values.
-        std::uint64_t hash = 0xcbf29ce484222325, lines = 0;
-        for (const char c : read_file(event_logs[i])) {
-            if (c == '\r')
-                continue;
-            hash = (hash ^ std::uint8_t(c)) * 0x100000001b3;
-            lines += c == '\n';
-        }
-        out << (lines > 0 ? lines - 1 : 0) << ',' << std::hex << std::setw(16) << std::setfill('0') << hash
-            << std::dec << std::setfill(' ') << '\n';
+        // The log's lines but the header, and its fingerprint; carriage returns are left out of
+        // both, so a log written on Windows gives the same two values.
+        const auto log = read_file(event_logs[i]);
+        const auto lines = std::uint64_t(std::count(log.begin(), log.end(), '\n'));
+        out << (lines > 0 ? lines - 1 : 0) << ',' << fingerprint(log) << '\n';
     }
     return out.str();
 }

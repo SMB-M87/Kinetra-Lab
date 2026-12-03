@@ -27,6 +27,16 @@ std::string runs_header(std::string_view columns);
 /// The header of recording.csv for a lab's compared `columns`.
 std::string recording_header(std::string_view columns);
 
+/// The lines of a runs.csv text under `columns` but its header, each split into its fields, in
+/// the order of the file; `which` names the table in an error. Throws std::runtime_error when
+/// the header is not runs_header(`columns`) or a line has the wrong number of fields.
+std::vector<std::vector<std::string>> runs_lines(std::string_view columns, std::string_view runs_csv,
+                                                 const std::string &which = "runs.csv");
+
+/// A 64-bit FNV-1a fingerprint of `text`'s bytes without carriage returns, in sixteen
+/// hexadecimal digits: the same for a file checked out on Windows as on Linux.
+std::string fingerprint(std::string_view text);
+
 /// Compares an earlier runs.csv text with the current one, run by run, keyed by the first three
 /// columns: every compared column must be equal, the times and the replay command may differ.
 /// Returns one line per difference: a column that differs (`key: column before -> now`), a run

@@ -1,0 +1,333 @@
+// Tests of kinetra_bench's paired comparison: the verdict rule, the pairing of runs, the rows of
+// comparison.csv and report.md, on runs made up so that the answer is known.
+#include "bench/comparison.h"
+#include "bench/run_record.h"
+#include "bench/tables.h"
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+/// Tier 1 a count that should be zero (no margin), tier 2 a rate pooled by log ratio (1 %),
+/// tier 3 a waiting time (5 %), and one descriptive metric.
+bench::Objective objective() {
+    using bench::Direction;
+    using bench::Pooling;
+    return {
+        .metrics = {{"cuts", "cuts", Direction::lower_is_better, Pooling::difference, true},
+                    {"products_per_hour", "products", Direction::higher_is_better, Pooling::log_ratio, false},
+                    {"waiting_s", "waiting", Direction::lower_is_better, Pooling::difference, false},
+                    {"speed", "speed", Direction::higher_is_better, Pooling::log_ratio, false}},
+        .tiers = {{0, 0}, {1, 0.01}, {2, 0.05}}};
+}
+
+/// The values of one run: `seed` spreads the baseline over seeds, as floors and seeds do.
+using Values = std::function<std::vector<double>(std::size_t scenario, std::uint32_t seed)>;
+
+/// Runs of `variant` on two scenarios, a hundred times apart, and `seeds` seeds each.
+std::vector<bench::RunValues> runs(const std::string &variant, const Values &values,
+                                   std::uint32_t seeds = 12) {
+    std::vector<bench::RunValues> list;
+    for (std::size_t s = 0; s < 2; ++s)
+        for (std::uint32_t seed = 1; seed <= seeds; ++seed)
+            list.push_back(
+                {.variant = variant,
+                 .scenario = s == 0 ? "small" : "large",
+                 .seed = seed,
+                 .values = values(s, seed),
+                 .replay = "replay " + variant + ' ' + std::to_string(s) + ' ' + std::to_string(seed)});
+    return list;
+}
+
+/// The baseline: a few cuts, products and waiting that vary over seeds, a hundred times more on
+/// the large scenario.
+std::vector<double> baseline_values(std::size_t scenario, std::uint32_t seed) {
+    const double scale = scenario == 0 ? 1 : 100;
+    return {double(seed % 3), scale * (100 + double(seed % 5)), scale * (10 + double(seed % 4)), 1000};
+}
+
+/// `values` with `change` applied to the baseline's values.
+Values changed(const std::function<void(std::vector<double> &, std::size_t, std::uint32_t)> &change) {
+    return [change](std::size_t scenario, std::uint32_t seed) {
+        auto values = baseline_values(scenario, seed);
+        change(values, scenario, seed);
+        return values;
+    };
+}
+
+/// One output: the baseline `base` and every candidate, then compared with `base`.
+std::vector<bench::CandidateResult>
+compare_with_baseline(const std::vector<std::vector<bench::RunValues>> &outputs) {
+    std::vector<bench::RunValues> all;
+    for (const auto &output : outputs)
+        all.insert(all.end(), output.begin(), output.end());
+    return bench::compare(objective(), bench::pair_variants(all, "base"));
+}
+
+const bench::ComparisonRow &pooled(const bench::CandidateResult &result, std::size_t metric) {
+    return result.rows.at(metric);
+}
+} // namespace
+
+TEST_CASE("a tier is better below zero, worse past the margin, equivalent within it, otherwise "
+          "inconclusive") {
+    using bench::Verdict;
+    using kinetra::Interval;
+    CHECK(bench::judge(Interval{-3, -1}, 0) == Verdict::better);
+    CHECK(bench::judge(Interval{-0.5, -0.1}, 1) == Verdict::better);
+    // Past the margin on the worse side, whether or not the interval also reaches below zero.
+    CHECK(bench::judge(Interval{2, 3}, 1) == Verdict::worse);
+    CHECK(bench::judge(Interval{-0.5, 1.5}, 1) == Verdict::worse);
+    CHECK(bench::judge(Interval{-1, 0.5}, 0) == Verdict::worse);
+    // Within the margin on both sides, bounds included.
+    CHECK(bench::judge(Interval{-1, 1}, 1) == Verdict::equivalent);
+    CHECK(bench::judge(Interval{0.2, 0.8}, 1) == Verdict::equivalent);
+    CHECK(bench::judge(Interval{0, 0}, 0) == Verdict::equivalent);
+    // Possibly better beyond the margin, not shown better.
+    CHECK(bench::judge(Interval{-2, 0.5}, 1) == Verdict::inconclusive);
+    CHECK(bench::judge(Interval{-2, 0}, 1) == Verdict::inconclusive);
+    CHECK(bench::judge(std::nullopt, 1) == Verdict::inconclusive);
+}
+
+TEST_CASE("a baseline against itself gives zero differences and is equivalent on every tier") {
+    const auto results =
+        compare_with_baseline({runs("base", baseline_values), runs("again", baseline_values)});
+    REQUIRE(results.size() == 1);
+    const auto &result = results[0];
+    CHECK(result.candidate == "again");
+    CHECK(result.baseline == "base");
+    CHECK(result.verdict == bench::Verdict::equivalent);
+    CHECK_FALSE(result.deciding_tier);
+    // Every metric, pooled and per scenario: zero difference, an interval of zero width at zero.
+    CHECK(result.rows.size() == 4 + 4 * 2);
+    for (const auto &row : result.rows) {
+        CAPTURE(row.metric);
+        CAPTURE(row.scenario);
+        CHECK(row.estimate == 0);
+        REQUIRE(row.interval);
+        CHECK(row.interval->low == 0);
+        CHECK(row.interval->high == 0);
+        CHECK(row.wins == 0);
+        CHECK(row.losses == 0);
+        CHECK(row.ties == (row.scenario.empty() ? 24 : 12));
+    }
+    CHECK(bench::verdict_status(results) == 0);
+}
+
+TEST_CASE("a candidate worse on throughput alone is worse on that tier") {
+    // Two percent fewer products in every run, the cuts and the waiting unchanged.
+    const auto fewer = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 0.98; });
+    const auto results = compare_with_baseline({runs("base", baseline_values), runs("fewer", fewer)});
+    const auto &result = results.at(0);
+    CHECK(result.verdict == bench::Verdict::worse);
+    CHECK(result.deciding_tier == 1);
+    CHECK(pooled(result, 0).verdict == bench::Verdict::equivalent);
+    const auto &throughput = pooled(result, 1);
+    CHECK(throughput.statistic == bench::Pooling::log_ratio);
+    CHECK(throughput.relative_change == doctest::Approx(-0.02));
+    CHECK(throughput.losses == 24);
+    CHECK(bench::verdict_status(results) == 1);
+
+    // The same change the other way is better.
+    const auto more = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 1.02; });
+    const auto better = compare_with_baseline({runs("base", baseline_values), runs("more", more)});
+    CHECK(better.at(0).verdict == bench::Verdict::better);
+    CHECK(better.at(0).deciding_tier == 1);
+    CHECK(pooled(better.at(0), 1).wins == 24);
+}
+
+TEST_CASE("a higher tier decides before a lower one, and a change within the margin passes to the next") {
+    // More cuts in every run outweigh more products.
+    const auto cuts = changed([](std::vector<double> &v, std::size_t, std::uint32_t) {
+        v[0] += 2;
+        v[1] *= 1.1;
+    });
+    // Half a percent fewer products, within the 1 % margin, and much less waiting.
+    const auto waiting = changed([](std::vector<double> &v, std::size_t, std::uint32_t) {
+        v[1] *= 0.995;
+        v[2] *= 0.5;
+    });
+    const auto results =
+        compare_with_baseline({runs("base", baseline_values), runs("cuts", cuts), runs("waiting", waiting)});
+    REQUIRE(results.size() == 2);
+    CHECK(results[0].verdict == bench::Verdict::worse);
+    CHECK(results[0].deciding_tier == 0);
+    CHECK(pooled(results[0], 1).verdict == bench::Verdict::better);
+    CHECK(results[1].verdict == bench::Verdict::better);
+    CHECK(results[1].deciding_tier == 2);
+    CHECK(pooled(results[1], 1).verdict == bench::Verdict::equivalent);
+    CHECK(pooled(results[1], 1).relative_change == doctest::Approx(-0.005));
+    // The margin of a tier pooled by difference is a share of the baseline's mean.
+    CHECK(pooled(results[1], 2).margin == doctest::Approx(0.05 * pooled(results[1], 2).baseline_mean));
+}
+
+TEST_CASE("several candidates get Holm-corrected intervals on the tiers, and 95 % elsewhere") {
+    const auto fewer = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 0.98; });
+    const auto same = baseline_values;
+    const auto results =
+        compare_with_baseline({runs("base", baseline_values), runs("fewer", fewer), runs("same", same)});
+    // The smaller p-value of two is judged at alpha / 2, the next at alpha.
+    CHECK(pooled(results[0], 1).confidence == doctest::Approx(1 - 0.05 / 2));
+    CHECK(pooled(results[1], 1).confidence == doctest::Approx(0.95));
+    // Descriptive metrics and scenarios are not corrected.
+    CHECK(pooled(results[0], 3).confidence == doctest::Approx(0.95));
+    CHECK(results[0].rows.back().confidence == doctest::Approx(0.95));
+}
+
+TEST_CASE("too few pairs give no interval and an inconclusive verdict") {
+    const auto results =
+        compare_with_baseline({runs("base", baseline_values, 5), runs("again", baseline_values, 5)});
+    const auto &result = results.at(0);
+    CHECK(result.verdict == bench::Verdict::inconclusive);
+    CHECK(result.deciding_tier == 0);
+    CHECK_FALSE(pooled(result, 0).interval);
+    CHECK(pooled(result, 0).estimate == 0);
+    CHECK(bench::verdict_status(results) == 3);
+}
+
+TEST_CASE("a rate with a zero is pooled by difference, and each row knows its worst seed") {
+    // The candidate makes no product in seed 3 of the small scenario, and its waiting is worst
+    // in seed 7 of each.
+    const auto candidate = changed([](std::vector<double> &v, std::size_t scenario, std::uint32_t seed) {
+        if (scenario == 0 && seed == 3)
+            v[1] = 0;
+        if (seed == 7)
+            v[2] = 1e6;
+    });
+    const auto result = compare_with_baseline({runs("base", baseline_values), runs("zero", candidate)}).at(0);
+    CHECK(pooled(result, 1).statistic == bench::Pooling::difference);
+    for (const auto &row : result.rows) {
+        if (row.scenario.empty()) {
+            CHECK_FALSE(row.worst_seed);
+            continue;
+        }
+        CAPTURE(row.metric);
+        REQUIRE(row.worst_seed);
+        if (row.metric == 2) {
+            CHECK(*row.worst_seed == 7);
+            CHECK(row.worst_value == 1e6);
+            CHECK(row.worst_replay.starts_with("replay zero"));
+        }
+        if (row.metric == 1 && row.scenario == "small")
+            CHECK(*row.worst_seed == 3);
+    }
+}
+
+TEST_CASE("runs pair by scenario and seed, within an output or across two") {
+    const auto base = runs("base", baseline_values);
+    auto two = runs("two", baseline_values);
+    const auto pairings = bench::pair_variants(two, "two");
+    CHECK(pairings.empty());
+    two.pop_back();
+    std::vector<bench::RunValues> all = base;
+    all.insert(all.end(), two.begin(), two.end());
+    CHECK_THROWS_AS(bench::pair_variants(all, "base"), std::runtime_error);
+    CHECK_THROWS_AS(bench::pair_variants(base, "none"), std::runtime_error);
+
+    // Across two outputs, each variant against itself.
+    auto other = runs("base", baseline_values);
+    const auto across = bench::pair_outputs(base, other, "main");
+    REQUIRE(across.size() == 1);
+    CHECK(across[0].candidate == "base");
+    CHECK(across[0].baseline == "base in main");
+    CHECK(across[0].scenarios == std::vector<std::string>{"small", "large"});
+    CHECK(across[0].pairs[1].size() == 12);
+    other.back().seed = 99;
+    CHECK_THROWS_AS(bench::pair_outputs(base, other, "main"), std::runtime_error);
+    CHECK_THROWS_AS(bench::pair_outputs(base, runs("renamed", baseline_values), "main"), std::runtime_error);
+}
+
+TEST_CASE("an objective that names no metric, or runs with too few values, are refused") {
+    auto bad = objective();
+    bad.tiers.push_back({9, 0});
+    const auto pairings = bench::pair_outputs(runs("a", baseline_values), runs("a", baseline_values), "x");
+    CHECK_THROWS_AS(bench::compare(bad, pairings), std::invalid_argument);
+    auto negative = objective();
+    negative.tiers[1].margin = -0.01;
+    CHECK_THROWS_AS(bench::compare(negative, pairings), std::invalid_argument);
+    const auto short_runs = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v.pop_back(); });
+    CHECK_THROWS_AS(
+        bench::compare(objective(), bench::pair_outputs(runs("a", short_runs), runs("a", short_runs), "x")),
+        std::invalid_argument);
+}
+
+TEST_CASE("comparison.csv has a pooled row and a row per scenario of each metric, and report.md the "
+          "verdict and its evidence") {
+    const auto fewer = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 0.98; });
+    const auto results = compare_with_baseline({runs("base", baseline_values), runs("fewer", fewer)});
+    const auto csv = bench::comparison_csv(objective(), results);
+    std::vector<std::string> lines;
+    for (std::size_t start = 0, end; (end = csv.find('\n', start)) != std::string::npos; start = end + 1)
+        lines.push_back(csv.substr(start, end - start));
+    REQUIRE(lines.size() == 1 + 4 + 4 * 2);
+    const auto header = bench::csv_fields(lines[0]);
+    for (const auto &line : lines)
+        CHECK(bench::csv_fields(line).size() == header.size());
+    const auto throughput = bench::csv_fields(lines[2]);
+    CHECK(throughput[0] == "fewer");
+    CHECK(throughput[2] == "products_per_hour");
+    CHECK(throughput[3] == "*");
+    CHECK(throughput[4] == "2");
+    CHECK(throughput[8] == "log_ratio");
+    CHECK(throughput[23] == "worse");
+    CHECK(bench::csv_fields(lines[5])[3] == "small");
+
+    const auto report = bench::report_markdown(objective(), results, {"Test", {"A fact."}});
+    CHECK(report.starts_with("# Comparison: Test\n\n- A fact.\n"));
+    CHECK(report.find("| fewer | base | **worse** | tier 2, products |") != std::string::npos);
+    CHECK(report.find("| 2 | products (`products_per_hour`) | higher | 1 % | ") != std::string::npos);
+    CHECK(report.find("-2.0 %") != std::string::npos);
+    // The cuts never occur in seeds divisible by three: 8 of 24 runs show none.
+    CHECK(report.find("| `cuts` | 16 of 24 |") != std::string::npos);
+    CHECK(report.find("`replay fewer 0 ") != std::string::npos);
+    CHECK(report.find("| speed (`speed`) | higher |") != std::string::npos);
+}
+
+TEST_CASE("the rule of three bounds a count no run shows") {
+    const auto none = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[0] = 0; });
+    const auto results = compare_with_baseline({runs("base", baseline_values), runs("none", none)});
+    const auto report = bench::report_markdown(objective(), results, {"Test", {}});
+    CHECK(report.find("| `cuts` | 0 of 24 | below 12.5 % of runs (rule of three) |") != std::string::npos);
+}
+
+TEST_CASE("run.json keeps the experiment and the builds, and names what it lacks") {
+    const bench::RunRecord record{.experiment_file = "a.json",
+                                  .experiment_fingerprint = bench::fingerprint("{}"),
+                                  .experiment_text = "{\"lab\": \"i4sim\"}\n",
+                                  .lab_commit = "abc",
+                                  .kinetra_commit = "def-dirty",
+                                  .build_type = "Release",
+                                  .compiler = "GCC 13",
+                                  .jobs = 4,
+                                  .hardware_threads = 8,
+                                  .started = "2026-12-03T10:00:00Z",
+                                  .wall_seconds = 1.5,
+                                  .budget_seconds = 60,
+                                  .runs = 20};
+    const auto read = bench::parse_run_json(bench::run_json(record));
+    CHECK(read.experiment_file == record.experiment_file);
+    CHECK(read.experiment_fingerprint == record.experiment_fingerprint);
+    CHECK(read.experiment_text == record.experiment_text);
+    CHECK(read.lab_commit == "abc");
+    CHECK(read.kinetra_commit == "def-dirty");
+    CHECK(read.build_type == "Release");
+    CHECK(read.compiler == "GCC 13");
+    CHECK(read.jobs == 4);
+    CHECK(read.hardware_threads == 8);
+    CHECK(read.started == record.started);
+    CHECK(read.wall_seconds == 1.5);
+    CHECK(read.budget_seconds == 60);
+    CHECK(read.runs == 20);
+    CHECK_THROWS_AS(bench::parse_run_json("not json"), std::runtime_error);
+    CHECK_THROWS_AS(bench::parse_run_json(R"({"experiment": {"file": "a.json", "text": "{}"}})"),
+                    std::runtime_error);
+    // A fingerprint ignores the carriage returns of a checkout on Windows.
+    CHECK(bench::fingerprint("a\r\nb\r\n") == bench::fingerprint("a\nb\n"));
+    CHECK(bench::fingerprint("a\nb\n") != bench::fingerprint("a\nc\n"));
+}

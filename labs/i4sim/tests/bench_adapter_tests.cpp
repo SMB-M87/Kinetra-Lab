@@ -8,6 +8,7 @@
 
 #include <kinetra/experiment/runner.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <sstream>
@@ -289,4 +290,55 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
     CHECK(csv.str().rfind("mode,blueprint,runs,", 0) == 0);
     CHECK(csv.str().find("\nfine,1680x960+,1,6.00,6,6,0,0,0,0,0,1.000,0.200,3.000,0,0.0\n") !=
           std::string::npos);
+}
+
+TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
+    const std::vector<std::string> variants{"default", "fine"};
+    const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
+    // The compared columns, then elapsed_ms, ticks_per_second and replay: 18 products,
+    // 3 contacts and 2 cuts, 400 waiting ticks, 100 contact ticks, 50 ticks in SAFETY STOP, in
+    // 72,000 ticks.
+    const auto line = [](const std::string &variant) {
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "400",
+                                        "1",      "4",
+                                        "0",      "0",
+                                        "0",      "6",
+                                        "2",      "50",
+                                        "72000",  "250",
+                                        "288000", "kinetra_bench run x.json"};
+    };
+    const auto at_default = metrics.values(line("default"));
+    REQUIRE(at_default.size() == BenchMetrics::metrics.size());
+    // At 200 steps per second, 72,000 ticks are 360 seconds, a tenth of an hour.
+    const std::vector<double> expected{5, 180, 2, 3, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
+    for (std::size_t m = 0; m < expected.size(); ++m) {
+        CAPTURE(BenchMetrics::metrics[m].name);
+        CHECK(at_default[m] == doctest::Approx(expected[m]));
+    }
+    // At 800 steps per second the same ticks are a quarter of the time: four times the rate,
+    // a quarter of the seconds; counts stay.
+    const auto fine = metrics.values(line("fine"));
+    CHECK(fine[1] == doctest::Approx(720));
+    CHECK(fine[2] == doctest::Approx(0.5));
+    CHECK(fine[0] == 5);
+    // Every tier names a metric, the first two in the design's order and margins.
+    for (const auto &tier : BenchMetrics::objective)
+        CHECK(std::any_of(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
+                          [&](const BenchMetrics::Metric &metric) { return metric.name == tier.metric; }));
+    CHECK(BenchMetrics::objective[0].margin == 0);
+    CHECK(BenchMetrics::objective[1].margin == 0.01);
+    CHECK(BenchMetrics::objective[2].margin == 0.05);
+
+    auto unknown = line("other");
+    CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);
+    auto bad = line("default");
+    bad[3] = "18x";
+    CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
+    bad.pop_back();
+    CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
+    CHECK_THROWS_AS(BenchMetrics(variants, std::vector<std::string>{"{}", R"({"speed": -1})"}),
+                    std::runtime_error);
 }

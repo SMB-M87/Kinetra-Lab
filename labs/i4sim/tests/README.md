@@ -41,7 +41,7 @@ flowchart TD
 | `contact_tests.cpp` | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory, under the fullest policy set and under each profile's defaults; products complete, SAFETY STOP stays rare, no mover stays stranded after MAKE WAY; plus the `test-environment` seeds that once locked |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` | The session's rules without a window ([suite](#controller-suite)) |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (label `graphics`) | The session with OpenGL ([suite](#graphics-suite)) |
-| `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs and the summary per variant; the experiment files and `kinetra_bench` itself are tested in [tools/bench](../../../tools/bench/README.md#tests) |
+| `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs, the summary per variant and the comparison's metrics at each variant's step; the experiment files and `kinetra_bench` itself are tested in [tools/bench](../../../tools/bench/README.md#tests) |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` | The catalog found beside a relocated executable, and a usable message without it |
 | `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | Invalid numbers on the command line; the `--inspect` trace; the benchmark's argument checks |
 
@@ -137,12 +137,25 @@ What the baselines established: predictive passing raises throughput without con
 
 `runs.csv` has the benchmark's columns per run under the names of the sweep the harness replaced (`mode` for the variant, `blueprint` for the floor), so the recording stays comparable; `summary.csv` per variant and `floors.csv` per variant and floor give simulated seconds, so variants at different steps compare. The options, the other files and the exit codes are the [tool's](../../../tools/bench/README.md#use).
 
+**The comparison.** An experiment with a `baseline` compares every other variant with it, and `kinetra_bench compare` or `tools/bench/compare_with_main.sh` compares two builds ([tool](../../../tools/bench/README.md#the-comparison)). i4sim's metrics and objective are `BenchMetrics` in `bench_adapter.h`, read from `runs.csv` at each variant's step, so two outputs compare without running anything. The objective is the [design's](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#i4sim), with the columns that exist until i4sim's new metrics:
+
+| Tier | Metric | Better | Margin |
+| --- | --- | --- | --- |
+| 1 | `steering_contacts`: SAFETY STOP's cuts plus contacts, the contacts steering would have made or made | Lower | None |
+| 2 | `products_per_hour`: completed products per simulated hour, pooled over floors by log ratio | Higher | 1 % |
+| 3 | `waiting_mover_s`: mover-seconds waiting by speed (`waiting_ticks` at the variant's step) | Lower | 5 % of the baseline |
+
+Descriptive beside them: contacts, cuts, mover-seconds in SAFETY STOP, pair-seconds in contact, contact episodes, movers stuck at the end, the change in acceleration and ticks per second.
+
 [standard.recording.csv](../experiments/standard.recording.csv) is the standard experiment recorded on `main` before i4sim's classes were split ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#i4sim)), and recorded again when route recovery began to plan in millimeters (2026-12-03; only `reciprocal-relief` changed). Every refactor runs the third command above and must end with `Every run equals the recording`; it is no CTest case because it takes about two minutes. A deliberate behavior change copies the new `recording.csv` over it in the same commit and says why.
 
 | Experiment | Runs | Purpose |
 | --- | --- | --- |
 | [standard.json](../experiments/standard.json) | Four profiles and four policy mixes, five floors, ten seeds, 250 s: 400 runs | The refactor safety net; budget 150 s |
 | [smoke.json](../experiments/smoke.json) | Two variants, `test-environment`, two seeds, 10 s | The end-to-end CTest script |
+| [comparison-smoke.json](../experiments/comparison-smoke.json) | Original against itself and at half its speed, `test-environment`, ten seeds, 60 s | The end-to-end CTest script's comparison: the copy equivalent, half the speed worse on throughput |
+| [original-reciprocal.json](../experiments/original-reciprocal.json) | Original as the baseline and Reciprocal, five floors, 30 seeds, 600 s: 300 runs | A known difference: Reciprocal is worse, on every tier |
+| [departure-check.json](../experiments/departure-check.json) | Reciprocal with DEPARTURE CHECK as the baseline and without, the same floors and seeds | What the check still changes |
 | [head-on.json](../experiments/head-on.json) | Reciprocal with every policy, four floors, ten seeds, 1,500 s | The head-on standstills ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills)) |
 | [make-way.json](../experiments/make-way.json) | The same on `test-environment` at 400 to 1600 steps per second, eight seeds | Movers stranded after making way ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills)) |
 | [convergence.json](../experiments/convergence.json), [convergence-profiles.json](../experiments/convergence-profiles.json) | The defaults, then the other profiles and policies, at 200 to 1600 steps per second | Products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |

@@ -1,0 +1,572 @@
+#include "bench/comparison.h"
+#include "bench/tables.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+
+namespace bench {
+namespace {
+/// The runs of `runs` whose variant is `variant`, in order.
+std::vector<const RunValues *> runs_of(std::span<const RunValues> runs, std::string_view variant) {
+    std::vector<const RunValues *> selected;
+    for (const auto &run : runs)
+        if (run.variant == variant)
+            selected.push_back(&run);
+    return selected;
+}
+
+/// The variants of `runs` in the order they first appear.
+std::vector<std::string> variants_of(std::span<const RunValues> runs) {
+    std::vector<std::string> names;
+    for (const auto &run : runs)
+        if (std::find(names.begin(), names.end(), run.variant) == names.end())
+            names.push_back(run.variant);
+    return names;
+}
+
+std::string run_name(const RunValues &run) {
+    return run.variant + '/' + run.scenario + '/' + std::to_string(run.seed);
+}
+
+/// Pairs `candidate`'s runs with `baseline`'s by scenario and seed. Both must hold the same
+/// scenarios and seeds; `where` names the baseline's side in an error.
+Pairing make_pairing(std::string candidate_name, std::string baseline_name,
+                     const std::vector<const RunValues *> &baseline,
+                     const std::vector<const RunValues *> &candidate, const std::string &where) {
+    Pairing pairing;
+    pairing.candidate = std::move(candidate_name);
+    pairing.baseline = std::move(baseline_name);
+    std::map<std::pair<std::string, std::uint32_t>, const RunValues *> by_key;
+    for (const auto *run : baseline)
+        by_key.emplace(std::pair{run->scenario, run->seed}, run);
+    if (by_key.size() != baseline.size() || candidate.size() != baseline.size()) {
+        throw std::runtime_error(pairing.candidate + " and " + pairing.baseline +
+                                 " do not hold the same scenarios and seeds");
+    }
+    for (const auto *run : baseline)
+        if (std::find(pairing.scenarios.begin(), pairing.scenarios.end(), run->scenario) ==
+            pairing.scenarios.end())
+            pairing.scenarios.push_back(run->scenario);
+    pairing.pairs.resize(pairing.scenarios.size());
+    for (const auto *run : candidate) {
+        const auto match = by_key.find({run->scenario, run->seed});
+        if (match == by_key.end())
+            throw std::runtime_error(run_name(*run) + " has no run in " + where);
+        const auto s =
+            std::size_t(std::find(pairing.scenarios.begin(), pairing.scenarios.end(), run->scenario) -
+                        pairing.scenarios.begin());
+        pairing.pairs[s].push_back({.seed = run->seed,
+                                    .baseline = match->second->values,
+                                    .candidate = run->values,
+                                    .candidate_replay = run->replay});
+    }
+    return pairing;
+}
+
+/// The values of metric `m` of one side of `pairs`.
+std::vector<double> side(const std::vector<Pair> &pairs, std::size_t m, bool candidate) {
+    std::vector<double> values;
+    values.reserve(pairs.size());
+    for (const auto &pair : pairs) {
+        const auto &all = candidate ? pair.candidate : pair.baseline;
+        values.push_back(all.at(m));
+    }
+    return values;
+}
+
+/// Wins, ties and losses of the candidate from a paired summary, by `direction`.
+void count_outcomes(ComparisonRow &row, const kinetra::PairedSummary &summary, Direction direction) {
+    const bool lower = direction == Direction::lower_is_better;
+    row.wins += lower ? summary.lower : summary.higher;
+    row.ties += summary.equal;
+    row.losses += lower ? summary.higher : summary.lower;
+}
+
+/// An interval divided by `denominator`, which is not zero.
+kinetra::Interval scaled(const kinetra::Interval &interval, double denominator) {
+    const double a = interval.low / denominator, b = interval.high / denominator;
+    return {std::min(a, b), std::max(a, b)};
+}
+
+/// The row of metric `m` on scenario `s` of `pairing`.
+ComparisonRow scenario_row(const Metric &metric, std::size_t m, const Pairing &pairing, std::size_t s,
+                           const ComparisonSettings &settings) {
+    const auto &pairs = pairing.pairs[s];
+    const auto baseline = side(pairs, m, false), candidate = side(pairs, m, true);
+    const auto summary = kinetra::summarize_pairs(baseline, candidate);
+    ComparisonRow row;
+    row.metric = m;
+    row.scenario = pairing.scenarios[s];
+    row.pairs = summary.pairs;
+    row.baseline_mean = summary.baseline_mean;
+    row.candidate_mean = summary.candidate_mean;
+    row.estimate = summary.mean_difference;
+    row.confidence = 1 - settings.alpha;
+    row.relative_change = summary.relative_change;
+    row.effect_size = summary.effect_size;
+    row.correlation = summary.correlation;
+    count_outcomes(row, summary, metric.direction);
+    const auto bootstrap =
+        kinetra::stratified_bootstrap(kinetra::differences(baseline, candidate), settings.bootstrap);
+    row.interval = kinetra::percentile_interval(bootstrap, row.confidence);
+    row.p_value = kinetra::bootstrap_p_value(bootstrap);
+    if (row.interval && summary.baseline_mean != 0)
+        row.relative_interval = scaled(*row.interval, summary.baseline_mean);
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        row.candidate_nonzero += candidate[i] != 0 ? 1u : 0u;
+        const bool worse = metric.direction == Direction::lower_is_better ? candidate[i] > row.worst_value
+                                                                          : candidate[i] < row.worst_value;
+        if (!row.worst_seed || worse) {
+            row.worst_seed = pairs[i].seed;
+            row.worst_value = candidate[i];
+            row.worst_replay = pairs[i].candidate_replay;
+        }
+    }
+    return row;
+}
+
+/// The row of metric `m` pooled over every scenario of `pairing`, and its bootstrap.
+std::pair<ComparisonRow, kinetra::Bootstrap>
+pooled_row(const Metric &metric, std::size_t m, const Pairing &pairing, const ComparisonSettings &settings) {
+    ComparisonRow row;
+    row.metric = m;
+    row.confidence = 1 - settings.alpha;
+    // Pooled by log ratio only when every value is positive; otherwise by difference.
+    bool positive = metric.pooling == Pooling::log_ratio;
+    for (const auto &pairs : pairing.pairs)
+        for (const auto &pair : pairs)
+            positive = positive && pair.baseline.at(m) > 0 && pair.candidate.at(m) > 0;
+    row.statistic = positive ? Pooling::log_ratio : Pooling::difference;
+    std::vector<std::vector<double>> strata;
+    std::vector<double> all;
+    double baseline_sum = 0, candidate_sum = 0;
+    for (const auto &pairs : pairing.pairs) {
+        const auto baseline = side(pairs, m, false), candidate = side(pairs, m, true);
+        const auto summary = kinetra::summarize_pairs(baseline, candidate);
+        count_outcomes(row, summary, metric.direction);
+        row.pairs += summary.pairs;
+        baseline_sum += summary.baseline_mean;
+        candidate_sum += summary.candidate_mean;
+        for (const double value : candidate)
+            row.candidate_nonzero += value != 0 ? 1u : 0u;
+        strata.push_back(positive ? kinetra::log_ratios(baseline, candidate)
+                                  : kinetra::differences(baseline, candidate));
+        all.insert(all.end(), strata.back().begin(), strata.back().end());
+    }
+    row.baseline_mean = baseline_sum / double(strata.size());
+    row.candidate_mean = candidate_sum / double(strata.size());
+    auto bootstrap = kinetra::stratified_bootstrap(strata, settings.bootstrap);
+    row.estimate = bootstrap.estimate.value_or(0);
+    row.p_value = kinetra::bootstrap_p_value(bootstrap);
+    // Log ratios are dimensionless, so their d_z over every scenario means something; differences
+    // of scenarios whose values differ by orders of magnitude mix their scales.
+    if (positive)
+        row.effect_size = kinetra::standardized_difference(all);
+    if (positive)
+        row.relative_change = std::exp(row.estimate) - 1;
+    else if (row.baseline_mean != 0)
+        row.relative_change = row.estimate / row.baseline_mean;
+    return {row, std::move(bootstrap)};
+}
+
+/// Sets the interval of `row` from `bootstrap` at `confidence`, and its relative interval.
+void set_interval(ComparisonRow &row, const kinetra::Bootstrap &bootstrap, double confidence) {
+    row.confidence = confidence;
+    row.interval = kinetra::percentile_interval(bootstrap, confidence);
+    if (!row.interval)
+        return;
+    if (row.statistic == Pooling::log_ratio)
+        row.relative_interval =
+            kinetra::Interval{std::exp(row.interval->low) - 1, std::exp(row.interval->high) - 1};
+    else if (row.baseline_mean != 0)
+        row.relative_interval = scaled(*row.interval, row.baseline_mean);
+}
+
+/// The tier's verdict on its pooled row: the interval oriented so that positive is worse, in
+/// relative terms for a log ratio and in the metric's units for a difference.
+void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
+    std::optional<kinetra::Interval> interval =
+        row.statistic == Pooling::log_ratio ? row.relative_interval : row.interval;
+    row.margin =
+        row.statistic == Pooling::log_ratio ? tier.margin : tier.margin * std::abs(row.baseline_mean);
+    if (interval && metric.direction == Direction::higher_is_better)
+        interval = kinetra::Interval{-interval->high, -interval->low};
+    row.verdict = judge(interval, row.margin);
+}
+
+void validate(const Objective &objective, std::span<const Pairing> pairings) {
+    for (const auto &tier : objective.tiers)
+        if (tier.metric >= objective.metrics.size() || !(tier.margin >= 0) || !std::isfinite(tier.margin))
+            throw std::invalid_argument("A tier must name a metric and have a margin of zero or more");
+    for (const auto &pairing : pairings)
+        for (const auto &pairs : pairing.pairs)
+            for (const auto &pair : pairs)
+                if (pair.baseline.size() != objective.metrics.size() ||
+                    pair.candidate.size() != objective.metrics.size())
+                    throw std::invalid_argument("A run has " + std::to_string(pair.candidate.size()) +
+                                                " values for " + std::to_string(objective.metrics.size()) +
+                                                " metrics");
+}
+
+// --- Writing ---------------------------------------------------------------------------------
+
+/// A number as comparison.csv writes it: twelve significant digits, so a last bit that a C
+/// library rounds differently does not show.
+std::string csv_number(double value) {
+    std::ostringstream out;
+    out << std::setprecision(12) << value;
+    return out.str();
+}
+
+template <class T> std::string csv_optional(const std::optional<T> &value) {
+    if (!value)
+        return "";
+    if constexpr (std::is_floating_point_v<T>)
+        return csv_number(*value);
+    else
+        return std::to_string(*value);
+}
+
+/// A number for a reader: four significant digits at most, without an exponent.
+std::string readable(double value) {
+    const double size = std::abs(value);
+    const int decimals = size >= 1000 ? 0 : size >= 100 ? 1 : size >= 10 ? 2 : 3;
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(decimals) << value;
+    auto text = out.str();
+    if (text.find('.') != std::string::npos) {
+        while (text.back() == '0')
+            text.pop_back();
+        if (text.back() == '.')
+            text.pop_back();
+    }
+    return text == "-0" ? "0" : text;
+}
+
+/// A fraction as a signed percentage with one decimal (0.0234 is `+2.3 %`).
+std::string percent(double fraction) {
+    std::ostringstream out;
+    out << std::showpos << std::fixed << std::setprecision(1) << fraction * 100 << " %";
+    auto text = out.str();
+    return text == "-0.0 %" || text == "+0.0 %" ? "0.0 %" : text;
+}
+
+std::string direction_name(Direction direction) {
+    return direction == Direction::lower_is_better ? "lower" : "higher";
+}
+
+/// The change of a row for a reader: relative when the baseline is not zero, else the difference.
+std::string change_text(const ComparisonRow &row) {
+    if (row.relative_change)
+        return percent(*row.relative_change);
+    return (row.estimate > 0 ? "+" : "") + readable(row.estimate);
+}
+
+/// The interval of a row for a reader, relative when the change is.
+std::string interval_text(const ComparisonRow &row) {
+    if (!row.interval)
+        return "too few pairs";
+    if (row.relative_change && row.relative_interval)
+        return "[" + percent(row.relative_interval->low) + ", " + percent(row.relative_interval->high) + "]";
+    return "[" + readable(row.interval->low) + ", " + readable(row.interval->high) + "]";
+}
+
+std::string margin_text(const Objective &objective, const Tier &tier) {
+    const bool relative = objective.metrics[tier.metric].pooling == Pooling::log_ratio;
+    std::ostringstream out;
+    out << tier.margin * 100 << " %" << (relative ? "" : " of the baseline");
+    return tier.margin == 0 ? "none" : out.str();
+}
+
+std::string outcomes_text(const ComparisonRow &row) {
+    return std::to_string(row.wins) + " / " + std::to_string(row.ties) + " / " + std::to_string(row.losses);
+}
+
+std::string confidence_text(double confidence) {
+    std::ostringstream out;
+    out << std::setprecision(4) << confidence * 100 << " %";
+    return out.str();
+}
+
+/// The pooled row of metric `m` in `result`.
+const ComparisonRow &pooled(const CandidateResult &result, std::size_t m) {
+    for (const auto &row : result.rows)
+        if (row.metric == m && row.scenario.empty())
+            return row;
+    throw std::logic_error("A result has no pooled row of a metric");
+}
+
+void write_tiers(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    out << "| Tier | Metric | Better | Margin | Baseline | Candidate | Change | Interval | Confidence | d_z "
+           "| "
+           "Wins / ties / losses | Verdict |\n"
+        << "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+        const auto &tier = objective.tiers[t];
+        const auto &metric = objective.metrics[tier.metric];
+        const auto &row = pooled(result, tier.metric);
+        out << "| " << t + 1 << " | " << metric.label << " (`" << metric.name << "`) | "
+            << direction_name(metric.direction) << " | " << margin_text(objective, tier) << " | "
+            << readable(row.baseline_mean) << " | " << readable(row.candidate_mean) << " | "
+            << change_text(row) << " | " << interval_text(row) << " | " << confidence_text(row.confidence)
+            << " | " << (row.effect_size ? readable(*row.effect_size) : "") << " | " << outcomes_text(row)
+            << " | " << (row.verdict ? verdict_name(*row.verdict) : "") << " |\n";
+    }
+}
+
+void write_scenarios(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    out << "\n| Scenario | Metric | Pairs | Baseline | Candidate | Change | 95 % interval | d_z | "
+           "Correlation | "
+           "Wins / ties / losses |\n"
+        << "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
+    for (const auto &tier : objective.tiers)
+        for (const auto &row : result.rows) {
+            if (row.metric != tier.metric || row.scenario.empty())
+                continue;
+            out << "| " << row.scenario << " | `" << objective.metrics[row.metric].name << "` | " << row.pairs
+                << " | " << readable(row.baseline_mean) << " | " << readable(row.candidate_mean) << " | "
+                << change_text(row) << " | " << interval_text(row) << " | "
+                << (row.effect_size ? readable(*row.effect_size) : "") << " | "
+                << (row.correlation ? readable(*row.correlation) : "") << " | " << outcomes_text(row)
+                << " |\n";
+        }
+}
+
+void write_zero_counts(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    bool any = false;
+    for (std::size_t m = 0; m < objective.metrics.size(); ++m) {
+        if (!objective.metrics[m].zero_goal)
+            continue;
+        if (!any)
+            out << "\nCounts that should be zero, in the candidate's runs:\n\n| Metric | Runs that show one "
+                   "| "
+                   "Bound at 95 % |\n| --- | --- | --- |\n";
+        any = true;
+        const auto &row = pooled(result, m);
+        out << "| `" << objective.metrics[m].name << "` | " << row.candidate_nonzero << " of " << row.pairs
+            << " | ";
+        if (row.candidate_nonzero == 0)
+            out << "below " << readable(kinetra::rule_of_three(row.pairs) * 100)
+                << " % of runs (rule of three)";
+        out << " |\n";
+    }
+}
+
+void write_worst_seeds(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    if (objective.tiers.empty())
+        return;
+    const auto m = objective.tiers[result.deciding_tier.value_or(0)].metric;
+    out << "\nThe candidate's worst seed per scenario in `" << objective.metrics[m].name
+        << "`, the first runs to look at:\n\n| Scenario | Seed | Value | Replay |\n| --- | --- | --- | --- "
+           "|\n";
+    for (const auto &row : result.rows)
+        if (row.metric == m && !row.scenario.empty() && row.worst_seed)
+            out << "| " << row.scenario << " | " << *row.worst_seed << " | " << readable(row.worst_value)
+                << " | `" << row.worst_replay << "` |\n";
+}
+
+void write_descriptive(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    bool any = false;
+    for (std::size_t m = 0; m < objective.metrics.size(); ++m) {
+        if (std::any_of(objective.tiers.begin(), objective.tiers.end(),
+                        [&](const Tier &tier) { return tier.metric == m; }))
+            continue;
+        if (!any)
+            out << "\nDescriptive, never decisive, pooled over the scenarios:\n\n| Metric | Better | "
+                   "Baseline | "
+                   "Candidate | Change | 95 % interval | Wins / ties / losses |\n| --- | --- | --- | --- | "
+                   "--- | "
+                   "--- | --- |\n";
+        any = true;
+        const auto &metric = objective.metrics[m];
+        const auto &row = pooled(result, m);
+        out << "| " << metric.label << " (`" << metric.name << "`) | " << direction_name(metric.direction)
+            << " | " << readable(row.baseline_mean) << " | " << readable(row.candidate_mean) << " | "
+            << change_text(row) << " | " << interval_text(row) << " | " << outcomes_text(row) << " |\n";
+    }
+}
+} // namespace
+
+std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_view baseline) {
+    const auto baseline_runs = runs_of(runs, baseline);
+    if (baseline_runs.empty())
+        throw std::runtime_error("The baseline " + std::string(baseline) + " has no run");
+    std::vector<Pairing> pairings;
+    for (const auto &variant : variants_of(runs))
+        if (variant != baseline)
+            pairings.push_back(make_pairing(variant, std::string(baseline), baseline_runs,
+                                            runs_of(runs, variant), std::string(baseline)));
+    return pairings;
+}
+
+std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
+                                  std::string_view baseline_name) {
+    const auto variants = variants_of(candidate);
+    if (variants != variants_of(baseline))
+        throw std::runtime_error("The two outputs do not hold the same variants");
+    std::vector<Pairing> pairings;
+    for (const auto &variant : variants)
+        pairings.push_back(make_pairing(variant, variant + " in " + std::string(baseline_name),
+                                        runs_of(baseline, variant), runs_of(candidate, variant),
+                                        std::string(baseline_name)));
+    return pairings;
+}
+
+std::string_view verdict_name(Verdict verdict) {
+    switch (verdict) {
+    case Verdict::better:
+        return "better";
+    case Verdict::equivalent:
+        return "equivalent";
+    case Verdict::worse:
+        return "worse";
+    case Verdict::inconclusive:
+        break;
+    }
+    return "inconclusive";
+}
+
+Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double margin) {
+    if (!worse_oriented)
+        return Verdict::inconclusive;
+    if (worse_oriented->high < 0)
+        return Verdict::better;
+    if (worse_oriented->high > margin)
+        return Verdict::worse;
+    return kinetra::equivalent(*worse_oriented, margin) ? Verdict::equivalent : Verdict::inconclusive;
+}
+
+std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,
+                                     const ComparisonSettings &settings) {
+    validate(objective, pairings);
+    std::vector<CandidateResult> results;
+    // The pooled bootstrap of every tier of every candidate, for Holm's correction over the
+    // candidates.
+    std::vector<std::vector<kinetra::Bootstrap>> tier_bootstraps(objective.tiers.size());
+    for (const auto &pairing : pairings) {
+        CandidateResult result;
+        result.candidate = pairing.candidate;
+        result.baseline = pairing.baseline;
+        for (std::size_t m = 0; m < objective.metrics.size(); ++m) {
+            auto [row, bootstrap] = pooled_row(objective.metrics[m], m, pairing, settings);
+            set_interval(row, bootstrap, 1 - settings.alpha);
+            for (std::size_t t = 0; t < objective.tiers.size(); ++t)
+                if (objective.tiers[t].metric == m)
+                    tier_bootstraps[t].push_back(bootstrap);
+            result.rows.push_back(std::move(row));
+        }
+        for (std::size_t m = 0; m < objective.metrics.size(); ++m)
+            for (std::size_t s = 0; s < pairing.scenarios.size(); ++s)
+                result.rows.push_back(scenario_row(objective.metrics[m], m, pairing, s, settings));
+        results.push_back(std::move(result));
+    }
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+        // A candidate without a distribution has no interval and is never rejected.
+        std::vector<double> p_values;
+        for (const auto &bootstrap : tier_bootstraps[t])
+            p_values.push_back(kinetra::bootstrap_p_value(bootstrap).value_or(1));
+        const auto levels = kinetra::holm_levels(p_values, settings.alpha);
+        const auto &tier = objective.tiers[t];
+        for (std::size_t k = 0; k < results.size(); ++k) {
+            auto &row = results[k].rows[tier.metric];
+            set_interval(row, tier_bootstraps[t][k], 1 - levels[k]);
+            row.tier = t;
+            judge_tier(row, objective.metrics[tier.metric], tier);
+        }
+    }
+    for (auto &result : results)
+        for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+            const auto verdict = *result.rows[objective.tiers[t].metric].verdict;
+            if (verdict != Verdict::equivalent) {
+                result.verdict = verdict;
+                result.deciding_tier = t;
+                break;
+            }
+        }
+    return results;
+}
+
+int verdict_status(std::span<const CandidateResult> results) {
+    const auto any = [&](Verdict verdict) {
+        return std::any_of(results.begin(), results.end(),
+                           [&](const CandidateResult &result) { return result.verdict == verdict; });
+    };
+    return any(Verdict::worse) ? 1 : any(Verdict::inconclusive) ? 3 : 0;
+}
+
+std::string comparison_csv(const Objective &objective, std::span<const CandidateResult> results) {
+    std::ostringstream out;
+    out << "candidate,baseline,metric,scenario,tier,pairs,baseline_mean,candidate_mean,statistic,estimate,"
+           "low,"
+           "high,confidence,relative_change,relative_low,relative_high,effect_size,wins,ties,losses,"
+           "correlation,p_value,margin,verdict,worst_seed,worst_value,worst_replay\n";
+    for (const auto &result : results)
+        for (const auto &row : result.rows) {
+            write_csv_field(out, result.candidate);
+            out << ',';
+            write_csv_field(out, result.baseline);
+            out << ',' << objective.metrics[row.metric].name << ',';
+            write_csv_field(out, row.scenario.empty() ? "*" : row.scenario);
+            out << ',' << (row.tier ? std::to_string(*row.tier + 1) : "") << ',' << row.pairs << ','
+                << csv_number(row.baseline_mean) << ',' << csv_number(row.candidate_mean) << ','
+                << (row.statistic == Pooling::log_ratio ? "log_ratio" : "difference") << ','
+                << csv_number(row.estimate) << ',' << (row.interval ? csv_number(row.interval->low) : "")
+                << ',' << (row.interval ? csv_number(row.interval->high) : "") << ','
+                << csv_number(row.confidence) << ',' << csv_optional(row.relative_change) << ','
+                << (row.relative_interval ? csv_number(row.relative_interval->low) : "") << ','
+                << (row.relative_interval ? csv_number(row.relative_interval->high) : "") << ','
+                << csv_optional(row.effect_size) << ',' << row.wins << ',' << row.ties << ',' << row.losses
+                << ',' << csv_optional(row.correlation) << ',' << csv_optional(row.p_value) << ','
+                << (row.tier ? csv_number(row.margin) : "") << ','
+                << (row.verdict ? verdict_name(*row.verdict) : "") << ',' << csv_optional(row.worst_seed)
+                << ',' << (row.worst_seed ? csv_number(row.worst_value) : "") << ',';
+            write_csv_field(out, row.worst_replay);
+            out << '\n';
+        }
+    return out.str();
+}
+
+std::string report_markdown(const Objective &objective, std::span<const CandidateResult> results,
+                            const ReportContext &context, const ComparisonSettings &settings) {
+    std::ostringstream out;
+    out << "# Comparison: " << context.title << "\n\n";
+    for (const auto &fact : context.facts)
+        out << "- " << fact << '\n';
+    out << "- Intervals: a paired bootstrap of " << settings.bootstrap.resamples
+        << " resamples within each scenario (seed " << settings.bootstrap.seed << "), at least "
+        << settings.bootstrap.minimum_pairs << " pairs per scenario; the tiers' at the confidence Holm's "
+        << "correction over " << results.size() << " candidate" << (results.size() == 1 ? "" : "s")
+        << " gives, the others at " << confidence_text(1 - settings.alpha) << ".\n";
+    out << "\n## Verdict\n\n| Candidate | Baseline | Verdict | Decided by |\n| --- | --- | --- | --- |\n";
+    for (const auto &result : results) {
+        out << "| " << result.candidate << " | " << result.baseline << " | **" << verdict_name(result.verdict)
+            << "** | ";
+        if (result.deciding_tier) {
+            const auto &metric = objective.metrics[objective.tiers[*result.deciding_tier].metric];
+            out << "tier " << *result.deciding_tier + 1 << ", " << metric.label;
+        } else {
+            out << "every tier equivalent";
+        }
+        out << " |\n";
+    }
+    out << "\nTier by tier: *better* when the tier's interval lies wholly on the better side of zero; "
+           "*worse* "
+           "when it reaches past the margin on the worse side; *equivalent* when it lies within the margin, "
+           "and the next tier decides; *inconclusive* otherwise: more seeds, or the user decides.\n";
+    for (const auto &result : results) {
+        out << "\n## " << result.candidate << " against " << result.baseline << "\n\n";
+        write_tiers(out, objective, result);
+        write_scenarios(out, objective, result);
+        write_zero_counts(out, objective, result);
+        write_worst_seeds(out, objective, result);
+        write_descriptive(out, objective, result);
+    }
+    return out.str();
+}
+} // namespace bench

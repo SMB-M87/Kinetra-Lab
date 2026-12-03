@@ -87,6 +87,11 @@ TEST_CASE("an experiment file is read as written") {
     // The variants keep the file's order, not the alphabet's, and their objects as written.
     CHECK(file.matrix.variants == std::vector<std::string>{"zz-first", "a_second"});
     CHECK(file.variant_settings == std::vector<std::string>{R"({"profile":"reciprocal","speed":300})", "{}"});
+    // No baseline, so `run` compares nothing.
+    CHECK_FALSE(file.baseline);
+    const auto compared =
+        bench::parse_experiment_file(experiment_text(R"({"a": {}, "b": {}})", R"(, "baseline": "b")"));
+    CHECK(compared.baseline == 1u);
 }
 
 TEST_CASE("a seed range gives its seeds in ascending order") {
@@ -155,6 +160,8 @@ TEST_CASE("an invalid experiment file names its fault") {
     expect(experiment_text(R"({"a b": {}})"), "Variant names");
     expect(experiment_text(R"({"Fast": {}, "fast": {}})"), "Duplicate variant: fast");
     expect(experiment_text(R"({"a": []})"), "variants.a must be an object");
+    expect(experiment_text(R"({"a": {}})", R"(, "baseline": "b")"), "baseline must name a variant");
+    expect(experiment_text(R"({"a": {}})", R"(, "baseline": 0)"), "baseline must name a variant");
 }
 
 TEST_CASE("every bundled experiment loads, and the convergence experiments run the standard floors at four "
@@ -165,7 +172,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         return std::tuple(
             file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds, experiments));
     };
-    for (const char *name : {"smoke.json", "standard.json", "head-on.json", "make-way.json",
+    for (const char *name : {"smoke.json", "comparison-smoke.json", "original-reciprocal.json",
+                             "departure-check.json", "standard.json", "head-on.json", "make-way.json",
                              "convergence.json", "convergence-profiles.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
