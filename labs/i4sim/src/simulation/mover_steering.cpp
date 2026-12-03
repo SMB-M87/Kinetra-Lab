@@ -7,6 +7,7 @@
 #include <kinetra/simulation/steering.h>
 
 #include <cmath>
+#include <ranges>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -32,11 +33,8 @@ void ChooseTarget::run(MoverStep &step) const {
 
 void MoverSteering::begin_tick(std::size_t movers, const StepMotion &motion) {
     avoidance_limited_ = 0;
-    if (aided_ != AidedMovers::none)
-        aids_.assign(movers, std::nullopt);
-    filled_diagnosis_ = diagnose_forces_;
-    filled_aids_ = aided_;
-    filled_mover_ = aided_ == AidedMovers::selected ? aided_mover_ : std::nullopt;
+    record_.begin(std::views::iota(std::size_t{0}, movers),
+                  keep_inputs_ ? DiagnosticInputs::kept : DiagnosticInputs::dropped);
     // What the last tick read; nothing while no inputs are kept.
     kept_.clear();
     if (keep_inputs_) {
@@ -61,21 +59,9 @@ void MoverSteering::run(MoverStep &step) {
         ++avoidance_limited_;
 }
 
-void MoverSteering::refill(std::vector<Mover> &movers, std::span<const Surroundings> around) {
-    // Without kept inputs the record stays the last tick's.
-    if (!keep_inputs_)
-        return;
-    const auto selected = aided_ == AidedMovers::selected ? aided_mover_ : std::nullopt;
-    // Diagnosis switched off leaves the diagnostic parts, which no view then reads.
-    if ((filled_diagnosis_ || !diagnose_forces_) && filled_aids_ == aided_ && filled_mover_ == selected)
-        return;
-    filled_diagnosis_ = diagnose_forces_;
-    filled_aids_ = aided_;
-    filled_mover_ = selected;
-    if (aided_ != AidedMovers::none)
-        aids_.assign(movers.size(), std::nullopt);
+void MoverSteering::replay(std::vector<Mover> &movers, std::span<const Surroundings> around) {
     for (std::size_t i = 0; i < kept_.size() && i < movers.size() && i < around.size(); ++i)
-        if (kept_[i].steered && (diagnose_forces_ || aided(i))) {
+        if (kept_[i].steered && record_.diagnosed(i)) {
             const auto &kept = kept_[i];
             assign_valid(valid_agents_[i], kept.body);
             steer(i, movers[i], {kept.body, kept.start, kept.target, kept.arrival, around[i], motion_});
@@ -103,8 +89,8 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
     };
     const auto &agent = valid_agents_[index];
     MoverAids *aids = nullptr;
-    if (aided(index)) {
-        aids = &aids_[index].emplace();
+    if (record_.aided(index)) {
+        aids = &record_.start_aids(index);
         aids->position = read.body.position;
         aids->range = around.reach;
         aids->border_range = around.border_limit;
@@ -117,7 +103,7 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
     };
     // Only Original moves by priority steering's acceleration; the other profiles take its
     // collision force alone, unless a view shows the rest or the aids need its wanted velocity.
-    if (diagnose_forces_ || aids || motion.settings.profile == SteeringProfile::original)
+    if (record_.records_forces() || aids || motion.settings.profile == SteeringProfile::original)
         m.forces = priority_steer(agent, target, around.neighbors, around.edges, settings, arrival);
     else {
         m.forces = {};

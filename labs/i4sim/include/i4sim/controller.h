@@ -222,7 +222,7 @@ class FactoryController {
     /// Per mover, its trail while the AIDS layer keeps one (trail()).
     std::vector<std::optional<kinetra::Trail>> trails_;
     /// Which movers the AIDS layer shows in `debug_mode`.
-    AidedMovers aided_movers(bool debug_mode) const;
+    kinetra::AidedBodies aided_movers(bool debug_mode) const;
     /// Adds this frame's drawn positions to the trails of the movers whose aids show in
     /// `debug_mode`, and forgets the others.
     void update_trails(bool debug_mode);

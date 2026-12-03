@@ -125,16 +125,20 @@ class MotionStep {
     /// what mover `mover`'s steering took into account in the last tick, while it is aided.
     /// Null for a mover that did not steer in that tick (held, standing, a manual target it
     /// reached) or is not aided, and while nothing is recorded. Valid until the next tick.
-    void record_aids(AidedMovers movers, std::optional<std::size_t> selected) {
+    void record_aids(kinetra::AidedBodies movers, std::optional<std::size_t> selected) {
         steering().record_aids(movers, selected);
     }
     const MoverAids *aids(std::size_t mover) const { return steering().aids(mover); }
     /// Whether each tick keeps what the movers' steering read, for refill_steering().
     void keep_steering(bool keep) { steering().keep_inputs(keep); }
-    /// Fills the forces of `fleet`'s movers and the aids again from what the last tick's
-    /// steering read, when the diagnosis or the aided movers changed since (MoverSteering::refill()).
+    /// The refill step of a frame, after its ticks: kinetra::RefillDiagnostics with
+    /// ReplaySteering, which fills the forces of `fleet`'s movers and the aids again from what
+    /// the last tick's steering read, when the diagnosis or the aided movers changed since
+    /// (MoverSteering::replay()). Only after a tick under keep_steering().
     void refill_steering(std::vector<Mover> &fleet) {
-        steering().refill(fleet, movers().steps().system<mover_step::neighbors>().surroundings());
+        SteeringReplay replay{steering(), fleet,
+                              movers().steps().system<mover_step::neighbors>().surroundings()};
+        refill_.run(replay);
     }
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
@@ -154,5 +158,7 @@ class MotionStep {
     const SafetyStop &safety_stop() const { return movers().steps().system<mover_step::safety_stop>(); }
 
     MotionPipeline pipeline_;
+    /// The step that fills the steering's record again between ticks (refill_steering()).
+    kinetra::RefillDiagnostics<ReplaySteering> refill_;
 };
 } // namespace i4sim::detail
