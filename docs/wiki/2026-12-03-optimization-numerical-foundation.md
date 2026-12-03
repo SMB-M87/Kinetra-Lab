@@ -1,8 +1,8 @@
 # Optimization 2: the numerical foundation, results that converge as the step shrinks
 
-Status: proposed · Issue: [#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244) · Related: [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)), [convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks), [step independence](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence), [#381](https://github.com/SMB-M87/Kinetra-Lab/issues/381), [#380](https://github.com/SMB-M87/Kinetra-Lab/issues/380), [#363](https://github.com/SMB-M87/Kinetra-Lab/issues/363), Kinetra's [power-of-two scaling](https://github.com/SMB-M87/Kinetra/blob/main/src/simulation/README.md#power-of-two-scaling)
+Status: accepted · Issue: [#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244) · Related: [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)), [convergence checks](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks), [step independence](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence), [#381](https://github.com/SMB-M87/Kinetra-Lab/issues/381), [#380](https://github.com/SMB-M87/Kinetra-Lab/issues/380), [#363](https://github.com/SMB-M87/Kinetra-Lab/issues/363), Kinetra's [power-of-two scaling](https://github.com/SMB-M87/Kinetra/blob/main/src/simulation/README.md#power-of-two-scaling)
 
-A simulation whose results depend on its time step measures its step, not its rules. i4sim's Reciprocal waits half as long at its default step as at finer ones, and nobody can say which of the two is the factory. This document designs the numerical foundation of the optimization track: one stated integration scheme with a tick in defined phases, an exact time of impact for i4sim's SAFETY STOP, one tolerance policy in Kinetra, precision that does not depend on where a scene lies, and a convergence check per lab in the harness of #243 that fails when a step does not converge. It is the design step of #244 and changes no code. Every load-bearing choice is left open under [Open decisions](#open-decisions), with options and a recommendation, for the user to settle.
+A simulation whose results depend on its time step measures its step, not its rules. i4sim's Reciprocal waits half as long at its default step as at finer ones, and nobody can say which of the two is the factory. This document designs the numerical foundation of the optimization track: one stated integration scheme with a tick in defined phases, an exact time of impact for i4sim's SAFETY STOP, one tolerance policy in Kinetra, precision that does not depend on where a scene lies, and a convergence check per lab in the harness of #243 that fails when a step does not converge. It is the design step of #244 and changes no code. Every load-bearing choice was settled with the user on 2026-12-03 and is recorded under [Decisions](#decisions).
 
 ## Table of contents
 
@@ -19,7 +19,7 @@ A simulation whose results depend on its time step measures its step, not its ru
   - [The convergence check per lab](#the-convergence-check-per-lab)
   - [Interactions with other issues](#interactions-with-other-issues)
 - [Plan in pull requests](#plan-in-pull-requests)
-- [Open decisions](#open-decisions)
+- [Decisions](#decisions)
 - [Affected areas](#affected-areas)
 - [Test plan](#test-plan)
 - [Review](#review)
@@ -212,111 +212,94 @@ The pressure suite's step cases stay as the short-scenario level, and Kinetra ge
 
 ## Plan in pull requests
 
-Each step is one pull request, Kinetra first where it has an engine part; a Lab pull request that takes a Kinetra change records Kinetra `main` after it merges. Every behavior change is judged with `kinetra_bench` before it merges: the convergence experiment of its lab (is the step dependence gone?) and the standard experiment against `main` with `tools/bench/compare_with_main.sh` (is the factory no worse?). Its report goes into the pull request's *Verification* (D15 of #243). A pull request that changes behavior re-records the goldens and the standard recordings in a commit of its own (D1 of #243), after the user approved the change ([D10](#d10-when-recordings-change)).
+Each step is one pull request into `main`, Kinetra first where it has an engine part; a Lab pull request that takes a Kinetra change records Kinetra `main` after it merges. The behavior changes are recorded **once, at the end** ([D10](#d10-when-recordings-change)), and kept verifiable meanwhile by landing each one **switched off**:
 
-| Step | Pull request | Recordings | Acceptance, measured |
+- **Every behavior change lands behind a switch whose default is today's behavior.** In Kinetra a setting (as `PreferredVelocity` already is); in i4sim and Demo one `NumericsSettings` struct in the motion settings, one flag per step of this plan, read by the bench adapters from a variant's `numerics` object (`{"numerics": {"exactRelaxation": true}}`). It is not a blueprint or scenario field, so no data format changes, and it goes away with the final step.
+- **So `main` stays green and every recording stays valid on every step.** A behavior pull request changes no golden and no recording; with its switch off it is a refactor, which the standard experiments prove: `kinetra_bench run labs/<lab>/experiments/standard.json --recorded labs/<lab>/experiments/standard.recording.csv` must end with *Every run equals the recording*, and every golden and pressure line passes unedited.
+- **Each step is judged against the previous one in one build.** The lab's convergence experiment and its standard experiment run with two variants, the switches of the steps before on (baseline) and the same plus this step's switch on (candidate): the gain of this step alone, by the lab's objective, and how far the step dependence closed. Each experiment also carries the variant with every switch so far on against the reference step, so the stack's state toward the acceptance is visible at every step. The reports go into the pull request's *Verification* (D15 of #243).
+- **The final step flips every switch on, removes the old paths and their switches, and re-records once:** the goldens, the pressure lines, the three standard recordings and Demo's characterizations, in a commit of its own. Its acceptance is that the switches-on variant of the step before and the new default give the same runs bit for bit, so the re-recording is the flip and nothing else.
+
+No integration branch and no stale recordings: the stack lives on `main` as code that is off, which costs one flag per step in the code until the final step and a few `if`s in the tick.
+
+| Step | Pull request | Switch | Acceptance, measured |
 | --- | --- | --- | --- |
-| 1 | This design, with its decisions settled with the user (docs) | None | The user's decisions recorded under [Decisions](#open-decisions) |
-| 2 | Lab: gates as a list in `kinetra_bench`; `convergence.json` (i4sim) as a gated experiment at the D1 margins against 1600 steps per second; the diagnosis of the Reciprocal gap: prototypes of S1, S2 and S3 in a branch that is not merged, each measured | None | The experiment fails on today's `main` as [Problem](#problem) measured (Reciprocal at 200 decided worse on tier 1 and better on waiting); an A/A at one step passes every gate; the share of the gap each prototype closes, in the pull request |
-| 3 | Kinetra: rounding guards relative (avoidance, contacts, steering floors, `tangent_steer`'s degenerate distance) with contract tests at millimetre speeds; `clear_box_move`'s flush a guard | None in Kinetra's own goldens beyond its tests | The power-of-two suites hold bit for bit **without** the guards scaled; a reciprocal crowd at ×¼ and ×8 and at 200 and 1600 steps per second decides the same candidates; every R2 case passes |
-| 4 | Lab: the Kinetra pointer of step 3; i4sim and Demo stop scaling the guards they no longer pass | i4sim's goldens and pressure lines, the three standard recordings, Demo's characterizations: once, in their own commit | `compare_with_main.sh` on i4sim's and Demo's standard experiments: *equivalent* (a rounding change, not a model change); the scaling suites hold |
-| 5 | Lab: i4sim's Reciprocal asks Kinetra's `reciprocal_steer` for the preferred velocity one response time on ([D5](#d5-reciprocals-preferred-velocity)) | i4sim's Reciprocal lines, the standard recording's Reciprocal rows, the pressure lines under Reciprocal | Reciprocal's convergence gates closer to passing (the share measured in step 2); the standard experiment's Reciprocal *equivalent* or *better* against `main` |
-| 6 | Kinetra: `integrate_velocity` and the exact relaxation as a setting of `Steering` and `AvoidanceSettings` whose default keeps today's results ([D3](#d3-the-integration-scheme), [D4](#d4-time-constants-at-the-step)); the `kinetra_convergence` suite | None | Observed order of convergence about 1 for `steer`, `reciprocal_steer`, `avoid_collisions` and `priority_steer` with the setting on, and their error at `dt = τ` within a stated bound; defaults bit for bit unchanged |
-| 7 | Lab: i4sim integrates through Kinetra and turns the exact relaxation on (or its time constants per D4) | i4sim's goldens, pressure lines and standard recording | i4sim's convergence experiment passes its gates for Improved; the pressure suite's step cases pass at their tolerances; the standard experiment against `main` not *worse* |
-| 8 | Kinetra: `box_pair_time_of_impact`, the exact time of impact of two moving boxes with a gap; Lab: SAFETY STOP as a phase on every mover's move ([D6](#d6-safety-stop-at-the-time-of-impact)) | i4sim's goldens, pressure lines and standard recording | Tier 1 at 200 steps per second *equivalent* to 1600 (zero cuts above the negligible length, as at the finer steps); i4sim's convergence experiment passes for Reciprocal: **the acceptance of #244**; the reverse-order relation of the pressure scenarios holds as before or better |
-| 9 | Kinetra: `World::shift_origin` and the precision envelope check; Lab: i4sim simulates in floor coordinates, Demo's floating origin by whole chunks ([D8](#d8-precision-far-from-the-origin)) | Demo's terrain characterizations if its rebase falls inside a recorded run; i4sim none | #381's `should_fail` cases pass and lose the mark; the far move is bit for bit in i4sim; the envelope check fails a scene constructed outside it |
-| 10 | Demo: the passing sample and progress in seconds and `overlap_horizon` in seconds at 120 ticks per second (a refactor), then a `ticksPerSecond` variant and Demo's gated convergence experiment ([D9](#d9-which-labs-get-a-convergence-check)) | None for the refactor; Demo's lines only if the exact relaxation is turned on for Demo | Demo's goldens unchanged at 120; Demo's convergence gates pass, or each failing gate is a finding with its replay |
-| 11 | Lab: #243's step 12, `waiting_for_progress()` removed | i4sim's goldens and recordings once | Waiting by displacement level across steps in the convergence experiment |
+| 1 | This design, with its decisions settled with the user (docs) | — | The decisions recorded under [Decisions](#decisions) |
+| 2 | Lab: gates as a list in `kinetra_bench`; tier 1 compared in mover-seconds in a convergence experiment; `convergence.json` (i4sim) as a gated experiment at D1's margins against 1600 steps per second; `NumericsSettings` and the adapters' `numerics` object (empty); the diagnosis of the Reciprocal gap with prototypes of S1, S2 and S3 in a branch that is not merged | — | The experiment fails on `main` as [Problem](#problem) measured (Reciprocal at 200 decided worse on tier 1 and better on waiting); an A/A at one step passes every gate; the share of the gap each prototype closes, in the pull request; standard experiments equal their recordings |
+| 3 | Kinetra: rounding guards relative, behind a setting (`ToleranceMode::relative`; default `absolute`, today's), with contract tests at millimetre speeds; `clear_box_move`'s flush a guard | Kinetra setting | With the setting on, the power-of-two suites hold bit for bit **without** the guards scaled, and a reciprocal crowd at ×¼ and ×8 and at 200 and 1600 steps per second decides the same candidates; with it off, every existing case unchanged |
+| 4 | Lab: the Kinetra pointer of step 3; `relativeGuards` in i4sim and Demo | `relativeGuards` | Standard experiments equal their recordings; with the switch on, i4sim's and Demo's standard experiments *equivalent* to off (a rounding change, not a model change) and the Lab scaling suites hold with the guards unscaled |
+| 5 | Lab: i4sim's Reciprocal asks Kinetra's `reciprocal_steer` for the preferred velocity one response time on ([D5](#d5-reciprocals-preferred-velocity)) | `preferredResponse` | Reciprocal's convergence gates closer to passing, by the share measured in step 2; its standard experiment not *worse* than step 4's |
+| 6 | Kinetra: `integrate_velocity` and the exact relaxation as a setting of `Steering` and `AvoidanceSettings` whose default keeps today's results ([D3](#d3-the-integration-scheme), [D4](#d4-time-constants-at-the-step)); the `kinetra_convergence` suite | Kinetra setting | Observed order of convergence about 1 for `steer`, `reciprocal_steer`, `avoid_collisions` and `priority_steer` with the setting on, and their error at `dt = τ` within a stated bound; defaults bit for bit unchanged |
+| 7 | Lab: i4sim integrates through Kinetra's `integrate_velocity` and `advance` (a refactor, always on) and gets `exactRelaxation` | `exactRelaxation` | Standard experiment equal to its recording; with the switch on, Improved's convergence experiment passes its gates and the pressure suite's step cases pass at their tolerances; standard experiment not *worse* than step 5's |
+| 8 | Kinetra: `box_pair_time_of_impact`, the exact time of impact of two moving boxes with a gap; Lab: SAFETY STOP as a phase on every mover's move ([D6](#d6-safety-stop-at-the-time-of-impact)) | `pairTimeOfImpact` | With every switch on: tier 1 at 200 steps per second *equivalent* to 1600, and i4sim's convergence experiment passes for Reciprocal — **the acceptance of #244**; the reverse-order relation of the pressure scenarios holds as before or better |
+| 9 | Kinetra: `World::shift_origin` and the precision envelope check; Lab: i4sim simulates in floor coordinates, Demo's floating origin by whole chunks ([D8](#d8-precision-far-from-the-origin)) | `localOrigin` (Demo); i4sim's floor coordinates change no unmoved floor and need none | i4sim's #381 cases pass and lose their `should_fail` mark here, as floor coordinates change no recorded run; Demo's pass with the switch on and lose the mark in the final step; the far move is bit for bit in i4sim; the envelope check fails a scene constructed outside it |
+| 10 | Demo: the passing sample and progress in seconds and `overlap_horizon` in seconds at 120 ticks per second (a refactor), then a `ticksPerSecond` variant and Demo's gated convergence experiment ([D9](#d9-which-labs-get-a-convergence-check)) | — (the refactor keeps 120's runs) | Demo's goldens unchanged at 120; Demo's convergence gates pass with every switch on, or each failing gate is a finding with its replay |
+| 11 | Kinetra: the absolute tolerance mode and the old relaxation removed, the guards no longer parameters; Lab: the pointer, every switch on and removed, `waiting_for_progress()` removed (#243's step 12), and **the one re-recording** in a commit of its own | All removed | Step 10's every-switch-on variant and the new default give the same runs bit for bit (shown before the re-record); i4sim's and Demo's convergence experiments pass their gates; standard experiments against step 10's default reported; #381's marks dropped |
 
-Steps 3–4 and 5 are independent of each other; 6–7 and 8 depend on the diagnosis of step 2 for their order (the largest share first); 9 and 10 can go at any time after 2. The pressure suite's 0.5 s for mover 0 of the lane stop is tightened when step 8 or 9 removes the hundredth-millimetre route decision ([open points](#open-points)).
+Steps 3–4 and 5 are independent of each other; 6–7 and 8 depend on the diagnosis of step 2 for their order (the largest share first); 9 and 10 can go at any time after 2. The pressure suite's 0.5 s for mover 0 of the lane stop is tightened when step 8 or 9 removes the hundredth-millimetre route decision ([open points](#open-points)), in the final step.
 
-## Open decisions
+## Decisions
 
-Each decision has options, a recommendation and the trade-off. None is taken here.
+Every decision below was settled with the user on 2026-12-03: D1 to D9 as the design recommended them, D10 with the other option, which changed the [plan](#plan-in-pull-requests) to switches and one re-recording at the end. Per decision: the choice, why, and the options not chosen in one line.
 
 ### D1. What the convergence gate asks
 
-A coarser step against the 1600 reference, 30 seeds on the standard floors, 600 s with 60 s warm-up.
-
-| Option | Trade-off |
-| --- | --- |
-| **A. Every tier gated: tier 1 in mover-seconds equivalent (no margin, as today's tier 1), throughput within 1 %, waiting within 20 %** (recommended) | Holds the three things the objective judges, and the acceptance's waiting; 20 % is what 30 seeds can show equivalent on a heavy-tailed metric (10 seeds measured ±23 % at 800 against 1600), and a factor of two still fails it |
-| B. Throughput within 1 % as the gate; tiers 1 and 3 reported, a decided difference a finding (as the long metamorphic runs) | One rule for both kinds of long runs; the acceptance (waiting) would be judged by reading the findings, not by the exit status |
-| C. Waiting within the objective's 5 % as well | The same margins as the verdict; at 30 seeds waiting's interval is wider than 5 %, so a converged step fails as *inconclusive* |
+- **Choice:** a coarser step against the 1600 reference, 30 seeds on the standard floors, 600 s with 60 s warm-up, passes when every tier is *equivalent*: tier 1 in mover-seconds (no margin), throughput within 1 %, waiting within 20 %. Settled with the user on 2026-12-03.
+- **Why:** it holds the three things the objective judges and the acceptance's waiting; 20 % is what 30 seeds can show equivalent on a heavy-tailed metric (10 seeds measured ±23 % at 800 against 1600), and a factor of two still fails it.
+- **Not chosen:** throughput alone with tiers 1 and 3 as findings (the acceptance judged by reading, not by the exit status); waiting at the objective's 5 % (a converged step comes out *inconclusive*).
 
 ### D2. The default step and the reference
 
-| Option | Trade-off |
-| --- | --- |
-| **A. The default stays 200 steps per second; the reference is 1600; the default must pass the gates** (recommended) | Today's speed of every run, test and session; the fixes of D4 to D6 must make 200 converge |
-| B. Raise the default to 400 | 400 already passes tier 1; twice the cost of every run, and the goldens re-recorded for the step alone |
-| C. Raise the default to 800 | Close to the reference; four times the cost |
+- **Choice:** the default stays 200 steps per second, the reference is 1600, and the default must pass the gates. Settled with the user on 2026-12-03.
+- **Why:** every run, test and session keeps its speed; the fixes of D4 to D6 must make 200 converge.
+- **Not chosen:** a default of 400 (twice the cost, goldens re-recorded for the step alone); 800 (four times the cost).
 
 ### D3. The integration scheme
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Semi-implicit Euler, as Kinetra's stated scheme (`integrate_velocity` and `advance`), in phases that read one state per phase** (recommended) | What both labs do already, now the same and order-free; first order, which the clamps of speed, force and SAFETY STOP impose anyway |
-| B. A second-order scheme (midpoint or velocity Verlet) | Smaller error per step on smooth motion; two steering evaluations per step, most of a tick's cost, and first order again at every clamp |
-| C. Runge–Kutta 4 | Four evaluations per step; the clamps and discrete events remove its order |
+- **Choice:** semi-implicit Euler as Kinetra's stated scheme (`integrate_velocity` and `advance`), in phases that each read one state. Settled with the user on 2026-12-03.
+- **Why:** what both labs already do, now the same and free of agent order; the clamps of speed, force and SAFETY STOP cap any scheme at first order anyway.
+- **Not chosen:** a second-order midpoint or Verlet scheme (two steering evaluations per step, first order again at every clamp); Runge–Kutta 4 (four evaluations, the same loss of order).
 
 ### D4. Time constants at the step
 
-`response_seconds` and `reaction_seconds` are 0.005 s, one default step.
-
-| Option | Trade-off |
-| --- | --- |
-| **A. Exact relaxation: the gap closed over a step as `1 - e^(-dt/τ)`, a setting in Kinetra that i4sim turns on** (recommended) | The continuous model at every step without a slower simulation; changes i4sim's motion at the default step toward what finer steps do (softer response); Demo keeps its results unless it turns it on |
-| B. Longer time constants, 0.02 s (four default steps) | Plain arithmetic, no new Kinetra setting; a model change at every step, to be judged by the objective, and still a first-order error of `dt/τ = 1/4` |
-| C. A finer default step (D2 B or C) | No model change; the cost of D2 |
-| D. Leave them; accept that 200 approximates | No change; the acceptance of #244 cannot be met at 200 |
+- **Choice:** exact relaxation, the gap closed over a step as `1 - e^(-dt/τ)`, a setting in Kinetra that i4sim turns on. Settled with the user on 2026-12-03.
+- **Why:** the continuous model at every step without a slower simulation; i4sim's motion at the default step moves toward what finer steps do, and Demo keeps its results unless it turns it on.
+- **Not chosen:** longer time constants of 0.02 s (a model change, still `dt/τ = 1/4`); a finer default step (D2's cost); leaving them (the acceptance unreachable at 200).
 
 ### D5. Reciprocal's preferred velocity
 
-| Option | Trade-off |
-| --- | --- |
-| **A. One response time on, through Kinetra's `reciprocal_steer` (`PreferredVelocity::response_time`, its default and Demo's)** (recommended) | The right-hand bias grows with the velocity seek wants, the same at every step; i4sim drops its own copy of the solver call; changes Reciprocal's runs |
-| B. One reaction time on (the prototype of 2026-11-30) | Measured to close part of the gap; another time constant whose meaning is the overlap escape, not the wish |
-| C. Keep one step on | No change; the bias stays eight times weaker at 1600 than at 200 |
+- **Choice:** one response time on, through Kinetra's `reciprocal_steer` (`PreferredVelocity::response_time`, its default and Demo's). Settled with the user on 2026-12-03.
+- **Why:** the right-hand bias grows with the velocity seek wants, the same at every step, and i4sim drops its own copy of the solver call.
+- **Not chosen:** one reaction time on (the prototype of 2026-11-30; a time constant meant for the overlap escape); one step on (the bias eight times weaker at 1600 than at 200).
 
 ### D6. SAFETY STOP at the time of impact
 
-| Option | Trade-off |
-| --- | --- |
-| **A. A phase after every velocity: each pair's exact time of impact of its relative move, both movers cut to it, rounds until nothing changes** (recommended) | Order-free and exact to rounding at every step; both movers stop at the gap where today the later one stops alone; the cost of today's cut plus the rounds |
-| B. A shared event timeline, as `World::step` | Exact as well, and a mover goes on after an event; needs an event budget and a resolution per event, which movers that never touch do not need |
-| C. Keep the sequential cut against current positions | No change; tier 1 stays step-dependent (97 cuts per run at 200, none at 400 to 1600) |
+- **Choice:** a phase after every velocity: each pair's exact time of impact of its relative move, both movers cut to it, rounds until nothing changes. Settled with the user on 2026-12-03.
+- **Why:** order-free and exact to rounding at every step; both movers stop at the gap where today the later one stops alone.
+- **Not chosen:** a shared event timeline as `World::step` (an event budget and a resolution per event for movers that never touch); the sequential cut of today (tier 1 stays step-dependent).
 
 ### D7. The tolerance policy
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Two kinds: rounding guards relative to the magnitudes they compare, derived by Kinetra and no longer parameters; model thresholds named parameters in world units that the caller scales, as R1–R7 left them** (recommended) | Scale-free and step-free guards without a caller's help; scaling holds with fewer parameters scaled; R2's avoidance parameters change meaning, and i4sim's and Demo's recordings change once by rounding |
-| B. Every threshold an absolute parameter (today), with a per-scene scale object that sets their defaults | No behavior change from the policy itself; per-step quantities still need the step in the scale, and a guard stays a parameter anyone can mistune |
-| C. Every threshold relative to one scene scale, model thresholds included | One number per scene; a model threshold such as the bounce speed then means something else in every scene |
+- **Choice:** two kinds: rounding guards relative to the magnitudes they compare, derived by Kinetra and no longer parameters; model thresholds named parameters in world units that the caller scales, as R1–R7 left them. Settled with the user on 2026-12-03.
+- **Why:** guards that hold at every scale and step without a caller's help, and fewer parameters to scale; R2's avoidance parameters change meaning, and the recordings change once by rounding.
+- **Not chosen:** every threshold an absolute parameter with a per-scene scale object (a guard stays mistunable, per-step quantities need the step in the scale); every threshold relative to one scene scale (a model threshold such as the bounce speed means something else in every scene).
 
 ### D8. Precision far from the origin
 
-| Option | Trade-off |
-| --- | --- |
-| **A. A local origin: i4sim in floor coordinates, Demo's floating origin by whole chunks with Kinetra's `shift_origin`, and the precision envelope as a check** (recommended) | Exact far moves, no cost per tick; every unbounded consumer of Kinetra must rebase itself, which the check makes visible |
-| B. Double positions in Kinetra | Precise everywhere without rebasing; every position signature, memory and hot loop changes, cost unmeasured, and all goldens change |
-| C. The envelope only: state and check where float positions hold, refuse or flag a scene outside | Least work; Demo's far terrain keeps its error, #381's cases stay `should_fail` as documented limits |
+- **Choice:** a local origin: i4sim in floor coordinates, Demo's floating origin by whole chunks with Kinetra's `shift_origin`, and the precision envelope as a check. Settled with the user on 2026-12-03.
+- **Why:** far moves become exact and cost nothing per tick; an unbounded consumer of Kinetra must rebase itself, which the check makes visible.
+- **Not chosen:** double positions in Kinetra (every position signature, memory and hot loop changes, cost unmeasured); the envelope only (Demo's far terrain keeps its error).
 
 ### D9. Which labs get a convergence check
 
-| Option | Trade-off |
-| --- | --- |
-| **A. i4sim and Demo; Dotio out, its rules being per legacy update** (recommended) | The two labs whose rules are in seconds; Demo needs its tick rules in seconds and a `ticksPerSecond` variant first |
-| B. i4sim only | The acceptance's lab; Demo's tick rules (S5) stay unmeasured |
-| C. All three, Dotio's rules converted to seconds | Dotio's legacy feel (per-update damping, speeds in pixels per update) becomes a model in seconds; a large change to a port of an original game |
+- **Choice:** i4sim and Demo; Dotio stays out, its rules being per legacy update. Settled with the user on 2026-12-03.
+- **Why:** the two labs whose rules are in seconds; Demo first needs its tick rules in seconds and a `ticksPerSecond` variant.
+- **Not chosen:** i4sim only (Demo's tick rules unmeasured); all three with Dotio converted to seconds (a large change to a port of an original game).
 
 ### D10. When recordings change
 
-| Option | Trade-off |
-| --- | --- |
-| **A. Each pull request that changes behavior re-records in a commit of its own, after the user approved its harness report** (recommended) | Each change judged and approved alone, as D1 of #243 settled; up to six re-recordings in i4sim (steps 4, 5, 7, 8, 9, 11) |
-| B. The behavior changes stacked on one branch, recorded once at the end | One approval; the steps still compare with `compare_with_main.sh` one by one, but a bad step is found late and the stack is long-lived |
+- **Choice:** the behavior changes stacked and recorded once, at the end. Settled with the user on 2026-12-03, departing from the design's recommendation (each pull request re-recording on its own). The plan keeps the stack verifiable by landing each change on `main` behind a switch that is off by default, judging each step against the previous one with the switches as variants, and flipping every switch and re-recording in the final pull request ([plan](#plan-in-pull-requests)).
+- **Why:** one re-recording and one approval of recorded results, instead of up to six; the cost is a switch per step in the code until the end.
+- **Not chosen:** a re-recording per behavior-changing pull request (each approved alone, up to six re-recordings in i4sim).
 
 ## Affected areas
 
@@ -324,7 +307,8 @@ When the plan is carried out, not in this pull request:
 
 - Kinetra: `steering.h` and `avoidance.h` (the exact relaxation setting, relative guards), `physics.h` (`integrate_velocity`, `box_pair_time_of_impact`, `World::shift_origin`, `ContactSettings` without its guards), `clear_box_move`'s flush, `navigation.h` and `chunk_cache.h` (origin shift), the scaling suites, a new `kinetra_convergence` suite, the [power-of-two table](https://github.com/SMB-M87/Kinetra/blob/main/src/simulation/README.md#power-of-two-scaling) split into guards and model thresholds, and the contract pages.
 - Lab: i4sim's motion step (`Accelerate`, `SafetyStop`, `Advance` as phases), `mover_steering.cpp`, `simulation_constants.h`, the metamorphic transform's move; Demo's `passing_adapter.cpp`, `tick.cpp`, its clock and adapter (`ticksPerSecond`), its floating origin; `tools/bench` (gates as a list); `labs/i4sim/experiments/convergence.json` and a Demo `convergence.json`; i4sim's and Demo's READMEs and test guides; the bench README.
-- Recordings: as the [plan](#plan-in-pull-requests) lists, each in a commit of its own.
+- Recordings: none until the final step of the [plan](#plan-in-pull-requests), which re-records the goldens, the pressure lines, the three standard recordings and Demo's characterizations once, in a commit of its own ([D10](#d10-when-recordings-change)).
+- Until then: a `NumericsSettings` switch per step in i4sim and Demo, read from a variant's `numerics` object, and the Kinetra settings that keep today's defaults; the final step removes them.
 
 This pull request adds this page only.
 
@@ -350,6 +334,7 @@ Level of this pull request: Docs.
 - **Both movers of a pair cut.** Today only the later mover in fleet order stops; with D6 both stop at the shared time of impact. That is the physically consistent rule, and it may raise the count of cuts at first (tier 1), which the objective counts.
 - **The waiting margin is wide.** 20 % lets a real 15 % step dependence through. It is what 30 seeds afford on a heavy-tailed metric; a narrower one needs more seeds or a less noisy measure (waiting per mover-hour with a goal is already the normalized one).
 - **Relative guards change Kinetra's contract for every consumer.** A consumer that passed its own `velocity_tolerance` loses the field; the change is in Kinetra's *Decisions* and contract pages, and Lab is the only known consumer.
+- **Switches until the end.** Up to six flags live in the tick until the final step, and each combination is a run nobody records; only two are judged, the switches before a step and with it. A switch left on by accident in a default would show as a failed recording, which every step checks. The final step is large in recordings, small in code: the flips were each judged already.
 - **A local origin is a duty of the consumer.** Kinetra cannot rebase a world it does not know is unbounded; the envelope check is what makes a consumer notice.
 
 ## Verification
