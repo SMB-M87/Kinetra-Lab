@@ -78,6 +78,7 @@ class GcovrCommandTest(unittest.TestCase):
         self.assertRegex("/src/build-coverage/CMakeFiles/3.28.3/CompilerIdCXX", excluded)
         self.assertIsNone(re.fullmatch(excluded, "/src/build-coverage/CMakeFiles/t.dir"))
         self.assertEqual(command[command.index("--exclude") + 1], r".*/tests/.*")
+        self.assertEqual(command[command.index("--gcov-ignore-parse-errors") + 1], "negative_hits.warn_once_per_file")
         self.assertIn("/src/labs/i4sim", command)
         self.assertEqual(command[-1], str(build))
 

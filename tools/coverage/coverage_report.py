@@ -100,6 +100,10 @@ def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: p
         *filters,
         "--exclude", r".*/tests/.*",
         "--exclude-directories", re.escape(str(build / "CMakeFiles")) + r"/[0-9][^/]*",
+        # The preset updates the counters atomically, as several suites run threads; a count
+        # gcov still gets wrong (GCC bug 68080) is reported once per file instead of ending
+        # the report.
+        "--gcov-ignore-parse-errors", "negative_hits.warn_once_per_file",
         "--exclude-unreachable-branches",
         "--exclude-throw-branches",
         "--json-summary-pretty", "--json-summary", str(output / "summary.json"),

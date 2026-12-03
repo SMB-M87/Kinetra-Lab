@@ -31,7 +31,7 @@ It writes `index.html` with every file's lines and branches, `summary.json` (gco
 
 ## What it counts
 
-The files under `labs/demo/`, `labs/dotio/`, `labs/i4sim/`, `labs/shared/` and `tools/bench/` that the headless build compiles, headers included, without the tests and their helpers: they are the measuring stick. The presentations, the launcher and the capture tool need a window, so the headless build has none of them, and Kinetra counts its own. The suites are those of the `coverage` test preset: every headless test but the soak runs (label `soak`), which repeat code that shorter tests reach. Branches that only an exception or the compiler adds are left out (`--exclude-throw-branches`, `--exclude-unreachable-branches`).
+The files under `labs/demo/`, `labs/dotio/`, `labs/i4sim/`, `labs/shared/` and `tools/bench/` that the headless build compiles, headers included, without the tests and their helpers: they are the measuring stick. The presentations, the launcher and the capture tool need a window, so the headless build has none of them, and Kinetra counts its own. The preset updates the counters atomically (`-fprofile-update=atomic`), because the experiment harness and some suites run threads, whose racing updates gave gcov negative counts. The suites are those of the `coverage` test preset: every headless test but the soak runs (label `soak`), which repeat code that shorter tests reach. Branches that only an exception or the compiler adds are left out (`--exclude-throw-branches`, `--exclude-unreachable-branches`).
 
 ## Reading the report
 
