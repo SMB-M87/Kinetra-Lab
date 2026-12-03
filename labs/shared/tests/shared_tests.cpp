@@ -1,22 +1,28 @@
 // Window-free tests for the policy shared by the Lab applications
 // (labs/shared/include/kinetra_lab/): the key binding (input.h), the labels and limits of the
-// debug-menu rows every application shows (debug.h), the settings rows (settings.h) and
-// numbers from the command line (arguments.h). The mechanisms these rows and bindings use
+// debug-menu rows every application shows (debug.h), including the SYSTEMS rows over a tick
+// pipeline, the settings rows (settings.h), numbers from the command line (arguments.h) and
+// the inspector trace's records (inspector_trace.h). The mechanisms these rows and bindings use
 // are Kinetra's and are tested there.
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
+#include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 
+#include <kinetra/simulation/pipeline.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -131,6 +137,58 @@ TEST_CASE("the run rows are RUNNING and SINGLE TICK over the application's own c
     CHECK_MESSAGE(!entries[1].active, "a command has no state");
     entries[1].action();
     CHECK_MESSAGE((ticks == 1 && toggles == 1), "SINGLE TICK runs only its own control");
+}
+
+namespace {
+/// A system that counts its runs in the context.
+template <int Id> struct Counted {
+    void run(std::array<int, 3> &runs) { ++runs[Id]; }
+};
+using ThreeSystems = kinetra::Pipeline<std::array<int, 3>, Counted<0>, Counted<1>, Counted<2>>;
+/// The second system has no row: a setting is its switch.
+constexpr std::array<kinetra_lab::SystemSwitch, 3> three_systems{
+    {{"FIRST", 0}, {"SECOND", 1, false}, {"THIRD", 2}}};
+} // namespace
+
+TEST_CASE(
+    "the systems rows switch a pipeline's systems, and the systems off line names them only while off") {
+    ThreeSystems pipeline;
+    std::vector<kinetra::DebugEntry> rows;
+    kinetra_lab::add_system_rows(rows, pipeline, three_systems);
+    REQUIRE(rows.size() == 2);
+    CHECK(kinetra_lab::systems_section == "SYSTEMS");
+    CHECK((rows[0].label == "FIRST" && rows[1].label == "THIRD"));
+    for (const auto &row : rows)
+        CHECK((row.kind == kinetra::DebugEntryKind::check && row.depth == 1 && row.active()));
+    CHECK(kinetra_lab::systems_off(pipeline, three_systems).empty());
+    CHECK(kinetra_lab::systems_off_line({}).empty());
+
+    rows[1].action();
+    CHECK_FALSE(rows[1].active());
+    CHECK_FALSE(pipeline.enabled(2));
+    std::array<int, 3> runs{};
+    pipeline.run(runs);
+    CHECK(runs == std::array<int, 3>{1, 1, 0});
+    // A system without a row is still named when something switched it off, in tick order.
+    pipeline.disable(1);
+    const auto off = kinetra_lab::systems_off(pipeline, three_systems);
+    CHECK(off == std::vector<std::string_view>{"SECOND", "THIRD"});
+    CHECK(kinetra_lab::systems_off_line(off) == "systems off: SECOND, THIRD");
+
+    rows[1].action();
+    CHECK(rows[1].active());
+    CHECK(kinetra_lab::systems_off(pipeline, three_systems) == std::vector<std::string_view>{"SECOND"});
+}
+
+TEST_CASE("an inspector trace record names the systems that are off, and has no such field otherwise") {
+    std::ostringstream on, off;
+    kinetra_lab::write_inspector_tick(on, 3, "MOVER 1", nullptr);
+    CHECK(on.str() == R"({"groups":null,"id":"MOVER 1","tick":3})"
+                      "\n");
+    const std::array<std::string_view, 2> labels{"DECIDE", "MOVE ENEMIES"};
+    kinetra_lab::write_inspector_tick(off, 3, "MOVER 1", nullptr, labels);
+    CHECK(off.str() == R"({"groups":null,"id":"MOVER 1","systems off":["DECIDE","MOVE ENEMIES"],"tick":3})"
+                       "\n");
 }
 
 TEST_CASE("a number argument is the whole text, within its limits") {

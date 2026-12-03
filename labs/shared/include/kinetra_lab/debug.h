@@ -3,8 +3,13 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/zoom_control.h>
 
+#include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -61,6 +66,76 @@ inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, RunControls 
                        .active = std::move(controls.running),
                        .depth = 1});
     entries.push_back({.label = "SINGLE TICK", .action = std::move(controls.single_tick), .depth = 1});
+}
+
+/// The heading of the debug-menu section whose rows switch the systems of an application's
+/// tick pipeline (kinetra::Pipeline) off and on again: a debug function, never a setting.
+inline constexpr std::string_view systems_section = "SYSTEMS";
+
+/// One system of an application's tick pipeline, as its SYSTEMS section and its summaries
+/// name it.
+struct SystemSwitch {
+    /// The row text and the name in the `systems off` line, in capitals.
+    std::string_view label;
+    /// The system's index in the pipeline.
+    std::size_t index{};
+    /// Whether the section has a row for it. False for a system a setting already switches
+    /// (Dotio's PASSING): the setting stays its switch. Such a system is still named in the
+    /// `systems off` line should anything switch it off.
+    bool row{true};
+};
+
+/// A kinetra::Pipeline, or anything with its run-time switches.
+template <class P>
+concept SwitchablePipeline = requires(P &pipeline, const P &read, std::size_t index) {
+    { read.enabled(index) } -> std::convertible_to<bool>;
+    pipeline.enable(index);
+    pipeline.disable(index);
+};
+
+/// Appends a check row at depth 1 per entry of `systems` that has a row, in the given order
+/// (the tick's): on while the system runs, and a click switches it off or on. The rows borrow
+/// `pipeline`. A row for an index outside the pipeline throws std::out_of_range when it is
+/// read or clicked, as kinetra::Pipeline does.
+template <SwitchablePipeline Pipeline>
+void add_system_rows(std::vector<kinetra::DebugEntry> &entries, Pipeline &pipeline,
+                     std::span<const SystemSwitch> systems) {
+    for (const auto &system : systems) {
+        if (!system.row)
+            continue;
+        entries.push_back({.label = std::string(system.label),
+                           .action =
+                               [&pipeline, index = system.index] {
+                                   if (pipeline.enabled(index))
+                                       pipeline.disable(index);
+                                   else
+                                       pipeline.enable(index);
+                               },
+                           .kind = kinetra::DebugEntryKind::check,
+                           .active = [&pipeline, index = system.index] { return pipeline.enabled(index); },
+                           .depth = 1});
+    }
+}
+
+/// The labels of the entries of `systems` whose system is off in `pipeline`, in the given
+/// order; empty while every one runs.
+template <SwitchablePipeline Pipeline>
+std::vector<std::string_view> systems_off(const Pipeline &pipeline, std::span<const SystemSwitch> systems) {
+    std::vector<std::string_view> off;
+    for (const auto &system : systems)
+        if (!pipeline.enabled(system.index))
+            off.push_back(system.label);
+    return off;
+}
+
+/// The line a run's summary carries while a system of its tick is off: `systems off: ` and
+/// the labels, separated by `, `. Empty when `off` is, so an ordinary run's summary does not
+/// change.
+inline std::string systems_off_line(std::span<const std::string_view> off) {
+    std::string line;
+    for (const auto label : off)
+        line += (line.empty() ? "systems off: " : ", ") + std::string(label);
+    return line;
 }
 
 } // namespace kinetra_lab
