@@ -63,6 +63,11 @@ struct Tier {
 struct Objective {
     std::vector<Metric> metrics;
     std::vector<Tier> tiers;
+    /// The gate, an index into `tiers`: the one tier that decides, where the experiment asks for
+    /// equivalence on it, as a metamorphic relation does. The other tiers are judged alike but
+    /// only reported: a better or worse one is a finding, never the verdict. None: every tier
+    /// decides in its order.
+    std::optional<std::size_t> gate;
 };
 
 /// What one run gives the comparison.
@@ -102,6 +107,12 @@ std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_
 std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                                   std::string_view baseline_name);
 
+/// `objective` with a gate: the tier whose metric is named `metric` gets `margin` and alone
+/// decides, the other tiers are reported (an experiment's `gate`). Throws std::invalid_argument,
+/// naming the tiers' metrics, when no tier has that metric, or for a margin that is negative or
+/// not finite.
+Objective with_gate(Objective objective, std::string_view metric, double margin);
+
 /// What a tier, or a whole comparison, concludes.
 enum class Verdict { better, equivalent, worse, inconclusive };
 
@@ -109,10 +120,12 @@ enum class Verdict { better, equivalent, worse, inconclusive };
 std::string_view verdict_name(Verdict verdict);
 
 /// The verdict of one tier from its interval oriented so that positive is worse, in the units of
-/// `margin` (zero or more): `better` when the interval lies wholly below zero; `worse` when it
-/// lies wholly above zero and reaches past the margin; `equivalent` when it lies within the
-/// margin on both sides; `inconclusive` otherwise, an interval that straddles zero beyond the
-/// margin among them, and when there is no interval (rule settled with the user on 2026-12-03).
+/// `margin` (zero or more): `better` when the whole interval lies below `-margin` (below zero
+/// with no margin); `worse` when it lies wholly above zero and reaches past the margin;
+/// `equivalent` when it lies within the margin on both sides; `inconclusive` otherwise, an
+/// interval that straddles zero or `-margin` among them, and when there is no interval. The
+/// asymmetry is deliberate, so that a real loss is still caught quickly (rules settled with the
+/// user on 2026-12-03).
 Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double margin);
 
 /// One line of comparison.csv: one metric of one candidate, on one scenario or pooled.
@@ -163,8 +176,14 @@ struct CandidateResult {
     std::vector<ComparisonRow> rows;
     Verdict verdict{Verdict::equivalent};
     /// The tier that decided, an index into Objective::tiers: the first better or worse one, or
-    /// without one the first inconclusive one; none when every tier is equivalent.
+    /// without one the first inconclusive one; none when every tier is equivalent. Under a gate,
+    /// always the gate.
     std::optional<std::size_t> deciding_tier;
+    /// Under a gate: the verdict asks for equivalence, so `better` fails it as `worse` does.
+    bool gated{};
+    /// Under a gate: the other tiers that are better or worse, in the objective's order; each a
+    /// finding, reported with the candidate's worst seeds and their replay commands.
+    std::vector<std::size_t> findings;
 };
 
 /// How the statistics are taken.
@@ -179,14 +198,16 @@ struct ComparisonSettings {
 /// confidence Holm's step-down gives it among the candidates (kinetra::holm_levels). A
 /// candidate's verdict is that of its first tier that is better or worse: an equivalent or
 /// inconclusive tier passes to the next. With none such, it is inconclusive when a tier is,
-/// decided by the first inconclusive tier, and otherwise equivalent. Throws
+/// decided by the first inconclusive tier, and otherwise equivalent. Under a gate, the verdict
+/// is the gate's, and the other tiers that are better or worse are findings. Throws
 /// std::invalid_argument for an objective whose tier names no metric or has a negative margin,
-/// a run with another number of values than the objective has metrics, or a nonfinite value.
+/// a gate that names no tier, a run with another number of values than the objective has
+/// metrics, or a nonfinite value.
 std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,
                                      const ComparisonSettings &settings = {});
 
-/// The exit status of a comparison: 1 when a candidate is worse, otherwise 3 when one is
-/// inconclusive, otherwise 0.
+/// The exit status of a comparison: 1 when a candidate is worse, or better under a gate (a
+/// difference where equivalence is asked), otherwise 3 when one is inconclusive, otherwise 0.
 int verdict_status(std::span<const CandidateResult> results);
 
 /// The text of comparison.csv: a header and one line per row of every result.
@@ -202,7 +223,8 @@ struct ReportContext {
 
 /// The text of report.md: the verdict per candidate and the tier that decided, the tiers'
 /// pooled rows, the tiers per scenario, the zero counts with their rule-of-three bounds, the
-/// worst seeds of the deciding metric with their replay commands and the descriptive metrics.
+/// worst seeds of the deciding metric with their replay commands, under a gate the findings with
+/// the worst seeds of each, and the descriptive metrics.
 std::string report_markdown(const Objective &objective, std::span<const CandidateResult> results,
                             const ReportContext &context, const ComparisonSettings &settings = {});
 } // namespace bench

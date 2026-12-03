@@ -25,7 +25,8 @@ bench::Objective objective() {
                     {"products_per_hour", "products", Direction::higher_is_better, Pooling::log_ratio, false},
                     {"waiting_s", "waiting", Direction::lower_is_better, Pooling::difference, false},
                     {"speed", "speed", Direction::higher_is_better, Pooling::log_ratio, false}},
-        .tiers = {{0, 0}, {1, 0.01}, {2, 0.05}}};
+        .tiers = {{0, 0}, {1, 0.01}, {2, 0.05}},
+        .gate = {}};
 }
 
 /// The values of one run: `seed` spreads the baseline over seeds, as floors and seeds do.
@@ -76,12 +77,20 @@ const bench::ComparisonRow &pooled(const bench::CandidateResult &result, std::si
 }
 } // namespace
 
-TEST_CASE("a tier is better below zero, worse above zero and past the margin, equivalent within it, "
-          "otherwise inconclusive") {
+TEST_CASE("a tier is better wholly past minus the margin, worse above zero and past the margin, "
+          "equivalent within it, otherwise inconclusive") {
     using bench::Verdict;
     using kinetra::Interval;
+    // Better only when the whole interval lies past -margin: below zero without a margin.
     CHECK(bench::judge(Interval{-3, -1}, 0) == Verdict::better);
-    CHECK(bench::judge(Interval{-0.5, -0.1}, 1) == Verdict::better);
+    CHECK(bench::judge(Interval{-3, -1.5}, 1) == Verdict::better);
+    CHECK(bench::judge(Interval{-0.058, -0.0002}, 0) == Verdict::better);
+    // Below zero but not wholly past -margin is no gain shown (settled with the user on
+    // 2026-12-03): within the margin equivalent, else inconclusive. The departure-check
+    // experiment's waiting, -2.9 % [-5.8, -0.02] with a 5 % margin, is such a tier.
+    CHECK(bench::judge(Interval{-0.5, -0.1}, 1) == Verdict::equivalent);
+    CHECK(bench::judge(Interval{-0.058, -0.0002}, 0.05) == Verdict::inconclusive);
+    CHECK(bench::judge(Interval{-1.5, -1}, 1) == Verdict::inconclusive);
     // Wholly above zero and past the margin on the worse side.
     CHECK(bench::judge(Interval{2, 3}, 1) == Verdict::worse);
     CHECK(bench::judge(Interval{0.5, 1.5}, 1) == Verdict::worse);
@@ -326,6 +335,58 @@ TEST_CASE("comparison.csv has a pooled row and a row per scenario of each metric
     CHECK(report.find("| `cuts` | 16 of 24 |") != std::string::npos);
     CHECK(report.find("`replay fewer 0 ") != std::string::npos);
     CHECK(report.find("| speed (`speed`) | higher |") != std::string::npos);
+}
+
+TEST_CASE("a gate names one tier, which alone decides and asks for equivalence") {
+    const auto gated = bench::with_gate(objective(), "products_per_hour", 0.02);
+    CHECK(gated.gate == 1u);
+    CHECK(gated.tiers[1].margin == 0.02);
+    CHECK(gated.tiers[0].margin == 0);
+    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "speed", 0.01),
+                         "The gate speed names no tier; the tiers are cuts, products_per_hour, waiting_s",
+                         std::invalid_argument);
+    CHECK_THROWS_AS(bench::with_gate(objective(), "products_per_hour", -0.01), std::invalid_argument);
+    auto beyond = objective();
+    beyond.gate = 3;
+    CHECK_THROWS_AS(bench::compare(beyond, {}), std::invalid_argument);
+}
+
+TEST_CASE("under a gate, a difference on another tier is a finding and not the verdict") {
+    const auto objective_with_gate = bench::with_gate(objective(), "products_per_hour", 0.01);
+    const auto compare_gated = [&](const std::vector<bench::RunValues> &candidate) {
+        auto all = runs("base", baseline_values);
+        all.insert(all.end(), candidate.begin(), candidate.end());
+        return bench::compare(objective_with_gate, bench::pair_variants(all, "base"));
+    };
+    // More cuts in every run and the same products: worse on tier 1 without a gate; with one,
+    // equivalent on the gate, the cuts a finding.
+    const auto cuts = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[0] += 2; });
+    CHECK(compare_with_baseline({runs("base", baseline_values), runs("cuts", cuts)}).at(0).verdict ==
+          bench::Verdict::worse);
+    const auto results = compare_gated(runs("cuts", cuts));
+    const auto &result = results.at(0);
+    CHECK(result.gated);
+    CHECK(result.verdict == bench::Verdict::equivalent);
+    CHECK(result.deciding_tier == 1u);
+    CHECK(pooled(result, 0).verdict == bench::Verdict::worse);
+    CHECK(result.findings == std::vector<std::size_t>{0});
+    CHECK(bench::verdict_status(results) == 0);
+    const auto report = bench::report_markdown(objective_with_gate, results, {"Test", {}});
+    CHECK(report.find("| cuts | base | **equivalent** | tier 2, products, the gate |") != std::string::npos);
+    CHECK(report.find("| equivalent, the gate |") != std::string::npos);
+    CHECK(report.find("| worse, reported |") != std::string::npos);
+    CHECK(report.find("Finding, not the verdict: tier 1, cuts (`cuts`), is **worse**") != std::string::npos);
+    CHECK(report.find("`replay cuts 1 ") != std::string::npos);
+
+    // A gate asks for equivalence: 2 % more products is better on the gate, which fails it.
+    const auto more = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 1.02; });
+    const auto better = compare_gated(runs("more", more));
+    CHECK(better.at(0).verdict == bench::Verdict::better);
+    CHECK(better.at(0).findings.empty());
+    CHECK(bench::verdict_status(better) == 1);
+    // Without a gate, better passes.
+    CHECK(bench::verdict_status(compare_with_baseline({runs("base", baseline_values), runs("more", more)})) ==
+          0);
 }
 
 TEST_CASE("the rule of three bounds a count no run shows") {

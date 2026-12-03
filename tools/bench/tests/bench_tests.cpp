@@ -96,6 +96,12 @@ TEST_CASE("an experiment file is read as written") {
     const auto compared =
         bench::parse_experiment_file(experiment_text(R"({"a": {}, "b": {}})", R"(, "baseline": "b")"));
     CHECK(compared.baseline == 1u);
+    CHECK_FALSE(compared.gate);
+    const auto gated = bench::parse_experiment_file(
+        experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "products_per_hour", "margin": 0.01})"));
+    REQUIRE(gated.gate);
+    CHECK(gated.gate->metric == "products_per_hour");
+    CHECK(gated.gate->margin == 0.01);
 }
 
 TEST_CASE("a seed range gives its seeds in ascending order") {
@@ -138,6 +144,15 @@ TEST_CASE("an invalid experiment file names its fault") {
                "warmupSeconds must be a number from 0 to less than seconds");
     CHECK(fault(experiment_text(R"({"a": {}})", R"(, "warmupSeconds": 0)")).empty());
     expect(experiment_text(R"({"a": {}})", R"(, "description": 1)"), "description must be a string");
+    expect(experiment_text(R"({"a": {}})", R"(, "gate": "products_per_hour")"), "gate must be an object");
+    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"margin": 0.01})"),
+           "gate.metric must name a metric");
+    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "x", "margin": -1})"),
+           "gate.margin must be a number of zero or more");
+    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "x"})"),
+           "gate.margin must be a number of zero or more");
+    expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "x", "margin": 0, "tier": 2})"),
+           "Unknown property in the gate: tier");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [], "seeds": [1], "variants": {"a": {}}})",
            "scenarios");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [""], "seeds": [1], "variants": {"a": {}}})",
@@ -196,6 +211,15 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.seconds == 600);
         CHECK(file.warmup_seconds == 60);
+    }
+    // The long metamorphic runs are gated by throughput within 1 % (settled with the user on
+    // 2026-12-03); the cuts and the waiting are reported.
+    for (const char *name : {"metamorphic.json", "metamorphic-quarter.json"}) {
+        CAPTURE(name);
+        const auto file = bench::load_experiment_file(experiments / name);
+        REQUIRE(file.gate);
+        CHECK(file.gate->metric == "products_per_hour");
+        CHECK(file.gate->margin == 0.01);
     }
     const auto [standard, standard_adapter] = load("standard.json");
     CHECK(standard.warmup_seconds == 0);
