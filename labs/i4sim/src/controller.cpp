@@ -159,9 +159,13 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     blueprint_.simulation().keep_steering(true);
     blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
     blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());
-    // A replay of a restarting scene is a new simulation.
-    if (blueprint_.advance(elapsed))
+    // A replay of a restarting scene is a new simulation; one that failed closed the
+    // blueprint, so the frame ends with nothing of it left to read.
+    if (blueprint_.advance(elapsed)) {
         view_.forget_selection();
+        if (!loaded())
+            return;
+    }
     view_.update_trails(simulation(), panels.debug_mode);
     view_.follow_selected(camera, simulation());
 }
