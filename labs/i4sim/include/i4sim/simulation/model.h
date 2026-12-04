@@ -67,6 +67,14 @@ struct NumericsSettings {
     /// where the linear relaxation closes it all at the default step, whose length both time
     /// constants have. Original and Experimental RVO keep theirs. Off: linear, as before.
     bool exact_relaxation{};
+    /// Step 8 (D6): SAFETY STOP cuts every pair of movers at the time of impact of its relative
+    /// move (`kinetra::box_pair_time_of_impact`), both movers, from where they stood at the start
+    /// of the tick, in rounds that each read the last round's moves until no move changes; then
+    /// every mover moves. The result depends on no mover order, and a pair stops at the safety
+    /// gap at every step. Borders stay fixed boxes. Off: each mover in fleet order is cut against
+    /// its neighbors where they stand when its turn comes, those earlier in the fleet already
+    /// moved, as before.
+    bool pair_time_of_impact{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
     /// count it had, until its next goal resets it, so the plan toward that goal and

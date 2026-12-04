@@ -2537,6 +2537,105 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
 }
 
 namespace {
+/// Two movers that SAFETY STOP has to stop, under Original with a fast, strong and short-sighted
+/// setting, as above: from `from` to `to` each, listed in reverse when `reversed`, at
+/// `steps_per_second`, with or without the pair time of impact (#244, D6).
+struct PairStopRun {
+    /// Each mover's position after every tick, by its index in `from`.
+    std::vector<std::array<kinetra::Vec2, 2>> path;
+    /// The closest the boxes came, the larger of their gaps on the two axes, in millimeters.
+    float closest{std::numeric_limits<float>::infinity()};
+    std::uint64_t collisions{}, stops{};
+    /// The movers, by index in `from`, whose stop started in the tick of the first stop.
+    std::vector<std::size_t> first_stopped;
+};
+PairStopRun run_pair_stop(std::array<kinetra::Vec2, 2> from, std::array<kinetra::Vec2, 2> to, bool reversed,
+                          unsigned steps_per_second, bool pair_time_of_impact) {
+    auto b = fixture();
+    b.producers.clear();
+    b.movers = {{"first", Model::apm4220, from[0]}, {"second", Model::apm4220, from[1]}};
+    if (reversed)
+        std::swap(b.movers[0], b.movers[1]);
+    Simulation s(b);
+    s.set_workload(false);
+    auto motion = s.motion_settings();
+    motion.profile = SteeringProfile::original;
+    motion.steps_per_second = steps_per_second;
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    // Four steps of foresight at every step, so that steering lets them touch at 1600 too.
+    motion.horizon = 4.0 / steps_per_second;
+    motion.numerics.pair_time_of_impact = pair_time_of_impact;
+    s.configure_motion(motion);
+    s.record_events(true);
+    const std::size_t first = reversed ? 1 : 0, second = 1 - first;
+    REQUIRE(s.move_to(first, to[0]));
+    REQUIRE(s.move_to(second, to[1]));
+    s.run();
+    PairStopRun run;
+    const int ticks = int(15 * steps_per_second);
+    for (int tick = 0; tick < ticks && (s.fleet().movers[0].moving() || s.fleet().movers[1].moving());
+         ++tick) {
+        s.tick();
+        const auto &a = s.fleet().movers[first].body, &other = s.fleet().movers[second].body;
+        run.path.push_back({a.position, other.position});
+        const kinetra::Vec2 gap{
+            std::abs(a.position.x - other.position.x) - a.half_extents.x - other.half_extents.x,
+            std::abs(a.position.y - other.position.y) - a.half_extents.y - other.half_extents.y};
+        run.closest = std::min(run.closest, std::max(gap.x, gap.y));
+    }
+    run.collisions = s.motion().collisions();
+    run.stops = s.motion().safety_stops();
+    std::optional<std::uint64_t> first_stop;
+    for (const auto &event : s.event_log().events())
+        if (event.kind == EventKind::safety_stop && !event.border &&
+            first_stop.value_or(event.tick) == event.tick) {
+            first_stop = event.tick;
+            run.first_stopped.push_back(event.movers[0] == first ? 0 : 1);
+        }
+    std::sort(run.first_stopped.begin(), run.first_stopped.end());
+    return run;
+}
+} // namespace
+
+TEST_CASE(
+    "SAFETY STOP at the pair time of impact stops a pair at the gap at every step, in any mover order") {
+    // Head-on, obliquely and corner to corner. Both movers stop at the shared time of impact of
+    // their relative move, so the closest approach is the safety gap within rounding at 200 and
+    // at 1600 steps per second, where the sequential cut stops the later mover up to a step's
+    // travel early; and the cuts read no mover order, so the movers listed in reverse move the
+    // same bit for bit.
+    struct Scene {
+        std::string_view name;
+        std::array<kinetra::Vec2, 2> from, to;
+    };
+    for (const auto &scene : {Scene{"head-on", {{{600, 700}, {1600, 700}}}, {{{1800, 700}, {400, 700}}}},
+                              Scene{"crossing", {{{600, 800}, {1200, 200}}}, {{{1800, 800}, {1200, 1400}}}},
+                              Scene{"oblique", {{{600, 500}, {1800, 1100}}}, {{{1800, 1100}, {600, 500}}}},
+                              Scene{"corner", {{{700, 300}, {1500, 1100}}}, {{{1500, 1100}, {700, 300}}}}})
+        for (const unsigned steps_per_second : {200u, 1600u})
+            for (const bool pair : {false, true}) {
+                CAPTURE(scene.name);
+                CAPTURE(steps_per_second);
+                CAPTURE(pair);
+                const auto run = run_pair_stop(scene.from, scene.to, false, steps_per_second, pair);
+                const auto reversed = run_pair_stop(scene.from, scene.to, true, steps_per_second, pair);
+                CHECK(run.collisions == 0);
+                CHECK(run.stops > 0);
+                CHECK(run.closest >= 0.049f);
+                if (!pair) {
+                    // The sequential cut favors the mover that comes first in the fleet.
+                    CHECK(run.path != reversed.path);
+                    continue;
+                }
+                CHECK(run.path == reversed.path);
+                CHECK(run.closest <= 0.051f);
+                // Both movers stop at the time of impact.
+                CHECK(run.first_stopped == std::vector<std::size_t>{0, 1});
+            }
+}
+
+namespace {
 /// The motion tick alone, on the components of a scene whose movers have their goals: a
 /// `detail::MotionPipeline` that a case runs tick by tick and can switch a step off in, which
 /// a `Simulation` offers no way to do. Production, the shuttle, the stall observation and MAKE
@@ -2596,6 +2695,57 @@ bool same_movers(const MotionBench &a, const MotionBench &b) {
     return true;
 }
 } // namespace
+
+TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same in either mover order") {
+    // Five movers in a column 1 mm apart, the front one standing and each one behind it 1.5 mm per
+    // step faster: every pair closes faster than its gap, and a cut reaches the rear only over
+    // several rounds. Each round reads the last round's moves alone, so the column listed in
+    // reverse moves the same bit for bit, and every pair ends at the gap or farther.
+    constexpr std::size_t count = 5;
+    const auto bench_of = [&](bool reversed) {
+        auto b = fixture();
+        b.producers.clear();
+        b.movers.clear();
+        for (std::size_t k = 0; k < count; ++k)
+            b.movers.push_back({"m" + std::to_string(k), Model::apm4220, {300 + 200 * float(k), 1300}});
+        if (reversed)
+            std::reverse(b.movers.begin(), b.movers.end());
+        Simulation s(b);
+        s.set_workload(false);
+        auto motion = s.motion_settings();
+        motion.profile = SteeringProfile::original;
+        // Steering barely changes the velocities set below.
+        motion.acceleration_limit = 1;
+        motion.numerics.pair_time_of_impact = true;
+        s.configure_motion(motion);
+        for (std::size_t i = 0; i < count; ++i)
+            REQUIRE(s.move_to(i, {2200, 300 + 200 * float(i)}));
+        auto bench = std::make_unique<MotionBench>(s);
+        const float width = 2 * bench->fleet.movers[0].body.half_extents.x;
+        for (std::size_t k = 0; k < count; ++k) {
+            auto &body = bench->fleet.movers[reversed ? count - 1 - k : k].body;
+            body.position = {500 + (width + 1) * float(k), 700};
+            body.velocity = {1.5f * float(count - 1 - k), 0};
+        }
+        return bench;
+    };
+    auto forward = bench_of(false), backward = bench_of(true);
+    for (int tick = 0; tick < 3; ++tick) {
+        forward->tick();
+        backward->tick();
+        for (std::size_t k = 0; k < count; ++k) {
+            CAPTURE(k);
+            const auto &a = forward->fleet.movers[k].body, &b = backward->fleet.movers[count - 1 - k].body;
+            CHECK(std::bit_cast<std::uint64_t>(a.position) == std::bit_cast<std::uint64_t>(b.position));
+            if (k + 1 < count) {
+                const auto &ahead = forward->fleet.movers[k + 1].body;
+                CHECK(ahead.position.x - a.position.x - a.half_extents.x - ahead.half_extents.x >= 0.049f);
+            }
+        }
+    }
+    CHECK(forward->safety_stops() >= count - 1);
+    CHECK(forward->collisions() == 0);
+}
 
 TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of eight steps, all on") {
     static_assert(detail::MotionPipeline::size == 6);

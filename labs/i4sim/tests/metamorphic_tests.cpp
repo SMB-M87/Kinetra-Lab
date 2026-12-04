@@ -73,8 +73,9 @@ struct Outcome {
 };
 
 /// Runs `scenario` under `profile` on its fixture transformed by `transform`, each mover sent
-/// to its goal transformed alike.
-Outcome run(const PressureScenario &scenario, SteeringProfile profile, const FloorTransform &transform) {
+/// to its goal transformed alike, with the numerical foundation's switches `numerics`.
+Outcome run(const PressureScenario &scenario, SteeringProfile profile, const FloorTransform &transform,
+            const NumericsSettings &numerics = {}) {
     const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
     REQUIRE(original.movers.size() == scenario.goals.size());
     Simulation simulation(i4sim::test::transformed(original, transform));
@@ -84,6 +85,7 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, const Flo
     motion.predictive_passing = true;
     motion.heatmap = false;
     motion.steps_per_second = steps_per_second;
+    motion.numerics = numerics;
     simulation.configure_motion(motion);
     const auto movers = original.movers.size();
     // Mover i of the transformed floor is mover original_of[i] of the fixture.
@@ -170,11 +172,12 @@ std::string describe(const Divergence &divergence) {
 
 /// Requires of `scenario` under `profile` that the run on the floor transformed by `transform`
 /// gives the run on the fixture, within the tolerances; with `trajectory_mm`, also that no mover
-/// gets farther than that from its transformed base position.
+/// gets farther than that from its transformed base position. Both run with `numerics`.
 void check_relation(std::string_view name, const PressureScenario &scenario, SteeringProfile profile,
-                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt) {
-    const auto base = run(scenario, profile, FloorTransform{});
-    const auto other = run(scenario, profile, transform);
+                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt,
+                    const NumericsSettings &numerics = {}) {
+    const auto base = run(scenario, profile, FloorTransform{}, numerics);
+    const auto other = run(scenario, profile, transform, numerics);
     const auto dimension = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture)).dimension;
     const auto parted = divergence(base, other, dimension, transform);
     std::ostringstream report;
@@ -340,6 +343,18 @@ TEST_CASE("movers in reverse order keep every pressure scenario") {
                                      lane_stop_scenario(), simultaneous_scenario(), narrow_aisle_scenario()})
             check_relation("reverse order", scenario, profile, reversed(scenario.goals.size()),
                            divergence_mm);
+}
+
+TEST_CASE("with the pair time of impact movers in reverse order keep every pressure scenario") {
+    // SAFETY STOP cuts every pair at once (#244, step 8), so it reads no mover order; the relation
+    // holds at the same tolerances as without.
+    NumericsSettings numerics;
+    numerics.pair_time_of_impact = true;
+    for (const auto profile : profiles)
+        for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(),
+                                     lane_stop_scenario(), simultaneous_scenario(), narrow_aisle_scenario()})
+            check_relation("reverse order", scenario, profile, reversed(scenario.goals.size()), divergence_mm,
+                           numerics);
 }
 
 // Power-of-two scaling (#243, step 10, design D13): a floor with every length and speed
@@ -557,6 +572,12 @@ MotionSettings exact_relaxation(MotionSettings motion) {
     motion.numerics.exact_relaxation = true;
     return motion;
 }
+
+/// `motion` with SAFETY STOP at the pair time of impact (#244, step 8).
+MotionSettings pair_time_of_impact(MotionSettings motion) {
+    motion.numerics.pair_time_of_impact = true;
+    return motion;
+}
 } // namespace
 
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
@@ -580,6 +601,11 @@ TEST_CASE("with the exact relaxation a scaled pressure scenario runs bit for bit
         check_pressure_scaling(exact_relaxation(pressure_motion(profile)));
 }
 
+TEST_CASE("with the pair time of impact a scaled pressure scenario runs bit for bit scaled") {
+    for (const auto profile : every_profile)
+        check_pressure_scaling(pair_time_of_impact(pressure_motion(profile)));
+}
+
 TEST_CASE("with relative rounding guards, unscaled, a scaled factory runs bit for bit scaled") {
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
@@ -592,6 +618,18 @@ TEST_CASE("with the exact relaxation a scaled factory runs bit for bit scaled") 
     for (const auto profile : every_profile)
         check_scaling("3840x2400 with the exact relaxation", blueprint,
                       exact_relaxation(factory_motion(profile)), {}, 120);
+}
+
+TEST_CASE("with the pair time of impact a scaled factory runs bit for bit scaled") {
+    // Kinetra's pair time of impact scales by a power of two bit for bit, with the flush scaled as
+    // a length or, with relative rounding guards, derived from the centers.
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : every_profile) {
+        check_scaling("3840x2400 with the pair time of impact", blueprint,
+                      pair_time_of_impact(factory_motion(profile)), {}, 120);
+        check_scaling("3840x2400 with the pair time of impact and relative guards", blueprint,
+                      relative_guards(pair_time_of_impact(factory_motion(profile))), {}, 120);
+    }
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so

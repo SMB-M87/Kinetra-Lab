@@ -487,6 +487,61 @@ TEST_CASE("finding: with the exact relaxation reciprocal steering's closest appr
     check_every_convergence_exactly(SteeringProfile::reciprocal, approach_tolerance_mm);
 }
 
+// The same step cases with SAFETY STOP at the pair time of impact (#244, step 8), alone and with
+// the exact relaxation: each pair of movers is cut at the time of impact of its relative move,
+// both movers, so a pair stops at the gap at every step.
+
+namespace {
+/// Every scenario's step case under `profile` with `numerics`, the closest approach within
+/// `approach_tolerance`, or unchecked without one.
+void check_every_convergence(SteeringProfile profile, const NumericsSettings &numerics,
+                             std::optional<float> approach_tolerance) {
+    const std::vector<double> arrival{arrival_tolerance_seconds};
+    SUBCASE("three oncoming") {
+        check_convergence("three oncoming", three_oncoming, profile, arrival, numerics, approach_tolerance);
+    }
+    SUBCASE("lane intrusion") {
+        check_convergence("lane intrusion", lane_intrusion, profile, arrival, numerics, approach_tolerance);
+    }
+    SUBCASE("lane stop") {
+        check_convergence("lane stop", lane_stop, profile, lane_stop_tolerance, numerics, approach_tolerance);
+    }
+    SUBCASE("simultaneous") {
+        check_convergence("simultaneous", simultaneous, profile, arrival, numerics, approach_tolerance);
+    }
+    SUBCASE("narrow aisle") {
+        check_convergence("narrow aisle", narrow_aisle, profile, arrival, numerics, approach_tolerance);
+    }
+}
+
+/// The numerical foundation's switches with the pair time of impact on, and with `exact` the
+/// exact relaxation too.
+NumericsSettings pair_time_of_impact(bool exact) {
+    NumericsSettings numerics;
+    numerics.pair_time_of_impact = true;
+    numerics.exact_relaxation = exact;
+    return numerics;
+}
+} // namespace
+
+TEST_CASE("with the pair time of impact every scenario arrives at the same times at every step") {
+    for (const auto profile : {SteeringProfile::improved, SteeringProfile::reciprocal}) {
+        CAPTURE(profile);
+        check_every_convergence(profile, pair_time_of_impact(false), approach_tolerance_mm);
+    }
+}
+
+TEST_CASE("with the pair time of impact and the exact relaxation every scenario under improved steering "
+          "arrives at the same times at every step") {
+    check_every_convergence(SteeringProfile::improved, pair_time_of_impact(true), approach_tolerance_mm);
+}
+
+TEST_CASE("with the pair time of impact and the exact relaxation every scenario under reciprocal steering "
+          "arrives at the same times and with the same plans at every step") {
+    // Its closest approach is the exact relaxation's finding above.
+    check_every_convergence(SteeringProfile::reciprocal, pair_time_of_impact(true), std::nullopt);
+}
+
 TEST_CASE("the exact relaxation reaches Improved's and Reciprocal's steering") {
     // At the default step both time constants are one step long, where the two relaxations
     // differ most: the run at that step is another run.
