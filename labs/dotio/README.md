@@ -100,7 +100,7 @@ flowchart LR
 
 ### A frame and its ticks
 
-`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
+`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn, and starts from the current positions after a pause or a change of UPS ([drawing between ticks](../../docs/architecture.md#session-ownership-and-frame-flow)).
 
 ### Simulation and residency
 
