@@ -109,6 +109,8 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                     setting = &variant.numerics.rules_in_seconds;
                 else if (switch_name == "arrivalAfterMove")
                     setting = &variant.numerics.arrival_after_move;
+                else if (switch_name == "replanOffRoute")
+                    setting = &variant.numerics.replan_off_route;
                 else if (switch_name == "localOrigin")
                     setting = &variant.numerics.local_origin;
                 else

@@ -228,6 +228,9 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": true}})"}}) == "");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": 0}})"}}) ==
           "variants.a.numerics.localOrigin must be true or false");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"replanOffRoute": true}})"}}) == "");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"replanOffRoute": "yes"}})"}}) ==
+          "variants.a.numerics.replanOffRoute must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": 1}})"}}) ==
           "variants.a.numerics.rulesInSeconds must be true or false");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
@@ -692,7 +695,8 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     const nlohmann::json every_switch = {{"relativeGuards", true},
                                          {"rulesInSeconds", true},
                                          {"arrivalAfterMove", true},
-                                         {"localOrigin", true}};
+                                         {"localOrigin", true},
+                                         {"replanOffRoute", true}};
     for (const auto &[rate, name] : {std::pair{60, "tick-60"}, std::pair{120, "tick-120"},
                                      std::pair{240, "tick-240"}, std::pair{480, "tick-480"}}) {
         CAPTURE(name);
@@ -700,4 +704,25 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
         CHECK(variant.value("ticksPerSecond", 120) == rate);
         CHECK(variant.at("numerics") == every_switch);
     }
+}
+
+TEST_CASE("with replanning off a route, Doorway at 60 ticks per second completes the rounds of 480") {
+    // The convergence check's finding (#244): at 60 ticks per second avoidance pushes agent 3
+    // off its route before the door, and it steers into the door frame; the rounds then take
+    // 9.4 s against 8.27 s and a minute completes 36 legs against 42.
+    const BenchScenario doorway{"doorway", Scenario::doorway, 0};
+    const auto legs = [&](unsigned ticks_per_second, bool replan) {
+        BenchVariant variant;
+        variant.name = "v";
+        variant.ticks_per_second = ticks_per_second;
+        variant.numerics = {.relative_guards = true,
+                            .rules_in_seconds = true,
+                            .arrival_after_move = true,
+                            .local_origin = true,
+                            .replan_off_route = replan};
+        return play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs;
+    };
+    CHECK(legs(60, false) == 36);
+    CHECK(legs(60, true) == 42);
+    CHECK(legs(480, true) == 42);
 }
