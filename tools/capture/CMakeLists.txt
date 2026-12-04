@@ -33,6 +33,7 @@ if(BUILD_TESTING)
         add_test(NAME kinetra_capture_smoke
             COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:kinetra_capture>
                 -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-smoke -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.cmake)
-        set_tests_properties(kinetra_capture_smoke PROPERTIES LABELS "graphics;unit")
+        # Slow: about 20 seconds on Linux and 40 on Windows, so pull requests leave it to main.
+        set_tests_properties(kinetra_capture_smoke PROPERTIES LABELS "graphics;unit;slow")
     endif()
 endif()
