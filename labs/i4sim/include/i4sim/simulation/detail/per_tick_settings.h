@@ -51,6 +51,11 @@ struct PerTickSettings {
     kinetra::ToleranceMode tolerances() const {
         return relative_guards() ? kinetra::ToleranceMode::relative : kinetra::ToleranceMode::absolute;
     }
+    /// How Kinetra relaxes the time constants of Improved's and Reciprocal's steering: exactly
+    /// over one step with `NumericsSettings::exact_relaxation`, linearly otherwise.
+    kinetra::Relaxation relaxation() const {
+        return settings.numerics.exact_relaxation ? kinetra::Relaxation::exact : kinetra::Relaxation::linear;
+    }
     /// Kinetra's contact tolerances (`kinetra::ContactSettings`, in millimeters by default)
     /// in world units, for collide() and resolve_contact(): the model thresholds scaled, and
     /// the rounding guards scaled too, or relative and unscaled with `relative_guards()`.

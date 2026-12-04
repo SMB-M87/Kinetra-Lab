@@ -199,8 +199,10 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.numerics.relativeGuards must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"arrivalResetsProgress": "yes"}})"}}),
            "variants.a.numerics.arrivalResetsProgress must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": true}})"}}),
-           "Unknown property in variants.a.numerics: exactRelaxation");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": "yes"}})"}}),
+           "variants.a.numerics.exactRelaxation must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"pairTimeOfImpact": true}})"}}),
+           "Unknown property in variants.a.numerics: pairTimeOfImpact");
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {
@@ -211,11 +213,20 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
     CHECK(bench.variants()[0].transform.identity());
     CHECK(!bench.variants()[0].settings.numerics.relative_guards);
+    CHECK(!bench.variants()[0].settings.numerics.exact_relaxation);
     const auto relative =
         adapter({"test-environment"}, {{"on", R"({"numerics": {"relativeGuards": true}})"},
                                        {"off", R"({"numerics": {"relativeGuards": false}})"}});
     CHECK(relative.variants()[0].settings.numerics.relative_guards);
     CHECK(!relative.variants()[1].settings.numerics.relative_guards);
+    // Each switch reads alone.
+    const auto exact = adapter({"test-environment"}, {{"on", R"({"numerics": {"exactRelaxation": true}})"},
+                                                      {"both", R"({"numerics": {"exactRelaxation": true, )"
+                                                               R"("relativeGuards": true}})"}});
+    CHECK(exact.variants()[0].settings.numerics.exact_relaxation);
+    CHECK(!exact.variants()[0].settings.numerics.relative_guards);
+    CHECK(exact.variants()[1].settings.numerics.exact_relaxation);
+    CHECK(exact.variants()[1].settings.numerics.relative_guards);
     CHECK(!bench.variants()[0].settings.numerics.arrival_resets_progress);
     const auto arrival =
         adapter({"test-environment"}, {{"on", R"({"numerics": {"arrivalResetsProgress": true}})"}});
