@@ -159,7 +159,7 @@ Diagnostic forces and aids are computed only when shown and never change a run; 
 
 ### Waiting for a producer
 
-A mover that waited for its producer at its own place in a parking block got shut in by neighbors parking around it, and `test-environment` stopped for good ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-enclosed-parking)). So a mover with no way out past the parked others has an *enclosed* place (`Fleet::enclosed`): allocation counts it one mover length farther, and while its product waits it holds at a free cell near the producer instead. A departing mover takes a route refined around standing movers (`route_around_boxes`) when there is one.
+A mover that waited for its producer at its own place in a parking block got shut in by neighbors parking around it, and `test-environment` stopped for good ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-enclosed-parking)). So a mover with no way out past the parked others has an *enclosed* place (`Fleet::enclosed`): allocation counts it one mover length farther, and while its product waits it holds at a free cell near the producer instead. A departing mover takes a route refined around standing movers (`route_around_boxes`) when there is one. The holding place is the free cell nearest the producer, clear of its processing goal and of other movers and their goals. With `NumericsSettings::holding_avoids_passages` (`holdingAvoidsPassages`, off by default) it is also no passage one cell wide (`FloorPlan::passage_cell`, a free cell closed on both sides along one axis), such as the aisle between two producers on `4320x2400`, where a waiting mover closed the way through.
 
 ### Steering profiles
 
