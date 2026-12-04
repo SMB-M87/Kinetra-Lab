@@ -54,6 +54,16 @@ bool follow_route(Goals &goals, std::size_t i) {
                                         }});
     return true;
 }
+
+/// Runs the steps `First` up to but not including `Last` of `steps` that are on, in order, on
+/// `step`: one phase of a mover's move.
+template <std::size_t First, std::size_t Last> void run_steps(MoverPipeline &steps, MoverStep &step) {
+    if constexpr (First < Last) {
+        if (steps.enabled(First))
+            steps.system<First>().run(step);
+        run_steps<First + 1, Last>(steps, step);
+    }
+}
 } // namespace
 
 void PrepareRoutes::run(MotionTick &tick) const {
@@ -92,6 +102,10 @@ void MoveMovers::run(MotionTick &tick) {
     MoverSteering &steering = steps_.system<mover_step::steering>();
     neighbors.begin_tick(fleet.movers.size());
     steering.begin_tick(fleet.movers.size(), goals.motion);
+    // With the pair time of impact, the steps run in phases across the fleet (#244, D6).
+    const bool phases = goals.motion.settings.numerics.pair_time_of_impact &&
+                        goals.motion.settings.safety_stop && steps_.enabled(mover_step::safety_stop);
+    moving_.steps.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         auto &m = fleet.movers[i];
         if (!m.product)
@@ -101,7 +115,22 @@ void MoveMovers::run(MotionTick &tick) {
         if (!tick.routes_prepared && !follow_route(goals, i))
             continue;
         MoverStep step{tick, i};
-        steps_.run(step);
+        if (!phases) {
+            steps_.run(step);
+            continue;
+        }
+        run_steps<0, mover_step::safety_stop>(steps_, step);
+        moving_.steps.push_back(step);
     }
+    if (!phases)
+        return;
+    // Every mover took its velocity; SAFETY STOP cuts every move at once, then every mover moves,
+    // and then, with every mover at its new place, each tracks its progress and arrives: an arrival
+    // that snaps to its place checks the neighbors where they ended the tick.
+    steps_.system<mover_step::safety_stop>().plan(tick, moving_.steps);
+    for (auto &step : moving_.steps)
+        run_steps<mover_step::safety_stop, mover_step::progress>(steps_, step);
+    for (auto &step : moving_.steps)
+        run_steps<mover_step::progress, MoverPipeline::size>(steps_, step);
 }
 } // namespace i4sim::detail

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <span>
+#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -93,7 +95,153 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
     }
     return best;
 }
+/// Shortens `move` to `cut` on each axis where `cut`, a share of `move` in [0, 1] from
+/// kinetra::box_pair_time_of_impact(), is shorter: a mover cut by several pairs keeps the
+/// smallest share per axis. Sets `by` to `blocker` when it shortened anything.
+void shorten(Vec2 &move, Vec2 cut, std::size_t blocker, std::optional<std::size_t> &by) {
+    bool shortened = false;
+    for (auto [own, share] : {std::pair{&move.x, cut.x}, std::pair{&move.y, cut.y}})
+        if (std::abs(share) < std::abs(*own)) {
+            *own = share;
+            shortened = true;
+        }
+    if (shortened)
+        by = blocker;
+}
+
+/// The cuts of one round of SafetyStop::plan(), on the last round's moves.
+struct PairCuts {
+    const Goals &goals;
+    /// The last round's move of every mover; a mover that does not step this tick has none. A
+    /// reference to the vector, which plan() swaps with the round's result, not to its storage.
+    const std::vector<Vec2> &moves;
+    /// Per mover that steps, every mover it pairs with: its neighbors, and every mover that
+    /// steps and has it as a neighbor.
+    std::span<const std::vector<std::size_t>> pairs;
+    float safety_gap, border_gap, flush;
+    bool relative;
+
+    /// Mover `i`'s `move` cut by every pair it is in, each partner moving by its last round's
+    /// move, and by every border within reach as a fixed box: the smallest share per axis.
+    Vec2 cut(const Surroundings &around, std::size_t i, Vec2 move, std::optional<std::size_t> &by) const {
+        const auto &movers = goals.fleet.movers;
+        const Vec2 center = movers[i].body.position, half = movers[i].body.half_extents;
+        Vec2 result = move;
+        const auto keep_clear = [&](Vec2 position, Vec2 extents, Vec2 other_move, float gap, std::size_t id) {
+            const Vec2 offset = center - position, extent = half + extents, relative_move = move - other_move;
+            // A pair farther apart than its relative move and the gap on either axis cannot meet in
+            // this tick; most are, so the test skips them first.
+            const float reach = std::max(std::abs(relative_move.x), std::abs(relative_move.y)) + gap;
+            if (std::abs(offset.x) - extent.x > reach || std::abs(offset.y) - extent.y > reach)
+                return;
+            // With relative rounding guards Kinetra derives the flush from both centers and the
+            // extent.
+            const auto pair = relative
+                                  ? box_pair_time_of_impact(center, position, move, other_move, extent, gap)
+                                  : box_pair_time_of_impact(offset, move, other_move, extent, gap, flush);
+            shorten(result, pair.a, id, by);
+        };
+        for (const auto j : pairs[i])
+            keep_clear(movers[j].body.position, movers[j].body.half_extents, moves[j], safety_gap, j);
+        const auto borders = goals.floor.borders();
+        for (const auto id : around.border_ids) {
+            const auto &edge = borders[id];
+            keep_clear((edge.start + edge.end) / 2,
+                       {std::abs(edge.end.x - edge.start.x) / 2, std::abs(edge.end.y - edge.start.y) / 2}, {},
+                       border_gap, movers.size() + id);
+        }
+        return result;
+    }
+
+    /// Mover `i`'s move of the next round: its last move cut. Where that cuts it, the corner rule
+    /// of safe_move() applies: a cut on one axis can come only from the component on the other,
+    /// which another obstacle cuts away, as for a mover flush against a wall that steers a hair
+    /// into it toward the corner of the next border. Of the cut move and the move along each axis
+    /// alone, each cut, the one that goes farthest in the last move's direction wins.
+    Vec2 next(const Surroundings &around, std::size_t i, std::optional<std::size_t> &by) const {
+        const Vec2 move = moves[i];
+        auto best = cut(around, i, move, by);
+        if (best == move)
+            return move;
+        for (const Vec2 along : {Vec2{move.x, 0}, Vec2{0, move.y}}) {
+            if (along == move)
+                continue;
+            std::optional<std::size_t> along_by;
+            const auto candidate = cut(around, i, along, along_by);
+            if (dot(candidate, move) > dot(best, move)) {
+                best = candidate;
+                if (along_by)
+                    by = along_by;
+            }
+        }
+        return best;
+    }
+};
 } // namespace
+
+void SafetyStop::plan(MotionTick &tick, std::span<const MoverStep> steps) {
+    const auto &goals = tick.goals;
+    const auto &movers = goals.fleet.movers;
+    const std::size_t n = movers.size();
+    planned_.assign(n, Vec2{});
+    planned_by_.assign(n, std::nullopt);
+    has_plan_.assign(n, false);
+    pairs_.resize(n);
+    for (const auto &step : steps) {
+        planned_[step.mover] = movers[step.mover].body.velocity + goals.fleet.progress[step.mover].carry;
+        has_plan_[step.mover] = true;
+        pairs_[step.mover].clear();
+    }
+    // Every pair is cut from both sides, also where one mover's neighbors leave the other out:
+    // each round then ends with both movers of every pair at their shared time of impact.
+    for (const auto &step : steps)
+        for (const auto j : step.around->neighbor_ids) {
+            pairs_[step.mover].push_back(j);
+            if (has_plan_[j])
+                pairs_[j].push_back(step.mover);
+        }
+    for (const auto &step : steps) {
+        auto &pairs = pairs_[step.mover];
+        std::sort(pairs.begin(), pairs.end());
+        pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+    }
+    const PairCuts cuts{goals,
+                        planned_,
+                        pairs_,
+                        goals.motion.scaled(safety_gap_mm),
+                        goals.motion.scaled(border_gap_mm),
+                        goals.motion.scaled(flush_mm),
+                        goals.motion.relative_guards()};
+    // Each round reads only the last round's moves, so no mover order decides, and every move
+    // only shrinks. The pair cut is a fixed point (kinetra::box_pair_time_of_impact()), so a round
+    // that changes nothing ends with every pair and every border clear.
+    const auto cut_all = [&] {
+        next_ = planned_;
+        changed_.clear();
+        for (const auto &step : steps) {
+            const std::size_t i = step.mover;
+            next_[i] = cuts.next(*step.around, i, planned_by_[i]);
+            if (next_[i] != planned_[i])
+                changed_.push_back(i);
+        }
+    };
+    for (int rounds = 0; rounds < most_pair_rounds; ++rounds) {
+        cut_all();
+        if (changed_.empty())
+            return;
+        std::swap(planned_, next_);
+    }
+    // A mover still changing stands, and so does every mover that then would be cut, until none
+    // would: a mover without a move cuts nothing of its own, so this ends, at the latest with
+    // every mover standing, which is clear from a clear start.
+    while (true) {
+        cut_all();
+        if (changed_.empty())
+            return;
+        for (const auto id : changed_)
+            planned_[id] = {};
+    }
+}
 
 void SafetyStop::run(MoverStep &step) {
     auto &goals = step.tick.goals;
@@ -106,7 +254,11 @@ void SafetyStop::run(MoverStep &step) {
     std::optional<std::size_t> blocker;
     // The move as the mover makes it next, with what earlier moves left over.
     const Vec2 wanted = m.body.velocity + tracking.carry;
-    const auto move = safe_move(goals, i, wanted, *step.around, blocker);
+    const bool planned =
+        goals.motion.settings.numerics.pair_time_of_impact && i < has_plan_.size() && has_plan_[i];
+    if (planned)
+        blocker = planned_by_[i];
+    const auto move = planned ? planned_[i] : safe_move(goals, i, wanted, *step.around, blocker);
     if (length(wanted - move) > goals.motion.negligible_cut) {
         if (stopped_until_.size() < goals.fleet.movers.size())
             stopped_until_.resize(goals.fleet.movers.size());
