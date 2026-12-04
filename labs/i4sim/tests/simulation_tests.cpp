@@ -2716,55 +2716,104 @@ bool same_movers(const MotionBench &a, const MotionBench &b) {
 }
 } // namespace
 
+namespace {
+/// A column of movers on a `MotionBench` along y = 700, 1 mm apart, the first at x = 500, under
+/// SAFETY STOP at the pair time of impact (with `receding` a receding mover keeping its move),
+/// with the velocities `speeds` in mm per step along x, rear first; listed in reverse when
+/// `reversed`. Steering barely changes the velocities: its acceleration limit is 1 mm/s², and
+/// the top speed lies above them.
+std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool reversed, bool receding) {
+    const std::size_t count = speeds.size();
+    auto b = fixture();
+    b.producers.clear();
+    b.movers.clear();
+    for (std::size_t k = 0; k < count; ++k)
+        b.movers.push_back({"m" + std::to_string(k), Model::apm4220, {300 + 200 * float(k), 1300}});
+    if (reversed)
+        std::reverse(b.movers.begin(), b.movers.end());
+    Simulation s(b);
+    s.set_workload(false);
+    auto motion = s.motion_settings();
+    motion.profile = SteeringProfile::original;
+    // Above every speed below (8 mm per step at the default step), which the velocity is limited to.
+    motion.speed = 1600;
+    motion.acceleration_limit = 1;
+    motion.numerics.pair_time_of_impact = true;
+    motion.numerics.receding_keeps_move = receding;
+    s.configure_motion(motion);
+    for (std::size_t i = 0; i < count; ++i)
+        REQUIRE(s.move_to(i, {2200, 300 + 200 * float(i)}));
+    auto bench = std::make_unique<MotionBench>(s);
+    const float width = 2 * bench->fleet.movers[0].body.half_extents.x;
+    for (std::size_t k = 0; k < count; ++k) {
+        auto &body = bench->fleet.movers[reversed ? count - 1 - k : k].body;
+        body.position = {500 + (width + 1) * float(k), 700};
+        body.velocity = {speeds[k], 0};
+    }
+    return bench;
+}
+
+/// The gap along x between mover `k` of `bench`'s column and the one ahead of it.
+float column_gap(const MotionBench &bench, std::size_t k) {
+    const auto &body = bench.fleet.movers[k].body, &ahead = bench.fleet.movers[k + 1].body;
+    return ahead.position.x - body.position.x - body.half_extents.x - ahead.half_extents.x;
+}
+} // namespace
+
 TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same in either mover order") {
     // Five movers in a column 1 mm apart, the front one standing and each one behind it 1.5 mm per
     // step faster: every pair closes faster than its gap, and a cut reaches the rear only over
     // several rounds. Each round reads the last round's moves alone, so the column listed in
-    // reverse moves the same bit for bit, and every pair ends at the gap or farther.
-    constexpr std::size_t count = 5;
-    const auto bench_of = [&](bool reversed) {
-        auto b = fixture();
-        b.producers.clear();
-        b.movers.clear();
-        for (std::size_t k = 0; k < count; ++k)
-            b.movers.push_back({"m" + std::to_string(k), Model::apm4220, {300 + 200 * float(k), 1300}});
-        if (reversed)
-            std::reverse(b.movers.begin(), b.movers.end());
-        Simulation s(b);
-        s.set_workload(false);
-        auto motion = s.motion_settings();
-        motion.profile = SteeringProfile::original;
-        // Steering barely changes the velocities set below.
-        motion.acceleration_limit = 1;
-        motion.numerics.pair_time_of_impact = true;
-        s.configure_motion(motion);
-        for (std::size_t i = 0; i < count; ++i)
-            REQUIRE(s.move_to(i, {2200, 300 + 200 * float(i)}));
-        auto bench = std::make_unique<MotionBench>(s);
-        const float width = 2 * bench->fleet.movers[0].body.half_extents.x;
-        for (std::size_t k = 0; k < count; ++k) {
-            auto &body = bench->fleet.movers[reversed ? count - 1 - k : k].body;
-            body.position = {500 + (width + 1) * float(k), 700};
-            body.velocity = {1.5f * float(count - 1 - k), 0};
-        }
-        return bench;
-    };
-    auto forward = bench_of(false), backward = bench_of(true);
-    for (int tick = 0; tick < 3; ++tick) {
-        forward->tick();
-        backward->tick();
-        for (std::size_t k = 0; k < count; ++k) {
-            CAPTURE(k);
-            const auto &a = forward->fleet.movers[k].body, &b = backward->fleet.movers[count - 1 - k].body;
-            CHECK(std::bit_cast<std::uint64_t>(a.position) == std::bit_cast<std::uint64_t>(b.position));
-            if (k + 1 < count) {
-                const auto &ahead = forward->fleet.movers[k + 1].body;
-                CHECK(ahead.position.x - a.position.x - a.half_extents.x - ahead.half_extents.x >= 0.049f);
+    // reverse moves the same bit for bit, and every pair ends at the gap or farther; also with a
+    // receding mover keeping its move, whose rounds come first.
+    const std::array<float, 5> speeds{6, 4.5f, 3, 1.5f, 0};
+    const std::size_t count = speeds.size();
+    for (const bool receding : {false, true}) {
+        CAPTURE(receding);
+        auto forward = column_bench(speeds, false, receding), backward = column_bench(speeds, true, receding);
+        for (int tick = 0; tick < 3; ++tick) {
+            forward->tick();
+            backward->tick();
+            for (std::size_t k = 0; k < count; ++k) {
+                CAPTURE(k);
+                const auto &a = forward->fleet.movers[k].body,
+                           &b = backward->fleet.movers[count - 1 - k].body;
+                CHECK(std::bit_cast<std::uint64_t>(a.position) == std::bit_cast<std::uint64_t>(b.position));
+                if (k + 1 < count)
+                    CHECK(column_gap(*forward, k) >= 0.049f);
             }
         }
+        CHECK(forward->safety_stops() >= count - 1);
+        CHECK(forward->collisions() == 0);
     }
-    CHECK(forward->safety_stops() >= count - 1);
-    CHECK(forward->collisions() == 0);
+}
+
+TEST_CASE("with a receding mover keeping its move a leader no longer brakes for a faster follower") {
+    // A follower 3 mm per step closes on a leader 1 mm ahead that moves away at 1 mm per step. Cut
+    // at their shared time of impact (D6), both stop at the gap after a share of their moves;
+    // with the switch the leader makes its whole move and the follower stops at the gap behind
+    // where the leader ends.
+    const std::array<float, 2> speeds{3, 1};
+    for (const bool receding : {false, true}) {
+        CAPTURE(receding);
+        auto bench = column_bench(speeds, false, receding);
+        const float leader_from = bench->fleet.movers[1].body.position.x,
+                    follower_from = bench->fleet.movers[0].body.position.x;
+        bench->tick();
+        const float leader_moved = bench->fleet.movers[1].body.position.x - leader_from,
+                    follower_moved = bench->fleet.movers[0].body.position.x - follower_from;
+        CHECK(column_gap(*bench, 0) >= 0.049f);
+        CHECK(column_gap(*bench, 0) <= 0.051f);
+        CHECK(bench->collisions() == 0);
+        if (receding) {
+            CHECK(leader_moved == doctest::Approx(1).epsilon(0.001));
+            CHECK(follower_moved == doctest::Approx(1.95).epsilon(0.001));
+        } else {
+            // Both by the same share, 0.95 mm of the 2 mm they close in.
+            CHECK(leader_moved == doctest::Approx(0.475).epsilon(0.001));
+            CHECK(follower_moved == doctest::Approx(1.425).epsilon(0.001));
+        }
+    }
 }
 
 TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of eight steps, all on") {
