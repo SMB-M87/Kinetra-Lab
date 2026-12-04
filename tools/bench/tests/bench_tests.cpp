@@ -239,8 +239,8 @@ TEST_CASE("an invalid experiment file names its fault") {
     expect(experiment_text(R"({"a": {}})", R"(, "baseline": 0)"), "baseline must name a variant");
 }
 
-TEST_CASE("every bundled experiment loads, and the convergence experiments run the standard floors at four "
-          "steps") {
+TEST_CASE("every bundled experiment loads, and the convergence experiments run the standard floors from "
+          "400 steps per second") {
     const auto load = [](const char *name) {
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.lab == "i4sim");
@@ -250,16 +250,18 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     for (const char *name :
          {"smoke.json", "comparison-smoke.json", "original-reciprocal.json", "departure-check.json",
           "departure-check-improved.json", "standard.json", "head-on.json", "make-way.json",
-          "convergence.json", "convergence-reciprocal.json", "convergence-smoke.json",
-          "convergence-profiles.json", "metamorphic.json", "metamorphic-quarter.json"}) {
+          "convergence.json", "convergence-reciprocal.json", "convergence-200.json",
+          "convergence-reciprocal-200.json", "convergence-smoke.json", "convergence-profiles.json",
+          "metamorphic.json", "metamorphic-quarter.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
     // The experiments of the comparison measure a filled factory, the design's 60 s of 600
     // (D5); the others, the standard experiment among them, measure the whole run.
-    for (const char *name : {"original-reciprocal.json", "departure-check.json",
-                             "departure-check-improved.json", "metamorphic.json", "metamorphic-quarter.json",
-                             "convergence.json", "convergence-reciprocal.json"}) {
+    for (const char *name :
+         {"original-reciprocal.json", "departure-check.json", "departure-check-improved.json",
+          "metamorphic.json", "metamorphic-quarter.json", "convergence.json", "convergence-reciprocal.json",
+          "convergence-200.json", "convergence-reciprocal-200.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.seconds == 600);
@@ -346,7 +348,21 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                          d.right_of_way, d.safety_stop));
         steps.push_back(m.steps_per_second);
     }
-    CHECK(steps == std::vector<unsigned>{200, 400, 800, 1600});
+    // The check starts at 400 steps per second; the default step is reported apart (settled
+    // with the user on 2026-12-04, #244).
+    CHECK(steps == std::vector<unsigned>{400, 800, 1600});
+    for (const char *name : {"convergence-200.json", "convergence-reciprocal-200.json"}) {
+        CAPTURE(name);
+        const auto [report_file, report] = load(name);
+        CHECK(report_file.gates.empty());
+        CHECK(report_file.matrix.scenarios == standard.matrix.scenarios);
+        CHECK(report_file.matrix.seeds.size() == 30);
+        REQUIRE(report.variants().size() == 2);
+        CHECK(report.variants()[0].settings.steps_per_second == 200);
+        CHECK(report.variants()[1].settings.steps_per_second == 1600);
+        REQUIRE(report_file.baseline);
+        CHECK(report_file.matrix.variants[*report_file.baseline] == "step-1600");
+    }
     // Reciprocal's convergence check runs the same floors and steps, under Reciprocal alone.
     const auto [reciprocal_file, reciprocal] = load("convergence-reciprocal.json");
     CHECK(reciprocal_file.matrix.scenarios == standard.matrix.scenarios);
@@ -359,17 +375,18 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(settings.safety_stop == convergence.variants()[v].settings.safety_stop);
         CHECK(settings.speed == convergence.variants()[v].settings.speed);
     }
-    // The experiment of the other profiles and policies: six configurations, each at the same
-    // four steps and otherwise alike, on the same floors.
+    // The experiment of the other profiles and policies, a report: six configurations, each at
+    // the four steps from the default one and otherwise alike, on the same floors.
+    const std::vector<unsigned> report_steps{200, 400, 800, 1600};
     const auto [profiles_file, profiles] = load("convergence-profiles.json");
     CHECK(profiles_file.matrix.scenarios == standard.matrix.scenarios);
     const auto &variants = profiles.variants();
-    REQUIRE(variants.size() == 6 * steps.size());
+    REQUIRE(variants.size() == 6 * report_steps.size());
     for (std::size_t v = 0; v < variants.size(); ++v) {
         CAPTURE(variants[v].name);
         auto variant = variants[v].settings;
-        CHECK(variant.steps_per_second == steps[v % steps.size()]);
-        const auto &first = variants[v - v % steps.size()].settings;
+        CHECK(variant.steps_per_second == report_steps[v % report_steps.size()]);
+        const auto &first = variants[v - v % report_steps.size()].settings;
         variant.steps_per_second = first.steps_per_second;
         CHECK(std::tuple(variant.profile, variant.speed, variant.acceleration_limit, variant.horizon) ==
               std::tuple(first.profile, first.speed, first.acceleration_limit, first.horizon));

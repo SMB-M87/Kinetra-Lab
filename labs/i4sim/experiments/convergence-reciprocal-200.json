@@ -1,0 +1,14 @@
+{
+  "lab": "i4sim",
+  "description": "Report of Reciprocal at the default step, 200 steps per second, against 1600 on the standard floors, 30 seeds of 600 s measured after 60 s of warm-up: reported, not gated, as the convergence check starts at 400 (settled with the user on 2026-12-04, #244)",
+  "seconds": 600,
+  "warmupSeconds": 60,
+  "budgetSeconds": 1800,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "step-1600",
+  "variants": {
+    "step-200": {"profile": "reciprocal"},
+    "step-1600": {"profile": "reciprocal", "stepsPerSecond": 1600}
+  }
+}
