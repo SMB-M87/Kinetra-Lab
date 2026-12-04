@@ -1,8 +1,8 @@
 # Optimization 4: planning and assignment in i4sim
 
-Status: proposed · Issue: [#246](https://github.com/SMB-M87/Kinetra-Lab/issues/246) · Related: [geometry and avoidance with a guarantee](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee) ([#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)), [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)), [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)
+Status: accepted · Issue: [#246](https://github.com/SMB-M87/Kinetra-Lab/issues/246) · Related: [geometry and avoidance with a guarantee](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee) ([#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)), [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)), [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)
 
-i4sim's movers plan alone: each takes an A* route on a grid whose crowded cells the heatmap makes dearer, and finds out that another mover is in the way only when it stops making progress. Timers then fire remedies (replanning after 0.5 s, RIGHT OF WAY and route recovery after 0.6 s, MAKE WAY's stranded release after 1.2 s), and work and parking are handed out greedily, one product at a time, each mover back to the place it started at. This document designs planning in space and time instead: routes that reserve the cells they cross (safe-interval path planning with priorities, windowed conflict-based search where that pays), deadlocks found as cycles of a wait-for graph the tick they close, and work and parking assigned as one optimization each. It is the design step of #246 and changes no code. The open decisions are listed under [Decisions](#decisions) with a recommendation each; none is settled yet.
+i4sim's movers plan alone: each takes an A* route on a grid whose crowded cells the heatmap makes dearer, and finds out that another mover is in the way only when it stops making progress. Timers then fire remedies (replanning after 0.5 s, RIGHT OF WAY and route recovery after 0.6 s, MAKE WAY's stranded release after 1.2 s), and work and parking are handed out greedily, one product at a time, each mover back to the place it started at. This document designs planning in space and time instead: routes that reserve the exact space each mover's box sweeps over time (safe-interval path planning with priorities on a roadmap, windowed conflict-based search where that pays), deadlocks found as cycles of a wait-for graph the tick they close, and work and parking assigned as one optimization each. It is the design step of #246 and changes no code. Every load-bearing choice was settled with the user on 2026-12-04 and is recorded under [Decisions](#decisions).
 
 ## Table of contents
 
@@ -46,7 +46,7 @@ What that gives, as measured:
 
 Goals:
 
-- Routes for moving movers planned in space and time against a reservation table, with priorities, so two planned routes never claim a cell at once; conflicts that priorities cannot solve searched jointly in a short window.
+- Routes for moving movers planned in continuous space and time against reservations of their exact boxes, with priorities, so two planned trajectories never come within the clearance; conflicts that priorities cannot solve searched jointly in a short window.
 - Deadlocks found as cycles of a wait-for graph in the tick they close, and resolved then, in place of the timers that now trigger the remedies.
 - Work (products to movers) and parking (movers to places) solved as assignment problems over all open products and free movers, parking places chosen by demand.
 - The heatmap gone, or kept as a debug layer only if a cost still reads it.
@@ -58,7 +58,7 @@ Non-goals:
 - Steering and avoidance: Optimization 3's guaranteed reciprocal avoidance executes the plans; this design changes no velocity.
 - Any-angle routes and path smoothing (#247); Demo and Dotio.
 - The choice of producer for a product: its queue-weighted cost stays.
-- Continuous-time planning on exact geometry: the plan is on the factory's grid, and steering covers the space between cells.
+- Turning movers: i4sim's movers are axis-aligned boxes that never turn, and the reservations rely on it.
 
 ## Acceptance
 
@@ -70,6 +70,7 @@ Measured with `kinetra_bench` on i4sim's objective (#243) and convergence gates 
 | Tier 2, products per hour | *Better* than plain A* beyond the 1 % margin, and *not worse* than heat A* |
 | Tier 3, waiting per goal-hour | *Better* than plain A* beyond its 5 % margin |
 | Longest standstill: the longest time a mover with a goal waits by displacement, a new column | At most 10 s in every run; the shut-in replays (seeds 107 and 93 on `test-environment` at 1600 steps per second) included |
+| Reservations: pairs of planned trajectories closer than the clearance, a new column | Zero in every run |
 | Deadlocks: wait-for cycles, and the time from a cycle's closing to its first member's progress, new columns | Every cycle resolved within 1 s |
 | Ticks per second | At least 75 % of plain A*'s on `8640x4800` ([D9](#d9-the-planning-budget)) |
 | #244's convergence gates | Still pass |
@@ -78,21 +79,27 @@ Measured with `kinetra_bench` on i4sim's objective (#243) and convergence gates 
 
 ### Reservations in space and time
 
-A **reservation table** maps each grid cell to the intervals in which a mover has claimed it. A moving mover claims the cells its footprint touches, over the time its plan takes to cross them at its travel speed plus a margin for braking ([D1](#d1-what-a-reservation-claims)); a standing mover (parked, processing, held) claims its cells until it is planned to leave. A cell's free time is a list of **safe intervals**.
+Reservations are in continuous space and time on the movers' exact boxes, not on the grid's cells ([D1](#d1-what-a-reservation-claims)).
 
-**SIPP** (safe-interval path planning) searches states (cell, safe interval) instead of (cell, tick): from each state it reaches a neighbor at the earliest time within one of the neighbor's safe intervals, waiting where it is as long as its own interval allows. It is A* with the grid's costs and an exact earliest-arrival rule, optimal for one mover against a fixed table, and as fast as A* on a sparse table.
+- **The roadmap.** SIPP searches a graph of positions, built once per blueprint: the centers of the free cells, every parking place, processing goal and holding place, and between them every straight move the mover's footprint can make clear of borders and producers (`WeightedGrid::clear`), the eight neighbors of a cell and the links from each place to the cells around it. Parking places are nodes, so the approach into a tight parking row is planned too, where today steering and the refined route find it.
+- **A reservation** is a mover's planned trajectory over a horizon of a few seconds: a sequence of segments, each the mover's box moving at constant velocity along one roadmap edge or standing at a node, over a time interval. The volume a segment claims is the box grown by the clearance and the mover's braking distance, swept over its interval. A standing mover (parked, processing, held) claims its box until it is planned to leave. Beyond the horizon the plan is a route without times, given times as the horizon moves on.
+- **Conflicts are tested on exact geometry.** Two segments conflict when their boxes come within the clearance during the time both cover: Kinetra's `time_of_impact` on the pair's relative motion (`geometry.h`, from #245's step 4, exact for boxes that do not turn), after a broad phase over the segments' swept bounds (`SweptNeighbors`). For two segments at constant velocity, the departure delays at which a move along an edge meets one reserved segment form a single interval: both positions are affine in the delay and the time, so the pairs of delay and time at which the grown boxes overlap form a convex set, and its projection onto the delay is an interval. So each reserved segment near an edge forbids one interval of departure times, and the safe departure times of an edge are what those intervals leave.
 
-**Priorities.** Movers are planned one at a time in priority order, each against the table the higher ones filled ([D3](#d3-priorities)). A replan removes the mover's own claims, plans, and claims again; it happens when its goal changes, when it falls behind its plan by more than an interval, or when a higher mover's new claim cuts through its own.
+**SIPP** (safe-interval path planning) searches states (node, safe interval) instead of (cell, tick): from each state it takes an edge at the earliest departure within the edge's safe departure times, waiting at the node as long as the node's own interval allows. It is A* with travel time as the cost and an exact earliest-arrival rule, optimal for one mover against fixed reservations.
 
-**Execution.** A plan sets targets; steering drives, as every traffic policy does today ([D2](#d2-how-a-plan-is-executed)): the mover follows its route's cells, and before a cell whose interval has not opened it gets a stop line, as junction traffic gives one. Steering keeps it clear of everything else.
+**What continuous reservations cost.** A state is a node and one of its safe intervals; the roadmap holds about one node per free cell plus one per place, a few hundred on `8640x4800`, and a node has as many intervals as reserved segments pass it within the horizon, a handful in dense traffic. Each expansion costs a broad-phase query and a time-of-impact test per reserved segment near the edge, tens of GJK calls where a grid table costs a lookup. The horizon bounds both, and planning runs on events (a new goal, a mover more than an interval behind, a higher mover's new claim through its own), not every tick; [D9](#d9-the-planning-budget)'s gate holds the total to a quarter of the ticks per second at most.
+
+**Priorities.** Movers are planned one at a time in priority order, each against the reservations the higher ones made ([D3](#d3-priorities)). A replan removes the mover's own reservations, plans, and reserves again.
+
+**Execution.** A plan sets targets; steering drives, as every traffic policy does today ([D2](#d2-how-a-plan-is-executed)): the mover follows its route's nodes, and before an edge whose safe departure has not come it gets a stop line at the node, as junction traffic gives one. Steering keeps it clear of everything else, and a mover more than an interval behind its plan is replanned.
 
 ### Conflict-based search in a window
 
-Priorities fail where an order exists in which no mover finds a route, such as two movers swapping places in a corridor where each blocks the other's only way. **Conflict-based search** (CBS) plans those movers jointly: at the top level a tree of constraints ("mover a not in cell c at time t"), at the bottom SIPP per mover under its constraints, expanding the cheapest node until no two routes conflict. CBS is optimal but exponential in the worst case, so it runs only on the group whose prioritized search failed, over a window of a few seconds, with a node budget, after which the group falls back to its priorities ([D4](#d4-where-conflict-based-search-runs)). Step 2's baseline and a prototype decide whether it pays; if it does not, it is left out.
+Priorities fail where no order lets every mover find a route, such as two movers swapping places in a corridor where each blocks the other's only way. **Conflict-based search** (CBS) plans those movers jointly: at the top level a tree of constraints ("mover a not on edge e, or at node n, during an interval", taken from the first pair of segments that come within the clearance), at the bottom SIPP per mover under its constraints, expanding the cheapest node until no two routes conflict. CBS is optimal but exponential in the worst case, so it runs only on the group whose prioritized search failed, over a window of a few seconds, with a node budget, after which the group falls back to its priorities ([D4](#d4-where-conflict-based-search-runs)). Step 3's baseline and a prototype decide whether it pays; if it does not, it is left out.
 
 ### Deadlocks as cycles of a wait-for graph
 
-Every tick, after motion, a directed graph over the movers: an edge from a to b when a makes no progress because of b. That is when the cell a's plan enters next is claimed or occupied by b, when avoidance's result names b as the pair that bound a's velocity (Optimization 3 reports it), when b is the standing blocker on a's route, or when b holds the traffic gate a waits at. A producer's queue is no edge: waiting for a producer is no deadlock.
+Every tick, after motion, a directed graph over the movers: an edge from a to b when a makes no progress because of b. That is when a's next edge waits for a reservation of b's or b stands on it, when avoidance's result names b as the pair that bound a's velocity (Optimization 3 reports it), when b is the standing blocker on a's route, or when b holds the traffic gate a waits at. A producer's queue is no edge: waiting for a producer is no deadlock.
 
 Tarjan's algorithm finds the strongly connected components in one pass, linear in movers and edges. A component of more than one mover is a **deadlock**; so is a chain that ends at a standing mover with no plan to leave, a **seal**. Both are known in the tick they close, with their members, so the remedy acts at once and on the right mover ([D5](#d5-deadlocks-and-the-timers)):
 
@@ -109,16 +116,18 @@ The timers stay as a last resort, and each firing of one is counted: with the gr
 
 ### The heatmap
 
-The heatmap's congestion cost becomes redundant once routes reserve their cells: a reserved cell costs its wait, measured exactly, where the heatmap guessed it from where movers stand now. It goes with HEAT A* in the last step, and the HEATMAP layer becomes a RESERVATIONS layer that shows the table over the next seconds ([D8](#d8-the-heatmap)).
+The heatmap's congestion cost becomes redundant once routes reserve the space they sweep: a reserved edge costs its wait, measured exactly, where the heatmap guessed it from where movers stand now. It goes with HEAT A* in the last step, and the HEATMAP layer becomes a RESERVATIONS layer that draws the reserved boxes over the next seconds ([D8](#d8-the-heatmap)).
 
 ## Kinetra and Lab
 
 | Part | Where | Why |
 | --- | --- | --- |
-| Reservation table of cells and safe intervals, SIPP on `WeightedGrid` with a footprint | Kinetra (navigation, a new `reservations.h`) | Engine mechanism, no game rule |
+| A roadmap of positions and clear straight moves, built from a `WeightedGrid` and given points | Kinetra (navigation) | Engine mechanism, no game rule |
+| Reservations of convex trajectories, the safe departure times of an edge by time of impact, SIPP on a roadmap | Kinetra (navigation, a new `reservations.h`, on `geometry.h`) | The same |
 | Windowed CBS over SIPP, with a node budget | Kinetra (navigation) | The same |
 | Strongly connected components (Tarjan) and a wait-for graph type | Kinetra (a new `graph.h`) | A general graph algorithm |
 | Rectangular Hungarian assignment with excluded pairs and deterministic ties | Kinetra (a new `assignment.h`) | General; #247 assigns formation slots with it too |
+| Which places are nodes, the clearance, braking margin and horizon | Lab (`floor_plan.cpp`, `routing.cpp`) | Factory rules |
 | Priorities, what counts as waiting for whom, what a deadlock's remedy is | Lab (`motion_step.cpp`, `stall_detector.cpp`, `make_way.cpp`) | Factory rules |
 | Costs of work and parking, demand, the place pool, when to solve | Lab (`production.cpp`, a parking component) | Factory rules |
 | Switches, bench columns and gates, `planning.json`, the RESERVATIONS layer | Lab | Lab rules and tooling |
@@ -136,8 +145,8 @@ As in #244 and #245: each behavior change lands on `main` behind a switch that i
 | 5 | Kinetra: rectangular Hungarian assignment | — | Optimal against brute force on random matrices up to 8 × 8; 100 × 100 within 5 ms |
 | 6 | Lab: work assigned by the Hungarian method | `assignment` | Empty travel per product *better*; tier 2 *not worse*, tier 3 reported |
 | 7 | Lab: parking places by demand | `demandParking` | No free mover waits more than 10 s in the shut-in replays; tier 3 *not worse* |
-| 8 | Kinetra: reservation table and SIPP | — | No two planned routes share a cell at a time; SIPP's cost equal to space-time A*'s on small grids |
-| 9 | Lab: prioritized SIPP for moving movers | `reservations` | Tier 2 and tier 3 *better* than plain A*; ticks per second within [D9](#d9-the-planning-budget) |
+| 8 | Kinetra: the roadmap, reservations of convex trajectories and SIPP | — | No two planned trajectories within the clearance at any time, checked by time of impact and by sampling at a fine step; SIPP's arrival equal to a space-time search at a fine time step on small roadmaps, within one step |
+| 9 | Lab: prioritized SIPP for moving movers | `reservations` | Tier 2 and tier 3 *better* than plain A*; no reserved pair within the clearance; ticks per second within [D9](#d9-the-planning-budget) |
 | 10 | Kinetra: windowed CBS, only if step 9's prototype shows conflicts priorities leave | — | Optimal within its window against brute force; the node budget holds |
 | 11 | Lab: CBS for the groups priorities fail | `conflictSearch` | *Better* than step 9 on tier 2 or the longest standstill, else not merged |
 | 12 | Lab: every switch on and removed, HEAT A* and the timers that no longer fire removed, the RESERVATIONS layer, one re-recording in a commit of its own | All removed | The switches-on variant and the new default equal bit for bit; every gate of the [acceptance](#acceptance) passes |
@@ -146,67 +155,67 @@ Steps 2 to 4, 5 to 7 and 8 to 11 are independent tracks; step 3's baseline order
 
 ## Decisions
 
-None is settled yet. Per decision: the options, the recommendation and why.
+Every decision below was settled with the user on 2026-12-04: D2 to D9 as the design recommended them, D1 with another option than recommended, which changed the [reservations](#reservations-in-space-and-time) from the grid's cells to the movers' exact boxes in continuous space and time. Per decision: the choice, why, and the options not chosen in one line.
 
 ### D1. What a reservation claims
 
-- **A (recommended):** the factory's cells (240 or 320 mm) that the mover's footprint touches, for the time it crosses them plus its braking time; standing movers claim their cells. *Why:* the grid A* already plans on, a mover touches at most four cells, and steering covers what lies within a cell.
-- **B:** a finer grid, half a cell, for tighter traffic in parking rows; four times the states.
-- **C:** continuous space and time on exact boxes; no grid algorithm applies.
+- **Choice:** continuous space and time on the exact boxes: a reservation is the volume a mover's box, grown by the clearance and its braking distance, sweeps over an interval; SIPP and CBS search a roadmap, not the grid, with conflicts tested by time of impact. Settled with the user on 2026-12-04, departing from the design's recommendation (the grid's cells under the footprint).
+- **Why:** no cell's coarseness between plan and motion: movers of 120 to 155 mm park two to a 240 mm cell, and only exact boxes plan the approach into a parking row; the geometry is there since #245's step 4 (`time_of_impact` in Kinetra's `geometry.h`). It costs more per expansion, which the horizon, planning on events and D9's gate bound.
+- **Not chosen:** the factory's cells under the footprint (the recommendation; the approach to a place left to steering); a grid of half cells (four times the states, still coarse in parking rows).
 
 ### D2. How a plan is executed
 
-- **A (recommended):** the plan sets targets and stop lines before a cell whose interval has not opened; steering drives; a mover more than an interval behind is replanned. *Why:* the rule "policies set targets; steering drives" holds, and Optimization 3's guarantee stays the only thing that keeps movers apart.
-- **B:** strict schedule tracking: each mover follows its plan's position over time, steering only as a safety layer.
-- **C:** reservations only shape the route, their times are ignored (cooperative A* routes).
+- **Choice:** the plan sets targets and stop lines at a node before an edge whose safe departure has not come; steering drives; a mover more than an interval behind is replanned. Settled with the user on 2026-12-04.
+- **Why:** the rule "policies set targets; steering drives" holds, and Optimization 3's guarantee stays the only thing that keeps movers apart.
+- **Not chosen:** strict tracking of the schedule with steering as a safety layer only (a second mechanism that moves bodies); reservations that shape the route but whose times are ignored (no reservation in time).
 
 ### D3. Priorities
 
-- **A (recommended):** dynamic: a mover with a product before one without, then the older product, then mover order. *Why:* products finish sooner, and ties stay deterministic.
-- **B:** fixed by mover order.
-- **C:** priority-based search, which chooses the order lazily where conflicts arise; more search per replan.
+- **Choice:** dynamic: a mover with a product before one without, then the older product, then mover order. Settled with the user on 2026-12-04.
+- **Why:** products finish sooner, and ties stay deterministic.
+- **Not chosen:** fixed by mover order (an empty mover can hold up a loaded one); priority-based search choosing the order lazily (more search per replan).
 
 ### D4. Where conflict-based search runs
 
-- **A (recommended):** only for a group whose prioritized search fails or that closes a wait-for cycle, over a window of a few seconds, with a node budget and fallback to priorities. *Why:* the issue's "where it pays off"; the cost stays bounded.
-- **B:** for every replan of every mover, in a rolling window (bounded-suboptimal CBS).
-- **C:** no CBS; priorities and the wait-for graph alone.
+- **Choice:** only for a group whose prioritized search fails or that closes a wait-for cycle, over a window of a few seconds, with a node budget and fallback to priorities. Settled with the user on 2026-12-04.
+- **Why:** the issue's "where it pays off"; the cost stays bounded, and step 10 lands only if a prototype shows it pays.
+- **Not chosen:** CBS for every replan in a rolling window (its cost on every event); no CBS (cycles priorities cannot order stay to the remedies).
 
 ### D5. Deadlocks and the timers
 
-- **A (recommended):** the wait-for graph triggers every remedy; the timers stay as a last resort that is counted, and go in step 12 when they no longer fire. *Why:* one trigger, found the tick a deadlock closes; the last resort keeps a gap in the graph from stopping a run.
-- **B:** the graph beside the timers, whichever fires first.
-- **C:** the graph alone; MAKE WAY and RIGHT OF WAY removed once reservations are on.
+- **Choice:** the wait-for graph triggers every remedy; the timers stay as a last resort whose firings are counted, and go in step 12 when they no longer fire. Settled with the user on 2026-12-04.
+- **Why:** one trigger, in the tick a deadlock closes; the last resort keeps a gap in the graph from stopping a run.
+- **Not chosen:** the graph beside the timers, whichever fires first (two triggers to maintain); the graph alone with MAKE WAY and RIGHT OF WAY removed once reservations are on (no safety net while the graph is new).
 
 ### D6. Assigning work
 
-- **A (recommended):** the Hungarian method over open products and free movers, each time a product opens or a mover frees; a mover that has not departed may be reassigned. *Why:* the least total travel, with few solves.
-- **B:** the same, but an assignment is final at once.
-- **C:** today's greedy assignment with costs from planned travel time instead of straight-line distance.
+- **Choice:** the Hungarian method over open products and free movers, each time a product opens or a mover frees; a mover may be reassigned until it departs. Settled with the user on 2026-12-04.
+- **Why:** the least total travel, with few solves.
+- **Not chosen:** the same with every assignment final at once (a mover freed a moment later cannot take a nearer product); today's greedy assignment with planned travel times (still one product at a time).
 
 ### D7. Parking
 
-- **A (recommended):** the start places as a pool, assigned by travel time and expected demand, enclosed places last. *Why:* it removes the shut-in standstills at their cause, and idle movers wait where the next work starts.
-- **B:** every mover keeps its own place; only the order of returns is planned.
-- **C:** no parking: idle movers hold at free cells near demand.
+- **Choice:** the start places as a pool, assigned by travel time and expected demand, enclosed places last. Settled with the user on 2026-12-04.
+- **Why:** it removes the shut-in standstills at their cause, and idle movers wait where the next work starts.
+- **Not chosen:** every mover keeps its own place and only the order of returns is planned (the shut-in stays); no parking, idle movers holding at free cells near demand (they stand in the aisles).
 
 ### D8. The heatmap
 
-- **A (recommended):** removed with HEAT A*; the HEATMAP layer becomes a RESERVATIONS layer. *Why:* reservations price congestion exactly; the issue keeps the heatmap only if a cost reads it.
-- **B:** kept as a debug layer of occupancy beside the reservations.
-- **C:** HEAT A* kept as a planner option next to SIPP.
+- **Choice:** removed with HEAT A*; the HEATMAP layer becomes a RESERVATIONS layer. Settled with the user on 2026-12-04.
+- **Why:** reservations price congestion exactly; the issue keeps the heatmap only if a cost reads it.
+- **Not chosen:** a debug layer of occupancy beside the reservations (a layer no decision reads); HEAT A* kept as a planner option next to SIPP (two planners to maintain).
 
 ### D9. The planning budget
 
-- **A (recommended):** ticks per second at least 75 % of plain A*'s on `8640x4800`, a gate. *Why:* the session must stay interactive on the largest floor; planning runs on events, not every tick.
-- **B:** at least 50 %, a gate.
-- **C:** reported, no gate.
+- **Choice:** ticks per second at least 75 % of plain A*'s on `8640x4800`, a gate. Settled with the user on 2026-12-04.
+- **Why:** the session must stay interactive on the largest floor; continuous reservations (D1) cost more per expansion, so the gate is what keeps their horizon and events in check.
+- **Not chosen:** at least 50 % as a gate (half the interactive rate); reported without a gate (cost unchecked).
 
 ## Test plan
 
 | Goal | Check |
 | --- | --- |
-| Reservations hold | Kinetra: random grids and fleets, no two planned routes in one cell at once; SIPP's cost equal to space-time A*'s |
+| Reservations hold | Kinetra: random roadmaps and fleets of boxes, no two planned trajectories within the clearance, by time of impact and by sampling at a fine step; an edge's forbidden departure times against brute force over fine delays; SIPP's arrival equal to a fine space-time search |
 | Deadlocks are found | Kinetra: components against brute-force reachability; Lab: a head-on pair in a corridor and a sealed parking block, the cycle and the seal found in the tick they close |
 | Assignments are optimal | Kinetra: Hungarian against brute force on all permutations up to 8 × 8, rectangular and with excluded pairs; ties broken alike on every platform |
 | The shut-in standstills end | The replays of seeds 107 and 93 on `test-environment` at 1600 steps per second: no free mover waits more than 10 s |
@@ -219,7 +228,8 @@ Level of this pull request: Docs.
 
 - **The plan depends on Optimization 3.** Its Lab steps measure under guaranteed Reciprocal; started earlier, each would be judged against a profile that goes.
 - **Plans and steering can drift apart.** A mover that brakes for a neighbor falls behind its reservation; replanning on lag (D2) repairs it, and step 9 measures how often.
-- **Parking rows are tighter than a cell.** Movers of 120 to 155 mm park two to a 240 mm cell; reservations by cell (D1) keep the approach to a place to steering and the refined route, as today.
+- **Continuous reservations cost more.** Each expansion tests time of impact against nearby reserved segments; if step 9 misses D9's gate, the levers are a shorter horizon, fewer roadmap nodes and fewer replans, not a return to cells.
+- **The roadmap has to reach every place.** A parking place whose straight links to the cells around it are blocked by producers or borders is not a node's neighbor; step 8 checks every standard floor's places for a link, and a place without one is a blueprint finding.
 - **Demand-based parking changes where movers stand.** Every recording and replay that names a mover's place changes at the re-recording; the place pool keeps the blueprint's places, so no blueprint field changes.
 - **CBS may not pay.** Step 3's baseline and step 9 show whether cycles remain; step 10 only lands if they do.
 
