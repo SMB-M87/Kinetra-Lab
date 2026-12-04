@@ -361,8 +361,7 @@ TEST_CASE("the summary adds up and bounds the runs of each variant") {
     std::ostringstream csv, table;
     write_summary_csv(csv, summaries);
     write_summary_table(table, summaries);
-    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0.000,0.000,0,0.0,0,0.00,0.0,0\n") !=
-          std::string::npos);
+    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0.000,0.000,0,0.0,0,0.00,0.0,0\n") != std::string::npos);
     CHECK(table.str().find("7.0 (4-10)") != std::string::npos);
 }
 
@@ -421,34 +420,20 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     // 72,000 ticks; 57 cuts, 7 of them negligible; after the warm-up 150 products per hour,
     // 36 mover-seconds waiting of 720 with a goal, and one conservation violation.
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());

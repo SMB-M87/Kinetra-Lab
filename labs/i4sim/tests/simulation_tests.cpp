@@ -5370,12 +5370,11 @@ TEST_CASE("make way clears the recorded 4320x2400 departure") {
 }
 
 TEST_CASE("make way preserves a parked product and lets the recorded test-environment recipe resume") {
-    // Seed 4288: at tick 39662 mover 6, parked with a queued product, makes way for stalled mover
-    // 7; the one of the 70 make-way trips of seeds 1 to 5999 that meets every requirement below.
-    // (Until 2026-11-30 seed 8, mover 7 for mover 4; a position that keeps what its moves leave
-    // over changed every run by a rounding.)
-    const std::size_t yielding = 6, beneficiary = 7;
-    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 4288);
+    // Seed 2: at tick 29613 mover 7, parked with a queued product, makes way for stalled mover 4;
+    // the first of the make-way trips with a product of seeds 1 to 3000 that meets every
+    // requirement below. (Until #244's last step seed 4288, mover 6 for mover 7.)
+    const std::size_t yielding = 7, beneficiary = 4;
+    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 2);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
