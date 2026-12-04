@@ -29,6 +29,14 @@ constexpr float border_gap_mm = 0.001f;
 /// `kinetra::clear_box_move`). With relative rounding guards Kinetra derives it instead.
 constexpr float flush_mm = 0.001f;
 
+/// When a box that rounding put a hair inside an obstacle on one axis counts as leaving it on
+/// that axis: with `NumericsSettings::flush_exit_at_touch` once it is out to touching, so that it
+/// cannot move into the obstacle on the other axis meanwhile; otherwise as soon as it moves away,
+/// as before.
+FlushExit flush_exit(const Goals &goals) {
+    return goals.motion.settings.numerics.flush_exit_at_touch ? FlushExit::at_touch : FlushExit::moving_away;
+}
+
 /// The part of `move` that mover `i` can travel this tick without coming closer than
 /// `safety_gap_mm` to a neighbor, as it stands now, or a border. Sets `blocker` to the
 /// neighbor, or `movers + border index` for a border, that shortened it.
@@ -41,6 +49,7 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
     const float safety_gap = goals.motion.scaled(safety_gap_mm),
                 border_gap = goals.motion.scaled(border_gap_mm), flush = goals.motion.scaled(flush_mm);
     const bool relative = goals.motion.relative_guards();
+    const auto leave = flush_exit(goals);
     // An obstacle farther than the move and the gap on either axis cannot be reached in this
     // tick; most are, so the test skips them first.
     const float reach = std::max(std::abs(move.x), std::abs(move.y)) + safety_gap;
@@ -56,8 +65,8 @@ Vec2 safe_move(const Goals &goals, std::size_t i, Vec2 move, const Surroundings 
                     return;
                 // With relative rounding guards Kinetra derives the flush from both centers and
                 // the extent.
-                const auto next = relative ? clear_box_move(center, position, wanted, extent, gap)
-                                           : clear_box_move(offset, wanted, extent, gap, flush);
+                const auto next = relative ? clear_box_move(center, position, wanted, extent, gap, leave)
+                                           : clear_box_move(offset, wanted, extent, gap, flush, leave);
                 if (next != wanted) {
                     wanted = next;
                     by = id;
@@ -121,6 +130,8 @@ struct PairCuts {
     std::span<const std::vector<std::size_t>> pairs;
     float safety_gap, border_gap, flush;
     bool relative;
+    /// When a box a hair inside on one axis counts as leaving it (`flush_exit()`).
+    FlushExit leave;
     /// Whether a mover that moves away from its partner on the axis of impact keeps its move,
     /// while the partner closing in on it is cut against where it ends the step
     /// (`NumericsSettings::receding_keeps_move`). plan() turns it off for its last rounds.
@@ -143,9 +154,9 @@ struct PairCuts {
                 return;
             // With relative rounding guards Kinetra derives the flush from both centers and the
             // extent.
-            const auto pair = relative
-                                  ? box_pair_time_of_impact(center, position, move, other_move, extent, gap)
-                                  : box_pair_time_of_impact(offset, move, other_move, extent, gap, flush);
+            const auto pair =
+                relative ? box_pair_time_of_impact(center, position, move, other_move, extent, gap, leave)
+                         : box_pair_time_of_impact(offset, move, other_move, extent, gap, flush, leave);
             if (receding_keeps && pair.a != move) {
                 // The pair cut stops a leader that a faster follower closes in on, though it moves
                 // away. Along the axis of impact the gap changes linearly in the step, so the
@@ -160,8 +171,8 @@ struct PairCuts {
                 if (other_receding && !receding) {
                     const Vec2 end = position + other_move;
                     const auto behind =
-                        relative ? box_pair_time_of_impact(center, end, move, {}, extent, gap)
-                                 : box_pair_time_of_impact(center - end, move, {}, extent, gap, flush);
+                        relative ? box_pair_time_of_impact(center, end, move, {}, extent, gap, leave)
+                                 : box_pair_time_of_impact(center - end, move, {}, extent, gap, flush, leave);
                     shorten(result, behind.a, id, by_axis);
                     return;
                 }
@@ -242,7 +253,8 @@ void SafetyStop::plan(MotionTick &tick, std::span<const MoverStep> steps) {
                   goals.motion.scaled(safety_gap_mm),
                   goals.motion.scaled(border_gap_mm),
                   goals.motion.scaled(flush_mm),
-                  goals.motion.relative_guards()};
+                  goals.motion.relative_guards(),
+                  flush_exit(goals)};
     // Each round reads only the last round's moves, so no mover order decides, and every move
     // only shrinks. The pair cut is a fixed point (kinetra::box_pair_time_of_impact()), so a round
     // that changes nothing ends with every pair and every border clear.
