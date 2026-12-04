@@ -100,9 +100,10 @@ def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: p
         *filters,
         "--exclude", r".*/tests/.*",
         "--exclude-directories", re.escape(str(build / "CMakeFiles")) + r"/[0-9][^/]*",
-        # The preset updates the counters atomically, as several suites run threads; a count
-        # gcov still gets wrong (GCC bug 68080) is reported once per file instead of ending
-        # the report.
+        # Several suites run threads (the experiment harness, the bench smoke runs), whose racing
+        # counter updates can give gcov a negative count (GCC bug 68080). It is reported once per
+        # file and counted as zero instead of ending the report; the preset does not count
+        # atomically, which made every suite about five times slower.
         "--gcov-ignore-parse-errors", "negative_hits.warn_once_per_file",
         "--exclude-unreachable-branches",
         "--exclude-throw-branches",
