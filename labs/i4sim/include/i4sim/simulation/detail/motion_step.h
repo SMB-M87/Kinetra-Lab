@@ -53,7 +53,7 @@ using MoverPipeline = kinetra::Pipeline<MoverStep, NeighborQuery, ChooseTarget, 
                                         SafetyStop, Advance, TrackProgress, Arrive>;
 /// The positions in `MoverPipeline` of the steps that code reaches by `system<>()`.
 namespace mover_step {
-inline constexpr std::size_t neighbors = 0, steering = 2, safety_stop = 4;
+inline constexpr std::size_t neighbors = 0, steering = 2, safety_stop = 4, progress = 6;
 } // namespace mover_step
 
 /// The movers' moves, a system of a motion tick: every mover that moves takes its steps
@@ -64,6 +64,11 @@ inline constexpr std::size_t neighbors = 0, steering = 2, safety_stop = 4;
 /// already, and a mover that follows its route in its own step replans it around the fleet
 /// as it stands then. A mover without a product counts an idle tick; a held or standing
 /// mover takes no step.
+///
+/// With `NumericsSettings::pair_time_of_impact`, while SAFETY STOP is on, the steps run in
+/// phases across the fleet instead: every mover up to its velocity, SAFETY STOP's plan of every
+/// move at once (SafetyStop::plan()), every mover's cut and move, and then every mover's
+/// progress and arrival, in fleet order within each phase.
 class MoveMovers {
   public:
     void run(MotionTick &tick);
@@ -75,6 +80,21 @@ class MoveMovers {
 
   private:
     MoverPipeline steps_;
+    /// The steps of the movers that move in this tick, while they run in phases; kept from tick
+    /// to tick for its storage. A step refers to its tick, so a copy starts empty: it holds
+    /// nothing between ticks.
+    struct Moving {
+        std::vector<MoverStep> steps;
+        Moving() = default;
+        Moving(const Moving &) {}
+        Moving(Moving &&) noexcept = default;
+        Moving &operator=(const Moving &) {
+            steps.clear();
+            return *this;
+        }
+        Moving &operator=(Moving &&) noexcept = default;
+        ~Moving() = default;
+    } moving_;
 };
 
 /// The systems of a motion tick, in the order they run: RIGHT OF WAY's decisions from the
