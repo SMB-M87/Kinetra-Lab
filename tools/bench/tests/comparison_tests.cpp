@@ -610,6 +610,120 @@ TEST_CASE("several gates: each must be equivalent, the first that is not decides
     CHECK(bench::verdict_status(open) == 3);
 }
 
+TEST_CASE("a gate under the rule not_worse passes below max(floor, relative share of the baseline)") {
+    using bench::Verdict;
+    using kinetra::Interval;
+    // One-sided: only the upper end counts against the bound.
+    CHECK(bench::judge_not_worse(Interval{-0.02, 0.04}, 0.05) == Verdict::not_worse);
+    CHECK(bench::judge_not_worse(Interval{-30, -20}, 0.05) == Verdict::not_worse);
+    CHECK(bench::judge_not_worse(Interval{0, 0}, 0.05) == Verdict::not_worse);
+    CHECK(bench::judge_not_worse(Interval{0.01, 0.05}, 0.05) == Verdict::worse);
+    CHECK(bench::judge_not_worse(Interval{0.06, 0.06}, 0.05) == Verdict::worse);
+    CHECK(bench::judge_not_worse(Interval{-0.01, 0.06}, 0.05) == Verdict::inconclusive);
+    CHECK(bench::judge_not_worse(std::nullopt, 0.05) == Verdict::inconclusive);
+    CHECK(bench::verdict_name(Verdict::not_worse) == "not worse");
+
+    // The baseline's cuts average one per run on both scenarios, so 10 % of it is 0.1 per run.
+    const auto gated = [](double floor, double relative) {
+        return bench::with_gate(objective(), "cuts", relative, bench::Rule::not_worse, floor);
+    };
+    const auto compare_gated = [](const bench::Objective &objective, const Values &values) {
+        auto all = runs("base", baseline_values);
+        const auto candidate = runs("candidate", values);
+        all.insert(all.end(), candidate.begin(), candidate.end());
+        return bench::compare(objective, bench::pair_variants(all, "base"));
+    };
+    const auto shifted = [](double cuts) {
+        return changed([cuts](std::vector<double> &v, std::size_t, std::uint32_t) { v[0] += cuts; });
+    };
+    const auto convergence = gated(0.05, 0.1);
+    CHECK(convergence.gates == std::vector<std::size_t>{0});
+    CHECK(convergence.tiers[0].rule == bench::Rule::not_worse);
+    CHECK(convergence.tiers[0].floor == 0.05);
+    CHECK(convergence.tiers[0].margin == 0.1);
+
+    // A/A passes: every difference zero, below the bound.
+    const auto same = compare_gated(convergence, baseline_values);
+    CHECK(pooled(same.at(0), 0).verdict == Verdict::not_worse);
+    CHECK(pooled(same.at(0), 0).margin == doctest::Approx(0.1));
+    CHECK(same.at(0).verdict == Verdict::equivalent);
+    CHECK(same.at(0).failed_gates.empty());
+    CHECK(bench::verdict_status(same) == 0);
+    const auto report = bench::report_markdown(convergence, same, {"Test", {}});
+    CHECK(report.find("| candidate | base | **equivalent** | every gate passes |") != std::string::npos);
+    CHECK(report.find("| 1 | cuts (`cuts`) | lower | not worse: below max(0.05 per run, 10 % of the "
+                      "baseline) |") != std::string::npos);
+    CHECK(report.find("| not worse, a gate |") != std::string::npos);
+    CHECK(report.find("A gate whose margin reads *not worse* asks only that") != std::string::npos);
+
+    // Fewer cuts never fail it, however many fewer; an equivalence gate without a margin fails
+    // the same candidate as better.
+    const auto none = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[0] = 0; });
+    const auto fewer = compare_gated(convergence, none);
+    CHECK(pooled(fewer.at(0), 0).verdict == Verdict::not_worse);
+    CHECK(fewer.at(0).failed_gates.empty());
+    CHECK(bench::verdict_status(fewer) == 0);
+    const auto two_sided = compare_gated(bench::with_gate(objective(), "cuts", 0), none);
+    CHECK(two_sided.at(0).verdict == Verdict::better);
+    CHECK(bench::verdict_status(two_sided) == 1);
+
+    // Just above the floor fails, just below passes, when the floor is the larger bound.
+    const auto floor_only = gated(0.05, 0.01);
+    const auto below = compare_gated(floor_only, shifted(0.04));
+    CHECK(pooled(below.at(0), 0).margin == doctest::Approx(0.05));
+    CHECK(pooled(below.at(0), 0).verdict == Verdict::not_worse);
+    CHECK(bench::verdict_status(below) == 0);
+    const auto above = compare_gated(floor_only, shifted(0.06));
+    CHECK(pooled(above.at(0), 0).verdict == Verdict::worse);
+    CHECK(above.at(0).verdict == Verdict::worse);
+    CHECK(above.at(0).failed_gates == std::vector<std::size_t>{0});
+    CHECK(bench::verdict_status(above) == 1);
+    CHECK(bench::report_markdown(floor_only, above, {"Test", {}})
+              .find("| candidate | base | **worse** | tier 1, cuts, a gate |") != std::string::npos);
+
+    // The bound is the larger of the two: 10 % of one cut, 0.1, over a floor of 0.05 ...
+    const auto relative_wins = compare_gated(convergence, shifted(0.08));
+    CHECK(pooled(relative_wins.at(0), 0).margin == doctest::Approx(0.1));
+    CHECK(pooled(relative_wins.at(0), 0).verdict == Verdict::not_worse);
+    CHECK(pooled(compare_gated(convergence, shifted(0.12)).at(0), 0).verdict == Verdict::worse);
+    // ... and a floor of 0.2 over 10 %.
+    const auto large_floor = gated(0.2, 0.1);
+    const auto floor_wins = compare_gated(large_floor, shifted(0.15));
+    CHECK(pooled(floor_wins.at(0), 0).margin == doctest::Approx(0.2));
+    CHECK(pooled(floor_wins.at(0), 0).verdict == Verdict::not_worse);
+    CHECK(pooled(compare_gated(large_floor, shifted(0.25)).at(0), 0).verdict == Verdict::worse);
+
+    // Any tier can take the rule: on a rate pooled by log ratio the bound is relative, and 2 %
+    // fewer products fail 1 % where half a percent fewer, or half as many more, pass.
+    const auto products = bench::with_gate(objective(), "products_per_hour", 0.01, bench::Rule::not_worse, 0);
+    const auto scaled = [](double factor) {
+        return changed([factor](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= factor; });
+    };
+    CHECK(pooled(compare_gated(products, scaled(0.98)).at(0), 1).verdict == Verdict::worse);
+    CHECK(pooled(compare_gated(products, scaled(0.995)).at(0), 1).verdict == Verdict::not_worse);
+    CHECK(pooled(compare_gated(products, scaled(1.5)).at(0), 1).verdict == Verdict::not_worse);
+
+    // A configuration that cannot mean what it says is refused, naming the gate.
+    CHECK_THROWS_WITH_AS(
+        bench::with_gate(objective(), "cuts", 0, bench::Rule::not_worse, 0),
+        "The gate cuts under the rule not_worse needs a floor or a relative bound above zero",
+        std::invalid_argument);
+    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "cuts", 0, bench::Rule::equivalent, 0.05),
+                         "The gate cuts has a floor, which only the rule not_worse takes",
+                         std::invalid_argument);
+    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "cuts", 0.1, bench::Rule::not_worse, -0.05),
+                         "A gate's floor must be a number of zero or more", std::invalid_argument);
+    auto direct = objective();
+    direct.tiers[0].rule = bench::Rule::not_worse;
+    CHECK_THROWS_WITH_AS(bench::compare(direct, {}),
+                         "A tier under the rule not_worse needs a floor or a relative bound above zero",
+                         std::invalid_argument);
+    direct.tiers[0].rule = bench::Rule::equivalent;
+    direct.tiers[0].floor = 0.05;
+    CHECK_THROWS_WITH_AS(bench::compare(direct, {}), "Only a tier under the rule not_worse has a floor",
+                         std::invalid_argument);
+}
+
 TEST_CASE("under a gate, a difference on another tier is a finding and not the verdict") {
     const auto objective_with_gate = bench::with_gate(objective(), "products_per_hour", 0.01);
     const auto compare_gated = [&](const std::vector<bench::RunValues> &candidate) {

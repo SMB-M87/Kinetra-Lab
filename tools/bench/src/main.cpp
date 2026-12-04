@@ -11,10 +11,11 @@
 // A lab whose adapter checks invariants fails every run that violated one: `run` names each such
 // run, what it violated first and the command that repeats it, after writing every table.
 //
-// Exit codes: 0 done, every candidate better or equivalent (under the experiment's gates:
-// equivalent on every gate); 1 differences found by --compare or --recorded, or a candidate worse
-// (under gates, also better); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run
-// that violated an invariant.
+// Exit codes: 0 done, every candidate better or equivalent (under the experiment's gates: every
+// gate passed, equivalent or, under the rule not_worse, not worse); 1 differences found by
+// --compare or --recorded, or a candidate worse (under gates, also better on an equivalence
+// gate); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run that violated an
+// invariant.
 #include "bench/comparison.h"
 #include "bench/experiment_file.h"
 #include "bench/run_record.h"
@@ -111,7 +112,7 @@ template <class Metrics> bench::Objective objective_of(std::span<const bench::Ga
             {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
     }
     for (const auto &gate : gates)
-        objective = bench::with_gate(std::move(objective), gate.metric, gate.margin);
+        objective = bench::with_gate(std::move(objective), gate.metric, gate.margin, gate.rule, gate.floor);
     return objective;
 }
 
@@ -499,7 +500,7 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
     for (const auto &result : results) {
         std::cout << result.candidate << " against " << result.baseline << ": "
                   << bench::verdict_name(result.verdict);
-        // Under gates, each gate that is not equivalent, the deciding one first.
+        // Under gates, each gate that did not pass, the deciding one first.
         for (const auto t : result.failed_gates) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
             std::cout << "; gate " << objective.metrics[objective.tiers[t].metric].name << ": "

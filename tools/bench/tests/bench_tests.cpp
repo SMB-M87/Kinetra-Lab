@@ -105,6 +105,20 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(gated.gates[0].margin == 0.01);
     CHECK(gated.gates[1].metric == "cuts_s");
     CHECK(gated.gates[1].margin == 0);
+    CHECK(gated.gates[0].rule == bench::Rule::equivalent);
+    CHECK(gated.gates[0].floor == 0);
+    // A one-sided gate states its floor per run and its share of the baseline; an equivalence
+    // gate may name its rule.
+    const auto one_sided = bench::parse_experiment_file(experiment_text(
+        R"({"a": {}})",
+        R"(, "gates": [{"metric": "cuts_s", "rule": "not_worse", "floor": 0.05, "relative": 0.1},
+                       {"metric": "products_per_hour", "rule": "equivalent", "margin": 0.01}])"));
+    REQUIRE(one_sided.gates.size() == 2);
+    CHECK(one_sided.gates[0].rule == bench::Rule::not_worse);
+    CHECK(one_sided.gates[0].floor == 0.05);
+    CHECK(one_sided.gates[0].margin == 0.1);
+    CHECK(one_sided.gates[1].rule == bench::Rule::equivalent);
+    CHECK(one_sided.gates[1].margin == 0.01);
 }
 
 TEST_CASE("a seed range gives its seeds in ascending order") {
@@ -166,6 +180,30 @@ TEST_CASE("an invalid experiment file names its fault") {
     expect(experiment_text(R"({"a": {}})",
                            R"(, "gates": [{"metric": "x", "margin": 0}, {"metric": "x", "margin": 1}])"),
            "Duplicate gate: x");
+    // The rule not_worse takes a floor and a relative bound, both stated, not both zero, and no
+    // margin; an equivalence gate takes neither.
+    const auto gate = [](const std::string &object) {
+        return experiment_text(R"({"a": {}})", R"(, "gates": [)" + object + "]");
+    };
+    expect(gate(R"({"metric": "x", "rule": "smaller", "margin": 0})"),
+           "The gate x: a gate's rule must be \"equivalent\" or \"not_worse\"");
+    expect(gate(R"({"metric": "x", "rule": 1, "margin": 0})"), "a gate's rule must be");
+    expect(gate(R"({"metric": "x", "rule": "not_worse", "margin": 0.1, "floor": 1, "relative": 0})"),
+           "The gate x under the rule not_worse takes floor and relative, not margin");
+    expect(gate(R"({"metric": "x", "rule": "not_worse", "relative": 0.1})"),
+           "The gate x: a not_worse gate's floor must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "not_worse", "floor": 0.05})"),
+           "The gate x: a not_worse gate's relative must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "not_worse", "floor": -0.05, "relative": 0.1})"),
+           "a not_worse gate's floor must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "not_worse", "floor": 0.05, "relative": "10 %"})"),
+           "a not_worse gate's relative must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "not_worse", "floor": 0, "relative": 0})"),
+           "The gate x under the rule not_worse needs a floor or a relative above zero");
+    expect(gate(R"({"metric": "x", "margin": 0, "floor": 0.05})"),
+           "The gate x: floor and relative belong to the rule not_worse");
+    expect(gate(R"({"metric": "x", "rule": "equivalent", "margin": 0, "relative": 0.1})"),
+           "floor and relative belong to the rule not_worse");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [], "seeds": [1], "variants": {"a": {}}})",
            "scenarios");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [""], "seeds": [1], "variants": {"a": {}}})",
@@ -239,14 +277,16 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(file.gates[0].margin == 0.01);
     }
     // The convergence checks gate every tier at D1's margins (#244, settled with the user on
-    // 2026-12-03): tier 1 in mover-seconds without a margin, throughput within 1 % and waiting
+    // 2026-12-03): tier 1 in mover-seconds one-sided, not worse by more than max(0.05 mover-s
+    // per run, 10 % of the baseline) (settled on 2026-12-04), throughput within 1 % and waiting
     // within 20 %, against 1600 steps per second on 30 seeds.
     for (const char *name : {"convergence.json", "convergence-reciprocal.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         REQUIRE(file.gates.size() == 3);
-        CHECK(std::tuple(file.gates[0].metric, file.gates[0].margin) ==
-              std::tuple("steering_contact_s", 0.0));
+        CHECK(
+            std::tuple(file.gates[0].metric, file.gates[0].rule, file.gates[0].floor, file.gates[0].margin) ==
+            std::tuple("steering_contact_s", bench::Rule::not_worse, 0.05, 0.1));
         CHECK(std::tuple(file.gates[1].metric, file.gates[1].margin) ==
               std::tuple("products_per_hour", 0.01));
         CHECK(std::tuple(file.gates[2].metric, file.gates[2].margin) ==

@@ -12,9 +12,9 @@
     {"metric": "legs_per_min", "margin": 0.01}
   ],
   "variants": {
-    "tick-60": {"ticksPerSecond": 60, "numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true}},
-    "tick-120": {"numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true}},
-    "tick-240": {"ticksPerSecond": 240, "numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true}},
-    "tick-480": {"ticksPerSecond": 480, "numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true}}
+    "tick-60": {"ticksPerSecond": 60, "numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true, "replanOffRoute": true}},
+    "tick-120": {"numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true, "replanOffRoute": true}},
+    "tick-240": {"ticksPerSecond": 240, "numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true, "replanOffRoute": true}},
+    "tick-480": {"ticksPerSecond": 480, "numerics": {"relativeGuards": true, "rulesInSeconds": true, "arrivalAfterMove": true, "localOrigin": true, "replanOffRoute": true}}
   }
 }

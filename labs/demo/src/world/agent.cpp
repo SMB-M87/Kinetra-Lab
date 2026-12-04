@@ -50,6 +50,11 @@ void Agent::invalidate_route() {
         wandering->leg_left = 0;
 }
 
+void Agent::replan_off_route() {
+    if (trip_.replan_in() <= trip_.settings().replan_interval - off_route_replan_seconds)
+        trip_.invalidate();
+}
+
 void Agent::translate(kinetra::Vec2 offset) {
     // A zero component keeps its axis bit for bit, as RouteFollower::translate() does.
     if (offset.x != 0) {

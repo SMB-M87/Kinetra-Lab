@@ -54,6 +54,13 @@ struct NumericsSettings {
     /// near the origin by at most 1/32,768. Read by arrange() and stream(). Off: the
     /// simulation's origin is the world's, as before.
     bool local_origin{};
+    /// Found by step 10's convergence check (Doorway at 60 ticks per second, decided by the
+    /// user on 2026-12-04): an agent whose avoidance of movers pushed it off its route, so far
+    /// that the way to its next waypoint is no longer clear of terrain, plans its route again
+    /// from where it is, at most every Agent::off_route_replan_seconds, rather than steer
+    /// straight into the terrain the route went around. A model change. Off: it follows the
+    /// route it has until the next plan.
+    bool replan_off_route{};
 };
 
 /// The tick, in seconds, at which Demo's rules that once counted in ticks were tuned: one tick
