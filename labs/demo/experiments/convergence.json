@@ -1,0 +1,20 @@
+{
+  "lab": "demo",
+  "description": "Convergence check of Demo (#244, D9): reciprocal avoidance with every numerics switch on at 60, 120 and 240 ticks per second against 480, every showcase and Terrain with the default 48 agents, thirty seeds of a minute; a tick rate converges when every gate is equivalent: no deep overlap or exhausted sweep, contact within 20 % and legs per minute within 1 %",
+  "seconds": 60,
+  "budgetSeconds": 900,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-48"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "tick-480",
+  "gates": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "margin": 0},
+    {"metric": "contact_pair_s", "margin": 0.2},
+    {"metric": "legs_per_min", "margin": 0.01}
+  ],
+  "variants": {
+    "tick-60": {"ticksPerSecond": 60, "numerics": {"relativeGuards": true, "rulesInSeconds": true}},
+    "tick-120": {"numerics": {"relativeGuards": true, "rulesInSeconds": true}},
+    "tick-240": {"ticksPerSecond": 240, "numerics": {"relativeGuards": true, "rulesInSeconds": true}},
+    "tick-480": {"ticksPerSecond": 480, "numerics": {"relativeGuards": true, "rulesInSeconds": true}}
+  }
+}

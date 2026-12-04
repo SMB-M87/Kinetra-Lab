@@ -27,9 +27,7 @@
 
 namespace demo::testing {
 namespace {
-/// Ticks per simulated second and per minute.
-constexpr double ticks_per_second = double(real_time_ups);
-constexpr double ticks_per_minute = 60 * ticks_per_second;
+static_assert(default_ticks_per_second == real_time_ups, "A variant runs at Demo's own tick rate by default");
 /// Most ticks a run may take, as in Dotio's adapter: about 9.6 simulated days.
 constexpr double most_ticks = 100'000'000;
 /// Most initial agents of Terrain, as Simulation takes them.
@@ -92,16 +90,28 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
             if (!value.is_string() || (value != "steering" && value != "route"))
                 throw std::runtime_error(where + R"(.wander must be "steering" or "route")");
             variant.wander = value == "route" ? WanderMode::route : WanderMode::steering;
+        } else if (key == "ticksPerSecond") {
+            if (!value.is_number_integer() || value.get<long long>() < min_ticks_per_second ||
+                value.get<long long>() > max_ticks_per_second)
+                throw std::runtime_error(where + ".ticksPerSecond must be a whole number from " +
+                                         std::to_string(min_ticks_per_second) + " to " +
+                                         std::to_string(max_ticks_per_second));
+            variant.ticks_per_second = value.get<unsigned>();
         } else if (key == "numerics") {
             // Each step of #244's plan adds its switch here, a boolean that defaults to off.
             if (!value.is_object())
                 throw std::runtime_error(where + ".numerics must be a JSON object");
             for (const auto &[switch_name, flag] : value.items()) {
-                if (switch_name != "relativeGuards")
+                bool *setting = nullptr;
+                if (switch_name == "relativeGuards")
+                    setting = &variant.numerics.relative_guards;
+                else if (switch_name == "rulesInSeconds")
+                    setting = &variant.numerics.rules_in_seconds;
+                else
                     throw std::runtime_error("Unknown property in " + where + ".numerics: " + switch_name);
                 if (!flag.is_boolean())
-                    throw std::runtime_error(where + ".numerics.relativeGuards must be true or false");
-                variant.numerics.relative_guards = flag.get<bool>();
+                    throw std::runtime_error(where + ".numerics." + switch_name + " must be true or false");
+                *setting = flag.get<bool>();
             }
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
@@ -221,8 +231,8 @@ struct Before {
 /// before and after each tick; with an event stream, writes a line per counted event.
 class Observer {
   public:
-    Observer(const Simulation &scene, std::ostream *events)
-        : scene_(scene), events_(events),
+    Observer(const Simulation &scene, double ticks_per_second, std::ostream *events)
+        : scene_(scene), events_(events), ticks_per_second_(ticks_per_second),
           waiting_({.window = waiting_window_seconds, .distance = waiting_distance}),
           follows_(scene.scenario() == Scenario::fleet || scene.scenario() == Scenario::swarm) {
         if (events_)
@@ -271,7 +281,7 @@ class Observer {
         }
         // The time of the tick's end, computed from the count, not summed, as ProgressWindows
         // asks.
-        waiting_.observe(samples_, double(tick + 1) / ticks_per_second);
+        waiting_.observe(samples_, double(tick + 1) / ticks_per_second_);
         run.waiting_windows = waiting_.total_waiting_windows();
     }
 
@@ -336,6 +346,7 @@ class Observer {
 
     const Simulation &scene_;
     std::ostream *events_;
+    double ticks_per_second_;
     kinetra::ProgressWindows waiting_;
     bool follows_;
     std::vector<Before> before_;
@@ -360,7 +371,7 @@ constexpr std::array<CrowdStatistic, 10> statistic_list{{
     {"Deepest overlap (units)", "deepest_overlap",
      [](const CrowdRun &r) { return double(r.deepest_overlap); }},
     {"Avoidance at its limit (agent-s)", "avoidance_limited_agent_s",
-     [](const CrowdRun &r) { return CrowdRun::simulated(r.avoidance_limited); }},
+     [](const CrowdRun &r) { return r.simulated(r.avoidance_limited); }},
     {"Time per tick (µs)", "tick_us",
      [](const CrowdRun &r) { return r.ticks > 0 ? 1e6 * r.seconds / double(r.ticks) : 0; }},
 }};
@@ -388,12 +399,12 @@ void offset_starts(Simulation &scene, std::uint32_t seed) {
     }
 }
 
-double CrowdRun::simulated(std::uint64_t ticks) {
-    return double(ticks) / ticks_per_second;
+double CrowdRun::simulated(std::uint64_t count) const {
+    return double(count) / ticks_per_second;
 }
 
 double CrowdRun::legs_per_minute() const {
-    return ticks > 0 ? double(legs) * ticks_per_minute / double(ticks) : 0;
+    return ticks > 0 ? double(legs) * (60 * ticks_per_second) / double(ticks) : 0;
 }
 
 double CrowdRun::formation_error() const {
@@ -439,8 +450,11 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
     scene->tuning().motion.numerics = variant.numerics;
     offset_starts(*scene, seed);
     auto camera = session_camera();
-    Observer observer(*scene, events);
+    Observer observer(*scene, variant.ticks_per_second, events);
     CrowdRun run;
+    run.ticks_per_second = variant.ticks_per_second;
+    // At 120 ticks per second the float of Demo's tick_seconds, as Application::advance() runs.
+    const float dt = float(1.0 / double(variant.ticks_per_second));
     // A frame of Application::advance() without input, without Debug Mode and with one tick: the
     // camera follows the player (or the showcase's center), the simulation streams around it,
     // ticks, and fills its record again, which changes no motion.
@@ -449,7 +463,7 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
         const auto started = std::chrono::steady_clock::now();
         scene->follow(camera);
         scene->stream(camera);
-        scene->update(float(tick_seconds), PlayerControl{});
+        scene->update(dt, PlayerControl{});
         scene->refill_record();
         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
         run.seconds += took.count();
@@ -466,12 +480,19 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         scenarios_.push_back(scenario_of(name));
     for (std::size_t v = 0; v < experiment.variants.size(); ++v)
         variants_.push_back(parse_variant(experiment.variants[v], variant_settings[v]));
-    const double ticks = seconds * ticks_per_second;
-    if (!(ticks > 0) || ticks > most_ticks)
-        throw std::runtime_error("seconds must give 1 to 100000000 ticks");
+    seconds_ = seconds;
+    for (const auto &variant : variants_) {
+        const double ticks = seconds * variant.ticks_per_second;
+        if (!(ticks > 0) || ticks > most_ticks)
+            throw std::runtime_error("seconds must give variant " + variant.name + " 1 to 100000000 ticks");
+    }
+}
+
+std::uint64_t BenchAdapter::ticks(const BenchVariant &variant) const {
     // Rounded up, so a run lasts at least the seconds asked; the tolerance keeps 60 s at 7,200
-    // ticks.
-    ticks_ = std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
+    // ticks at 120 ticks per second.
+    const double ticks = seconds_ * variant.ticks_per_second;
+    return std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
 }
 
 CrowdRun BenchAdapter::run(const kinetra::ExperimentRun &run,
@@ -479,19 +500,19 @@ CrowdRun BenchAdapter::run(const kinetra::ExperimentRun &run,
     const auto &variant = variants_.at(run.variant);
     const auto &scenario = scenarios_.at(run.scenario);
     if (!event_log)
-        return play_crowd(scenario, variant, run.seed, ticks_);
+        return play_crowd(scenario, variant, run.seed, ticks(variant));
     std::ostringstream events;
-    auto result = play_crowd(scenario, variant, run.seed, ticks_, &events);
+    auto result = play_crowd(scenario, variant, run.seed, ticks(variant), &events);
     write_file(*event_log, events.str());
     return result;
 }
 
 void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
-    out << r.ticks << ',' << r.agents << ',' << exact(CrowdRun::simulated(r.awake_ticks)) << ','
-        << r.deep_overlaps << ',' << exact(double(r.deepest_overlap)) << ',' << r.sweep_exhausted << ','
+    out << r.ticks << ',' << r.agents << ',' << exact(r.simulated(r.awake_ticks)) << ',' << r.deep_overlaps
+        << ',' << exact(double(r.deepest_overlap)) << ',' << r.sweep_exhausted << ','
         << exact(r.contact_seconds()) << ',' << r.legs << ',' << r.legs_timed_out << ','
         << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
-        << exact(r.waiting_seconds()) << ',' << exact(CrowdRun::simulated(r.avoidance_limited)) << ','
+        << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint);
 }
 
