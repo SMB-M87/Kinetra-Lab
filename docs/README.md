@@ -58,5 +58,5 @@ flowchart TD
 - [Verification by impact](../tools/verify/README.md): the script that shows or runs the checks a branch's changed paths call for, and [its table](../tools/verify/impact.md).
 - [Mathematics check](../tools/math_check/README.md): the CI script that fails a pull request on new mathematics in an application, and its allowlist.
 - [clang-tidy on changed files](../tools/tidy/README.md): the CI script that runs `.clang-tidy`'s checks on the C++ files a pull request changes.
-- [Coverage report](../tools/coverage/README.md): the logic suites' line and branch coverage per module, which CI adds to every run's summary.
+- [Coverage report](../tools/coverage/README.md): the logic suites' line and branch coverage per module, which CI adds to the summary of every run on `main`.
 - [Core architecture](../external/Kinetra/docs/architecture.md) for reusable engine contracts.
