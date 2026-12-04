@@ -210,6 +210,29 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "Unknown property in variants.a.numerics: relativeGuards");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
+    // The geometry object holds #245's switches, each a boolean.
+    expect(fault({"test-environment"}, {{"a", R"({"geometry": true})"}}),
+           "variants.a.geometry must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"geometry": {"rotationalSweep": true}})"}}),
+           "Unknown property in variants.a.geometry: rotationalSweep");
+    expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
+           "variants.a.geometry.exactPredicates must be true or false");
+}
+
+TEST_CASE("a variant's geometry object turns #245's switches on apart from its motion settings") {
+    const auto bench =
+        adapter({"test-environment"},
+                {{"exact", R"({"geometry": {"exactPredicates": true}, "profile": "reciprocal"})"},
+                 {"empty", R"({"geometry": {}})"},
+                 {"without", "{}"}});
+    CHECK(bench.variants()[0].settings.geometry.exact_predicates);
+    CHECK(bench.variants()[0].settings.profile == SteeringProfile::reciprocal);
+    CHECK_FALSE(bench.variants()[1].settings.geometry.exact_predicates);
+    CHECK_FALSE(bench.variants()[2].settings.geometry.exact_predicates);
+    const auto parts = split_variant(R"({"geometry": {"exactPredicates": false}, "speed": 300})");
+    CHECK(parts.geometry == R"({"exactPredicates":false})");
+    CHECK(parts.motion == R"({"speed":300})");
+    CHECK(split_variant("{}").geometry == "{}");
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {

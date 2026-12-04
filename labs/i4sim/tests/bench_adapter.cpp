@@ -82,6 +82,24 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     return settings;
 }
 
+GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context) {
+    const auto object = nlohmann::json::parse(json, nullptr, false);
+    if (!object.is_object())
+        throw std::runtime_error(context + " must be a JSON object");
+    GeometrySettings settings;
+    for (const auto &item : object.items()) {
+        bool *flag = nullptr;
+        if (item.key() == "exactPredicates")
+            flag = &settings.exact_predicates;
+        else
+            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
+        if (!item.value().is_boolean())
+            throw std::runtime_error(context + "." + item.key() + " must be true or false");
+        *flag = item.value().get<bool>();
+    }
+    return settings;
+}
+
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
                            std::span<const std::string> variant_settings, double seconds,
                            const std::filesystem::path &base, double warmup_seconds)
@@ -112,6 +130,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         const auto parts = split_variant(variant_settings[v]);
         auto settings = parse_motion_settings(parts.motion, context);
         settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
+        settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
         variants_.push_back(
             {name, settings, parse_variant_transform(parts.transform, context + ".transform")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))

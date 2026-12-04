@@ -44,6 +44,12 @@ struct BenchVariant {
 /// property that names no switch.
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
+/// The switches of a variant from its `geometry` object as JSON text (GeometrySettings, #245):
+/// `exactPredicates`, each a boolean that turns its switch on or off; the others keep their
+/// defaults, off. Throws std::runtime_error naming `context` for text that is no JSON object, a
+/// property that names no switch, or a value that is no boolean.
+GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context);
+
 /// A scenario of an experiment: a floor, its name as the experiment file writes it, and the
 /// blueprint it names.
 struct BenchFloor {
@@ -80,7 +86,8 @@ class BenchAdapter {
     /// for an optional `transform` object, which turns, moves or relabels the floor of each of
     /// the variant's runs (parse_variant_transform(); a shuffle draws from the run's seed), and
     /// an optional `numerics` object, the switches of a behavior change under study
-    /// (parse_numerics_settings()). A
+    /// (parse_numerics_settings()), and an optional `geometry` object, the switches of #245's
+    /// plan (parse_geometry_settings()). A
     /// floor is a catalog name (`3840x2400`), the test fixture `test-environment`, or a path
     /// ending in `.json`, relative to `base`. Each run simulates `seconds` at its variant's step
     /// (see ticks()), and measures throughput and waiting after its first `warmup_seconds`,

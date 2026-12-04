@@ -207,15 +207,19 @@ VariantParts split_variant(const std::string &json) {
     // Text that is no JSON object is left to parse_motion_settings(), which names its fault.
     const auto object_or_null = nlohmann::json::parse(json, nullptr, false);
     if (!object_or_null.is_object())
-        return {json, "{}", "{}"};
+        return {json, "{}", "{}", "{}"};
     auto object = object_or_null;
-    VariantParts parts{{}, "{}", "{}"};
+    VariantParts parts{{}, "{}", "{}", "{}"};
     if (const auto found = object.find("transform"); found != object.end()) {
         parts.transform = found->dump();
         object.erase(found);
     }
     if (const auto found = object.find("numerics"); found != object.end()) {
         parts.numerics = found->dump();
+        object.erase(found);
+    }
+    if (const auto found = object.find("geometry"); found != object.end()) {
+        parts.geometry = found->dump();
         object.erase(found);
     }
     parts.motion = object.dump();
