@@ -8,7 +8,7 @@
   "seeds": {"from": 1, "count": 10},
   "baseline": "step-200",
   "gates": [
-    {"metric": "steering_contact_s", "margin": 0},
+    {"metric": "steering_contact_s", "rule": "not_worse", "floor": 0.05, "relative": 0.1},
     {"metric": "products_per_hour", "margin": 0.01},
     {"metric": "waiting_s_per_goal_h", "margin": 0.2}
   ],

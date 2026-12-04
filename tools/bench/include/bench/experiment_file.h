@@ -2,6 +2,8 @@
 // The experiment file of kinetra_bench: what every lab's experiment has (its lab, its simulated
 // seconds, its scenarios, seeds and variants), read and checked here; what a scenario name and a
 // variant's settings mean is the lab adapter's.
+#include "bench/comparison.h"
+
 #include <kinetra/experiment/runner.h>
 
 #include <cstddef>
@@ -13,15 +15,22 @@
 
 namespace bench {
 /// One of an experiment's gates: a metric of the lab that decides, asking for equivalence
-/// within `margin`; the lab's tiers that are no gate are reported, and a decided difference there
-/// is a finding. For long metamorphic runs (settled with the user on 2026-12-03) and convergence
-/// checks (#244, D1), which gate several metrics at once.
+/// within `margin`, or under Rule::not_worse only that the candidate is no worse than the
+/// larger of `floor` and `margin` as a share of the baseline; the lab's tiers that are no gate
+/// are reported, and a decided difference there is a finding. For long metamorphic runs
+/// (settled with the user on 2026-12-03) and convergence checks (#244, D1), which gate several
+/// metrics at once.
 struct Gate {
     /// A metric of the lab by its name in comparison.csv (`products_per_hour`): usually one of its
-    /// tiers, or a metric that is none, such as i4sim's tier 1 in mover-seconds.
+    /// tiers, or a metric that is none.
     std::string metric;
-    /// The margin, a fraction of the baseline as a tier's: zero or more.
+    /// The margin, a fraction of the baseline as a tier's: zero or more. Under Rule::not_worse,
+    /// the file's `relative`.
     double margin{};
+    /// The file's `rule`: `equivalent` (the default) or `not_worse`.
+    Rule rule{Rule::equivalent};
+    /// Under Rule::not_worse, the file's `floor`, in the metric's units per run; zero otherwise.
+    double floor{};
 };
 
 /// An experiment file, read and checked: every variant × scenario × seed of `matrix` is a run.
@@ -53,15 +62,17 @@ struct ExperimentFile {
 
 /// Reads an experiment file's JSON text: `lab`, `seconds`, `scenarios`, `seeds` and `variants`,
 /// and optionally `description`, `budgetSeconds`, `warmupSeconds`, `baseline`, the name of a variant, and
-/// `gates`, a list of objects `{"metric": NAME, "margin": FRACTION}`.
-/// `seeds` is a list of whole numbers or a range `{"from": F, "count": N}`; `variants` an object of named
-/// JSON objects, kept in the file's order. Throws std::runtime_error naming the problem: not JSON, an unknown
-/// property, a wrong type, no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that
-/// is not letters, digits, `-` and `_`, two variant names that differ only in case, a seed or range outside 0
-/// to 4294967295, seconds that are not positive, a warm-up outside 0 to less than seconds, a baseline that
-/// names no variant, gates that are no nonempty list, or a gate without a metric's name, with a metric that
-/// another gate names, or with a margin that is not a finite number of zero or more. The single `gate` of
-/// earlier files is refused with a pointer to `gates`.
+/// `gates`, a list of objects `{"metric": NAME, "margin": FRACTION}`, or `{"metric": NAME, "rule":
+/// "not_worse", "floor": AMOUNT, "relative": FRACTION}` for a one-sided gate. `seeds` is a list of whole
+/// numbers or a range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in the
+/// file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a wrong type,
+/// no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that is not letters, digits,
+/// `-` and `_`, two variant names that differ only in case, a seed or range outside 0 to 4294967295, seconds
+/// that are not positive, a warm-up outside 0 to less than seconds, a baseline that names no variant, gates
+/// that are no nonempty list, or a gate without a metric's name, with a metric that another gate names, with
+/// a margin that is not a finite number of zero or more, with an unknown rule, or under `not_worse` with a
+/// margin, without a floor or relative of zero or more, or with both zero; under `equivalent` a floor or
+/// relative is refused. The single `gate` of earlier files is refused with a pointer to `gates`.
 ExperimentFile parse_experiment_file(std::string_view text);
 
 /// parse_experiment_file() of the file at `path`; errors name the file.

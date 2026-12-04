@@ -257,10 +257,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const double goal_hours = field("active_goal_mover_s") / 3600;
     // Tier 1 leaves out the negligible cuts, a mover flush with a neighbor or border that
     // rounding puts a hair inside the gap (settled with the user on 2026-12-03, against D6's
-    // every cut); they stay a descriptive metric.
-    const double steering_contacts = field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
+    // every cut); they stay a descriptive metric. It counts in seconds at the variant's step
+    // (settled with the user on 2026-12-04).
+    const double steering_contact_ticks =
+        field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
     const std::array<double, metrics.size()> values{
-        steering_contacts,
+        steering_contact_ticks / rate,
         field("products_per_hour"),
         goal_hours > 0 ? field("waiting_mover_s") / goal_hours : 0,
         field("waiting_mover_s"),
@@ -276,7 +278,6 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("stuck_at_end"),
         field("acceleration_change"),
         field("ticks_per_second"),
-        steering_contacts / rate,
     };
     return {values.begin(), values.end()};
 }

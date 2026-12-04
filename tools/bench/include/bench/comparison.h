@@ -61,14 +61,30 @@ struct Metric {
     double continuity{};
 };
 
+/// How a tier judges its interval.
+enum class Rule {
+    /// Two-sided, by judge(): better, equivalent, worse or inconclusive within the margin.
+    equivalent,
+    /// One-sided, for a gate that asks only that the candidate is no worse, as i4sim's tier 1 in
+    /// a convergence check (settled with the user on 2026-12-04): it passes, `not_worse`, when
+    /// the upper end of the interval oriented so that positive is worse stays below the larger
+    /// of the tier's `floor` and its `margin` as a fraction of the baseline. A smaller value
+    /// never fails it. By judge_not_worse().
+    not_worse,
+};
+
 /// A tier of an objective: a metric and its margin.
 struct Tier {
     /// Index into Objective::metrics.
     std::size_t metric{};
     /// The margin as a fraction of the baseline (0.01 is 1 %): of the relative change for a
     /// metric pooled by log ratio, of the stratified baseline mean for one pooled by difference.
-    /// Zero or more.
+    /// Zero or more. Under Rule::not_worse, the relative part of the bound.
     double margin{};
+    Rule rule{Rule::equivalent};
+    /// Under Rule::not_worse, the absolute part of the bound, in the metric's units per run
+    /// (i4sim's tier 1: 0.05 mover-seconds); zero or more, and zero under Rule::equivalent.
+    double floor{};
 };
 
 /// A lab's objective: its metrics, and the tiers that decide, most important first. The
@@ -123,17 +139,22 @@ std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_
 std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                                   std::string_view baseline_name);
 
-/// `objective` with one more gate on the metric named `metric`, with `margin` (an experiment's
-/// `gates`, applied in their order). A tier with that metric gets `margin` and becomes a gate; a
-/// metric of the lab that is no tier, such as i4sim's tier 1 in mover-seconds, becomes a tier
-/// after the lab's and a gate. Gated, only the gates decide, and every gate must be equivalent;
-/// the other tiers are reported. Throws std::invalid_argument, naming the tiers' metrics, when
-/// no metric has that name; when the metric is gated already; or for a margin that is negative
-/// or not finite.
-Objective with_gate(Objective objective, std::string_view metric, double margin);
+/// `objective` with one more gate on the metric named `metric`, with `margin` and `rule` (an
+/// experiment's `gates`, applied in their order); under Rule::not_worse, `margin` is the
+/// relative part of the bound and `floor` its absolute part. A tier with that metric takes the
+/// gate's margin, rule and floor and becomes a gate; a metric of the lab that is no tier becomes
+/// a tier after the lab's and a gate. Gated, only the gates decide, and every gate must pass:
+/// equivalent, or under Rule::not_worse not worse; the other tiers are reported. Throws
+/// std::invalid_argument, naming the tiers' metrics, when no metric has that name; when the
+/// metric is gated already; for a margin or floor that is negative or not finite; for a floor
+/// under Rule::equivalent; or under Rule::not_worse with a floor and a margin both zero, a bound
+/// that only a candidate shown better could pass.
+Objective with_gate(Objective objective, std::string_view metric, double margin, Rule rule = Rule::equivalent,
+                    double floor = 0);
 
-/// What a tier, or a whole comparison, concludes.
-enum class Verdict { better, equivalent, worse, inconclusive };
+/// What a tier, or a whole comparison, concludes. `not_worse` only on a tier under
+/// Rule::not_worse, where it passes as `equivalent` does.
+enum class Verdict { better, equivalent, worse, inconclusive, not_worse };
 
 /// The name of `verdict` as the report writes it.
 std::string_view verdict_name(Verdict verdict);
@@ -146,6 +167,12 @@ std::string_view verdict_name(Verdict verdict);
 /// asymmetry is deliberate, so that a real loss is still caught quickly (rules settled with the
 /// user on 2026-12-03).
 Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double margin);
+
+/// The verdict of a tier under Rule::not_worse from its interval oriented so that positive is
+/// worse, in the units of `bound` (positive): `not_worse` when its upper end lies below `bound`,
+/// however far below zero; `worse` when it reaches `bound` and lies wholly above zero;
+/// `inconclusive` otherwise, and when there is no interval.
+Verdict judge_not_worse(const std::optional<kinetra::Interval> &worse_oriented, double bound);
 
 /// One line of comparison.csv: one metric of one candidate, on one scenario or pooled.
 struct ComparisonRow {
@@ -190,8 +217,9 @@ struct ComparisonRow {
     /// Runs of the candidate in which the metric is not zero.
     std::size_t candidate_nonzero{};
     /// The tier this pooled row decides, and its margin in the units of the oriented interval
-    /// and its verdict. No verdict when the row has no pair, every scenario left out: the tier
-    /// says nothing and passes to the next, and under a gate leaves it inconclusive.
+    /// (under Rule::not_worse, the bound the upper end must stay below) and its verdict. No verdict when the
+    /// row has no pair, every scenario left out: the tier says nothing and passes to the next, and under a
+    /// gate leaves it inconclusive.
     std::optional<std::size_t> tier;
     double margin{};
     std::optional<Verdict> verdict;
@@ -205,12 +233,13 @@ struct CandidateResult {
     Verdict verdict{Verdict::equivalent};
     /// The tier that decided, an index into Objective::tiers: the first better or worse one, or
     /// without one the first inconclusive one; none when every tier is equivalent. Under gates,
-    /// the same over the gates in their order: the first gate that is not equivalent.
+    /// the same over the gates in their order: the first gate that does not pass.
     std::optional<std::size_t> deciding_tier;
     /// Under gates: the verdict asks for equivalence, so `better` fails it as `worse` does.
     bool gated{};
-    /// Under gates: the gates that are not equivalent, in the gates' order, the deciding one
-    /// first; empty when the candidate passes every gate.
+    /// Under gates: the gates that do not pass (neither equivalent nor, under Rule::not_worse,
+    /// not worse), in the gates' order, the deciding one first; empty when the candidate passes
+    /// every gate.
     std::vector<std::size_t> failed_gates;
     /// Under gates: the other tiers that are better or worse, in the objective's order; each a
     /// finding, reported with the candidate's worst seeds and their replay commands.
@@ -232,9 +261,10 @@ struct ComparisonSettings {
 /// decided by the first inconclusive tier, and otherwise equivalent. A tier pooled by log ratio
 /// where defined whose every scenario is left out has no verdict and passes to the next; as a
 /// gate it is inconclusive. Under gates, the same rule runs over the gates alone, in their
-/// order, so the candidate is equivalent only when every gate is; the other tiers that are
-/// better or worse are findings. Throws
-/// std::invalid_argument for an objective whose tier names no metric or has a negative margin,
+/// order, so the candidate is equivalent only when every gate passes, a gate under
+/// Rule::not_worse when it is not worse; the other tiers that are better or worse are findings.
+/// Throws std::invalid_argument for an objective whose tier names no metric, has a negative
+/// margin or floor, a floor under Rule::equivalent, or a bound of zero under Rule::not_worse,
 /// a metric pooled by log ratio where defined without a positive finite continuity,
 /// a gate that names no tier or one tier twice, a run with another number of values than the objective has
 /// metrics, or a nonfinite value.

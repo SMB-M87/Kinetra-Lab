@@ -489,11 +489,10 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    // Tier 1 adds the cuts that are not negligible, 50, and the contact ticks; 720
-    // mover-seconds with a goal are a fifth of a mover-hour. At 200 steps per second, 400
-    // waiting ticks are 2 seconds, and tier 1's 150 mover- and pair-ticks 0.75 seconds.
-    const std::vector<double> expected{150, 150,  180, 36, 2, 1,   3,      57,  7,
-                                       2,   0.25, 0.5, 6,  4, 2.5, 288000, 0.75};
+    // Tier 1 adds the cuts that are not negligible, 50, and the contact ticks, 150 mover- and
+    // pair-ticks, which at 200 steps per second are 0.75 seconds; 720 mover-seconds with a goal
+    // are a fifth of a mover-hour, and 400 waiting ticks are 2 seconds.
+    const std::vector<double> expected{0.75, 150, 180, 36, 2, 1, 3, 57, 7, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -505,14 +504,14 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     CHECK(fine[2] == 180);
     CHECK(fine[4] == doctest::Approx(0.5));
     CHECK(fine[10] == doctest::Approx(0.0625));
-    CHECK(fine[0] == 150);
-    // Tier 1 in ticks counts the same ticks at every step; in seconds it is a quarter.
-    CHECK(fine[16] == doctest::Approx(0.1875));
-    // Negligible cuts alone leave tier 1 at the contact ticks; they stay descriptive.
+    // Tier 1 counts the same ticks, so in seconds it is a quarter.
+    CHECK(fine[0] == doctest::Approx(0.1875));
+    // Negligible cuts alone leave tier 1 at the contact ticks, 100 of them half a second; they
+    // stay descriptive.
     auto flush = line("default");
     flush[17] = "7";
     const auto flush_values = metrics.values(flush);
-    CHECK(flush_values[0] == 100);
+    CHECK(flush_values[0] == doctest::Approx(0.5));
     CHECK(flush_values[7] == 7);
     CHECK(flush_values[8] == 7);
     // Every tier names a metric, the first two in the design's order and margins.
@@ -522,7 +521,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     CHECK(BenchMetrics::objective[0].margin == 0);
     CHECK(BenchMetrics::objective[1].margin == 0.01);
     CHECK(BenchMetrics::objective[2].margin == 0.05);
-    CHECK(BenchMetrics::objective[0].metric == "steering_contacts");
+    CHECK(BenchMetrics::objective[0].metric == "steering_contact_s");
     CHECK(BenchMetrics::objective[1].metric == "products_per_hour");
     CHECK(BenchMetrics::objective[2].metric == "waiting_s_per_goal_h");
     // Without time with a goal there is no waiting to share out.

@@ -78,20 +78,51 @@ std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
     }
     return list;
 }
+/// The number `key` of a gate, finite and zero or more; `what` names it in the error.
+double gate_amount(const Json &gate, const char *key, const std::string &what) {
+    if (!gate.contains(key) || !gate.at(key).is_number() || !std::isfinite(gate.at(key).get<double>()) ||
+        gate.at(key).get<double>() < 0)
+        throw std::runtime_error(what + " must be a number of zero or more");
+    return gate.at(key).get<double>();
+}
+
 /// One entry of `gates`, which may not name a metric of `earlier` again.
 Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
     if (!gate.is_object())
         throw std::runtime_error("Every gate must be an object {\"metric\", \"margin\"}");
     for (auto it = gate.begin(); it != gate.end(); ++it)
-        if (it.key() != "metric" && it.key() != "margin")
+        if (it.key() != "metric" && it.key() != "margin" && it.key() != "rule" && it.key() != "floor" &&
+            it.key() != "relative")
             throw std::runtime_error("Unknown property in a gate: " + it.key());
     if (!gate.contains("metric") || !gate.at("metric").is_string() ||
         gate.at("metric").get<std::string>().empty())
         throw std::runtime_error("A gate's metric must name a metric");
-    if (!gate.contains("margin") || !gate.at("margin").is_number() ||
-        !std::isfinite(gate.at("margin").get<double>()) || gate.at("margin").get<double>() < 0)
-        throw std::runtime_error("A gate's margin must be a number of zero or more");
-    Gate read{.metric = gate.at("metric").get<std::string>(), .margin = gate.at("margin").get<double>()};
+    Gate read{.metric = gate.at("metric").get<std::string>()};
+    const std::string rule =
+        gate.contains("rule") && gate.at("rule").is_string() ? gate.at("rule").get<std::string>() : "";
+    if (gate.contains("rule") && rule != "equivalent" && rule != "not_worse")
+        throw std::runtime_error("The gate " + read.metric +
+                                 ": a gate's rule must be \"equivalent\" or \"not_worse\"");
+    if (rule == "not_worse") {
+        // One-sided (settled with the user on 2026-12-04): the bound is the larger of an amount
+        // per run and a share of the baseline, both stated, so a file says what it allows.
+        if (gate.contains("margin"))
+            throw std::runtime_error("The gate " + read.metric +
+                                     " under the rule not_worse takes floor and relative, not margin");
+        read.rule = Rule::not_worse;
+        read.floor = gate_amount(gate, "floor", "The gate " + read.metric + ": a not_worse gate's floor");
+        read.margin =
+            gate_amount(gate, "relative", "The gate " + read.metric + ": a not_worse gate's relative");
+        if (read.floor == 0 && read.margin == 0)
+            throw std::runtime_error("The gate " + read.metric +
+                                     " under the rule not_worse needs a floor or a relative above zero");
+    } else {
+        if (gate.contains("floor") || gate.contains("relative"))
+            throw std::runtime_error("The gate " + read.metric +
+                                     ": floor and relative belong to the rule not_worse; an equivalence "
+                                     "gate takes a margin");
+        read.margin = gate_amount(gate, "margin", "A gate's margin");
+    }
     if (std::any_of(earlier.begin(), earlier.end(),
                     [&](const Gate &other) { return other.metric == read.metric; }))
         throw std::runtime_error("Duplicate gate: " + read.metric);
