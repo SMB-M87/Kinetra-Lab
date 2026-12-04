@@ -54,6 +54,9 @@ struct MotionTick {
 struct Surroundings {
     std::vector<kinetra::ValidBody> neighbors;
     std::vector<std::size_t> neighbor_ids;
+    /// Per neighbor, where it heads: its route's next waypoint, else its destination; a mover
+    /// that does not move heads nowhere but where it stands. Parallel to `neighbors`.
+    std::vector<Vec2> neighbor_goals;
     std::vector<kinetra::AvoidanceAgent> agents;
     std::vector<kinetra::Segment> edges;
     std::vector<std::size_t> border_ids;
