@@ -25,7 +25,10 @@ namespace demo {
 /// The population remembers which terrain chunks it populated, so a chunk spawns agents only
 /// on its first activation while it stays resident. Every agent names its body by its
 /// handle, which no other body's removal changes; evict() drops the agents whose body the
-/// store no longer holds. A value type: a copy is an independent population.
+/// store no longer holds. Chunks, the terrain and the spot reserved at the player's start are
+/// in world coordinates; bodies, homes, goals and areas in the simulation's, world
+/// coordinates minus `origin` where a function takes it (Simulation::origin()). A value
+/// type: a copy is an independent population.
 class Population {
   public:
     /// Largest population; populate_chunks() spawns no agent beyond it.
@@ -51,11 +54,14 @@ class Population {
     /// Spawns up to 12 agents in 160 attempts, drawn from the chunk's coordinate and
     /// `terrain`'s seed, in each chunk of `terrain` that overlaps `active_view` and was not
     /// populated, until the population reaches maximum_agents. New agents start dormant;
-    /// their bodies join `bodies` as movers. Returns whether a chunk was populated.
-    bool populate_chunks(kinetra::Aabb active_view, const Terrain &terrain, BodyStore &bodies);
+    /// their bodies join `bodies` as movers. Returns whether a chunk was populated. A spawn
+    /// point is drawn and checked in world coordinates, and its agent placed at it minus
+    /// `origin`, as `active_view` is.
+    bool populate_chunks(kinetra::Aabb active_view, const Terrain &terrain, BodyStore &bodies,
+                         kinetra::Vec2 origin = {});
     /// Forgets the populated chunks that no longer overlap `retained`, so a chunk that comes
-    /// back is populated afresh.
-    void forget_chunks(kinetra::Aabb retained);
+    /// back is populated afresh. `retained` is relative to `origin`.
+    void forget_chunks(kinetra::Aabb retained, kinetra::Vec2 origin = {});
 
     /// Adds an agent on the mover at index `mover` of `bodies`, with its home at `home` and
     /// its random sequence from `seed`, for an authored layout that builds its bodies itself.
@@ -101,9 +107,11 @@ class Population {
     std::vector<Agent> agents_;
     std::set<Terrain::Coordinate> populated_;
 
-    /// Spawns an agent at `position` with its random sequence from `seed`, unless the point
-    /// lies in the spot reserved for the player and the props, within 1.5 units of a body of
-    /// `bodies`, or its body would overlap an obstacle of `chunks`. Returns whether it did.
-    bool spawn(kinetra::Vec2 position, const Terrain::Chunks &chunks, BodyStore &bodies, std::uint32_t seed);
+    /// Spawns an agent at world point `position` with its random sequence from `seed`,
+    /// unless the point lies in the spot reserved for the player and the props, within 1.5
+    /// units of a body of `bodies`, or its body would overlap an obstacle of `chunks`; its
+    /// body and home lie at `position` minus `origin`. Returns whether it did.
+    bool spawn(kinetra::Vec2 position, const Terrain::Chunks &chunks, BodyStore &bodies, std::uint32_t seed,
+               kinetra::Vec2 origin = {});
 };
 } // namespace demo
