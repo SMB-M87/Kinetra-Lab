@@ -72,8 +72,8 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
                           {"HELD", mover.operator_held ? "YES" : "NO"},
                           {"PRODUCT", mover.product ? std::to_string(*mover.product) : "NONE"},
                           {"STALLED", stall ? "YES" : "NO"},
-                          {"CURRENT WAIT", std::to_string(mover.current_wait_ticks) + " TICKS"},
-                          {"TOTAL WAIT", std::to_string(mover.total_wait_ticks) + " TICKS"},
+                          {"CURRENT WAIT", inspector_number(simulation.waiting(index).current) + " S"},
+                          {"TOTAL WAIT", inspector_number(simulation.waiting(index).total) + " S"},
                           {"DISTANCE", inspector_number(mover.distance) + " MM"},
                           {"CONTACT", std::to_string(mover.collision_ticks) + " TICKS"}}};
     if (stall) {

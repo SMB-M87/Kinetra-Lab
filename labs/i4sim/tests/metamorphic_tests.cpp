@@ -409,7 +409,6 @@ Blueprint scaled(Blueprint blueprint, float factor) {
 
 /// `limits` with every length and speed times `factor`.
 FlowLimits scaled(FlowLimits limits, float factor) {
-    limits.waiting_speed *= factor;
     limits.arrival_distance *= factor;
     limits.progress_distance *= factor;
     limits.waiting_distance *= factor;
@@ -420,7 +419,7 @@ FlowLimits scaled(FlowLimits limits, float factor) {
 struct ScaledRun {
     std::vector<Vec2> positions, velocities;
     std::vector<SimulationEvent> events;
-    std::uint64_t contacts{}, safety_stops{}, completed{}, waiting_ticks{};
+    std::uint64_t contacts{}, safety_stops{}, completed{};
     /// Reciprocal's movers whose avoidance was limited, summed over the ticks.
     std::uint64_t limited{};
     double waiting_seconds{};
@@ -457,7 +456,6 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     result.contacts = simulation.motion().collisions();
     result.safety_stops = simulation.motion().safety_stops();
     result.completed = simulation.production().completed();
-    result.waiting_ticks = flow.waiting_ticks();
     result.waiting_seconds = flow.waiting_by_displacement();
     result.stuck = flow.stuck_movers();
     return result;
@@ -530,7 +528,6 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         CHECK(other.safety_stops == base.safety_stops);
         CHECK(other.limited == base.limited);
         CHECK(other.completed == base.completed);
-        CHECK(other.waiting_ticks == base.waiting_ticks);
         CHECK(other.waiting_seconds == base.waiting_seconds);
         CHECK(other.stuck == base.stuck);
     }

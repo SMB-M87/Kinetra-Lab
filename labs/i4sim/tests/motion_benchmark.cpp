@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
             std::filesystem::create_directories(*event_directory);
         }
         std::cout
-            << "blueprint,seed,completed,contacts,contact_ticks,acceleration_change,waiting_ticks,"
+            << "blueprint,seed,completed,contacts,contact_ticks,acceleration_change,waiting_mover_s,"
                "stuck_movers,stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,"
                "safety_stops,safety_stop_ticks,ticks,elapsed_ms,ticks_per_second\n";
         for (std::size_t index = 0; index < blueprints.size(); ++index) {
@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
                                        run.events);
                 test::write_csv_field(std::cout, name);
                 std::cout << ',' << seed << ',' << run.completed << ',' << run.contacts << ','
-                          << run.contact_ticks << ',' << run.acceleration_change << ',' << run.waiting_ticks
+                          << run.contact_ticks << ',' << run.acceleration_change << ',' << run.waiting_seconds
                           << ',' << run.stuck_movers << ',' << run.stuck_at_end << ',' << run.passing_plans
                           << ',' << run.passing_cancelled << ',' << run.passing_contacts << ','
                           << run.contact_episodes << ',' << run.safety_stops << ',' << run.safety_stop_ticks

@@ -1864,7 +1864,6 @@ TEST_CASE("flow metrics count no waiting or stuck mover on a free trip") {
         flow.observe(solo);
     }
     REQUIRE(!solo.fleet().movers[0].moving());
-    CHECK(flow.waiting_ticks() == 0);
     CHECK(flow.waiting_by_displacement() == 0);
     CHECK(flow.stuck_movers() == 0);
     CHECK(flow.stuck_now() == 0);
@@ -1897,37 +1896,41 @@ TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck
         flow.observe(standstill);
     }
     REQUIRE((standstill.fleet().movers[0].moving() && standstill.fleet().movers[1].moving()));
-    CHECK(flow.waiting_ticks() > 0);
     CHECK(flow.active_goal_ticks() == 10000);
-    // Nose to nose the pair shuffles sideways, so speed sees waiting in most ticks; their net
-    // displacement over a tenth of a second stays within a millimeter in more of them.
-    CHECK(flow.waiting_by_displacement() > double(flow.waiting_ticks()) / 200);
+    // Nose to nose the pair shuffles sideways, but its net displacement over a tenth of a second
+    // stays within a millimeter in most windows.
+    CHECK(flow.waiting_by_displacement() > 0);
     CHECK(flow.waiting_by_displacement() <= 50);
     CHECK(flow.stuck_movers() == 2);
     CHECK(flow.stuck_now() == 2);
-    const auto &a = standstill.fleet().movers[0], &b = standstill.fleet().movers[1];
-    // Nose to nose the pair keeps shuffling sideways, so a mover waits in most ticks, not in
-    // every one: go on to a tick in which the first one waits.
-    for (int tick = 0; tick < 200 && a.current_wait_ticks == 0; ++tick) {
+    // The inspector's wait is the same measure, per mover.
+    const auto wait = [&](std::size_t i) { return standstill.waiting(i); };
+    CHECK(wait(0).total + wait(1).total == doctest::Approx(flow.waiting_by_displacement()));
+    // Go on to a window after which the first one waits.
+    for (int tick = 0; tick < 400 && wait(0).current == 0; ++tick) {
         standstill.tick();
         flow.observe(standstill);
     }
-    CHECK(a.total_wait_ticks + b.total_wait_ticks == flow.waiting_ticks());
-    const auto previous_total = a.total_wait_ticks;
-    REQUIRE(a.current_wait_ticks > 0);
+    REQUIRE(wait(0).current > 0);
+    const auto previous_total = wait(0).total;
+    // Held, it expects no progress: the next window does not count, and its wait ends.
     standstill.toggle_mover(0);
-    standstill.tick();
-    CHECK(a.current_wait_ticks == 0);
-    CHECK(a.total_wait_ticks == previous_total);
-    CHECK(inspection_value(inspect_mover(standstill, 0), "CURRENT WAIT") == "0 TICKS");
-    standstill.toggle_mover(0);
-    for (int tick = 0; tick < 100 && a.current_wait_ticks == 0; ++tick)
+    for (int tick = 0; tick < 40; ++tick)
         standstill.tick();
-    CHECK(a.current_wait_ticks == 1);
-    CHECK(a.total_wait_ticks == previous_total + 1);
+    CHECK(wait(0).current == 0);
+    CHECK(wait(0).total == previous_total);
+    CHECK(inspection_value(inspect_mover(standstill, 0), "CURRENT WAIT") ==
+          kinetra::inspector_number(0.0) + " S");
+    standstill.toggle_mover(0);
+    for (int tick = 0; tick < 400 && wait(0).current == 0; ++tick)
+        standstill.tick();
+    CHECK(wait(0).current == doctest::Approx(0.1));
+    CHECK(wait(0).total == doctest::Approx(previous_total + 0.1));
     standstill = Simulation(corridor_fixture());
-    CHECK(inspection_value(inspect_mover(standstill, 0), "TOTAL WAIT") == "0 TICKS");
-    CHECK(inspection_value(inspect_mover(standstill, 0), "CURRENT WAIT") == "0 TICKS");
+    CHECK(inspection_value(inspect_mover(standstill, 0), "TOTAL WAIT") ==
+          kinetra::inspector_number(0.0) + " S");
+    CHECK(inspection_value(inspect_mover(standstill, 0), "CURRENT WAIT") ==
+          kinetra::inspector_number(0.0) + " S");
 }
 
 TEST_CASE("flow metrics ignore a held mover") {
@@ -1943,7 +1946,6 @@ TEST_CASE("flow metrics ignore a held mover") {
         held.tick();
         flow.observe(held);
     }
-    CHECK(flow.waiting_ticks() == 0);
     CHECK(flow.waiting_by_displacement() == 0);
     CHECK(flow.active_goal_ticks() == 0);
     CHECK(flow.stuck_movers() == 0);
@@ -1952,7 +1954,6 @@ TEST_CASE("flow metrics ignore a held mover") {
 TEST_CASE("flow metrics reject invalid limits and a second simulation") {
     CHECK_THROWS_AS(FlowMetrics({.waiting_window = 0}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.waiting_distance = -1}), std::invalid_argument);
-    CHECK_THROWS_AS(FlowMetrics({.waiting_speed = 0}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.arrival_distance = -1}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.progress_distance = std::nanf("")}), std::invalid_argument);
     CHECK_THROWS_AS(FlowMetrics({.stuck_seconds = 0}), std::invalid_argument);
@@ -2471,8 +2472,9 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
         CHECK(simulation.motion().negligible_safety_cuts() > 0);
         CHECK(simulation.motion().collisions() == 0);
         CHECK(simulation.motion().contact_ticks() == 0);
-        CHECK_MESSAGE(simulation.motion().safety_stops() > 0,
-                      "SAFETY STOP stopped nothing; steering alone touched " << unguarded << " times");
+        // Steering alone no longer touches here, and SAFETY STOP has nothing to stop: only its
+        // negligible cuts keep flush movers at the gap.
+        CHECK(unguarded == 0);
         for (const auto &event : events)
             if (event.kind == EventKind::safety_stop) {
                 CHECK(event.movers[0] < simulation.fleet().movers.size());

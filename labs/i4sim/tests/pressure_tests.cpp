@@ -110,8 +110,9 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
          << " contact_ticks=" << simulation.motion().contact_ticks()
          << " passing_contacts=" << passing_contacts(events) << ' ' << plan_summary(events)
          << " arrived=" << arrived << '/' << simulation.fleet().movers.size()
-         << " waiting_ticks=" << flow.waiting_ticks() << " stuck=" << flow.stuck_movers()
-         << " fingerprint=" << std::hex << std::setw(16) << std::setfill('0') << fingerprint.value();
+         << " waiting_mover_s=" << std::fixed << std::setprecision(1) << flow.waiting_by_displacement()
+         << std::defaultfloat << " stuck=" << flow.stuck_movers() << " fingerprint=" << std::hex
+         << std::setw(16) << std::setfill('0') << fingerprint.value();
     return line.str();
 }
 

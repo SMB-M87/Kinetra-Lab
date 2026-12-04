@@ -231,8 +231,6 @@ struct Mover {
     /// Ticks without a product, ticks with one, producer interactions served, and ticks
     /// spent touching another mover or a border.
     std::uint64_t idle_ticks{}, transport_ticks{}, interactions{}, collision_ticks{};
-    /// Consecutive waiting ticks at the last observation and total waiting ticks this run.
-    std::uint64_t current_wait_ticks{}, total_wait_ticks{};
     /// Distance travelled, in millimeters.
     double distance{};
     /// The route came from route recovery (Navigation around blocked cells and movers).

@@ -65,7 +65,7 @@ class BenchAdapter {
     /// goal; the violations of each invariant (see Invariant) and the first one's tick, empty
     /// without one.
     static constexpr std::string_view columns =
-        "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,waiting_ticks,stuck_movers,"
+        "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,stuck_movers,"
         "stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,safety_stops,"
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
@@ -169,9 +169,6 @@ class BenchMetrics {
         Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
                false},
         Metric{"waiting_mover_s", "mover-seconds waiting, by displacement", true, false, false},
-        // waiting_for_progress(), the speed of one step, beside the measure by displacement
-        // until #244 (D8); over the whole run, without a warm-up.
-        Metric{"waiting_speed_mover_s", "mover-seconds waiting, by speed", true, false, false},
         Metric{"invariant_violations", "invariant violations", true, false, true},
         Metric{"contacts", "contacts", true, false, true},
         Metric{"safety_cuts", "SAFETY STOP cuts, in mover-ticks", true, false, true},
@@ -231,11 +228,10 @@ struct ModeSummary {
     /// The mean over the runs of products per hour after the warm-up, and the mover-seconds
     /// waiting by displacement after it, added up.
     double products_per_hour_mean{}, waiting_displacement_seconds{};
-    /// Simulated seconds, added up over the runs: mover-seconds in SAFETY STOP, pair-seconds in
-    /// contact and mover-seconds waiting (MotionRun's `safety_stop_ticks`, `contact_ticks` and
-    /// `waiting_ticks`, each divided by its variant's steps per second), so that variants at
-    /// different steps compare.
-    double safety_stop_seconds{}, contact_seconds{}, waiting_seconds{};
+    /// Simulated seconds, added up over the runs: mover-seconds in SAFETY STOP and pair-seconds
+    /// in contact (MotionRun's `safety_stop_ticks` and `contact_ticks`, each divided by its
+    /// variant's steps per second), so that variants at different steps compare.
+    double safety_stop_seconds{}, contact_seconds{};
     std::uint64_t ticks{};
     /// The runs' own times added up, in seconds.
     double run_seconds{};

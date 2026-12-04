@@ -25,7 +25,10 @@ bool Simulation::stalled(std::size_t index) const {
 }
 Simulation::Simulation(Blueprint b, std::uint32_t seed)
     : blueprint_(std::move(b)), floor_(blueprint_), traffic_(floor_), production_(blueprint_, seed),
-      stalls_(blueprint_.movers.size()), seed_(seed) {
+      stalls_(blueprint_.movers.size()),
+      waiting_(kinetra::ProgressWindowSettings{FlowLimits{}.waiting_window,
+                                               FlowLimits{}.waiting_distance * blueprint_.length_scale}),
+      seed_(seed) {
     // Recording is opt-in (record_events); Kinetra's log records from the start.
     log_.stop();
     step_ = per_tick_settings(motion_, blueprint_.length_scale);
@@ -53,6 +56,13 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
         fleet_.enclosed.push_back(enclosed(floor_, fleet_, i, goals));
     floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+}
+Simulation::MoverWait Simulation::waiting(std::size_t index) const {
+    if (index >= waiting_.agents())
+        return {};
+    const double window = waiting_.settings().window;
+    return {double(waiting_.current_waiting_windows(index)) * window,
+            double(waiting_.waiting_windows(index)) * window};
 }
 double Simulation::time() const {
     return time_at_step_change_ + double(ticks_ - ticks_at_step_change_) / motion_.steps_per_second;
@@ -261,14 +271,17 @@ void Simulation::tick() {
     // Observe the completed tick, at the same point as the batch benchmark.
     stalls_.observe(fleet_, step_, ticks_, log_);
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
-    for (auto &mover : fleet_.movers) {
-        if (waiting_for_progress(mover, motion_.steps_per_second)) {
-            ++mover.current_wait_ticks;
-            ++mover.total_wait_ticks;
-        } else {
-            mover.current_wait_ticks = 0;
-        }
+    // Waiting by displacement, as FlowMetrics measures it: a mover with an active goal outside
+    // its final approach expects progress.
+    const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
+    waiting_samples_.resize(fleet_.movers.size());
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
+        const auto &mover = fleet_.movers[i];
+        waiting_samples_[i] = {mover.body.position, mover.destination,
+                               mover.moving() && !mover.operator_held &&
+                                   distance(mover.body.position, mover.destination) > final_approach};
     }
+    waiting_.observe(waiting_samples_, time());
     if (ticks_ >= finishing_tick())
         state_ = RunState::finished;
 }

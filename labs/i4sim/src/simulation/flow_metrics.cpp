@@ -13,9 +13,9 @@ bool positive(double value) {
 
 FlowMetrics::FlowMetrics(FlowLimits limits)
     : limits_(limits), windows_([&] {
-          if (!positive(limits.waiting_speed) || !positive(limits.arrival_distance) ||
-              !positive(limits.progress_distance) || !positive(limits.stuck_seconds) ||
-              !positive(limits.waiting_window) || !positive(limits.waiting_distance))
+          if (!positive(limits.arrival_distance) || !positive(limits.progress_distance) ||
+              !positive(limits.stuck_seconds) || !positive(limits.waiting_window) ||
+              !positive(limits.waiting_distance))
               throw std::invalid_argument("Invalid flow limits");
           return kinetra::ProgressWindowSettings{limits.waiting_window, limits.waiting_distance};
       }()) {
@@ -48,8 +48,6 @@ void FlowMetrics::observe(const Simulation &simulation) {
         const float remaining = kinetra::distance(mover.body.position, mover.destination);
         const bool arriving = remaining <= limits_.arrival_distance;
         sample.expects_progress = !arriving;
-        if (waiting_for_progress(mover, motion.steps_per_second, limits_))
-            ++waiting_ticks_;
         // Progress is measured against the best distance so far, not the latest one, so
         // moving back and forth without getting closer counts as no progress. A new goal
         // or the final approach starts a fresh measurement.
