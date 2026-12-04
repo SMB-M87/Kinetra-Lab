@@ -3409,7 +3409,8 @@ TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and
         settings.steps_per_second = steps;
         factory.configure_motion(settings);
         factory.run();
-        for (unsigned tick = 0; tick < 30 * steps; ++tick)
+        // The first product completes after 30 s at 1600 steps per second (#244).
+        for (unsigned tick = 0; tick < 45 * steps; ++tick)
             factory.tick();
         CHECK(factory.motion().collisions() == 0);
         CHECK(factory.production().completed() > 0);

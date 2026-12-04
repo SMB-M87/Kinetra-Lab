@@ -193,6 +193,9 @@ Steering steer_settings(const PerTickSettings &motion, bool arrival, float arriv
     settings.relaxation = motion.relaxation();
     settings.step = 1;
     settings.slow_radius = arrival ? arrival_radius : motion.scaled(3);
+    // A waypoint before the last is no goal to stop at: inside a neighbor, the bounded escape goes
+    // around it.
+    settings.final_target = arrival;
     settings.stop_radius = motion.scaled(0.01f);
     settings.lookahead = motion.horizon;
     settings.clearance = motion.scaled(clearance_mm);
