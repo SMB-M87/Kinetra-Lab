@@ -326,7 +326,7 @@ class Observer {
             if (!hit)
                 continue;
             ++run.contact_ticks;
-            touching_now_.push_back(
+            touching_now_.emplace_back(
                 std::minmax(handle_key(movers[pair.first]), handle_key(movers[pair.second])));
             run.deepest_overlap = std::max(run.deepest_overlap, hit->penetration);
             if (hit->penetration <= deep_overlap)
