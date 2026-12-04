@@ -80,15 +80,12 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
     // The streamer validates the area before it changes anything, so a rejected area leaves
     // the simulation as it was.
     streamer_.arrange(std::move(obstacles), navigation_area);
-    if (arranged != origin_) {
+    if (arranged != streamer_.origin_chunk()) {
         // What the simulation kept stays where it was in the world. Both corners are multiples
         // of the chunk, so their difference is exact.
-        const Vec2 offset = origin() - corner;
-        population_.translate(offset);
-        selection_.translate(offset);
-        view_ = {view_.min + offset, view_.max + offset};
+        translate_kept(origin() - corner);
         showcase_runner().stop();
-        origin_ = arranged;
+        streamer_.set_origin(arranged);
     }
     passing_adapter().end(population_.agents());
     bodies_.arrange(movers, player);
@@ -108,6 +105,19 @@ void Simulation::stream(const Camera2D &camera) {
     view_ = {camera.position - half_view, camera.position + half_view};
     if (scenario_ != Scenario::terrain)
         return;
+    // A floating origin: the player's chunk becomes the origin before the player is far
+    // enough out for floats to round by more than the simulation's slops.
+    bool rebased = false;
+    if (tuning_.motion.numerics.local_origin) {
+        const auto player = bodies_.body(bodies_.player()).position;
+        const float limit = float(rebase_chunks) * Terrain::chunk_size;
+        if (std::abs(player.x) > limit || std::abs(player.y) > limit) {
+            const auto chunk = streamer_.terrain().chunk_of(player);
+            const auto from = streamer_.origin_chunk();
+            rebase({from.x + chunk.x, from.y + chunk.y});
+            rebased = true;
+        }
+    }
     if (!following_)
         streamer_.sample_preview(view_);
     // Lifecycle distances are player-centered and independent of Ghost and current zoom.
@@ -117,9 +127,9 @@ void Simulation::stream(const Camera2D &camera) {
     const Vec2 retained_half = camera.viewport * (1.25f / (2 * 5.f));
     const Aabb retained{center - retained_half, center + retained_half};
     const bool removed = evict_distant(retained);
-    population_.forget_chunks(retained);
-    const bool changed = streamer_.update(retained) || removed;
-    const bool added = population_.populate_chunks(active_view, streamer_.terrain(), bodies_);
+    population_.forget_chunks(retained, origin());
+    const bool changed = streamer_.update(retained) || removed || rebased;
+    const bool added = population_.populate_chunks(active_view, streamer_.terrain(), bodies_, origin());
     if (changed || added) {
         // What the last tick recorded and read belongs to the movers before streaming.
         record_.forget();
@@ -146,6 +156,34 @@ bool Simulation::evict_distant(Aabb retained) {
     return true;
 }
 
+void Simulation::translate_kept(Vec2 offset) {
+    const auto move = [&](Vec2 point) {
+        // A zero component keeps its axis bit for bit, as the parts below do.
+        if (offset.x != 0)
+            point.x += offset.x;
+        if (offset.y != 0)
+            point.y += offset.y;
+        return point;
+    };
+    population_.translate(offset);
+    walker_.translate(offset);
+    selection_.translate(offset);
+    passing_adapter().translate(offset);
+    view_ = {move(view_.min), move(view_.max)};
+    // What the last tick recorded and read lies in the frame before.
+    record_.forget();
+    steering_inputs_ = {};
+}
+
+void Simulation::rebase(Terrain::Coordinate origin) {
+    // Both corners are multiples of the chunk, so their difference is exact; a point near the
+    // new origin moves without rounding.
+    const Vec2 offset = this->origin() - streamer_.terrain().area(origin).min;
+    bodies_.translate_movers(offset);
+    streamer_.rebase(origin, bodies_);
+    translate_kept(offset);
+}
+
 void Simulation::load_terrain(Aabb retained, Aabb active_view) {
     streamer_.load(retained, active_view, bodies_);
     population_.invalidate_routes();
@@ -158,7 +196,7 @@ bool Simulation::teleport(Vec2 destination) {
     Body candidate = bodies_.body(bodies_.player());
     candidate.position = destination;
     if (scenario_ == Scenario::terrain) {
-        if (streamer_.terrain().blocked(candidate))
+        if (streamer_.blocked(candidate))
             return false;
     } else {
         const auto extent = bounds(candidate);

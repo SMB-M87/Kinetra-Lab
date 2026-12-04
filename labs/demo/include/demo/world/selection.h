@@ -26,8 +26,10 @@ class Selection {
     /// Moves the selected home by `offset`, as Agent::translate() moves the agents' homes, so
     /// that it names the same agent after the simulation's origin moved.
     void translate(kinetra::Vec2 offset) {
-        if (home_)
-            *home_ += offset;
+        if (home_ && offset.x != 0)
+            home_->x += offset.x;
+        if (home_ && offset.y != 0)
+            home_->y += offset.y;
     }
     /// Whether `agent`'s home is exactly the selected one, as eviction compares it.
     bool holds(const Agent &agent) const { return home_ && agent.home() == *home_; }
