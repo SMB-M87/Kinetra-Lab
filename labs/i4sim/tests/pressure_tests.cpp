@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <functional>
 #include <iomanip>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -49,10 +50,14 @@ using i4sim::test::Recorder;
 /// The steps per second of the convergence cases: 2, 1, 0.5 and 0.25 mm per step at the top
 /// speed. The first is the default step, at which the recorded lines run.
 constexpr unsigned convergence_steps[] = {200, 400, 800, 1600};
-/// Seconds within which a mover's arrival times at the four steps must agree: ten steps at
+/// The first step the convergence cases judge: settled with the user on 2026-12-04, as for the
+/// long runs, the check starts at 400 steps per second and the default step is reported, not
+/// judged. Its run still requires no contact, every mover at its goal and no stuck mover.
+constexpr std::size_t first_judged_step = 1;
+/// Seconds within which a mover's arrival times at the judged steps must agree: ten steps at
 /// the default step, 20 mm of travel at the top speed. The scenarios measure 0.034 s at most.
 constexpr double arrival_tolerance_seconds = 0.05;
-/// Millimeters within which the closest approach at the four steps must agree: what two movers
+/// Millimeters within which the closest approach at the judged steps must agree: what two movers
 /// close in one default step, each at the top speed, as the closest approach is a pair's and
 /// every step of either may end it otherwise: 2 * 400 mm/s / 200 = 4 mm. One mover's step, 2 mm,
 /// was the tolerance until #244's last step; Improved's lane stop then measured 2.29 mm (127.67
@@ -179,7 +184,8 @@ void check_line(std::string_view name, const Run &scenario, SteeringProfile prof
     i4sim::test::check_line(name, scenario(profile, convergence_steps[0], {}).line, expected);
 }
 
-/// Runs `scenario` at every step of `convergence_steps` and requires, between the steps, the
+/// Runs `scenario` at every step of `convergence_steps` and requires, between the steps from
+/// `first_judged_step` on, the
 /// same passing plans, each mover's arrival within `arrival_tolerance` seconds (one value
 /// for every mover, or one per mover) and the closest approach within
 /// `approach_tolerance_mm`. The run itself requires no contact, every mover at its goal and
@@ -208,11 +214,12 @@ void check_convergence(std::string_view name, const Run &scenario, SteeringProfi
     if (i4sim::test::print_lines())
         MESSAGE(report.str());
     INFO(report.str());
-    for (const auto &outcome : outcomes)
-        CHECK(outcome.plans == outcomes.front().plans);
+    const auto judged = std::next(outcomes.begin(), std::ptrdiff_t(first_judged_step));
+    for (auto outcome = judged; outcome != outcomes.end(); ++outcome)
+        CHECK(outcome->plans == judged->plans);
     for (std::size_t mover = 0; mover < movers; ++mover) {
         const auto [first, last] =
-            std::minmax_element(outcomes.begin(), outcomes.end(), [&](const Outcome &a, const Outcome &b) {
+            std::minmax_element(judged, outcomes.end(), [&](const Outcome &a, const Outcome &b) {
                 return a.arrival_seconds[mover] < b.arrival_seconds[mover];
             });
         CHECK_MESSAGE(last->arrival_seconds[mover] - first->arrival_seconds[mover] <=
@@ -220,7 +227,7 @@ void check_convergence(std::string_view name, const Run &scenario, SteeringProfi
                       "Mover " << mover << " arrives at different times");
     }
     const auto [nearest, farthest] =
-        std::minmax_element(outcomes.begin(), outcomes.end(),
+        std::minmax_element(judged, outcomes.end(),
                             [](const Outcome &a, const Outcome &b) { return a.closest_mm < b.closest_mm; });
     if (approach_tolerance)
         CHECK_MESSAGE(farthest->closest_mm - nearest->closest_mm <= *approach_tolerance,
@@ -312,14 +319,14 @@ TEST_CASE("three oncoming movers under reciprocal steering end with every mover 
     check_line(
         "three oncoming", three_oncoming, SteeringProfile::reciprocal,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=3/3 waiting_ticks=10 stuck=0 fingerprint=168ab73210881492");
+        "arrived=3/3 waiting_mover_s=0.0 stuck=0 fingerprint=168ab73210881492");
 }
 
 TEST_CASE("three oncoming movers under improved steering end with every mover arrived and no contact") {
     check_line(
         "three oncoming", three_oncoming, SteeringProfile::improved,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=3/3 waiting_ticks=10 stuck=0 fingerprint=7c9f2d3ef5c6ad29");
+        "arrived=3/3 waiting_mover_s=0.0 stuck=0 fingerprint=8003aad3e4868380");
 }
 
 TEST_CASE(
@@ -327,7 +334,7 @@ TEST_CASE(
     check_line(
         "lane intrusion", lane_intrusion, SteeringProfile::reciprocal,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=3/3 waiting_ticks=300 stuck=0 fingerprint=2440ba3d3fb13e34");
+        "arrived=3/3 waiting_mover_s=1.4 stuck=0 fingerprint=2440ba3d3fb13e34");
 }
 
 TEST_CASE(
@@ -335,7 +342,7 @@ TEST_CASE(
     check_line(
         "lane intrusion", lane_intrusion, SteeringProfile::improved,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=3/3 waiting_ticks=300 stuck=0 fingerprint=4054f543148075e6");
+        "arrived=3/3 waiting_mover_s=1.4 stuck=0 fingerprint=759c8f1ba7535eec");
 }
 
 TEST_CASE("a mover stopping on a passing target under reciprocal steering ends with every mover arrived and "
@@ -343,7 +350,7 @@ TEST_CASE("a mover stopping on a passing target under reciprocal steering ends w
     check_line(
         "lane stop", lane_stop, SteeringProfile::reciprocal,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=obstructed:1 "
-        "arrived=3/3 waiting_ticks=176 stuck=0 fingerprint=aa2396b3a5b8a0df");
+        "arrived=3/3 waiting_mover_s=0.7 stuck=0 fingerprint=160e4189d8ae0442");
 }
 
 TEST_CASE("a mover stopping on a passing target under improved steering ends with every mover arrived and no "
@@ -351,7 +358,7 @@ TEST_CASE("a mover stopping on a passing target under improved steering ends wit
     check_line(
         "lane stop", lane_stop, SteeringProfile::improved,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=obstructed:1 "
-        "arrived=3/3 waiting_ticks=100 stuck=0 fingerprint=c04d6494697aa106");
+        "arrived=3/3 waiting_mover_s=0.3 stuck=0 fingerprint=cf871dc845090400");
 }
 
 TEST_CASE(
@@ -359,28 +366,28 @@ TEST_CASE(
     check_line(
         "simultaneous", simultaneous, SteeringProfile::reciprocal,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=4/4 waiting_ticks=8 stuck=0 fingerprint=919dcde9a2fe88c4");
+        "arrived=4/4 waiting_mover_s=0.0 stuck=0 fingerprint=919dcde9a2fe88c4");
 }
 
 TEST_CASE("simultaneous passing pairs under improved steering end with every mover arrived and no contact") {
     check_line(
         "simultaneous", simultaneous, SteeringProfile::improved,
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
-        "arrived=4/4 waiting_ticks=8 stuck=0 fingerprint=186d628e1afd5634");
+        "arrived=4/4 waiting_mover_s=0.0 stuck=0 fingerprint=46bb65bba497b299");
 }
 
 TEST_CASE("a narrow aisle under reciprocal steering ends with every mover arrived and no contact") {
     check_line(
         "narrow aisle", narrow_aisle, SteeringProfile::reciprocal,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=2/2 waiting_ticks=48 stuck=0 fingerprint=3c58ca4e4b8dd6af");
+        "arrived=2/2 waiting_mover_s=0.2 stuck=0 fingerprint=3c58ca4e4b8dd6af");
 }
 
 TEST_CASE("a narrow aisle under improved steering ends with every mover arrived and no contact") {
     check_line(
         "narrow aisle", narrow_aisle, SteeringProfile::improved,
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
-        "arrived=2/2 waiting_ticks=48 stuck=0 fingerprint=1e8604b710fc2f7f");
+        "arrived=2/2 waiting_mover_s=0.2 stuck=0 fingerprint=334a28bd20552c03");
 }
 
 // The same scenarios at 200, 400, 800 and 1600 steps per second. The times a case measured
