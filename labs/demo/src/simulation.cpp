@@ -61,10 +61,10 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
         agent_movers.push_back(mover);
     }
     // With a local origin the layout is simulated near the corner of the chunk that holds the
-    // center of its navigation area (#381). A multiple of the chunk subtracted from a
-    // coordinate within half of it is exact, so a layout moved by whole chunks gives the
-    // unmoved layout's coordinates bit for bit. A nonfinite area keeps the world's origin and
-    // fails in the streamer below.
+    // center of its navigation area (#381). A layout moved by whole chunks, whose world
+    // coordinates hold it exactly, gives back the unmoved layout's coordinates bit for bit:
+    // each difference is a float, so the subtraction does not round. A nonfinite area keeps
+    // the world's origin and fails in the streamer below.
     const auto center = navigation_area.center();
     const Terrain::Coordinate arranged = tuning_.motion.numerics.local_origin && finite(center)
                                              ? streamer_.terrain().chunk_of(center)
