@@ -95,6 +95,14 @@ class Agent {
     /// Plans the route again at the next active tick, for example after terrain changed;
     /// an agent that found no wander leg tries again then.
     void invalidate_route();
+    /// Plans the trip's route again at the next active tick, as invalidate_route() does,
+    /// unless the trip's last plan is less than off_route_replan_seconds old: for an agent
+    /// that avoidance pushed off its route (NumericsSettings::replan_off_route), which may
+    /// stay off it for several ticks.
+    void replan_off_route();
+    /// Shortest time between two plans of a trip that replan_off_route() starts: a quarter of
+    /// a second, so that an agent pressed off its route plans every few ticks, not every one.
+    static constexpr float off_route_replan_seconds = 0.25f;
     /// Moves every point the agent holds by `offset`, for a simulation whose origin moved
     /// (Simulation::origin()): its home, the goal it reports and its trip's goal. The trip
     /// keeps its activity and time limit, drops its route and plans it again at the next
