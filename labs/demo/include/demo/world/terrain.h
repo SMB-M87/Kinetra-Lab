@@ -35,6 +35,9 @@ class Terrain {
     const Chunks &chunks() const { return cache_.chunks(); }
     /// The world area of chunk `coordinate`: chunk_size units square from its corner.
     kinetra::Aabb area(Coordinate coordinate) const { return cache_.area(coordinate); }
+    /// The chunk that holds `point` (kinetra::ChunkCache::chunk_of()). Throws
+    /// std::invalid_argument for a nonfinite point or a chunk beyond the range of int.
+    Coordinate chunk_of(kinetra::Vec2 point) const { return cache_.chunk_of(point); }
     /// The seed every chunk is generated from.
     std::uint32_t seed() const { return seed_; }
 

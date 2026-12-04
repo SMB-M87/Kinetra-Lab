@@ -50,6 +50,16 @@ void Agent::invalidate_route() {
         wandering->leg_left = 0;
 }
 
+void Agent::translate(kinetra::Vec2 offset) {
+    home_ += offset;
+    goal_ += offset;
+    if (const auto goal = trip_.goal()) {
+        // The waypoints lie in the frame before the move: plan them again from the moved goal.
+        trip_.head_for(*goal + offset);
+        trip_.drop_route();
+    }
+}
+
 void Agent::end_travel() {
     if (holds_on_arrival())
         activity_.change<Holding>(*this);
