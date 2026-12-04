@@ -3454,7 +3454,7 @@ TEST_CASE("Improved's bounded escape changes its avoidance and keeps a factory f
     // traffic needs it. The switch must take effect, and SAFETY STOP must still keep every pair
     // apart.
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
-    for (const int steps : {200, 1600}) {
+    for (const unsigned steps : {200u, 1600u}) {
         CAPTURE(steps);
         const auto run = [&](bool bounded) {
             Simulation factory(blueprint, 1);
@@ -3464,7 +3464,7 @@ TEST_CASE("Improved's bounded escape changes its avoidance and keeps a factory f
             factory.configure_motion(settings);
             factory.run();
             std::vector<Vec2> positions;
-            for (long tick = 0; tick < 30L * steps; ++tick)
+            for (unsigned tick = 0; tick < 30 * steps; ++tick)
                 factory.tick();
             CHECK_MESSAGE(factory.motion().collisions() == 0, "A factory run made contact");
             for (const auto &mover : factory.fleet().movers)
