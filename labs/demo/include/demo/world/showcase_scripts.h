@@ -132,13 +132,10 @@ class FollowScript {
     kinetra::Vec2 slot_target(std::size_t index) const;
 
     /// Moves the lures on by `dt` seconds and, every quarter second, sends every agent that
-    /// `legs` does not release to its slot. Per tick (the default) a command is due a quarter
-    /// second after the tick that gave the last one, so the interval rounds up to whole ticks
-    /// and its length depends on the tick; with `numerics.rules_in_seconds` it is due a quarter
-    /// second after the last one was due, four commands per second at every tick rate, at the
-    /// same ticks as per tick at 120 ticks per second (for runs shorter than about 55 hours,
-    /// after which the float tick, a little longer than 1/120 s, puts one command a tick early).
-    void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs, const NumericsSettings &numerics = {});
+    /// `legs` does not release to its slot. A command is due a quarter second after the last
+    /// one was due, not after the tick that gave it, so four commands per second at every tick
+    /// rate (#244, S5).
+    void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
 
   private:
     /// Seconds between two commands of a following agent.
@@ -152,14 +149,12 @@ class FollowScript {
     /// How far along its loop each lure is, kept within one lap, so a long run keeps its
     /// precision.
     std::vector<float> travelled_;
-    /// Seconds until the next command, per tick.
-    float until_command_{};
-    /// Seconds until the next command with the rules in seconds; in double, so that the
-    /// remainder it keeps does not drift by a float's rounding per command.
+    /// Seconds until the next command; in double, so that the remainder it keeps does not
+    /// drift by a float's rounding per command.
     double command_due_{};
 
     /// Whether a command is due after `dt` more seconds, as update() describes.
-    bool command_due(float dt, const NumericsSettings &numerics);
+    bool command_due(float dt);
 
     /// Position and unit direction of `lure` after `distance` units along its loop.
     static std::pair<kinetra::Vec2, kinetra::Vec2> along(const Lure &lure, float distance);

@@ -60,15 +60,14 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
             throw std::invalid_argument("Every agent needs an arranged mover other than the player");
         agent_movers.push_back(mover);
     }
-    // With a local origin the layout is simulated near the corner of the chunk that holds the
+    // The layout is simulated near the corner of the chunk that holds the
     // center of its navigation area (#381). A layout moved by whole chunks, whose world
     // coordinates hold it exactly, gives back the unmoved layout's coordinates bit for bit:
     // each difference is a float, so the subtraction does not round. A nonfinite area keeps
     // the world's origin and fails in the streamer below.
     const auto center = navigation_area.center();
-    const Terrain::Coordinate arranged = tuning_.motion.numerics.local_origin && finite(center)
-                                             ? streamer_.terrain().chunk_of(center)
-                                             : Terrain::Coordinate{};
+    const Terrain::Coordinate arranged =
+        finite(center) ? streamer_.terrain().chunk_of(center) : Terrain::Coordinate{};
     const Vec2 corner = streamer_.terrain().area(arranged).min;
     if (arranged != Terrain::Coordinate{}) {
         for (auto &body : movers)
@@ -108,15 +107,13 @@ void Simulation::stream(const Camera2D &camera) {
     // A floating origin: the player's chunk becomes the origin before the player is far
     // enough out for floats to round by more than the simulation's slops.
     bool rebased = false;
-    if (tuning_.motion.numerics.local_origin) {
-        const auto player = bodies_.body(bodies_.player()).position;
-        const float limit = float(rebase_chunks) * Terrain::chunk_size;
-        if (std::abs(player.x) > limit || std::abs(player.y) > limit) {
-            const auto chunk = streamer_.terrain().chunk_of(player);
-            const auto from = streamer_.origin_chunk();
-            rebase({from.x + chunk.x, from.y + chunk.y});
-            rebased = true;
-        }
+    const auto player = bodies_.body(bodies_.player()).position;
+    const float limit = float(rebase_chunks) * Terrain::chunk_size;
+    if (std::abs(player.x) > limit || std::abs(player.y) > limit) {
+        const auto chunk = streamer_.terrain().chunk_of(player);
+        const auto from = streamer_.origin_chunk();
+        rebase({from.x + chunk.x, from.y + chunk.y});
+        rebased = true;
     }
     if (!following_)
         streamer_.sample_preview(view_);

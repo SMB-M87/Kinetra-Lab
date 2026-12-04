@@ -103,7 +103,7 @@ class Application {
     /// Places the camera on the player, or on camera_target_ while there is one.
     void place_camera(kinetra::Camera2D &camera) const;
     /// Streams the simulation around `camera` (Simulation::stream()). When that moved the
-    /// simulation's origin (a floating origin, NumericsSettings::local_origin), moves the
+    /// simulation's origin (a floating origin), moves the
     /// camera with every other position, so that a ghost camera keeps looking at the same
     /// world, and starts the drawn poses and the trails afresh, whose points lie in the frame
     /// before.

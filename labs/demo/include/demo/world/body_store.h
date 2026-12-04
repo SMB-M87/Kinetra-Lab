@@ -25,14 +25,12 @@ namespace demo {
 /// and the handles name the same bodies in both.
 class BodyStore {
   public:
-    /// A store whose world has a broad-phase cell of 4 units and Kinetra's contact tolerances,
-    /// each times `length_scale`, the simulation's.
+    /// A store whose world has a broad-phase cell of 4 units and Kinetra's contact slop and
+    /// bounce speed, each times `length_scale`, the simulation's, and contact rounding guards
+    /// relative to each pair's magnitudes (kinetra::ToleranceMode::relative).
     explicit BodyStore(float length_scale = 1);
     /// The physics world: the movers and the loaded terrain, in the order physics visits them.
     const kinetra::World &world() const { return world_; }
-    /// Sizes the world's contact rounding guards: from the fields the constructor scaled
-    /// (`absolute`, the default) or relative to each pair's magnitudes, ignoring those fields.
-    void set_tolerances(kinetra::ToleranceMode mode) { world_.contact_settings.tolerances = mode; }
     /// The movers' handles in mover order. Valid until the movers change.
     std::span<const kinetra::BodyHandle> movers() const { return movers_; }
     /// Number of movers.

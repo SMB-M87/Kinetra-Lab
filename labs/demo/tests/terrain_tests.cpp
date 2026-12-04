@@ -282,8 +282,9 @@ TEST_CASE("agents wander on from reached goals and distant patrols are evicted")
     scene.moving_body(scene.bodies().player()).position = {2000, 2000};
     camera.position = {2000, 2000};
     scene.stream(camera);
+    // In world coordinates: the stream moved the simulation's origin to the player's chunk.
     for (const auto &agent : scene.population().agents())
-        CHECK_MESSAGE(length(agent.home() - home) > 100, "Distant patrol was not evicted");
+        CHECK_MESSAGE(length(agent.home() + scene.origin() - home) > 100, "Distant patrol was not evicted");
 }
 
 TEST_CASE("agent navigation stays frozen while dormant and holds position for unreachable goals") {
@@ -1084,12 +1085,11 @@ TEST_CASE("an arranged scene holds the movers, then the obstacles, and plans aro
     CHECK_FALSE(scene.streamer().navigation().path({-12, 0}, {12, 0}).empty());
 }
 
-TEST_CASE("with a local origin, an arranged scene lies relative to the chunk that holds its center") {
+TEST_CASE("an arranged scene lies relative to the chunk that holds its center") {
     demo::Simulation scene(1, 42);
     CHECK(scene.origin() == Vec2{});
     const auto &agent = scene.population().agents()[0];
     const Vec2 home = agent.home(), goal = agent.goal();
-    scene.tuning().motion.numerics.local_origin = true;
     // The navigation area's center (32,773, -59) lies in chunk (1024, -2), whose corner is
     // (32,768, -64).
     const Vec2 far{32768, -64};
@@ -1111,11 +1111,12 @@ TEST_CASE("with a local origin, an arranged scene lies relative to the chunk tha
     // The kept agent stays where it was in the world.
     CHECK(agent.home() == home - far);
     CHECK(agent.goal() == goal - far);
-    // Off, the origin is the world's again, and the agent's points move back, each rounded
-    // once more as a coordinate 32,768 units out: within a float step there, 1/512 of a unit.
-    scene.tuning().motion.numerics.local_origin = false;
-    scene.arrange({walker, follower_player(far + Vec2{-12, -15})}, 1, {obstacle},
-                  {far + Vec2{-15, -15}, far + Vec2{25, 25}});
+    // Arranged around the world's origin again, the origin is the world's, and the agent's
+    // points move back, each rounded once more as a coordinate 32,768 units out: within a float
+    // step there, 1/512 of a unit.
+    walker.position -= far;
+    obstacle.position = {};
+    scene.arrange({walker, follower_player({-12, -15})}, 1, {obstacle}, {{-15, -15}, {25, 25}});
     CHECK(scene.origin() == Vec2{});
     CHECK(scene.bodies().world().body(scene.bodies().movers()[0]).position == walker.position);
     CHECK(distance(agent.home(), home) <= 1.f / 512);
@@ -1127,7 +1128,6 @@ TEST_CASE("a local origin that moves removes the showcase, whose points stay in 
         CAPTURE(far);
         demo::Simulation scene(0, 7, demo::Scenario::doorway);
         REQUIRE(scene.showcase().showcase());
-        scene.tuning().motion.numerics.local_origin = true;
         const Vec2 offset = far ? Vec2{1024 * demo::Terrain::chunk_size, 0} : Vec2{};
         std::vector<Body> movers;
         for (const auto mover : scene.bodies().movers()) {
@@ -1144,54 +1144,48 @@ TEST_CASE("a local origin that moves removes the showcase, whose points stay in 
 
 TEST_CASE(
     "an agent pushed off its route plans again once terrain blocks its way, at most every quarter second") {
-    for (const bool replan : {false, true}) {
-        CAPTURE(replan);
-        demo::Simulation scene(0, 7, demo::Scenario::gravity);
-        scene.tuning().motion.numerics.replan_off_route = replan;
-        // A wall from y = -7 to 7 between the agent and its goal: the route goes around an end.
-        Body wall = wall_box(0);
-        Body agent;
-        agent.motion = Motion::controlled;
-        agent.radius = 0.32f;
-        agent.position = {-4, 0};
-        scene.arrange({agent, follower_player({-12, -12})}, 1, {wall}, {{-20, -20}, {20, 20}});
-        scene.place_agents(scene.bodies().movers().subspan(0, 1), 7);
-        scene.command_agent(0, {4, 0});
-        constexpr float dt = 1.f / 120;
+    demo::Simulation scene(0, 7, demo::Scenario::gravity);
+    // A wall from y = -7 to 7 between the agent and its goal: the route goes around an end.
+    Body wall = wall_box(0);
+    Body agent;
+    agent.motion = Motion::controlled;
+    agent.radius = 0.32f;
+    agent.position = {-4, 0};
+    scene.arrange({agent, follower_player({-12, -12})}, 1, {wall}, {{-20, -20}, {20, 20}});
+    scene.place_agents(scene.bodies().movers().subspan(0, 1), 7);
+    scene.command_agent(0, {4, 0});
+    constexpr float dt = 1.f / 120;
+    scene.update(dt, {});
+    const auto &trip = scene.population().agents()[0];
+    REQUIRE_FALSE(trip.route().empty());
+    REQUIRE(trip.replan_in() == 2.f);
+    // Avoidance pushes it past the wall's side, from where the wall blocks its way.
+    const auto push = [&](Vec2 to) {
+        auto &body = scene.moving_body(trip.body());
+        body.position = to;
+        body.velocity = {};
+    };
+    // Just over a quarter second on its route, so that a plan may start again.
+    const int quarter = int(demo::Agent::off_route_replan_seconds / dt) + 3;
+    for (int t = 0; t < quarter; ++t)
         scene.update(dt, {});
-        const auto &trip = scene.population().agents()[0];
-        REQUIRE_FALSE(trip.route().empty());
-        REQUIRE(trip.replan_in() == 2.f);
-        // Avoidance pushes it past the wall's side, from where the wall blocks its way.
-        const auto push = [&](Vec2 to) {
-            auto &body = scene.moving_body(trip.body());
-            body.position = to;
-            body.velocity = {};
-        };
-        // Just over a quarter second on its route, so that a plan may start again.
-        const int quarter = int(demo::Agent::off_route_replan_seconds / dt) + 3;
-        for (int t = 0; t < quarter; ++t)
-            scene.update(dt, {});
-        push({1.6f, 0});
+    push({1.6f, 0});
+    scene.update(dt, {});
+    // It planned again in this tick.
+    CHECK(trip.replan_in() == 2.f);
+    // Pushed back behind the wall every tick: it plans again only a quarter second after
+    // its last plan.
+    int planned_at = 0;
+    for (int t = 1; t <= 40 && planned_at == 0; ++t) {
+        push({-1.6f, 3});
         scene.update(dt, {});
-        // With the switch it planned again in this tick; without, its plan is a tick older.
-        CHECK((trip.replan_in() == 2.f) == replan);
-        if (!replan)
-            continue;
-        // Pushed back behind the wall every tick: it plans again only a quarter second after
-        // its last plan.
-        int planned_at = 0;
-        for (int t = 1; t <= 40 && planned_at == 0; ++t) {
-            push({-1.6f, 3});
-            scene.update(dt, {});
-            if (trip.replan_in() == 2.f)
-                planned_at = t;
-        }
-        // The check before a tick's navigation sees the time of the ticks before it, rounded
-        // in float: the plan comes in the 31st or 32nd tick.
-        CHECK(planned_at >= int(demo::Agent::off_route_replan_seconds / dt));
-        CHECK(planned_at <= int(demo::Agent::off_route_replan_seconds / dt) + 3);
+        if (trip.replan_in() == 2.f)
+            planned_at = t;
     }
+    // The check before a tick's navigation sees the time of the ticks before it, rounded
+    // in float: the plan comes in the 31st or 32nd tick.
+    CHECK(planned_at >= int(demo::Agent::off_route_replan_seconds / dt));
+    CHECK(planned_at <= int(demo::Agent::off_route_replan_seconds / dt) + 3);
 }
 
 namespace {
@@ -1231,7 +1225,6 @@ void take_player(demo::Simulation &scene, Camera2D &camera, Vec2 to) {
 
 TEST_CASE("a floating origin moves to the player's chunk and keeps the world where it was") {
     demo::Simulation scene(8, 42);
-    scene.tuning().motion.numerics.local_origin = true;
     scene.set_passing(true);
     Camera2D camera;
     camera.viewport = {1280, 800};

@@ -212,27 +212,8 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"maze"}, {{"a", R"({"passing": "yes"})"}}) == "variants.a.passing must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"wander": "path"})"}}) ==
           R"(variants.a.wander must be "steering" or "route")");
-    // The numerical foundation's switches are an object of booleans (#244).
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {}})"}}) == "");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": true}})"}}) == "");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": true})"}}) == "variants.a.numerics must be a JSON object");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"doublePositions": true}})"}}) ==
-          "Unknown property in variants.a.numerics: doublePositions");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": "on"}})"}}) ==
-          "variants.a.numerics.relativeGuards must be true or false");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": true, "relativeGuards": false}})"}}) ==
-          "");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"arrivalAfterMove": true}})"}}) == "");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"arrivalAfterMove": "yes"}})"}}) ==
-          "variants.a.numerics.arrivalAfterMove must be true or false");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": true}})"}}) == "");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": 0}})"}}) ==
-          "variants.a.numerics.localOrigin must be true or false");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"replanOffRoute": true}})"}}) == "");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"replanOffRoute": "yes"}})"}}) ==
-          "variants.a.numerics.replanOffRoute must be true or false");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": 1}})"}}) ==
-          "variants.a.numerics.rulesInSeconds must be true or false");
+    // The numerical foundation's switches are gone: every one is on (#244, step 11).
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {}})"}}) == "Unknown property in variants.a: numerics");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -272,39 +253,10 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run
         CHECK(alone[i].fingerprint != alone[i + runs.size() / 2].fingerprint);
 }
 
-TEST_CASE("with the rules in seconds, a run at 120 ticks per second is the run without them, bit for bit") {
-    // Step 10 of #244 is a refactor at Demo's own tick rate: each rule in seconds keeps its value
-    // at the reference tick. The scenarios exercise passing (corridor, crossing, bottleneck),
-    // steering and route wander (terrain), reciprocal and legacy avoidance and the overlaps of
-    // Swarm's authored slots.
-    const auto bench = adapter(
-        {"corridor", "crossing", "bottleneck", "swarm", "terrain-24"},
-        {{"off", R"({"passing": true})"},
-         {"on", R"({"passing": true, "numerics": {"rulesInSeconds": true}})"},
-         {"route-off", R"({"wander": "route", "avoidance": "legacy"})"},
-         {"route-on", R"({"wander": "route", "avoidance": "legacy", "numerics": {"rulesInSeconds": true}})"},
-         {"guards-off", R"({"numerics": {"relativeGuards": true}})"},
-         {"guards-on", R"({"numerics": {"relativeGuards": true, "rulesInSeconds": true}})"}},
-        4);
-    const auto [runs, results] = run_all(bench, {1, 2});
-    const std::size_t per_variant = runs.size() / bench.variants().size();
-    for (std::size_t i = 0; i < runs.size(); ++i) {
-        if (runs[i].variant % 2 == 1)
-            continue;
-        CAPTURE(bench.variants()[runs[i].variant].name);
-        CAPTURE(bench.scenarios()[runs[i].scenario].name);
-        CAPTURE(runs[i].seed);
-        const auto &on = results[i + per_variant];
-        REQUIRE(runs[i + per_variant].scenario == runs[i].scenario);
-        REQUIRE(runs[i + per_variant].seed == runs[i].seed);
-        CHECK(values(bench, on) == values(bench, results[i]));
-    }
-}
-
 TEST_CASE("a run at another tick rate plays the same seconds in its own ticks and reports in seconds") {
     const auto bench = adapter({"crossing", "terrain-24"},
-                               {{"t120", R"({"numerics": {"rulesInSeconds": true}})"},
-                                {"t240", R"({"ticksPerSecond": 240, "numerics": {"rulesInSeconds": true}})"},
+                               {{"t120", "{}"},
+                                {"t240", R"({"ticksPerSecond": 240})"},
                                 {"t60", R"({"ticksPerSecond": 60, "passing": true})"}},
                                2);
     const auto [runs, results] = run_all(bench, {3});
@@ -678,7 +630,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     CHECK(files == 6);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
-    // 480, with every numerics switch on; its smoke experiment is an A/A under the same gates.
+    // 480; its smoke experiment is an A/A under the same gates.
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
@@ -692,37 +644,24 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     const auto convergence = nlohmann::json::parse(in);
     CHECK(convergence.at("seeds").at("count") == 30);
     CHECK(convergence.at("baseline") == "tick-480");
-    const nlohmann::json every_switch = {{"relativeGuards", true},
-                                         {"rulesInSeconds", true},
-                                         {"arrivalAfterMove", true},
-                                         {"localOrigin", true},
-                                         {"replanOffRoute", true}};
     for (const auto &[rate, name] : {std::pair{60, "tick-60"}, std::pair{120, "tick-120"},
                                      std::pair{240, "tick-240"}, std::pair{480, "tick-480"}}) {
         CAPTURE(name);
         const auto &variant = convergence.at("variants").at(name);
         CHECK(variant.value("ticksPerSecond", 120) == rate);
-        CHECK(variant.at("numerics") == every_switch);
     }
 }
 
-TEST_CASE("with replanning off a route, Doorway at 60 ticks per second completes the rounds of 480") {
-    // The convergence check's finding (#244): at 60 ticks per second avoidance pushes agent 3
-    // off its route before the door, and it steers into the door frame; the rounds then take
-    // 9.4 s against 8.27 s and a minute completes 36 legs against 42.
+TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480") {
+    // The convergence check's finding (#244): at 60 ticks per second avoidance pushed agent 3
+    // off its route before the door, and it steered into the door frame, until an agent off its
+    // route planned again; a minute then completed 36 legs against 42.
     const BenchScenario doorway{"doorway", Scenario::doorway, 0};
-    const auto legs = [&](unsigned ticks_per_second, bool replan) {
+    const auto legs = [&](unsigned ticks_per_second) {
         BenchVariant variant;
         variant.name = "v";
         variant.ticks_per_second = ticks_per_second;
-        variant.numerics = {.relative_guards = true,
-                            .rules_in_seconds = true,
-                            .arrival_after_move = true,
-                            .local_origin = true,
-                            .replan_off_route = replan};
         return play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs;
     };
-    CHECK(legs(60, false) == 36);
-    CHECK(legs(60, true) == 42);
-    CHECK(legs(480, true) == 42);
+    CHECK(legs(60) == legs(480));
 }

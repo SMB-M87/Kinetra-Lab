@@ -135,31 +135,21 @@ Vec2 FollowScript::slot_target(std::size_t index) const {
     return position + offset;
 }
 
-bool FollowScript::command_due(float dt, const NumericsSettings &numerics) {
-    if (numerics.rules_in_seconds) {
-        // The remainder stays: the next command is due a whole interval after this one was
-        // due, not after the tick that gives it.
-        command_due_ -= dt;
-        if (command_due_ > 0)
-            return false;
-        while (command_due_ <= 0)
-            command_due_ += double(follow_interval);
-        return true;
-    }
-    until_command_ -= dt;
-    if (until_command_ > 0)
+bool FollowScript::command_due(float dt) {
+    // The remainder stays: the next command is due a whole interval after this one was due,
+    // not after the tick that gives it.
+    command_due_ -= dt;
+    if (command_due_ > 0)
         return false;
-    // Per tick the remainder is dropped. A switch to the rules in seconds starts from here.
-    until_command_ = follow_interval;
-    command_due_ = double(follow_interval);
+    while (command_due_ <= 0)
+        command_due_ += double(follow_interval);
     return true;
 }
 
-void FollowScript::update(float dt, std::span<Agent> agents, ShowcaseLegs &legs,
-                          const NumericsSettings &numerics) {
+void FollowScript::update(float dt, std::span<Agent> agents, ShowcaseLegs &legs) {
     for (std::size_t i = 0; i < lures_.size(); ++i)
         travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, kinetra::loop_length(lures_[i].loop));
-    if (!command_due(dt, numerics))
+    if (!command_due(dt))
         return;
     for (std::size_t i = 0; i < agents.size(); ++i)
         if (!legs.released(i))

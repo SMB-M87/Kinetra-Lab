@@ -1,6 +1,6 @@
 {
   "lab": "demo",
-  "description": "Convergence smoke experiment: 240 ticks per second with the rules in seconds against an equal copy under the convergence gates on Bottleneck, ten seeds of ten seconds, an A/A that passes every gate, for the CTest run",
+  "description": "Convergence smoke experiment: 240 ticks per second against an equal copy under the convergence gates on Bottleneck, ten seeds of ten seconds, an A/A that passes every gate, for the CTest run",
   "seconds": 10,
   "budgetSeconds": 60,
   "scenarios": ["bottleneck"],
@@ -12,7 +12,7 @@
     {"metric": "legs_per_min", "margin": 0.01}
   ],
   "variants": {
-    "tick-240": {"ticksPerSecond": 240, "numerics": {"rulesInSeconds": true}},
-    "tick-240-again": {"numerics": {"rulesInSeconds": true}, "ticksPerSecond": 240}
+    "tick-240": {"ticksPerSecond": 240},
+    "tick-240-again": {"ticksPerSecond": 240}
   }
 }

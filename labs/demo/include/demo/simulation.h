@@ -119,9 +119,9 @@ class Simulation {
     /// position the simulation holds, takes and gives (bodies, goals, routes, homes, areas,
     /// the camera's view) is relative to it, a world position minus origin(); only the
     /// terrain's chunks (streamer().terrain(), streamer().preview()) are in world
-    /// coordinates. It is the world's origin, zero, unless NumericsSettings::local_origin
-    /// moved it: arrange() to its layout, and stream() in Terrain when the player is more than
-    /// rebase_chunks chunks from it on an axis.
+    /// coordinates. It starts at the world's origin, zero; arrange() moves it to its layout,
+    /// and stream() in Terrain when the player is more than rebase_chunks chunks from it on an
+    /// axis (#244, D8).
     kinetra::Vec2 origin() const { return streamer_.origin(); }
     /// Handle of the selected agent's body, if one is selected.
     std::optional<kinetra::BodyHandle> selected_body() const;
@@ -179,11 +179,10 @@ class Simulation {
     /// agent drives the new mover at its old body's mover index. Gravity, agents and tuning
     /// stay; the player's goal and route are dropped and agent routes replanned.
     ///
-    /// The layout is in world coordinates. With NumericsSettings::local_origin, origin()
-    /// becomes the corner of the chunk that holds the center of `navigation_area`, and the
-    /// layout is simulated relative to it: a layout moved by whole chunks then runs bit for
-    /// bit as the unmoved one, in the simulation's own coordinates. Without, the origin is
-    /// the world's. When the origin moves, the points the kept agents and the selection hold
+    /// The layout is in world coordinates. origin() becomes the corner of the chunk that holds
+    /// the center of `navigation_area`, and the layout is simulated relative to it: a layout
+    /// moved by whole chunks runs bit for bit as the unmoved one, in the simulation's own
+    /// coordinates. When the origin moves, the points the kept agents and the selection hold
     /// move with it, so they stay where they were in the world, each rounded once as the
     /// float it becomes, and a running showcase, whose points do not, is removed.
     ///
@@ -210,7 +209,7 @@ class Simulation {
     void set_showcase(Showcase showcase);
 
     /// Chunks the player may be from the origin, on either axis, before stream() moves the
-    /// origin to the player's chunk under NumericsSettings::local_origin: 512 units, where a
+    /// origin to the player's chunk: 512 units, where a
     /// float steps by 1/32,768 of a unit, far below the contact slop.
     static constexpr int rebase_chunks = 16;
 
@@ -225,7 +224,7 @@ class Simulation {
     /// itself only decides what the ghost preview samples. Throws what
     /// Camera2D::validate() or Terrain::update() throws.
     ///
-    /// In Terrain under NumericsSettings::local_origin it first moves the origin to the
+    /// In Terrain it first moves the origin to the
     /// player's chunk when the player is more than rebase_chunks chunks from it on an axis
     /// (a floating origin, #381): every position the simulation holds moves by the difference
     /// of the two corners, the terrain becomes its chunks' bodies in the new frame, the
