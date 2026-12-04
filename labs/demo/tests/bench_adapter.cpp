@@ -319,12 +319,15 @@ class Observer {
         }
         fingerprint_.add(std::uint64_t{scene_.population().agents().size()});
         run.fingerprint = fingerprint_.value();
+        touching_now_.clear();
         for (const auto pair : sweep_.pairs(boxes_)) {
             const auto hit = kinetra::collide(scene_.bodies().body(movers[pair.first]),
                                               scene_.bodies().body(movers[pair.second]));
             if (!hit)
                 continue;
             ++run.contact_ticks;
+            touching_now_.push_back(
+                std::minmax(handle_key(movers[pair.first]), handle_key(movers[pair.second])));
             run.deepest_overlap = std::max(run.deepest_overlap, hit->penetration);
             if (hit->penetration <= deep_overlap)
                 continue;
@@ -333,6 +336,17 @@ class Observer {
                   std::to_string(pair.first) + '-' + std::to_string(pair.second) + ' ' +
                       exact(double(hit->penetration)));
         }
+        // An episode begins where a pair touches that did not after the last tick; handles,
+        // unlike mover indices, survive streaming.
+        std::sort(touching_now_.begin(), touching_now_.end());
+        for (const auto &pair : touching_now_)
+            run.contact_episodes += !std::binary_search(touching_.begin(), touching_.end(), pair);
+        std::swap(touching_, touching_now_);
+    }
+
+    /// A body handle as one number, for the sorted pairs.
+    static std::uint64_t handle_key(kinetra::BodyHandle handle) {
+        return std::uint64_t{handle.slot} << 32 | handle.generation;
     }
 
     void event(std::uint64_t tick, int agent, const char *what, const std::string &detail) {
@@ -355,15 +369,19 @@ class Observer {
     kinetra::BoundsCache bounds_;
     kinetra::OverlapSweep sweep_;
     kinetra_lab::testing::Fingerprint fingerprint_;
+    /// The pairs of moving bodies that touched after the last tick and after this one, by
+    /// handle_key(), sorted.
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> touching_, touching_now_;
 };
 
 /// The statistics in the order of Demo's objective, then the descriptive ones.
-constexpr std::array<CrowdStatistic, 10> statistic_list{{
+constexpr std::array<CrowdStatistic, 11> statistic_list{{
     {"Deep overlaps (pair-ticks)", "deep_overlaps",
      [](const CrowdRun &r) { return double(r.deep_overlaps); }},
     {"Exhausted sweep budgets (ticks)", "sweep_exhausted",
      [](const CrowdRun &r) { return double(r.sweep_exhausted); }},
     {"Contact (pair-s)", "contact_pair_s", [](const CrowdRun &r) { return r.contact_seconds(); }},
+    {"Contact episodes", "contact_episodes", [](const CrowdRun &r) { return double(r.contact_episodes); }},
     {"Legs / min", "legs_per_min", [](const CrowdRun &r) { return r.legs_per_minute(); }},
     {"Formation error (units)", "formation_error", [](const CrowdRun &r) { return r.formation_error(); }},
     {"Waiting (agent-s)", "waiting_agent_s", [](const CrowdRun &r) { return r.waiting_seconds(); }},
@@ -432,6 +450,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("deepest_overlap"),
         field("avoidance_limited_agent_s"),
         field("ticks_per_second"),
+        field("contact_episodes"),
     };
     return {values.begin(), values.end()};
 }
@@ -510,8 +529,8 @@ CrowdRun BenchAdapter::run(const kinetra::ExperimentRun &run,
 void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
     out << r.ticks << ',' << r.agents << ',' << exact(r.simulated(r.awake_ticks)) << ',' << r.deep_overlaps
         << ',' << exact(double(r.deepest_overlap)) << ',' << r.sweep_exhausted << ','
-        << exact(r.contact_seconds()) << ',' << r.legs << ',' << r.legs_timed_out << ','
-        << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
+        << exact(r.contact_seconds()) << ',' << r.contact_episodes << ',' << r.legs << ',' << r.legs_timed_out
+        << ',' << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint);
 }

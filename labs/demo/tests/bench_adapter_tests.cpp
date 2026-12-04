@@ -312,6 +312,8 @@ TEST_CASE("a run at another tick rate plays the same seconds in its own ticks an
               doctest::Approx(double(result.contact_ticks) / variant.ticks_per_second));
         CHECK(result.legs_per_minute() == doctest::Approx(double(result.legs) * 30));
         CHECK(result.agents > 0);
+        // An episode lasts at least one tick.
+        CHECK(result.contact_episodes <= result.contact_ticks);
     }
     // Another tick is another run.
     CHECK(results[0].fingerprint != results[2].fingerprint);
@@ -486,7 +488,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 17);
+    REQUIRE(header.size() == 18);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -494,8 +496,9 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(row.back().find_first_not_of("0123456789abcdef") == std::string::npos);
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
-    CHECK(std::stod(row[10]) == result.formation_error());
-    CHECK(std::stod(row[11]) == result.waiting_seconds());
+    CHECK(row[7] == std::to_string(result.contact_episodes));
+    CHECK(std::stod(row[11]) == result.formation_error());
+    CHECK(std::stod(row[12]) == result.waiting_seconds());
     // Every statistic of report() is a column of runs.csv but the time per tick.
     for (const auto &statistic : crowd_statistics())
         CHECK((statistic.column == "tick_us" ||
@@ -517,7 +520,7 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     std::string header, line;
     REQUIRE(std::getline(csv, header));
     CHECK(header ==
-          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,legs_per_min,"
+          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,legs_per_min,"
           "formation_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
           "tick_us");
     REQUIRE(std::getline(csv, line));
@@ -527,7 +530,7 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     CHECK(chaos[1] == "chaos");
     CHECK(chaos[2] == "2");
     // Runs are in matrix order: scenario, then seed.
-    CHECK(std::stod(chaos[6]) ==
+    CHECK(std::stod(chaos[7]) ==
           doctest::Approx((results[0].legs_per_minute() + results[1].legs_per_minute()) / 2).epsilon(1e-3));
     REQUIRE(std::getline(csv, line));
     CHECK(fields(line)[1] == "doorway");
@@ -587,6 +590,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           .deepest_overlap = 0.25f,
                           .sweep_exhausted = 2,
                           .contact_ticks = 240,
+                          .contact_episodes = 17,
                           .legs = 30,
                           .legs_timed_out = 1,
                           .formation_distance = 360,
@@ -599,7 +603,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the deep overlaps and the exhausted sweeps.
-    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000};
+    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000, 17};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -633,7 +637,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     CHECK(BenchMetrics::metrics[3].lower_is_better);
 
     auto bad = line;
-    bad[12] = "30x";
+    bad[13] = "30x";
     CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
     line.pop_back();
     CHECK_THROWS_AS(metrics.values(line), std::runtime_error);
@@ -672,7 +676,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
         const auto json = nlohmann::json::parse(in);
         CHECK(json.at("gates") == nlohmann::json::parse(R"([
             {"metric": "deep_overlaps_and_exhausted_sweeps", "margin": 0},
-            {"metric": "contact_pair_s", "margin": 0.2},
+            {"metric": "contact_episodes", "margin": 0.2},
             {"metric": "legs_per_min", "margin": 0.01}])"));
     }
     std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "convergence.json");

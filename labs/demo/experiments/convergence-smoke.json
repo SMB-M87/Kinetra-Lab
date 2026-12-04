@@ -8,7 +8,7 @@
   "baseline": "tick-240",
   "gates": [
     {"metric": "deep_overlaps_and_exhausted_sweeps", "margin": 0},
-    {"metric": "contact_pair_s", "margin": 0.2},
+    {"metric": "contact_episodes", "margin": 0.2},
     {"metric": "legs_per_min", "margin": 0.01}
   ],
   "variants": {

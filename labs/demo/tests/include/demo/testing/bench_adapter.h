@@ -71,6 +71,11 @@ struct CrowdRun {
     std::uint64_t sweep_exhausted{};
     /// Pair-ticks in which two moving bodies touched or overlapped (kinetra::collide()).
     std::uint64_t contact_ticks{};
+    /// Contact episodes: the times a pair of moving bodies, by their handles, touched after a
+    /// tick where it did not after the tick before. Most last one tick at a depth near the
+    /// contact slop, so pair-seconds in contact shrink with the tick where episodes do not
+    /// (the convergence check, #244).
+    std::uint64_t contact_episodes{};
     /// Commanded legs that ended by arrival, and those that ran out of time.
     std::uint64_t legs{}, legs_timed_out{};
     /// Distance from each agent of a follow script (Fleet, Swarm) to its slot, summed over the
@@ -140,7 +145,7 @@ class BenchAdapter {
     /// The compared columns of runs.csv, the key first.
     static constexpr std::string_view columns =
         "variant,scenario,seed,ticks,agents,awake_agent_s,deep_overlaps,deepest_overlap,sweep_exhausted,"
-        "contact_pair_s,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
+        "contact_pair_s,contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint";
 
     /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
@@ -243,6 +248,10 @@ class BenchMetrics {
         Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true,
                Pooling::difference, false},
         Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio, false},
+        // Descriptive in the objective; the convergence check gates contact by it, since an
+        // episode counts the same at every tick rate (#244, step 10).
+        Metric{"contact_episodes", "contact episodes between moving bodies", true, Pooling::difference,
+               false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377).
     static constexpr std::array objective{
