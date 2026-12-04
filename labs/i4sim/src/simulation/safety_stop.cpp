@@ -235,6 +235,10 @@ void SafetyStop::run(MoverStep &step) {
         }
         stopped_until_[i] = goals.tick + 1;
         ++stop_ticks_;
+        if (blocker && *blocker >= goals.fleet.movers.size())
+            ++border_stop_ticks_;
+        if (step.infeasible)
+            ++infeasible_stop_ticks_;
     } else if (move != wanted) {
         ++negligible_cuts_;
     }

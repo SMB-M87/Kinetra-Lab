@@ -79,6 +79,10 @@ class MoverSteering {
 
     /// Movers whose reciprocal avoidance was infeasible or overridden in the last tick.
     std::size_t avoidance_limited() const { return avoidance_limited_; }
+    /// Mover-ticks, over the whole run, in which a mover's reciprocal avoidance was infeasible
+    /// (kinetra::AvoidanceResult::feasible false): no velocity within the limits satisfied every
+    /// constraint, so the minimax relaxation let a pair close. replay() does not count.
+    std::uint64_t infeasible_solves() const { return infeasible_solves_; }
     /// Whether each tick keeps what the movers' steering read, for refill() (Simulation::
     /// keep_steering()); off by default, so a headless run copies nothing. Takes effect from
     /// the next tick.
@@ -122,14 +126,18 @@ class MoverSteering {
         const PerTickSettings &motion;
     };
 
+    /// What steer() tells of one mover's steering: whether it counts as limited, and whether
+    /// its reciprocal avoidance was infeasible (kinetra::AvoidanceResult::feasible false).
+    struct Steered {
+        bool limited{}, infeasible{};
+    };
     /// Steers mover `index`, the fleet's `m`, from `read` under its profile's alternative of
-    /// ProfileSteering: writes `m.forces` and the aids when it is aided. Returns whether it
-    /// counts as limited.
-    bool steer(std::size_t index, Mover &m, const SteeringRead &read);
+    /// ProfileSteering: writes `m.forces` and the aids when it is aided.
+    Steered steer(std::size_t index, Mover &m, const SteeringRead &read);
     /// One mover's steering in a tick or a replay: what steer() hands every profile.
     struct Call;
     /// The steering of each profile, which steer() visits; each returns whether the mover
-    /// counts as limited.
+    /// counts as limited, and Reciprocal's sets the call's `infeasible`.
     bool steer_as(const ImprovedSteering &, Call &call);
     bool steer_as(const OriginalSteering &, Call &call);
     bool steer_as(const ExperimentalRvoSteering &, Call &call);
@@ -142,6 +150,7 @@ class MoverSteering {
     void constrain(Call &call);
 
     std::size_t avoidance_limited_{};
+    std::uint64_t infeasible_solves_{};
     bool keep_inputs_{};
     /// The choice of the diagnosis and the aids of the last tick, or of the last refill.
     Record record_;

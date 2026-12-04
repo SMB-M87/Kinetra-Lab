@@ -43,6 +43,12 @@ struct MotionRun {
     /// SAFETY STOP's every cut, in mover-ticks, and those of a negligible length
     /// (`MotionStep::safety_cuts()`).
     std::uint64_t safety_cuts{}, negligible_cuts{};
+    /// The causes of #245's baseline, in mover- and pair-ticks: of `safety_stop_ticks`, those a
+    /// border cut and those after an infeasible solve of the mover's reciprocal avoidance
+    /// (`MotionStep::border_safety_stop_ticks()`); of `contact_ticks`, those of a mover with a
+    /// border; and the mover-ticks whose reciprocal avoidance was infeasible
+    /// (`MotionStep::infeasible_solves()`).
+    std::uint64_t border_stop_ticks{}, infeasible_stop_ticks{}, border_contact_ticks{}, infeasible_solves{};
     /// Ticks run after the warm-up, and over them: products completed per simulated hour,
     /// zero without such ticks; mover-seconds waiting by displacement
     /// (`FlowMetrics::waiting_by_displacement()`); and mover-seconds with an active goal.
