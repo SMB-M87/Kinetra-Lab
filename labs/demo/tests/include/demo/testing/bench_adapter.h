@@ -90,6 +90,17 @@ struct CrowdRun {
     std::uint64_t waiting_windows{};
     /// Agent-ticks in which an agent's avoidance could not meet every constraint.
     std::uint64_t avoidance_limited{};
+    /// How the agents' paths look (#247, step 4), by kinetra_lab::testing::PathMeasure over every
+    /// agent-tick with the velocity above a tenth of the top speed before and after the tick:
+    /// radians of heading change per world unit travelled; the 95th percentile of the heading
+    /// change per unit of a tick; and the distance travelled on the commanded legs that ended by
+    /// arrival over their straight lines from start to end, zero without such a leg, with those
+    /// legs.
+    double turning_per_unit{}, peak_curvature{}, path_length_ratio{};
+    std::uint64_t measured_legs{};
+    /// Spans of a smoothed route that failed the obstacle check and fell back to the route's own
+    /// segment (#247); zero while Demo smooths no route.
+    std::uint64_t smoothing_fallbacks{};
     /// Every moving body's position and velocity after every tick, and the number of agents,
     /// hashed (kinetra_lab::testing::Fingerprint): equal for equal runs on any machine.
     std::uint64_t fingerprint{};
@@ -152,7 +163,9 @@ class BenchAdapter {
         "variant,scenario,seed,ticks,agents,awake_agent_s,deep_overlaps,deepest_overlap,sweep_exhausted,"
         "contact_pair_s,contact_episodes,agent_contact_episodes,player_contact_episodes,"
         "prop_contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
-        "avoidance_limited_agent_s,fingerprint";
+        "avoidance_limited_agent_s,fingerprint,turning_per_unit,peak_curvature,path_length_ratio,measured_"
+        "legs,"
+        "smoothing_fallbacks";
 
     /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
@@ -265,6 +278,18 @@ class BenchMetrics {
                false},
         Metric{"player_contact_episodes", "contact episodes of the player", true, Pooling::difference, false},
         Metric{"prop_contact_episodes", "contact episodes of props with agents or props", true,
+               Pooling::difference, false},
+        // How the paths look (#247, step 4), descriptive until an experiment gates them, as
+        // paths.json does: rates that are positive wherever agents move, so turning and peak
+        // curvature pool by log ratio, each scenario weighing the same; the path length ratio is
+        // zero in a scenario without arrivals, as Terrain, so it pools by difference.
+        Metric{"turning_per_unit", "heading change per unit travelled, in radians", true, Pooling::log_ratio,
+               false},
+        Metric{"peak_curvature", "95th percentile of a tick's heading change per unit, in radians", true,
+               Pooling::log_ratio, false},
+        Metric{"path_length_ratio", "distance travelled per arrived leg over its straight line", true,
+               Pooling::difference, false},
+        Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true,
                Pooling::difference, false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377); tier 2

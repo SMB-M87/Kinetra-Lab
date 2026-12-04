@@ -782,6 +782,55 @@ TEST_CASE("a gate under the rule at_most passes only when every run of the candi
                          std::invalid_argument);
 }
 
+TEST_CASE("a gate under the rule better passes only when the candidate is better beyond its margin") {
+    using bench::Verdict;
+    CHECK(bench::verdict_name(Verdict::not_better) == "not better");
+    // 10 % more products, as #247 asks 10 % less turning; products is tier 2, so the gate keeps
+    // its index.
+    const auto gain = bench::with_gate(objective(), "products_per_hour", 0.1, bench::Rule::better);
+    CHECK(gain.gates == std::vector<std::size_t>{1});
+    CHECK(gain.tiers[1].rule == bench::Rule::better);
+    const auto compare_gated = [&](const Values &values) {
+        auto all = runs("base", baseline_values);
+        const auto candidate = runs("candidate", values);
+        all.insert(all.end(), candidate.begin(), candidate.end());
+        return bench::compare(gain, bench::pair_variants(all, "base"));
+    };
+    // An A/A, as paths.json runs on main: equivalent, so not better, and the gate fails.
+    const auto same = compare_gated(baseline_values);
+    CHECK(pooled(same.at(0), 1).verdict == Verdict::not_better);
+    CHECK(same.at(0).verdict == Verdict::not_better);
+    CHECK(same.at(0).deciding_tier == std::optional<std::size_t>{1});
+    CHECK(same.at(0).failed_gates == std::vector<std::size_t>{1});
+    CHECK(bench::verdict_status(same) == 1);
+    const auto report = bench::report_markdown(gain, same, {"Test", {}});
+    CHECK(report.find("| candidate | base | **not better** |") != std::string::npos);
+    CHECK(report.find("better beyond 10 %") != std::string::npos);
+    CHECK(report.find("A gate whose margin reads *better beyond* asks for a gain") != std::string::npos);
+    // 5 % more is better on its own, but not beyond the margin: not better.
+    const auto little = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 1.05; });
+    CHECK(pooled(compare_gated(little).at(0), 1).verdict == Verdict::not_better);
+    // 20 % more passes: better on the gate decides nothing, and the candidate passes.
+    const auto much = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 1.2; });
+    const auto passed = compare_gated(much);
+    CHECK(pooled(passed.at(0), 1).verdict == Verdict::better);
+    CHECK(passed.at(0).verdict == Verdict::equivalent);
+    CHECK_FALSE(passed.at(0).deciding_tier);
+    CHECK(passed.at(0).failed_gates.empty());
+    CHECK(bench::verdict_status(passed) == 0);
+    CHECK(bench::report_markdown(gain, passed, {"Test", {}}).find("every gate passes") != std::string::npos);
+    // 20 % fewer stays worse.
+    const auto fewer = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 0.8; });
+    const auto lost = compare_gated(fewer);
+    CHECK(pooled(lost.at(0), 1).verdict == Verdict::worse);
+    CHECK(lost.at(0).verdict == Verdict::worse);
+    CHECK(bench::verdict_status(lost) == 1);
+    // No floor and no limit under it.
+    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "products_per_hour", 0.1, bench::Rule::better, 1),
+                         "The gate products_per_hour has a floor, which only the rule not_worse takes",
+                         std::invalid_argument);
+}
+
 TEST_CASE("under a gate, a difference on another tier is a finding and not the verdict") {
     const auto objective_with_gate = bench::with_gate(objective(), "products_per_hour", 0.01);
     const auto compare_gated = [&](const std::vector<bench::RunValues> &candidate) {

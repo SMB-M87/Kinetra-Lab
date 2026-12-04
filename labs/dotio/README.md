@@ -211,7 +211,7 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | Scenario | A difficulty: `easy`, `medium` or `hard` |
 | Variant | An enemy tuning: `{}`, or `{"wander": "path"}` for wandering by path instead of steering |
 | `seconds` | Simulated time at 60 updates per second, rounded up to a whole update |
-| `runs.csv` | Per run the sums the statistics form rates from: ticks, enemy-ticks in each state, spawns, kills, contacts with the player, damage, deaths, arrows, sightings, pursuits found and given up, recoveries, kamikazes, route-following ticks without a route, stuck episodes (two seconds within 25 legacy pixels outside attack), ticks more than 2 legacy pixels into a wall, the attack distance, and `fingerprint`, the positions of the player and every enemy once per simulated second. `elapsed_ms` is the time of the simulation updates alone, without the scripted player |
+| `runs.csv` | Per run the sums the statistics form rates from: ticks, enemy-ticks in each state, spawns, kills, contacts with the player, damage, deaths, arrows, sightings, pursuits found and given up, recoveries, kamikazes, route-following ticks without a route, stuck episodes (two seconds within 25 legacy pixels outside attack), ticks more than 2 legacy pixels into a wall, the attack distance, `fingerprint`, the positions of the player and every enemy once per simulated second, and how the enemies' paths look ([paths](#paths)): `turning_per_cell`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks`. `elapsed_ms` is the time of the simulation updates alone, without the scripted player |
 | Output | The table of statistics per variant, one column per difficulty, and the fingerprints of the difficulties, which combine their seeds as the benchmark did; `statistics.csv` with `--output` |
 | Event log | `events/VARIANT/DIFFICULTY-SEED.csv`, a line per counted event: `tick,slot,event,detail`, where `event` is `spawn`, `state` (`detail` `from>to`), `stuck`, `contact`, `killed`, `retired` or `death` (no slot) |
 
@@ -219,7 +219,8 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | --- | --- | --- |
 | [standard.json](experiments/standard.json) | 12 seeds of 180 s at every difficulty | The behavior benchmark's games; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, the same on every platform: `kinetra_dotio_bench_standard` (label `soak`) compares it in CI on Linux and on Windows with GCC and Clang |
 | [wander.json](experiments/wander.json) | The same, steering and path wander | The two wander modes side by side |
-| [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal; `compare` refuses the two outputs, as Dotio has no metrics for the comparison |
+| [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal; `compare` refuses the two outputs, as Dotio has no tiers and the experiment no gates |
+| [paths.json](experiments/paths.json) | 30 seeds of 180 s at every difficulty, today's pursuit (`grid`, the `baseline`) against `smoothed`, under six `gates` | #247's acceptance for Dotio ([paths](#paths)); until step 6 gives `smoothed` its switch both sides are today's pursuit, so its two gates toward a gain fail on `main` |
 | [soak.json](experiments/soak.json) | Seed 1 for 100,020 ticks | `kinetra_dotio_bench_soak` (label `soak`): every update runs one tick |
 
 ```sh
@@ -231,6 +232,27 @@ cmake --build --preset release --target kinetra_bench
 The game and the scripted player are the same on every platform: the player picks the direction of each walk with Kinetra's `unit_vector` (its `cos` and `sin`), which rounds alike on every C library, where the behavior benchmark took the C library's `sinf` and `cosf`, which differ in the last bit between glibc and Windows' C runtime ([#372](https://github.com/SMB-M87/Kinetra-Lab/issues/372)). On glibc the two give the same goal cell for every one of the player's 3,600 angles and 11 distances, so the switch left [standard.recording.csv](experiments/standard.recording.csv) bit for bit as it was recorded.
 
 `kinetra_dotio_cornered_benchmark [--updates N]` times what the experiments do not: a cornered enemy, recovering two cells from a standing or walking player in an arena without a shelter, so that every shelter search finds nothing. CTest runs it for 600 updates as `kinetra_dotio_cornered_smoke`, which fails when the enemy leaves its recovery.
+
+#### Paths
+
+[#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) smooths the routes enemies follow; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#acceptance) is measured by [paths.json](experiments/paths.json) with three columns per run, from `kinetra_lab::testing::PathMeasure` in Lab's shared test helpers ([path_measure.h](../shared/tests/include/kinetra_lab/testing/path_measure.h)), which observes and changes nothing:
+
+- **`turning_per_cell`**: the absolute changes of each enemy's velocity heading, summed, over the distance it travels, in radians per grid cell, over the updates of enemies that are not frozen with their velocity above a tenth of their top speed before and after the update. The top speed is the speed at which the strongest state's push settles under friction.
+- **`peak_curvature`**: the 95th percentile, by nearest rank, of an update's heading change over its displacement, over the same updates.
+- **`path_length_ratio`**: the distance travelled in the pursuits that found the player or gave up, over the straight lines from where each began to where it ended (`measured_legs`), zero without one.
+- **`smoothing_fallbacks`**: spans of a smoothed route that failed the obstacle check; zero until step 6.
+
+Dotio has no objective of its own ([D10](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#d10-dotios-objective) holds Easy and Medium in a band, which no rule states), so `BenchMetrics` are descriptive and only the experiment's gates decide: turning per cell and peak curvature [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %; path length, pursuit success (the share of ended pursuits that found the player) and pursuit duration *not worse* within 1 %; wall overlaps *not worse* within one enemy-tick per run. Until step 6 gives the variant `smoothed` its switch, both sides are today's pursuit, so the two gates toward a gain fail, *not better*, by design.
+
+The baseline, today's pursuit, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 180 s, 25 s on four threads):
+
+| Difficulty | Turning (rad per cell) | Peak curvature (rad per cell) | Path length per pursuit | Pursuit success | Pursuit (s) |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 1.377 | 3.747 | 1.126 | 70.9 % | 4.00 |
+| Medium | 1.133 | 3.429 | 1.183 | 91.5 % | 2.96 |
+| Hard | 1.032 | 3.342 | 1.160 | 98.6 % | 2.06 |
+
+No run had an enemy-tick in a wall.
 
 Not covered: balance and desktop feel (a playtest), recovery under real play, and a swept teleport route.
 
