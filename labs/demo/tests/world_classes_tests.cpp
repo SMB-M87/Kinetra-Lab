@@ -1,5 +1,6 @@
 // The classes that hold a part of the scene's state, and the tick's systems: their contracts
 // on their own, without a scene around them. The scene's suites and characterizations cover them in use.
+#include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/world/body_store.h"
 #include "demo/world/motion_aids.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <set>
@@ -811,4 +813,111 @@ TEST_CASE("a population places, commands and evicts its agents") {
     CHECK(population.agents()[1].home() == Vec2{6, 0});
     CHECK(bodies.body(movers[3]).position == Vec2{6, 0});
     CHECK_FALSE(selection.home().has_value());
+}
+
+TEST_CASE("the passing coordinator's tuning keeps the rules in seconds at every tick rate, and is the "
+          "same at 120 ticks per second either way") {
+    demo::MotionTuning in_ticks, in_seconds;
+    in_seconds.numerics.rules_in_seconds = true;
+    const auto at = [](const demo::MotionTuning &motion, double ticks_per_second) {
+        return demo::passing_coordination(motion, float(1.0 / ticks_per_second), 1);
+    };
+    const auto reference = at(in_ticks, 120);
+    CHECK(reference.prediction.sample_interval == 4);
+    // At the reference tick the rules in seconds change no number.
+    const auto same = at(in_seconds, 120);
+    CHECK(same.prediction.sample_interval == reference.prediction.sample_interval);
+    CHECK(same.progress_distance == reference.progress_distance);
+    CHECK(same.prediction.speed == reference.prediction.speed);
+    CHECK(same.prediction.horizon == reference.prediction.horizon);
+    CHECK(same.timeout_steps == reference.timeout_steps);
+    CHECK(same.stop_speed == reference.stop_speed);
+    // In seconds, the sample interval is the same time and the progress the same distance at
+    // every tick rate; per tick, both follow the tick.
+    for (const auto &[rate, samples] : {std::pair{60.0, 2}, std::pair{240.0, 8}, std::pair{480.0, 16}}) {
+        CAPTURE(rate);
+        const auto seconds = at(in_seconds, rate);
+        CHECK(seconds.prediction.sample_interval == samples);
+        CHECK(seconds.progress_distance == reference.progress_distance);
+        const auto ticks = at(in_ticks, rate);
+        CHECK(ticks.prediction.sample_interval == 4);
+        CHECK(ticks.progress_distance == doctest::Approx(reference.progress_distance * 120 / rate));
+        // The rules that were in seconds already are so either way.
+        CHECK(seconds.timeout_steps == ticks.timeout_steps);
+        CHECK(seconds.timeout_steps == std::uint64_t(4 * rate));
+    }
+}
+
+TEST_CASE("reciprocal avoidance escapes an overlap within one update, or with the rules in seconds within "
+          "one reference tick") {
+    BodyStore bodies;
+    Body player = at(0);
+    player.motion = kinetra::Motion::controlled;
+    bodies.add_mover(player);
+    bodies.set_player(bodies.movers()[0]);
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    std::vector<demo::Agent> agents;
+    PlayerWalker walker;
+    SteeringRecord record;
+    demo::PassingAdapter passing;
+    record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
+    const PlayerControl control;
+    for (const bool in_seconds : {false, true}) {
+        CAPTURE(in_seconds);
+        demo::Tuning tuning;
+        tuning.motion.numerics.rules_in_seconds = in_seconds;
+        demo::TickContext tick{.dt = 1.f / 240,
+                               .control = control,
+                               .tuning = tuning,
+                               .reciprocal_avoidance = true,
+                               .bodies = bodies,
+                               .terrain = terrain,
+                               .agents = agents,
+                               .walker = walker,
+                               .record = record,
+                               .passing = passing};
+        demo::PrepareTick{}.run(tick);
+        // Zero is Kinetra's one update, `dt`.
+        CHECK(tick.snapshot.avoidance.overlap_horizon == (in_seconds ? demo::reference_tick_seconds : 0.f));
+    }
+    // The reference tick is Demo's tick at 120 ticks per second, as the simulation receives it.
+    CHECK(demo::reference_tick_seconds == float(demo::tick_seconds));
+}
+
+TEST_CASE("with the rules in seconds a steering wanderer's angle drifts once per reference tick at any "
+          "tick rate") {
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    // A body that travels, within its home range: its goal follows from its velocity and its
+    // wander angle alone.
+    Body body = at(1);
+    body.velocity = {3, 1};
+    const auto goals = [&](bool in_seconds, double ticks_per_second, int ticks) {
+        demo::Tuning tuning;
+        tuning.motion.numerics.rules_in_seconds = in_seconds;
+        demo::Agent agent({}, 0, {0, 0}, 7);
+        agent.update_visibility(kinetra::bounds(body), body);
+        REQUIRE(agent.active());
+        std::vector<Vec2> result;
+        for (int tick = 0; tick < ticks; ++tick)
+            result.push_back(
+                agent.advance_navigation(float(1.0 / ticks_per_second), body, terrain.navigation(), tuning));
+        return result;
+    };
+    // At 120 ticks per second, one draw per tick either way.
+    CHECK(goals(true, 120, 12) == goals(false, 120, 12));
+    const auto reference = goals(true, 120, 12);
+    for (const auto rate : {60, 240, 480}) {
+        CAPTURE(rate);
+        const auto seconds = goals(true, rate, 12 * rate / 120);
+        const auto ticks = goals(false, rate, 12 * rate / 120);
+        // After the same seconds, the same angle: the same draws, each of one reference tick.
+        CHECK(seconds.back() == reference.back());
+        CHECK(ticks.back() != reference.back());
+    }
+    // At 240 ticks per second the angle holds for two ticks between draws.
+    const auto fine = goals(true, 240, 4);
+    CHECK(fine[1] == reference[0]);
+    CHECK(fine[3] == reference[1]);
 }

@@ -119,7 +119,21 @@ kinetra::Vec2 Agent::steer_wander(Wandering &wandering, float dt, const kinetra:
     // A switch to route wander plans its first leg at once.
     leave_trip(goal());
     wandering.leg_left = 0;
-    wander_angle_ = wrapped_angle(wander_angle_ + kinetra::uniform_signed_unit(random_) * wander.jitter * dt);
+    if (tuning.motion.numerics.rules_in_seconds) {
+        // The angle drifts by one draw per reference tick, at any tick rate: a random walk
+        // whose spread per second does not depend on the tick, which a draw per tick scaled by
+        // the tick would make shrink at finer ticks. At 120 ticks per second it is one draw per
+        // tick, as below, bit for bit.
+        wander_drift_due_ += dt;
+        while (wander_drift_due_ >= double(reference_tick_seconds)) {
+            wander_drift_due_ -= double(reference_tick_seconds);
+            wander_angle_ = wrapped_angle(wander_angle_ + kinetra::uniform_signed_unit(random_) *
+                                                              wander.jitter * reference_tick_seconds);
+        }
+    } else {
+        wander_angle_ =
+            wrapped_angle(wander_angle_ + kinetra::uniform_signed_unit(random_) * wander.jitter * dt);
+    }
     if (length(body.velocity) > tuning.motion.max_speed * stall_speed_fraction) {
         heading_ = kinetra::atan2(body.velocity.y, body.velocity.x);
         stalled_ = std::max(stalled_ - dt, 0.f);
