@@ -158,9 +158,12 @@ class BenchMetrics {
         // each cut is a tick in which steering would have let a mover touch. A negligible cut
         // (at most `negligible_cut_mm_s`) is a mover flush with a neighbor or border that
         // rounding puts a hair inside the gap, and does not count. With SAFETY STOP off the
-        // cuts are zero and the contacts count, in pair-ticks.
-        Metric{"steering_contacts",
-               "SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-ticks", true,
+        // cuts are zero and the contacts count. In simulated time, mover- and pair-seconds at the
+        // variant's step, so that steps compare (settled with the user on 2026-12-04): a cut
+        // that lasts as long counts eight times the ticks at 1600 steps per second as at 200,
+        // while within one step seconds are the ticks times a constant and judge alike.
+        Metric{"steering_contact_s",
+               "SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds", true,
                false, true},
         Metric{"products_per_hour", "products per simulated hour", false, true, false},
         Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
@@ -182,17 +185,11 @@ class BenchMetrics {
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
                false},
         Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
-        // Tier 1 in simulated time: the same cuts and contacts at the variant's step, so that a
-        // convergence experiment compares steps, as mover-ticks grow with the step (#244, D1). A
-        // convergence experiment gates it; the objective's tier 1 stays in ticks.
-        Metric{"steering_contact_s",
-               "SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds", true,
-               false, true},
     };
     /// Lexicographic, with the design's margins (D4): none on contacts, 1 % on throughput and
     /// 5 % on waiting.
     static constexpr std::array objective{
-        Tier{"steering_contacts", 0},
+        Tier{"steering_contact_s", 0},
         Tier{"products_per_hour", 0.01},
         Tier{"waiting_s_per_goal_h", 0.05},
     };
@@ -205,8 +202,8 @@ class BenchMetrics {
     /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
     /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
     /// `ticks_per_second` and `replay`. Counters in ticks become seconds at the variant's step,
-    /// tier 1's in `steering_contact_s`;
-    /// products per hour and waiting by displacement are the run's own, after its warm-up.
+    /// tier 1's among them; products per hour and waiting by displacement are the run's own, after
+    /// its warm-up.
     /// Throws std::runtime_error for another number of fields, an unknown variant or a field
     /// that is not a number.
     std::vector<double> values(std::span<const std::string> fields) const;

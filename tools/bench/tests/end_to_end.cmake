@@ -102,11 +102,12 @@ if(NOT report MATCHES "\\| original-again \\| original \\| \\*\\*equivalent\\*\\
    OR NOT report MATCHES "\\| original-half-speed \\| original \\| \\*\\*worse\\*\\* \\| tier 2, products per simulated hour \\|")
     message(FATAL_ERROR "The comparison did not find the copy equivalent and half the speed worse on throughput:\n${report}")
 endif()
-# Under the convergence gates, tier 1 in mover-seconds among them, an A/A passes every gate.
+# Under the convergence gates, tier 1 in mover-seconds one-sided among them, an A/A passes every
+# gate.
 bench_command(0 run "${CONVERGENCE}" --output "${TEST_DIR}/convergence")
 file(READ "${TEST_DIR}/convergence/report.md" report)
-if(NOT report MATCHES "\\| step-200-again \\| step-200 \\| \\*\\*equivalent\\*\\* \\| every gate equivalent \\|"
-   OR NOT report MATCHES "\\| 4 \\| SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds \\(`steering_contact_s`\\) [^\n]*\\| equivalent, a gate \\|"
+if(NOT report MATCHES "\\| step-200-again \\| step-200 \\| \\*\\*equivalent\\*\\* \\| every gate passes \\|"
+   OR NOT report MATCHES "\\| 1 \\| SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds \\(`steering_contact_s`\\) \\| lower \\| not worse: below max\\(0\\.05 per run, 10 % of the baseline\\) [^\n]*\\| not worse, a gate \\|"
    OR NOT output MATCHES "step-200-again against step-200: equivalent\n")
     message(FATAL_ERROR "The A/A under the convergence gates did not pass every gate:\n${report}${output}")
 endif()
