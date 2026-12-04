@@ -1,6 +1,6 @@
 # Code structure: engine moves, class splits and names
 
-*Moved from [`docs/design/2026-11-29-code-structure.md`](https://github.com/SMB-M87/Kinetra-Lab/blob/053389ea082922c5bf76d7cd47861bcb477f57f9/docs/design/2026-11-29-code-structure.md) at commit 053389e.*
+*Moved from [`docs/design/2026-11-29-code-structure.md`](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-code-structure) at commit 053389e.*
 
 Status: implemented · Branch: `ccr-f145c072-fbwunm` (Lab) and `docs/engine-boundary` (Kinetra) for the plan and the rule; one `refactor/<topic>` branch per step in each repository, listed under [Design](#the-foundation) · Related: [ADR 0019](https://github.com/SMB-M87/Kinetra/blob/a312a547240437d026234d1756538aaa651368ee/docs/decisions/0019-mechanisms-without-game-rules.md), [Shared Lab duplication](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-shared-lab-duplication)
 
