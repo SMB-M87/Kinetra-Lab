@@ -2441,10 +2441,11 @@ TEST_CASE("a queued Improved departure goes around its parked neighbors with or 
 }
 
 TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
-    // Without it, default motion touched in 20,000 ticks until Improved steering took the bounded
-    // escape (#244), which leaves the last millimeters to it no more: steering alone keeps this
-    // run apart now, and SAFETY STOP still cuts. SAFETY STOP's flush is Kinetra's, derived from
-    // the coordinates, and its border gap stays 0.001 mm (#244, step 4): no touch.
+    // Without it, default motion touches in 20,000 ticks: rarely since Improved steering took the
+    // bounded escape (#244), once here since a mover that need not yield steps aside from
+    // standstill when two movers each have their goal within the other (Kinetra #210). SAFETY
+    // STOP's flush is Kinetra's, derived from the coordinates, and its border gap stays 0.001 mm
+    // (#244, step 4): no touch.
     std::uint64_t unguarded = 0;
     for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
@@ -2475,9 +2476,8 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
         CHECK(simulation.motion().negligible_safety_cuts() > 0);
         CHECK(simulation.motion().collisions() == 0);
         CHECK(simulation.motion().contact_ticks() == 0);
-        // Steering alone no longer touches here, and SAFETY STOP has nothing to stop: only its
-        // negligible cuts keep flush movers at the gap.
-        CHECK(unguarded == 0);
+        // Steering alone touches here, and SAFETY STOP stops it.
+        CHECK(unguarded > 0);
         for (const auto &event : events)
             if (event.kind == EventKind::safety_stop) {
                 CHECK(event.movers[0] < simulation.fleet().movers.size());
