@@ -120,7 +120,8 @@ struct BenchVariant {
     /// 1/N simulated seconds, and the run plays the experiment's seconds at that rate.
     unsigned ticks_per_second{default_ticks_per_second};
     /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
-    /// object turns it on: `relativeGuards` (step 4), `rulesInSeconds` (step 10).
+    /// object turns it on: `relativeGuards` (step 4), `rulesInSeconds` (step 10), `arrivalAfterMove`
+    /// (found by step 10's convergence check).
     NumericsSettings numerics;
 };
 

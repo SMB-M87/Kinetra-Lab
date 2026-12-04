@@ -222,6 +222,9 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "variants.a.numerics.relativeGuards must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": true, "relativeGuards": false}})"}}) ==
           "");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"arrivalAfterMove": true}})"}}) == "");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"arrivalAfterMove": "yes"}})"}}) ==
+          "variants.a.numerics.arrivalAfterMove must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": 1}})"}}) ==
           "variants.a.numerics.rulesInSeconds must be true or false");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
@@ -683,7 +686,8 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     const auto convergence = nlohmann::json::parse(in);
     CHECK(convergence.at("seeds").at("count") == 30);
     CHECK(convergence.at("baseline") == "tick-480");
-    const nlohmann::json every_switch = {{"relativeGuards", true}, {"rulesInSeconds", true}};
+    const nlohmann::json every_switch = {
+        {"relativeGuards", true}, {"rulesInSeconds", true}, {"arrivalAfterMove", true}};
     for (const auto &[rate, name] : {std::pair{60, "tick-60"}, std::pair{120, "tick-120"},
                                      std::pair{240, "tick-240"}, std::pair{480, "tick-480"}}) {
         CAPTURE(name);
