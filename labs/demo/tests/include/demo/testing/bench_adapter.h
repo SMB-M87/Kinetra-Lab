@@ -42,16 +42,23 @@ inline constexpr float waiting_distance = 0.01f;
 /// world units, so that the seed gives every showcase a family of nearby runs: the showcases
 /// but Chaos draw nothing from the seed themselves. Seed 0 keeps the authored starts.
 inline constexpr float start_offset = 0.1f;
+/// Demo's tick rate, at which it runs in real time (real_time_ups), and the range a variant's
+/// `ticksPerSecond` may set for the convergence experiment (#244): 60 to 480.
+inline constexpr unsigned default_ticks_per_second = 120;
+inline constexpr unsigned min_ticks_per_second = 60, max_ticks_per_second = 480;
 /// Largest overlap between two moving bodies that is not deep, in world units: contact
 /// correction leaves about 0.001, more means the bodies ran into each other (the crowd
 /// invariants' tolerance).
 inline constexpr float deep_overlap = 0.01f;
 
 /// What one run counts: sums over its ticks, from which the statistics form rates. Ticks are
-/// Demo's fixed ticks, 120 per simulated second; lengths are world units.
+/// the run's ticks, `ticks_per_second` of them per simulated second (Demo's 120 unless the
+/// variant sets another); lengths are world units.
 struct CrowdRun {
     /// Ticks run.
     std::uint64_t ticks{};
+    /// The run's ticks per simulated second, its variant's.
+    double ticks_per_second{default_ticks_per_second};
     /// Agents at the end of the run.
     std::uint64_t agents{};
     /// Agent-ticks of awake agents.
@@ -64,6 +71,11 @@ struct CrowdRun {
     std::uint64_t sweep_exhausted{};
     /// Pair-ticks in which two moving bodies touched or overlapped (kinetra::collide()).
     std::uint64_t contact_ticks{};
+    /// Contact episodes: the times a pair of moving bodies, by their handles, touched after a
+    /// tick where it did not after the tick before. Most last one tick at a depth near the
+    /// contact slop, so pair-seconds in contact shrink with the tick where episodes do not
+    /// (the convergence check, #244).
+    std::uint64_t contact_episodes{};
     /// Commanded legs that ended by arrival, and those that ran out of time.
     std::uint64_t legs{}, legs_timed_out{};
     /// Distance from each agent of a follow script (Fleet, Swarm) to its slot, summed over the
@@ -81,8 +93,8 @@ struct CrowdRun {
     /// kinetra_bench reports it as the run's time.
     double seconds{};
 
-    /// Simulated seconds of `ticks` Demo ticks.
-    static double simulated(std::uint64_t ticks);
+    /// Simulated seconds of `ticks` ticks of this run.
+    double simulated(std::uint64_t ticks) const;
     /// Pair-seconds in contact.
     double contact_seconds() const { return simulated(contact_ticks); }
     /// Legs completed per simulated minute.
@@ -103,8 +115,12 @@ struct BenchVariant {
     bool passing{};
     /// `"wander": "steering"` (the default) or `"route"`.
     WanderMode wander{WanderMode::steering};
+    /// `"ticksPerSecond": N`, the simulation's tick rate, a whole number from
+    /// min_ticks_per_second to max_ticks_per_second; Demo's 120 by default. Every tick takes
+    /// 1/N simulated seconds, and the run plays the experiment's seconds at that rate.
+    unsigned ticks_per_second{default_ticks_per_second};
     /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
-    /// object turns it on: `relativeGuards` (step 4).
+    /// object turns it on: `relativeGuards` (step 4), `rulesInSeconds` (step 10).
     NumericsSettings numerics;
 };
 
@@ -129,25 +145,25 @@ class BenchAdapter {
     /// The compared columns of runs.csv, the key first.
     static constexpr std::string_view columns =
         "variant,scenario,seed,ticks,agents,awake_agent_s,deep_overlaps,deepest_overlap,sweep_exhausted,"
-        "contact_pair_s,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
+        "contact_pair_s,contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint";
 
     /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
-    /// `experiment.variants`. Each run plays `seconds` at Demo's 120 ticks per second (see
+    /// `experiment.variants`. Each run plays `seconds` at its variant's ticks per second (see
     /// ticks()). Throws std::runtime_error naming the problem: an unknown scenario, Gravity,
     /// whose falling shapes are no agents, a Terrain agent count outside 0 to 300, a variant
     /// that is not a JSON object, an unknown property or value in it, or seconds that would
-    /// give more than 100,000,000 ticks.
+    /// give a variant more than 100,000,000 ticks.
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds);
 
     const std::vector<BenchVariant> &variants() const { return variants_; }
     const std::vector<BenchScenario> &scenarios() const { return scenarios_; }
 
-    /// Ticks a run takes to play the experiment's seconds at 120 ticks per second, rounded up:
-    /// 60 seconds are 7,200 ticks.
-    std::uint64_t ticks() const { return ticks_; }
+    /// Ticks a run of `variant` takes to play the experiment's seconds at its ticks per second,
+    /// rounded up: 60 seconds are 7,200 ticks at 120 ticks per second.
+    std::uint64_t ticks(const BenchVariant &variant) const;
 
     /// Plays `run` (indices into variants() and scenarios(), and its seed), and writes its event
     /// log to `event_log` when given. Throws std::runtime_error when a moving body's motion
@@ -171,12 +187,13 @@ class BenchAdapter {
   private:
     std::vector<BenchVariant> variants_;
     std::vector<BenchScenario> scenarios_;
-    std::uint64_t ticks_{};
+    double seconds_{};
 };
 
 /// Demo's metrics and objective for kinetra_bench's paired comparison, read from runs.csv, so
-/// that two outputs compare without running anything. Every variant runs at Demo's 120 ticks per
-/// second, so a line of runs.csv alone gives its values. Thread-safe.
+/// that two outputs compare without running anything. runs.csv holds every rate in seconds at
+/// the run's own ticks per second, so a line alone gives its values; tier 1 counts pair-ticks
+/// and ticks, whose goal of zero is the same at every tick rate. Thread-safe.
 ///
 /// The objective, with its margins settled with the user on 2026-12-03 (#377): tier 1, deep
 /// overlaps and exhausted sweep budgets, with no margin; tier 2, contact, 5 %; tier 3, legs per
@@ -231,6 +248,10 @@ class BenchMetrics {
         Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true,
                Pooling::difference, false},
         Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio, false},
+        // Descriptive in the objective; the convergence check gates contact by it, since an
+        // episode counts the same at every tick rate (#244, step 10).
+        Metric{"contact_episodes", "contact episodes between moving bodies", true, Pooling::difference,
+               false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377).
     static constexpr std::array objective{
@@ -262,12 +283,13 @@ class BenchMetrics {
 /// world and crowd the seed makes already, move nothing. Deterministic for a scene and seed.
 void offset_starts(Simulation &scene, std::uint32_t seed);
 
-/// Plays `ticks` ticks of `scenario` with `seed` under `variant`, with an idle player and the
-/// camera of a new 1280 by 800 session, one tick per frame as Application::advance() runs it,
-/// and counts what happens. Before the first tick, every agent of a showcase moves from its
-/// authored start by at most start_offset in a direction drawn from `seed` (offset_starts());
-/// seed 0 and Terrain keep the starts. With `events`, writes a line
-/// per counted event to it: `tick,agent,event,detail` (see the module README).
+/// Plays `ticks` ticks of `scenario` with `seed` under `variant`, each of 1/N simulated seconds
+/// at the variant's N ticks per second, with an idle player and the camera of a new 1280 by 800
+/// session, one tick per frame as Application::advance() runs it, and counts what happens.
+/// Before the first tick, every agent of a showcase moves from its authored start by at most
+/// start_offset in a direction drawn from `seed` (offset_starts()); seed 0 and Terrain keep the
+/// starts. With `events`, writes a line per counted event to it: `tick,agent,event,detail` (see
+/// the module README).
 CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
                     std::uint64_t ticks, std::ostream *events = nullptr);
 

@@ -2,7 +2,8 @@
 # the first, and checks that the second equals the first, by its runs and its event logs. Then
 # the comparison by Demo's objective: the comparison smoke experiment finds reciprocal avoidance's
 # copy equivalent and legacy steering worse on contact, and `compare` finds two outputs of it
-# equivalent, each variant against itself.
+# equivalent, each variant against itself. Last, the convergence smoke experiment, an A/A at 240
+# ticks per second under the convergence gates, passes every gate.
 file(REMOVE_RECURSE "${TEST_DIR}")
 
 # Runs kinetra_bench with ARGN and fails unless it exits with `expected`.
@@ -53,3 +54,11 @@ foreach(variant reciprocal reciprocal-again legacy)
         message(FATAL_ERROR "compare did not find ${variant} equivalent to itself:\n${output}")
     endif()
 endforeach()
+
+# Under the convergence gates, at another tick rate than Demo's, an A/A passes every gate.
+bench_command(0 run "${CONVERGENCE}" --output "${TEST_DIR}/convergence")
+file(READ "${TEST_DIR}/convergence/report.md" report)
+if(NOT report MATCHES "\\| tick-240-again \\| tick-240 \\| \\*\\*equivalent\\*\\* \\| every gate equivalent \\|"
+   OR NOT output MATCHES "tick-240-again against tick-240: equivalent\n")
+    message(FATAL_ERROR "The A/A under the convergence gates did not pass every gate:\n${report}${output}")
+endif()
