@@ -66,8 +66,10 @@ class Showcase {
     /// Returns the indices of the agents it commanded, valid until the next update(), so
     /// the caller can end what their old goal started (a passing plan). Throws
     /// std::invalid_argument, before anything changes, for a negative or non-finite `dt`,
-    /// or when `agents` holds another number of agents than agent_count().
-    std::span<const std::size_t> update(float dt, std::span<Agent> agents);
+    /// or when `agents` holds another number of agents than agent_count(). `numerics` reaches
+    /// a follow script's command interval (FollowScript::update()).
+    std::span<const std::size_t> update(float dt, std::span<Agent> agents,
+                                        const NumericsSettings &numerics = {});
     /// Leaves agent `index` to a command of the user until it holds at that goal; then the
     /// script takes it back. Throws std::out_of_range for an index beyond agent_count().
     void release(std::size_t index);

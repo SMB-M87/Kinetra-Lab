@@ -34,9 +34,10 @@ struct NumericsSettings {
     /// at Demo's 120 ticks per second (`reference_tick_seconds`), so that a run at 120 ticks
     /// per second is unchanged bit for bit and another tick rate keeps the same rules: the
     /// passing lane guard's sample interval, the progress a passing plan must make, the time
-    /// within which reciprocal avoidance escapes an overlap, and the wander angle's drift,
-    /// which becomes a random walk whose spread per second does not depend on the tick. Off:
-    /// each per tick, as before.
+    /// within which reciprocal avoidance escapes an overlap, the wander angle's drift, which
+    /// becomes a random walk whose spread per second does not depend on the tick, and the
+    /// command interval of a follow script (Fleet, Swarm), which keeps its remainder instead
+    /// of rounding up to whole ticks. Off: each per tick, as before.
     bool rules_in_seconds{};
 };
 

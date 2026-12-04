@@ -457,6 +457,45 @@ TEST_CASE("a follow script moves its lures and sends the owned agents to their s
     CHECK_THROWS_AS(script.slot_target(2), std::out_of_range);
 }
 
+TEST_CASE("with the rules in seconds a follow script commands four times per second at every tick rate") {
+    const std::vector<Vec2> line{{0, 0}, {10, 0}};
+    // The ticks of a minute at which the script commands its agent, from its first update.
+    const auto command_ticks = [&](bool in_seconds, int ticks_per_second) {
+        demo::FollowScript script({{line, 2, 1}}, {{0, {0, 1}}}, false);
+        auto agents = holding_agents({{1, 1}});
+        demo::ShowcaseLegs legs(1, 0);
+        demo::NumericsSettings numerics;
+        numerics.rules_in_seconds = in_seconds;
+        const float dt = float(1.0 / ticks_per_second);
+        std::vector<int> ticks;
+        // The first update, as ShowcaseRunner::start() gives it: no time, rules per tick.
+        legs.begin(0, agents);
+        script.update(0, agents, legs);
+        REQUIRE(legs.commanded().size() == 1);
+        for (int tick = 1; tick <= 60 * ticks_per_second; ++tick) {
+            legs.begin(dt, agents);
+            script.update(dt, agents, legs, numerics);
+            if (!legs.commanded().empty())
+                ticks.push_back(tick);
+        }
+        return ticks;
+    };
+    // At 120 ticks per second the same ticks either way: every 30th.
+    const auto reference = command_ticks(false, 120);
+    CHECK(command_ticks(true, 120) == reference);
+    REQUIRE(reference.size() == 240);
+    CHECK(reference.front() == 30);
+    // Per tick the interval rounds up to whole ticks, by as much as a tick: 16 ticks at 60 ticks
+    // per second, 61 at 240, 121 at 480. In seconds, four commands per second at every rate.
+    for (const auto &[rate, per_tick] : {std::pair{60, 225}, std::pair{240, 236}, std::pair{480, 238}}) {
+        CAPTURE(rate);
+        CHECK(command_ticks(false, rate).size() == std::size_t(per_tick));
+        const auto seconds = command_ticks(true, rate);
+        CHECK(seconds.size() == 240);
+        CHECK(seconds.back() == 60 * rate);
+    }
+}
+
 TEST_CASE("a showcase answers for its script only: stops of a shuttle, lures and slots of a follow") {
     const auto shuttle = Showcase::shuttle({{{-5, 4}, {5, 4}}}, Turn::alone, 1);
     CHECK(shuttle.stop(0) == Vec2{-5, 4});
