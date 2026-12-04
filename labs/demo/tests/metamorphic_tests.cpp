@@ -552,3 +552,103 @@ TEST_CASE("with a local origin, scenes moved by whole chunks run bit for bit as 
             }
         }
 }
+
+// The floating origin (#244's step 9, #381): in Terrain, under the local origin, stream() moves
+// the origin to the player's chunk once the player is more than rebase_chunks chunks from it,
+// so a run far out computes near its own origin. Terrain is seeded by its chunks, so a moved
+// run is another run; what a run that rebased on its way must give is the run that got there
+// without: once the player is far out, both stand in the same chunks with the same terrain and
+// agents, in the same simulation coordinates.
+namespace {
+/// A Terrain run's movers per tick, in the simulation's coordinates, and its origins.
+struct TerrainRun {
+    std::vector<std::vector<Vec2>> positions, velocities;
+    std::vector<Vec2> origins;
+    /// The largest coordinate of a mover or a loaded terrain body, in the simulation's
+    /// coordinates, after the player first reached a stop.
+    float largest{};
+};
+
+/// Takes the player of `scene` to a free point near the world point `to`, through a ghost
+/// camera there, as a teleport click does, then streams around it.
+void take_player(demo::Simulation &scene, kinetra::Camera2D &camera, Vec2 to) {
+    const Vec2 local = to - scene.origin();
+    scene.set_following(false);
+    camera.position = local;
+    scene.stream(camera);
+    bool moved = false;
+    for (int k = 0; k < 40 && !moved; ++k)
+        moved = scene.teleport(local + Vec2{0, float(k % 2 ? k : -k) * 0.5f});
+    REQUIRE(moved);
+    scene.set_following(true);
+    scene.follow(camera);
+    scene.stream(camera);
+}
+
+/// Terrain from seed 42 with 8 agents, the player taken to each of `stops` in turn and left
+/// there for `ticks` ticks, with the local origin on or off.
+TerrainRun travel(std::span<const Vec2> stops, int ticks, bool local_origin) {
+    demo::Simulation scene(8, 42);
+    scene.tuning().motion.numerics.local_origin = local_origin;
+    auto camera = demo::testing::session_camera();
+    TerrainRun run;
+    for (const auto stop : stops) {
+        take_player(scene, camera, stop);
+        for (int t = 0; t < ticks; ++t) {
+            scene.follow(camera);
+            scene.stream(camera);
+            scene.update(tick, {});
+            auto &positions = run.positions.emplace_back();
+            auto &velocities = run.velocities.emplace_back();
+            for (const auto mover : scene.bodies().movers()) {
+                positions.push_back(scene.bodies().body(mover).position);
+                velocities.push_back(scene.bodies().body(mover).velocity);
+                run.largest =
+                    std::max({run.largest, std::abs(positions.back().x), std::abs(positions.back().y)});
+            }
+            for (const auto &body : scene.streamer().loaded())
+                run.largest = std::max({run.largest, std::abs(body.position.x), std::abs(body.position.y)});
+            run.origins.push_back(scene.origin());
+        }
+    }
+    return run;
+}
+} // namespace
+
+TEST_CASE("with a local origin, a Terrain run far out that rebased on its way runs bit for bit as one that "
+          "did not") {
+    // 1,024 chunks out, at once or by way of a stop past the limit and one 625 chunks the other
+    // way, where the origin moves twice. Arriving far out evicts every mover but the player and
+    // the terrain, so both runs then hold the same bodies in the same order.
+    constexpr int ticks = 240;
+    const Vec2 far{1024 * chunk + 40, -18};
+    const std::vector<Vec2> direct{far};
+    const std::vector<Vec2> detour{{600, -18}, {-20000, 5000}, far};
+    const auto at_once = travel(direct, ticks, true);
+    const auto rebased = travel(detour, ticks, true);
+    const Vec2 corner{1025 * chunk, -chunk};
+    CHECK(at_once.origins.back() == corner);
+    CHECK(rebased.origins.back() == corner);
+    // The detour's origin moved at each stop.
+    CHECK(rebased.origins[ticks - 1] == Vec2{576, -chunk});
+    CHECK(rebased.origins[2 * ticks - 1] == Vec2{-20000, 4992});
+    const auto from = rebased.positions.size() - at_once.positions.size();
+    std::optional<std::size_t> parted;
+    for (std::size_t t = 0; t < at_once.positions.size() && !parted; ++t) {
+        const auto &a = at_once.positions[t], &b = rebased.positions[from + t];
+        const auto &va = at_once.velocities[t], &vb = rebased.velocities[from + t];
+        if (a.size() != b.size())
+            parted = t + 1;
+        for (std::size_t i = 0; i < a.size() && !parted; ++i)
+            if (std::bit_cast<std::uint64_t>(a[i]) != std::bit_cast<std::uint64_t>(b[i]) ||
+                std::bit_cast<std::uint64_t>(va[i]) != std::bit_cast<std::uint64_t>(vb[i]))
+                parted = t + 1;
+    }
+    CHECK_MESSAGE(!parted, "The runs part at tick " << *parted << " after arriving far out");
+    // Far out the simulation computes near its own origin: within the area it keeps around the
+    // player, where floats step by at most 1/32,768 of a unit. Without the local origin it
+    // computes 32,768 units out, where they step by 1/256.
+    const float limit = float(demo::Simulation::rebase_chunks) * chunk;
+    CHECK(at_once.largest < limit);
+    CHECK(travel(direct, 1, false).largest > 1024 * chunk);
+}
