@@ -75,6 +75,12 @@ struct NumericsSettings {
     /// its neighbors where they stand when its turn comes, those earlier in the fleet already
     /// moved, as before.
     bool pair_time_of_impact{};
+    /// With `pair_time_of_impact`: a mover that moves away from its partner on the axis of impact
+    /// keeps its move, and the partner closing in on it is cut against where it ends the step,
+    /// instead of both being cut to their shared time of impact (D6). A leader no longer brakes
+    /// for a faster follower; every pair is still checked as a whole before anyone moves. Off:
+    /// both are cut, as D6 settled.
+    bool receding_keeps_move{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
     /// count it had, until its next goal resets it, so the plan toward that goal and
