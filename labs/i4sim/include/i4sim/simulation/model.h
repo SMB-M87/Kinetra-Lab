@@ -91,6 +91,11 @@ struct NumericsSettings {
     /// soon as it moves away by however little (`kinetra::FlushExit::moving_away`), and could slide
     /// into the obstacle on the other axis, as before.
     bool flush_exit_at_touch{};
+    /// A mover that waits for a producer at a holding place instead of its enclosed parking place
+    /// does not wait in a passage one cell wide (`detail::FloorPlan::passage_cell`), as between two
+    /// producers, where it closes the way through for every other mover (#244). Off: the nearest
+    /// free cell, as before.
+    bool holding_avoids_passages{};
     /// Improved's steering avoids with Kinetra's bounded escape (`kinetra::SteerAvoidance::
     /// bounded_escape`): the escape velocity at top speed, but each step's velocity change only
     /// as far as the look ahead just clears, and seek only to just before the edge. The escape

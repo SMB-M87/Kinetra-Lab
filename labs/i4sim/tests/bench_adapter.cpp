@@ -97,6 +97,10 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".flushExitAtTouch must be true or false");
             settings.flush_exit_at_touch = value.get<bool>();
+        } else if (key == "holdingAvoidsPassages") {
+            if (!value.is_boolean())
+                throw std::runtime_error(context + ".holdingAvoidsPassages must be true or false");
+            settings.holding_avoids_passages = value.get<bool>();
         } else if (key == "boundedEscape") {
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".boundedEscape must be true or false");

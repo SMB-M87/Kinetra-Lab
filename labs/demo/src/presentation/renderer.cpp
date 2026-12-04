@@ -143,10 +143,13 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         const Aabb resident{center - half, center + half};
         if (simulation.view().min.x < resident.min.x || simulation.view().min.y < resident.min.y ||
             simulation.view().max.x > resident.max.x || simulation.view().max.y > resident.max.y) {
+            // The preview's chunks are in world coordinates; the view in the simulation's.
             for (const auto &[coordinate, bodies] : simulation.streamer().preview().chunks())
-                for (const auto &body : bodies)
+                for (const auto &chunk_body : bodies) {
+                    const auto body = simulation.streamer().local(chunk_body);
                     if (simulation.view().overlaps(bounds(body)) && !resident.overlaps(bounds(body)))
                         draw_scene_body(runtime, body, false);
+                }
         }
     }
     // Each route the PATHS layer shows, by the mover index of the body that follows it, which

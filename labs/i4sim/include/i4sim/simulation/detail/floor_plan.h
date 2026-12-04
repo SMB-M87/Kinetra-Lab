@@ -78,6 +78,9 @@ class FloorPlan {
     /// True when grid cell `id` holds a producer's processing goal; holding places avoid
     /// those cells.
     bool processing_cell(int id) const { return processing_cells_[std::size_t(id)]; }
+    /// True when grid cell `id` is free and a passage one cell wide: blocked, or off the floor,
+    /// on both sides along one axis. A mover standing there closes the way through.
+    bool passage_cell(int id) const;
 
     /// True when a footprint in millimeters, including any desired clearance, stays
     /// outside all producer processing places. Touching a reservation counts as overlap.
