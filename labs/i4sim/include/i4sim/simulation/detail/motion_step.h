@@ -65,10 +65,9 @@ inline constexpr std::size_t neighbors = 0, steering = 2, safety_stop = 4, progr
 /// as it stands then. A mover without a product counts an idle tick; a held or standing
 /// mover takes no step.
 ///
-/// With `NumericsSettings::pair_time_of_impact`, while SAFETY STOP is on, the steps run in
-/// phases across the fleet instead: every mover up to its velocity, SAFETY STOP's plan of every
-/// move at once (SafetyStop::plan()), every mover's cut and move, and then every mover's
-/// progress and arrival, in fleet order within each phase.
+/// While SAFETY STOP is on, the steps run in phases across the fleet instead: every mover up to its velocity,
+/// SAFETY STOP's plan of every move at once (SafetyStop::plan()), every mover's cut and move, and then every
+/// mover's progress and arrival, in fleet order within each phase.
 class MoveMovers {
   public:
     void run(MotionTick &tick);

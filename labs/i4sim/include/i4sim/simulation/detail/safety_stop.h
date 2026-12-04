@@ -13,11 +13,10 @@ namespace i4sim::detail {
 /// as it is long; a mover still changing after the last round gets no move, which is always safe.
 inline constexpr int most_pair_rounds = 16;
 
-/// SAFETY STOP, a step of a mover's move in a motion tick: after the mover took its new
-/// velocity and before it moves, it cuts the move short where that would bring the mover
-/// closer than a small gap to a neighbor, where that one stands now, or across a border.
-/// With `NumericsSettings::pair_time_of_impact` every mover takes its velocity first, plan()
-/// cuts every move at once at the time of impact of each pair, and run() applies the cut.
+/// SAFETY STOP, a step of a mover's move in a motion tick: after every mover took its new
+/// velocity and before any moves, plan() cuts every move at once at the time of impact of each
+/// pair, so that no mover comes closer than a small gap to a neighbor or crosses a border, and
+/// run() applies the cut.
 ///
 /// The mover brakes at once, harder than its force allows, and may slide along what it
 /// stopped short of. `MotionSettings::safety_stop` is its switch: with the setting off the
@@ -26,20 +25,23 @@ inline constexpr int most_pair_rounds = 16;
 /// consecutive ticks counts once.
 class SafetyStop {
   public:
-    /// Cuts mover `step.mover`'s move of this tick, its velocity and the leftover of its
-    /// earlier moves, to the part it can travel without touching; counts every cut, one of
+    /// Applies plan()'s cut to mover `step.mover`'s move of this tick, its velocity and the
+    /// leftover of its earlier moves; a mover plan() did not see moves uncut. Counts every cut, one of
     /// more than `PerTickSettings::negligible_cut` also as a stop tick, and logs a
     /// `safety_stop` event when a stop starts.
     void run(MoverStep &step);
-    /// With `NumericsSettings::pair_time_of_impact`, before any mover of `steps` moves: the cut
+    /// Before any mover of `steps` moves: the cut
     /// move of every one at once, from the positions at the start of the tick and every mover's
     /// wanted move, its velocity plus the leftover of earlier moves. Each pair of a mover and a
     /// neighbor is cut at the time of impact of its relative move (`kinetra::box_pair_time_of_impact`),
     /// both movers, and each border as a fixed box; a mover combines its cuts by the smallest
     /// share per axis, and where that cuts it, takes the farthest of that and its move along each
-    /// axis alone, each cut so (the corner rule of the sequential cut). That repeats in rounds,
-    /// each on the last round's moves, until no move changes, which leaves every pair clear and
-    /// no mover order deciding anything. A mover still
+    /// axis alone, each cut so (the corner rule). A mover that moves away from its partner on the
+    /// axis of impact keeps its move, and the partner closing in is cut against where it ends the
+    /// step; rounds that cut every pair whole follow. That repeats in rounds, each on the last
+    /// round's moves, until no move changes, which leaves every pair clear and no mover order
+    /// deciding anything. A box that rounding put a hair inside another on one axis counts as
+    /// leaving it only once it is out to touching (`kinetra::FlushExit::at_touch`). A mover still
     /// changing after `most_pair_rounds` gets no move, as does every mover that then would not
     /// be clear of it. A mover that does not step in this tick stands. The run() of each step
     /// then applies its cut; the steps' surroundings (`MoverStep::around`) must still be valid.

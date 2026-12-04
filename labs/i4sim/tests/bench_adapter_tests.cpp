@@ -192,25 +192,12 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
     // The long movers of 3840x2400 cannot turn by a quarter.
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
-    // The numerical foundation's switches are an object of booleans (#244).
+    // The numerics object holds switches; none is open since #244 turned its own on and removed
+    // them, so every property, also a former switch, is unknown.
     expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
            "variants.a.numerics must be a JSON object");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": 1}})"}}),
-           "variants.a.numerics.relativeGuards must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"arrivalResetsProgress": "yes"}})"}}),
-           "variants.a.numerics.arrivalResetsProgress must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": "yes"}})"}}),
-           "variants.a.numerics.exactRelaxation must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"pairTimeOfImpact": 0}})"}}),
-           "variants.a.numerics.pairTimeOfImpact must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"recedingKeepsMove": "no"}})"}}),
-           "variants.a.numerics.recedingKeepsMove must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"flushExitAtTouch": 1}})"}}),
-           "variants.a.numerics.flushExitAtTouch must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"holdingAvoidsPassages": 1}})"}}),
-           "variants.a.numerics.holdingAvoidsPassages must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"boundedEscape": "yes"}})"}}),
-           "variants.a.numerics.boundedEscape must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": true}})"}}),
+           "Unknown property in variants.a.numerics: relativeGuards");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
 }
@@ -222,53 +209,6 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
                                                       {"without", R"({"stepsPerSecond": 400})"}});
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
     CHECK(bench.variants()[0].transform.identity());
-    CHECK(!bench.variants()[0].settings.numerics.relative_guards);
-    CHECK(!bench.variants()[0].settings.numerics.exact_relaxation);
-    const auto relative =
-        adapter({"test-environment"}, {{"on", R"({"numerics": {"relativeGuards": true}})"},
-                                       {"off", R"({"numerics": {"relativeGuards": false}})"}});
-    CHECK(relative.variants()[0].settings.numerics.relative_guards);
-    CHECK(!relative.variants()[1].settings.numerics.relative_guards);
-    // Each switch reads alone.
-    const auto exact = adapter({"test-environment"}, {{"on", R"({"numerics": {"exactRelaxation": true}})"},
-                                                      {"both", R"({"numerics": {"exactRelaxation": true, )"
-                                                               R"("relativeGuards": true}})"}});
-    CHECK(exact.variants()[0].settings.numerics.exact_relaxation);
-    CHECK(!exact.variants()[0].settings.numerics.relative_guards);
-    CHECK(exact.variants()[1].settings.numerics.exact_relaxation);
-    CHECK(exact.variants()[1].settings.numerics.relative_guards);
-    CHECK(!bench.variants()[0].settings.numerics.arrival_resets_progress);
-    const auto arrival =
-        adapter({"test-environment"}, {{"on", R"({"numerics": {"arrivalResetsProgress": true}})"}});
-    CHECK(arrival.variants()[0].settings.numerics.arrival_resets_progress);
-    CHECK(!arrival.variants()[0].settings.numerics.relative_guards);
-    CHECK(!bench.variants()[0].settings.numerics.pair_time_of_impact);
-    const auto pair = adapter({"test-environment"}, {{"on", R"({"numerics": {"pairTimeOfImpact": true}})"},
-                                                     {"both", R"({"numerics": {"pairTimeOfImpact": true, )"
-                                                              R"("exactRelaxation": true}})"}});
-    CHECK(pair.variants()[0].settings.numerics.pair_time_of_impact);
-    CHECK(!pair.variants()[0].settings.numerics.exact_relaxation);
-    CHECK(pair.variants()[1].settings.numerics.pair_time_of_impact);
-    CHECK(pair.variants()[1].settings.numerics.exact_relaxation);
-    CHECK(!bench.variants()[0].settings.numerics.receding_keeps_move);
-    const auto receding =
-        adapter({"test-environment"},
-                {{"on", R"({"numerics": {"pairTimeOfImpact": true, "recedingKeepsMove": true}})"}});
-    CHECK(receding.variants()[0].settings.numerics.receding_keeps_move);
-    CHECK(receding.variants()[0].settings.numerics.pair_time_of_impact);
-    CHECK(!receding.variants()[0].settings.numerics.exact_relaxation);
-    CHECK(!receding.variants()[0].settings.numerics.flush_exit_at_touch);
-    const auto flush = adapter({"test-environment"}, {{"on", R"({"numerics": {"flushExitAtTouch": true}})"}});
-    CHECK(flush.variants()[0].settings.numerics.flush_exit_at_touch);
-    CHECK(!flush.variants()[0].settings.numerics.pair_time_of_impact);
-    CHECK(!bench.variants()[0].settings.numerics.holding_avoids_passages);
-    const auto holding =
-        adapter({"test-environment"}, {{"on", R"({"numerics": {"holdingAvoidsPassages": true}})"}});
-    CHECK(holding.variants()[0].settings.numerics.holding_avoids_passages);
-    CHECK(!holding.variants()[0].settings.numerics.bounded_escape);
-    const auto bounded = adapter({"test-environment"}, {{"on", R"({"numerics": {"boundedEscape": true}})"}});
-    CHECK(bounded.variants()[0].settings.numerics.bounded_escape);
-    CHECK(!bounded.variants()[0].settings.numerics.flush_exit_at_touch);
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
     CHECK(parts.numerics == "{}");
     CHECK(parts.transform == R"({"rotate":180})");

@@ -2436,42 +2436,19 @@ TEST_CASE("a queued Improved departure goes around its parked neighbors with or 
         }
 }
 
-TEST_CASE("the exact relaxation reaches Reciprocal's overlap escape and leaves its seek linear") {
-    // On a factory, movers end up within each other's clearance, where the overlap escape relaxes
-    // exactly with the switch; seek only sets the preferred velocity and stays linear (#244).
-    const auto run = [](bool exact) {
-        Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
-        auto settings = simulation.motion_settings();
-        settings.profile = SteeringProfile::reciprocal;
-        settings.numerics.exact_relaxation = exact;
-        simulation.configure_motion(settings);
-        simulation.run();
-        for (int tick = 0; tick < 20000; ++tick)
-            simulation.tick();
-        std::vector<Vec2> positions;
-        for (const auto &mover : simulation.fleet().movers)
-            positions.push_back(mover.body.position);
-        return positions;
-    };
-    CHECK(run(false) != run(true));
-}
-
 TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
     // Without it, default motion touches in 20,000 ticks: Improved steering leaves the last
     // millimeters to borders and contact resolution. On test-environment, seed 42, it touched
     // 16 times until 2026-11-29, when queue heads began to leave around their parked neighbors.
-    // With relative rounding guards (#244, step 4) SAFETY STOP's flush is Kinetra's, derived from
-    // the coordinates, and its border gap stays 0.001 mm: still no touch.
+    // SAFETY STOP's flush is Kinetra's, derived from the coordinates, and its border gap stays
+    // 0.001 mm (#244, step 4): no touch.
     std::uint64_t unguarded = 0;
-    for (const auto &[safety_stop, relative_guards] :
-         {std::pair{false, false}, {true, false}, {true, true}}) {
+    for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
-        CAPTURE(relative_guards);
         Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
         auto settings = simulation.motion_settings();
         CHECK_MESSAGE(settings.safety_stop, "SAFETY STOP is on by default");
         settings.safety_stop = safety_stop;
-        settings.numerics.relative_guards = relative_guards;
         simulation.configure_motion(settings);
         simulation.record_events(true);
         simulation.run();
@@ -2559,7 +2536,7 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
 namespace {
 /// Two movers that SAFETY STOP has to stop, under Original with a fast, strong and short-sighted
 /// setting, as above: from `from` to `to` each, listed in reverse when `reversed`, at
-/// `steps_per_second`, with or without the pair time of impact (#244, D6).
+/// `steps_per_second`.
 struct PairStopRun {
     /// Each mover's position after every tick, by its index in `from`.
     std::vector<std::array<kinetra::Vec2, 2>> path;
@@ -2570,7 +2547,7 @@ struct PairStopRun {
     std::vector<std::size_t> first_stopped;
 };
 PairStopRun run_pair_stop(std::array<kinetra::Vec2, 2> from, std::array<kinetra::Vec2, 2> to, bool reversed,
-                          unsigned steps_per_second, bool pair_time_of_impact) {
+                          unsigned steps_per_second) {
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"first", Model::apm4220, from[0]}, {"second", Model::apm4220, from[1]}};
@@ -2585,7 +2562,6 @@ PairStopRun run_pair_stop(std::array<kinetra::Vec2, 2> from, std::array<kinetra:
     motion.acceleration_limit = 6 * 200 * 200;
     // Four steps of foresight at every step, so that steering lets them touch at 1600 too.
     motion.horizon = 4.0 / steps_per_second;
-    motion.numerics.pair_time_of_impact = pair_time_of_impact;
     s.configure_motion(motion);
     s.record_events(true);
     const std::size_t first = reversed ? 1 : 0, second = 1 - first;
@@ -2622,9 +2598,8 @@ TEST_CASE(
     "SAFETY STOP at the pair time of impact stops a pair at the gap at every step, in any mover order") {
     // Head-on, obliquely and corner to corner. Both movers stop at the shared time of impact of
     // their relative move, so the closest approach is the safety gap within rounding at 200 and
-    // at 1600 steps per second, where the sequential cut stops the later mover up to a step's
-    // travel early; and the cuts read no mover order, so the movers listed in reverse move the
-    // same bit for bit.
+    // at 1600 steps per second; and the cuts read no mover order, so the movers listed in reverse
+    // move the same bit for bit.
     struct Scene {
         std::string_view name;
         std::array<kinetra::Vec2, 2> from, to;
@@ -2633,26 +2608,19 @@ TEST_CASE(
                               Scene{"crossing", {{{600, 800}, {1200, 200}}}, {{{1800, 800}, {1200, 1400}}}},
                               Scene{"oblique", {{{600, 500}, {1800, 1100}}}, {{{1800, 1100}, {600, 500}}}},
                               Scene{"corner", {{{700, 300}, {1500, 1100}}}, {{{1500, 1100}, {700, 300}}}}})
-        for (const unsigned steps_per_second : {200u, 1600u})
-            for (const bool pair : {false, true}) {
-                CAPTURE(scene.name);
-                CAPTURE(steps_per_second);
-                CAPTURE(pair);
-                const auto run = run_pair_stop(scene.from, scene.to, false, steps_per_second, pair);
-                const auto reversed = run_pair_stop(scene.from, scene.to, true, steps_per_second, pair);
-                CHECK(run.collisions == 0);
-                CHECK(run.stops > 0);
-                CHECK(run.closest >= 0.049f);
-                if (!pair) {
-                    // The sequential cut favors the mover that comes first in the fleet.
-                    CHECK(run.path != reversed.path);
-                    continue;
-                }
-                CHECK(run.path == reversed.path);
-                CHECK(run.closest <= 0.051f);
-                // Both movers stop at the time of impact.
-                CHECK(run.first_stopped == std::vector<std::size_t>{0, 1});
-            }
+        for (const unsigned steps_per_second : {200u, 1600u}) {
+            CAPTURE(scene.name);
+            CAPTURE(steps_per_second);
+            const auto run = run_pair_stop(scene.from, scene.to, false, steps_per_second);
+            const auto reversed = run_pair_stop(scene.from, scene.to, true, steps_per_second);
+            CHECK(run.collisions == 0);
+            CHECK(run.stops > 0);
+            CHECK(run.closest >= 0.049f);
+            CHECK(run.path == reversed.path);
+            CHECK(run.closest <= 0.051f);
+            // Both movers stop at the time of impact.
+            CHECK(run.first_stopped == std::vector<std::size_t>{0, 1});
+        }
 }
 
 namespace {
@@ -2718,11 +2686,11 @@ bool same_movers(const MotionBench &a, const MotionBench &b) {
 
 namespace {
 /// A column of movers on a `MotionBench` along y = 700, 1 mm apart, the first at x = 500, under
-/// SAFETY STOP at the pair time of impact (with `receding` a receding mover keeping its move),
+/// SAFETY STOP at the pair time of impact, a receding mover keeping its move,
 /// with the velocities `speeds` in mm per step along x, rear first; listed in reverse when
 /// `reversed`. Steering barely changes the velocities: its acceleration limit is 1 mm/s², and
 /// the top speed lies above them.
-std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool reversed, bool receding) {
+std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool reversed) {
     const std::size_t count = speeds.size();
     auto b = fixture();
     b.producers.clear();
@@ -2738,8 +2706,6 @@ std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool re
     // Above every speed below (8 mm per step at the default step), which the velocity is limited to.
     motion.speed = 1600;
     motion.acceleration_limit = 1;
-    motion.numerics.pair_time_of_impact = true;
-    motion.numerics.receding_keeps_move = receding;
     s.configure_motion(motion);
     for (std::size_t i = 0; i < count; ++i)
         REQUIRE(s.move_to(i, {2200, 300 + 200 * float(i)}));
@@ -2764,81 +2730,69 @@ TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same
     // Five movers in a column 1 mm apart, the front one standing and each one behind it 1.5 mm per
     // step faster: every pair closes faster than its gap, and a cut reaches the rear only over
     // several rounds. Each round reads the last round's moves alone, so the column listed in
-    // reverse moves the same bit for bit, and every pair ends at the gap or farther; also with a
-    // receding mover keeping its move, whose rounds come first.
+    // reverse moves the same bit for bit, and every pair ends at the gap or farther; a receding
+    // mover keeps its move in the rounds that come first.
     const std::array<float, 5> speeds{6, 4.5f, 3, 1.5f, 0};
     const std::size_t count = speeds.size();
-    for (const bool receding : {false, true}) {
-        CAPTURE(receding);
-        auto forward = column_bench(speeds, false, receding), backward = column_bench(speeds, true, receding);
-        for (int tick = 0; tick < 3; ++tick) {
-            forward->tick();
-            backward->tick();
-            for (std::size_t k = 0; k < count; ++k) {
-                CAPTURE(k);
-                const auto &a = forward->fleet.movers[k].body,
-                           &b = backward->fleet.movers[count - 1 - k].body;
-                CHECK(std::bit_cast<std::uint64_t>(a.position) == std::bit_cast<std::uint64_t>(b.position));
-                if (k + 1 < count)
-                    CHECK(column_gap(*forward, k) >= 0.049f);
-            }
+    auto forward = column_bench(speeds, false), backward = column_bench(speeds, true);
+    for (int tick = 0; tick < 3; ++tick) {
+        forward->tick();
+        backward->tick();
+        for (std::size_t k = 0; k < count; ++k) {
+            CAPTURE(k);
+            const auto &a = forward->fleet.movers[k].body, &b = backward->fleet.movers[count - 1 - k].body;
+            CHECK(std::bit_cast<std::uint64_t>(a.position) == std::bit_cast<std::uint64_t>(b.position));
+            if (k + 1 < count)
+                CHECK(column_gap(*forward, k) >= 0.049f);
         }
-        CHECK(forward->safety_stops() >= count - 1);
-        CHECK(forward->collisions() == 0);
     }
+    CHECK(forward->safety_stops() >= count - 1);
+    CHECK(forward->collisions() == 0);
 }
 
-TEST_CASE(
-    "with the flush exit at touch SAFETY STOP keeps a mover a hair inside on one axis out of the other") {
+TEST_CASE("SAFETY STOP keeps a mover a hair inside a neighbor on one axis out of it on the other") {
     // Replayed from 8640x4800, seed 32 (#244): a mover flush with a parked one at the corner, the
     // safety gap apart on x and a hair inside on y, within the 0.001 mm flush, drives 0.6 mm toward
     // it along x and moves away a hair along y. Counting as leaving the y axis as soon as it
-    // moves away, SAFETY STOP lets the x move through and the boxes end overlapping on both
-    // axes; with `flush_exit_at_touch` it counts as leaving only once it is out to touching,
-    // and the x move is cut. Under the sequential cut and at the pair time of impact alike.
-    for (const bool pair : {false, true})
-        for (const bool at_touch : {false, true}) {
-            CAPTURE(pair);
-            CAPTURE(at_touch);
-            auto b = fixture();
-            b.producers.clear();
-            b.movers = {{"mover", Model::apm4220, {300, 1300}}, {"parked", Model::apm4220, {700, 1300}}};
-            Simulation s(b);
-            s.set_workload(false);
-            auto motion = s.motion_settings();
-            motion.profile = SteeringProfile::original;
-            motion.speed = 1600;
-            // Steering barely changes the velocity set below.
-            motion.acceleration_limit = 1;
-            motion.numerics.pair_time_of_impact = pair;
-            motion.numerics.flush_exit_at_touch = at_touch;
-            s.configure_motion(motion);
-            REQUIRE(s.move_to(0, {2200, 1500}));
-            MotionBench bench(s);
-            auto &mover = bench.fleet.movers[0].body;
-            const auto &parked = bench.fleet.movers[1].body;
-            const Vec2 extent = mover.half_extents + parked.half_extents;
-            bench.fleet.movers[1].body.position = {1200, 700};
-            mover.position = Vec2{1200, 700} + Vec2{-(extent.x + 0.0498f), extent.y - 0.00098f};
-            mover.velocity = {0.6f, 0.000342f};
-            bench.tick();
-            const Vec2 apart{std::abs(mover.position.x - parked.position.x) - extent.x,
-                             std::abs(mover.position.y - parked.position.y) - extent.y};
-            CAPTURE(apart);
-            const bool overlapping = apart.x < 0 && apart.y < 0;
-            CHECK(overlapping == !at_touch);
-        }
+    // moved away, SAFETY STOP let the x move through and the boxes ended overlapping on both
+    // axes; it counts as leaving only once it is out to touching (kinetra::FlushExit::at_touch),
+    // and the x move is cut.
+    {
+        auto b = fixture();
+        b.producers.clear();
+        b.movers = {{"mover", Model::apm4220, {300, 1300}}, {"parked", Model::apm4220, {700, 1300}}};
+        Simulation s(b);
+        s.set_workload(false);
+        auto motion = s.motion_settings();
+        motion.profile = SteeringProfile::original;
+        motion.speed = 1600;
+        // Steering barely changes the velocity set below.
+        motion.acceleration_limit = 1;
+        s.configure_motion(motion);
+        REQUIRE(s.move_to(0, {2200, 1500}));
+        MotionBench bench(s);
+        auto &mover = bench.fleet.movers[0].body;
+        const auto &parked = bench.fleet.movers[1].body;
+        const Vec2 extent = mover.half_extents + parked.half_extents;
+        bench.fleet.movers[1].body.position = {1200, 700};
+        mover.position = Vec2{1200, 700} + Vec2{-(extent.x + 0.0498f), extent.y - 0.00098f};
+        mover.velocity = {0.6f, 0.000342f};
+        bench.tick();
+        const Vec2 apart{std::abs(mover.position.x - parked.position.x) - extent.x,
+                         std::abs(mover.position.y - parked.position.y) - extent.y};
+        CAPTURE(apart);
+        CHECK_FALSE((apart.x < 0 && apart.y < 0));
+    }
 }
 
-TEST_CASE("with a receding mover keeping its move a leader no longer brakes for a faster follower") {
+TEST_CASE("a leader moving away does not brake for a faster follower") {
     // A follower 3 mm per step closes on a leader 1 mm ahead that moves away at 1 mm per step. Cut
-    // at their shared time of impact (D6), both stop at the gap after a share of their moves;
-    // with the switch the leader makes its whole move and the follower stops at the gap behind
-    // where the leader ends.
+    // at their shared time of impact (D6), both stopped at the gap after a share of their moves,
+    // 0.475 and 1.425 mm; the leader keeps its whole move, and the follower stops at the gap
+    // behind where the leader ends.
     const std::array<float, 2> speeds{3, 1};
-    for (const bool receding : {false, true}) {
-        CAPTURE(receding);
-        auto bench = column_bench(speeds, false, receding);
+    {
+        auto bench = column_bench(speeds, false);
         const float leader_from = bench->fleet.movers[1].body.position.x,
                     follower_from = bench->fleet.movers[0].body.position.x;
         bench->tick();
@@ -2847,14 +2801,8 @@ TEST_CASE("with a receding mover keeping its move a leader no longer brakes for 
         CHECK(column_gap(*bench, 0) >= 0.049f);
         CHECK(column_gap(*bench, 0) <= 0.051f);
         CHECK(bench->collisions() == 0);
-        if (receding) {
-            CHECK(leader_moved == doctest::Approx(1).epsilon(0.001));
-            CHECK(follower_moved == doctest::Approx(1.95).epsilon(0.001));
-        } else {
-            // Both by the same share, 0.95 mm of the 2 mm they close in.
-            CHECK(leader_moved == doctest::Approx(0.475).epsilon(0.001));
-            CHECK(follower_moved == doctest::Approx(1.425).epsilon(0.001));
-        }
+        CHECK(leader_moved == doctest::Approx(1).epsilon(0.001));
+        CHECK(follower_moved == doctest::Approx(1.95).epsilon(0.001));
     }
 }
 
@@ -2964,12 +2912,11 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
     }
 }
 
-TEST_CASE("an arrival keeps its trip's count without progress unless its switch resets it") {
+TEST_CASE("an arrival ends its trip's count without progress") {
     // #363: a mover that reaches its place after a stall arrives with the count of steps
     // without progress of its approach. TrackProgress runs before Arrive and finds no progress
-    // in the last hundredth of a millimeter; Arrive then snaps the mover onto its place. With
-    // NumericsSettings::arrival_resets_progress the count ends with the trip, so the next
-    // goal's plan and Simulation::stalled() no longer read it; off, it stays as before.
+    // in the last hundredth of a millimeter; Arrive then snaps the mover onto its place and ends
+    // the count with the trip, so the next goal's plan and Simulation::stalled() do not read it.
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"arriving", Model::apm4220, {1000, 700}}};
@@ -2987,11 +2934,9 @@ TEST_CASE("an arrival keeps its trip's count without progress unless its switch 
     bench.fleet.progress[0].best_remaining = 0.05f;
     detail::Surroundings around;
 
-    for (const bool reset : {false, true}) {
-        CAPTURE(reset);
+    {
         auto fleet = bench.fleet;
         auto motion = bench.motion;
-        motion.settings.numerics.arrival_resets_progress = reset;
         detail::Goals goals{bench.floor, fleet, bench.traffic, bench.passing, bench.log, motion, 1};
         detail::MotionTick tick{goals, bench.production};
         detail::MoverStep step{tick, 0};
@@ -3001,7 +2946,7 @@ TEST_CASE("an arrival keeps its trip's count without progress unless its switch 
         detail::Arrive().run(step);
         CHECK_FALSE(fleet.movers[0].moving());
         CHECK(fleet.movers[0].body.position == place);
-        CHECK(fleet.progress[0].no_progress == (reset ? 0u : stale));
+        CHECK(fleet.progress[0].no_progress == 0u);
     }
 }
 
@@ -3449,29 +3394,21 @@ TEST_CASE("crossing encounters reach both goals without contacts") {
     check_encounters(true);
 }
 
-TEST_CASE("Improved's bounded escape changes its avoidance and keeps a factory free of contacts") {
+TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and 1600 steps per second") {
     // The fixture's encounters are planned apart, so the escape never fires there; a factory's
-    // traffic needs it. The switch must take effect, and SAFETY STOP must still keep every pair
-    // apart.
+    // traffic needs it. SAFETY STOP must still keep every pair apart.
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     for (const unsigned steps : {200u, 1600u}) {
         CAPTURE(steps);
-        const auto run = [&](bool bounded) {
-            Simulation factory(blueprint, 1);
-            auto settings = factory.motion_settings();
-            settings.steps_per_second = steps;
-            settings.numerics.bounded_escape = bounded;
-            factory.configure_motion(settings);
-            factory.run();
-            std::vector<Vec2> positions;
-            for (unsigned tick = 0; tick < 30 * steps; ++tick)
-                factory.tick();
-            CHECK_MESSAGE(factory.motion().collisions() == 0, "A factory run made contact");
-            for (const auto &mover : factory.fleet().movers)
-                positions.push_back(mover.body.position);
-            return positions;
-        };
-        CHECK_MESSAGE(run(true) != run(false), "The switch changes no mover's position");
+        Simulation factory(blueprint, 1);
+        auto settings = factory.motion_settings();
+        settings.steps_per_second = steps;
+        factory.configure_motion(settings);
+        factory.run();
+        for (unsigned tick = 0; tick < 30 * steps; ++tick)
+            factory.tick();
+        CHECK(factory.motion().collisions() == 0);
+        CHECK(factory.production().completed() > 0);
     }
 }
 
@@ -4204,10 +4141,10 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
     CHECK_FALSE(floor.processing_cell(floor.grid().cell(hold)));
 }
 
-TEST_CASE("with holding avoiding passages a mover waits for its producer outside a passage one cell wide") {
+TEST_CASE("a mover waits for its producer outside a passage one cell wide") {
     // On 4320x2400 the nearest free cell to some producers is the one-cell aisle between two
     // producers' footprints: a mover with a product whose parking place is enclosed waited there
-    // and closed the aisle (#244). With the switch, no producer's holding place is a passage.
+    // and closed the aisle (#244). No producer's holding place is a passage now.
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     const detail::FloorPlan floor(blueprint);
     auto fleet = parked_fleet(blueprint, floor);
@@ -4218,10 +4155,8 @@ TEST_CASE("with holding avoiding passages a mover waits for its producer outside
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
-    for (const bool avoid : {false, true}) {
-        CAPTURE(avoid);
-        MotionSettings settings;
-        settings.numerics.holding_avoids_passages = avoid;
+    {
+        const MotionSettings settings;
         const auto step = detail::per_tick_settings(settings);
         const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
         int in_passage = 0;
@@ -4230,10 +4165,7 @@ TEST_CASE("with holding avoiding passages a mover waits for its producer outside
                 goals.holding_position(mover, floor.processing_goal(producer.processing_position));
             in_passage += floor.passage_cell(floor.grid().cell(hold));
         }
-        if (avoid)
-            CHECK(in_passage == 0);
-        else
-            CHECK_MESSAGE(in_passage > 0, "No holding place lies in a passage any more without the switch");
+        CHECK(in_passage == 0);
     }
 }
 
@@ -5067,8 +4999,8 @@ struct PassingBench {
 };
 } // namespace
 
-TEST_CASE(
-    "a participant that stops, is held or comes under traffic control ends its plan, in participant order") {
+TEST_CASE("a participant that stops, is held or comes under traffic control ends its plan, in "
+          "participant order") {
     struct Case {
         const char *name;
         std::function<void(detail::Fleet &)> change;

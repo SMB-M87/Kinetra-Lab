@@ -37,11 +37,11 @@ struct BenchVariant {
     VariantTransform transform;
 };
 
-/// The numerical foundation's switches of a variant from its `numerics` object as JSON text
-/// (#244): every switch it names is turned on or off, the others keep their defaults. Throws
-/// std::runtime_error naming `context` for text that is no JSON object or a property that
-/// names no switch or holds no boolean. The switches: `relativeGuards`
-/// (NumericsSettings::relative_guards).
+/// The switches of a variant from its `numerics` object as JSON text (NumericsSettings): every
+/// switch it names is turned on or off, the others keep their defaults. None is open since the
+/// numerical foundation turned its own on and removed them (#244), so only an empty object
+/// passes. Throws std::runtime_error naming `context` for text that is no JSON object or a
+/// property that names no switch.
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 /// A scenario of an experiment: a floor, its name as the experiment file writes it, and the
@@ -76,7 +76,7 @@ class BenchAdapter {
     /// `experiment.variants`, as a scenario writes `motion` (see parse_motion_settings()), but
     /// for an optional `transform` object, which turns, moves or relabels the floor of each of
     /// the variant's runs (parse_variant_transform(); a shuffle draws from the run's seed), and
-    /// an optional `numerics` object, the numerical foundation's switches
+    /// an optional `numerics` object, the switches of a behavior change under study
     /// (parse_numerics_settings()). A
     /// floor is a catalog name (`3840x2400`), the test fixture `test-environment`, or a path
     /// ending in `.json`, relative to `base`. Each run simulates `seconds` at its variant's step

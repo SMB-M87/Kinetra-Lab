@@ -74,45 +74,11 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     const auto object = nlohmann::json::parse(json, nullptr, false);
     if (!object.is_object())
         throw std::runtime_error(context + " must be a JSON object");
-    // Each step of #244's plan adds its switch here, a boolean that defaults to off.
+    // A behavior change under study adds its switch here, a boolean that defaults to off. None
+    // is open: the numerical foundation's were turned on and removed (#244, step 11).
+    for (const auto &item : object.items())
+        throw std::runtime_error("Unknown property in " + context + ": " + item.key());
     NumericsSettings settings;
-    for (const auto &[key, value] : object.items()) {
-        if (key == "relativeGuards") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".relativeGuards must be true or false");
-            settings.relative_guards = value.get<bool>();
-        } else if (key == "exactRelaxation") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".exactRelaxation must be true or false");
-            settings.exact_relaxation = value.get<bool>();
-        } else if (key == "pairTimeOfImpact") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".pairTimeOfImpact must be true or false");
-            settings.pair_time_of_impact = value.get<bool>();
-        } else if (key == "recedingKeepsMove") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".recedingKeepsMove must be true or false");
-            settings.receding_keeps_move = value.get<bool>();
-        } else if (key == "flushExitAtTouch") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".flushExitAtTouch must be true or false");
-            settings.flush_exit_at_touch = value.get<bool>();
-        } else if (key == "holdingAvoidsPassages") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".holdingAvoidsPassages must be true or false");
-            settings.holding_avoids_passages = value.get<bool>();
-        } else if (key == "boundedEscape") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".boundedEscape must be true or false");
-            settings.bounded_escape = value.get<bool>();
-        } else if (key == "arrivalResetsProgress") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".arrivalResetsProgress must be true or false");
-            settings.arrival_resets_progress = value.get<bool>();
-        } else {
-            throw std::runtime_error("Unknown property in " + context + ": " + key);
-        }
-    }
     return settings;
 }
 
