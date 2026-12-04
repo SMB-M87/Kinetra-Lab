@@ -90,11 +90,21 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.first_violation == b.first_violation);
 }
 
-/// test-environment with seed 48 under Improved without SAFETY STOP: its movers first touch
-/// at tick 21,147, the only seed of 1 to 60 whose movers touch within 24,000 ticks since Improved
-/// avoids with the bounded escape (#244; seed 6 touched at tick 23,402 before).
-constexpr std::uint32_t touching_seed = 48;
-constexpr std::uint64_t touching_ticks = 24000;
+/// test-environment with seed 2 under the touching settings without SAFETY STOP: its movers
+/// first touch at tick 4,290. Under the defaults steering alone keeps test-environment apart
+/// since Improved avoids with the bounded escape (#244; seed 6 touched at tick 23,402 before).
+constexpr std::uint32_t touching_seed = 2;
+constexpr std::uint64_t touching_ticks = 6000;
+/// Original steering, fast, strong and short-sighted, as in the SAFETY STOP tests of
+/// simulation_tests.cpp: steering that lets movers touch.
+MotionSettings touching_settings() {
+    MotionSettings settings;
+    settings.profile = SteeringProfile::original;
+    settings.speed = 6 * 200;
+    settings.acceleration_limit = 6 * 200 * 200;
+    settings.horizon = 4.0 / 200;
+    return settings;
+}
 
 /// Runs test-environment with `seed` under `settings` for `ticks` ticks, observing it with
 /// `checker` after every tick; returns the tick of its first contact, if any.
@@ -528,15 +538,16 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     // The seeded violation of #243's step 7: the run was asked for SAFETY STOP, as the
     // checker's settings say, but the simulation leaves it out of every move, as a mutation
     // of the motion would.
-    MotionSettings asked, mutated;
+    const auto asked = touching_settings();
+    auto mutated = asked;
     mutated.safety_stop = false;
     InvariantChecker checker(asked, load_blueprint(fixture_blueprint("test-environment")).dimension);
     const auto touched = run_checked(mutated, touching_seed, touching_ticks, checker);
     REQUIRE(touched);
-    CHECK(*touched == 21147);
+    CHECK(*touched == 4290);
     CHECK(checker.violations(Invariant::overlap) > 0);
     CHECK(checker.first_tick() == touched);
-    CHECK(checker.first_violation().rfind("overlap at tick 21147: ", 0) == 0);
+    CHECK(checker.first_violation().rfind("overlap at tick 4290: ", 0) == 0);
     CHECK(checker.first_violation().find("with SAFETY STOP on") != std::string::npos);
     // The same run asked without SAFETY STOP touches as a metric, not as a violation, and its
     // contacts' impulses leave the motion within its limits.

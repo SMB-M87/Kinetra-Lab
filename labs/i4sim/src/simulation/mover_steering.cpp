@@ -218,15 +218,16 @@ bool MoverSteering::steer_as(const ImprovedSteering &, Call &call) {
     const std::span<const kinetra::Segment> walls(around.edges);
     if (call.aids) {
         // The same acceleration as steer(), with the encounter and the wanted velocity.
-        const auto steered =
-            kinetra::steer_forces(call.agent, read.target, around.neighbors, settings, walls);
+        const auto steered = kinetra::steer_forces(call.agent, read.target, around.neighbors, settings, walls,
+                                                   around.neighbor_goals);
         m.forces.acceleration = steered.acceleration;
         call.aids->wanted = steered.desired;
         if (steered.encounter)
             call.aids->encounter =
                 encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
     } else {
-        m.forces.acceleration = kinetra::steer(call.agent, read.target, around.neighbors, settings, walls);
+        m.forces.acceleration =
+            kinetra::steer(call.agent, read.target, around.neighbors, settings, walls, around.neighbor_goals);
     }
     constrain(call);
     return false;
