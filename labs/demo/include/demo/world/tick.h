@@ -57,6 +57,10 @@ struct SteeredBody {
     kinetra::Vec2 target{};
     /// Whether its local avoidance also looked at the terrain near it.
     bool avoids_terrain{};
+    /// Whether it met that terrain through the guarantee's hard constraints alone
+    /// (kinetra::AvoidanceAgent::hard_only): an agent on a route under guaranteed avoidance,
+    /// whose route already keeps it clear of terrain.
+    bool terrain_hard_only{};
 };
 
 /// What the steering of one tick read: kept after the tick, so that ReplaySteering can fill

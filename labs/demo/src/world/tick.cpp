@@ -114,6 +114,7 @@ LocalSteering local_acceleration(TickContext &context, const SteeredBody &steere
                 wall.half_extents = obstacle.half_extents;
                 wall.angle = obstacle.angle;
             }
+            wall.hard_only = steered.terrain_hard_only;
             agents.push_back(wall);
         }
     }
@@ -267,6 +268,8 @@ void PrepareTick::run(TickContext &context) {
     world.set_rotational_sweep(geometry.rotational_sweep ? RotationalSweep::on : RotationalSweep::off);
     const bool guaranteed = context.reciprocal_avoidance && geometry.guaranteed_avoidance;
     avoidance.guarantee = guaranteed ? AvoidanceGuarantee::hard : AvoidanceGuarantee::off;
+    // The world moves a body by its two substeps, not by its end velocity over the tick.
+    avoidance.displacement = guaranteed ? StepDisplacement::world_step : StepDisplacement::end_velocity;
     // How far a mover's guarantee bounds reach, as local_acceleration() meets every mover: an
     // awake agent as a cooperative circle of its bounding radius, which turning leaves as it is,
     // and every other mover, the player and the props with their velocity and a sleeping agent
@@ -314,12 +317,15 @@ void SteerAgents::run(TickContext &tick) {
         auto &body = tick.bodies.body(agent.body());
         // A route keeps its own clearance from terrain; an agent without one relies on
         // local avoidance to stay clear of it. A holding agent also has no route back if a
-        // neighbor pushes it. With the guarantee every agent avoids terrain too: a contact with
-        // it would change the agent's velocity in the world's step, outside the guarantee.
-        const auto &steered = tick.steered.emplace_back(
-            SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
-                        agent.steers_without_route() || agent.holding() ||
-                            (tick.reciprocal_avoidance && tick.tuning.motion.geometry.guaranteed_avoidance)});
+        // neighbor pushes it. With the guarantee an agent on a route meets terrain too, through
+        // the hard constraints alone: a contact with it would change the agent's velocity in the
+        // world's step, outside the guarantee, while ORCA planes would trade the route's progress
+        // for a wall it passes.
+        const bool own_terrain = agent.steers_without_route() || agent.holding();
+        const bool guaranteed = tick.reciprocal_avoidance && tick.tuning.motion.geometry.guaranteed_avoidance;
+        const auto &steered =
+            tick.steered.emplace_back(SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
+                                                  own_terrain || guaranteed, guaranteed && !own_terrain});
         const auto steering = local_acceleration(tick, steered);
         if (steering.limited)
             ++tick.avoidance_limited;
