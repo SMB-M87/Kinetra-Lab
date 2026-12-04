@@ -45,6 +45,13 @@ struct NumericsSettings {
     /// a leg that reached its goal in the tick before a command loses its arrival, which a
     /// coarser tick does more often.
     bool arrival_after_move{};
+    /// Step 9 (S6, D8): arrange() simulates a layout near the simulation's own origin, the
+    /// corner of the terrain chunk that holds its navigation area's center, rather than where
+    /// the caller laid it out (Simulation::origin()). A layout moved by whole chunks then runs
+    /// bit for bit as the unmoved one, 32,768 units out as at the world's origin, where floats
+    /// step by 1/256 of a unit, more than the contact slop. Read by arrange() only. Off: the
+    /// simulation's origin is the world's, as before.
+    bool local_origin{};
 };
 
 /// The tick, in seconds, at which Demo's rules that once counted in ticks were tuned: one tick

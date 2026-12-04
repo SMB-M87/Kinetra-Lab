@@ -23,6 +23,12 @@ class Selection {
     bool pick(std::span<const Agent> agents, const BodyStore &bodies, kinetra::Vec2 point);
     /// Forgets the selected agent.
     void clear() { home_.reset(); }
+    /// Moves the selected home by `offset`, as Agent::translate() moves the agents' homes, so
+    /// that it names the same agent after the simulation's origin moved.
+    void translate(kinetra::Vec2 offset) {
+        if (home_)
+            *home_ += offset;
+    }
     /// Whether `agent`'s home is exactly the selected one, as eviction compares it.
     bool holds(const Agent &agent) const { return home_ && agent.home() == *home_; }
     /// Index into `agents` of the selected agent: the first whose home lies within 0.001

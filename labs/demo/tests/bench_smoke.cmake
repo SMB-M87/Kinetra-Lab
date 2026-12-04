@@ -40,7 +40,7 @@ endif()
 bench_command(1 run "${COMPARISON}" --output "${TEST_DIR}/comparison")
 file(READ "${TEST_DIR}/comparison/report.md" report)
 if(NOT report MATCHES "\\| reciprocal-again \\| reciprocal \\| \\*\\*equivalent\\*\\* \\| every tier equivalent \\|"
-   OR NOT report MATCHES "\\| legacy \\| reciprocal \\| \\*\\*worse\\*\\* \\| tier 2, pair-seconds in contact")
+   OR NOT report MATCHES "\\| legacy \\| reciprocal \\| \\*\\*worse\\*\\* \\| tier 2, contact episodes")
     message(FATAL_ERROR "The comparison did not find the copy equivalent and legacy steering worse on contact:\n${report}")
 endif()
 if(NOT EXISTS "${TEST_DIR}/comparison/comparison.csv")

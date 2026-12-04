@@ -121,7 +121,7 @@ struct BenchVariant {
     unsigned ticks_per_second{default_ticks_per_second};
     /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
     /// object turns it on: `relativeGuards` (step 4), `rulesInSeconds` (step 10), `arrivalAfterMove`
-    /// (found by step 10's convergence check).
+    /// (found by step 10's convergence check), `localOrigin` (step 9).
     NumericsSettings numerics;
 };
 
@@ -249,15 +249,17 @@ class BenchMetrics {
         Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true,
                Pooling::difference, false},
         Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio, false},
-        // Descriptive in the objective; the convergence check gates contact by it, since an
-        // episode counts the same at every tick rate (#244, step 10).
+        // Tier 2 and the convergence check's contact gate: an episode counts the same at every
+        // tick rate, where pair-seconds in contact shrink with the tick (#244, step 10; tier 2
+        // in episodes settled with the user on 2026-12-04).
         Metric{"contact_episodes", "contact episodes between moving bodies", true, Pooling::difference,
                false},
     };
-    /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377).
+    /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377); tier 2
+    /// counts contact episodes since 2026-12-04 (#244), pair-seconds stay descriptive.
     static constexpr std::array objective{
         Tier{"deep_overlaps_and_exhausted_sweeps", 0},
-        Tier{"contact_pair_s", 0.05},
+        Tier{"contact_episodes", 0.05},
         Tier{"legs_per_min", 0.01},
         Tier{"waiting_agent_s", 0.05},
     };

@@ -106,7 +106,7 @@ struct Tier {
 };
 const std::vector<Tier> objective{{"deep_overlaps", false},
                                   {"sweep_exhausted", false},
-                                  {"contact_pair_s", false},
+                                  {"contact_episodes", false},
                                   {"legs_per_min", true},
                                   {"waiting_agent_s", false}};
 
@@ -216,8 +216,8 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {}})"}}) == "");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": true}})"}}) == "");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": true})"}}) == "variants.a.numerics must be a JSON object");
-    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": true}})"}}) ==
-          "Unknown property in variants.a.numerics: localOrigin");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"doublePositions": true}})"}}) ==
+          "Unknown property in variants.a.numerics: doublePositions");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": "on"}})"}}) ==
           "variants.a.numerics.relativeGuards must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": true, "relativeGuards": false}})"}}) ==
@@ -225,6 +225,9 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"arrivalAfterMove": true}})"}}) == "");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"arrivalAfterMove": "yes"}})"}}) ==
           "variants.a.numerics.arrivalAfterMove must be true or false");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": true}})"}}) == "");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"localOrigin": 0}})"}}) ==
+          "variants.a.numerics.localOrigin must be true or false");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": 1}})"}}) ==
           "variants.a.numerics.rulesInSeconds must be true or false");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
@@ -577,8 +580,8 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
     }
     REQUIRE(decided.has_value());
     // Measured: neither model overlaps deeply nor exhausts the sweep budget; legacy steering
-    // touches in the exit, about 3.5 pair-seconds a run against 0.01.
-    CHECK(*decided == "contact_pair_s");
+    // touches in the exit, 15.9 to 36.2 more contact episodes a run on these seeds.
+    CHECK(*decided == "contact_episodes");
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
@@ -618,7 +621,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           [&](const BenchMetrics::Metric &metric) { return metric.name == tier.metric; }));
     REQUIRE(BenchMetrics::objective.size() == 4);
     CHECK(BenchMetrics::objective[0].metric == "deep_overlaps_and_exhausted_sweeps");
-    CHECK(BenchMetrics::objective[1].metric == "contact_pair_s");
+    CHECK(BenchMetrics::objective[1].metric == "contact_episodes");
     CHECK(BenchMetrics::objective[2].metric == "legs_per_min");
     CHECK(BenchMetrics::objective[3].metric == "waiting_agent_s");
     CHECK(BenchMetrics::objective[0].margin == 0);
@@ -686,8 +689,10 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     const auto convergence = nlohmann::json::parse(in);
     CHECK(convergence.at("seeds").at("count") == 30);
     CHECK(convergence.at("baseline") == "tick-480");
-    const nlohmann::json every_switch = {
-        {"relativeGuards", true}, {"rulesInSeconds", true}, {"arrivalAfterMove", true}};
+    const nlohmann::json every_switch = {{"relativeGuards", true},
+                                         {"rulesInSeconds", true},
+                                         {"arrivalAfterMove", true},
+                                         {"localOrigin", true}};
     for (const auto &[rate, name] : {std::pair{60, "tick-60"}, std::pair{120, "tick-120"},
                                      std::pair{240, "tick-240"}, std::pair{480, "tick-480"}}) {
         CAPTURE(name);

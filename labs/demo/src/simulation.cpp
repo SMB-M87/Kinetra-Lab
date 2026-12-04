@@ -60,9 +60,36 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
             throw std::invalid_argument("Every agent needs an arranged mover other than the player");
         agent_movers.push_back(mover);
     }
+    // With a local origin the layout is simulated near the corner of the chunk that holds the
+    // center of its navigation area (#381). A layout moved by whole chunks, whose world
+    // coordinates hold it exactly, gives back the unmoved layout's coordinates bit for bit:
+    // each difference is a float, so the subtraction does not round. A nonfinite area keeps
+    // the world's origin and fails in the streamer below.
+    const auto center = navigation_area.center();
+    const Terrain::Coordinate arranged = tuning_.motion.numerics.local_origin && finite(center)
+                                             ? streamer_.terrain().chunk_of(center)
+                                             : Terrain::Coordinate{};
+    const Vec2 corner = streamer_.terrain().area(arranged).min;
+    if (arranged != Terrain::Coordinate{}) {
+        for (auto &body : movers)
+            body.position -= corner;
+        for (auto &body : obstacles)
+            body.position -= corner;
+        navigation_area = {navigation_area.min - corner, navigation_area.max - corner};
+    }
     // The streamer validates the area before it changes anything, so a rejected area leaves
     // the simulation as it was.
     streamer_.arrange(std::move(obstacles), navigation_area);
+    if (arranged != origin_) {
+        // What the simulation kept stays where it was in the world. Both corners are multiples
+        // of the chunk, so their difference is exact.
+        const Vec2 offset = origin() - corner;
+        population_.translate(offset);
+        selection_.translate(offset);
+        view_ = {view_.min + offset, view_.max + offset};
+        showcase_runner().stop();
+        origin_ = arranged;
+    }
     passing_adapter().end(population_.agents());
     bodies_.arrange(movers, player);
     // The obstacles follow the movers in the world.

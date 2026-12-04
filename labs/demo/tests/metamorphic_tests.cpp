@@ -101,12 +101,18 @@ struct Outcome : kinetra_lab::testing::PassingTally {
     int travel_ticks{};
     std::size_t deep_ticks{};
     float closest{std::numeric_limits<float>::infinity()};
-    /// Per tick, every agent's position, in the frame the run ran in.
+    /// Per tick, every agent's position, in the simulation's coordinates.
     std::vector<std::vector<Vec2>> positions;
+    /// Where the simulation's origin lay in the world (demo::Simulation::origin()).
+    Vec2 origin{};
+    /// The passing events in the order the run recorded them.
+    std::vector<kinetra::PassingEvent> events;
 };
 
-/// Runs `scene` transformed by `transform`, under reciprocal avoidance or legacy steering.
-Outcome run(const Scene &scene, const Transform &transform, bool reciprocal) {
+/// Runs `scene` transformed by `transform`, under reciprocal avoidance or legacy steering, with
+/// the local origin (#244's step 9, NumericsSettings::local_origin) on or off. Goals, arrivals
+/// and the closest approach are in the simulation's coordinates, relative to its origin.
+Outcome run(const Scene &scene, const Transform &transform, bool reciprocal, bool local_origin = false) {
     std::vector walls{wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}),
                       wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
     walls.insert(walls.end(), scene.inner.begin(), scene.inner.end());
@@ -123,23 +129,27 @@ Outcome run(const Scene &scene, const Transform &transform, bool reciprocal) {
     const auto area = demo::testing::arena_area;
     const auto a = transformed(area.min, transform), b = transformed(area.max, transform);
     demo::Simulation world(0, 7, demo::Scenario::gravity);
+    world.tuning().motion.numerics.local_origin = local_origin;
     world.arrange(std::move(movers), 0, std::move(walls),
                   {{std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)}});
+    Outcome result;
+    result.origin = world.origin();
     world.place_agents(world.bodies().movers().subspan(1), 7);
     world.set_reciprocal_avoidance(reciprocal);
     world.set_passing(true);
     std::vector<Vec2> goals(agents);
     for (std::size_t i = 0; i < agents; ++i) {
-        goals[original[i]] = transformed(scene.trips[original[i]].to, transform);
+        goals[original[i]] = transformed(scene.trips[original[i]].to, transform) - result.origin;
         world.command_agent(i, goals[original[i]]);
     }
-    Outcome result;
     result.arrival_ticks.assign(agents, -1);
     for (int t = 0; t < scene.ticks; ++t) {
         world.update(tick, {});
         const bool travelling =
             std::ranges::any_of(result.arrival_ticks, [](int arrived) { return arrived < 0; });
         result.travel_ticks += travelling;
+        const auto events = world.passing().events();
+        result.events.insert(result.events.end(), events.begin(), events.end());
         if (travelling) {
             for (const auto &event : world.passing().events())
                 result.count(event);
@@ -177,8 +187,9 @@ std::string describe_parting(const Outcome &base, const Outcome &other, const Tr
     const auto end = std::size_t(std::max(base.travel_ticks, other.travel_ticks));
     for (std::size_t t = 0; t < std::min(end, base.positions.size()); ++t)
         for (std::size_t agent = 0; agent < base.positions[t].size(); ++agent) {
-            const float apart = kinetra::distance(other.positions[t][agent],
-                                                  transformed(base.positions[t][agent], transform));
+            const float apart =
+                kinetra::distance(other.positions[t][agent] + other.origin,
+                                  transformed(base.positions[t][agent] + base.origin, transform));
             farthest = std::max(farthest, apart);
             if (apart > divergence && !first)
                 first = t + 1;
@@ -194,14 +205,14 @@ std::string describe_parting(const Outcome &base, const Outcome &other, const Tr
 enum class Models { both, reciprocal, legacy };
 
 /// Requires of `scene` that its run transformed by `transform` gives its authored run, within
-/// the tolerances, under the motion models `models`.
+/// the tolerances, under the motion models `models`, with the local origin on or off.
 void check_relation(std::string_view name, const Scene &scene, const Transform &transform,
-                    Models models = Models::both) {
+                    Models models = Models::both, bool local_origin = false) {
     for (const bool reciprocal : {true, false}) {
         if ((models == Models::reciprocal && !reciprocal) || (models == Models::legacy && reciprocal))
             continue;
-        const auto base = run(scene, {}, reciprocal);
-        const auto other = run(scene, transform, reciprocal);
+        const auto base = run(scene, {}, reciprocal, local_origin);
+        const auto other = run(scene, transform, reciprocal, local_origin);
         std::ostringstream report;
         report << name << " on " << scene.name
                << (reciprocal ? " under reciprocal avoidance" : " under legacy steering")
@@ -482,7 +493,62 @@ TEST_CASE("finding: the doorway under legacy steering parts under every turn, a 
 TEST_CASE("finding: 1024 chunks from the origin every scene arrives late" * doctest::should_fail()) {
     // At 32,768 units floats step by 1/256 of a unit, more than the 0.001 contact slop: the
     // agents part from their authored paths from the 14th tick, arrive 6 to 112 ticks late, and
-    // the crossing's closest approach changes by 0.58 units.
+    // the crossing's closest approach changes by 0.58 units. With the local origin (#381, the
+    // case below) the relation holds bit for bit; the mark goes when #244's last step turns
+    // that switch on for good.
     for (const auto &scene : {head_on(), column(), crossing(), doorway()})
         check_relation("far move", scene, {0, {1024 * chunk, 0}});
+}
+
+// The local origin (#244's step 9, #381): arrange() simulates a layout relative to the corner
+// of the chunk that holds its center, so a layout moved by whole chunks gives the simulation the
+// unmoved layout's coordinates. Its run is then the unmoved run bit for bit, in the simulation's
+// coordinates, wherever it lies, as long as its world coordinates hold its positions exactly.
+
+TEST_CASE("with a local origin, 1024 chunks from the origin every scene keeps the relation") {
+    for (const auto &scene : {head_on(), column(), crossing()})
+        check_relation("far move with a local origin", scene, {0, {1024 * chunk, 0}}, Models::both, true);
+    check_relation("far move with a local origin", doorway(), {0, {1024 * chunk, 0}}, Models::reciprocal,
+                   true);
+}
+
+TEST_CASE("with a local origin, scenes moved by whole chunks run bit for bit as unmoved") {
+    // The doorway under legacy steering too, which parts under a move without the local origin
+    // (the finding above). The offsets keep every coordinate of the scenes exact in the world:
+    // whole and half units move exactly, but the doorway's rows at 1.8 units from its axis do
+    // not once moved along y, so the doorway moves along x only.
+    for (const auto &scene : {head_on(), column(), crossing(), doorway()})
+        for (const bool reciprocal : {true, false}) {
+            const auto base = run(scene, {}, reciprocal, true);
+            CHECK(base.origin == Vec2{});
+            for (const Transform transform :
+                 {Transform{0, {chunk, 2 * chunk}}, Transform{0, {1024 * chunk, 0}},
+                  Transform{0, {-3000 * chunk, 0}}}) {
+                if (scene.name == "doorway" && transform.offset.y != 0)
+                    continue;
+                CAPTURE(scene.name);
+                CAPTURE(reciprocal);
+                CAPTURE(transform.offset.x);
+                const auto other = run(scene, transform, reciprocal, true);
+                CHECK(other.origin == transform.offset);
+                CHECK(other.arrival_ticks == base.arrival_ticks);
+                CHECK(std::bit_cast<std::uint32_t>(other.closest) ==
+                      std::bit_cast<std::uint32_t>(base.closest));
+                REQUIRE(other.positions.size() == base.positions.size());
+                std::optional<std::size_t> parted;
+                for (std::size_t t = 0; t < base.positions.size() && !parted; ++t)
+                    for (std::size_t agent = 0; agent < base.positions[t].size(); ++agent)
+                        if (std::bit_cast<std::uint64_t>(other.positions[t][agent]) !=
+                            std::bit_cast<std::uint64_t>(base.positions[t][agent]))
+                            parted = t + 1;
+                CHECK_MESSAGE(!parted, "The runs part at tick " << *parted);
+                REQUIRE(other.events.size() == base.events.size());
+                for (std::size_t i = 0; i < base.events.size(); ++i) {
+                    const auto &a = base.events[i];
+                    const auto &b = other.events[i];
+                    CHECK((b.kind == a.kind && b.plan == a.plan && b.movers == a.movers &&
+                           b.outcome == a.outcome));
+                }
+            }
+        }
 }

@@ -2436,6 +2436,26 @@ TEST_CASE("a queued Improved departure goes around its parked neighbors with or 
         }
 }
 
+TEST_CASE("the exact relaxation reaches Reciprocal's overlap escape and leaves its seek linear") {
+    // On a factory, movers end up within each other's clearance, where the overlap escape relaxes
+    // exactly with the switch; seek only sets the preferred velocity and stays linear (#244).
+    const auto run = [](bool exact) {
+        Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
+        auto settings = simulation.motion_settings();
+        settings.profile = SteeringProfile::reciprocal;
+        settings.numerics.exact_relaxation = exact;
+        simulation.configure_motion(settings);
+        simulation.run();
+        for (int tick = 0; tick < 20000; ++tick)
+            simulation.tick();
+        std::vector<Vec2> positions;
+        for (const auto &mover : simulation.fleet().movers)
+            positions.push_back(mover.body.position);
+        return positions;
+    };
+    CHECK(run(false) != run(true));
+}
+
 TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
     // Without it, default motion touches in 20,000 ticks: Improved steering leaves the last
     // millimeters to borders and contact resolution. On test-environment, seed 42, it touched

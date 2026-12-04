@@ -95,6 +95,11 @@ class Agent {
     /// Plans the route again at the next active tick, for example after terrain changed;
     /// an agent that found no wander leg tries again then.
     void invalidate_route();
+    /// Moves every point the agent holds by `offset`, for a simulation whose origin moved
+    /// (Simulation::origin()): its home, the goal it reports and its trip's goal. The trip
+    /// keeps its activity and time limit, drops its route and plans it again at the next
+    /// active tick.
+    void translate(kinetra::Vec2 offset);
     /// Wakes the agent when `body`, its own body, overlaps `view`, and puts it to sleep
     /// otherwise. Falling asleep drops the route and keeps the activity, the goal and the
     /// replan time; waking up replans the route.
