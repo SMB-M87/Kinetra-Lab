@@ -445,11 +445,32 @@ bool same_bits(float a, float b) {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
 }
 
-/// The first index at which `scaled` is not `base` times `factor` bit for bit, if any.
+/// Whether `scaled` is `base` times `factor` bit for bit, or one of the two runs holds a value
+/// whose square is subnormal there: power-of-two scaling is exact barring subnormals, and
+/// length() squares a vector's components. A velocity component that the exact relaxation lets
+/// decay by e^-1 per step reaches that range (below 2^-63, the square root of the smallest
+/// normal float), where the linear one closed the gap in one step. A velocity that small moves
+/// no position of a floor by a bit, and the positions and events are compared without it.
+bool scales(float scaled, float base, float factor) {
+    const float squares_subnormal = std::sqrt(std::numeric_limits<float>::min());
+    if (std::abs(scaled) < squares_subnormal || std::abs(base) < squares_subnormal)
+        return true;
+    return same_bits(scaled, base * factor);
+}
+
+/// Whether every component of `scaled` is `base` times `factor` bit for bit.
+bool scales_exactly(Vec2 scaled, Vec2 base, float factor) {
+    return same_bits(scaled.x, base.x * factor) && same_bits(scaled.y, base.y * factor);
+}
+
+/// The first index at which `scaled` is not `base` times `factor` bit for bit, if any; with
+/// `velocities`, a component whose square is subnormal in either run counts as scaled
+/// (scales()).
 std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::span<const Vec2> base,
-                                          float factor) {
+                                          float factor, bool velocities = false) {
     for (std::size_t i = 0; i < base.size(); ++i)
-        if (!same_bits(scaled[i].x, base[i].x * factor) || !same_bits(scaled[i].y, base[i].y * factor))
+        if (velocities ? !scales(scaled[i].x, base[i].x, factor) || !scales(scaled[i].y, base[i].y, factor)
+                       : !scales_exactly(scaled[i], base[i], factor))
             return i;
     return std::nullopt;
 }
@@ -464,7 +485,7 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         const auto other = run_scaled(blueprint, motion, goals, seconds, factor);
         REQUIRE(other.positions.size() == base.positions.size());
         const auto position = first_unscaled(other.positions, base.positions, factor);
-        const auto velocity = first_unscaled(other.velocities, base.velocities, factor);
+        const auto velocity = first_unscaled(other.velocities, base.velocities, factor, true);
         CHECK_MESSAGE(!position, "Mover " << *position % movers << " leaves its scaled path at tick "
                                           << *position / movers + 1);
         CHECK_MESSAGE(!velocity, "Mover " << *velocity % movers << " leaves its scaled velocity at tick "
@@ -529,6 +550,13 @@ MotionSettings relative_guards(MotionSettings motion) {
     motion.numerics.relative_guards = true;
     return motion;
 }
+
+/// `motion` with the exact relaxation (#244, step 7): a time constant relaxes over a step as
+/// the continuous model does. The factor depends on times only, so scaling keeps holding.
+MotionSettings exact_relaxation(MotionSettings motion) {
+    motion.numerics.exact_relaxation = true;
+    return motion;
+}
 } // namespace
 
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
@@ -547,11 +575,23 @@ TEST_CASE("with relative rounding guards, unscaled, a scaled pressure scenario r
         check_pressure_scaling(relative_guards(pressure_motion(profile)));
 }
 
+TEST_CASE("with the exact relaxation a scaled pressure scenario runs bit for bit scaled") {
+    for (const auto profile : every_profile)
+        check_pressure_scaling(exact_relaxation(pressure_motion(profile)));
+}
+
 TEST_CASE("with relative rounding guards, unscaled, a scaled factory runs bit for bit scaled") {
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400 with relative guards", blueprint, relative_guards(factory_motion(profile)),
                       {}, 120);
+}
+
+TEST_CASE("with the exact relaxation a scaled factory runs bit for bit scaled") {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : every_profile)
+        check_scaling("3840x2400 with the exact relaxation", blueprint,
+                      exact_relaxation(factory_motion(profile)), {}, 120);
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so

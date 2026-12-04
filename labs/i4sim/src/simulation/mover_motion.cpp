@@ -13,7 +13,9 @@ void Accelerate::run(MoverStep &step) const {
     const auto &goals = step.tick.goals;
     auto &m = goals.fleet.movers[step.mover];
     m.body.acceleration = m.forces.acceleration;
-    m.body.velocity = limited(m.body.velocity + m.body.acceleration, goals.motion.speed);
+    // The velocity half of Kinetra's semi-implicit Euler; i4sim's time unit is its step, so
+    // dt = 1. Advance is the position half.
+    m.body.velocity = integrate_velocity(m.body.velocity, m.body.acceleration, 1, goals.motion.speed);
 }
 
 void Advance::run(MoverStep &step) const {
