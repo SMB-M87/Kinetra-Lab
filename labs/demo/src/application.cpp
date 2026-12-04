@@ -136,14 +136,16 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     // Only the simulation runs at the UPS; the camera above keeps real time. No time passes
     // while paused, so resuming cannot replay paused time, and a new rate starts from the
     // last tick.
+    const bool rate_changed = run_.rate() != double(commands.ups);
     run_.follow_rate(double(commands.ups));
     const auto mode = !paused_               ? kinetra::RunMode::running
                       : commands.single_step ? kinetra::RunMode::single_tick
                                              : kinetra::RunMode::paused;
     const auto steps = run_.advance(elapsed, commands.tick_limit, mode);
     // Snapshots from before a pause would draw the first running frames behind the state
-    // shown while paused; start from the current state instead.
-    if (run_.resumed())
+    // shown while paused, and those from before a change of rate, which starts the blend from
+    // zero, a tick behind; start from the current state instead.
+    if (run_.resumed() || rate_changed)
         snapshots_.restart(simulation_.bodies().world());
     run_ticks(steps, commands);
     // A frame without a tick, above all a paused one, may have chosen another agent or turned

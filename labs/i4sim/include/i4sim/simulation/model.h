@@ -67,6 +67,11 @@ struct NumericsSettings {
     /// where the linear relaxation closes it all at the default step, whose length both time
     /// constants have. Original and Experimental RVO keep theirs. Off: linear, as before.
     bool exact_relaxation{};
+    /// #363: an arrival ends the trip's count of steps without progress
+    /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
+    /// count it had, until its next goal resets it, so the plan toward that goal and
+    /// `Simulation::stalled()` can read the last trip's stall.
+    bool arrival_resets_progress{};
 };
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.

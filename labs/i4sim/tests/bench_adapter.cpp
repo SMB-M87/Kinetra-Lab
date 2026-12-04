@@ -85,6 +85,10 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".exactRelaxation must be true or false");
             settings.exact_relaxation = value.get<bool>();
+        } else if (key == "arrivalResetsProgress") {
+            if (!value.is_boolean())
+                throw std::runtime_error(context + ".arrivalResetsProgress must be true or false");
+            settings.arrival_resets_progress = value.get<bool>();
         } else {
             throw std::runtime_error("Unknown property in " + context + ": " + key);
         }

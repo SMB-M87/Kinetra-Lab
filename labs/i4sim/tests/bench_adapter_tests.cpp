@@ -197,6 +197,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.numerics must be a JSON object");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": 1}})"}}),
            "variants.a.numerics.relativeGuards must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"arrivalResetsProgress": "yes"}})"}}),
+           "variants.a.numerics.arrivalResetsProgress must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": "yes"}})"}}),
            "variants.a.numerics.exactRelaxation must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"pairTimeOfImpact": true}})"}}),
@@ -225,6 +227,11 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
     CHECK(!exact.variants()[0].settings.numerics.relative_guards);
     CHECK(exact.variants()[1].settings.numerics.exact_relaxation);
     CHECK(exact.variants()[1].settings.numerics.relative_guards);
+    CHECK(!bench.variants()[0].settings.numerics.arrival_resets_progress);
+    const auto arrival =
+        adapter({"test-environment"}, {{"on", R"({"numerics": {"arrivalResetsProgress": true}})"}});
+    CHECK(arrival.variants()[0].settings.numerics.arrival_resets_progress);
+    CHECK(!arrival.variants()[0].settings.numerics.relative_guards);
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
     CHECK(parts.numerics == "{}");
     CHECK(parts.transform == R"({"rotate":180})");
