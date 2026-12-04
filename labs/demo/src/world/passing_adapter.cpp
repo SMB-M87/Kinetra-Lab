@@ -32,6 +32,22 @@ constexpr int passing_sample_ticks = 4;
 constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
 } // namespace
 
+PassingCoordination passing_coordination(const MotionTuning &motion, float dt, float scale) {
+    // The coordinator counts in ticks: speeds become world units per tick.
+    const float speed = motion.max_speed * dt;
+    const double ticks_per_second = 1.0 / dt;
+    return {.margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
+            .prediction = {speed, motion.max_acceleration * dt * dt,
+                           static_cast<int>(std::ceil(motion.horizon / dt)), passing_sample_ticks},
+            .clearance = {motion.clearance, motion.clearance},
+            .arrival_distance = passing_arrival_distance * scale,
+            .stop_speed = speed * passing_stop_fraction,
+            .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
+            .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
+            .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
+            .progress_distance = speed * passing_progress_fraction};
+}
+
 void PassingAdapter::replan_after(std::span<const PassingEvent> events, std::span<Agent> agents) const {
     for (const auto &event : events)
         if (event.kind == PassingEventKind::ended)
@@ -71,22 +87,7 @@ void PassingAdapter::run(TickContext &tick) {
     const float dt = tick.dt;
     const auto &agents = tick.agents;
     auto &targets = tick.targets;
-    const MotionTuning &motion = tick.tuning.motion;
-    // The coordinator counts in ticks: speeds become world units per tick.
-    const float speed = motion.max_speed * dt;
-    const double ticks_per_second = 1.0 / dt;
-    const float scale = tick.length_scale;
-    const PassingCoordination settings{
-        .margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
-        .prediction = {speed, motion.max_acceleration * dt * dt,
-                       static_cast<int>(std::ceil(motion.horizon / dt)), passing_sample_ticks},
-        .clearance = {motion.clearance, motion.clearance},
-        .arrival_distance = passing_arrival_distance * scale,
-        .stop_speed = speed * passing_stop_fraction,
-        .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
-        .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
-        .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
-        .progress_distance = speed * passing_progress_fraction};
+    const PassingCoordination settings = passing_coordination(tick.tuning.motion, dt, tick.length_scale);
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
     const BodyStore &store = tick.bodies;

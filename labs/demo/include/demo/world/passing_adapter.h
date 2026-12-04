@@ -11,6 +11,11 @@
 
 namespace demo {
 
+/// The passing coordinator's tuning for a tick of `dt` seconds under `motion`, in world units
+/// and ticks, with the simulation's length scale `scale`: Demo's passing geometry times it,
+/// its speeds per tick and its times in whole ticks. `dt` is positive.
+kinetra::PassingCoordination passing_coordination(const MotionTuning &motion, float dt, float scale);
+
 /// PASSING: agents on commanded travel pass each other head-on in agreed side lanes, through
 /// kinetra::PassingCoordinator. A system of the simulation's tick pipeline, between the agents'
 /// navigation and their steering, which keeps its plans from one tick to the next. Off in a
