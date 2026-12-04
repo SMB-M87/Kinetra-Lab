@@ -89,6 +89,14 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".pairTimeOfImpact must be true or false");
             settings.pair_time_of_impact = value.get<bool>();
+        } else if (key == "recedingKeepsMove") {
+            if (!value.is_boolean())
+                throw std::runtime_error(context + ".recedingKeepsMove must be true or false");
+            settings.receding_keeps_move = value.get<bool>();
+        } else if (key == "flushExitAtTouch") {
+            if (!value.is_boolean())
+                throw std::runtime_error(context + ".flushExitAtTouch must be true or false");
+            settings.flush_exit_at_touch = value.get<bool>();
         } else if (key == "arrivalResetsProgress") {
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".arrivalResetsProgress must be true or false");

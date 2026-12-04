@@ -26,6 +26,14 @@ namespace demo {
 /// resident, since a seed and a coordinate determine the chunk. Distances are world units. A
 /// value type: a copy is an independent streamer, which holds the handles of the terrain in
 /// a copy of its store.
+///
+/// **Two frames.** The chunks, the preview and every coordinate of terrain() and preview()
+/// are in world coordinates, which seed and place the terrain. Everything else the streamer
+/// takes and gives (the areas, loaded(), the navigation, the bodies it puts into the world)
+/// is in the simulation's coordinates: world coordinates minus origin(), the corner of a
+/// chunk. A chunk's body enters the simulation as local() of it, its world position minus
+/// that corner, which does not round for a body near the origin. The origin is the world's
+/// until the simulation moves it (set_origin(), rebase()).
 class TerrainStreamer {
   public:
     /// Terrain from `seed`; nothing is loaded until update() and load().
@@ -42,6 +50,15 @@ class TerrainStreamer {
     const Terrain &preview() const { return preview_; }
     /// The route planner over the area around the player's active view.
     const kinetra::Navigation &navigation() const { return navigation_; }
+    /// The chunk whose corner is the simulation's origin.
+    Terrain::Coordinate origin_chunk() const { return origin_; }
+    /// The corner of origin_chunk() in world coordinates: the simulation's origin.
+    kinetra::Vec2 origin() const { return terrain_.area(origin_).min; }
+    /// `body`, a body of terrain() or preview(), in the simulation's coordinates.
+    kinetra::Body local(kinetra::Body body) const;
+    /// Whether `body`, in the simulation's coordinates, overlaps generated terrain, loaded or
+    /// not (Terrain::blocked() at its world position).
+    bool blocked(const kinetra::Body &body) const;
     /// The terrain bodies that load() or arrange() last loaded, in chunk order: by chunk
     /// coordinate, then in their chunk's order; an arranged layout in its own order. The
     /// world holds them in an order of its own.
@@ -53,10 +70,10 @@ class TerrainStreamer {
     std::vector<std::size_t> loaded_near(kinetra::Aabb area) const { return index_.query(area); }
 
     /// Samples the preview around `view`.
-    void sample_preview(kinetra::Aabb view) { preview_.update(view, 0); }
+    void sample_preview(kinetra::Aabb view) { preview_.update(world(view), 0); }
     /// Keeps the chunks that overlap `retained` and generates the missing ones. Returns
     /// whether a chunk was added or removed. Throws what Terrain::update() throws.
-    bool update(kinetra::Aabb retained) { return terrain_.update(retained, 0); }
+    bool update(kinetra::Aabb retained) { return terrain_.update(world(retained), 0); }
     /// Loads the chunks' bodies within `retained` and puts them into `bodies` (place()).
     /// Rebuilds the index and the navigation around `active_view` plus a margin for wander
     /// goals. The caller invalidates every route.
@@ -70,6 +87,14 @@ class TerrainStreamer {
     /// loaded, the bodies placed before that are no longer loaded and that `bodies` still
     /// holds, then inserts, in loaded() order, the loaded bodies not placed yet.
     void place(BodyStore &bodies);
+    /// Makes the corner of `origin` the simulation's origin without moving anything, for an
+    /// arrangement that is laid out relative to it (Simulation::arrange()).
+    void set_origin(Terrain::Coordinate origin) { origin_ = origin; }
+    /// Moves the simulation's origin to the corner of `origin`: every loaded chunk body,
+    /// here and in `bodies`, becomes local() of its chunk's body again, and an arranged
+    /// obstacle moves by the difference of the two corners. The index follows; the navigation
+    /// is the caller's to rebuild (load()), since it covers an area of the caller's.
+    void rebase(Terrain::Coordinate origin, BodyStore &bodies);
 
   private:
     /// A loaded chunk body: its chunk and its index there.
@@ -77,6 +102,8 @@ class TerrainStreamer {
 
     Terrain terrain_;
     Terrain preview_;
+    /// The chunk whose corner is the simulation's origin.
+    Terrain::Coordinate origin_{};
     kinetra::Navigation navigation_;
     /// The loaded terrain bodies, and an index of their bounds: index i is loaded_[i].
     std::vector<kinetra::Body> loaded_;
@@ -87,5 +114,11 @@ class TerrainStreamer {
     std::vector<kinetra::BodyHandle> handles_;
     /// The handles of bodies placed before and no longer loaded, which place() removes.
     std::vector<kinetra::BodyHandle> dropped_;
+
+    /// `area`, in the simulation's coordinates, in world coordinates; unchanged at the
+    /// world's origin.
+    kinetra::Aabb world(kinetra::Aabb area) const;
+    /// Rebuilds index_ from loaded_.
+    void index_loaded();
 };
 } // namespace demo
