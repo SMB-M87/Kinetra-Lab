@@ -23,9 +23,9 @@ inline constexpr double stop_speed_mm_s = 10;
 /// Distance in millimeters below which two goal positions count as the same place, and a mover
 /// that stands this close to its parking place counts as standing on it.
 inline constexpr float same_point_mm = 0.05f;
-/// The same for two places with relative rounding guards (`NumericsSettings::relative_guards`):
-/// this many float epsilons of their largest coordinate (`kinetra::rounding_guard`). The largest
-/// power of two whose guard on the largest floor, 8640 mm, stays within `same_point_mm`: 0.033 mm.
+/// The same for two places compared by `PerTickSettings::same_point()`: this many float epsilons
+/// of their largest coordinate (`kinetra::rounding_guard`). The largest power of two whose guard
+/// on the largest floor, 8640 mm, stays within `same_point_mm`: 0.033 mm.
 inline constexpr float same_point_epsilons = 32;
 /// Distance in millimeters below which a mover counts as arrived at a target.
 inline constexpr float arrival_distance_mm = 0.1f;

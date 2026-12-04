@@ -10,8 +10,6 @@
 namespace i4sim {
 /// Thresholds that decide when a mover counts as waiting or stuck.
 struct FlowLimits {
-    /// Speed below which a mover with an active goal waits, in mm/s.
-    double waiting_speed{10};
     /// Distance to the destination within which slow motion is the final approach and
     /// not waiting, in mm.
     float arrival_distance{10};
@@ -30,16 +28,6 @@ struct FlowLimits {
     float waiting_distance{1};
 };
 
-/// Whether a mover with an active goal is below the waiting speed and outside its final
-/// approach, for a mover of a simulation at `steps_per_second`.
-inline bool waiting_for_progress(const Mover &mover, unsigned steps_per_second,
-                                 const FlowLimits &limits = {}) {
-    // The speed limit converted to the step, as the mover's velocity is per step.
-    const auto waiting_speed = float(limits.waiting_speed / steps_per_second);
-    return mover.moving() && !mover.operator_held && kinetra::length(mover.body.velocity) < waiting_speed &&
-           kinetra::distance(mover.body.position, mover.destination) > limits.arrival_distance;
-}
-
 /// Measures traffic flow of one running simulation from its public state.
 ///
 /// Call `observe` once after every `Simulation::tick`, always with the same simulation.
@@ -47,19 +35,16 @@ inline bool waiting_for_progress(const Mover &mover, unsigned steps_per_second,
 /// only read the simulation, so observing never changes a run.
 class FlowMetrics {
   public:
-    /// Throws `std::invalid_argument` when a distance, speed, `stuck_seconds` or
+    /// Throws `std::invalid_argument` when a distance, `stuck_seconds` or
     /// `waiting_window` is not finite and positive.
     explicit FlowMetrics(FlowLimits limits = {});
     /// Adds the state after the latest tick. Throws `std::invalid_argument` when the
     /// simulation has a different number of movers than the first one observed.
     void observe(const Simulation &simulation);
-    /// Mover-ticks with an active goal, a speed below `waiting_speed` and more than
-    /// `arrival_distance` from the destination.
-    std::uint64_t waiting_ticks() const { return waiting_ticks_; }
     /// Mover-seconds waiting by displacement: the windows of `FlowLimits::waiting_window` in
     /// which a mover with an active goal, outside its final approach throughout, moved no
     /// more than `waiting_distance`. It reads positions at fixed simulated times, so it holds
-    /// at every step, where `waiting_ticks()` reads one step's speed.
+    /// at every step, where a measure by one step's speed, the one before #244, moved with it.
     double waiting_by_displacement() const { return windows_.waiting_seconds(); }
     /// Mover-ticks with an active goal, the time against which waiting is a share.
     std::uint64_t active_goal_ticks() const { return active_goal_ticks_; }
@@ -83,7 +68,7 @@ class FlowMetrics {
     FlowLimits limits_;
     std::vector<Track> tracks_;
     bool started_{};
-    std::uint64_t observations_{}, waiting_ticks_{}, active_goal_ticks_{};
+    std::uint64_t observations_{}, active_goal_ticks_{};
     kinetra::ProgressWindows windows_;
     /// What windows_ observes of each mover; refilled every observation.
     std::vector<kinetra::ProgressSample> samples_;

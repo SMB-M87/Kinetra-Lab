@@ -143,8 +143,8 @@ TEST_CASE("the factory with default motion reproduces its recorded summary") {
         run_factory(recorder, fixture_blueprint("test-environment"), 42, MotionSettings{}, 20000);
     check_summary(
         "factory default motion", recorder, simulation,
-        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=27103.059 "
-        "trajectory=af54c38278731c4b");
+        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=26391.375 "
+        "trajectory=fc9eeedc61ea73ef");
 }
 
 TEST_CASE("the coordinated factory reproduces its recorded summary") {
@@ -153,8 +153,8 @@ TEST_CASE("the coordinated factory reproduces its recorded summary") {
         run_factory(recorder, fixture_blueprint("test-environment"), 42, coordinated_motion(), 20000);
     check_summary(
         "factory coordinated", recorder, simulation,
-        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25235.108 "
-        "trajectory=c4f4f3985adc7a04");
+        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25399.060 "
+        "trajectory=233cefb2525dba2a");
 }
 
 TEST_CASE("the coordinated large factory reproduces its recorded summary") {
@@ -163,8 +163,8 @@ TEST_CASE("the coordinated large factory reproduces its recorded summary") {
         run_factory(recorder, catalog_blueprint("3840x2400"), 915839214, coordinated_motion(), 12000);
     check_summary(
         "large factory coordinated", recorder, simulation,
-        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=61 distance_mm=68359.943 "
-        "trajectory=b0d09e310de917f2");
+        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=61 distance_mm=68358.088 "
+        "trajectory=5b9f928d9e5f9fa9");
 }
 
 TEST_CASE("the original steering profile reproduces its recorded summary") {
@@ -183,7 +183,7 @@ TEST_CASE("the experimental RVO profile reproduces its recorded summary") {
     check_summary(
         "experimental rvo profile", recorder, simulation,
         "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=13 distance_mm=20986.010 "
-        "trajectory=67100ec0ef5b91bc");
+        "trajectory=068c5a1168cb0682");
 }
 
 TEST_CASE("the improved profile with recovery reproduces its recorded summary") {
@@ -192,8 +192,8 @@ TEST_CASE("the improved profile with recovery reproduces its recorded summary") 
         recorder, catalog_blueprint("1680x960+"), 7,
         profile_motion(SteeringProfile::improved, [](MotionSettings &m) { m.route_recovery = true; }), 10000);
     check_summary("improved profile with recovery", recorder, simulation,
-                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8948.611 "
-                  "trajectory=22adc7dbcb41ab42");
+                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8965.976 "
+                  "trajectory=93012ce56b4eed98");
 }
 
 TEST_CASE("the junction crossing reproduces its recorded summary") {
@@ -222,8 +222,8 @@ TEST_CASE("corridor recovery reproduces its recorded summary") {
     Recorder recorder;
     const auto simulation = run_corridor_recovery(recorder);
     check_summary("corridor recovery", recorder, simulation,
-                  "ticks=7500 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3690.495 "
-                  "trajectory=51be4b783683e7b2");
+                  "ticks=7500 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3399.420 "
+                  "trajectory=cf2d82d6b76d2c71");
 }
 
 TEST_CASE("predictive passing reproduces its recorded summary") {
@@ -242,9 +242,16 @@ TEST_CASE("predictive passing reproduces its recorded summary") {
 
 TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contacts included") {
     Recorder recorder;
-    MotionSettings motion;
+    // Since #244's last step the default steering keeps movers apart even without SAFETY STOP
+    // (seeds 1-40 of this floor touch twice at most), so the scenario steers as the Original
+    // profile at six times the speed and acceleration with a four-step horizon, as the bench
+    // adapter's mutation test does.
+    auto motion = profile_motion(SteeringProfile::original);
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    motion.horizon = 4.0 / 200;
     motion.safety_stop = false;
-    const auto simulation = run_factory_with_events(recorder, "3840x2400", 9, motion, 16000);
+    const auto simulation = run_factory_with_events(recorder, "3840x2400", 2, motion, 16000);
     // The subject: movers touch each other, and nothing stops them short of it.
     const auto events = simulation.event_log().events();
     REQUIRE(count(events, EventKind::contact) >= 5);
@@ -255,17 +262,18 @@ TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contac
     i4sim::test::check_line(
         "factory without safety stop",
         summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
-        "ticks=16000 completed=13 collisions=16 contact_ticks=46 interactions=95 distance_mm=107462.286 "
-        "trajectory=d60db58be55809a5 contact=16 stall_started=5 events=26 log=ba78d719a1a4ee3f");
+        "ticks=16000 completed=18 collisions=78 contact_ticks=82 interactions=114 distance_mm=129654.052 "
+        "trajectory=5e66905cdba58460 contact=78 stall_started=0 events=78 log=89865c0e30686650");
 }
 
 TEST_CASE("a factory under the relief policies reproduces its recorded summary") {
     Recorder recorder;
     auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.route_recovery = motion.make_way = motion.right_of_way = true;
-    // Making way is rare on this floor: seed 149 is one of two seeds in 1-200 in which a
-    // parked mover makes way and is released within 12000 ticks (at tick 11230, cleared at 11658).
-    const auto simulation = run_factory_with_events(recorder, "4320x2400", 149, motion, 12000);
+    // Making way is rare on this floor: seed 139 is one of three seeds in 1-3000 in which a
+    // parked mover makes way and is released within 12000 ticks, with five grants of the right
+    // of way.
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 139, motion, 12000);
     // The subject: a stalled mover gets the right of way and loses it again, and a parked
     // mover leaves for a refuge and is released.
     const auto events = simulation.event_log().events();
@@ -280,10 +288,10 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
                             {EventKind::right_of_way_granted, EventKind::right_of_way_ended,
                              EventKind::make_way_started, EventKind::make_way_unavailable,
                              EventKind::make_way_ended, EventKind::stall_started, EventKind::safety_stop}),
-        "ticks=12000 completed=6 collisions=0 contact_ticks=0 interactions=67 distance_mm=148399.143 "
-        "trajectory=2e927579fbb546e4 right_of_way_granted=12 right_of_way_ended=11 make_way_started=1 "
-        "make_way_unavailable=0 make_way_ended=1 stall_started=33 safety_stop=0 events=90 "
-        "log=b1b465e787e00f77");
+        "ticks=12000 completed=5 collisions=0 contact_ticks=0 interactions=71 distance_mm=158282.504 "
+        "trajectory=730dbc0c4dc0f91a right_of_way_granted=10 right_of_way_ended=9 make_way_started=1 "
+        "make_way_unavailable=0 make_way_ended=1 stall_started=21 safety_stop=0 events=63 "
+        "log=9cb24447e99a8e93");
 }
 
 TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary") {
@@ -291,7 +299,7 @@ TEST_CASE("a factory under the relief policies and traffic coordination reproduc
     auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.route_recovery = motion.make_way = motion.right_of_way = true;
     motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
-    const auto simulation = run_factory_with_events(recorder, "4320x2400", 7, motion, 12000);
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 1, motion, 12000);
     // The subject: RIGHT OF WAY decides on a floor whose junctions and corridors make the
     // motion tick prepare every route first, so it must decide from the routes of the last
     // tick, before they are followed.
@@ -304,7 +312,7 @@ TEST_CASE("a factory under the relief policies and traffic coordination reproduc
         summary_with_events(recorder, simulation,
                             {EventKind::right_of_way_granted, EventKind::right_of_way_ended,
                              EventKind::stall_started, EventKind::safety_stop}),
-        "ticks=12000 completed=8 collisions=0 contact_ticks=0 interactions=71 distance_mm=149557.524 "
-        "trajectory=b405a14c19324387 right_of_way_granted=7 right_of_way_ended=6 stall_started=11 "
-        "safety_stop=0 events=35 log=bee7e3d157314962");
+        "ticks=12000 completed=7 collisions=0 contact_ticks=0 interactions=64 distance_mm=151391.836 "
+        "trajectory=04f24c848f901c44 right_of_way_granted=10 right_of_way_ended=10 stall_started=27 "
+        "safety_stop=0 events=74 log=8c47f3865060cb5f");
 }

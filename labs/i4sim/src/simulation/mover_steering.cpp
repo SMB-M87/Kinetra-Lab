@@ -15,14 +15,11 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// Acceleration in millimeters per step squared above which the border correction counts as
-/// acting, so that Reciprocal's avoidance counts as limited: a rounding guard on a difference
-/// of two accelerations, which rounding alone leaves nonzero.
-constexpr float border_correction_mm = 0.00001f;
-/// The same with relative rounding guards (`NumericsSettings::relative_guards`): this many
-/// float epsilons of the larger of the two accelerations. The largest power of two whose guard
-/// at the default acceleration limit, 0.6 mm per step squared, stays within
-/// `border_correction_mm`: 9.2e-6 mm per step squared.
+/// The border correction counts as acting, so that Reciprocal's avoidance counts as limited,
+/// above this many float epsilons of the larger of the two accelerations it compares: a
+/// rounding guard on their difference, which rounding alone leaves nonzero. The largest power of
+/// two whose guard at the default acceleration limit, 0.6 mm per step squared, stays within the
+/// former absolute guard of 0.00001 mm per step squared: 9.2e-6.
 constexpr float border_correction_epsilons = 128;
 } // namespace
 
@@ -196,21 +193,19 @@ Steering steer_settings(const PerTickSettings &motion, bool arrival, float arriv
     settings.relaxation = motion.relaxation();
     settings.step = 1;
     settings.slow_radius = arrival ? arrival_radius : motion.scaled(3);
+    // A waypoint before the last is no goal to stop at: inside a neighbor, the bounded escape goes
+    // around it.
+    settings.final_target = arrival;
     settings.stop_radius = motion.scaled(0.01f);
     settings.lookahead = motion.horizon;
     settings.clearance = motion.scaled(clearance_mm);
     settings.rectangular_clearance = true;
     settings.travel_speed = motion.travel_speed;
     // The escape bounded per step, so that it cannot overshoot the edge of its look ahead and
-    // chatter at the default step (NumericsSettings::bounded_escape).
-    if (motion.settings.numerics.bounded_escape)
-        settings.avoidance = SteerAvoidance::bounded_escape;
-    // The two rounding guards scale with the floor, or are relative to the speeds they compare.
+    // chatter at the default step (#244).
+    settings.avoidance = SteerAvoidance::bounded_escape;
+    // The rounding guards are relative to the speeds they compare.
     settings.tolerances = motion.tolerances();
-    if (!motion.relative_guards()) {
-        settings.min_avoidance_speed = motion.scaled(settings.min_avoidance_speed);
-        settings.parallel_speed = motion.scaled(settings.parallel_speed);
-    }
     return settings;
 }
 } // namespace
@@ -222,21 +217,20 @@ bool MoverSteering::steer_as(const ImprovedSteering &, Call &call) {
     const auto &around = read.around;
     const auto settings = steer_settings(read.motion, read.arrival, call.settings.arrival_radius);
     // The bounded escape takes the borders as walls, so that it does not choose a side one of
-    // them closes; the plain escape reads none.
-    const auto walls = read.motion.settings.numerics.bounded_escape
-                           ? std::span<const kinetra::Segment>(around.edges)
-                           : std::span<const kinetra::Segment>{};
+    // them closes.
+    const std::span<const kinetra::Segment> walls(around.edges);
     if (call.aids) {
         // The same acceleration as steer(), with the encounter and the wanted velocity.
-        const auto steered =
-            kinetra::steer_forces(call.agent, read.target, around.neighbors, settings, walls);
+        const auto steered = kinetra::steer_forces(call.agent, read.target, around.neighbors, settings, walls,
+                                                   around.neighbor_goals);
         m.forces.acceleration = steered.acceleration;
         call.aids->wanted = steered.desired;
         if (steered.encounter)
             call.aids->encounter =
                 encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
     } else {
-        m.forces.acceleration = kinetra::steer(call.agent, read.target, around.neighbors, settings, walls);
+        m.forces.acceleration =
+            kinetra::steer(call.agent, read.target, around.neighbors, settings, walls, around.neighbor_goals);
     }
     constrain(call);
     return false;
@@ -246,17 +240,16 @@ bool MoverSteering::steer_as(const ExperimentalRvoSteering &, Call &call) {
     collision_force(call);
     const auto &read = call.read;
     const auto &motion = read.motion;
-    // degenerate_distance is a rounding guard: scaled with the floor, or relative to the
-    // positions it compares and then left at its default, which Kinetra ignores.
+    // degenerate_distance is a rounding guard, relative to the positions it compares: left at its
+    // default, which Kinetra then ignores.
     const TangentSteering defaults;
-    call.m.forces.acceleration = tangent_steer(
-        read.body, read.target, plain_neighbors(read.around), motion.speed, motion.acceleration_limit,
-        motion.horizon, read.arrival, motion.response_time,
-        {.push_gain = defaults.push_gain / motion.length_scale,
-         .degenerate_distance = motion.relative_guards() ? defaults.degenerate_distance
-                                                         : motion.scaled(defaults.degenerate_distance),
-         .min_slow_radius = motion.scaled(defaults.min_slow_radius),
-         .tolerances = motion.tolerances()});
+    call.m.forces.acceleration =
+        tangent_steer(read.body, read.target, plain_neighbors(read.around), motion.speed,
+                      motion.acceleration_limit, motion.horizon, read.arrival, motion.response_time,
+                      {.push_gain = defaults.push_gain / motion.length_scale,
+                       .degenerate_distance = defaults.degenerate_distance,
+                       .min_slow_radius = motion.scaled(defaults.min_slow_radius),
+                       .tolerances = motion.tolerances()});
     constrain(call);
     return false;
 }
@@ -284,15 +277,9 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     avoidance.overlap_horizon = motion.reaction;
     avoidance.relaxation = motion.relaxation();
     avoidance.passing_bias = motion.passing_bias;
-    // The tolerances, rounding guards in world units by default, scale with the floor: a
-    // velocity by the length scale, a squared speed by its square. Relative, Kinetra derives
-    // them from the solver's speed and ignores the fields.
+    // The tolerances are relative: Kinetra derives them from the solver's speed and ignores the
+    // fields.
     avoidance.tolerances = motion.tolerances();
-    if (!motion.relative_guards()) {
-        avoidance.velocity_tolerance *= motion.length_scale;
-        avoidance.disc_line_tolerance *= double(motion.length_scale) * motion.length_scale;
-        avoidance.feasibility_tolerance = motion.scaled(avoidance.feasibility_tolerance);
-    }
     // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
     // velocity of the aids.
     if (call.aids) {
@@ -314,11 +301,9 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     m.forces.acceleration = result.acceleration;
     m.forces.predictive = result.acceleration - m.forces.seek;
     constrain(call);
-    const float border_guard = motion.relative_guards()
-                                   ? rounding_guard(border_correction_epsilons,
-                                                    std::max(length(m.forces.acceleration),
-                                                             length(m.forces.acceleration - m.forces.border)))
-                                   : motion.scaled(border_correction_mm);
+    const float border_guard =
+        rounding_guard(border_correction_epsilons, std::max(length(m.forces.acceleration),
+                                                            length(m.forces.acceleration - m.forces.border)));
     return !result.feasible || length(m.forces.collision) > 0 || length(m.forces.border) > border_guard;
 }
 

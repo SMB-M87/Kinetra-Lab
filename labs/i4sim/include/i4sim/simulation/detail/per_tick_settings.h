@@ -44,38 +44,26 @@ struct PerTickSettings {
     float scaled(float millimeters) const { return millimeters * length_scale; }
     /// `clearance_mm` in world units, on both axes.
     Vec2 clearance() const { return {scaled(clearance_mm), scaled(clearance_mm)}; }
-    /// Whether the rounding guards are relative to their magnitudes (`NumericsSettings::relative_guards`).
-    bool relative_guards() const { return settings.numerics.relative_guards; }
-    /// How Kinetra sizes the rounding guards of the settings i4sim passes it: relative with
-    /// `relative_guards()`, from the scaled fields otherwise.
-    kinetra::ToleranceMode tolerances() const {
-        return relative_guards() ? kinetra::ToleranceMode::relative : kinetra::ToleranceMode::absolute;
-    }
-    /// How Kinetra relaxes the time constants of Improved's and Reciprocal's steering: exactly
-    /// over one step with `NumericsSettings::exact_relaxation`, linearly otherwise.
-    kinetra::Relaxation relaxation() const {
-        return settings.numerics.exact_relaxation ? kinetra::Relaxation::exact : kinetra::Relaxation::linear;
-    }
+    /// How Kinetra sizes the rounding guards of the settings i4sim passes it: relative to the
+    /// magnitudes they compare, never scaled by `length_scale` (#244, D7).
+    static constexpr kinetra::ToleranceMode tolerances() { return kinetra::ToleranceMode::relative; }
+    /// How Kinetra relaxes the time constants of Improved's steering and Reciprocal's overlap
+    /// escape: exactly over one step (#244, D4).
+    static constexpr kinetra::Relaxation relaxation() { return kinetra::Relaxation::exact; }
     /// Kinetra's contact tolerances (`kinetra::ContactSettings`, in millimeters by default)
-    /// in world units, for collide() and resolve_contact(): the model thresholds scaled, and
-    /// the rounding guards scaled too, or relative and unscaled with `relative_guards()`.
+    /// in world units, for collide() and resolve_contact(): the model thresholds scaled, the
+    /// rounding guards relative and unscaled.
     kinetra::ContactSettings contact() const {
         kinetra::ContactSettings result;
         result.penetration_slop *= length_scale;
         result.bounce_speed *= length_scale;
         result.tolerances = tolerances();
-        if (relative_guards())
-            return result;
-        result.coincident_distance *= length_scale;
-        result.clip_depth *= length_scale;
-        result.sweep_length_floor *= length_scale;
-        result.closing_speed_floor *= length_scale;
         return result;
     }
     /// Distance in world units below which places `a` and `b`, such as two goals or a goal and
-    /// a parking place, count as the same: `same_point_mm` scaled, or with `relative_guards()`
-    /// a rounding guard of their coordinates (`same_point_epsilons`). Places that are not the
-    /// same lie far apart; only rounding parts the same place computed twice.
+    /// a parking place, count as the same: a rounding guard of their coordinates
+    /// (`same_point_epsilons`). Places that are not the same lie far apart; only rounding parts
+    /// the same place computed twice.
     float same_point(Vec2 a, Vec2 b) const;
     /// The rules of `simulation_constants.h`, in steps, under the names of their durations.
     std::uint64_t obstruction{}, replan{}, stall{}, route_recovery_backoff{}, departure_wait{},

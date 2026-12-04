@@ -37,11 +37,11 @@ struct BenchVariant {
     VariantTransform transform;
 };
 
-/// The numerical foundation's switches of a variant from its `numerics` object as JSON text
-/// (#244): every switch it names is turned on or off, the others keep their defaults. Throws
-/// std::runtime_error naming `context` for text that is no JSON object or a property that
-/// names no switch or holds no boolean. The switches: `relativeGuards`
-/// (NumericsSettings::relative_guards).
+/// The switches of a variant from its `numerics` object as JSON text (NumericsSettings): every
+/// switch it names is turned on or off, the others keep their defaults. None is open since the
+/// numerical foundation turned its own on and removed them (#244), so only an empty object
+/// passes. Throws std::runtime_error naming `context` for text that is no JSON object or a
+/// property that names no switch.
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 /// A scenario of an experiment: a floor, its name as the experiment file writes it, and the
@@ -65,7 +65,7 @@ class BenchAdapter {
     /// goal; the violations of each invariant (see Invariant) and the first one's tick, empty
     /// without one.
     static constexpr std::string_view columns =
-        "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,waiting_ticks,stuck_movers,"
+        "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,stuck_movers,"
         "stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,safety_stops,"
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
@@ -76,7 +76,7 @@ class BenchAdapter {
     /// `experiment.variants`, as a scenario writes `motion` (see parse_motion_settings()), but
     /// for an optional `transform` object, which turns, moves or relabels the floor of each of
     /// the variant's runs (parse_variant_transform(); a shuffle draws from the run's seed), and
-    /// an optional `numerics` object, the numerical foundation's switches
+    /// an optional `numerics` object, the switches of a behavior change under study
     /// (parse_numerics_settings()). A
     /// floor is a catalog name (`3840x2400`), the test fixture `test-environment`, or a path
     /// ending in `.json`, relative to `base`. Each run simulates `seconds` at its variant's step
@@ -169,9 +169,6 @@ class BenchMetrics {
         Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
                false},
         Metric{"waiting_mover_s", "mover-seconds waiting, by displacement", true, false, false},
-        // waiting_for_progress(), the speed of one step, beside the measure by displacement
-        // until #244 (D8); over the whole run, without a warm-up.
-        Metric{"waiting_speed_mover_s", "mover-seconds waiting, by speed", true, false, false},
         Metric{"invariant_violations", "invariant violations", true, false, true},
         Metric{"contacts", "contacts", true, false, true},
         Metric{"safety_cuts", "SAFETY STOP cuts, in mover-ticks", true, false, true},
@@ -231,11 +228,10 @@ struct ModeSummary {
     /// The mean over the runs of products per hour after the warm-up, and the mover-seconds
     /// waiting by displacement after it, added up.
     double products_per_hour_mean{}, waiting_displacement_seconds{};
-    /// Simulated seconds, added up over the runs: mover-seconds in SAFETY STOP, pair-seconds in
-    /// contact and mover-seconds waiting (MotionRun's `safety_stop_ticks`, `contact_ticks` and
-    /// `waiting_ticks`, each divided by its variant's steps per second), so that variants at
-    /// different steps compare.
-    double safety_stop_seconds{}, contact_seconds{}, waiting_seconds{};
+    /// Simulated seconds, added up over the runs: mover-seconds in SAFETY STOP and pair-seconds
+    /// in contact (MotionRun's `safety_stop_ticks` and `contact_ticks`, each divided by its
+    /// variant's steps per second), so that variants at different steps compare.
+    double safety_stop_seconds{}, contact_seconds{};
     std::uint64_t ticks{};
     /// The runs' own times added up, in seconds.
     double run_seconds{};

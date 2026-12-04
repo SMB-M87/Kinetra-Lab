@@ -365,18 +365,6 @@ TEST_CASE("movers in reverse order keep every pressure scenario") {
                            divergence_mm);
 }
 
-TEST_CASE("with the pair time of impact movers in reverse order keep every pressure scenario") {
-    // SAFETY STOP cuts every pair at once (#244, step 8), so it reads no mover order; the relation
-    // holds at the same tolerances as without.
-    NumericsSettings numerics;
-    numerics.pair_time_of_impact = true;
-    for (const auto profile : profiles)
-        for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(),
-                                     lane_stop_scenario(), simultaneous_scenario(), narrow_aisle_scenario()})
-            check_relation("reverse order", scenario, profile, reversed(scenario.goals.size()), divergence_mm,
-                           numerics);
-}
-
 // Power-of-two scaling (#243, step 10, design D13): a floor with every length and speed
 // multiplied by 2^k, its blueprint's `length_scale` with them, runs the same factory bit for
 // bit: every position and velocity times 2^k, every event the same. Unlike the relations above
@@ -421,7 +409,6 @@ Blueprint scaled(Blueprint blueprint, float factor) {
 
 /// `limits` with every length and speed times `factor`.
 FlowLimits scaled(FlowLimits limits, float factor) {
-    limits.waiting_speed *= factor;
     limits.arrival_distance *= factor;
     limits.progress_distance *= factor;
     limits.waiting_distance *= factor;
@@ -432,7 +419,7 @@ FlowLimits scaled(FlowLimits limits, float factor) {
 struct ScaledRun {
     std::vector<Vec2> positions, velocities;
     std::vector<SimulationEvent> events;
-    std::uint64_t contacts{}, safety_stops{}, completed{}, waiting_ticks{};
+    std::uint64_t contacts{}, safety_stops{}, completed{};
     /// Reciprocal's movers whose avoidance was limited, summed over the ticks.
     std::uint64_t limited{};
     double waiting_seconds{};
@@ -469,7 +456,6 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     result.contacts = simulation.motion().collisions();
     result.safety_stops = simulation.motion().safety_stops();
     result.completed = simulation.production().completed();
-    result.waiting_ticks = flow.waiting_ticks();
     result.waiting_seconds = flow.waiting_by_displacement();
     result.stuck = flow.stuck_movers();
     return result;
@@ -542,7 +528,6 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         CHECK(other.safety_stops == base.safety_stops);
         CHECK(other.limited == base.limited);
         CHECK(other.completed == base.completed);
-        CHECK(other.waiting_ticks == base.waiting_ticks);
         CHECK(other.waiting_seconds == base.waiting_seconds);
         CHECK(other.stuck == base.stuck);
     }
@@ -579,38 +564,6 @@ MotionSettings factory_motion(SteeringProfile profile) {
 constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, SteeringProfile::original,
                                              SteeringProfile::experimental_rvo, SteeringProfile::reciprocal};
 
-/// `motion` with the numerical foundation's relative rounding guards (#244, step 4): no guard
-/// is scaled with the floor any more, each is derived from the magnitudes it compares.
-MotionSettings relative_guards(MotionSettings motion) {
-    motion.numerics.relative_guards = true;
-    return motion;
-}
-
-/// `motion` with the exact relaxation (#244, step 7): a time constant relaxes over a step as
-/// the continuous model does. The factor depends on times only, so scaling keeps holding.
-MotionSettings exact_relaxation(MotionSettings motion) {
-    motion.numerics.exact_relaxation = true;
-    return motion;
-}
-
-/// `motion` with SAFETY STOP at the pair time of impact (#244, step 8).
-MotionSettings pair_time_of_impact(MotionSettings motion) {
-    motion.numerics.pair_time_of_impact = true;
-    return motion;
-}
-
-/// `motion` with SAFETY STOP's flush exit at touch (kinetra::FlushExit::at_touch).
-MotionSettings flush_exit_at_touch(MotionSettings motion) {
-    motion.numerics.flush_exit_at_touch = true;
-    return motion;
-}
-
-/// `motion` with the pair time of impact and a receding mover keeping its move (#244, step 8).
-MotionSettings receding_keeps_move(MotionSettings motion) {
-    motion = pair_time_of_impact(motion);
-    motion.numerics.receding_keeps_move = true;
-    return motion;
-}
 } // namespace
 
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
@@ -622,81 +575,6 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
-}
-
-TEST_CASE("with relative rounding guards, unscaled, a scaled pressure scenario runs bit for bit scaled") {
-    for (const auto profile : every_profile)
-        check_pressure_scaling(relative_guards(pressure_motion(profile)));
-}
-
-TEST_CASE("with the exact relaxation a scaled pressure scenario runs bit for bit scaled") {
-    for (const auto profile : every_profile)
-        check_pressure_scaling(exact_relaxation(pressure_motion(profile)));
-}
-
-TEST_CASE("with the pair time of impact a scaled pressure scenario runs bit for bit scaled") {
-    for (const auto profile : every_profile)
-        check_pressure_scaling(pair_time_of_impact(pressure_motion(profile)));
-}
-
-TEST_CASE("with a receding mover keeping its move a scaled pressure scenario runs bit for bit scaled") {
-    for (const auto profile : every_profile)
-        check_pressure_scaling(receding_keeps_move(pressure_motion(profile)));
-}
-
-TEST_CASE("with the flush exit at touch a scaled pressure scenario runs bit for bit scaled") {
-    for (const auto profile : every_profile)
-        check_pressure_scaling(flush_exit_at_touch(pressure_motion(profile)));
-}
-
-TEST_CASE("with relative rounding guards, unscaled, a scaled factory runs bit for bit scaled") {
-    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
-    for (const auto profile : every_profile)
-        check_scaling("3840x2400 with relative guards", blueprint, relative_guards(factory_motion(profile)),
-                      {}, 120);
-}
-
-TEST_CASE("with the exact relaxation a scaled factory runs bit for bit scaled") {
-    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
-    for (const auto profile : every_profile)
-        check_scaling("3840x2400 with the exact relaxation", blueprint,
-                      exact_relaxation(factory_motion(profile)), {}, 120);
-}
-
-TEST_CASE("with the flush exit at touch a scaled factory runs bit for bit scaled") {
-    // Sequential and at the pair time of impact, with absolute and with relative guards.
-    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
-    for (const auto profile : every_profile) {
-        check_scaling("3840x2400 with the flush exit at touch", blueprint,
-                      flush_exit_at_touch(factory_motion(profile)), {}, 120);
-        check_scaling(
-            "3840x2400 with the flush exit at touch, the pair time of impact and relative guards", blueprint,
-            relative_guards(flush_exit_at_touch(pair_time_of_impact(factory_motion(profile)))), {}, 120);
-    }
-}
-
-TEST_CASE("with a receding mover keeping its move a scaled factory runs bit for bit scaled") {
-    // The cut behind a receding mover's end adds its move to its center, which a power of two
-    // scales exactly too.
-    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
-    for (const auto profile : every_profile) {
-        check_scaling("3840x2400 with a receding mover keeping its move", blueprint,
-                      receding_keeps_move(factory_motion(profile)), {}, 120);
-        check_scaling("3840x2400 with a receding mover keeping its move and relative guards", blueprint,
-                      relative_guards(receding_keeps_move(factory_motion(profile))), {}, 120);
-    }
-}
-
-TEST_CASE("with the pair time of impact a scaled factory runs bit for bit scaled") {
-    // Kinetra's pair time of impact scales by a power of two bit for bit, with the flush scaled as
-    // a length or, with relative rounding guards, derived from the centers.
-    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
-    for (const auto profile : every_profile) {
-        check_scaling("3840x2400 with the pair time of impact", blueprint,
-                      pair_time_of_impact(factory_motion(profile)), {}, 120);
-        check_scaling("3840x2400 with the pair time of impact and relative guards", blueprint,
-                      relative_guards(pair_time_of_impact(factory_motion(profile))), {}, 120);
-    }
 }
 
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so

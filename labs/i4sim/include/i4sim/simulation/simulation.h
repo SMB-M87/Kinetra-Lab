@@ -20,6 +20,7 @@
 #include "i4sim/simulation/model.h"
 #include "i4sim/simulation/motion_aids.h"
 #include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/progress_windows.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/simulation/weighted_grid.h>
 
@@ -120,6 +121,18 @@ class Simulation {
     const detail::MotionStep &motion() const { return motion_step_; }
     /// Stall episodes and their diagnosis at onset.
     const detail::StallDetector &stalls() const { return stalls_; }
+    /// How long a mover has waited, as the experiments' objective counts waiting: by
+    /// displacement in windows of a tenth of a second (`FlowMetrics::waiting_by_displacement()`,
+    /// with the default `FlowLimits`), not by one step's speed, so the same at every step.
+    struct MoverWait {
+        /// Seconds of the consecutive windows that counted as waiting, up to the last that
+        /// closed; zero when that one did not count.
+        double current{};
+        /// Seconds of every window that counted as waiting in this run.
+        double total{};
+    };
+    /// Mover `index`'s wait; zero for an index without a mover.
+    MoverWait waiting(std::size_t index) const;
     /// The recorded events (`record_events`).
     const detail::EventLog &event_log() const { return log_; }
     /// The movers that shuttle (`shuttle`).
@@ -276,6 +289,10 @@ class Simulation {
     detail::MotionStep motion_step_;
     detail::Shuttle shuttle_;
     detail::StallDetector stalls_;
+    /// The movers' waiting by displacement (waiting()), observed after every tick, and what it
+    /// observes of each mover, refilled every tick.
+    kinetra::ProgressWindows waiting_;
+    std::vector<kinetra::ProgressSample> waiting_samples_;
     detail::MakeWay make_way_;
     std::uint32_t seed_;
     /// The ticks of each advance() at the update rate; no time passes while not running.

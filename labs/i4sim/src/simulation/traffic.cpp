@@ -189,7 +189,8 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
             auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + floor.clearance());
             if (route.empty())
                 continue;
-            const bool clear = refuge_clear(j, id, route, fleet, index);
+            const auto partner = id == occupants[0] ? occupants[1] : occupants[0];
+            const bool clear = refuge_clear(j, id, partner, route, fleet, index);
             const float cost = polyline_length(m.body.position, route);
             const float cost_tolerance = cost_tolerance_mm * length_scale_;
             // The shorter retreat yields; on a tie the higher mover index does.
@@ -211,8 +212,9 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
         zone.exit.reset();
 }
 
-bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<Vec2> &route,
-                           const Fleet &fleet, const SpatialGrid &index) const {
+bool Traffic::refuge_clear(std::size_t j, std::size_t mover, std::size_t partner,
+                           const std::vector<Vec2> &route, const Fleet &fleet,
+                           const SpatialGrid &index) const {
     const auto &m = fleet.movers[mover];
     const auto extent = m.body.half_extents + Vec2{clearance_mm, clearance_mm} * length_scale_;
     // The exit pockets reserved at the other corridors' mouths.
@@ -220,11 +222,14 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, const std::vector<V
         if (k != j && zones_[k].exit &&
             swept_path_overlaps(m.body.position, route, extent, box_body(zones_[k].exit->area)))
             return false;
-    // The other movers, leg by leg: the index finds those near each leg.
+    // The other movers, leg by leg: the index finds those near each leg. The partner is left
+    // out: the retreat backs away from it, and a standoff that ends flush keeps it within the
+    // clearance of the route's start, which would rule out every refuge (#244).
     Vec2 from = m.body.position;
     for (const auto to : route) {
         for (const auto other : index.query(swept_box_bounds(from, to, extent)))
-            if (other != mover && swept_box_overlaps(from, to, extent, fleet.movers[other].body))
+            if (other != mover && other != partner &&
+                swept_box_overlaps(from, to, extent, fleet.movers[other].body))
                 return false;
         from = to;
     }

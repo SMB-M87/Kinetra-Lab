@@ -74,45 +74,11 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     const auto object = nlohmann::json::parse(json, nullptr, false);
     if (!object.is_object())
         throw std::runtime_error(context + " must be a JSON object");
-    // Each step of #244's plan adds its switch here, a boolean that defaults to off.
+    // A behavior change under study adds its switch here, a boolean that defaults to off. None
+    // is open: the numerical foundation's were turned on and removed (#244, step 11).
+    for (const auto &item : object.items())
+        throw std::runtime_error("Unknown property in " + context + ": " + item.key());
     NumericsSettings settings;
-    for (const auto &[key, value] : object.items()) {
-        if (key == "relativeGuards") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".relativeGuards must be true or false");
-            settings.relative_guards = value.get<bool>();
-        } else if (key == "exactRelaxation") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".exactRelaxation must be true or false");
-            settings.exact_relaxation = value.get<bool>();
-        } else if (key == "pairTimeOfImpact") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".pairTimeOfImpact must be true or false");
-            settings.pair_time_of_impact = value.get<bool>();
-        } else if (key == "recedingKeepsMove") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".recedingKeepsMove must be true or false");
-            settings.receding_keeps_move = value.get<bool>();
-        } else if (key == "flushExitAtTouch") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".flushExitAtTouch must be true or false");
-            settings.flush_exit_at_touch = value.get<bool>();
-        } else if (key == "holdingAvoidsPassages") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".holdingAvoidsPassages must be true or false");
-            settings.holding_avoids_passages = value.get<bool>();
-        } else if (key == "boundedEscape") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".boundedEscape must be true or false");
-            settings.bounded_escape = value.get<bool>();
-        } else if (key == "arrivalResetsProgress") {
-            if (!value.is_boolean())
-                throw std::runtime_error(context + ".arrivalResetsProgress must be true or false");
-            settings.arrival_resets_progress = value.get<bool>();
-        } else {
-            throw std::runtime_error("Unknown property in " + context + ": " + key);
-        }
-    }
     return settings;
 }
 
@@ -204,10 +170,10 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
 void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) const {
     out << result.completed << ',' << result.contacts << ',' << result.contact_ticks << ','
         << std::setprecision(17) << result.acceleration_change << std::setprecision(6) << ','
-        << result.waiting_ticks << ',' << result.stuck_movers << ',' << result.stuck_at_end << ','
-        << result.passing_plans << ',' << result.passing_cancelled << ',' << result.passing_contacts << ','
-        << result.contact_episodes << ',' << result.safety_stops << ',' << result.safety_stop_ticks << ','
-        << result.ticks << ',' << result.safety_cuts << ',' << result.negligible_cuts
+        << result.stuck_movers << ',' << result.stuck_at_end << ',' << result.passing_plans << ','
+        << result.passing_cancelled << ',' << result.passing_contacts << ',' << result.contact_episodes << ','
+        << result.safety_stops << ',' << result.safety_stop_ticks << ',' << result.ticks << ','
+        << result.safety_cuts << ',' << result.negligible_cuts
         << ','
         // Ten digits: the rates are deterministic to the bit, and the text stays readable.
         << std::setprecision(10) << result.products_per_hour << ',' << result.waiting_seconds << ','
@@ -282,7 +248,6 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("products_per_hour"),
         goal_hours > 0 ? field("waiting_mover_s") / goal_hours : 0,
         field("waiting_mover_s"),
-        field("waiting_ticks") / rate,
         field("overlap_violations") + field("motion_violations") + field("conservation_violations"),
         field("contacts"),
         field("safety_cuts"),
@@ -334,7 +299,6 @@ std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
                 summary.stuck_at_end += result.stuck_at_end;
                 summary.safety_stop_seconds += double(result.safety_stop_ticks) / rate;
                 summary.contact_seconds += double(result.contact_ticks) / rate;
-                summary.waiting_seconds += double(result.waiting_ticks) / rate;
                 summary.ticks += result.ticks;
                 summary.run_seconds += result.seconds;
             }
@@ -351,7 +315,7 @@ std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
 void write_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries, bool per_floor) {
     out << (per_floor ? "mode,blueprint," : "mode,")
         << "runs,completed_mean,completed_min,completed_max,contacts,contact_episodes,runs_with_contacts,"
-           "safety_stops,stuck_at_end,safety_stop_seconds,contact_seconds,waiting_seconds,ticks,run_"
+           "safety_stops,stuck_at_end,safety_stop_seconds,contact_seconds,ticks,run_"
            "seconds,safety_cuts,products_per_hour_mean,waiting_displacement_seconds,invariant_violations\n";
     for (const auto &s : summaries) {
         write_csv_field(out, s.mode);
@@ -363,11 +327,10 @@ void write_summary_csv(std::ostream &out, std::span<const ModeSummary> summaries
             << std::defaultfloat << ',' << s.completed_min << ',' << s.completed_max << ',' << s.contacts
             << ',' << s.contact_episodes << ',' << s.runs_with_contacts << ',' << s.safety_stops << ','
             << s.stuck_at_end << ',' << std::fixed << std::setprecision(3) << s.safety_stop_seconds << ','
-            << s.contact_seconds << ',' << s.waiting_seconds << std::defaultfloat << ',' << s.ticks << ','
-            << std::fixed << std::setprecision(1) << s.run_seconds << std::defaultfloat << ','
-            << s.safety_cuts << ',' << std::fixed << std::setprecision(2) << s.products_per_hour_mean << ','
-            << std::setprecision(1) << s.waiting_displacement_seconds << std::defaultfloat << ','
-            << s.violations << '\n';
+            << s.contact_seconds << std::defaultfloat << ',' << s.ticks << ',' << std::fixed
+            << std::setprecision(1) << s.run_seconds << std::defaultfloat << ',' << s.safety_cuts << ','
+            << std::fixed << std::setprecision(2) << s.products_per_hour_mean << ',' << std::setprecision(1)
+            << s.waiting_displacement_seconds << std::defaultfloat << ',' << s.violations << '\n';
     }
 }
 

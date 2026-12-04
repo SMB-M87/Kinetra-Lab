@@ -70,7 +70,6 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.contacts == b.contacts);
     CHECK(a.contact_ticks == b.contact_ticks);
     CHECK(a.acceleration_change == b.acceleration_change);
-    CHECK(a.waiting_ticks == b.waiting_ticks);
     CHECK(a.stuck_movers == b.stuck_movers);
     CHECK(a.stuck_at_end == b.stuck_at_end);
     CHECK(a.passing_plans == b.passing_plans);
@@ -91,10 +90,21 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.first_violation == b.first_violation);
 }
 
-/// test-environment with seed 6 under Improved without SAFETY STOP: its movers first touch
-/// at tick 23,402 (the standard experiment's `improved-no-stop`).
-constexpr std::uint32_t touching_seed = 6;
-constexpr std::uint64_t touching_ticks = 24000;
+/// test-environment with seed 2 under the touching settings without SAFETY STOP: its movers
+/// first touch at tick 4,290. Under the defaults steering alone keeps test-environment apart
+/// since Improved avoids with the bounded escape (#244; seed 6 touched at tick 23,402 before).
+constexpr std::uint32_t touching_seed = 2;
+constexpr std::uint64_t touching_ticks = 6000;
+/// Original steering, fast, strong and short-sighted, as in the SAFETY STOP tests of
+/// simulation_tests.cpp: steering that lets movers touch.
+MotionSettings touching_settings() {
+    MotionSettings settings;
+    settings.profile = SteeringProfile::original;
+    settings.speed = 6 * 200;
+    settings.acceleration_limit = 6 * 200 * 200;
+    settings.horizon = 4.0 / 200;
+    return settings;
+}
 
 /// Runs test-environment with `seed` under `settings` for `ticks` ticks, observing it with
 /// `checker` after every tick; returns the tick of its first contact, if any.
@@ -192,25 +202,12 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
     // The long movers of 3840x2400 cannot turn by a quarter.
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
-    // The numerical foundation's switches are an object of booleans (#244).
+    // The numerics object holds switches; none is open since #244 turned its own on and removed
+    // them, so every property, also a former switch, is unknown.
     expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
            "variants.a.numerics must be a JSON object");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": 1}})"}}),
-           "variants.a.numerics.relativeGuards must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"arrivalResetsProgress": "yes"}})"}}),
-           "variants.a.numerics.arrivalResetsProgress must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"exactRelaxation": "yes"}})"}}),
-           "variants.a.numerics.exactRelaxation must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"pairTimeOfImpact": 0}})"}}),
-           "variants.a.numerics.pairTimeOfImpact must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"recedingKeepsMove": "no"}})"}}),
-           "variants.a.numerics.recedingKeepsMove must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"flushExitAtTouch": 1}})"}}),
-           "variants.a.numerics.flushExitAtTouch must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"holdingAvoidsPassages": 1}})"}}),
-           "variants.a.numerics.holdingAvoidsPassages must be true or false");
-    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"boundedEscape": "yes"}})"}}),
-           "variants.a.numerics.boundedEscape must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": true}})"}}),
+           "Unknown property in variants.a.numerics: relativeGuards");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
 }
@@ -222,53 +219,6 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
                                                       {"without", R"({"stepsPerSecond": 400})"}});
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
     CHECK(bench.variants()[0].transform.identity());
-    CHECK(!bench.variants()[0].settings.numerics.relative_guards);
-    CHECK(!bench.variants()[0].settings.numerics.exact_relaxation);
-    const auto relative =
-        adapter({"test-environment"}, {{"on", R"({"numerics": {"relativeGuards": true}})"},
-                                       {"off", R"({"numerics": {"relativeGuards": false}})"}});
-    CHECK(relative.variants()[0].settings.numerics.relative_guards);
-    CHECK(!relative.variants()[1].settings.numerics.relative_guards);
-    // Each switch reads alone.
-    const auto exact = adapter({"test-environment"}, {{"on", R"({"numerics": {"exactRelaxation": true}})"},
-                                                      {"both", R"({"numerics": {"exactRelaxation": true, )"
-                                                               R"("relativeGuards": true}})"}});
-    CHECK(exact.variants()[0].settings.numerics.exact_relaxation);
-    CHECK(!exact.variants()[0].settings.numerics.relative_guards);
-    CHECK(exact.variants()[1].settings.numerics.exact_relaxation);
-    CHECK(exact.variants()[1].settings.numerics.relative_guards);
-    CHECK(!bench.variants()[0].settings.numerics.arrival_resets_progress);
-    const auto arrival =
-        adapter({"test-environment"}, {{"on", R"({"numerics": {"arrivalResetsProgress": true}})"}});
-    CHECK(arrival.variants()[0].settings.numerics.arrival_resets_progress);
-    CHECK(!arrival.variants()[0].settings.numerics.relative_guards);
-    CHECK(!bench.variants()[0].settings.numerics.pair_time_of_impact);
-    const auto pair = adapter({"test-environment"}, {{"on", R"({"numerics": {"pairTimeOfImpact": true}})"},
-                                                     {"both", R"({"numerics": {"pairTimeOfImpact": true, )"
-                                                              R"("exactRelaxation": true}})"}});
-    CHECK(pair.variants()[0].settings.numerics.pair_time_of_impact);
-    CHECK(!pair.variants()[0].settings.numerics.exact_relaxation);
-    CHECK(pair.variants()[1].settings.numerics.pair_time_of_impact);
-    CHECK(pair.variants()[1].settings.numerics.exact_relaxation);
-    CHECK(!bench.variants()[0].settings.numerics.receding_keeps_move);
-    const auto receding =
-        adapter({"test-environment"},
-                {{"on", R"({"numerics": {"pairTimeOfImpact": true, "recedingKeepsMove": true}})"}});
-    CHECK(receding.variants()[0].settings.numerics.receding_keeps_move);
-    CHECK(receding.variants()[0].settings.numerics.pair_time_of_impact);
-    CHECK(!receding.variants()[0].settings.numerics.exact_relaxation);
-    CHECK(!receding.variants()[0].settings.numerics.flush_exit_at_touch);
-    const auto flush = adapter({"test-environment"}, {{"on", R"({"numerics": {"flushExitAtTouch": true}})"}});
-    CHECK(flush.variants()[0].settings.numerics.flush_exit_at_touch);
-    CHECK(!flush.variants()[0].settings.numerics.pair_time_of_impact);
-    CHECK(!bench.variants()[0].settings.numerics.holding_avoids_passages);
-    const auto holding =
-        adapter({"test-environment"}, {{"on", R"({"numerics": {"holdingAvoidsPassages": true}})"}});
-    CHECK(holding.variants()[0].settings.numerics.holding_avoids_passages);
-    CHECK(!holding.variants()[0].settings.numerics.bounded_escape);
-    const auto bounded = adapter({"test-environment"}, {{"on", R"({"numerics": {"boundedEscape": true}})"}});
-    CHECK(bounded.variants()[0].settings.numerics.bounded_escape);
-    CHECK(!bounded.variants()[0].settings.numerics.flush_exit_at_touch);
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
     CHECK(parts.numerics == "{}");
     CHECK(parts.transform == R"({"rotate":180})");
@@ -357,7 +307,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,");
     CHECK_FALSE(bench.violation(result));
     // The new metrics after `ticks`, the rates to ten digits, and the invariants with the
     // first violation's tick.
@@ -371,7 +321,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.first_violation = "overlap at tick 812: 1 pair touching with SAFETY STOP on";
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     // As many values as columns after the key: variant, scenario and seed.
@@ -421,8 +371,7 @@ TEST_CASE("the summary adds up and bounds the runs of each variant") {
     std::ostringstream csv, table;
     write_summary_csv(csv, summaries);
     write_summary_table(table, summaries);
-    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0.000,0.000,0.000,0,0.0,0,0.00,0.0,0\n") !=
-          std::string::npos);
+    CHECK(csv.str().find("a,2,7.00,4,10,2,1,1,3,1,0.000,0.000,0,0.0,0,0.00,0.0,0\n") != std::string::npos);
     CHECK(table.str().find("7.0 (4-10)") != std::string::npos);
 }
 
@@ -435,10 +384,9 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
     std::vector<MotionRun> results(4);
     for (std::size_t i = 0; i < runs.size(); ++i) {
         const std::uint64_t scale = runs[i].variant == 0 ? 1 : 8;
-        // 0.5 s in SAFETY STOP on the first floor, 1 s on the second; contact and waiting alike.
+        // 0.5 s in SAFETY STOP on the first floor, 1 s on the second; contact alike.
         results[i].safety_stop_ticks = (runs[i].scenario + 1) * 100 * scale;
         results[i].contact_ticks = (runs[i].scenario + 1) * 20 * scale;
-        results[i].waiting_ticks = (runs[i].scenario + 1) * 300 * scale;
         results[i].completed = runs[i].scenario == 0 ? 2 : 6;
     }
     const auto variants = summarize_runs(bench, runs, results);
@@ -449,7 +397,6 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
         CHECK(variant.runs == 2);
         CHECK(variant.safety_stop_seconds == doctest::Approx(1.5));
         CHECK(variant.contact_seconds == doctest::Approx(0.3));
-        CHECK(variant.waiting_seconds == doctest::Approx(4.5));
     }
     const auto floors = summarize_runs(bench, runs, results, true);
     REQUIRE(floors.size() == 4);
@@ -467,12 +414,11 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
         CHECK(floor.completed_mean == (share == 1 ? 2.0 : 6.0));
         CHECK(floor.safety_stop_seconds == doctest::Approx(0.5 * share));
         CHECK(floor.contact_seconds == doctest::Approx(0.1 * share));
-        CHECK(floor.waiting_seconds == doctest::Approx(1.5 * share));
     }
     std::ostringstream csv;
     write_summary_csv(csv, floors, true);
     CHECK(csv.str().rfind("mode,blueprint,runs,", 0) == 0);
-    CHECK(csv.str().find("\nfine,1680x960+,1,6.00,6,6,0,0,0,0,0,1.000,0.200,3.000,0,0.0,0,0.00,0.0,0\n") !=
+    CHECK(csv.str().find("\nfine,1680x960+,1,6.00,6,6,0,0,0,0,0,1.000,0.200,0,0.0,0,0.00,0.0,0\n") !=
           std::string::npos);
 }
 
@@ -480,46 +426,31 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
     // The compared columns, then elapsed_ms, ticks_per_second and replay: 18 products,
-    // 3 contacts and 2 stops, 400 waiting ticks, 100 contact ticks, 50 ticks in SAFETY STOP, in
+    // 3 contacts and 2 stops, 100 contact ticks, 50 ticks in SAFETY STOP, in
     // 72,000 ticks; 57 cuts, 7 of them negligible; after the warm-up 150 products per hour,
     // 36 mover-seconds waiting of 720 with a goal, and one conservation violation.
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "400",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the cuts that are not negligible, 50, and the contact ticks, 150 mover- and
     // pair-ticks, which at 200 steps per second are 0.75 seconds; 720 mover-seconds with a goal
-    // are a fifth of a mover-hour, and 400 waiting ticks are 2 seconds.
-    const std::vector<double> expected{0.75, 150, 180, 36, 2, 1, 3, 57, 7, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
+    // are a fifth of a mover-hour.
+    const std::vector<double> expected{0.75, 150, 180, 36, 1, 3, 57, 7, 2, 0.25, 0.5, 6, 4, 2.5, 288000};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -529,18 +460,17 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     const auto fine = metrics.values(line("fine"));
     CHECK(fine[1] == 150);
     CHECK(fine[2] == 180);
-    CHECK(fine[4] == doctest::Approx(0.5));
-    CHECK(fine[10] == doctest::Approx(0.0625));
+    CHECK(fine[9] == doctest::Approx(0.0625));
     // Tier 1 counts the same ticks, so in seconds it is a quarter.
     CHECK(fine[0] == doctest::Approx(0.1875));
     // Negligible cuts alone leave tier 1 at the contact ticks, 100 of them half a second; they
     // stay descriptive.
     auto flush = line("default");
-    flush[17] = "7";
+    flush[16] = "7";
     const auto flush_values = metrics.values(flush);
     CHECK(flush_values[0] == doctest::Approx(0.5));
+    CHECK(flush_values[6] == 7);
     CHECK(flush_values[7] == 7);
-    CHECK(flush_values[8] == 7);
     // Every tier names a metric, the first two in the design's order and margins.
     for (const auto &tier : BenchMetrics::objective)
         CHECK(std::any_of(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
@@ -553,13 +483,13 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     CHECK(BenchMetrics::objective[2].metric == "waiting_s_per_goal_h");
     // Without time with a goal there is no waiting to share out.
     auto idle = line("default");
-    idle[21] = "0";
+    idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
 
     auto unknown = line("other");
     CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);
     auto bad = line("default");
-    bad[19] = "150x";
+    bad[18] = "150x";
     CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
     bad.pop_back();
     CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
@@ -608,15 +538,16 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     // The seeded violation of #243's step 7: the run was asked for SAFETY STOP, as the
     // checker's settings say, but the simulation leaves it out of every move, as a mutation
     // of the motion would.
-    MotionSettings asked, mutated;
+    const auto asked = touching_settings();
+    auto mutated = asked;
     mutated.safety_stop = false;
     InvariantChecker checker(asked, load_blueprint(fixture_blueprint("test-environment")).dimension);
     const auto touched = run_checked(mutated, touching_seed, touching_ticks, checker);
     REQUIRE(touched);
-    CHECK(*touched == 23402);
+    CHECK(*touched == 4290);
     CHECK(checker.violations(Invariant::overlap) > 0);
     CHECK(checker.first_tick() == touched);
-    CHECK(checker.first_violation().rfind("overlap at tick 23402: ", 0) == 0);
+    CHECK(checker.first_violation().rfind("overlap at tick 4290: ", 0) == 0);
     CHECK(checker.first_violation().find("with SAFETY STOP on") != std::string::npos);
     // The same run asked without SAFETY STOP touches as a metric, not as a violation, and its
     // contacts' impulses leave the motion within its limits.

@@ -91,8 +91,7 @@ void Arrive::run(MoverStep &step) const {
         m.lifecycle = MoverLifecycle::idle;
         // The trip is over, and with it its stall: without the reset, the next goal's plan
         // reads a count from the approach to this one (#363).
-        if (goals.motion.settings.numerics.arrival_resets_progress)
-            tracking.no_progress = 0;
+        tracking.no_progress = 0;
         if (m.goal_source == GoalKind::manual)
             m.goal_source = GoalKind::automatic;
         m.route.stop();

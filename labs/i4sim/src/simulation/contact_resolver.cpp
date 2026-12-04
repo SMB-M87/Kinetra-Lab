@@ -78,8 +78,8 @@ void ContactResolver::run(MotionTick &tick) {
             // The thin collision proxy extends 0.001 mm into free space;
             // touching that artificial skin is not a physical wall contact. The skin, and the
             // 0.0001 mm beyond it that counts, are model thresholds of the wall, sized with
-            // SAFETY STOP's border gap: they stay in millimeters with relative rounding guards
-            // (NumericsSettings::relative_guards), as the gap does (safety_stop.cpp).
+            // SAFETY STOP's border gap: they stay in millimeters, though the rounding guards are
+            // relative, as the gap does (safety_stop.cpp).
             c->penetration -= motion.scaled(0.001f);
             keep_integrated();
             contact(i, movers.size() + j);

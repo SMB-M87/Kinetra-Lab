@@ -66,7 +66,6 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.completed = simulation.production().completed();
     result.contacts = simulation.motion().collisions();
     result.contact_ticks = simulation.motion().contact_ticks();
-    result.waiting_ticks = flow.waiting_ticks();
     result.stuck_movers = flow.stuck_movers();
     result.stuck_at_end = flow.stuck_now();
     result.passing_plans = count(events, EventKind::passing_formed);

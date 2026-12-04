@@ -48,70 +48,12 @@ constexpr bool supports_right_of_way(SteeringProfile profile) {
 inline constexpr int longest_horizon_steps = kinetra::longest_prediction_steps;
 /// Fewest and most steps per simulated second `Simulation::configure_motion` accepts.
 inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
-/// The switches of the numerical foundation (#244): one flag per behavior change of its plan,
-/// each off by default so that a run keeps today's results, until the plan's last step turns
-/// every one on, removes it and records once (D10). Set only by a bench variant's `numerics`
-/// object, never by a blueprint or scenario.
-struct NumericsSettings {
-    /// Step 4 (D7): every rounding guard sized relative to the magnitudes it compares. Kinetra's
-    /// settings get `kinetra::ToleranceMode::relative`, SAFETY STOP's flush is derived by
-    /// `kinetra::clear_box_move`, and the distance within which two places are the same is a
-    /// `kinetra::rounding_guard` of their coordinates; none of them is scaled by the blueprint's
-    /// `length_scale` any more. Model thresholds keep their millimeters, SAFETY STOP's border
-    /// gap among them, which acts as one (safety_stop.cpp). Off: every guard absolute, as before.
-    bool relative_guards{};
-    /// Step 7 (D4): the time constants of Improved's and Reciprocal's steering, Improved's seek
-    /// (`response_seconds`) and Reciprocal's overlap escape (`reaction_seconds`), relax
-    /// exactly over one step (`kinetra::Relaxation::exact`): the gap closes by
-    /// `1 - e^(-step / time constant)` in a step, as the continuous model does at every step,
-    /// where the linear relaxation closes it all at the default step, whose length both time
-    /// constants have. Reciprocal's seek stays linear: it only sets the preferred velocity, which
-    /// the avoidance replaces every step, and relaxed exactly it pulled that velocity back more
-    /// weakly at the default step, which widened the passing distance by up to 6 mm there.
-    /// Original and Experimental RVO keep theirs. Off: linear, as before.
-    bool exact_relaxation{};
-    /// Step 8 (D6): SAFETY STOP cuts every pair of movers at the time of impact of its relative
-    /// move (`kinetra::box_pair_time_of_impact`), both movers, from where they stood at the start
-    /// of the tick, in rounds that each read the last round's moves until no move changes; then
-    /// every mover moves. The result depends on no mover order, and a pair stops at the safety
-    /// gap at every step. Borders stay fixed boxes. Off: each mover in fleet order is cut against
-    /// its neighbors where they stand when its turn comes, those earlier in the fleet already
-    /// moved, as before.
-    bool pair_time_of_impact{};
-    /// With `pair_time_of_impact`: a mover that moves away from its partner on the axis of impact
-    /// keeps its move, and the partner closing in on it is cut against where it ends the step,
-    /// instead of both being cut to their shared time of impact (D6). A leader no longer brakes
-    /// for a faster follower; every pair is still checked as a whole before anyone moves. Off:
-    /// both are cut, as D6 settled.
-    bool receding_keeps_move{};
-    /// SAFETY STOP, sequential and at the pair time of impact: a mover that rounding put a hair
-    /// inside a neighbor or border on one axis, within the flush, counts as leaving it on that axis
-    /// only once it is out to touching (`kinetra::FlushExit::at_touch`). Until then its move on
-    /// the other axis is cut, so it cannot end overlapping on both. Off: it counts as leaving as
-    /// soon as it moves away by however little (`kinetra::FlushExit::moving_away`), and could slide
-    /// into the obstacle on the other axis, as before.
-    bool flush_exit_at_touch{};
-    /// A mover that waits for a producer at a holding place instead of its enclosed parking place
-    /// does not wait in a passage one cell wide (`detail::FloorPlan::passage_cell`), as between two
-    /// producers, where it closes the way through for every other mover (#244). Off: the nearest
-    /// free cell, as before.
-    bool holding_avoids_passages{};
-    /// Improved's steering avoids with Kinetra's bounded escape (`kinetra::SteerAvoidance::
-    /// bounded_escape`): no step's velocity change carries the velocity across the edge of a
-    /// look ahead; inside a neighbor's clearance the mover slides out; against a moving neighbor
-    /// each takes half of a correction; a neighbor in front of the goal is passed at top speed;
-    /// the floor's borders are its walls, so it takes no side one of them closes, and where
-    /// every side is closed it backs away. The plain escape switched on and off at the edge of
-    /// its look ahead and, at the default step, chattered there in place: a velocity change of
-    /// 120 mm/s a step against an approach of 30 to 60 mm/s (#244). Reciprocal's seek has no
-    /// obstacles and is not affected. Off: the plain escape, as before.
-    bool bounded_escape{};
-    /// #363: an arrival ends the trip's count of steps without progress
-    /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
-    /// count it had, until its next goal resets it, so the plan toward that goal and
-    /// `Simulation::stalled()` can read the last trip's stall.
-    bool arrival_resets_progress{};
-};
+/// The switches of a behavior change under study, each off by default so that a run keeps
+/// today's results while a bench variant's `numerics` object turns it on (#244, D10). Set only by
+/// such an object, never by a blueprint or scenario. The numerical foundation's switches were
+/// turned on and removed in its last step; none is open now, and the bench adapter refuses every
+/// property of the object.
+struct NumericsSettings {};
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
 struct MotionSettings {
@@ -289,8 +231,6 @@ struct Mover {
     /// Ticks without a product, ticks with one, producer interactions served, and ticks
     /// spent touching another mover or a border.
     std::uint64_t idle_ticks{}, transport_ticks{}, interactions{}, collision_ticks{};
-    /// Consecutive waiting ticks at the last observation and total waiting ticks this run.
-    std::uint64_t current_wait_ticks{}, total_wait_ticks{};
     /// Distance travelled, in millimeters.
     double distance{};
     /// The route came from route recovery (Navigation around blocked cells and movers).

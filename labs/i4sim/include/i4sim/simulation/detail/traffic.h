@@ -110,7 +110,8 @@ class Traffic {
     void start_corridor_recovery(const FloorPlan &floor, std::size_t zone, const Fleet &fleet,
                                  std::uint64_t tick, const kinetra::SpatialGrid &index,
                                  const kinetra::Body &corridor);
-    bool refuge_clear(std::size_t zone, std::size_t mover, const std::vector<Vec2> &route, const Fleet &fleet,
+    bool refuge_clear(std::size_t zone, std::size_t mover, std::size_t partner,
+                      const std::vector<Vec2> &route, const Fleet &fleet,
                       const kinetra::SpatialGrid &index) const;
     void steer_corridor_recovery(const FloorPlan &floor, std::size_t zone, Fleet &fleet);
     Requests find_requests(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,

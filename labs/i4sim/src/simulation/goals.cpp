@@ -53,10 +53,9 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
         if (floor.grid().blocked(id))
             continue;
         const auto candidate = floor.grid().center(id);
-        // A passage one cell wide is no place to wait in: it closes the way through
-        // (NumericsSettings::holding_avoids_passages).
+        // A passage one cell wide is no place to wait in: it closes the way through (#244).
         bool available = !floor.processing_cell(id) && distance(candidate, target) >= goal_clearance &&
-                         !(motion.settings.numerics.holding_avoids_passages && floor.passage_cell(id));
+                         !floor.passage_cell(id);
         for (const auto &other : fleet.movers)
             if (&other != &m &&
                 (distance(candidate, other.body.position) <

@@ -1,5 +1,6 @@
 #include "i4sim/simulation/inspector.h"
 
+#include <cstdint>
 #include <utility>
 
 namespace i4sim {
@@ -62,6 +63,10 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
     } else {
         passing.rows.push_back({"PLAN", "NONE"});
     }
+    // Times show in seconds, never in ticks: the step is a numerical choice, not part of the factory.
+    const auto seconds = [&](std::uint64_t ticks) {
+        return double(ticks) / simulation.motion_settings().steps_per_second;
+    };
     const auto stall = simulation.stalls().details(index);
     InspectorGroup state{"STATE",
                          {{"LIFECYCLE", lifecycle_name(mover.lifecycle)},
@@ -72,13 +77,14 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
                           {"HELD", mover.operator_held ? "YES" : "NO"},
                           {"PRODUCT", mover.product ? std::to_string(*mover.product) : "NONE"},
                           {"STALLED", stall ? "YES" : "NO"},
-                          {"CURRENT WAIT", std::to_string(mover.current_wait_ticks) + " TICKS"},
-                          {"TOTAL WAIT", std::to_string(mover.total_wait_ticks) + " TICKS"},
+                          {"CURRENT WAIT", inspector_number(simulation.waiting(index).current) + " S"},
+                          {"TOTAL WAIT", inspector_number(simulation.waiting(index).total) + " S"},
                           {"DISTANCE", inspector_number(mover.distance) + " MM"},
-                          {"CONTACT", std::to_string(mover.collision_ticks) + " TICKS"}}};
+                          {"CONTACT", inspector_number(seconds(mover.collision_ticks)) + " S"}}};
     if (stall) {
         state.rows.push_back({"STALL REASON", std::string(name(stall->reason))});
-        state.rows.push_back({"STALL DETECTED", "TICK " + std::to_string(stall->detected_at)});
+        state.rows.push_back(
+            {"STALL DETECTED", "AT " + inspector_number(seconds(stall->detected_at)) + " S"});
         if (stall->blocker)
             state.rows.push_back(
                 {"STALL NEIGHBOR", simulation.fleet().movers.at(*stall->blocker).definition.id});
