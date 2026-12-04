@@ -62,6 +62,18 @@ struct BehaviorRun {
     /// Positions of the player and every simulated enemy once per simulated second, hashed:
     /// equal for equal runs on any machine.
     std::uint64_t fingerprint{1469598103934665603ull};
+    /// How the enemies' paths look (#247, step 4), by kinetra_lab::testing::PathMeasure over
+    /// every enemy-tick of an enemy that is not frozen, with its velocity above a tenth of its
+    /// top speed before and after the update (the speed at which the strongest state's push
+    /// settles): radians of heading change per grid cell travelled; the 95th percentile of an
+    /// update's heading change per cell; and the distance travelled in the pursuits that found
+    /// the player or gave up over the straight lines from where each began to where it ended,
+    /// zero without such a pursuit, with those pursuits.
+    double turning_per_cell{}, peak_curvature{}, path_length_ratio{};
+    std::uint64_t measured_legs{};
+    /// Spans of a smoothed route that failed the obstacle check and fell back to the route's own
+    /// segment (#247); zero while Dotio smooths no route.
+    std::uint64_t smoothing_fallbacks{};
     /// Wall time of the simulation updates alone, without the scripted player, and of the
     /// slowest one, in seconds. Not compared: kinetra_bench reports the first as the run's time.
     double seconds{}, slowest_tick{};
@@ -89,7 +101,8 @@ class BenchAdapter {
         "recover_ticks,kamikaze_ticks,spawns,kills,contacts,kamikaze_contacts,retired,damage,deaths,arrows,"
         "sightings,pursuits,pursuit_found,pursuit_gave_up,pursuit_ticks,recoveries,recover_to_pursue,"
         "recover_to_kamikaze,kamikazes,following_ticks,routeless_ticks,stuck,overlap_ticks,attack_distance,"
-        "attack_distance_ticks,fingerprint";
+        "attack_distance_ticks,fingerprint,turning_per_cell,peak_curvature,path_length_ratio,measured_legs,"
+        "smoothing_fallbacks";
 
     /// Reads every scenario of `experiment` as a difficulty (`easy`, `medium` or `hard`) and the
     /// settings of every variant from `variant_settings`, the JSON object of each, parallel to
@@ -134,6 +147,67 @@ class BenchAdapter {
     std::vector<Difficulty> difficulties_;
     std::vector<std::string> scenarios_;
     std::uint64_t ticks_{};
+};
+
+/// Dotio's metrics for kinetra_bench's paired comparison under an experiment's gates, read
+/// from runs.csv, so that two outputs compare without running anything. Thread-safe.
+///
+/// Dotio has no objective yet (its tiers by D10 hold Easy and Medium in a band, which no rule
+/// of the comparison states), so every metric is descriptive and only an experiment's gates
+/// decide, as paths.json's do (#247, step 4): validity, pursuit success and duration, and how
+/// the enemies' paths look.
+class BenchMetrics {
+  public:
+    /// How a metric pools over scenarios, as kinetra_bench's bench::Pooling, whose enumerators
+    /// these are.
+    enum class Pooling { difference, log_ratio, log_ratio_where_defined };
+    /// A metric of runs.csv: its name with its unit, its label for a reader, whether a lower
+    /// value is better, how it pools over difficulties, and whether it should be zero in every
+    /// run.
+    struct Metric {
+        std::string_view name, label;
+        bool lower_is_better;
+        Pooling pooling;
+        bool zero_goal;
+    };
+    /// A tier of the objective: a metric by name and its margin; Dotio has none.
+    struct Tier {
+        std::string_view metric;
+        double margin;
+    };
+
+    static constexpr std::array metrics{
+        // D10's validity: enemy-ticks reaching into a wall, stuck episodes and route-following
+        // enemy-ticks without a route; counts that can be zero, so by difference.
+        Metric{"overlap_ticks", "enemy-ticks reaching into a wall", true, Pooling::difference, false},
+        Metric{"stuck", "stuck episodes", true, Pooling::difference, false},
+        Metric{"routeless_ticks", "route-following enemy-ticks without a route", true, Pooling::difference,
+               false},
+        // D10's pursuit success and duration, over the pursuits that ended in attack or wander;
+        // zero in a run without one.
+        Metric{"pursuit_success", "share of ended pursuits that found the player", false, Pooling::difference,
+               false},
+        Metric{"pursuit_s", "seconds per ended pursuit", true, Pooling::difference, false},
+        // How the paths look (#247): rates positive wherever enemies move, so turning and peak
+        // curvature pool by log ratio; the path length ratio is zero in a run without an ended
+        // pursuit, so it pools by difference.
+        Metric{"turning_per_cell", "heading change per grid cell travelled, in radians", true,
+               Pooling::log_ratio, false},
+        Metric{"peak_curvature", "95th percentile of an update's heading change per cell, in radians", true,
+               Pooling::log_ratio, false},
+        Metric{"path_length_ratio", "distance travelled per ended pursuit over its straight line", true,
+               Pooling::difference, false},
+        Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true,
+               Pooling::difference, false},
+        Metric{"ticks_per_second", "updates per wall-clock second", false, Pooling::log_ratio, false},
+    };
+    static constexpr std::array<Tier, 0> objective{};
+
+    /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`
+    /// holds its fields under BenchAdapter::columns and the timing columns `elapsed_ms`,
+    /// `ticks_per_second` and `replay`. Throws std::runtime_error for another number of fields
+    /// or a field that is not a number.
+    std::vector<double> values(std::span<const std::string> fields) const;
 };
 
 /// Plays `ticks` updates of a game at `difficulty` with `seed`, enemies wandering by

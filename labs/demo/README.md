@@ -274,7 +274,7 @@ Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/RE
 | Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)) |
 | Seed | Chaos's roaming points and Terrain's world and crowd, as in Demo, and each showcase agent's start offset; seed 0 runs the authored scene |
 | `seconds` | Simulated time at the variant's ticks per second, rounded up to a whole tick |
-| `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase), and `contact_episodes`, the times a pair of them, by handle, begins to touch, split into `agent_contact_episodes` (two agents), `player_contact_episodes` (the player with any of them) and `prop_contact_episodes` (a prop with an agent or a prop); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; and `fingerprint`, every moving body's position and velocity after every tick |
+| `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase), and `contact_episodes`, the times a pair of them, by handle, begins to touch, split into `agent_contact_episodes` (two agents), `player_contact_episodes` (the player with any of them) and `prop_contact_episodes` (a prop with an agent or a prop); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; `fingerprint`, every moving body's position and velocity after every tick; and how the agents' paths look ([paths](#paths)): `turning_per_unit`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks` |
 | Output | The mean of each statistic per variant and scenario over its seeds, one column per scenario; `statistics.csv` with `--output` |
 | Event log | `events/VARIANT/SCENARIO-SEED.csv`, a line per counted event: `tick,agent,event,detail`, where `event` is `arrive`, `timeout`, `deep_overlap` (no agent; `detail` the two mover indices and the depth) or `sweep_exhausted` (no agent) |
 
@@ -288,6 +288,7 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | [comparison-smoke.json](experiments/comparison-smoke.json) | Bottleneck, 10 seeds of 10 s: reciprocal avoidance as the `baseline`, a copy of it and legacy steering | `kinetra_demo_bench_smoke`: the copy *equivalent*, legacy steering *worse* on tier 2, and two outputs of it equivalent by `compare` |
 | [convergence.json](experiments/convergence.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance at 60, 120 and 240 ticks per second against 480 as the `baseline`, under three `gates` | Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244), D9; [convergence](#convergence)) |
 | [guarantee.json](experiments/guarantee.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance with the guarantee against without as the `baseline`, under two `gates` | #245's acceptance for Demo ([the guarantee](#the-guarantee)): no contact episode between two agents in any run, legs per minute *not worse* within 1 % |
+| [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, under six `gates` | #247's acceptance for Demo ([paths](#paths)); until step 5 gives `smoothed` its switch both sides are today's routes, so its two gates toward a gain fail on `main` |
 | [convergence-smoke.json](experiments/convergence-smoke.json) | Bottleneck, 10 seeds of 10 s, 240 ticks per second with the rules in seconds against an equal copy | `kinetra_demo_bench_smoke`: an A/A at another tick rate passes every gate |
 
 ```sh
@@ -319,6 +320,34 @@ At 120 the contact gate is inconclusive by Maze, Bottleneck and Chaos, with one 
 - **Contact episodes fall at coarse ticks** in Maze, Bottleneck and Chaos (−33 % to −54 % at 60), probably because the observer reads the bodies after each tick only, and a touch that begins and ends between two readings is not seen.
 
 The contact gate stays two-sided, *equivalent* within 20 %, and does not take i4sim's one-sided [*not worse*](../../tools/bench/README.md#a-one-sided-gate-not-worse) (checked on 2026-12-04 against the user's rule for i4sim's tier 1): it already has a margin, so it passes while both tick rates touch, and fewer episodes at a coarse tick are the touches it steps over, as above, not a gain, which a one-sided gate would pass unseen. Tier 1 is zero at every tick rate, so without a margin it passes as [0, 0].
+
+#### Paths
+
+[#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) smooths the routes agents follow; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#acceptance) is measured by [paths.json](experiments/paths.json) with three columns per run, from `kinetra_lab::testing::PathMeasure` in Lab's shared test helpers ([path_measure.h](../shared/tests/include/kinetra_lab/testing/path_measure.h)), which observes and changes nothing:
+
+- **`turning_per_unit`**: the absolute changes of each agent's velocity heading, summed, over the distance it travels, in radians per world unit, over the agent-ticks with the velocity above a tenth of the top speed before and after the tick. A move of the simulation's origin is added back to the displacement.
+- **`peak_curvature`**: the 95th percentile, by nearest rank, of a tick's heading change over its displacement, over the same ticks.
+- **`path_length_ratio`**: the distance travelled on the commanded legs that ended by arrival, over the straight lines from where each began to where it ended (`measured_legs`); zero without one, as in Terrain, whose agents wander. A leg that timed out, or whose goal the script replaced before arrival, is not measured.
+- **`smoothing_fallbacks`**: spans of a smoothed route that failed the obstacle check; zero until step 5.
+
+They are descriptive in Demo's objective; the experiment gates them: turning per unit and peak curvature [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %, pooled by log ratio; path length and legs per minute *not worse* within 1 %; tier 1 *not worse* within one per run; contact episodes *not worse* within the larger of one per run and 5 %. Until step 5 gives the variant `smoothed` its switch, both sides are today's routes, so the two gates toward a gain fail, *not better*, by design.
+
+The baseline, today's routes, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s, 79 s on four threads):
+
+| Scenario | Turning (rad per unit) | Peak curvature (rad per unit) | Path length per leg |
+| --- | --- | --- | --- |
+| Maze | 0.305 | 1.335 | 1.549 |
+| Doorway | 0.058 | 0.296 | 1.012 |
+| Corridor | 0.045 | 0.267 | 1.004 |
+| Crossing | 0.014 | 0.122 | 1.001 |
+| Circle | 0.063 | 0.340 | 1.044 |
+| Bottleneck | 0.173 | 1.373 | 1.092 |
+| Chaos | 0.156 | 1.336 | 1.075 |
+| Fleet | 0.421 | 2.027 | 1.004 |
+| Swarm | 0.255 | 1.067 | 1.001 |
+| Terrain, 24 agents | 0.541 | 1.010 | no legs |
+
+Tier 1 was zero in every run; contact episodes 2.15 and legs per minute 663.9 per scenario on average.
 
 #### The comparison
 

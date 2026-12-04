@@ -240,6 +240,13 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
         row.verdict = judge(interval, row.margin);
         return;
     }
+    if (tier.rule == Rule::better) {
+        // One-sided the other way (#247): only an interval wholly past the margin on the better
+        // side passes; one that is worse stays worse, and anything else is not better.
+        const auto verdict = judge(interval, row.margin);
+        row.verdict = verdict == Verdict::better || verdict == Verdict::worse ? verdict : Verdict::not_better;
+        return;
+    }
     // The floor is in the metric's units per run; a relative interval takes it as a share of the
     // baseline, which a log ratio's positive values give.
     const double floor = !relative                ? tier.floor
@@ -249,9 +256,11 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
     row.verdict = judge_not_worse(interval, row.margin);
 }
 
-/// Whether a gate with `verdict` passes: equivalent, not worse under Rule::not_worse, or within
-/// the limit under Rule::at_most.
-bool passes(Verdict verdict) {
+/// Whether a gate under `rule` with `verdict` passes: equivalent, not worse under
+/// Rule::not_worse, within the limit under Rule::at_most, or better under Rule::better.
+bool passes(Verdict verdict, Rule rule) {
+    if (rule == Rule::better)
+        return verdict == Verdict::better;
     return verdict == Verdict::equivalent || verdict == Verdict::not_worse ||
            verdict == Verdict::within_limit;
 }
@@ -276,7 +285,7 @@ void validate(const Objective &objective, std::span<const Pairing> pairings) {
             !(tier.floor >= 0) || !std::isfinite(tier.floor))
             throw std::invalid_argument(
                 "A tier must name a metric and have a margin and floor of zero or more");
-        if (tier.rule == Rule::equivalent && tier.floor != 0)
+        if ((tier.rule == Rule::equivalent || tier.rule == Rule::better) && tier.floor != 0)
             throw std::invalid_argument("Only a tier under the rule not_worse has a floor");
         if (tier.rule == Rule::not_worse && tier.floor == 0 && tier.margin == 0)
             throw std::invalid_argument(
@@ -379,6 +388,8 @@ std::string margin_text(const Objective &objective, const Tier &tier) {
         return "not worse: below max(" + readable(tier.floor) + " per run, " + out.str() + ")";
     if (tier.rule == Rule::at_most)
         return "at most " + readable(tier.limit) + " in every run";
+    if (tier.rule == Rule::better)
+        return "better beyond " + (tier.margin == 0 ? std::string("zero") : out.str());
     return tier.margin == 0 ? "none" : out.str();
 }
 
@@ -567,7 +578,7 @@ Objective with_gate(Objective objective, std::string_view metric, double margin,
         throw std::invalid_argument("A gate's margin must be a number of zero or more");
     if (!std::isfinite(floor) || floor < 0)
         throw std::invalid_argument("A gate's floor must be a number of zero or more");
-    if (rule == Rule::equivalent && floor != 0)
+    if ((rule == Rule::equivalent || rule == Rule::better) && floor != 0)
         throw std::invalid_argument("The gate " + std::string(metric) +
                                     " has a floor, which only the rule not_worse takes");
     if (rule == Rule::not_worse && floor == 0 && margin == 0)
@@ -620,6 +631,8 @@ std::string_view verdict_name(Verdict verdict) {
         return "not worse";
     case Verdict::within_limit:
         return "within the limit";
+    case Verdict::not_better:
+        return "not better";
     case Verdict::inconclusive:
         break;
     }
@@ -722,9 +735,13 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             if (!row_verdict)
                 continue;
             const auto verdict = *row_verdict;
-            if (result.gated && !passes(verdict))
+            const bool passed = result.gated && passes(verdict, objective.tiers[t].rule);
+            if (result.gated && !passed)
                 result.failed_gates.push_back(t);
-            if (verdict == Verdict::better || verdict == Verdict::worse) {
+            // A gate under Rule::better that passes decides nothing; one that is not better
+            // decides as a worse one does.
+            if (!passed &&
+                (verdict == Verdict::better || verdict == Verdict::worse || verdict == Verdict::not_better)) {
                 if (!result.deciding_tier) {
                     result.verdict = verdict;
                     result.deciding_tier = t;
@@ -759,7 +776,7 @@ int verdict_status(std::span<const CandidateResult> results) {
                            [&](const CandidateResult &result) { return result.verdict == verdict; });
     };
     const bool gate_failed = std::any_of(results.begin(), results.end(), [](const CandidateResult &result) {
-        return result.gated && result.verdict == Verdict::better;
+        return result.gated && (result.verdict == Verdict::better || result.verdict == Verdict::not_better);
     });
     return any(Verdict::worse) || gate_failed ? 1 : any(Verdict::inconclusive) ? 3 : 0;
 }
@@ -825,11 +842,12 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                     << (row.verdict ? verdict_name(*row.verdict) : "left out") << ')';
             }
         } else {
-            // A gate under the rule not_worse or at_most passes without being equivalent.
+            // A gate under the rule not_worse, at_most or better passes without being equivalent.
             const bool not_worse =
                 std::any_of(objective.gates.begin(), objective.gates.end(), [&](std::size_t t) {
                     const auto verdict = result.rows[objective.tiers[t].metric].verdict;
-                    return verdict == Verdict::not_worse || verdict == Verdict::within_limit;
+                    return verdict == Verdict::not_worse || verdict == Verdict::within_limit ||
+                           verdict == Verdict::better;
                 });
             out << (!result.gated ? "every tier equivalent"
                     : not_worse   ? "every gate passes"
@@ -873,6 +891,13 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
             out << "A gate whose margin reads *at most* is absolute: it passes, *within the limit*, when the "
                    "metric stays at or below its limit in every run of the candidate, and is *worse* "
                    "otherwise, whatever the baseline and the interval say.\n";
+        if (std::any_of(objective.gates.begin(), objective.gates.end(),
+                        [&](std::size_t t) { return objective.tiers[t].rule == Rule::better; }))
+            out << "A gate whose margin reads *better beyond* asks for a gain: it passes, *better*, only "
+                   "when "
+                   "its whole interval lies past the margin on the better side, and is *not better* "
+                   "otherwise, *worse* when the interval lies wholly on the worse side of zero and reaches "
+                   "past the margin.\n";
     } else
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";

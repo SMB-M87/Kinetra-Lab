@@ -189,14 +189,72 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 35);
+    REQUIRE(header.size() == 40);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
-    CHECK(row.back().size() == 16);
-    CHECK(row.back().find_first_not_of("0123456789abcdef") == std::string::npos);
+    CHECK(row[31].size() == 16);
+    CHECK(row[31].find_first_not_of("0123456789abcdef") == std::string::npos);
     // The two distances with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[13]) == result.damage);
     CHECK(std::stod(row[29]) == result.attack_distance);
+    // The path columns of #247 after the fingerprint, the fractions with 17 digits.
+    CHECK(std::stod(row[32]) == result.turning_per_cell);
+    CHECK(std::stod(row[33]) == result.peak_curvature);
+    CHECK(std::stod(row[34]) == result.path_length_ratio);
+    CHECK(row[35] == std::to_string(result.measured_legs));
+    CHECK(row[36] == "0");
+}
+
+TEST_CASE("a run measures how its enemies' paths look (#247)") {
+    const auto bench = adapter({"hard"}, {{"steering", "{}"}}, 60);
+    const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(result.turning_per_cell > 0);
+    CHECK(result.peak_curvature > 0);
+    CHECK(result.smoothing_fallbacks == 0);
+    // A measured pursuit is one that found the player or gave up, and ends no shorter than its
+    // straight line.
+    CHECK(result.measured_legs <= result.pursuit_found + result.pursuit_gave_up);
+    if (result.measured_legs > 0)
+        CHECK(result.path_length_ratio >= 1);
+}
+
+TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
+    const auto bench = adapter({"hard"}, {{"steering", "{}"}});
+    // Three minutes: 7 wall-overlap ticks, 2 stuck episodes, 40 routeless ticks, 10 pursuits
+    // found and 6 given up in 960 ticks, and the path columns; then elapsed_ms,
+    // ticks_per_second and replay.
+    const BehaviorRun result{.ticks = 10800,
+                             .pursuit_found = 10,
+                             .pursuit_gave_up = 6,
+                             .pursuit_ticks = 960,
+                             .routeless_ticks = 40,
+                             .stuck = 2,
+                             .overlap_ticks = 7,
+                             .turning_per_cell = 0.75,
+                             .peak_curvature = 2.5,
+                             .path_length_ratio = 1.125,
+                             .measured_legs = 16,
+                             .smoothing_fallbacks = 3};
+    auto line = fields("steering,hard,1," + values(bench, result) + ",900,12000,kinetra_bench run x.json");
+    const BenchMetrics metrics;
+    const auto read = metrics.values(line);
+    REQUIRE(read.size() == BenchMetrics::metrics.size());
+    const std::vector<double> expected{7, 2, 40, 10.0 / 16, 16.0 / 16, 0.75, 2.5, 1.125, 3, 12000};
+    for (std::size_t m = 0; m < expected.size(); ++m) {
+        CAPTURE(BenchMetrics::metrics[m].name);
+        CHECK(read[m] == doctest::Approx(expected[m]));
+    }
+    // Dotio has no tiers: only an experiment's gates decide.
+    CHECK(BenchMetrics::objective.empty());
+    CHECK_FALSE(BenchMetrics::metrics[3].lower_is_better);
+    CHECK(BenchMetrics::metrics[5].pooling == BenchMetrics::Pooling::log_ratio);
+    // Without an ended pursuit, success and duration are zero.
+    const BehaviorRun none{.ticks = 10800};
+    const auto quiet = metrics.values(fields("steering,hard,1," + values(bench, none) + ",900,12000,x"));
+    CHECK(quiet[3] == 0);
+    CHECK(quiet[4] == 0);
+    line.pop_back();
+    CHECK_THROWS_AS(metrics.values(line), std::runtime_error);
 }
 
 TEST_CASE("the statistics sum the seeds of each variant and difficulty, and combine their fingerprints") {
@@ -259,7 +317,13 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
             settings.push_back(variant.dump());
         }
         CHECK_NOTHROW(BenchAdapter(experiment, settings, json.at("seconds").get<double>()));
+        // A gate names one of Dotio's metrics.
+        for (const auto &gate : json.value("gates", nlohmann::json::array()))
+            CHECK(std::any_of(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
+                              [&](const BenchMetrics::Metric &metric) {
+                                  return metric.name == gate.at("metric").get<std::string>();
+                              }));
         ++files;
     }
-    CHECK(files == 4);
+    CHECK(files == 5);
 }

@@ -28,7 +28,7 @@ struct Gate {
     /// The margin, a fraction of the baseline as a tier's: zero or more. Under Rule::not_worse,
     /// the file's `relative`.
     double margin{};
-    /// The file's `rule`: `equivalent` (the default), `not_worse` or `at_most`.
+    /// The file's `rule`: `equivalent` (the default), `not_worse`, `at_most` or `better`.
     Rule rule{Rule::equivalent};
     /// Under Rule::not_worse, the file's `floor`, in the metric's units per run; zero otherwise.
     double floor{};
@@ -68,10 +68,11 @@ struct ExperimentFile {
 /// and optionally `description`, `budgetSeconds`, `warmupSeconds`, `baseline`, the name of a variant, and
 /// `gates`, a list of objects `{"metric": NAME, "margin": FRACTION}`, or `{"metric": NAME, "rule":
 /// "not_worse", "floor": AMOUNT, "relative": FRACTION}` for a one-sided gate, or `{"metric": NAME, "rule":
-/// "at_most", "limit": AMOUNT}` for an absolute one. `seeds` is a list of whole
-/// numbers or a range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in the
-/// file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a wrong type,
-/// no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that is not letters, digits,
+/// "at_most", "limit": AMOUNT}` for an absolute one, or `{"metric": NAME, "rule": "better", "margin":
+/// FRACTION}` for one that asks a gain beyond the margin. `seeds` is a list of whole numbers or a range
+/// `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in the file's order. Throws
+/// std::runtime_error naming the problem: not JSON, an unknown property, a wrong type, no scenarios, seeds or
+/// variants, a duplicate scenario or seed, a variant name that is not letters, digits,
 /// `-` and `_`, two variant names that differ only in case, a seed or range outside 0 to 4294967295, seconds
 /// that are not positive, a warm-up outside 0 to less than seconds, a baseline that names no variant, gates
 /// that are no nonempty list, or a gate without a metric's name, with a metric that another gate names, with

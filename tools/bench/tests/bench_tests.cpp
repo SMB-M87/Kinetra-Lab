@@ -126,6 +126,13 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(absolute.gates[0].rule == bench::Rule::at_most);
     CHECK(absolute.gates[0].limit == 0);
     CHECK(absolute.gates[0].margin == 0);
+    // A gate toward a gain states its margin (#247).
+    const auto gain = bench::parse_experiment_file(experiment_text(
+        R"({"a": {}})", R"(, "gates": [{"metric": "turning_per_unit", "rule": "better", "margin": 0.1}])"));
+    REQUIRE(gain.gates.size() == 1);
+    CHECK(gain.gates[0].rule == bench::Rule::better);
+    CHECK(gain.gates[0].margin == 0.1);
+    CHECK(gain.gates[0].floor == 0);
 }
 
 TEST_CASE("a seed range gives its seeds in ascending order") {
@@ -193,7 +200,13 @@ TEST_CASE("an invalid experiment file names its fault") {
         return experiment_text(R"({"a": {}})", R"(, "gates": [)" + object + "]");
     };
     expect(gate(R"({"metric": "x", "rule": "smaller", "margin": 0})"),
-           "The gate x: a gate's rule must be \"equivalent\", \"not_worse\" or \"at_most\"");
+           "The gate x: a gate's rule must be \"equivalent\", \"not_worse\", \"at_most\" or \"better\"");
+    // The rule better takes a margin, as an equivalence gate does, and no floor or limit.
+    expect(gate(R"({"metric": "x", "rule": "better"})"), "A gate's margin must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "better", "margin": 0.1, "floor": 1})"),
+           "floor and relative belong to the rule not_worse");
+    expect(gate(R"({"metric": "x", "rule": "better", "margin": 0.1, "limit": 0})"),
+           "a limit belongs to the rule at_most");
     // The rule at_most takes a limit of zero or more, and nothing else; no other rule takes one.
     expect(gate(R"({"metric": "x", "rule": "at_most"})"),
            "The gate x: an at_most gate's limit must be a number of zero or more");

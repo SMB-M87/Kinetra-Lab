@@ -2,6 +2,7 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/testing/path_measure.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <kinetra/experiment/statistics.h>
@@ -24,6 +25,7 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace demo::testing {
 namespace {
@@ -225,7 +227,7 @@ kinetra::Camera2D session_camera() {
 /// What the observer remembers of one agent from before a tick.
 struct Before {
     kinetra::BodyHandle body;
-    kinetra::Vec2 position, goal;
+    kinetra::Vec2 position, velocity, goal;
     bool travelling{};
 };
 
@@ -241,13 +243,24 @@ class Observer {
             *events_ << "tick,agent,event,detail\n";
     }
 
-    /// Remembers each agent's body, position, goal and whether it travels, to tell how a leg
-    /// ends.
+    /// Remembers each agent's body, position, velocity, goal and whether it travels, to tell
+    /// how a leg ends and how its path turns, and the simulation's origin, which streaming may
+    /// move.
     void before() {
         before_.clear();
-        for (const auto &agent : scene_.population().agents())
-            before_.push_back({agent.body(), scene_.bodies().body(agent.body()).position, agent.goal(),
-                               !agent.wandering()});
+        origin_ = scene_.origin();
+        for (const auto &agent : scene_.population().agents()) {
+            const auto &body = scene_.bodies().body(agent.body());
+            before_.push_back({agent.body(), body.position, body.velocity, agent.goal(), !agent.wandering()});
+        }
+    }
+
+    /// Writes the path columns of the whole run (#247) into `run`, after its last tick.
+    void finish(CrowdRun &run) const {
+        run.turning_per_unit = paths_.turning_per_length();
+        run.peak_curvature = paths_.peak_curvature();
+        run.path_length_ratio = paths_.path_length_ratio();
+        run.measured_legs = paths_.legs();
     }
 
     /// Counts tick `tick` (from zero) after it ran.
@@ -262,12 +275,19 @@ class Observer {
         }
         observe_movers(tick, run);
         samples_.clear();
+        const auto shift = scene_.origin() - origin_;
+        const float slowest = 0.1f * scene_.tuning().motion.max_speed;
         for (std::size_t i = 0; i < agents.size(); ++i) {
             const auto &agent = agents[i];
             const auto position = scene_.bodies().body(agent.body()).position;
             run.awake_ticks += agent.active();
-            if (i < before_.size() && before_[i].body == agent.body())
-                observe_leg(tick, i, agent, before_[i], run);
+            if (i < before_.size() && before_[i].body == agent.body()) {
+                const auto &before = before_[i];
+                const auto moved = position - before.position + shift;
+                paths_.tick(before.velocity, scene_.bodies().body(agent.body()).velocity, moved, slowest);
+                observe_path_leg(agent, before, moved, shift);
+                observe_leg(tick, i, agent, before, run);
+            }
             if (follows_ && agent.active()) {
                 run.formation_distance +=
                     kinetra::length(position - scene_.showcase().showcase()->slot_target(i));
@@ -288,6 +308,48 @@ class Observer {
     }
 
   private:
+    /// A commanded leg in progress, for its path length: where it began, relative to the
+    /// origin of the tick it began in, that origin, the distance travelled since and its goal.
+    struct Leg {
+        kinetra::Vec2 start, origin, goal;
+        double travelled{};
+    };
+
+    /// Follows agent's commanded leg for the path length per leg (#247): adds the tick's
+    /// displacement `moved` to the leg in progress, measures the leg the tick ended by arrival
+    /// against the straight line from its start, drops one that timed out or stopped, and
+    /// begins one where the agent travels to a goal it did not travel to before. Changes
+    /// nothing observe_leg() counts.
+    void observe_path_leg(const Agent &agent, const Before &before, kinetra::Vec2 moved,
+                          kinetra::Vec2 shift) {
+        const auto key = handle_key(agent.body());
+        auto leg = legs_.find(key);
+        if (leg != legs_.end())
+            leg->second.travelled += double(kinetra::length(moved));
+        if (before.travelling && agent.holding()) {
+            const bool timed_out = agent.goal() != before.goal && agent.goal() == before.position;
+            if (leg != legs_.end() && !timed_out) {
+                const auto position = scene_.bodies().body(agent.body()).position;
+                const auto straight = position - leg->second.start + (scene_.origin() - leg->second.origin);
+                paths_.leg(leg->second.travelled, double(kinetra::length(straight)));
+            }
+            if (leg != legs_.end())
+                legs_.erase(leg);
+            return;
+        }
+        const bool travelling = !agent.wandering() && !agent.holding();
+        if (!travelling) {
+            if (leg != legs_.end())
+                legs_.erase(leg);
+            return;
+        }
+        if (leg == legs_.end() || leg->second.goal != agent.goal())
+            legs_[key] = {.start = before.position,
+                          .origin = scene_.origin() - shift,
+                          .goal = agent.goal(),
+                          .travelled = double(kinetra::length(moved))};
+    }
+
     /// Counts a commanded leg that the tick ended. One that ran out of time holds where the
     /// agent stood before the tick, instead of at the goal it missed; one that arrived holds at
     /// the goal of its trip, which may lie where the agent stood (a slot it never left) or be
@@ -390,6 +452,11 @@ class Observer {
 
     const Simulation &scene_;
     std::ostream *events_;
+    /// The simulation's origin before the tick.
+    kinetra::Vec2 origin_{};
+    /// The path shape of every agent (#247), and each agent's commanded leg by handle_key().
+    kinetra_lab::testing::PathMeasure paths_;
+    std::unordered_map<std::uint64_t, Leg> legs_;
     double ticks_per_second_;
     kinetra::ProgressWindows waiting_;
     bool follows_;
@@ -408,7 +475,7 @@ class Observer {
 };
 
 /// The statistics in the order of Demo's objective, then the descriptive ones.
-constexpr std::array<CrowdStatistic, 14> statistic_list{{
+constexpr std::array<CrowdStatistic, 17> statistic_list{{
     {"Deep overlaps (pair-ticks)", "deep_overlaps",
      [](const CrowdRun &r) { return double(r.deep_overlaps); }},
     {"Exhausted sweep budgets (ticks)", "sweep_exhausted",
@@ -429,6 +496,10 @@ constexpr std::array<CrowdStatistic, 14> statistic_list{{
      [](const CrowdRun &r) { return double(r.deepest_overlap); }},
     {"Avoidance at its limit (agent-s)", "avoidance_limited_agent_s",
      [](const CrowdRun &r) { return r.simulated(r.avoidance_limited); }},
+    {"Turning (rad per unit)", "turning_per_unit", [](const CrowdRun &r) { return r.turning_per_unit; }},
+    {"Peak curvature (rad per unit)", "peak_curvature", [](const CrowdRun &r) { return r.peak_curvature; }},
+    {"Path length per leg (over straight)", "path_length_ratio",
+     [](const CrowdRun &r) { return r.path_length_ratio; }},
     {"Time per tick (µs)", "tick_us",
      [](const CrowdRun &r) { return r.ticks > 0 ? 1e6 * r.seconds / double(r.ticks) : 0; }},
 }};
@@ -493,6 +564,10 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("agent_contact_episodes"),
         field("player_contact_episodes"),
         field("prop_contact_episodes"),
+        field("turning_per_unit"),
+        field("peak_curvature"),
+        field("path_length_ratio"),
+        field("smoothing_fallbacks"),
     };
     return {values.begin(), values.end()};
 }
@@ -530,6 +605,7 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
         run.seconds += took.count();
         observer.after(tick, run);
     }
+    observer.finish(run);
     return run;
 }
 
@@ -575,7 +651,8 @@ void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
         << r.player_contact_episodes << ',' << r.prop_contact_episodes << ',' << r.legs << ','
         << r.legs_timed_out << ',' << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
-        << hex(r.fingerprint);
+        << hex(r.fingerprint) << ',' << exact(r.turning_per_unit) << ',' << exact(r.peak_curvature) << ','
+        << exact(r.path_length_ratio) << ',' << r.measured_legs << ',' << r.smoothing_fallbacks;
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {
