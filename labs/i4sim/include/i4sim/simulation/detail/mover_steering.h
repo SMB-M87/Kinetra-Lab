@@ -33,6 +33,15 @@ struct ExperimentalRvoSteering {};
 /// reciprocal avoidance (kinetra::avoid_collisions), with the borders after; the only profile
 /// whose avoidance can be limited.
 struct ReciprocalSteering {};
+/// The settings of Reciprocal's avoidance (kinetra::avoid_collisions) under `motion`: its limits,
+/// horizon and clearance, its rounding guards and the switches of #245 that `motion` turns on, for
+/// a mover that moves by its end velocity over one step (dt = 1).
+kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion);
+/// Whether the snapshot's mover `id`, `body`, shares avoidance with the movers that steer
+/// around it: not when it stands fixed (held, standing, holding the right of way) or traffic
+/// holds it at a junction or corridor; the others then avoid it alone.
+bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id);
+
 /// The steering of each SteeringProfile, a closed set: one alternative per profile, which
 /// MoverSteering visits. The alternatives carry no data; the setting stays the enum, which
 /// files, the menu and the sweeps name.

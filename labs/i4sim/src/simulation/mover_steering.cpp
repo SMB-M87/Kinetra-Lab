@@ -191,6 +191,29 @@ void MoverSteering::collision_force(Call &call) {
         call.aids->wanted = m.forces.desired;
 }
 
+kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion) {
+    kinetra::AvoidanceSettings avoidance;
+    avoidance.max_speed = motion.speed;
+    avoidance.max_acceleration = motion.acceleration_limit;
+    avoidance.horizon = motion.horizon;
+    avoidance.clearance = motion.scaled(clearance_mm);
+    avoidance.overlap_horizon = motion.reaction;
+    avoidance.relaxation = motion.relaxation();
+    avoidance.passing_bias = motion.passing_bias;
+    // The tolerances are relative: Kinetra derives them from the solver's speed and ignores the
+    // fields.
+    avoidance.tolerances = motion.tolerances();
+    avoidance.predicates =
+        motion.settings.geometry.exact_predicates ? Predicates::exact : Predicates::filtered;
+    return avoidance;
+}
+
+bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id) {
+    // Movers stopped by traffic do not cooperate: the others avoid them alone.
+    return body.motion != Motion::fixed && !fleet.movers[id].coordination.junction_waiting &&
+           !fleet.movers[id].coordination.corridor_waiting;
+}
+
 namespace {
 /// The settings of kinetra::steer(): Improved's steering and Reciprocal's seek.
 Steering steer_settings(const PerTickSettings &motion, bool arrival, float arrival_radius) {
@@ -278,19 +301,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     // converge at first order (#244). So seek stays linear; the overlap escape, which integrates
     // the velocity itself, relaxes exactly.
     settings.relaxation = kinetra::Relaxation::linear;
-    AvoidanceSettings avoidance;
-    avoidance.max_speed = motion.speed;
-    avoidance.max_acceleration = motion.acceleration_limit;
-    avoidance.horizon = motion.horizon;
-    avoidance.clearance = settings.clearance;
-    avoidance.overlap_horizon = motion.reaction;
-    avoidance.relaxation = motion.relaxation();
-    avoidance.passing_bias = motion.passing_bias;
-    // The tolerances are relative: Kinetra derives them from the solver's speed and ignores the
-    // fields.
-    avoidance.tolerances = motion.tolerances();
-    avoidance.predicates =
-        motion.settings.geometry.exact_predicates ? Predicates::exact : Predicates::filtered;
+    const AvoidanceSettings avoidance = reciprocal_avoidance(motion);
     // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
     // velocity of the aids.
     if (call.aids) {

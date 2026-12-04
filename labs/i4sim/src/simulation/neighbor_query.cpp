@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/neighbor_query.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
@@ -86,13 +87,9 @@ void NeighborQuery::run(MoverStep &step) {
                                             : route.empty() ? other_mover.destination
                                                             : route.front());
             if (motion.settings.profile == SteeringProfile::reciprocal) {
-                // Movers stopped by traffic do not cooperate: the others avoid them alone.
                 const auto &other = snapshot[id];
                 around.agents.push_back({id, other.position, other.velocity, bounding_radius(other),
-                                         other.motion != Motion::fixed &&
-                                             !fleet.movers[id].coordination.junction_waiting &&
-                                             !fleet.movers[id].coordination.corridor_waiting,
-                                         other.half_extents});
+                                         cooperates(fleet, other, id), other.half_extents});
             }
         }
     // A border within `limit` of the mover has its bounding box within `limit` too, so the
