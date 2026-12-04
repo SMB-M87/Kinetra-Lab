@@ -1,8 +1,8 @@
 # Optimization 3: geometry and avoidance with a guarantee
 
-Status: proposed · Issue: [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245) · Related: [numerical foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-numerical-foundation) ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)), [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)), [#380](https://github.com/SMB-M87/Kinetra-Lab/issues/380)
+Status: accepted · Issue: [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245) · Related: [numerical foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-numerical-foundation) ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)), [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243)), [#380](https://github.com/SMB-M87/Kinetra-Lab/issues/380)
 
-Today no steering profile keeps movers apart on its own: i4sim's SAFETY STOP cuts the moves that steering would let touch, and Demo's agents touch about twice per run. This document designs avoidance that is collision-free by construction, on geometry that is exact where it decides: a distance and time-of-impact core (GJK and EPA) for every convex shape, exact orientation predicates, a broad phase that misses no pair a step can reach, and reciprocal avoidance whose hard constraints always leave a feasible velocity. SAFETY STOP then becomes an assertion that never fires, and i4sim needs fewer steering profiles. It is the design step of #245 and changes no code. Its open decisions are under [Decisions](#decisions).
+Today no steering profile keeps movers apart on its own: i4sim's SAFETY STOP cuts the moves that steering would let touch, and Demo's agents touch about twice per run. This document designs avoidance that is collision-free by construction, on geometry that is exact where it decides: a distance and time-of-impact core (GJK and EPA) for every convex shape, exact orientation predicates, a broad phase that misses no pair a step can reach, and reciprocal avoidance whose hard constraints always leave a feasible velocity. SAFETY STOP then goes: a contact the guarantee misses is counted, not cut, and i4sim needs fewer steering profiles. It is the design step of #245 and changes no code. Every load-bearing choice was settled with the user on 2026-12-04 and is recorded under [Decisions](#decisions).
 
 ## Table of contents
 
@@ -15,7 +15,7 @@ Today no steering profile keeps movers apart on its own: i4sim's SAFETY STOP cut
   - [The geometry core: GJK, EPA and time of impact](#the-geometry-core-gjk-epa-and-time-of-impact)
   - [Exact predicates](#exact-predicates)
   - [The broad phase](#the-broad-phase)
-  - [SAFETY STOP as an assertion](#safety-stop-as-an-assertion)
+  - [Contacts counted instead of SAFETY STOP](#contacts-counted-instead-of-safety-stop)
 - [Kinetra and Lab](#kinetra-and-lab)
 - [Plan in pull requests](#plan-in-pull-requests)
 - [Decisions](#decisions)
@@ -52,7 +52,7 @@ Goals:
 - A geometry core in Kinetra for convex shapes: distance and closest points (GJK), penetration depth (EPA), and the time of impact of moving and turning bodies, so `World::step` sweeps turning bodies too.
 - Exact orientation predicates where a sign decides topology: the avoidance solver's half-plane tests, polygon convexity, segment crossings in navigation.
 - A broad phase that, for the guarantee, provably lists every pair a step can bring within the clearance.
-- SAFETY STOP as an assertion: a cut above the negligible length is a failed run in the tests and the bench, not a count.
+- SAFETY STOP removed: what it cuts today becomes a count of contacts, tier 1 of the objective, which the guarantee keeps at zero.
 - Fewer steering profiles in i4sim ([D5](#d5-i4sims-steering-profiles)).
 - A plan in small pull requests behind switches, each with a measured gain of its own.
 
@@ -69,7 +69,7 @@ Measured with `kinetra_bench` on each lab's objective (#243) and convergence gat
 
 | Lab | Gate | Pass |
 | --- | --- | --- |
-| i4sim | Tier 1 (`steering_contact_s`: cuts above negligible and contacts, in mover-seconds) under Reciprocal with the guarantee, standard floors, at 200, 400, 800 and 1600 steps per second | Zero in every run: SAFETY STOP never fires |
+| i4sim | Tier 1, contacts between movers and with borders (in mover-seconds, as SAFETY STOP's cuts are counted today), under Reciprocal with the guarantee and without SAFETY STOP, standard floors, at 200, 400, 800 and 1600 steps per second | Zero in every run |
 | i4sim | Throughput of guaranteed Reciprocal against Reciprocal without it, and against the profile it replaces ([D5](#d5-i4sims-steering-profiles)) | *Not worse* within 1 % |
 | i4sim | Waiting per mover-hour with a goal | Reported; *worse* beyond 20 % is a finding with its replay |
 | i4sim | #244's convergence gates | Still pass |
@@ -98,7 +98,7 @@ Two layers of constraints per pair, both half-planes in velocity space:
 - **Hard constraints** over one step: the velocity set that keeps the pair at least the clearance apart until the end of the step *and* lets it still stop before contact under the maximum deceleration ([D2](#d2-acceleration-limits-and-the-guarantee)). Each body takes half of the change against a cooperating neighbor and all of it against a fixed obstacle or a noncooperating body that keeps its velocity. These constraints are built around the velocity that brakes at the maximum deceleration, which satisfies every hard constraint of every pair by induction: if every pair could stop before contact at the start of the step, each still can at its end. So the hard set is never empty, and no relaxation is needed.
 - **Soft constraints**, today's ORCA half-planes over the horizon, which shape the motion; where they conflict with the hard ones, the solver relaxes the soft ones only (minimax over the soft set within the hard set).
 
-The result reports which pair bound it and whether a soft constraint was relaxed (today's `feasible`), so Demo's `avoidance_limited_agent_s` keeps its meaning. A start that already violates the invariant (bodies placed touching, a teleport, a noncooperating body that changed its velocity) cannot be guaranteed; the solver then separates as today's `overlap_horizon` does and reports it, and the assertion ([below](#safety-stop-as-an-assertion)) does not count a pair that started inside the clearance.
+The result reports which pair bound it and whether a soft constraint was relaxed (today's `feasible`), so Demo's `avoidance_limited_agent_s` keeps its meaning. A start that already violates the invariant (bodies placed touching, a teleport, a noncooperating body that changed its velocity) cannot be guaranteed; the solver then separates as today's `overlap_horizon` does and reports it; a contact that follows counts in tier 1 ([below](#contacts-counted-instead-of-safety-stop)).
 
 The envelope is the exact Minkowski sum of both shapes grown by the clearance: for two axis-aligned boxes a box, for turned boxes and polygons the polygon of the summed support points, for a circle and a convex shape the shape rounded by the radius. The half-plane of a pair is the tangent at the sum's point nearest to the relative position, found by GJK on the sum ([geometry core](#the-geometry-core-gjk-epa-and-time-of-impact)); the step-based hard constraint uses the time of impact of the pair's relative move, which for non-turning pairs is the exact sweep Kinetra has and for turning ones conservative advancement.
 
@@ -107,7 +107,7 @@ The envelope is the exact Minkowski sum of both shapes grown by the clearance: f
 - **GJK** gives the distance and the closest points of two convex shapes from their support functions alone, so one routine serves circles, boxes at any angle, polygons, their Minkowski sums and their rounded forms.
 - **EPA** gives the penetration depth and normal of overlapping convex shapes, where GJK only says they overlap: the separation that the hard constraint's fallback and `collide()` for rounded shapes need.
 - **Time of impact by conservative advancement:** advance both bodies by the largest time over which their distance (GJK) cannot reach zero given their linear and angular speeds, repeat until within a tolerance. It sweeps turning boxes and polygons, which `World::step` cannot today.
-- **SAT stays for manifolds** of boxes and polygons, where it is exact and gives the clipped contact points a manifold needs; GJK and EPA run beside it ([D3](#d3-gjk-and-epa-beside-or-instead-of-sat)).
+- **SAT stays for manifolds** of boxes and polygons, where it is exact and gives the clipped contact points a manifold needs; GJK and EPA run beside it ([D3](#d3-gjk-and-epa-beside-sat)).
 
 ### Exact predicates
 
@@ -117,13 +117,14 @@ A predicate whose sign decides what happens next is evaluated exactly: the orien
 
 Kinetra already has the parts: `OverlapSweep` (sweep and prune, exact against a test of every pair), `SpatialGrid` and `World`'s grid. The guarantee adds one requirement: a body's neighbors are queried with its **swept bounds** over the step, grown by its braking distance and the clearance, against the others' swept bounds, so no pair a step can bring within the clearance is missing from its constraints. That is a query on the existing structures, not a new one; a bounding volume hierarchy is not planned unless the bench shows the query cost (both labs' scenes are of uniform density, where a grid or sweep and prune does as well).
 
-### SAFETY STOP as an assertion
+### Contacts counted instead of SAFETY STOP
 
-With the guarantee on, SAFETY STOP still runs after the velocities, as today's pair time of impact ([D6](#d6-safety-stop-as-an-assertion)):
+SAFETY STOP goes in the step that turns the guarantee on ([D6](#d6-safety-stop)), behind the same switch until the final step removes its code:
 
-- In the tests and the bench, a cut above the negligible length of a pair that did not start inside the clearance fails: the test fails, the run's tier 1 is nonzero, and the convergence and guarantee gates require zero.
-- In the application it keeps cutting and logs the event, so a mistake shows as a counted stop rather than a contact.
-- The negligible cuts, rounding that puts a flush mover a hair inside the gap, stay allowed: exact predicates should remove most of them, which step 2 measures.
+- Where it cuts today, a count takes its place: a contact between two movers or a mover and a border, as `ContactResolver` finds it, in mover-seconds, as tier 1 of i4sim's objective, which today counts cuts above the negligible length. Contact episodes, as Demo counts them, are reported beside it.
+- The guarantee keeps that count at zero; a contact it misses shows in tier 1 of the standard and convergence experiments and fails the guarantee gate, with its replay.
+- `ContactResolver` still pushes touching movers apart, so a missed contact does not leave movers stuck inside each other.
+- Original, which stays as the reference ([D5](#d5-i4sims-steering-profiles)), has no guarantee: without SAFETY STOP its contacts are counted, which is what the reference of the original factory shows.
 
 ## Kinetra and Lab
 
@@ -135,7 +136,7 @@ With the guarantee on, SAFETY STOP still runs after the velocities, as today's p
 | Swept-bounds neighbor query | Kinetra (`broad_phase.h`) | Shared by `World` and the labs' snapshots |
 | `World::step` sweeping turning bodies | Kinetra | Demo's props and rotated agents |
 | Which bodies cooperate, the clearance and deceleration per lab, which profiles remain | Lab (i4sim's `mover_steering.cpp`, Demo's `tick.cpp`) | Game rules |
-| SAFETY STOP as an assertion, the bench's guarantee gates, Demo's contact column by pair kind | Lab (`safety_stop.cpp`, the bench adapters) | Lab tooling |
+| SAFETY STOP's removal, contacts as tier 1, the bench's guarantee gates, Demo's contact column by pair kind | Lab (`safety_stop.cpp`, the motion step, the bench adapters) | Lab rules and tooling |
 
 ## Plan in pull requests
 
@@ -148,59 +149,53 @@ As in #244: each behavior change lands on `main` behind a switch that is off by 
 | 3 | Kinetra: exact orientation predicates, used by avoidance's half-plane tests and polygon validation | `Predicates::exact` | Adversarial near-degenerate cases decided right; the scaling suites hold; cost within 2 % on the avoidance benchmark. Lab (pointer, `exactPredicates`): negligible cuts in i4sim fewer, the rest *equivalent* |
 | 4 | Kinetra: GJK, EPA and conservative advancement; `World::step` sweeps turning bodies with it | `RotationalSweep::on` | GJK and EPA equal SAT's depth and normal within rounding on 10^5 random pairs; no tunnelling of a turning box at any speed. Demo (`rotationalSweep`): contact episodes involving props fewer, tier 1 stays zero |
 | 5 | Kinetra: guaranteed reciprocal avoidance (hard and soft constraints, exact envelopes, swept-bounds neighbors) | `AvoidanceGuarantee::hard` | Property suite: no pair below the clearance in 10^6 randomized steps of cooperating crowds with fixed walls, at four step sizes and scales |
-| 6 | Lab i4sim: Reciprocal with the guarantee | `guaranteedAvoidance` | Tier 1 zero in every run at every step; throughput *not worse* than step 5's Reciprocal; waiting reported |
+| 6 | Lab i4sim: contacts as tier 1 in place of SAFETY STOP's cuts; Reciprocal with the guarantee, which also switches SAFETY STOP off ([D6](#d6-safety-stop)) | `guaranteedAvoidance` | Tier 1, contacts, zero in every run at every step; throughput *not worse* than step 5's Reciprocal with SAFETY STOP; waiting reported |
 | 7 | Lab Demo: agents with the guarantee | `guaranteedAvoidance` | Agent–agent contact episodes zero; tier 2 *better*; legs per minute *not worse* |
 | 8 | Lab i4sim: the profiles ([D5](#d5-i4sims-steering-profiles)) | — (a removal) | The remaining profiles' standard experiment equal to its recording |
-| 9 | Lab: SAFETY STOP as an assertion ([D6](#d6-safety-stop-as-an-assertion)) | — | A mutation that drops a hard constraint fails the guarantee gate and the tests |
-| 10 | Kinetra and Lab: every switch on and removed, old paths removed, one re-recording in a commit of its own | All removed | Step 9's switches-on variant and the new default equal bit for bit; every gate of the [acceptance](#acceptance) passes |
+| 9 | Lab: a mutation check of the guarantee gate | — | A mutation that drops a hard constraint, or reverts to the minimax relaxation, makes tier 1 nonzero and fails the guarantee gate |
+| 10 | Kinetra and Lab: every switch on and removed, old paths and SAFETY STOP's code removed, one re-recording in a commit of its own | All removed | Step 9's switches-on variant and the new default equal bit for bit; every gate of the [acceptance](#acceptance) passes |
 
 Steps 3 and 4 are independent of each other and of 5's design; 5 needs both. Step 2's baseline orders them by measured share, as #244's step 2 did.
 
 ## Decisions
 
-Six decisions are open. Per decision: the options, and the recommendation with why.
+Every decision below was settled with the user on 2026-12-04: D1 to D5 as the design recommended them, D6 with another option than recommended, which changed the [acceptance](#acceptance) and the [plan](#plan-in-pull-requests) to contacts counted in place of SAFETY STOP. Per decision: the choice, why, and the options not chosen in one line.
 
 ### D1. Who the guarantee covers
 
-- **A.** Cooperating bodies among themselves, and each against fixed obstacles and bodies that keep their velocity over the step (the player and pushed props for the step they are in).
-- **B.** A only among cooperating bodies; everything else stays as today (soft constraints).
-- **C.** Every moving body, assuming a bound on how fast a noncooperating one can change its velocity.
-- **Recommendation: A.** It covers what avoidance can know at the start of a step, and every i4sim mover (parked and held movers stand still); C needs a bound on the player's input that Demo does not have and makes every agent shy of the player.
+- **Choice:** cooperating bodies among themselves, and each against fixed obstacles and bodies that keep their velocity over the step (the player and pushed props for the step they are in). Settled with the user on 2026-12-04.
+- **Why:** it covers what avoidance can know at the start of a step, and every i4sim mover (parked and held movers stand still).
+- **Not chosen:** only among cooperating bodies (fixed walls and predictable bodies left soft); every moving body under a bound on how fast a noncooperating one changes its velocity (a bound on the player's input that Demo does not have, and agents shy of the player).
 
 ### D2. Acceleration limits and the guarantee
 
-- **A.** Braking-aware hard constraints: a pair must be able to stop before contact at the maximum deceleration, so braking is always feasible (a safety distance that grows with the square of the closing speed).
-- **B.** An emergency brake beyond the acceleration limit when nothing else is feasible, counted as an event.
-- **C.** Hard constraints over one step only, without braking; infeasible cases keep today's relaxation.
-- **Recommendation: A.** The only option that guarantees within the limits each lab sets; it costs some speed in dense traffic, which the throughput gate measures. B breaks the movers' physical limits, C is no guarantee.
+- **Choice:** braking-aware hard constraints: a pair must be able to stop before contact at the maximum deceleration, so braking is always feasible. Settled with the user on 2026-12-04.
+- **Why:** the only option that guarantees within the limits each lab sets; it costs some speed in dense traffic, which the throughput gate measures.
+- **Not chosen:** an emergency brake beyond the acceleration limit, counted (breaks the movers' physical limits); hard constraints over one step without braking (no guarantee where a solve is infeasible).
 
-### D3. GJK and EPA beside or instead of SAT
+### D3. GJK and EPA beside SAT
 
-- **A.** Beside: GJK and EPA for distance, depth of rounded shapes and time of impact; SAT and clipping stay for box and polygon manifolds.
-- **B.** Instead: one GJK/EPA path for every contact, manifolds built from EPA's normal.
-- **C.** No GJK: extend SAT to Minkowski sums and use swept SAT for time of impact.
-- **Recommendation: A.** SAT is exact and measured for manifolds today; B changes every contact for no gain the acceptance asks for; C cannot sweep turning bodies.
+- **Choice:** GJK and EPA beside SAT: for distance, the depth of rounded shapes and the time of impact; SAT and clipping stay for box and polygon manifolds. Settled with the user on 2026-12-04.
+- **Why:** SAT is exact and measured for manifolds today; GJK adds what SAT cannot do, sweeping turning bodies.
+- **Not chosen:** GJK and EPA instead of SAT (every contact changes for no gain the acceptance asks for); no GJK, SAT extended to sums and swept (cannot sweep turning bodies).
 
 ### D4. Exact predicates
 
-- **A.** Adaptive exact orientation (float filter, exact fallback) for the predicates that decide a sign.
-- **B.** Evaluation in double with an error bound, and a symbolic tie-break inside it.
-- **C.** Float with #244's relative guards, as today.
-- **Recommendation: A.** The guarantee needs signs that are right, not likely right; the filter makes the common case cost a comparison. B is cheaper to write but still wrong inside its bound for coordinates far apart in magnitude; C leaves break 3 open.
+- **Choice:** adaptive exact orientation, a float filter with an exact fallback, for the predicates that decide a sign. Settled with the user on 2026-12-04.
+- **Why:** the guarantee needs signs that are right, not likely right; the filter makes the common case cost a comparison.
+- **Not chosen:** double with an error bound and a symbolic tie-break (still wrong inside its bound for coordinates far apart in magnitude); float with #244's relative guards (break 3 stays open).
 
 ### D5. i4sim's steering profiles
 
-- **A.** Guaranteed Reciprocal becomes the default; Original stays as the reference of the original factory; Improved and the RVO experiment are removed once guaranteed Reciprocal is *not worse* than Improved on throughput.
-- **B.** Keep all four, and apply the hard constraints as a safety filter after any profile's velocity, so every profile is collision-free.
-- **C.** Guaranteed Reciprocal only.
-- **Recommendation: A.** It is the issue's "fewer profiles" with the comparison to the original kept; B keeps four profiles to maintain and measure; C loses the reference the lab compares against. If guaranteed Reciprocal stays *worse* than Improved, Improved stays until it is not.
+- **Choice:** guaranteed Reciprocal becomes the default; Original stays as the reference of the original factory; Improved and the RVO experiment are removed once guaranteed Reciprocal is *not worse* than Improved on throughput. Settled with the user on 2026-12-04.
+- **Why:** fewer profiles, as the issue asks, with the comparison to the original kept. If guaranteed Reciprocal stays *worse* than Improved, Improved stays until it is not.
+- **Not chosen:** all four kept behind a safety filter (four profiles to maintain and measure); guaranteed Reciprocal only (the reference the lab compares against lost).
 
-### D6. SAFETY STOP as an assertion
+### D6. SAFETY STOP
 
-- **A.** It still runs; a cut above the negligible length of a pair not started inside fails the tests and the bench gates, and in the application it cuts and logs.
-- **B.** Removed: what the guarantee misses becomes a contact, counted.
-- **C.** A hard assertion everywhere: the application throws.
-- **Recommendation: A.** A mistake stays harmless to a user and fatal to a test; B lets contacts back into the factory, C ends a session on a rounding case.
+- **Choice:** SAFETY STOP is removed, in the step that turns the guarantee on; contacts are counted as tier 1 where it cuts today. Settled with the user on 2026-12-04, departing from the design's recommendation (SAFETY STOP kept as an assertion that fails tests and bench runs and still cuts in the application).
+- **Why:** one mechanism keeps movers apart, the guarantee, and what it misses is measured where it happens instead of hidden by a cut; the guarantee gate's zero contacts is the same requirement as an assertion that never fires.
+- **Not chosen:** SAFETY STOP as an assertion that cuts and logs in the application (two mechanisms to maintain); a hard assertion that throws everywhere (a session ends on a rounding case).
 
 ## Test plan
 
@@ -219,7 +214,8 @@ Level of this pull request: Docs.
 ## Review
 
 - **Braking-aware constraints cost throughput.** A safety distance that grows with the closing speed slows dense traffic; Reciprocal is already *worse* than Original. The throughput gate and step 2's baseline decide whether D2 A is affordable; if not, a lower deceleration assumption is the lever, not dropping the guarantee.
-- **The guarantee is conditional.** It holds from a valid start and against bodies that keep their velocity over the step (D1). A run that places bodies touching, or the player's input, is outside it; the assertion excludes pairs that started inside the clearance, and the tests say so.
+- **The guarantee is conditional.** It holds from a valid start and against bodies that keep their velocity over the step (D1). A run that places bodies touching, or the player's input, is outside it, and the tests say so.
+- **Without SAFETY STOP a miss is a contact.** A movers' contact the guarantee misses is no longer cut but counted and resolved by `ContactResolver` (D6); Original, the reference, touches without anything to stop it. Tier 1 and the guarantee gate are what make a miss visible.
 - **Exact predicates touch Kinetra's hot loops.** The filter keeps the common case fast; step 3's benchmark measures it before anything else depends on it.
 - **The plan stacks on #244's step 11.** i4sim's numerics switches must be on and gone before step 6 measures against them, or each step is judged against a moving baseline.
 
