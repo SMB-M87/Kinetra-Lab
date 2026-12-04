@@ -107,6 +107,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
                       : single_tick ? kinetra::RunMode::single_tick
                                     : kinetra::RunMode::paused;
     // A new rate starts from the last tick, and no time passes while paused.
+    const bool rate_changed = run_.rate() != double(ups);
     run_.follow_rate(double(ups));
     const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, mode));
     // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
@@ -118,8 +119,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     auto aim = from_world(commands.aim) - initial_shift;
     frame_rate.count();
     // Snapshots from before a pause would draw the first running frames behind the state
-    // shown while paused; start from the current state instead.
-    if (run_.resumed())
+    // shown while paused, and those from before a change of rate, which starts the blend from
+    // zero, a tick behind; start from the current state instead.
+    if (run_.resumed() || rate_changed)
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
     mark_aided();

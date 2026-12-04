@@ -631,6 +631,22 @@ TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport 
                   "A paused scene must show its exact state");
 }
 
+TEST_CASE("a change of UPS draws the movers where they are, not a tick back") {
+    Application application(0, 42);
+    Camera2D camera;
+    FrameCommands commands;
+    commands.player.direction = {1, 0};
+    application.advance(10.5 / 120, commands, camera);
+    const auto player = application.simulation().bodies().player();
+    REQUIRE(length(application.presented_pose(player).position - player_position(application)) > 0);
+    // The new rate starts from the last tick and this frame runs none, so the blend is zero:
+    // the snapshots of the tick before would draw the player a whole tick behind.
+    commands.ups = demo::real_time_ups / 2;
+    application.advance(0, commands, camera);
+    CHECK_MESSAGE(length(application.presented_pose(player).position - player_position(application)) == 0,
+                  "After a change of UPS the player was drawn behind its simulated position");
+}
+
 TEST_CASE("recorded steering forces explain the acceleration and change no motion") {
     // Two scenes from one seed, one of them recording: every body stays bit for bit where
     // the other is, and each steered agent's parts add up to its acceleration.
