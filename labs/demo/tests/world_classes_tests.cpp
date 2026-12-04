@@ -171,6 +171,19 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
         }
     }
     CHECK(fallbacks >= 0);
+    // A start inside the wall's clearance envelope departs outward as planned: smoothing
+    // starts where the departure ends.
+    const Vec2 pressed{-1.5f, 0};
+    REQUIRE_FALSE(navigation.clear(pressed, pressed));
+    const auto departing = navigation.path(pressed, to);
+    REQUIRE(departing.size() > 1);
+    const auto smooth = demo::route_planning(
+        navigation, grid, demo::PathSettings{.smoothing = kinetra::PathSmoothing::funnel_catmull_rom},
+        demo::MotionTuning{}, 1, &fallbacks);
+    const auto from_departure = demo::route_planner(smooth)(pressed, to);
+    REQUIRE(from_departure.size() > 1);
+    CHECK(from_departure.front() == departing.front());
+    CHECK(from_departure.back() == departing.back());
     // The player's walk plans and follows by the planning: pure pursuit heads along the route.
     PlayerWalker walker;
     const auto pursuit = demo::route_planning(

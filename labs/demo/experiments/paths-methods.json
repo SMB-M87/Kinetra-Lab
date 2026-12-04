@@ -1,8 +1,8 @@
 {
   "lab": "demo",
-  "description": "Path smoothing methods of Demo (#247, step 5): today's grid routes against every smoothing method and against the default with pure pursuit, every showcase and Terrain with 24 agents, thirty seeds of a minute, judged by Demo's objective; the path columns are reported",
+  "description": "Path smoothing methods of Demo (#247, step 5): today's grid routes against every smoothing method, each with Demo's visible route target and with pure pursuit, every showcase and Terrain with 24 agents, thirty seeds of a minute, judged by Demo's objective; the path columns are reported",
   "seconds": 60,
-  "budgetSeconds": 900,
+  "budgetSeconds": 1800,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-24"],
   "seeds": {"from": 1, "count": 30},
   "baseline": "grid",
@@ -14,6 +14,12 @@
     "funnel-catmull-rom": {"paths": {"pathSmoothing": "funnel_catmull_rom"}},
     "chaikin": {"paths": {"pathSmoothing": "chaikin"}},
     "fillet": {"paths": {"pathSmoothing": "fillet"}},
-    "funnel-catmull-rom-pursuit": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}}
+    "pursuit": {"paths": {"pathFollowing": "pursuit"}},
+    "shortcut-pursuit": {"paths": {"pathSmoothing": "shortcut", "pathFollowing": "pursuit"}},
+    "funnel-pursuit": {"paths": {"pathSmoothing": "funnel", "pathFollowing": "pursuit"}},
+    "catmull-rom-pursuit": {"paths": {"pathSmoothing": "catmull_rom", "pathFollowing": "pursuit"}},
+    "funnel-catmull-rom-pursuit": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}},
+    "chaikin-pursuit": {"paths": {"pathSmoothing": "chaikin", "pathFollowing": "pursuit"}},
+    "fillet-pursuit": {"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
   }
 }

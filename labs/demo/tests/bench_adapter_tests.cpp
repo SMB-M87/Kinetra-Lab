@@ -668,6 +668,11 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     CHECK(BenchMetrics::continuity(BenchMetrics::metrics[2], 60) == 0.5);
     CHECK(BenchMetrics::continuity(BenchMetrics::metrics[2], 10) == 3);
     CHECK(BenchMetrics::continuity(BenchMetrics::metrics[1], 60) == 0);
+    // Turning and peak curvature on routes pool where some agent followed one (#247).
+    CHECK(BenchMetrics::metrics[15].pooling == BenchMetrics::Pooling::log_ratio_where_defined);
+    CHECK(BenchMetrics::metrics[16].pooling == BenchMetrics::Pooling::log_ratio_where_defined);
+    CHECK(BenchMetrics::continuity(BenchMetrics::metrics[15], 60) == 0.001);
+    CHECK(BenchMetrics::continuity(BenchMetrics::metrics[16], 60) == 0.001);
     CHECK(BenchMetrics::metrics[1].lower_is_better);
     CHECK(BenchMetrics::metrics[3].lower_is_better);
 

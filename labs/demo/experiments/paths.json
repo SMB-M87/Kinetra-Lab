@@ -1,6 +1,6 @@
 {
   "lab": "demo",
-  "description": "Paths check of Demo (#247, step 4): today's grid routes against the smoothed paths of steps 5 and 13, every showcase and Terrain with 24 agents, thirty seeds of a minute; it passes when turning per unit and peak curvature are better beyond 10 %, the path length per leg not worse than 1 %, deep overlaps, contact episodes and legs per minute not worse. The variant smoothed turns on step 5's default, the taut path in the corridor rounded by a centripetal Catmull-Rom spline",
+  "description": "Paths check of Demo (#247, step 4): today's grid routes against Demo's smoothed paths (steps 5 and 13), every showcase and Terrain with 24 agents, thirty seeds of a minute; it passes when turning per unit and peak curvature on routes are better beyond 10 %, the path length per leg not worse than 1 %, deep overlaps, contact episodes and legs per minute not worse. The variant smoothed turns on Demo's choice: the taut path in the corridor rounded by a centripetal Catmull-Rom spline, followed by pure pursuit",
   "seconds": 60,
   "budgetSeconds": 300,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-24"],
@@ -16,6 +16,6 @@
   ],
   "variants": {
     "grid": {},
-    "smoothed": {"paths": {"pathSmoothing": "funnel_catmull_rom"}}
+    "smoothed": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}}
   }
 }

@@ -275,6 +275,8 @@ struct Before {
     kinetra::BodyHandle body;
     kinetra::Vec2 position, velocity, goal;
     bool travelling{};
+    /// Whether the agent followed a route: its trip had waypoints left (#247).
+    bool on_route{};
 };
 
 /// Counts what the moving bodies of one run do, tick by tick, from what the simulation shows
@@ -297,7 +299,8 @@ class Observer {
         origin_ = scene_.origin();
         for (const auto &agent : scene_.population().agents()) {
             const auto &body = scene_.bodies().body(agent.body());
-            before_.push_back({agent.body(), body.position, body.velocity, agent.goal(), !agent.wandering()});
+            before_.push_back({agent.body(), body.position, body.velocity, agent.goal(), !agent.wandering(),
+                               !agent.route().empty()});
         }
     }
 
@@ -331,7 +334,11 @@ class Observer {
             if (i < before_.size() && before_[i].body == agent.body()) {
                 const auto &before = before_[i];
                 const auto moved = position - before.position + shift;
-                paths_.tick(before.velocity, scene_.bodies().body(agent.body()).velocity, moved, slowest);
+                // How a path looks is measured where an agent follows a route (settled with the
+                // user on 2026-12-04, #247): not while it wanders by steering, holds or steers
+                // without one.
+                if (before.on_route)
+                    paths_.tick(before.velocity, scene_.bodies().body(agent.body()).velocity, moved, slowest);
                 observe_path_leg(agent, before, moved, shift);
                 observe_leg(tick, i, agent, before, run);
             }

@@ -91,7 +91,9 @@ struct CrowdRun {
     /// Agent-ticks in which an agent's avoidance could not meet every constraint.
     std::uint64_t avoidance_limited{};
     /// How the agents' paths look (#247, step 4), by kinetra_lab::testing::PathMeasure over every
-    /// agent-tick with the velocity above a tenth of the top speed before and after the tick:
+    /// agent-tick of an agent that followed a route (its trip had waypoints left before the
+    /// tick; settled with the user on 2026-12-04) with the velocity above a tenth of the top
+    /// speed before and after the tick:
     /// radians of heading change per world unit travelled; the 95th percentile of the heading
     /// change per unit of a tick; and the distance travelled on the commanded legs that ended by
     /// arrival over their straight lines from start to end, zero without such a leg, with those
@@ -285,13 +287,14 @@ class BenchMetrics {
         Metric{"prop_contact_episodes", "contact episodes of props with agents or props", true,
                Pooling::difference, false},
         // How the paths look (#247, step 4), descriptive until an experiment gates them, as
-        // paths.json does: rates that are positive wherever agents move, so turning and peak
-        // curvature pool by log ratio, each scenario weighing the same; the path length ratio is
-        // zero in a scenario without arrivals, as Terrain, so it pools by difference.
-        Metric{"turning_per_unit", "heading change per unit travelled, in radians", true, Pooling::log_ratio,
-               false},
-        Metric{"peak_curvature", "95th percentile of a tick's heading change per unit, in radians", true,
-               Pooling::log_ratio, false},
+        // paths.json does. Turning and peak curvature are measured on routes alone, so they are
+        // zero where no agent follows one, as in Terrain, whose agents wander by steering: they
+        // pool by log ratio over the scenarios with routes, each weighing the same. The path
+        // length ratio is zero in a scenario without arrivals, so it pools by difference.
+        Metric{"turning_per_unit", "heading change per unit travelled on routes, in radians", true,
+               Pooling::log_ratio_where_defined, false},
+        Metric{"peak_curvature", "95th percentile of a tick's heading change per unit on routes, in radians",
+               true, Pooling::log_ratio_where_defined, false},
         Metric{"path_length_ratio", "distance travelled per arrived leg over its straight line", true,
                Pooling::difference, false},
         Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true,
@@ -309,9 +312,16 @@ class BenchMetrics {
     /// What a pair with `metric` zero on one side only adds to both sides before its log ratio,
     /// in the metric's units, for runs of `seconds` simulated seconds: for legs per minute half
     /// a leg per run (Haldane's correction, settled on 2026-12-03), so that a seed in which the
-    /// candidate completes no leg shows as a loss. Zero for every other metric.
+    /// candidate completes no leg shows as a loss; for turning and peak curvature on routes a
+    /// thousandth of a radian per unit. Zero for every other metric.
     static constexpr double continuity(const Metric &metric, double seconds) {
-        return metric.name == "legs_per_min" ? 0.5 * 60 / seconds : 0;
+        if (metric.name == "legs_per_min")
+            return 0.5 * 60 / seconds;
+        // A run in which no agent turned on a route takes a thousandth of a radian per unit,
+        // far below any run's that has routes (Doorway's 0.05 the least of today's).
+        if (metric.name == "turning_per_unit" || metric.name == "peak_curvature")
+            return 0.001;
+        return 0;
     }
 
     /// The value of every metric, in the order of `metrics`, of one line of runs.csv: `fields`

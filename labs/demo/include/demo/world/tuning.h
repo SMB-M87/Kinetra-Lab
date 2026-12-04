@@ -83,11 +83,13 @@ struct MotionTuning {
 /// default, so that a run keeps today's results bit for bit, until the plan's last step turns
 /// smoothing on, removes the switch and records once. Set only by a bench variant's `paths`
 /// object; no debug row shows it.
+///
+/// Demo's choice, which the last step turns on (settled with the user on 2026-12-04): the taut
+/// path in the corridor rounded by a centripetal Catmull-Rom spline, `funnel_catmull_rom`,
+/// followed by pure pursuit.
 struct PathSettings {
-    /// Step 5: how a planned route is smoothed (kinetra::smooth_path()); `funnel_catmull_rom`,
-    /// the taut path in the corridor rounded by a centripetal Catmull-Rom spline, is the
-    /// default the last step turns on. Off: kinetra::PathSmoothing::none, the planner's
-    /// waypoints.
+    /// Step 5: how a planned route is smoothed (kinetra::smooth_path()). Off:
+    /// kinetra::PathSmoothing::none, the planner's waypoints.
     kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
     /// Step 5: a trip steers by pure pursuit along its route (kinetra::pursuit_target()), with
     /// the look-ahead of visible_route_target(), instead of that policy. Off by default.

@@ -7,6 +7,7 @@
 #include <kinetra/simulation/path_smoothing.h>
 #include <kinetra/simulation/route_follower.h>
 
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -52,11 +53,18 @@ inline auto route_planner(const RoutePlanning &planning) {
         if (planning.smoothing.method == kinetra::PathSmoothing::none)
             return route;
         const auto &navigation = planning.navigation;
-        auto path = kinetra::smooth_path(
-            from, route, [&navigation](kinetra::Vec2 a, kinetra::Vec2 b) { return navigation.clear(a, b); },
-            planning.smoothing);
+        const auto clear = [&navigation](kinetra::Vec2 a, kinetra::Vec2 b) { return navigation.clear(a, b); };
+        // A start inside an obstacle's clearance envelope departs outward first (Navigation::
+        // path()); that leg stays as planned, and smoothing starts where it ends, so no curve
+        // bends back toward the surface the mover leaves.
+        const bool departs = route.size() > 1 && !navigation.clear(from, from);
+        const kinetra::Vec2 start = departs ? route.front() : from;
+        auto path =
+            kinetra::smooth_path(start, std::span(route).subspan(departs ? 1 : 0), clear, planning.smoothing);
         if (planning.fallbacks)
             *planning.fallbacks += path.fallbacks;
+        if (departs)
+            path.waypoints.insert(path.waypoints.begin(), route.front());
         return std::move(path.waypoints);
     };
 }

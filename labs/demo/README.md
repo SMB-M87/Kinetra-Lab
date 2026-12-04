@@ -288,8 +288,8 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | [comparison-smoke.json](experiments/comparison-smoke.json) | Bottleneck, 10 seeds of 10 s: reciprocal avoidance as the `baseline`, a copy of it and legacy steering | `kinetra_demo_bench_smoke`: the copy *equivalent*, legacy steering *worse* on tier 2, and two outputs of it equivalent by `compare` |
 | [convergence.json](experiments/convergence.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance at 60, 120 and 240 ticks per second against 480 as the `baseline`, under three `gates` | Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244), D9; [convergence](#convergence)) |
 | [guarantee.json](experiments/guarantee.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance with the guarantee against without as the `baseline`, under two `gates` | #245's acceptance for Demo ([the guarantee](#the-guarantee)): no contact episode between two agents in any run, legs per minute *not worse* within 1 % |
-| [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, `funnel_catmull_rom`, under six `gates` | #247's acceptance for Demo ([paths](#paths)) |
-| [paths-methods.json](experiments/paths-methods.json) | The same scenarios and seeds, today's routes as the `baseline` against every smoothing method and the default with pure pursuit, by Demo's objective | Every method reported ([paths](#paths)) |
+| [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, Demo's choice (`funnel_catmull_rom` with pursuit), under six `gates` | #247's acceptance for Demo ([paths](#paths)) |
+| [paths-methods.json](experiments/paths-methods.json) | The same scenarios and seeds, today's routes as the `baseline` against every smoothing method, each with Demo's visible route target and with pure pursuit, by Demo's objective | Every method reported ([paths](#paths)) |
 | [convergence-smoke.json](experiments/convergence-smoke.json) | Bottleneck, 10 seeds of 10 s, 240 ticks per second with the rules in seconds against an equal copy | `kinetra_demo_bench_smoke`: an A/A at another tick rate passes every gate |
 
 ```sh
@@ -326,45 +326,62 @@ The contact gate stays two-sided, *equivalent* within 20 %, and does not take i4
 
 [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) smooths the routes agents follow; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#acceptance) is measured by [paths.json](experiments/paths.json) with three columns per run, from `kinetra_lab::testing::PathMeasure` in Lab's shared test helpers ([path_measure.h](../shared/tests/include/kinetra_lab/testing/path_measure.h)), which observes and changes nothing:
 
-- **`turning_per_unit`**: the absolute changes of each agent's velocity heading, summed, over the distance it travels, in radians per world unit, over the agent-ticks with the velocity above a tenth of the top speed before and after the tick. A move of the simulation's origin is added back to the displacement.
+- **`turning_per_unit`**: the absolute changes of each agent's velocity heading, summed, over the distance it travels, in radians per world unit, over the agent-ticks of agents that follow a route (their trip had waypoints left before the tick) with the velocity above a tenth of the top speed before and after the tick. A move of the simulation's origin is added back to the displacement. Measured on routes alone, settled with the user on 2026-12-04: an agent that wanders by steering, holds or has no route turns for reasons a path does not change, so Terrain, whose agents wander by steering, has none.
 - **`peak_curvature`**: the 95th percentile, by nearest rank, of a tick's heading change over its displacement, over the same ticks.
-- **`path_length_ratio`**: the distance travelled on the commanded legs that ended by arrival, over the straight lines from where each began to where it ended (`measured_legs`); zero without one, as in Terrain, whose agents wander. A leg that timed out, or whose goal the script replaced before arrival, is not measured.
-- **`smoothing_fallbacks`**: spans of a smoothed route that failed the obstacle check; zero until step 5.
+- **`path_length_ratio`**: the distance travelled on the commanded legs that ended by arrival, over the straight lines from where each began to where it ended (`measured_legs`); zero without one, as in Terrain. A leg that timed out, or whose goal the script replaced before arrival, is not measured.
+- **`smoothing_fallbacks`**: spans of a smoothed route that failed the clearance test and fell back to the route's segment (`Simulation::smoothing_fallbacks()`).
 
-They are descriptive in Demo's objective; the experiment gates them: turning per unit and peak curvature [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %, pooled by log ratio; path length and legs per minute *not worse* within 1 %; tier 1 *not worse* within one per run; contact episodes *not worse* within the larger of one per run and 5 %. Until step 5 gives the variant `smoothed` its switch, both sides are today's routes, so the two gates toward a gain fail, *not better*, by design.
+Turning and peak curvature pool by log ratio over the scenarios with routes, each weighing the same, with a thousandth of a radian per unit as continuity. The experiment gates them: both [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %; path length and legs per minute *not worse* within 1 %; tier 1 *not worse* within one per run; contact episodes *not worse* within the larger of one per run and 5 %.
 
-The baseline, today's routes, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s, 79 s on four threads):
+**Smoothing (step 5).** A trip's planner, `route_planner()` of a `RoutePlanning` ([route.h](include/demo/world/route.h)), smooths `Navigation::path()` by `kinetra::smooth_path()` with the variant's method, over the corridor of the navigation's grid points (`TerrainStreamer::corridor_grid()`), samples half a resolution apart, a fillet of the turn radius of the top speed and acceleration, and the navigation's own clearance test. A start inside an obstacle's clearance envelope keeps the outward departure `Navigation::path()` plans, and smoothing starts where it ends: a spline through the departure's kink otherwise bowed a whole leg, and in Corridor held agents against the wall, where they could not give way. Every commanded trip, every route wander leg and the player's walk plan through it. `pathFollowing: "pursuit"` steers by `kinetra::pursuit_target()` with the same look-ahead of 2 units instead of `route_target()`. Demo's choice, settled with the user on 2026-12-04, is `funnel_catmull_rom` with pursuit; the method `none`, the default until step 13, plans as before, bit for bit.
 
-| Scenario | Turning (rad per unit) | Peak curvature (rad per unit) | Path length per leg |
-| --- | --- | --- | --- |
-| Maze | 0.305 | 1.335 | 1.549 |
-| Doorway | 0.058 | 0.296 | 1.012 |
-| Corridor | 0.045 | 0.267 | 1.004 |
-| Crossing | 0.014 | 0.122 | 1.001 |
-| Circle | 0.063 | 0.340 | 1.044 |
-| Bottleneck | 0.173 | 1.373 | 1.092 |
-| Chaos | 0.156 | 1.336 | 1.075 |
-| Fleet | 0.421 | 2.027 | 1.004 |
-| Swarm | 0.255 | 1.067 | 1.001 |
-| Terrain, 24 agents | 0.541 | 1.010 | no legs |
+[paths.json](experiments/paths.json), today's routes against Demo's choice, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s): five gates pass, turning per unit does not.
 
-Tier 1 was zero in every run; contact episodes 2.15 and legs per minute 663.9 per scenario on average.
+| Gate | Change, 95 % interval | Verdict |
+| --- | --- | --- |
+| Turning per unit on routes, *better* beyond 10 % | −8.7 % [−9.3, −8.2] | *not better* |
+| Peak curvature on routes, *better* beyond 10 % | −12.4 % [−13.1, −11.7] | *better* |
+| Path length per leg | −0.9 % [−1.0, −0.8] | *not worse* |
+| Tier 1 | 0 against 0 | *not worse* |
+| Contact episodes | −6.8 % [−17.4, +3.3] | *not worse* |
+| Legs per minute | +6.5 % [+5.9, +7.0] | *not worse* |
 
-**Smoothing (step 5).** A trip's planner, `route_planner()` of a `RoutePlanning` ([route.h](include/demo/world/route.h)), smooths `Navigation::path()` by `kinetra::smooth_path()` with the variant's method, over the corridor of the navigation's grid points (`TerrainStreamer::corridor_grid()`), samples half a resolution apart, a fillet of the turn radius of the top speed and acceleration, and the navigation's own clearance test; every commanded trip, every route wander leg and the player's walk plan through it. `pathFollowing: "pursuit"` steers by `kinetra::pursuit_target()` with the same look-ahead of 2 units instead of `route_target()`. The method `none`, the default, plans as before, bit for bit; a span that fails the clearance test falls back to the route's segment and counts in `Simulation::smoothing_fallbacks()`.
+Waiting by displacement falls 76 %. Per scenario, today's routes → Demo's choice, the means over the seeds:
 
-Measured on 2026-12-04 with [paths-methods.json](experiments/paths-methods.json) (Linux, GCC, Release, 2,400 runs, 229 s), each against today's routes, pooled over the ten scenarios, with the 95 % interval:
+| Scenario | Turning (rad per unit) | Peak curvature (rad per unit) | Path length per leg | Contact episodes, interval of the difference | Legs per minute |
+| --- | --- | --- | --- | --- | --- |
+| Maze | 0.297 → 0.240 | 1.264 → 0.802 | 1.549 → 1.511 | 0.90 → 1.33 [−0.13, +0.97] | 22.5 → 24.0 |
+| Doorway | 0.056 → 0.048 | 0.317 → 0.190 | 1.012 → 1.007 | 0 → 0 | 42.0 → 42.0 |
+| Corridor | 0.033 → 0.028 | 0.095 → 0.122 | 1.004 → 1.002 | 0 → 0 | 48.0 → 60.0 |
+| Crossing | 0.009 → 0.009 | 0.027 → 0.027 | 1.001 → 1.001 | 0 → 0 | 66.0 → 66.0 |
+| Circle | 0.060 → 0.060 | 0.340 → 0.340 | 1.044 → 1.044 | 0 → 0 | 96.0 → 96.0 |
+| Bottleneck | 0.159 → 0.107 | 1.194 → 0.729 | 1.092 → 1.047 | 8.07 → 5.13 [−4.23, −1.53] | 68.0 → 79.9 |
+| Chaos | 0.139 → 0.148 | 1.129 → 1.165 | 1.075 → 1.077 | 1.43 → 1.63 [−0.43, +0.80] | 433.8 → 434.2 |
+| Fleet | 0.419 → 0.424 | 1.912 → 1.877 | 1.004 → 1.004 | 0 → 0 | 2021.1 → 2065.1 |
+| Swarm | 0.250 → 0.261 | 1.036 → 1.038 | 1.001 → 1.001 | 8.40 → 9.23 [−0.80, +2.27] | 3177.8 → 3491.5 |
+| Terrain, 24 agents | no routes | no routes | no legs | 2.67 → 2.67 | no legs |
 
-| Method | Turning | Peak curvature | Path length | Contact episodes | Legs per minute | Fallbacks per run |
-| --- | --- | --- | --- | --- | --- | --- |
-| `shortcut` | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0 |
-| `funnel` | +1.0 % [+0.5, +1.6] | +1.7 % [+0.9, +2.5] | +0.1 % | +2.0 % [−9.2, +13.4] | −4.5 % [−5.3, −3.7] | 168 |
-| `catmull_rom` | −1.8 % [−2.4, −1.3] | −3.1 % [−3.8, −2.4] | −0.2 % | +11.6 % [−2.2, +25.5] | +1.0 % [+0.2, +1.7] | 56 |
-| `funnel_catmull_rom` | −1.7 % [−2.2, −1.2] | −2.6 % [−3.3, −1.9] | −0.3 % | +12.7 % [−0.2, +25.3] | +0.6 % [−0.1, +1.3] | 231 |
-| `chaikin` | −3.0 % [−3.5, −2.6] | −1.5 % [−2.2, −0.9] | −0.4 % | −4.0 % [−17.1, +9.5] | +0.3 % [−0.5, +1.1] | 83 |
-| `fillet` | −0.7 % [−1.1, −0.3] | +1.0 % [+0.4, +1.7] | −0.2 % | +10.1 % [−3.3, +23.3] | −0.1 % [−0.8, +0.7] | 37 |
-| `funnel_catmull_rom` and pursuit | −5.9 % [−6.4, −5.3] | −11.8 % [−12.4, −11.2] | −0.8 % | −7.8 % [−21.0, +4.2] | +4.8 % [+4.0, +5.7] | 209 |
+Turning falls where the route decides it, in Maze, Doorway, Corridor and Bottleneck; Crossing and Circle plan straight routes, and in Fleet, Swarm and Chaos agents turn on their routes by avoidance and by their scripts' quarter-second legs, so the pooled gain stays below 10 %. No scenario has more contact episodes beyond its interval; Maze, Chaos and Swarm have more on average, within it.
 
-So no method meets [paths.json](experiments/paths.json)'s two gates toward a gain: only with pure pursuit does peak curvature fall beyond 10 %. Smoothing changes what turns along a route, and in most scenarios agents turn for other reasons: Corridor, Crossing and Circle plan straight routes, Terrain's agents wander by steering, Fleet and Swarm follow their slots by legs of a quarter second, and avoidance turns the crowds of Bottleneck, Chaos and Swarm. Where the route decides, the gain is clear: Maze −18 % turning and −18 % peak curvature, Doorway −6 % and −11 % with `funnel_catmull_rom`, −15 % turning with `chaikin`. Bottleneck turns more, +8 %, with 26 % more contact episodes: a taut path holds its agents to the corners of the gap. `shortcut` changes nothing, since `Navigation::path()` already pulls its route taut by line of sight. Which method Demo takes, and whether the gates measure route-following alone, is open in [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247).
+Every method, each with Demo's visible route target and with pure pursuit, by [paths-methods.json](experiments/paths-methods.json) (2026-12-04, 3,900 runs, 400 s), against today's routes, pooled; the last column names the scenarios whose contact episodes rise beyond their interval:
+
+| Method | Turning | Peak curvature | Path length | Contact episodes | Legs per minute | Fallbacks per run | More contact |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `shortcut` | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0 | — |
+| `funnel` | +1.0 % [+0.4, +1.7] | +1.7 % [+0.8, +2.7] | 0.0 % | +4.8 % [−7.5, +16.6] | −5.1 % [−6.1, −4.2] | 113 | Chaos |
+| `catmull_rom` | −1.9 % [−2.5, −1.2] | −7.2 % [−8.1, −6.4] | −0.2 % | +11.5 % [−2.5, +25.9] | +0.8 % [−0.1, +1.7] | 5 | — |
+| `funnel_catmull_rom` | −1.9 % [−2.5, −1.3] | −6.9 % [−7.8, −6.1] | −0.3 % | +11.0 % [−1.1, +23.1] | +1.0 % [+0.2, +1.8] | 121 | Bottleneck, Chaos |
+| `chaikin` | −3.3 % [−3.9, −2.8] | −3.8 % [−4.5, −3.2] | −0.3 % | +3.3 % [−10.6, +16.9] | +0.6 % [−0.2, +1.3] | 35 | — |
+| `fillet` | −1.1 % [−1.7, −0.6] | −1.2 % [−1.9, −0.3] | −0.2 % | +7.0 % [−6.4, +21.7] | 0.0 % [−0.8, +0.7] | 0 | — |
+| `none`, pursuit | −6.1 % [−6.7, −5.4] | −10.0 % [−10.8, −9.2] | −1.2 % | −21.6 % [−36.5, −7.8] | +0.1 % [−0.6, +1.0] | 0 | — |
+| `shortcut`, pursuit | −6.1 % [−6.7, −5.4] | −10.0 % [−10.8, −9.2] | −1.2 % | −21.6 % [−36.3, −7.9] | +0.1 % [−0.6, +1.0] | 0 | — |
+| `funnel`, pursuit | −5.3 % [−5.9, −4.7] | −8.0 % [−8.9, −7.1] | −1.2 % | +2.6 % [−13.4, +18.0] | +4.1 % [+3.0, +5.2] | 138 | Maze |
+| `catmull_rom`, pursuit | −10.3 % [−10.8, −9.8] | −13.4 % [−14.1, −12.6] | −0.4 % | −10.2 % [−23.9, +2.6] | +6.0 % [+5.2, +6.8] | 4 | Maze |
+| **`funnel_catmull_rom`, pursuit** | −8.7 % [−9.3, −8.2] | −12.4 % [−13.1, −11.7] | −0.9 % | −6.8 % [−22.2, +7.3] | +6.5 % [+5.7, +7.3] | 112 | — |
+| `chaikin`, pursuit | −7.7 % [−8.3, −7.1] | −10.2 % [−11.0, −9.4] | −1.3 % | −14.8 % [−27.2, −3.0] | +4.9 % [+3.6, +6.1] | 35 | — |
+| `fillet`, pursuit | −7.6 % [−8.2, −7.0] | −9.8 % [−10.6, −9.0] | −1.2 % | −5.9 % [−18.8, +6.5] | +4.9 % [+3.5, +6.1] | 0 | — |
+
+With Demo's visible route target, the smoothed routes turn barely less, since `route_target()` already skips every waypoint in sight, and the splines bring more contact into Bottleneck and Chaos: their agents cut the samples towards the corners of the gap. Pure pursuit follows the curve and removes most of it: Bottleneck turns 33 % less with 36 % fewer contact episodes. `shortcut` changes nothing, since `Navigation::path()` already pulls its route taut by line of sight.
 
 #### The comparison
 
