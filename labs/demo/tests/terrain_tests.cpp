@@ -9,11 +9,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <set>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace kinetra;
@@ -1189,6 +1192,101 @@ TEST_CASE(
         CHECK(planned_at >= int(demo::Agent::off_route_replan_seconds / dt));
         CHECK(planned_at <= int(demo::Agent::off_route_replan_seconds / dt) + 3);
     }
+}
+
+namespace {
+/// A position of the simulation in world coordinates, in double, where the sum is exact.
+std::pair<double, double> in_world(const demo::Simulation &scene, Vec2 point) {
+    return {double(scene.origin().x) + point.x, double(scene.origin().y) + point.y};
+}
+
+/// Whether `point`, in the simulation's coordinates, is the world point `world` rounded once
+/// to a float there: within half a float step of each coordinate. A rebase moves a point
+/// exactly when the new coordinate is a float, and rounds it once otherwise, as a point that
+/// lies nearer the old origin than the new one does.
+bool rounded_once(const demo::Simulation &scene, Vec2 point, std::pair<double, double> world) {
+    const auto [x, y] = in_world(scene, point);
+    const auto half_step = [](float value) {
+        return 0.5 * double(std::nextafter(std::abs(value), std::numeric_limits<float>::infinity()) -
+                            std::abs(value));
+    };
+    return std::abs(x - world.first) <= half_step(point.x) &&
+           std::abs(y - world.second) <= half_step(point.y);
+}
+
+/// Takes the player to a free point near `to`, in the simulation's coordinates, through a
+/// ghost camera there, as a teleport click does; it streams before and does not stream after.
+void take_player(demo::Simulation &scene, Camera2D &camera, Vec2 to) {
+    scene.set_following(false);
+    camera.position = to;
+    scene.stream(camera);
+    bool moved = false;
+    for (int k = 0; k < 40 && !moved; ++k)
+        moved = scene.teleport(to + Vec2{0, float(k % 2 ? k : -k) * 0.5f});
+    REQUIRE(moved);
+    scene.set_following(true);
+    scene.follow(camera);
+}
+} // namespace
+
+TEST_CASE("a floating origin moves to the player's chunk and keeps the world where it was") {
+    demo::Simulation scene(8, 42);
+    scene.tuning().motion.numerics.local_origin = true;
+    scene.set_passing(true);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 17;
+    // Out to 12 units short of rebase_chunks chunks: the origin stays.
+    const float limit = float(demo::Simulation::rebase_chunks) * demo::Terrain::chunk_size;
+    take_player(scene, camera, {limit - 12, -18});
+    for (int t = 0; t < 120; ++t) {
+        scene.follow(camera);
+        scene.stream(camera);
+        scene.update(1.f / 120, {});
+    }
+    CHECK(scene.origin() == Vec2{});
+    REQUIRE(scene.population().agents().size() > 8);
+    const auto player = scene.bodies().player();
+    // A step past the limit, then a walk back: the next stream moves the origin to the
+    // player's chunk.
+    take_player(scene, camera, {limit + 4, -18});
+    REQUIRE(scene.walk_to(scene.bodies().body(player).position + Vec2{-6, 0}));
+    // By handle, slot and generation: a slot freed by the stream names another body after it.
+    using Key = std::pair<std::uint32_t, std::uint32_t>;
+    const auto key = [](BodyHandle handle) { return Key{handle.slot, handle.generation}; };
+    std::map<Key, std::pair<double, double>> before;
+    for (const auto handle : scene.bodies().world().handles())
+        before[key(handle)] = in_world(scene, scene.bodies().body(handle).position);
+    std::map<Key, std::array<std::pair<double, double>, 2>> points;
+    for (const auto &agent : scene.population().agents())
+        points[key(agent.body())] = {in_world(scene, agent.home()), in_world(scene, agent.goal())};
+    const auto walk_goal = in_world(scene, *scene.walker().goal());
+    const auto view = scene.view();
+    const auto origin = scene.origin();
+    scene.stream(camera);
+    CHECK(scene.origin() == Vec2{limit, -demo::Terrain::chunk_size});
+    const auto offset = origin - scene.origin();
+    // Every body, mover or terrain, that the stream kept lies where it lay in the world, to the
+    // rounding of its new coordinates.
+    std::size_t kept = 0;
+    for (const auto handle : scene.bodies().world().handles())
+        if (const auto it = before.find(key(handle)); it != before.end() && handle != player) {
+            CHECK(rounded_once(scene, scene.bodies().body(handle).position, it->second));
+            ++kept;
+        }
+    CHECK(kept > 100);
+    for (const auto &agent : scene.population().agents())
+        if (const auto it = points.find(key(agent.body())); it != points.end()) {
+            CHECK(rounded_once(scene, agent.home(), it->second[0]));
+            CHECK(rounded_once(scene, agent.goal(), it->second[1]));
+        }
+    REQUIRE(scene.walker().goal());
+    CHECK(rounded_once(scene, *scene.walker().goal(), walk_goal));
+    CHECK(scene.view().min == view.min + offset);
+    CHECK(scene.view().max == view.max + offset);
+    // The terrain is its chunks' bodies in the new frame.
+    for (std::size_t i = 0; i < scene.streamer().loaded().size(); ++i)
+        CHECK(std::abs(scene.streamer().loaded()[i].position.x) < 2 * limit);
 }
 
 TEST_CASE("arranging a player or agent outside the movers is rejected before anything changes") {

@@ -104,9 +104,10 @@ class Agent {
     /// a second, so that an agent pressed off its route plans every few ticks, not every one.
     static constexpr float off_route_replan_seconds = 0.25f;
     /// Moves every point the agent holds by `offset`, for a simulation whose origin moved
-    /// (Simulation::origin()): its home, the goal it reports and its trip's goal. The trip
-    /// keeps its activity and time limit, drops its route and plans it again at the next
-    /// active tick.
+    /// (Simulation::origin()): its home, the goal it reports, and its trip's goal and route
+    /// (kinetra::RouteFollower::translate()). Its activity, timers and replan time stay. A
+    /// zero component of `offset` changes nothing on its axis. Throws std::invalid_argument
+    /// for a nonfinite offset, before changing anything.
     void translate(kinetra::Vec2 offset);
     /// Wakes the agent when `body`, its own body, overlaps `view`, and puts it to sleep
     /// otherwise. Falling asleep drops the route and keeps the activity, the goal and the

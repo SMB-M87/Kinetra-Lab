@@ -631,6 +631,39 @@ TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport 
                   "A paused scene must show its exact state");
 }
 
+TEST_CASE("a floating origin moves the ghost camera with the world it looks at") {
+    Application application(0, 42);
+    application.tuning().motion.numerics.local_origin = true;
+    auto camera = session_camera();
+    application.advance(frame_seconds, {}, camera);
+    // The ghost camera pans 600 units east in a frame of 0.1 s, past rebase_chunks chunks.
+    FrameCommands commands;
+    commands.debug = commands.ghost = true;
+    commands.camera_pan = {300, 0};
+    application.advance(0.1, commands, camera);
+    REQUIRE(application.simulation().origin() == Vec2{});
+    const Vec2 looked_at = camera.position;
+    REQUIRE(looked_at.x > float(Simulation::rebase_chunks) * Terrain::chunk_size);
+    // A click there teleports the player, and the frame's stream moves the origin to its chunk.
+    commands.camera_pan = {};
+    for (int k = 0; k < 40 && application.last_action() != ActionResult::teleported; ++k) {
+        commands.pointer =
+            PointerCommand{PointerAction::walk, camera.world_to_screen(looked_at + Vec2{0, float(k) * 0.5f})};
+        application.advance(0, commands, camera);
+    }
+    REQUIRE(application.last_action() == ActionResult::teleported);
+    const auto &scene = application.simulation();
+    const Vec2 origin = scene.origin();
+    CHECK(origin.x > 0);
+    // The camera moved with the world: it looks at the same world point, which the difference
+    // of two chunk corners keeps exactly.
+    CHECK(camera.position + origin == looked_at);
+    // The drawn poses start afresh in the new frame.
+    const auto player = scene.bodies().player();
+    CHECK(application.presented_pose(player).position == player_position(application));
+    CHECK(std::abs(player_position(application).x) < Terrain::chunk_size);
+}
+
 TEST_CASE("a change of UPS draws the movers where they are, not a tick back") {
     Application application(0, 42);
     Camera2D camera;

@@ -56,13 +56,16 @@ void Agent::replan_off_route() {
 }
 
 void Agent::translate(kinetra::Vec2 offset) {
-    home_ += offset;
-    goal_ += offset;
-    if (const auto goal = trip_.goal()) {
-        // The waypoints lie in the frame before the move: plan them again from the moved goal.
-        trip_.head_for(*goal + offset);
-        trip_.drop_route();
+    // A zero component keeps its axis bit for bit, as RouteFollower::translate() does.
+    if (offset.x != 0) {
+        home_.x += offset.x;
+        goal_.x += offset.x;
     }
+    if (offset.y != 0) {
+        home_.y += offset.y;
+        goal_.y += offset.y;
+    }
+    trip_.translate(offset);
 }
 
 void Agent::end_travel() {

@@ -83,6 +83,23 @@ void Application::place_camera(kinetra::Camera2D &camera) const {
         camera.position = simulation_.bodies().world().body(*camera_target_).position;
 }
 
+void Application::stream(kinetra::Camera2D &camera) {
+    const kinetra::Vec2 before = simulation_.origin();
+    simulation_.stream(camera);
+    const kinetra::Vec2 after = simulation_.origin();
+    if (after == before)
+        return;
+    // Both are corners of chunks, so the difference is exact; a zero component keeps its
+    // axis, as the simulation's parts do.
+    const kinetra::Vec2 offset = before - after;
+    if (offset.x != 0)
+        camera.position.x += offset.x;
+    if (offset.y != 0)
+        camera.position.y += offset.y;
+    snapshots_.restart(simulation_.bodies().world());
+    trails_ = AidTrails{trail_seconds};
+}
+
 const kinetra::Trail *Application::trail(kinetra::BodyHandle body) const {
     return trails_.find(body);
 }
@@ -125,13 +142,13 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     const bool ghost = commands.debug && commands.ghost;
     choose_camera_target(ghost);
     update_camera(elapsed, commands, camera);
-    simulation_.stream(camera);
+    stream(camera);
     if (const auto pointer = world_pointer(commands)) {
         apply_pointer(*pointer, camera);
         // A click may select another agent, end the selection or teleport the player.
         choose_camera_target(ghost);
         place_camera(camera);
-        simulation_.stream(camera);
+        stream(camera);
     }
     // Only the simulation runs at the UPS; the camera above keeps real time. No time passes
     // while paused, so resuming cannot replay paused time, and a new rate starts from the

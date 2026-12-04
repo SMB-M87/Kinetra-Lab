@@ -37,6 +37,22 @@ constexpr double passing_sample_seconds = passing_sample_ticks * double(referenc
 constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
 } // namespace
 
+void PassingAdapter::translate(Vec2 offset) {
+    coordinator_.translate(offset);
+    const auto move = [&](Vec2 &point) {
+        // A zero component keeps its axis bit for bit, as the coordinator does.
+        if (offset.x != 0)
+            point.x += offset.x;
+        if (offset.y != 0)
+            point.y += offset.y;
+    };
+    for (auto &event : events_)
+        for (auto &lane : event.lanes) {
+            move(lane.entry);
+            move(lane.exit);
+        }
+}
+
 PassingCoordination passing_coordination(const MotionTuning &motion, float dt, float scale) {
     // The coordinator counts in ticks: speeds become world units per tick.
     const float speed = motion.max_speed * dt;
