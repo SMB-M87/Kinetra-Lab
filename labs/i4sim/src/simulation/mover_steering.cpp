@@ -256,7 +256,15 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     const auto &read = call.read;
     const auto &motion = read.motion;
     const Body &start = read.start;
-    const auto settings = steer_settings(motion, read.arrival, call.settings.arrival_radius);
+    auto settings = steer_settings(motion, read.arrival, call.settings.arrival_radius);
+    // Seek here only sets the preferred velocity, which the avoidance replaces with a velocity
+    // of its own every step: what decides the path is how fast seek pulls that velocity back
+    // toward the desired one, per second. The linear relaxation pulls at 1 / response time at
+    // every step up to the response time; the exact one pulls at (1 - e^-h) / dt, 37 % weaker
+    // at the default step, which widened the passing distance by up to 6 mm there and made it
+    // converge at first order (#244). So seek stays linear; the overlap escape, which integrates
+    // the velocity itself, relaxes exactly.
+    settings.relaxation = kinetra::Relaxation::linear;
     AvoidanceSettings avoidance;
     avoidance.max_speed = motion.speed;
     avoidance.max_acceleration = motion.acceleration_limit;
