@@ -92,7 +92,7 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
         throw std::runtime_error("Every gate must be an object {\"metric\", \"margin\"}");
     for (auto it = gate.begin(); it != gate.end(); ++it)
         if (it.key() != "metric" && it.key() != "margin" && it.key() != "rule" && it.key() != "floor" &&
-            it.key() != "relative")
+            it.key() != "relative" && it.key() != "limit")
             throw std::runtime_error("Unknown property in a gate: " + it.key());
     if (!gate.contains("metric") || !gate.at("metric").is_string() ||
         gate.at("metric").get<std::string>().empty())
@@ -100,10 +100,20 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
     Gate read{.metric = gate.at("metric").get<std::string>()};
     const std::string rule =
         gate.contains("rule") && gate.at("rule").is_string() ? gate.at("rule").get<std::string>() : "";
-    if (gate.contains("rule") && rule != "equivalent" && rule != "not_worse")
+    if (gate.contains("rule") && rule != "equivalent" && rule != "not_worse" && rule != "at_most")
         throw std::runtime_error("The gate " + read.metric +
-                                 ": a gate's rule must be \"equivalent\" or \"not_worse\"");
-    if (rule == "not_worse") {
+                                 ": a gate's rule must be \"equivalent\", \"not_worse\" or \"at_most\"");
+    if (rule != "at_most" && gate.contains("limit"))
+        throw std::runtime_error("The gate " + read.metric + ": a limit belongs to the rule at_most");
+    if (rule == "at_most") {
+        // Absolute (#245): a bound every run of the candidate must keep, such as zero contacts
+        // between agents, whatever the baseline does.
+        if (gate.contains("margin") || gate.contains("floor") || gate.contains("relative"))
+            throw std::runtime_error("The gate " + read.metric +
+                                     " under the rule at_most takes a limit, not margin, floor or relative");
+        read.rule = Rule::at_most;
+        read.limit = gate_amount(gate, "limit", "The gate " + read.metric + ": an at_most gate's limit");
+    } else if (rule == "not_worse") {
         // One-sided (settled with the user on 2026-12-04): the bound is the larger of an amount
         // per run and a share of the baseline, both stated, so a file says what it allows.
         if (gate.contains("margin"))

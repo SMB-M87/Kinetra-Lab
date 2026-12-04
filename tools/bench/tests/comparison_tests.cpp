@@ -724,6 +724,64 @@ TEST_CASE("a gate under the rule not_worse passes below max(floor, relative shar
                          std::invalid_argument);
 }
 
+TEST_CASE("a gate under the rule at_most passes only when every run of the candidate is within its limit") {
+    using bench::Verdict;
+    CHECK(bench::judge_at_most(0, 0) == Verdict::within_limit);
+    CHECK(bench::judge_at_most(-1, 0) == Verdict::within_limit);
+    CHECK(bench::judge_at_most(1, 0) == Verdict::worse);
+    CHECK(bench::judge_at_most(2, 2.5) == Verdict::within_limit);
+    CHECK(bench::verdict_name(Verdict::within_limit) == "within the limit");
+
+    // No cuts in any run, as a guarantee asks (#245); the baseline's cuts do not matter.
+    const auto guarantee = bench::with_gate(objective(), "cuts", 0, bench::Rule::at_most, 0, 0);
+    CHECK(guarantee.gates == std::vector<std::size_t>{0});
+    CHECK(guarantee.tiers[0].rule == bench::Rule::at_most);
+    CHECK(guarantee.tiers[0].limit == 0);
+    const auto compare_gated = [](const bench::Objective &objective, const Values &values) {
+        auto all = runs("base", baseline_values);
+        const auto candidate = runs("candidate", values);
+        all.insert(all.end(), candidate.begin(), candidate.end());
+        return bench::compare(objective, bench::pair_variants(all, "base"));
+    };
+    const auto none = changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[0] = 0; });
+    const auto passed = compare_gated(guarantee, none);
+    CHECK(pooled(passed.at(0), 0).verdict == Verdict::within_limit);
+    CHECK(passed.at(0).verdict == Verdict::equivalent);
+    CHECK(passed.at(0).failed_gates.empty());
+    CHECK(bench::verdict_status(passed) == 0);
+    const auto report = bench::report_markdown(guarantee, passed, {"Test", {}});
+    CHECK(report.find("| candidate | base | **equivalent** | every gate passes |") != std::string::npos);
+    CHECK(report.find("| 1 | cuts (`cuts`) | lower | at most 0 in every run |") != std::string::npos);
+    CHECK(report.find("| within the limit, a gate |") != std::string::npos);
+    CHECK(report.find("A gate whose margin reads *at most* is absolute") != std::string::npos);
+
+    // One cut in one run of thirty-six fails it, where the pooled interval alone could not.
+    const auto one_cut = changed([](std::vector<double> &v, std::size_t scenario, std::uint32_t seed) {
+        v[0] = scenario == 1 && seed == 7 ? 1 : 0;
+    });
+    const auto failed = compare_gated(guarantee, one_cut);
+    CHECK(pooled(failed.at(0), 0).verdict == Verdict::worse);
+    CHECK(failed.at(0).verdict == Verdict::worse);
+    CHECK(failed.at(0).failed_gates == std::vector<std::size_t>{0});
+    CHECK(bench::verdict_status(failed) == 1);
+    // A limit of one lets that run pass.
+    const auto one = bench::with_gate(objective(), "cuts", 0, bench::Rule::at_most, 0, 1);
+    CHECK(pooled(compare_gated(one, one_cut).at(0), 0).verdict == Verdict::within_limit);
+
+    // A configuration that cannot mean what it says is refused, naming the gate.
+    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "cuts", 0.1, bench::Rule::at_most, 0, 0),
+                         "The gate cuts under the rule at_most takes a limit, no margin or floor",
+                         std::invalid_argument);
+    CHECK_THROWS_WITH_AS(bench::with_gate(objective(), "cuts", 0, bench::Rule::equivalent, 0, 1),
+                         "The gate cuts: only the rule at_most takes a limit, and it must be finite",
+                         std::invalid_argument);
+    auto direct = objective();
+    direct.tiers[0].limit = 1;
+    CHECK_THROWS_WITH_AS(bench::compare(direct, {}),
+                         "Only a tier under the rule at_most has a limit, and it is finite",
+                         std::invalid_argument);
+}
+
 TEST_CASE("under a gate, a difference on another tier is a finding and not the verdict") {
     const auto objective_with_gate = bench::with_gate(objective(), "products_per_hour", 0.01);
     const auto compare_gated = [&](const std::vector<bench::RunValues> &candidate) {
