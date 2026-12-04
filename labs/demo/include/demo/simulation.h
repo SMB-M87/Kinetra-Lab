@@ -117,10 +117,12 @@ class Simulation {
     Scenario scenario() const { return scenario_; }
     /// Where the simulation's origin lies in the world: the corner of a terrain chunk. Every
     /// position the simulation holds, takes and gives (bodies, goals, routes, homes, areas,
-    /// the camera's view) is relative to it, a world position minus origin(). It is the
-    /// world's origin, zero, unless arrange() moved it under NumericsSettings::local_origin;
-    /// nothing else moves it.
-    kinetra::Vec2 origin() const { return streamer_.terrain().area(origin_).min; }
+    /// the camera's view) is relative to it, a world position minus origin(); only the
+    /// terrain's chunks (streamer().terrain(), streamer().preview()) are in world
+    /// coordinates. It is the world's origin, zero, unless NumericsSettings::local_origin
+    /// moved it: arrange() to its layout, and stream() in Terrain when the player is more than
+    /// rebase_chunks chunks from it on an axis.
+    kinetra::Vec2 origin() const { return streamer_.origin(); }
     /// Handle of the selected agent's body, if one is selected.
     std::optional<kinetra::BodyHandle> selected_body() const;
     /// Whether the camera follows the player: false for a ghost camera and for a camera locked
@@ -207,6 +209,11 @@ class Simulation {
     /// expects another number of agents.
     void set_showcase(Showcase showcase);
 
+    /// Chunks the player may be from the origin, on either axis, before stream() moves the
+    /// origin to the player's chunk under NumericsSettings::local_origin: 512 units, where a
+    /// float steps by 1/32,768 of a unit, far below the contact slop.
+    static constexpr int rebase_chunks = 16;
+
     /// Update the camera view in every scenario. Terrain retains player-centered terrain
     /// and populates newly active chunks once. The population
     /// is capped; distant agents are evicted and revisits can repopulate chunks.
@@ -217,6 +224,14 @@ class Simulation {
     /// normal zoom (17), and navigation covers that waking area plus 24 units. The view
     /// itself only decides what the ghost preview samples. Throws what
     /// Camera2D::validate() or Terrain::update() throws.
+    ///
+    /// In Terrain under NumericsSettings::local_origin it first moves the origin to the
+    /// player's chunk when the player is more than rebase_chunks chunks from it on an axis
+    /// (a floating origin, #381): every position the simulation holds moves by the difference
+    /// of the two corners, the terrain becomes its chunks' bodies in the new frame, the
+    /// passing plans, routes and walks go on, and the terrain loads again, which plans every
+    /// route again as a load does. The camera's view moves with it; the caller moves its
+    /// camera by the same difference (origin() before and after).
     void stream(const kinetra::Camera2D &camera);
 
     /// Teleport only into free loaded space and discard previous navigation/momentum.
@@ -260,8 +275,6 @@ class Simulation {
 
     /// World units per unit of the simulation's own lengths; before the parts built with it.
     float length_scale_;
-    /// The chunk whose corner is origin().
-    Terrain::Coordinate origin_{};
     /// The world: the movers and the loaded terrain.
     BodyStore bodies_;
     Scenario scenario_;
@@ -315,6 +328,12 @@ class Simulation {
     /// Brings the terrain in the world to the chunks' bodies within `retained`, rebuilds the
     /// navigation around `active_view`, and invalidates routes.
     void load_terrain(kinetra::Aabb retained, kinetra::Aabb active_view);
+    /// Moves every point the simulation keeps besides the world's bodies and the terrain by
+    /// `offset`, the old origin minus the new: the agents, the walk, the selection, the
+    /// passing plans and the camera's view; forgets the last tick's record.
+    void translate_kept(kinetra::Vec2 offset);
+    /// Moves the origin to the corner of chunk `origin` (stream()).
+    void rebase(Terrain::Coordinate origin);
 };
 
 /// Every system of Simulation::TickPipeline, in tick order, with the label the debug menu's

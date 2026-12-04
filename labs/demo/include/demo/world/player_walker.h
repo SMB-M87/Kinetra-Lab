@@ -42,6 +42,9 @@ class PlayerWalker {
     void stop() { walk_.stop(); }
     /// Plans the route again at the next advance(), for a navigation that changed.
     void invalidate() { walk_.invalidate(); }
+    /// Moves the goal and the route by `offset`, for a simulation whose origin moved; the
+    /// replan time stays (kinetra::RouteFollower::translate()).
+    void translate(kinetra::Vec2 offset) { walk_.translate(offset); }
     /// Ends the walk when `control` moves or turns the player: input takes over.
     void yield_to(const PlayerControl &control);
     /// Counts `dt` seconds down, plans again when due, and returns the point to steer the

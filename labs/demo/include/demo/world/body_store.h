@@ -82,6 +82,10 @@ class BodyStore {
     /// Throws std::out_of_range when it names no body.
     void wake(kinetra::BodyHandle body) { world_.wake(body); }
 
+    /// Moves every mover by `offset`, for a simulation whose origin moved; the terrain is its
+    /// streamer's to move (TerrainStreamer::rebase()). A zero component of `offset` changes
+    /// nothing on its axis.
+    void translate_movers(kinetra::Vec2 offset);
     /// Sets the world's gravity in world units per second squared.
     void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
     /// Advances the physics by `dt` seconds.
