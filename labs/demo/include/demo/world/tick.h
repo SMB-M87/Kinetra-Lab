@@ -39,6 +39,11 @@ struct TickSnapshot {
     /// speed), which bound how far away a neighbor can still matter.
     float largest_radius{};
     float largest_speed{};
+    /// With guaranteed avoidance (GeometrySettings::guaranteed_avoidance), the largest distance on
+    /// an axis from a mover's position to the edge of its kinetra::guarantee_bounds(); zero
+    /// without. Two movers whose positions lie further apart than twice this on an axis need no
+    /// hard constraint on each other.
+    float guarantee_reach{};
     /// The separation of the agents under legacy steering, from the tuning; the player keeps
     /// none.
     float separation_radius{}, separation_weight{};

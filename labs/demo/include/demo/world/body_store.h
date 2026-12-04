@@ -86,6 +86,8 @@ class BodyStore {
     void translate_movers(kinetra::Vec2 offset);
     /// Sets the world's gravity in world units per second squared.
     void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
+    /// Sets whether the world sweeps turning boxes and polygons (kinetra::World::rotational_sweep).
+    void set_rotational_sweep(kinetra::RotationalSweep sweep) { world_.rotational_sweep = sweep; }
     /// Advances the physics by `dt` seconds.
     void step(float dt) { world_.step(dt); }
 

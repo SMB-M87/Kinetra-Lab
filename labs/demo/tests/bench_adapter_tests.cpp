@@ -167,6 +167,24 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
         CHECK_FALSE(bench.variants()[v].passing);
         CHECK(bench.variants()[v].wander == WanderMode::steering);
     }
+    // The geometry switches of #245 are off unless a variant turns them on, each on its own.
+    for (const auto &variant : bench.variants()) {
+        CHECK_FALSE(variant.geometry.exact_predicates);
+        CHECK_FALSE(variant.geometry.rotational_sweep);
+        CHECK_FALSE(variant.geometry.guaranteed_avoidance);
+    }
+    const auto geometry = adapter({"maze"}, {{"exact", R"({"geometry": {"exactPredicates": true}})"},
+                                             {"sweep", R"({"geometry": {"rotationalSweep": true}})"},
+                                             {"hard", R"({"geometry": {"guaranteedAvoidance": true}})"},
+                                             {"off", R"({"geometry": {"guaranteedAvoidance": false}})"}});
+    const auto &read = geometry.variants();
+    CHECK((read[0].geometry.exact_predicates && !read[0].geometry.rotational_sweep &&
+           !read[0].geometry.guaranteed_avoidance));
+    CHECK((!read[1].geometry.exact_predicates && read[1].geometry.rotational_sweep &&
+           !read[1].geometry.guaranteed_avoidance));
+    CHECK((!read[2].geometry.exact_predicates && !read[2].geometry.rotational_sweep &&
+           read[2].geometry.guaranteed_avoidance));
+    CHECK_FALSE(read[3].geometry.guaranteed_avoidance);
     CHECK(bench.event_file({.variant = 0, .scenario = 1, .seed = 7}) ==
           std::filesystem::path("zz-first") / "terrain-24-7.csv");
     // Every showcase is a scenario, and Terrain from no agents to the most.
@@ -214,6 +232,12 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           R"(variants.a.wander must be "steering" or "route")");
     // The numerical foundation's switches are gone: every one is on (#244, step 11).
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {}})"}}) == "Unknown property in variants.a: numerics");
+    // The geometry switches (#245) are booleans in an object, each by its name.
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": true})"}}) == "variants.a.geometry must be a JSON object");
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": {"exact": true}})"}}) ==
+          "Unknown property in variants.a.geometry: exact");
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": {"rotationalSweep": 1}})"}}) ==
+          "variants.a.geometry.rotationalSweep must be true or false");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -638,7 +662,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 6);
+    CHECK(files == 7);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.
@@ -661,6 +685,22 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
         const auto &variant = convergence.at("variants").at(name);
         CHECK(variant.value("ticksPerSecond", 120) == rate);
     }
+}
+
+TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
+    // #245's acceptance for Demo: guaranteed avoidance against the standard reciprocal
+    // avoidance, no contact episode between agents in any run, legs per minute not worse than
+    // 1 %; tier 2 is judged and reported.
+    std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "guarantee.json");
+    const auto json = nlohmann::json::parse(in);
+    CHECK(json.at("seeds").at("count") == 30);
+    CHECK(json.at("baseline") == "reciprocal");
+    CHECK(json.at("variants").at("reciprocal") == nlohmann::json::object());
+    CHECK(json.at("variants").at("guaranteed") ==
+          nlohmann::json::parse(R"({"geometry": {"guaranteedAvoidance": true}})"));
+    CHECK(json.at("gates") == nlohmann::json::parse(R"([
+        {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0},
+        {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}])"));
 }
 
 TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480") {

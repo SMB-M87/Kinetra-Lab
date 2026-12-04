@@ -123,6 +123,10 @@ struct BenchVariant {
     /// min_ticks_per_second to max_ticks_per_second; Demo's 120 by default. Every tick takes
     /// 1/N simulated seconds, and the run plays the experiment's seconds at that rate.
     unsigned ticks_per_second{default_ticks_per_second};
+    /// `"geometry": {...}`, the switches of geometry and avoidance with a guarantee (#245), each
+    /// off unless the object turns it on: `exactPredicates` (step 3), `rotationalSweep` (step 4),
+    /// `guaranteedAvoidance` (step 7).
+    GeometrySettings geometry;
 };
 
 /// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.

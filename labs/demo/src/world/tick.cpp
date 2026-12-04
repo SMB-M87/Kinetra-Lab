@@ -66,9 +66,13 @@ LocalSteering local_acceleration(TickContext &context, const SteeredBody &steere
     std::vector<Body> obstacles;
     std::vector<AvoidanceAgent> agents;
     const bool reciprocal = context.reciprocal_avoidance && !player;
-    const float range = reciprocal ? bounding_radius(body) + tick.largest_radius +
-                                         (avoidance.max_speed + tick.largest_speed) * avoidance.horizon
-                                   : legacy_neighbor_range * context.length_scale;
+    // With the guarantee, at least every mover whose guarantee bounds can meet this agent's,
+    // which avoid_collisions() needs; more is harmless.
+    const float range = reciprocal
+                            ? std::max(bounding_radius(body) + tick.largest_radius +
+                                           (avoidance.max_speed + tick.largest_speed) * avoidance.horizon,
+                                       2 * tick.guarantee_reach)
+                            : legacy_neighbor_range * context.length_scale;
     const Vec2 reach{range, range};
     for (auto other : tick.neighbors.query({body.position - reach, body.position + reach}))
         // Terrain clearance is handled by the swept route. Local avoidance
@@ -84,11 +88,13 @@ LocalSteering local_acceleration(TickContext &context, const SteeredBody &steere
             }
         }
     // Terrain stands still, so only the body's own travel within the time that its avoidance
-    // model looks ahead decides which terrain can matter.
+    // model looks ahead decides which terrain can matter; with the guarantee also everything its
+    // guarantee bounds can reach, grown by the terrain's half of the clearance.
     const float terrain_range = steered.avoids_terrain
-                                    ? bounding_radius(body) + steering.clearance +
-                                          std::max(steering.max_speed, length(body.velocity)) *
-                                              (reciprocal ? avoidance.horizon : steering.lookahead)
+                                    ? std::max(bounding_radius(body) + steering.clearance +
+                                                   std::max(steering.max_speed, length(body.velocity)) *
+                                                       (reciprocal ? avoidance.horizon : steering.lookahead),
+                                               tick.guarantee_reach + steering.clearance)
                                     : 0.f;
     if (steered.avoids_terrain) {
         const Vec2 terrain_reach{terrain_range, terrain_range};
@@ -255,6 +261,27 @@ void PrepareTick::run(TickContext &context) {
     avoidance.tolerances = ToleranceMode::relative;
     // A mover meets a terrain box as the box, rounded by the mover's radius and the clearance.
     avoidance.mixed_pairs = MixedPairs::shapes;
+    // The switches of #245, each off by default.
+    const GeometrySettings &geometry = motion.geometry;
+    avoidance.predicates = geometry.exact_predicates ? Predicates::exact : Predicates::filtered;
+    world.set_rotational_sweep(geometry.rotational_sweep ? RotationalSweep::on : RotationalSweep::off);
+    const bool guaranteed = context.reciprocal_avoidance && geometry.guaranteed_avoidance;
+    avoidance.guarantee = guaranteed ? AvoidanceGuarantee::hard : AvoidanceGuarantee::off;
+    // How far a mover's guarantee bounds reach, as local_acceleration() meets every mover: an
+    // awake agent as a cooperative circle of its bounding radius, which turning leaves as it is,
+    // and every other mover, the player and the props with their velocity and a sleeping agent
+    // at rest, as a noncooperative one.
+    tick.guarantee_reach = 0;
+    if (guaranteed)
+        for (std::size_t id = 0; id < tick.bodies.size(); ++id) {
+            const Body &body = tick.bodies[id];
+            const AvoidanceAgent agent{id, body.position, body.velocity, bounding_radius(body),
+                                       tick.cooperative[id]};
+            const Aabb reach = guarantee_bounds(agent, context.dt, avoidance);
+            tick.guarantee_reach =
+                std::max({tick.guarantee_reach, body.position.x - reach.min.x, body.position.y - reach.min.y,
+                          reach.max.x - body.position.x, reach.max.y - body.position.y});
+        }
 }
 
 void NavigateAgents::run(TickContext &tick) {
@@ -287,10 +314,12 @@ void SteerAgents::run(TickContext &tick) {
         auto &body = tick.bodies.body(agent.body());
         // A route keeps its own clearance from terrain; an agent without one relies on
         // local avoidance to stay clear of it. A holding agent also has no route back if a
-        // neighbor pushes it.
-        const auto &steered =
-            tick.steered.emplace_back(SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
-                                                  agent.steers_without_route() || agent.holding()});
+        // neighbor pushes it. With the guarantee every agent avoids terrain too: a contact with
+        // it would change the agent's velocity in the world's step, outside the guarantee.
+        const auto &steered = tick.steered.emplace_back(
+            SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
+                        agent.steers_without_route() || agent.holding() ||
+                            (tick.reciprocal_avoidance && tick.tuning.motion.geometry.guaranteed_avoidance)});
         const auto steering = local_acceleration(tick, steered);
         if (steering.limited)
             ++tick.avoidance_limited;
