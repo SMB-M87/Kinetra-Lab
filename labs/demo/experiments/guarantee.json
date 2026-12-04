@@ -1,0 +1,17 @@
+{
+  "lab": "demo",
+  "description": "Guarantee check of Demo (#245, step 7): reciprocal avoidance with the guarantee against without, every showcase and Terrain with the default 48 agents, thirty seeds of a minute; it passes when no run has a contact episode between two agents and legs per minute are not worse than 1 %; tier 2, every contact episode, is reported",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-48"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "reciprocal": {},
+    "guaranteed": {"geometry": {"guaranteedAvoidance": true}}
+  }
+}

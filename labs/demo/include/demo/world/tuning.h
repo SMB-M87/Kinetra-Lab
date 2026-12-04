@@ -27,6 +27,27 @@ inline constexpr float stop_radius = 0.08f;
 /// overlap, the wander angle's drift and a follow script's command interval.
 inline constexpr float reference_tick_seconds = float(1.0 / 120);
 
+/// The switches of geometry and avoidance with a guarantee (#245): one flag per step of its
+/// plan, each off by default so that a run keeps today's results bit for bit, until the plan's
+/// last step turns every one on, removes it and records once. Set only by a bench variant's
+/// `geometry` object; no debug row shows it.
+struct GeometrySettings {
+    /// Step 3 (D4): reciprocal avoidance decides its signs exactly (kinetra::Predicates::exact):
+    /// which side of a half-plane a candidate velocity lies on and which tangent a pair of
+    /// circles takes. Off: as the solver rounds (Predicates::filtered).
+    bool exact_predicates{};
+    /// Step 4 (D3): the world sweeps turning boxes and polygons by conservative advancement
+    /// (kinetra::RotationalSweep::on), so a turning agent or prop no longer tunnels between the
+    /// correction passes. Off: translation sweeps only.
+    bool rotational_sweep{};
+    /// Step 7 (D1, D2): the agents' reciprocal avoidance keeps them apart by construction
+    /// (kinetra::AvoidanceGuarantee::hard). Awake agents cooperate; the player, the props and
+    /// sleeping agents are noncooperative, the sleeping ones fixed; each agent is given every
+    /// mover its guarantee needs (kinetra::guarantee_bounds()). Only with reciprocal avoidance.
+    /// Off: ORCA planes with the minimax relaxation.
+    bool guaranteed_avoidance{};
+};
+
 /// Motion limits and local avoidance of the agents and of a player that follows a route, in
 /// world units and seconds.
 struct MotionTuning {
@@ -51,6 +72,8 @@ struct MotionTuning {
     /// Reciprocal avoidance only: fraction of the wanted speed added toward the right-hand
     /// passing side near neighbors ahead; zero switches the preference off.
     float passing_bias{0.05f};
+    /// Geometry and avoidance with a guarantee (#245), every switch off by default.
+    GeometrySettings geometry;
 };
 
 /// How agents wander, in world units, seconds and radians.

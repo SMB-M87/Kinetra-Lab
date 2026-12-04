@@ -15,8 +15,9 @@
 
 namespace bench {
 /// One of an experiment's gates: a metric of the lab that decides, asking for equivalence
-/// within `margin`, or under Rule::not_worse only that the candidate is no worse than the
-/// larger of `floor` and `margin` as a share of the baseline; the lab's tiers that are no gate
+/// within `margin`, under Rule::not_worse only that the candidate is no worse than the
+/// larger of `floor` and `margin` as a share of the baseline, or under Rule::at_most that every
+/// run of the candidate stays at or below `limit`; the lab's tiers that are no gate
 /// are reported, and a decided difference there is a finding. For long metamorphic runs
 /// (settled with the user on 2026-12-03) and convergence checks (#244, D1), which gate several
 /// metrics at once.
@@ -27,10 +28,13 @@ struct Gate {
     /// The margin, a fraction of the baseline as a tier's: zero or more. Under Rule::not_worse,
     /// the file's `relative`.
     double margin{};
-    /// The file's `rule`: `equivalent` (the default) or `not_worse`.
+    /// The file's `rule`: `equivalent` (the default), `not_worse` or `at_most`.
     Rule rule{Rule::equivalent};
     /// Under Rule::not_worse, the file's `floor`, in the metric's units per run; zero otherwise.
     double floor{};
+    /// Under Rule::at_most, the file's `limit`: the largest value a run of the candidate may
+    /// have, in the metric's units per run, zero or more; zero otherwise.
+    double limit{};
 };
 
 /// An experiment file, read and checked: every variant × scenario × seed of `matrix` is a run.
@@ -63,7 +67,8 @@ struct ExperimentFile {
 /// Reads an experiment file's JSON text: `lab`, `seconds`, `scenarios`, `seeds` and `variants`,
 /// and optionally `description`, `budgetSeconds`, `warmupSeconds`, `baseline`, the name of a variant, and
 /// `gates`, a list of objects `{"metric": NAME, "margin": FRACTION}`, or `{"metric": NAME, "rule":
-/// "not_worse", "floor": AMOUNT, "relative": FRACTION}` for a one-sided gate. `seeds` is a list of whole
+/// "not_worse", "floor": AMOUNT, "relative": FRACTION}` for a one-sided gate, or `{"metric": NAME, "rule":
+/// "at_most", "limit": AMOUNT}` for an absolute one. `seeds` is a list of whole
 /// numbers or a range `{"from": F, "count": N}`; `variants` an object of named JSON objects, kept in the
 /// file's order. Throws std::runtime_error naming the problem: not JSON, an unknown property, a wrong type,
 /// no scenarios, seeds or variants, a duplicate scenario or seed, a variant name that is not letters, digits,
@@ -71,8 +76,10 @@ struct ExperimentFile {
 /// that are not positive, a warm-up outside 0 to less than seconds, a baseline that names no variant, gates
 /// that are no nonempty list, or a gate without a metric's name, with a metric that another gate names, with
 /// a margin that is not a finite number of zero or more, with an unknown rule, or under `not_worse` with a
-/// margin, without a floor or relative of zero or more, or with both zero; under `equivalent` a floor or
-/// relative is refused. The single `gate` of earlier files is refused with a pointer to `gates`.
+/// margin, without a floor or relative of zero or more, or with both zero; under `at_most` with a margin,
+/// floor or relative, or without a limit of zero or more; under `equivalent` a floor or relative is refused,
+/// and under every rule but `at_most` a limit. The single `gate` of earlier files is refused with a pointer
+/// to `gates`.
 ExperimentFile parse_experiment_file(std::string_view text);
 
 /// parse_experiment_file() of the file at `path`; errors name the file.

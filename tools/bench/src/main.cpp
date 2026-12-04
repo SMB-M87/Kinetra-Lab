@@ -112,7 +112,8 @@ template <class Metrics> bench::Objective objective_of(std::span<const bench::Ga
             {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
     }
     for (const auto &gate : gates)
-        objective = bench::with_gate(std::move(objective), gate.metric, gate.margin, gate.rule, gate.floor);
+        objective = bench::with_gate(std::move(objective), gate.metric, gate.margin, gate.rule, gate.floor,
+                                     gate.limit);
     return objective;
 }
 

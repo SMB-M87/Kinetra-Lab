@@ -119,6 +119,13 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(one_sided.gates[0].margin == 0.1);
     CHECK(one_sided.gates[1].rule == bench::Rule::equivalent);
     CHECK(one_sided.gates[1].margin == 0.01);
+    // An absolute gate states the limit every run of the candidate must keep.
+    const auto absolute = bench::parse_experiment_file(experiment_text(
+        R"({"a": {}})", R"(, "gates": [{"metric": "cuts_s", "rule": "at_most", "limit": 0}])"));
+    REQUIRE(absolute.gates.size() == 1);
+    CHECK(absolute.gates[0].rule == bench::Rule::at_most);
+    CHECK(absolute.gates[0].limit == 0);
+    CHECK(absolute.gates[0].margin == 0);
 }
 
 TEST_CASE("a seed range gives its seeds in ascending order") {
@@ -186,7 +193,16 @@ TEST_CASE("an invalid experiment file names its fault") {
         return experiment_text(R"({"a": {}})", R"(, "gates": [)" + object + "]");
     };
     expect(gate(R"({"metric": "x", "rule": "smaller", "margin": 0})"),
-           "The gate x: a gate's rule must be \"equivalent\" or \"not_worse\"");
+           "The gate x: a gate's rule must be \"equivalent\", \"not_worse\" or \"at_most\"");
+    // The rule at_most takes a limit of zero or more, and nothing else; no other rule takes one.
+    expect(gate(R"({"metric": "x", "rule": "at_most"})"),
+           "The gate x: an at_most gate's limit must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "at_most", "limit": -1})"),
+           "an at_most gate's limit must be a number of zero or more");
+    expect(gate(R"({"metric": "x", "rule": "at_most", "limit": 0, "margin": 0})"),
+           "The gate x under the rule at_most takes a limit, not margin, floor or relative");
+    expect(gate(R"({"metric": "x", "margin": 0, "limit": 0})"),
+           "The gate x: a limit belongs to the rule at_most");
     expect(gate(R"({"metric": "x", "rule": 1, "margin": 0})"), "a gate's rule must be");
     expect(gate(R"({"metric": "x", "rule": "not_worse", "margin": 0.1, "floor": 1, "relative": 0})"),
            "The gate x under the rule not_worse takes floor and relative, not margin");

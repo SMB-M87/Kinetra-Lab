@@ -71,6 +71,11 @@ enum class Rule {
     /// of the tier's `floor` and its `margin` as a fraction of the baseline. A smaller value
     /// never fails it. By judge_not_worse().
     not_worse,
+    /// Absolute, for a gate that asks a bound of every run of the candidate, as Demo's guarantee
+    /// gate asks zero contact episodes between agents in every run (#245): it passes,
+    /// `within_limit`, when the metric is at most the tier's `limit` in every run of the
+    /// candidate, and is `worse` otherwise, whatever the baseline and the interval say.
+    at_most,
 };
 
 /// A tier of an objective: a metric and its margin.
@@ -83,8 +88,11 @@ struct Tier {
     double margin{};
     Rule rule{Rule::equivalent};
     /// Under Rule::not_worse, the absolute part of the bound, in the metric's units per run
-    /// (i4sim's tier 1: 0.05 mover-seconds); zero or more, and zero under Rule::equivalent.
+    /// (i4sim's tier 1: 0.05 mover-seconds); zero or more, and zero under the other rules.
     double floor{};
+    /// Under Rule::at_most, the largest value a run of the candidate may have, in the metric's
+    /// units per run; finite, and zero under the other rules. The margin is zero under it.
+    double limit{};
 };
 
 /// A lab's objective: its metrics, and the tiers that decide, most important first. The
@@ -141,20 +149,24 @@ std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span
 
 /// `objective` with one more gate on the metric named `metric`, with `margin` and `rule` (an
 /// experiment's `gates`, applied in their order); under Rule::not_worse, `margin` is the
-/// relative part of the bound and `floor` its absolute part. A tier with that metric takes the
-/// gate's margin, rule and floor and becomes a gate; a metric of the lab that is no tier becomes
+/// relative part of the bound and `floor` its absolute part; under Rule::at_most, `limit` is the
+/// largest value a run may have. A tier with that metric takes the gate's margin, rule, floor and
+/// limit and becomes a gate; a metric of the lab that is no tier becomes
 /// a tier after the lab's and a gate. Gated, only the gates decide, and every gate must pass:
-/// equivalent, or under Rule::not_worse not worse; the other tiers are reported. Throws
-/// std::invalid_argument, naming the tiers' metrics, when no metric has that name; when the
-/// metric is gated already; for a margin or floor that is negative or not finite; for a floor
-/// under Rule::equivalent; or under Rule::not_worse with a floor and a margin both zero, a bound
-/// that only a candidate shown better could pass.
+/// equivalent, under Rule::not_worse not worse, under Rule::at_most within the limit; the other
+/// tiers are reported. Throws std::invalid_argument, naming the tiers' metrics, when no metric
+/// has that name; when the metric is gated already; for a margin or floor that is negative or
+/// not finite, or a limit that is not finite; for a floor under Rule::equivalent; under
+/// Rule::not_worse with a floor and a margin both zero, a bound that only a candidate shown
+/// better could pass; for a margin or floor under Rule::at_most; or for a limit under another
+/// rule.
 Objective with_gate(Objective objective, std::string_view metric, double margin, Rule rule = Rule::equivalent,
-                    double floor = 0);
+                    double floor = 0, double limit = 0);
 
 /// What a tier, or a whole comparison, concludes. `not_worse` only on a tier under
-/// Rule::not_worse, where it passes as `equivalent` does.
-enum class Verdict { better, equivalent, worse, inconclusive, not_worse };
+/// Rule::not_worse and `within_limit` only on one under Rule::at_most, where each passes as
+/// `equivalent` does.
+enum class Verdict { better, equivalent, worse, inconclusive, not_worse, within_limit };
 
 /// The name of `verdict` as the report writes it.
 std::string_view verdict_name(Verdict verdict);
@@ -173,6 +185,10 @@ Verdict judge(const std::optional<kinetra::Interval> &worse_oriented, double mar
 /// however far below zero; `worse` when it reaches `bound` and lies wholly above zero;
 /// `inconclusive` otherwise, and when there is no interval.
 Verdict judge_not_worse(const std::optional<kinetra::Interval> &worse_oriented, double bound);
+
+/// The verdict of a tier under Rule::at_most from the largest value of its metric over the
+/// candidate's runs: `within_limit` when it is at most `limit`, otherwise `worse`.
+Verdict judge_at_most(double largest, double limit);
 
 /// One line of comparison.csv: one metric of one candidate, on one scenario or pooled.
 struct ComparisonRow {
@@ -217,7 +233,8 @@ struct ComparisonRow {
     /// Runs of the candidate in which the metric is not zero.
     std::size_t candidate_nonzero{};
     /// The tier this pooled row decides, and its margin in the units of the oriented interval
-    /// (under Rule::not_worse, the bound the upper end must stay below) and its verdict. No verdict when the
+    /// (under Rule::not_worse, the bound the upper end must stay below; under Rule::at_most, the
+    /// limit every run must stay at or below) and its verdict. No verdict when the
     /// row has no pair, every scenario left out: the tier says nothing and passes to the next, and under a
     /// gate leaves it inconclusive.
     std::optional<std::size_t> tier;
@@ -262,9 +279,11 @@ struct ComparisonSettings {
 /// where defined whose every scenario is left out has no verdict and passes to the next; as a
 /// gate it is inconclusive. Under gates, the same rule runs over the gates alone, in their
 /// order, so the candidate is equivalent only when every gate passes, a gate under
-/// Rule::not_worse when it is not worse; the other tiers that are better or worse are findings.
+/// Rule::not_worse when it is not worse, a gate under Rule::at_most when every run of the
+/// candidate is within its limit; the other tiers that are better or worse are findings.
 /// Throws std::invalid_argument for an objective whose tier names no metric, has a negative
-/// margin or floor, a floor under Rule::equivalent, or a bound of zero under Rule::not_worse,
+/// margin or floor, a floor under Rule::equivalent, or a bound of zero under Rule::not_worse, a
+/// margin or floor under Rule::at_most or a limit under another rule, or one that is not finite,
 /// a metric pooled by log ratio where defined without a positive finite continuity,
 /// a gate that names no tier or one tier twice, a run with another number of values than the objective has
 /// metrics, or a nonfinite value.
