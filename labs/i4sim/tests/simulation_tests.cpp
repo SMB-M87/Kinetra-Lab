@@ -2788,6 +2788,48 @@ TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same
     }
 }
 
+TEST_CASE(
+    "with the flush exit at touch SAFETY STOP keeps a mover a hair inside on one axis out of the other") {
+    // Replayed from 8640x4800, seed 32 (#244): a mover flush with a parked one at the corner, the
+    // safety gap apart on x and a hair inside on y, within the 0.001 mm flush, drives 0.6 mm toward
+    // it along x and moves away a hair along y. Counting as leaving the y axis as soon as it
+    // moves away, SAFETY STOP lets the x move through and the boxes end overlapping on both
+    // axes; with `flush_exit_at_touch` it counts as leaving only once it is out to touching,
+    // and the x move is cut. Under the sequential cut and at the pair time of impact alike.
+    for (const bool pair : {false, true})
+        for (const bool at_touch : {false, true}) {
+            CAPTURE(pair);
+            CAPTURE(at_touch);
+            auto b = fixture();
+            b.producers.clear();
+            b.movers = {{"mover", Model::apm4220, {300, 1300}}, {"parked", Model::apm4220, {700, 1300}}};
+            Simulation s(b);
+            s.set_workload(false);
+            auto motion = s.motion_settings();
+            motion.profile = SteeringProfile::original;
+            motion.speed = 1600;
+            // Steering barely changes the velocity set below.
+            motion.acceleration_limit = 1;
+            motion.numerics.pair_time_of_impact = pair;
+            motion.numerics.flush_exit_at_touch = at_touch;
+            s.configure_motion(motion);
+            REQUIRE(s.move_to(0, {2200, 1500}));
+            MotionBench bench(s);
+            auto &mover = bench.fleet.movers[0].body;
+            const auto &parked = bench.fleet.movers[1].body;
+            const Vec2 extent = mover.half_extents + parked.half_extents;
+            bench.fleet.movers[1].body.position = {1200, 700};
+            mover.position = Vec2{1200, 700} + Vec2{-(extent.x + 0.0498f), extent.y - 0.00098f};
+            mover.velocity = {0.6f, 0.000342f};
+            bench.tick();
+            const Vec2 apart{std::abs(mover.position.x - parked.position.x) - extent.x,
+                             std::abs(mover.position.y - parked.position.y) - extent.y};
+            CAPTURE(apart);
+            const bool overlapping = apart.x < 0 && apart.y < 0;
+            CHECK(overlapping == !at_touch);
+        }
+}
+
 TEST_CASE("with a receding mover keeping its move a leader no longer brakes for a faster follower") {
     // A follower 3 mm per step closes on a leader 1 mm ahead that moves away at 1 mm per step. Cut
     // at their shared time of impact (D6), both stop at the gap after a share of their moves;
@@ -4134,6 +4176,49 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
     CHECK(kinetra::distance(hold, kuka) >=
           kinetra::length(inner.body.half_extents + fleet.max_half) + 2 * floor.mover_max_extent());
     CHECK_FALSE(floor.processing_cell(floor.grid().cell(hold)));
+}
+
+TEST_CASE("with holding avoiding passages a mover waits for its producer outside a passage one cell wide") {
+    // On 4320x2400 the nearest free cell to some producers is the one-cell aisle between two
+    // producers' footprints: a mover with a product whose parking place is enclosed waited there
+    // and closed the aisle (#244). With the switch, no producer's holding place is a passage.
+    const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
+    const detail::FloorPlan floor(blueprint);
+    auto fleet = parked_fleet(blueprint, floor);
+    const auto enclosed = std::find(fleet.enclosed.begin(), fleet.enclosed.end(), true);
+    REQUIRE(enclosed != fleet.enclosed.end());
+    auto &mover = fleet.movers[std::size_t(enclosed - fleet.enclosed.begin())];
+    mover.product = 1;
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    for (const bool avoid : {false, true}) {
+        CAPTURE(avoid);
+        MotionSettings settings;
+        settings.numerics.holding_avoids_passages = avoid;
+        const auto step = detail::per_tick_settings(settings);
+        const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+        int in_passage = 0;
+        for (const auto &producer : blueprint.producers) {
+            const auto hold =
+                goals.holding_position(mover, floor.processing_goal(producer.processing_position));
+            in_passage += floor.passage_cell(floor.grid().cell(hold));
+        }
+        if (avoid)
+            CHECK(in_passage == 0);
+        else
+            CHECK_MESSAGE(in_passage > 0, "No holding place lies in a passage any more without the switch");
+    }
+}
+
+TEST_CASE("a passage cell is free and closed on both sides along one axis") {
+    const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
+    const detail::FloorPlan floor(blueprint);
+    // The aisle between Kuka 4 and Staubli 4.
+    CHECK(floor.passage_cell(floor.grid().cell({2280, 1320})));
+    // Open floor, and a producer's own blocked cell.
+    CHECK_FALSE(floor.passage_cell(floor.grid().cell({2280, 840})));
+    CHECK_FALSE(floor.passage_cell(floor.grid().cell({2040, 1320})));
 }
 
 TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {

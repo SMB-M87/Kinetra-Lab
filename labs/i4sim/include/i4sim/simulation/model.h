@@ -84,6 +84,18 @@ struct NumericsSettings {
     /// for a faster follower; every pair is still checked as a whole before anyone moves. Off:
     /// both are cut, as D6 settled.
     bool receding_keeps_move{};
+    /// SAFETY STOP, sequential and at the pair time of impact: a mover that rounding put a hair
+    /// inside a neighbor or border on one axis, within the flush, counts as leaving it on that axis
+    /// only once it is out to touching (`kinetra::FlushExit::at_touch`). Until then its move on
+    /// the other axis is cut, so it cannot end overlapping on both. Off: it counts as leaving as
+    /// soon as it moves away by however little (`kinetra::FlushExit::moving_away`), and could slide
+    /// into the obstacle on the other axis, as before.
+    bool flush_exit_at_touch{};
+    /// A mover that waits for a producer at a holding place instead of its enclosed parking place
+    /// does not wait in a passage one cell wide (`detail::FloorPlan::passage_cell`), as between two
+    /// producers, where it closes the way through for every other mover (#244). Off: the nearest
+    /// free cell, as before.
+    bool holding_avoids_passages{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
     /// count it had, until its next goal resets it, so the plan toward that goal and
