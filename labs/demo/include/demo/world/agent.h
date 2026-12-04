@@ -107,7 +107,9 @@ class Agent {
     /// Returns the point to steer `body` toward during this tick of `dt` seconds. `tuning`
     /// must pass validate(); it may change between ticks, and a change of wander mode takes
     /// effect on the next wandering tick. Of the motion values only `max_speed` is read, to
-    /// tell a body that makes no headway from one that travels.
+    /// tell a body that makes no headway from one that travels, and `numerics.rules_in_seconds`:
+    /// with it, a steering wanderer's angle drifts once per reference_tick_seconds of ticks,
+    /// whatever `dt`, instead of once per tick by a share of `dt`.
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body,
                                      const kinetra::Navigation &navigation, const Tuning &tuning);
 
@@ -197,6 +199,11 @@ class Agent {
     /// relative to its direction of travel. `stalled_`: seconds a steering wanderer was
     /// recently stalled, between zero and stall_release.
     float heading_{}, wander_angle_{}, stalled_{};
+    /// With the rules in seconds (NumericsSettings::rules_in_seconds): seconds of steering
+    /// wander not yet covered by a drift of the wander angle, below reference_tick_seconds
+    /// after every tick. In double, so that ticks that divide the reference tick by a power of
+    /// two add up to it exactly.
+    double wander_drift_due_{};
     std::mt19937 random_;
 };
 

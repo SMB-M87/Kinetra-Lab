@@ -1,4 +1,5 @@
 #include "demo/world/passing_adapter.h"
+#include "demo/world/tuning.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/math.h>
@@ -22,15 +23,41 @@ constexpr float passing_arrival_distance = 0.3f;
 /// Steering slows down within slow_radius, so an agent passes this well before it stops.
 constexpr float passing_stop_fraction = 0.25f;
 /// Share of the distance of one tick at the speed limit by which the participants of a plan
-/// must come closer to their targets, together, to count as progressing.
+/// must come closer to their targets, together, to count as progressing. With the rules in
+/// seconds (NumericsSettings::rules_in_seconds) the tick is reference_tick_seconds at every
+/// tick rate, so the distance stays the same.
 constexpr float passing_progress_fraction = 0.05f;
-/// Ticks between two predicted positions of another mover in the lane guard.
+/// Ticks between two predicted positions of another mover in the lane guard; with the rules
+/// in seconds, the seconds of that many reference ticks, rounded to whole ticks of the run.
 constexpr int passing_sample_ticks = 4;
+constexpr double passing_sample_seconds = passing_sample_ticks * double(reference_tick_seconds);
 /// Seconds the lane ahead of a waiting agent stays clear before it drives on; the longest
 /// wait and the longest stretch without progress; and the pause before a pair whose plan
 /// failed may plan again.
 constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
 } // namespace
+
+PassingCoordination passing_coordination(const MotionTuning &motion, float dt, float scale) {
+    // The coordinator counts in ticks: speeds become world units per tick.
+    const float speed = motion.max_speed * dt;
+    const double ticks_per_second = 1.0 / dt;
+    // The two rules that counted in ticks. In seconds, each keeps its value at the reference
+    // tick: at 120 ticks per second the same numbers, bit for bit.
+    const bool in_seconds = motion.numerics.rules_in_seconds;
+    const int sample_ticks = in_seconds ? static_cast<int>(ticks_in(passing_sample_seconds, ticks_per_second))
+                                        : passing_sample_ticks;
+    const float progress_tick = in_seconds ? reference_tick_seconds : dt;
+    return {.margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
+            .prediction = {speed, motion.max_acceleration * dt * dt,
+                           static_cast<int>(std::ceil(motion.horizon / dt)), sample_ticks},
+            .clearance = {motion.clearance, motion.clearance},
+            .arrival_distance = passing_arrival_distance * scale,
+            .stop_speed = speed * passing_stop_fraction,
+            .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
+            .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
+            .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
+            .progress_distance = motion.max_speed * progress_tick * passing_progress_fraction};
+}
 
 void PassingAdapter::replan_after(std::span<const PassingEvent> events, std::span<Agent> agents) const {
     for (const auto &event : events)
@@ -71,22 +98,7 @@ void PassingAdapter::run(TickContext &tick) {
     const float dt = tick.dt;
     const auto &agents = tick.agents;
     auto &targets = tick.targets;
-    const MotionTuning &motion = tick.tuning.motion;
-    // The coordinator counts in ticks: speeds become world units per tick.
-    const float speed = motion.max_speed * dt;
-    const double ticks_per_second = 1.0 / dt;
-    const float scale = tick.length_scale;
-    const PassingCoordination settings{
-        .margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
-        .prediction = {speed, motion.max_acceleration * dt * dt,
-                       static_cast<int>(std::ceil(motion.horizon / dt)), passing_sample_ticks},
-        .clearance = {motion.clearance, motion.clearance},
-        .arrival_distance = passing_arrival_distance * scale,
-        .stop_speed = speed * passing_stop_fraction,
-        .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
-        .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
-        .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
-        .progress_distance = speed * passing_progress_fraction};
+    const PassingCoordination settings = passing_coordination(tick.tuning.motion, dt, tick.length_scale);
     // Every moving body takes part: the player and the props as movers that never join a
     // plan, standing while slow, and sleeping agents as standing ones.
     const BodyStore &store = tick.bodies;

@@ -177,12 +177,22 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
               .size() == 11);
 }
 
-TEST_CASE("an adapter plays the experiment's seconds at 120 ticks per second, rounded up") {
-    CHECK(adapter({"maze"}, {{"a", "{}"}}, 60).ticks() == 7200);
-    CHECK(adapter({"maze"}, {{"a", "{}"}}, 2).ticks() == 240);
-    CHECK(adapter({"maze"}, {{"a", "{}"}}, 0.001).ticks() == 1);
-    CHECK(adapter({"maze"}, {{"a", "{}"}}, 0.01).ticks() == 2);
-    CHECK(adapter({"maze"}, {{"a", "{}"}}, 0.1).ticks() == 12);
+TEST_CASE("an adapter plays the experiment's seconds at the variant's ticks per second, 120 by default, "
+          "rounded up") {
+    const auto ticks = [](double seconds, const std::string &variant = "{}") {
+        const auto bench = adapter({"maze"}, {{"a", variant}}, seconds);
+        return bench.ticks(bench.variants()[0]);
+    };
+    CHECK(ticks(60) == 7200);
+    CHECK(ticks(2) == 240);
+    CHECK(ticks(0.001) == 1);
+    CHECK(ticks(0.01) == 2);
+    CHECK(ticks(0.1) == 12);
+    CHECK(adapter({"maze"}, {{"a", "{}"}}).variants()[0].ticks_per_second == 120);
+    CHECK(ticks(60, R"({"ticksPerSecond": 60})") == 3600);
+    CHECK(ticks(60, R"({"ticksPerSecond": 480})") == 28800);
+    CHECK(ticks(0.1, R"({"ticksPerSecond": 250})") == 25);
+    CHECK(ticks(0.001, R"({"ticksPerSecond": 240})") == 1);
 }
 
 TEST_CASE("an adapter names what is wrong with its experiment") {
@@ -210,9 +220,22 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "Unknown property in variants.a.numerics: localOrigin");
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {"relativeGuards": "on"}})"}}) ==
           "variants.a.numerics.relativeGuards must be true or false");
-    CHECK(fault({"maze"}, {{"a", "{}"}}, 1000000) == "seconds must give 1 to 100000000 ticks");
-    CHECK(fault({"maze"}, {{"a", "{}"}}, 0) == "seconds must give 1 to 100000000 ticks");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": true, "relativeGuards": false}})"}}) ==
+          "");
+    CHECK(fault({"maze"}, {{"a", R"({"numerics": {"rulesInSeconds": 1}})"}}) ==
+          "variants.a.numerics.rulesInSeconds must be true or false");
+    // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
+    for (const auto *rate : {"60", "120", "333", "480"})
+        CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
+    for (const auto *rate : {"59", "481", "0", "-120", "120.5", "\"120\"", "true"})
+        CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) ==
+              "variants.a.ticksPerSecond must be a whole number from 60 to 480");
+    CHECK(fault({"maze"}, {{"a", "{}"}}, 1000000) == "seconds must give variant a 1 to 100000000 ticks");
+    CHECK(fault({"maze"}, {{"a", "{}"}}, 0) == "seconds must give variant a 1 to 100000000 ticks");
     CHECK(fault({"maze"}, {{"a", "{}"}}, 60) == "");
+    // 400,000 seconds are 48,000,000 ticks at 120 ticks per second, but 192,000,000 at 480.
+    CHECK(fault({"maze"}, {{"a", "{}"}, {"fine", R"({"ticksPerSecond": 480})"}}, 400000) ==
+          "seconds must give variant fine 1 to 100000000 ticks");
 }
 
 TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run played alone") {
@@ -228,8 +251,9 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run
         CAPTURE(i);
         CHECK(values(bench, alone[i]) == values(bench, together[i]));
         const auto &run = runs[i];
-        const auto direct = play_crowd(bench.scenarios()[run.scenario], bench.variants()[run.variant],
-                                       run.seed, bench.ticks());
+        const auto &variant = bench.variants()[run.variant];
+        const auto direct =
+            play_crowd(bench.scenarios()[run.scenario], variant, run.seed, bench.ticks(variant));
         CHECK(values(bench, direct) == values(bench, alone[i]));
         CHECK(alone[i].ticks == 120);
         CHECK(alone[i].agents > 0);
@@ -237,6 +261,63 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run
     // The variant takes effect: legacy steering moves the agents differently on every run.
     for (std::size_t i = 0; i < runs.size() / 2; ++i)
         CHECK(alone[i].fingerprint != alone[i + runs.size() / 2].fingerprint);
+}
+
+TEST_CASE("with the rules in seconds, a run at 120 ticks per second is the run without them, bit for bit") {
+    // Step 10 of #244 is a refactor at Demo's own tick rate: each rule in seconds keeps its value
+    // at the reference tick. The scenarios exercise passing (corridor, crossing, bottleneck),
+    // steering and route wander (terrain), reciprocal and legacy avoidance and the overlaps of
+    // Swarm's authored slots.
+    const auto bench = adapter(
+        {"corridor", "crossing", "bottleneck", "swarm", "terrain-24"},
+        {{"off", R"({"passing": true})"},
+         {"on", R"({"passing": true, "numerics": {"rulesInSeconds": true}})"},
+         {"route-off", R"({"wander": "route", "avoidance": "legacy"})"},
+         {"route-on", R"({"wander": "route", "avoidance": "legacy", "numerics": {"rulesInSeconds": true}})"},
+         {"guards-off", R"({"numerics": {"relativeGuards": true}})"},
+         {"guards-on", R"({"numerics": {"relativeGuards": true, "rulesInSeconds": true}})"}},
+        4);
+    const auto [runs, results] = run_all(bench, {1, 2});
+    const std::size_t per_variant = runs.size() / bench.variants().size();
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        if (runs[i].variant % 2 == 1)
+            continue;
+        CAPTURE(bench.variants()[runs[i].variant].name);
+        CAPTURE(bench.scenarios()[runs[i].scenario].name);
+        CAPTURE(runs[i].seed);
+        const auto &on = results[i + per_variant];
+        REQUIRE(runs[i + per_variant].scenario == runs[i].scenario);
+        REQUIRE(runs[i + per_variant].seed == runs[i].seed);
+        CHECK(values(bench, on) == values(bench, results[i]));
+    }
+}
+
+TEST_CASE("a run at another tick rate plays the same seconds in its own ticks and reports in seconds") {
+    const auto bench = adapter({"crossing", "terrain-24"},
+                               {{"t120", R"({"numerics": {"rulesInSeconds": true}})"},
+                                {"t240", R"({"ticksPerSecond": 240, "numerics": {"rulesInSeconds": true}})"},
+                                {"t60", R"({"ticksPerSecond": 60, "passing": true})"}},
+                               2);
+    const auto [runs, results] = run_all(bench, {3});
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const auto &variant = bench.variants()[runs[i].variant];
+        const auto &result = results[i];
+        CAPTURE(variant.name);
+        CAPTURE(bench.scenarios()[runs[i].scenario].name);
+        CHECK(result.ticks == 2 * variant.ticks_per_second);
+        CHECK(result.ticks_per_second == double(variant.ticks_per_second));
+        // Every rate in seconds counts the run's ticks at its own rate.
+        CHECK(result.simulated(result.ticks) == doctest::Approx(2));
+        CHECK(result.contact_seconds() ==
+              doctest::Approx(double(result.contact_ticks) / variant.ticks_per_second));
+        CHECK(result.legs_per_minute() == doctest::Approx(double(result.legs) * 30));
+        CHECK(result.agents > 0);
+        // An episode lasts at least one tick.
+        CHECK(result.contact_episodes <= result.contact_ticks);
+    }
+    // Another tick is another run.
+    CHECK(results[0].fingerprint != results[2].fingerprint);
+    CHECK(results[1].fingerprint != results[3].fingerprint);
 }
 
 /// The fingerprint play_crowd() takes of a run, but of `ticks` frames of an Application under
@@ -281,7 +362,7 @@ TEST_CASE("a run without start offsets is a session's run without input") {
                 CAPTURE(seed);
                 const auto run = bench.run({.variant = v, .scenario = s, .seed = seed}, std::nullopt);
                 CHECK(run.fingerprint == application_fingerprint(bench.scenarios()[s], bench.variants()[v],
-                                                                 seed, bench.ticks()));
+                                                                 seed, bench.ticks(bench.variants()[v])));
             }
 }
 
@@ -407,7 +488,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 17);
+    REQUIRE(header.size() == 18);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -415,8 +496,9 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(row.back().find_first_not_of("0123456789abcdef") == std::string::npos);
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
-    CHECK(std::stod(row[10]) == result.formation_error());
-    CHECK(std::stod(row[11]) == result.waiting_seconds());
+    CHECK(row[7] == std::to_string(result.contact_episodes));
+    CHECK(std::stod(row[11]) == result.formation_error());
+    CHECK(std::stod(row[12]) == result.waiting_seconds());
     // Every statistic of report() is a column of runs.csv but the time per tick.
     for (const auto &statistic : crowd_statistics())
         CHECK((statistic.column == "tick_us" ||
@@ -438,7 +520,7 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     std::string header, line;
     REQUIRE(std::getline(csv, header));
     CHECK(header ==
-          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,legs_per_min,"
+          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,legs_per_min,"
           "formation_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
           "tick_us");
     REQUIRE(std::getline(csv, line));
@@ -448,7 +530,7 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     CHECK(chaos[1] == "chaos");
     CHECK(chaos[2] == "2");
     // Runs are in matrix order: scenario, then seed.
-    CHECK(std::stod(chaos[6]) ==
+    CHECK(std::stod(chaos[7]) ==
           doctest::Approx((results[0].legs_per_minute() + results[1].legs_per_minute()) / 2).epsilon(1e-3));
     REQUIRE(std::getline(csv, line));
     CHECK(fields(line)[1] == "doorway");
@@ -508,6 +590,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           .deepest_overlap = 0.25f,
                           .sweep_exhausted = 2,
                           .contact_ticks = 240,
+                          .contact_episodes = 17,
                           .legs = 30,
                           .legs_timed_out = 1,
                           .formation_distance = 360,
@@ -520,7 +603,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the deep overlaps and the exhausted sweeps.
-    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000};
+    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000, 17};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -554,7 +637,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     CHECK(BenchMetrics::metrics[3].lower_is_better);
 
     auto bad = line;
-    bad[12] = "30x";
+    bad[13] = "30x";
     CHECK_THROWS_AS(metrics.values(bad), std::runtime_error);
     line.pop_back();
     CHECK_THROWS_AS(metrics.values(line), std::runtime_error);
@@ -583,5 +666,29 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 4);
+    CHECK(files == 6);
+    // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
+    // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
+    // 480, with every numerics switch on; its smoke experiment is an A/A under the same gates.
+    for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
+        CAPTURE(name);
+        std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
+        const auto json = nlohmann::json::parse(in);
+        CHECK(json.at("gates") == nlohmann::json::parse(R"([
+            {"metric": "deep_overlaps_and_exhausted_sweeps", "margin": 0},
+            {"metric": "contact_episodes", "margin": 0.2},
+            {"metric": "legs_per_min", "margin": 0.01}])"));
+    }
+    std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "convergence.json");
+    const auto convergence = nlohmann::json::parse(in);
+    CHECK(convergence.at("seeds").at("count") == 30);
+    CHECK(convergence.at("baseline") == "tick-480");
+    const nlohmann::json every_switch = {{"relativeGuards", true}, {"rulesInSeconds", true}};
+    for (const auto &[rate, name] : {std::pair{60, "tick-60"}, std::pair{120, "tick-120"},
+                                     std::pair{240, "tick-240"}, std::pair{480, "tick-480"}}) {
+        CAPTURE(name);
+        const auto &variant = convergence.at("variants").at(name);
+        CHECK(variant.value("ticksPerSecond", 120) == rate);
+        CHECK(variant.at("numerics") == every_switch);
+    }
 }

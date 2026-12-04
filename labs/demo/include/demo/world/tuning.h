@@ -30,7 +30,21 @@ struct NumericsSettings {
     /// scaled by the simulation's `length_scale` any more. Model thresholds keep their world
     /// units. Off: every guard absolute, as before.
     bool relative_guards{};
+    /// Step 10 (S5): the rules that counted in ticks count in seconds, each at the value it had
+    /// at Demo's 120 ticks per second (`reference_tick_seconds`), so that a run at 120 ticks
+    /// per second is unchanged bit for bit and another tick rate keeps the same rules: the
+    /// passing lane guard's sample interval, the progress a passing plan must make, the time
+    /// within which reciprocal avoidance escapes an overlap, the wander angle's drift, which
+    /// becomes a random walk whose spread per second does not depend on the tick, and the
+    /// command interval of a follow script (Fleet, Swarm), which keeps its remainder instead
+    /// of rounding up to whole ticks. Off: each per tick, as before.
+    bool rules_in_seconds{};
 };
+
+/// The tick, in seconds, at which Demo's rules that once counted in ticks were tuned: one tick
+/// at 120 ticks per second, as a float, which is what the simulation receives as its step.
+/// NumericsSettings::rules_in_seconds keeps each such rule at its value at this tick.
+inline constexpr float reference_tick_seconds = float(1.0 / 120);
 
 /// Motion limits and local avoidance of the agents and of a player that follows a route, in
 /// world units and seconds.

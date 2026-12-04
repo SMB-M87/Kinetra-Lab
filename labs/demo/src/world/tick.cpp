@@ -240,6 +240,11 @@ void PrepareTick::run(TickContext &context) {
     avoidance.clearance = steering.clearance;
     avoidance.horizon = motion.horizon;
     avoidance.passing_bias = motion.passing_bias;
+    // An overlapping pair escapes within one update (Kinetra's default, zero), or, with the
+    // rules in seconds (#244, S5), within one reference tick at every tick rate, so that a
+    // finer tick does not ask for a faster escape. At 120 ticks per second the two are the
+    // same float.
+    avoidance.overlap_horizon = motion.numerics.rules_in_seconds ? reference_tick_seconds : 0.f;
     // Kinetra's tolerances are in world units: a speed scales with the lengths, a squared
     // speed with their square; relative, they are unscaled and ignored.
     const float guard_scale = relative ? 1 : scale;
