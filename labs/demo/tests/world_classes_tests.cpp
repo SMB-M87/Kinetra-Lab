@@ -921,3 +921,55 @@ TEST_CASE("with the rules in seconds a steering wanderer's angle drifts once per
     CHECK(fine[1] == reference[0]);
     CHECK(fine[3] == reference[1]);
 }
+
+TEST_CASE("with arrival after the move an agent arrives in the tick whose step reached its goal") {
+    // An agent 0.65 units short of its goal at 4 units per second: the step of 1/60 s brings it
+    // within its 0.6 units of arrival distance.
+    const auto arrives_in_first_tick = [](bool after_move) {
+        BodyStore bodies;
+        Body player = at(-10);
+        player.motion = kinetra::Motion::controlled;
+        bodies.add_mover(player);
+        bodies.set_player(bodies.movers()[0]);
+        Body body = at(0);
+        body.motion = kinetra::Motion::controlled;
+        body.radius = 0.4f;
+        body.friction = 0;
+        body.velocity = {4, 0};
+        bodies.add_mover(body);
+        TerrainStreamer terrain(1);
+        terrain.arrange({}, {{-20, -20}, {20, 20}});
+        std::vector<demo::Agent> agents{{bodies.movers()[1], 1, {0, 0}, 3}};
+        agents[0].update_visibility(kinetra::bounds(bodies.body(bodies.movers()[1])),
+                                    bodies.body(bodies.movers()[1]));
+        agents[0].hold_on_arrival();
+        agents[0].retarget({0.65f, 0});
+        REQUIRE_FALSE(agents[0].holding());
+        PlayerWalker walker;
+        SteeringRecord record;
+        demo::PassingAdapter passing;
+        record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
+        demo::Tuning tuning;
+        tuning.motion.numerics.arrival_after_move = after_move;
+        const PlayerControl control;
+        demo::TickContext tick{.dt = 1.f / 60,
+                               .control = control,
+                               .tuning = tuning,
+                               .reciprocal_avoidance = true,
+                               .bodies = bodies,
+                               .terrain = terrain,
+                               .agents = agents,
+                               .walker = walker,
+                               .record = record,
+                               .passing = passing};
+        demo::PrepareTick{}.run(tick);
+        demo::NavigateAgents{}.run(tick);
+        REQUIRE_FALSE(agents[0].holding());
+        demo::StepWorld{}.run(tick);
+        REQUIRE(bodies.body(bodies.movers()[1]).position.x > 0.05f);
+        return agents[0].holding();
+    };
+    // Per tick the arrival waits for the next tick's navigation, after a script's command.
+    CHECK_FALSE(arrives_in_first_tick(false));
+    CHECK(arrives_in_first_tick(true));
+}

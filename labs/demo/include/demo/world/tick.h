@@ -133,6 +133,8 @@ struct SteerPlayer {
 /// Physics advances one tick. The world takes the sleeping agents' bodies as fixed ones and
 /// leaves every field of them as it was, so gravity, impulses and timers cannot advance them.
 struct StepWorld {
+    /// Steps the world by `tick.dt`; with NumericsSettings::arrival_after_move, then lets every
+    /// awake agent arrive at the state after the step (Agent::arrive()).
     void run(TickContext &tick);
 };
 

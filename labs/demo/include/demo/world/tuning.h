@@ -39,6 +39,12 @@ struct NumericsSettings {
     /// command interval of a follow script (Fleet, Swarm), which keeps its remainder instead
     /// of rounding up to whole ticks. Off: each per tick, as before.
     bool rules_in_seconds{};
+    /// Found by step 10's convergence check: an agent arrives at the state after the world's
+    /// step that reached its goal, at the end of the tick (D3's phases), and not in the next
+    /// tick's navigation, after the showcase script has already given its next command. Off:
+    /// a leg that reached its goal in the tick before a command loses its arrival, which a
+    /// coarser tick does more often.
+    bool arrival_after_move{};
 };
 
 /// The tick, in seconds, at which Demo's rules that once counted in ticks were tuned: one tick
