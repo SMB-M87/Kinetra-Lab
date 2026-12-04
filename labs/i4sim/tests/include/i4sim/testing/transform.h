@@ -20,10 +20,10 @@ struct FloorTransform {
     /// floor goes to (H - y, x) of an H by W floor. An odd count needs square movers, since a
     /// mover model's footprint does not turn, and a floor and cell that swap their sides.
     int quarter_turns{};
-    /// Millimeters every position moves by, at least zero and a whole number of cells on each
-    /// axis (of the turned floor), so that the route grid moves onto itself. The floor grows by
-    /// the offset, and the strips it adds along the top and left edges become forbidden zones,
-    /// so the movers meet the same walls where the floor's edges were.
+    /// Millimeters the floor moves by in the world, at least zero and a whole number of cells on
+    /// each axis (of the turned floor), so that its route grid lies on the world's. It moves the
+    /// floor's origin (`Blueprint::origin`), not its coordinates: i4sim simulates in floor
+    /// coordinates, so a moved floor runs bit for bit as the unmoved one (#381).
     Vec2 offset{};
     /// The movers' new order: `order[i]` is the index in the original blueprint of the mover
     /// at index i of the transformed one; empty for the original order. Indices decide ties
@@ -42,8 +42,9 @@ struct FloorTransform {
 /// order that is not a permutation of the movers.
 Blueprint transformed(const Blueprint &blueprint, const FloorTransform &transform);
 
-/// Where the point `point` of a floor of size `dimension` lies after `transform`, in
-/// millimeters; for a mover's center or a goal. The order does not move points.
+/// Where the point `point` of a floor of size `dimension` lies after `transform`, in the
+/// transformed floor's coordinates, in millimeters; for a mover's center or a goal. Neither the
+/// order nor a move changes the point: a move changes only the floor's origin.
 Vec2 transformed_point(Vec2 point, Vec2 dimension, const FloorTransform &transform);
 
 /// The order that reverses `movers` movers.

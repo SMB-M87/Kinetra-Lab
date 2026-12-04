@@ -85,6 +85,12 @@ struct Blueprint {
     double time_cap{std::numeric_limits<double>::infinity()};
     /// Size of the floor, and of one cell of its route grid.
     Vec2 dimension, cell_size;
+    /// Where the floor's top-left corner lies in the world, in millimeters. The simulation runs
+    /// in floor coordinates, from (0, 0) to `dimension`, whatever the origin, and only what
+    /// shows a floor in the world adds it: a floor far from the world's origin simulates as
+    /// precisely as one at it, and moving a floor changes no tick (#381, design D8 of #244).
+    /// (0, 0) for every blueprint file, which holds no such field.
+    Vec2 origin{};
     /// Side of the square a processing place reserves: the largest mover that may use it.
     float mover_max_extent{};
     /// World units per millimeter of the simulation's own lengths: every mover footprint of

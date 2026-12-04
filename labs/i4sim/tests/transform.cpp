@@ -81,25 +81,9 @@ Blueprint half_turn(Blueprint blueprint) {
     return blueprint;
 }
 
-/// `blueprint` moved by `offset`, on a floor grown by it whose new strips are forbidden.
+/// `blueprint` moved by `offset`: the floor keeps its coordinates, and its origin moves.
 Blueprint moved(Blueprint blueprint, Vec2 offset) {
-    for (auto &mover : blueprint.movers)
-        mover.position = mover.position + offset;
-    for (auto &producer : blueprint.producers) {
-        producer.position = producer.position + offset;
-        producer.processing_position = producer.processing_position + offset;
-    }
-    for (auto &zone : blueprint.zones)
-        zone.position = zone.position + offset;
-    const auto dimension = blueprint.dimension + offset;
-    // The strips go first, so that the original zones keep their order among themselves.
-    std::vector<Zone> strips;
-    if (offset.x > 0)
-        strips.push_back({"translation strip x", {0, 0}, {offset.x, dimension.y}});
-    if (offset.y > 0)
-        strips.push_back({"translation strip y", {offset.x, 0}, {dimension.x - offset.x, offset.y}});
-    blueprint.zones.insert(blueprint.zones.begin(), strips.begin(), strips.end());
-    blueprint.dimension = dimension;
+    blueprint.origin = blueprint.origin + offset;
     return blueprint;
 }
 
@@ -148,7 +132,8 @@ Vec2 transformed_point(Vec2 point, Vec2 dimension, const FloorTransform &transfo
         point = dimension - point;
     if (transform.quarter_turns % 2 != 0)
         point = turned_point(point, dimension.y);
-    return point + transform.offset;
+    // A move changes the floor's origin, not its coordinates.
+    return point;
 }
 
 std::vector<std::size_t> reversed_order(std::size_t movers) {
