@@ -106,7 +106,7 @@ struct Tier {
 };
 const std::vector<Tier> objective{{"deep_overlaps", false},
                                   {"sweep_exhausted", false},
-                                  {"contact_pair_s", false},
+                                  {"contact_episodes", false},
                                   {"legs_per_min", true},
                                   {"waiting_agent_s", false}};
 
@@ -577,8 +577,8 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
     }
     REQUIRE(decided.has_value());
     // Measured: neither model overlaps deeply nor exhausts the sweep budget; legacy steering
-    // touches in the exit, about 3.5 pair-seconds a run against 0.01.
-    CHECK(*decided == "contact_pair_s");
+    // touches in the exit, 15.9 to 36.2 more contact episodes a run on these seeds.
+    CHECK(*decided == "contact_episodes");
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
@@ -618,7 +618,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           [&](const BenchMetrics::Metric &metric) { return metric.name == tier.metric; }));
     REQUIRE(BenchMetrics::objective.size() == 4);
     CHECK(BenchMetrics::objective[0].metric == "deep_overlaps_and_exhausted_sweeps");
-    CHECK(BenchMetrics::objective[1].metric == "contact_pair_s");
+    CHECK(BenchMetrics::objective[1].metric == "contact_episodes");
     CHECK(BenchMetrics::objective[2].metric == "legs_per_min");
     CHECK(BenchMetrics::objective[3].metric == "waiting_agent_s");
     CHECK(BenchMetrics::objective[0].margin == 0);
