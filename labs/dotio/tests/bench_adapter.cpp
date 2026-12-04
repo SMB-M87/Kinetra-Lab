@@ -2,6 +2,7 @@
 #include "dotio/application.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/testing/path_measure.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/weighted_grid.h>
@@ -169,6 +170,10 @@ struct Slot {
     kinetra::Vec2 position{}, anchor{};
     std::uint64_t anchor_tick{}, pursuit_start{};
     bool stuck{};
+    /// The velocity after the last update, and, for the path length per leg (#247), where the
+    /// current pursuit began and the distance travelled since, in legacy pixels.
+    kinetra::Vec2 velocity{}, pursuit_origin{};
+    double pursuit_travelled{};
 };
 
 /// Deepest overlap of `enemy`'s body with a wall cell, in legacy pixels; zero when clear.
@@ -237,6 +242,7 @@ class Observer {
             auto &slot = slots_[index];
             slot.position -= shift;
             slot.anchor -= shift;
+            slot.pursuit_origin -= shift;
             observe(application, enemy, slot, int(index), tick, reset, shift, run);
             ++index;
         }
@@ -244,6 +250,14 @@ class Observer {
             mix(run.fingerprint, self.body.position.x);
             mix(run.fingerprint, self.body.position.y);
         }
+    }
+
+    /// Writes the path columns of the whole run (#247) into `run`, after its last update.
+    void finish(BehaviorRun &run) const {
+        run.turning_per_cell = paths_.turning_per_length();
+        run.peak_curvature = paths_.peak_curvature();
+        run.path_length_ratio = paths_.path_length_ratio();
+        run.measured_legs = paths_.legs();
     }
 
   private:
@@ -268,7 +282,8 @@ class Observer {
         const State state = state_of(enemy);
         if (!slot.active) {
             ++run.spawns;
-            slot = {true, state, enemy.body.position, enemy.body.position, tick, 0, false};
+            slot = {true, state, enemy.body.position, enemy.body.position, tick,
+                    0,    false, enemy.body.velocity};
             event(tick, index, "spawn", name(state));
             return;
         }
@@ -277,10 +292,18 @@ class Observer {
             slot.state = state;
             slot.position = slot.anchor = enemy.body.position;
             slot.anchor_tick = tick;
+            slot.velocity = enemy.body.velocity;
             return;
         }
         ++run.enemy_ticks;
         ++run.state_ticks[static_cast<std::size_t>(state)];
+        // The path's shape in grid cells, above a tenth of the top speed: the speed at which
+        // the fastest state's push settles under friction (#247).
+        const auto moved = enemy.body.position - slot.position;
+        paths_.tick(slot.velocity, enemy.body.velocity, moved / cell,
+                    0.1f * enemy.settling_speed(top_push()));
+        if (slot.state == State::pursue)
+            slot.pursuit_travelled += double(kinetra::length(moved));
         if (state != slot.state)
             transition(enemy, slot, state, index, tick, run);
         const bool follows_route = state == State::pursue || state == State::recover ||
@@ -305,6 +328,7 @@ class Observer {
         run.overlap_ticks += wall_overlap(application, enemy) > overlap_tolerance;
         slot.state = state;
         slot.position = enemy.body.position;
+        slot.velocity = enemy.body.velocity;
         if (tick % ticks_per_second == 0) {
             mix(run.fingerprint, enemy.body.position.x);
             mix(run.fingerprint, enemy.body.position.y);
@@ -332,14 +356,21 @@ class Observer {
     void transition(const Enemy &enemy, Slot &slot, State state, int index, std::uint64_t tick,
                     BehaviorRun &run) {
         run.sightings += slot.state == State::wander && state == State::attack;
-        if (state == State::pursue) {
-            ++run.pursuits;
-            slot.pursuit_start = tick;
-        }
         if (slot.state == State::pursue) {
             run.pursuit_found += state == State::attack;
             run.pursuit_gave_up += state == State::wander;
             run.pursuit_ticks += tick - slot.pursuit_start;
+            // A pursuit that found the player or gave up at the end of its route is a
+            // completed leg, from where it began to where it ended.
+            if (state == State::attack || state == State::wander)
+                paths_.leg(slot.pursuit_travelled / cell,
+                           double(kinetra::length(enemy.body.position - slot.pursuit_origin)) / cell);
+        }
+        if (state == State::pursue) {
+            ++run.pursuits;
+            slot.pursuit_start = tick;
+            slot.pursuit_origin = enemy.body.position;
+            slot.pursuit_travelled = 0;
         }
         run.recoveries += state == State::recover;
         run.recover_to_pursue += slot.state == State::recover && state == State::pursue;
@@ -351,8 +382,19 @@ class Observer {
         event(tick, index, "state", std::string(name(slot.state)) + '>' + name(state));
     }
 
+    /// The largest push of any state in an update, in legacy pixels per update: the strongest
+    /// state force times the difficulty's movement multiplier.
+    float top_push() {
+        const auto &tuning = world_.enemy_tuning();
+        return std::max({tuning.wander_force, tuning.attack_force, tuning.pursue_force, tuning.recover_force,
+                         tuning.kamikaze_force}) *
+               world_.difficulty_settings().movement_multiplier;
+    }
+
     Simulation &world_;
     std::ostream *events_;
+    /// The path shape of every enemy, in grid cells (#247).
+    kinetra_lab::testing::PathMeasure paths_;
     std::vector<Slot> slots_;
     std::vector<bool> arrows_;
     float health_{};
@@ -522,6 +564,7 @@ BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64
             throw std::runtime_error("Expected exactly one simulation update for each scripted input");
         observer.after(*application, tick, run);
     }
+    observer.finish(run);
     return run;
 }
 
@@ -566,12 +609,72 @@ void BenchAdapter::write_values(std::ostream &out, const BehaviorRun &r) const {
         << ',' << r.recover_to_kamikaze << ',' << r.kamikazes << ',' << r.following_ticks << ','
         << r.routeless_ticks << ',' << r.stuck << ',' << r.overlap_ticks << ',' << std::setprecision(17)
         << r.attack_distance << std::setprecision(6) << ',' << r.attack_distance_ticks << ','
-        << hex(r.fingerprint);
+        << hex(r.fingerprint) << ',' << std::setprecision(17) << r.turning_per_cell << ',' << r.peak_curvature
+        << ',' << r.path_length_ratio << std::setprecision(6) << ',' << r.measured_legs << ','
+        << r.smoothing_fallbacks;
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {
     return std::filesystem::path(variants_.at(run.variant).name) /
            (scenarios_.at(run.scenario) + '-' + std::to_string(run.seed) + ".csv");
+}
+
+namespace {
+/// The index of `name` among BenchAdapter::columns.
+std::size_t column_index(std::string_view name) {
+    std::size_t index = 0, start = 0;
+    const auto names = BenchAdapter::columns;
+    while (true) {
+        const auto end = names.find(',', start);
+        if (names.substr(start, end - start) == name)
+            return index;
+        if (end == std::string_view::npos)
+            throw std::logic_error("No column " + std::string(name));
+        start = end + 1;
+        ++index;
+    }
+}
+
+/// Columns of runs.csv: the compared ones, then elapsed_ms, ticks_per_second and replay.
+const std::size_t compared_columns =
+    std::size_t(std::count(BenchAdapter::columns.begin(), BenchAdapter::columns.end(), ',')) + 1;
+const std::size_t runs_columns = compared_columns + 3;
+
+/// The number in the field of column `name` of a runs.csv line.
+double number_field(std::span<const std::string> fields, std::string_view name) {
+    const auto &field = fields[name == "ticks_per_second" ? compared_columns + 1 : column_index(name)];
+    std::size_t used = 0;
+    double value = 0;
+    try {
+        value = std::stod(field, &used);
+    } catch (const std::exception &) {
+        used = 0;
+    }
+    if (used == 0 || used != field.size() || !std::isfinite(value))
+        throw std::runtime_error("Column " + std::string(name) + " holds no number: " + field);
+    return value;
+}
+} // namespace
+
+std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {
+    if (fields.size() != runs_columns)
+        throw std::runtime_error("A line of runs.csv has " + std::to_string(fields.size()) + " fields, not " +
+                                 std::to_string(runs_columns));
+    const auto field = [&](std::string_view name) { return number_field(fields, name); };
+    const double ended = field("pursuit_found") + field("pursuit_gave_up");
+    const std::array<double, metrics.size()> values{
+        field("overlap_ticks"),
+        field("stuck"),
+        field("routeless_ticks"),
+        ended > 0 ? field("pursuit_found") / ended : 0,
+        ended > 0 ? field("pursuit_ticks") / double(ticks_per_second) / ended : 0,
+        field("turning_per_cell"),
+        field("peak_curvature"),
+        field("path_length_ratio"),
+        field("smoothing_fallbacks"),
+        field("ticks_per_second"),
+    };
+    return {values.begin(), values.end()};
 }
 
 std::vector<std::vector<BehaviorTotals>> total_runs(const BenchAdapter &adapter,

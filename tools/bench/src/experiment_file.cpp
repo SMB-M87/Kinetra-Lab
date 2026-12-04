@@ -100,9 +100,11 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
     Gate read{.metric = gate.at("metric").get<std::string>()};
     const std::string rule =
         gate.contains("rule") && gate.at("rule").is_string() ? gate.at("rule").get<std::string>() : "";
-    if (gate.contains("rule") && rule != "equivalent" && rule != "not_worse" && rule != "at_most")
+    if (gate.contains("rule") && rule != "equivalent" && rule != "not_worse" && rule != "at_most" &&
+        rule != "better")
         throw std::runtime_error("The gate " + read.metric +
-                                 ": a gate's rule must be \"equivalent\", \"not_worse\" or \"at_most\"");
+                                 ": a gate's rule must be \"equivalent\", \"not_worse\", \"at_most\" or "
+                                 "\"better\"");
     if (rule != "at_most" && gate.contains("limit"))
         throw std::runtime_error("The gate " + read.metric + ": a limit belongs to the rule at_most");
     if (rule == "at_most") {
@@ -130,8 +132,11 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
         if (gate.contains("floor") || gate.contains("relative"))
             throw std::runtime_error("The gate " + read.metric +
                                      ": floor and relative belong to the rule not_worse; an equivalence "
-                                     "gate takes a margin");
+                                     "or better gate takes a margin");
         read.margin = gate_amount(gate, "margin", "A gate's margin");
+        // Toward a gain (#247): the candidate must be better beyond the margin.
+        if (rule == "better")
+            read.rule = Rule::better;
     }
     if (std::any_of(earlier.begin(), earlier.end(),
                     [&](const Gate &other) { return other.metric == read.metric; }))

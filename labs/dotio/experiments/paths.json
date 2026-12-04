@@ -1,0 +1,21 @@
+{
+  "lab": "dotio",
+  "description": "Paths check of Dotio (#247, step 4): today's cell-by-cell pursuit against the smoothed paths of steps 6 and 13, every difficulty, thirty seeds of three minutes; it passes when turning per cell and peak curvature are better beyond 10 %, the path length per pursuit not worse than 1 %, wall overlaps, pursuit success and pursuit duration not worse. Until step 6 gives the variant smoothed its switch, it is today's paths, so the two better gates fail on main",
+  "seconds": 180,
+  "budgetSeconds": 90,
+  "scenarios": ["easy", "medium", "hard"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "grid",
+  "gates": [
+    {"metric": "turning_per_cell", "rule": "better", "margin": 0.1},
+    {"metric": "peak_curvature", "rule": "better", "margin": 0.1},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "grid": {},
+    "smoothed": {}
+  }
+}

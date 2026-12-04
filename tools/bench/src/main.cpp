@@ -463,13 +463,16 @@ int run_command(int argc, char **argv) {
         if (experiment.warmup_seconds > 0)
             throw std::runtime_error(options.file.string() +
                                      ": Dotio measures no warm-up; leave out warmupSeconds");
-        if (!experiment.gates.empty())
-            throw std::runtime_error(options.file.string() + ": Dotio has no tiers to gate; leave out gates");
         const auto adapter = in_file([&] {
             return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                 experiment.seconds);
         });
-        return run_with(adapter, experiment, options);
+        // Dotio has no tiers of its own: it compares only under an experiment's gates (#247).
+        if (experiment.gates.empty())
+            return run_with(adapter, experiment, options);
+        const dotio::testing::BenchMetrics metrics;
+        const auto objective = gated_objective<dotio::testing::BenchMetrics>(experiment, options.file);
+        return run_with(adapter, experiment, options, &metrics, &objective);
     }
     if (experiment.lab == "demo") {
         if (experiment.warmup_seconds > 0)
@@ -595,8 +598,12 @@ int compare_command(int argc, char **argv) {
     if (experiment.lab == "demo")
         return compare_outputs<demo::testing::BenchAdapter>(
             demo::testing::BenchMetrics{}, experiment, baseline, candidate, directories, context, output);
+    if (experiment.lab == "dotio" && !experiment.gates.empty())
+        return compare_outputs<dotio::testing::BenchAdapter>(
+            dotio::testing::BenchMetrics{}, experiment, baseline, candidate, directories, context, output);
     throw std::runtime_error("Lab " + experiment.lab +
-                             " has no metrics to compare; kinetra_bench compares i4sim's and Demo's outputs");
+                             " has no metrics to compare; kinetra_bench compares i4sim's and Demo's outputs, "
+                             "and Dotio's under gates");
 }
 } // namespace
 

@@ -8,6 +8,7 @@
 
 #include "demo/application.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/testing/path_measure.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
@@ -476,12 +477,18 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 21);
+    REQUIRE(header.size() == 26);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
-    CHECK(row.back().size() == 16);
-    CHECK(row.back().find_first_not_of("0123456789abcdef") == std::string::npos);
+    CHECK(row[17].size() == 16);
+    CHECK(row[17].find_first_not_of("0123456789abcdef") == std::string::npos);
+    // The path columns of #247 after the fingerprint, the fractions with 17 digits.
+    CHECK(std::stod(row[18]) == result.turning_per_unit);
+    CHECK(std::stod(row[19]) == result.peak_curvature);
+    CHECK(std::stod(row[20]) == result.path_length_ratio);
+    CHECK(row[21] == std::to_string(result.measured_legs));
+    CHECK(row[22] == "0");
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
@@ -514,7 +521,7 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
           "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,"
           "agent_contact_episodes,player_contact_episodes,prop_contact_episodes,legs_per_min,"
           "formation_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
-          "tick_us");
+          "turning_per_unit,peak_curvature,path_length_ratio,tick_us");
     REQUIRE(std::getline(csv, line));
     const auto chaos = fields(line);
     REQUIRE(chaos.size() == fields(header).size());
@@ -593,13 +600,19 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           .formation_ticks = 720,
                           .waiting_windows = 50,
                           .avoidance_limited = 120,
+                          .turning_per_unit = 0.75,
+                          .peak_curvature = 2.5,
+                          .path_length_ratio = 1.125,
+                          .measured_legs = 28,
+                          .smoothing_fallbacks = 4,
                           .fingerprint = 0xabc};
     auto line = fields("reciprocal,fleet,1," + values(bench, result) + ",1440,5000,kinetra_bench run x.json");
     const BenchMetrics metrics;
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the deep overlaps and the exhausted sweeps.
-    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000, 17, 9, 3, 5};
+    const std::vector<double> expected{5,    2,  30, 5, 0.5, 3,    2,   1,     0.25, 1,
+                                       5000, 17, 9,  3, 5,   0.75, 2.5, 1.125, 4};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -639,6 +652,54 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     CHECK_THROWS_AS(metrics.values(line), std::runtime_error);
 }
 
+TEST_CASE("the path measure counts turning, peak curvature and path length per leg (#247)") {
+    kinetra_lab::testing::PathMeasure paths;
+    CHECK(paths.turning_per_length() == 0);
+    CHECK(paths.peak_curvature() == 0);
+    CHECK(paths.path_length_ratio() == 0);
+    // A straight run of ten ticks at 1 unit per tick turns not at all.
+    for (int tick = 0; tick < 10; ++tick)
+        paths.tick({1, 0}, {1, 0}, {1, 0}, 0.1f);
+    CHECK(paths.turning_per_length() == 0);
+    // A quarter turn in one tick of 1 unit: pi/2 over 11 units, and the 95th percentile of
+    // eleven samples by nearest rank is the largest.
+    paths.tick({1, 0}, {0, 1}, {0, 1}, 0.1f);
+    CHECK(paths.turning_per_length() == doctest::Approx(1.5707963 / 11));
+    CHECK(paths.peak_curvature() == doctest::Approx(1.5707963));
+    // A tick below a tenth of the top speed, before or after, or without moving, counts not.
+    paths.tick({0.05f, 0}, {0, 1}, {0, 1}, 0.1f);
+    paths.tick({1, 0}, {0, 0.05f}, {0, 1}, 0.1f);
+    paths.tick({1, 0}, {0, 1}, {0, 0}, 0.1f);
+    CHECK(paths.turning_per_length() == doctest::Approx(1.5707963 / 11));
+    // Twenty more straight ticks put the turn beyond the 95th percentile.
+    for (int tick = 0; tick < 20; ++tick)
+        paths.tick({1, 0}, {1, 0}, {1, 0}, 0.1f);
+    CHECK(paths.peak_curvature() == 0);
+    // Legs: the distance travelled over the straight lines, a leg of no straight line ignored.
+    paths.leg(12, 10);
+    paths.leg(3, 0);
+    paths.leg(6, 5);
+    CHECK(paths.path_length_ratio() == doctest::Approx(18.0 / 15));
+    CHECK(paths.legs() == 2);
+}
+
+TEST_CASE("a run measures how its agents' paths look and changes nothing it counts (#247)") {
+    const auto bench = adapter({"maze", "fleet"}, {{"reciprocal", "{}"}}, 10);
+    for (std::size_t scenario = 0; scenario < 2; ++scenario) {
+        CAPTURE(scenario);
+        const auto result = bench.run({.variant = 0, .scenario = scenario, .seed = 1}, std::nullopt);
+        CHECK(result.turning_per_unit > 0);
+        CHECK(result.peak_curvature > 0);
+        CHECK(result.smoothing_fallbacks == 0);
+        // A leg ends no shorter than its straight line.
+        if (result.measured_legs > 0)
+            CHECK(result.path_length_ratio >= 1);
+        CHECK(result.measured_legs <= result.legs);
+    }
+    // Fleet's agents arrive at their slots many times in ten seconds.
+    CHECK(bench.run({.variant = 0, .scenario = 1, .seed = 1}, std::nullopt).measured_legs > 0);
+}
+
 TEST_CASE("every bundled Demo experiment builds an adapter") {
     std::size_t files = 0;
     for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DEMO_EXPERIMENT_DIR)) {
@@ -662,7 +723,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 7);
+    CHECK(files == 8);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.

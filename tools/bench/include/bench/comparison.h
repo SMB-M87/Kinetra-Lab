@@ -76,6 +76,11 @@ enum class Rule {
     /// `within_limit`, when the metric is at most the tier's `limit` in every run of the
     /// candidate, and is `worse` otherwise, whatever the baseline and the interval say.
     at_most,
+    /// One-sided toward a gain, for a gate that asks the candidate to improve, as #247's path
+    /// columns ask turning per metre and peak curvature to fall by more than 10 %: it passes,
+    /// `better`, only when judge() finds the tier better, its whole interval past the margin on
+    /// the better side; it is `worse` when judge() finds it worse, and `not_better` otherwise.
+    better,
 };
 
 /// A tier of an objective: a metric and its margin.
@@ -153,20 +158,20 @@ std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span
 /// largest value a run may have. A tier with that metric takes the gate's margin, rule, floor and
 /// limit and becomes a gate; a metric of the lab that is no tier becomes
 /// a tier after the lab's and a gate. Gated, only the gates decide, and every gate must pass:
-/// equivalent, under Rule::not_worse not worse, under Rule::at_most within the limit; the other
-/// tiers are reported. Throws std::invalid_argument, naming the tiers' metrics, when no metric
-/// has that name; when the metric is gated already; for a margin or floor that is negative or
-/// not finite, or a limit that is not finite; for a floor under Rule::equivalent; under
-/// Rule::not_worse with a floor and a margin both zero, a bound that only a candidate shown
-/// better could pass; for a margin or floor under Rule::at_most; or for a limit under another
-/// rule.
+/// equivalent, under Rule::not_worse not worse, under Rule::at_most within the limit, under
+/// Rule::better better; the other tiers are reported. Throws std::invalid_argument, naming the tiers'
+/// metrics, when no metric has that name; when the metric is gated already; for a margin or floor that is
+/// negative or not finite, or a limit that is not finite; for a floor under Rule::equivalent or Rule::better;
+/// under Rule::not_worse with a floor and a margin both zero, a bound that only a candidate shown better
+/// could pass; for a margin or floor under Rule::at_most; or for a limit under another rule.
 Objective with_gate(Objective objective, std::string_view metric, double margin, Rule rule = Rule::equivalent,
                     double floor = 0, double limit = 0);
 
 /// What a tier, or a whole comparison, concludes. `not_worse` only on a tier under
 /// Rule::not_worse and `within_limit` only on one under Rule::at_most, where each passes as
-/// `equivalent` does.
-enum class Verdict { better, equivalent, worse, inconclusive, not_worse, within_limit };
+/// `equivalent` does; `not_better` only on a tier under Rule::better, where it fails as `worse`
+/// does, and only there does `better` pass.
+enum class Verdict { better, equivalent, worse, inconclusive, not_worse, within_limit, not_better };
 
 /// The name of `verdict` as the report writes it.
 std::string_view verdict_name(Verdict verdict);
@@ -280,7 +285,9 @@ struct ComparisonSettings {
 /// gate it is inconclusive. Under gates, the same rule runs over the gates alone, in their
 /// order, so the candidate is equivalent only when every gate passes, a gate under
 /// Rule::not_worse when it is not worse, a gate under Rule::at_most when every run of the
-/// candidate is within its limit; the other tiers that are better or worse are findings.
+/// candidate is within its limit, a gate under Rule::better when it is better, which then
+/// decides nothing, while one that is not better decides as a worse one does; the other tiers
+/// that are better or worse are findings.
 /// Throws std::invalid_argument for an objective whose tier names no metric, has a negative
 /// margin or floor, a floor under Rule::equivalent, or a bound of zero under Rule::not_worse, a
 /// margin or floor under Rule::at_most or a limit under another rule, or one that is not finite,
@@ -291,7 +298,8 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
                                      const ComparisonSettings &settings = {});
 
 /// The exit status of a comparison: 1 when a candidate is worse, or better under gates (a
-/// difference where equivalence is asked), otherwise 3 when one is inconclusive, otherwise 0.
+/// difference where equivalence is asked), or not better on a gate under Rule::better,
+/// otherwise 3 when one is inconclusive, otherwise 0.
 int verdict_status(std::span<const CandidateResult> results);
 
 /// The text of comparison.csv: a header and one line per row of every result.
