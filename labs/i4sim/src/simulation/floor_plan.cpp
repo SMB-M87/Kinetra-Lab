@@ -83,6 +83,17 @@ bool FloorPlan::processing_clear(Aabb footprint) const {
                         [footprint](Aabb reservation) { return footprint.overlaps(reservation); });
 }
 
+bool FloorPlan::passage_cell(int id) const {
+    if (grid_.blocked(id))
+        return false;
+    const int x = id % grid_.width(), y = id / grid_.width();
+    const auto closed = [&](int cx, int cy) {
+        return cx < 0 || cy < 0 || cx >= grid_.width() || cy >= grid_.height() ||
+               grid_.blocked(cy * grid_.width() + cx);
+    };
+    return (closed(x - 1, y) && closed(x + 1, y)) || (closed(x, y - 1) && closed(x, y + 1));
+}
+
 void FloorPlan::find_junctions() {
     auto open = [&](int x, int y) {
         return x >= 0 && y >= 0 && x < grid_.width() && y < grid_.height() &&
