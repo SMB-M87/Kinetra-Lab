@@ -579,6 +579,12 @@ MotionSettings pair_time_of_impact(MotionSettings motion) {
     return motion;
 }
 
+/// `motion` with SAFETY STOP's flush exit at touch (kinetra::FlushExit::at_touch).
+MotionSettings flush_exit_at_touch(MotionSettings motion) {
+    motion.numerics.flush_exit_at_touch = true;
+    return motion;
+}
+
 /// `motion` with the pair time of impact and a receding mover keeping its move (#244, step 8).
 MotionSettings receding_keeps_move(MotionSettings motion) {
     motion = pair_time_of_impact(motion);
@@ -618,6 +624,11 @@ TEST_CASE("with a receding mover keeping its move a scaled pressure scenario run
         check_pressure_scaling(receding_keeps_move(pressure_motion(profile)));
 }
 
+TEST_CASE("with the flush exit at touch a scaled pressure scenario runs bit for bit scaled") {
+    for (const auto profile : every_profile)
+        check_pressure_scaling(flush_exit_at_touch(pressure_motion(profile)));
+}
+
 TEST_CASE("with relative rounding guards, unscaled, a scaled factory runs bit for bit scaled") {
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
@@ -630,6 +641,18 @@ TEST_CASE("with the exact relaxation a scaled factory runs bit for bit scaled") 
     for (const auto profile : every_profile)
         check_scaling("3840x2400 with the exact relaxation", blueprint,
                       exact_relaxation(factory_motion(profile)), {}, 120);
+}
+
+TEST_CASE("with the flush exit at touch a scaled factory runs bit for bit scaled") {
+    // Sequential and at the pair time of impact, with absolute and with relative guards.
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : every_profile) {
+        check_scaling("3840x2400 with the flush exit at touch", blueprint,
+                      flush_exit_at_touch(factory_motion(profile)), {}, 120);
+        check_scaling(
+            "3840x2400 with the flush exit at touch, the pair time of impact and relative guards", blueprint,
+            relative_guards(flush_exit_at_touch(pair_time_of_impact(factory_motion(profile)))), {}, 120);
+    }
 }
 
 TEST_CASE("with a receding mover keeping its move a scaled factory runs bit for bit scaled") {

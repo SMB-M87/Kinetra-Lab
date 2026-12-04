@@ -2788,6 +2788,48 @@ TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same
     }
 }
 
+TEST_CASE(
+    "with the flush exit at touch SAFETY STOP keeps a mover a hair inside on one axis out of the other") {
+    // Replayed from 8640x4800, seed 32 (#244): a mover flush with a parked one at the corner, the
+    // safety gap apart on x and a hair inside on y, within the 0.001 mm flush, drives 0.6 mm toward
+    // it along x and moves away a hair along y. Counting as leaving the y axis as soon as it
+    // moves away, SAFETY STOP lets the x move through and the boxes end overlapping on both
+    // axes; with `flush_exit_at_touch` it counts as leaving only once it is out to touching,
+    // and the x move is cut. Under the sequential cut and at the pair time of impact alike.
+    for (const bool pair : {false, true})
+        for (const bool at_touch : {false, true}) {
+            CAPTURE(pair);
+            CAPTURE(at_touch);
+            auto b = fixture();
+            b.producers.clear();
+            b.movers = {{"mover", Model::apm4220, {300, 1300}}, {"parked", Model::apm4220, {700, 1300}}};
+            Simulation s(b);
+            s.set_workload(false);
+            auto motion = s.motion_settings();
+            motion.profile = SteeringProfile::original;
+            motion.speed = 1600;
+            // Steering barely changes the velocity set below.
+            motion.acceleration_limit = 1;
+            motion.numerics.pair_time_of_impact = pair;
+            motion.numerics.flush_exit_at_touch = at_touch;
+            s.configure_motion(motion);
+            REQUIRE(s.move_to(0, {2200, 1500}));
+            MotionBench bench(s);
+            auto &mover = bench.fleet.movers[0].body;
+            const auto &parked = bench.fleet.movers[1].body;
+            const Vec2 extent = mover.half_extents + parked.half_extents;
+            bench.fleet.movers[1].body.position = {1200, 700};
+            mover.position = Vec2{1200, 700} + Vec2{-(extent.x + 0.0498f), extent.y - 0.00098f};
+            mover.velocity = {0.6f, 0.000342f};
+            bench.tick();
+            const Vec2 apart{std::abs(mover.position.x - parked.position.x) - extent.x,
+                             std::abs(mover.position.y - parked.position.y) - extent.y};
+            CAPTURE(apart);
+            const bool overlapping = apart.x < 0 && apart.y < 0;
+            CHECK(overlapping == !at_touch);
+        }
+}
+
 TEST_CASE("with a receding mover keeping its move a leader no longer brakes for a faster follower") {
     // A follower 3 mm per step closes on a leader 1 mm ahead that moves away at 1 mm per step. Cut
     // at their shared time of impact (D6), both stop at the gap after a share of their moves;
