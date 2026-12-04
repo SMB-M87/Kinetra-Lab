@@ -8,12 +8,11 @@ using namespace kinetra;
 
 BodyStore::BodyStore(float length_scale) : world_(4 * length_scale) {
     auto &contact = world_.contact_settings;
+    // The model thresholds are lengths and speeds of the scene; every rounding guard is
+    // relative to the magnitudes it compares (#244, D7), so none is scaled.
     contact.penetration_slop *= length_scale;
     contact.bounce_speed *= length_scale;
-    contact.coincident_distance *= length_scale;
-    contact.clip_depth *= length_scale;
-    contact.sweep_length_floor *= length_scale;
-    contact.closing_speed_floor *= length_scale;
+    contact.tolerances = ToleranceMode::relative;
 }
 
 bool BodyStore::moves(BodyHandle body) const noexcept {

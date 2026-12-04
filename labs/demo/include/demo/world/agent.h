@@ -97,8 +97,8 @@ class Agent {
     void invalidate_route();
     /// Plans the trip's route again at the next active tick, as invalidate_route() does,
     /// unless the trip's last plan is less than off_route_replan_seconds old: for an agent
-    /// that avoidance pushed off its route (NumericsSettings::replan_off_route), which may
-    /// stay off it for several ticks.
+    /// that avoidance pushed off its route, so that terrain blocks its way to the next
+    /// waypoint (NavigateAgents), which may stay off it for several ticks.
     void replan_off_route();
     /// Shortest time between two plans of a trip that replan_off_route() starts: a quarter of
     /// a second, so that an agent pressed off its route plans every few ticks, not every one.
@@ -121,9 +121,8 @@ class Agent {
     /// Returns the point to steer `body` toward during this tick of `dt` seconds. `tuning`
     /// must pass validate(); it may change between ticks, and a change of wander mode takes
     /// effect on the next wandering tick. Of the motion values only `max_speed` is read, to
-    /// tell a body that makes no headway from one that travels, and `numerics.rules_in_seconds`:
-    /// with it, a steering wanderer's angle drifts once per reference_tick_seconds of ticks,
-    /// whatever `dt`, instead of once per tick by a share of `dt`.
+    /// tell a body that makes no headway from one that travels. A steering wanderer's angle
+    /// drifts once per reference_tick_seconds of ticks, whatever `dt`.
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body,
                                      const kinetra::Navigation &navigation, const Tuning &tuning);
     /// Ends the trip of commanded travel, or of a wander leg that has a route, when `body`
@@ -218,10 +217,9 @@ class Agent {
     /// relative to its direction of travel. `stalled_`: seconds a steering wanderer was
     /// recently stalled, between zero and stall_release.
     float heading_{}, wander_angle_{}, stalled_{};
-    /// With the rules in seconds (NumericsSettings::rules_in_seconds): seconds of steering
-    /// wander not yet covered by a drift of the wander angle, below reference_tick_seconds
-    /// after every tick. In double, so that ticks that divide the reference tick by a power of
-    /// two add up to it exactly.
+    /// Seconds of steering wander not yet covered by a drift of the wander angle, below
+    /// reference_tick_seconds after every tick. In double, so that ticks that divide the
+    /// reference tick by a power of two add up to it exactly.
     double wander_drift_due_{};
     std::mt19937 random_;
 };

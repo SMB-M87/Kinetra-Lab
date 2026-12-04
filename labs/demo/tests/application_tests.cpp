@@ -633,7 +633,6 @@ TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport 
 
 TEST_CASE("a floating origin moves the ghost camera with the world it looks at") {
     Application application(0, 42);
-    application.tuning().motion.numerics.local_origin = true;
     auto camera = session_camera();
     application.advance(frame_seconds, {}, camera);
     // The ghost camera pans 600 units east in a frame of 0.1 s, past rebase_chunks chunks.

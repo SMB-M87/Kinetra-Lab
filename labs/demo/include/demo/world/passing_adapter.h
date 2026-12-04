@@ -13,10 +13,9 @@ namespace demo {
 
 /// The passing coordinator's tuning for a tick of `dt` seconds under `motion`, in world units
 /// and ticks, with the simulation's length scale `scale`: Demo's passing geometry times it,
-/// its speeds per tick and its times in whole ticks. With `motion.numerics.rules_in_seconds`
-/// the lane guard's sample interval and the progress a plan must make keep their values at
-/// reference_tick_seconds, so that they mean the same at every tick; without, they are 4 ticks
-/// and a share of one tick's travel at the top speed. `dt` is positive.
+/// its speeds per tick and its times in whole ticks. The lane guard's sample interval and the
+/// progress a plan must make keep their values at reference_tick_seconds, so that they mean
+/// the same at every tick. `dt` is positive.
 kinetra::PassingCoordination passing_coordination(const MotionTuning &motion, float dt, float scale);
 
 /// PASSING: agents on commanded travel pass each other head-on in agreed side lanes, through

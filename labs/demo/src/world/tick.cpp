@@ -10,7 +10,7 @@ using namespace kinetra;
 namespace {
 /// Whether `body`, as a circle of its bounding radius plus the motion's clearance, can travel
 /// straight to `waypoint` without touching loaded terrain: whether its route still leads
-/// there from where it stands (NumericsSettings::replan_off_route).
+/// there from where it stands.
 bool way_clear(const Body &body, Vec2 waypoint, const TickContext &tick) {
     Body sweep;
     sweep.shape = Shape::circle;
@@ -197,14 +197,9 @@ void PrepareTick::run(TickContext &context) {
     steering.stop_radius = stop_radius * scale;
     steering.clearance = motion.clearance;
     steering.travel_speed = Steering{}.travel_speed * scale;
-    // The rounding guards: in world units and scaled with the lengths, or, with the numerical
-    // foundation's relative guards (#244), relative to the magnitudes they compare, unscaled
-    // and ignored by Kinetra.
-    const bool relative = motion.numerics.relative_guards;
-    const auto tolerances = relative ? ToleranceMode::relative : ToleranceMode::absolute;
-    steering.tolerances = tolerances;
-    steering.min_avoidance_speed = Steering{}.min_avoidance_speed * (relative ? 1 : scale);
-    steering.parallel_speed = Steering{}.parallel_speed * (relative ? 1 : scale);
+    // Every rounding guard relative to the magnitudes it compares (#244, D7), so that none is
+    // scaled with the lengths; Kinetra ignores the absolute guards then.
+    steering.tolerances = ToleranceMode::relative;
     tick.separation_radius = motion.separation_radius;
     tick.separation_weight = motion.separation_weight;
     const BodyStore &store = context.bodies;
@@ -239,8 +234,6 @@ void PrepareTick::run(TickContext &context) {
     // every such body, and nothing before them reads them, so with every system on this
     // changes nothing.
     BodyStore &world = context.bodies;
-    // Before StepWorld and the passing adapter's sweeps, which read the world's contact guards.
-    world.set_tolerances(tolerances);
     for (const auto &agent : context.agents)
         if (agent.active()) {
             auto &body = world.body(agent.body());
@@ -256,18 +249,10 @@ void PrepareTick::run(TickContext &context) {
     avoidance.clearance = steering.clearance;
     avoidance.horizon = motion.horizon;
     avoidance.passing_bias = motion.passing_bias;
-    // An overlapping pair escapes within one update (Kinetra's default, zero), or, with the
-    // rules in seconds (#244, S5), within one reference tick at every tick rate, so that a
-    // finer tick does not ask for a faster escape. At 120 ticks per second the two are the
-    // same float.
-    avoidance.overlap_horizon = motion.numerics.rules_in_seconds ? reference_tick_seconds : 0.f;
-    // Kinetra's tolerances are in world units: a speed scales with the lengths, a squared
-    // speed with their square; relative, they are unscaled and ignored.
-    const float guard_scale = relative ? 1 : scale;
-    avoidance.tolerances = tolerances;
-    avoidance.velocity_tolerance = AvoidanceSettings{}.velocity_tolerance * guard_scale;
-    avoidance.disc_line_tolerance = AvoidanceSettings{}.disc_line_tolerance * guard_scale * guard_scale;
-    avoidance.feasibility_tolerance = AvoidanceSettings{}.feasibility_tolerance * guard_scale;
+    // An overlapping pair escapes within one reference tick at every tick rate (#244, S5), so
+    // that a finer tick does not ask for a faster escape.
+    avoidance.overlap_horizon = reference_tick_seconds;
+    avoidance.tolerances = ToleranceMode::relative;
     // A mover meets a terrain box as the box, rounded by the mover's radius and the clearance.
     avoidance.mixed_pairs = MixedPairs::shapes;
 }
@@ -288,8 +273,7 @@ void NavigateAgents::run(TickContext &tick) {
         }
         tick.bodies.wake(agent.body());
         const auto &body = tick.bodies.body(agent.body());
-        if (tick.tuning.motion.numerics.replan_off_route && !agent.route().empty() &&
-            !way_clear(body, agent.route().front(), tick))
+        if (!agent.route().empty() && !way_clear(body, agent.route().front(), tick))
             agent.replan_off_route();
         tick.targets[i] = agent.advance_navigation(tick.dt, body, tick.terrain.navigation(), tick.tuning);
     }
@@ -339,8 +323,6 @@ void SteerPlayer::run(TickContext &tick) {
 
 void StepWorld::run(TickContext &tick) {
     tick.bodies.step(tick.dt);
-    if (!tick.tuning.motion.numerics.arrival_after_move)
-        return;
     // Arrival reads the state the step left, before the next tick's script can command again.
     for (auto &agent : tick.agents)
         if (agent.active())

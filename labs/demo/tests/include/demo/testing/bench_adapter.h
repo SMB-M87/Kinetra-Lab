@@ -119,11 +119,6 @@ struct BenchVariant {
     /// min_ticks_per_second to max_ticks_per_second; Demo's 120 by default. Every tick takes
     /// 1/N simulated seconds, and the run plays the experiment's seconds at that rate.
     unsigned ticks_per_second{default_ticks_per_second};
-    /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
-    /// object turns it on: `relativeGuards` (step 4), `rulesInSeconds` (step 10), `arrivalAfterMove`
-    /// (found by step 10's convergence check), `localOrigin` (step 9), `replanOffRoute` (found by
-    /// the same check in Doorway at 60 ticks per second).
-    NumericsSettings numerics;
 };
 
 /// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.
