@@ -201,7 +201,7 @@ void SafetyStop::plan(MotionTick &tick, std::span<const MoverStep> steps) {
 
 void SafetyStop::run(MoverStep &step) {
     auto &goals = step.tick.goals;
-    if (!goals.motion.settings.safety_stop)
+    if (!safety_stop_on(goals.motion.settings))
         return;
     step.safety_stopped = true;
     const std::size_t i = step.mover;

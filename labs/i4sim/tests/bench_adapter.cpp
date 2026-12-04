@@ -91,6 +91,8 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
         bool *flag = nullptr;
         if (item.key() == "exactPredicates")
             flag = &settings.exact_predicates;
+        else if (item.key() == "guaranteedAvoidance")
+            flag = &settings.guaranteed_avoidance;
         else
             throw std::runtime_error("Unknown property in " + context + ": " + item.key());
         if (!item.value().is_boolean())
@@ -203,7 +205,7 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
     if (result.first_violation_tick)
         out << *result.first_violation_tick;
     out << ',' << result.border_stop_ticks << ',' << result.infeasible_stop_ticks << ','
-        << result.border_contact_ticks << ',' << result.infeasible_solves;
+        << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves;
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
@@ -286,6 +288,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         (field("contact_ticks") - field("border_contact_ticks")) / rate,
         field("border_contact_ticks") / rate,
         field("infeasible_solves") / rate,
+        field("unguarded_solves") / rate,
     };
     return {values.begin(), values.end()};
 }

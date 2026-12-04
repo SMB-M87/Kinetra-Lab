@@ -104,7 +104,7 @@ void MoveMovers::run(MotionTick &tick) {
     steering.begin_tick(fleet.movers.size(), goals.motion);
     // With SAFETY STOP, the steps run in phases across the fleet, so that it cuts every pair at
     // its time of impact at once (#244, D6).
-    const bool phases = goals.motion.settings.safety_stop && steps_.enabled(mover_step::safety_stop);
+    const bool phases = safety_stop_on(goals.motion.settings) && steps_.enabled(mover_step::safety_stop);
     moving_.steps.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         auto &m = fleet.movers[i];

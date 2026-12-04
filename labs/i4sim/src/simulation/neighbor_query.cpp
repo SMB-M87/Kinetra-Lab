@@ -37,6 +37,25 @@ void SnapshotBodies::run(MotionTick &tick) {
         index_cell_ = cell;
     }
     index_->rebuild(boxes);
+    // Under the guarantee, how far the movers' guarantee bounds reach, as each steering mover
+    // meets the others: with its velocity, cooperating or not.
+    tick.guarantee_reach = 0;
+    if (guaranteed_avoidance(tick.goals.motion.settings)) {
+        const auto avoidance = reciprocal_avoidance(tick.goals.motion);
+        for (std::size_t i = 0; i < snapshot.size(); ++i) {
+            const auto &body = snapshot[i];
+            const kinetra::AvoidanceAgent agent{i,
+                                                body.position,
+                                                body.velocity,
+                                                bounding_radius(body),
+                                                cooperates(fleet, body, i),
+                                                body.half_extents};
+            const Aabb bounds = guarantee_bounds(agent, 1, avoidance);
+            tick.guarantee_reach = std::max({tick.guarantee_reach, body.position.x - bounds.min.x,
+                                             body.position.y - bounds.min.y, bounds.max.x - body.position.x,
+                                             bounds.max.y - body.position.y});
+        }
+    }
     tick.snapshot = snapshot;
     tick.boxes = boxes;
     tick.index = &*index_;
@@ -65,8 +84,11 @@ void NeighborQuery::run(MoverStep &step) {
     around.agents.clear();
     around.edges.clear();
     around.border_ids.clear();
-    const float reach =
-        length(m.body.half_extents) + goals.floor.mover_max_extent() * 2 + 2 * motion.speed * motion.horizon;
+    // Under the guarantee the square also takes every mover whose guarantee bounds can meet this
+    // one's: both reach at most `guarantee_reach` from their centers.
+    const float reach = std::max(length(m.body.half_extents) + goals.floor.mover_max_extent() * 2 +
+                                     2 * motion.speed * motion.horizon,
+                                 2 * step.tick.guarantee_reach);
     around.reach = reach;
     index.query({m.body.position - Vec2{reach, reach}, m.body.position + Vec2{reach, reach}}, ids);
     for (auto id : ids)
@@ -95,8 +117,13 @@ void NeighborQuery::run(MoverStep &step) {
     // A border within `limit` of the mover has its bounding box within `limit` too, so the
     // index skips only borders the distance test would reject, and returns the others in
     // ascending order, as the loop over every border did.
-    const float limit =
-        length(m.body.half_extents) + motion.speed * motion.horizon + motion.scaled(border_search_margin_mm);
+    // Under the guarantee it also takes every border whose fixed box (MoverSteering's
+    // border_agent(), at most two clearances beyond the border) the mover's guarantee bounds can
+    // meet: they reach at most `guarantee_reach` along each axis, so less than 1.5 times that from
+    // its center.
+    const float limit = std::max(length(m.body.half_extents) + motion.speed * motion.horizon +
+                                     motion.scaled(border_search_margin_mm),
+                                 1.5f * step.tick.guarantee_reach + 2 * motion.scaled(clearance_mm));
     around.border_limit = limit;
     const auto borders = goals.floor.borders();
     if (borders_.size() <= i)

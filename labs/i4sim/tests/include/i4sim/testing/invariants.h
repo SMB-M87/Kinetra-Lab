@@ -49,7 +49,8 @@ inline constexpr double limit_tolerance = 1e-5;
 /// Thread-safe for distinct instances.
 class InvariantChecker {
   public:
-    /// `expected` are the run's motion settings: SAFETY STOP's switch, the top speed and the
+    /// `expected` are the run's motion settings: SAFETY STOP's switch as `safety_stop_on()` reads
+    /// it, off under guaranteed avoidance, the top speed and the
     /// acceleration limit. `floor` is the floor's size in millimeters, positive. The top speed
     /// allows for SAFETY STOP's cut move, which takes along the leftover of earlier moves
     /// (`RouteProgress::carry`): under half the spacing of floats at the position on each

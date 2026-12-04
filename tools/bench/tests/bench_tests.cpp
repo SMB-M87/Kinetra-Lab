@@ -326,10 +326,10 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(file.matrix.variants[*file.baseline] == "step-1600");
         }
     }
-    // #245's acceptance for i4sim: Reciprocal without SAFETY STOP at every step of the
-    // convergence checks, no contact and no cut above the negligible length in any run (tier 1
-    // at most zero), throughput not worse than 1 % against Reciprocal with SAFETY STOP at the
-    // default step; waiting is reported.
+    // #245's acceptance for i4sim: Reciprocal with the guarantee, which turns SAFETY STOP off, at
+    // every step of the convergence checks, no contact and no cut above the negligible length in
+    // any run (tier 1 at most zero), throughput not worse than 1 % against Reciprocal with SAFETY
+    // STOP at the default step; waiting is reported.
     {
         const auto [guarantee, guarantee_adapter] = load("guarantee.json");
         REQUIRE(guarantee.gates.size() == 2);
@@ -343,11 +343,12 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(guarantee.matrix.variants[*guarantee.baseline] == "reciprocal");
         const auto &variants = guarantee_adapter.variants();
         REQUIRE(variants.size() == 5);
-        CHECK(variants[0].settings.safety_stop);
+        CHECK(i4sim::safety_stop_on(variants[0].settings));
+        CHECK_FALSE(i4sim::guaranteed_avoidance(variants[0].settings));
         for (std::size_t v = 1; v < variants.size(); ++v) {
             CAPTURE(variants[v].name);
-            CHECK(variants[v].settings.profile == i4sim::SteeringProfile::reciprocal);
-            CHECK_FALSE(variants[v].settings.safety_stop);
+            CHECK(i4sim::guaranteed_avoidance(variants[v].settings));
+            CHECK_FALSE(i4sim::safety_stop_on(variants[v].settings));
             CHECK(variants[v].settings.steps_per_second == 200u << (v - 1));
         }
     }
@@ -372,7 +373,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         // which split columns it holds and are compared once the recording is made anew.
         CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
               std::vector<std::string>{"border_stop_ticks", "infeasible_stop_ticks", "border_contact_ticks",
-                                       "infeasible_solves"});
+                                       "infeasible_solves", "unguarded_solves"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));

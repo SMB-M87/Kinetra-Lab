@@ -34,8 +34,9 @@ struct ExperimentalRvoSteering {};
 /// whose avoidance can be limited.
 struct ReciprocalSteering {};
 /// The settings of Reciprocal's avoidance (kinetra::avoid_collisions) under `motion`: its limits,
-/// horizon and clearance, its rounding guards and the switches of #245 that `motion` turns on, for
-/// a mover that moves by its end velocity over one step (dt = 1).
+/// horizon and clearance, its rounding guards, the switches of #245 that `motion` turns on, and
+/// under guaranteed avoidance the hard constraints (kinetra::AvoidanceGuarantee::hard), for a
+/// mover that moves by its end velocity over one step (dt = 1).
 kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion);
 /// Whether the snapshot's mover `id`, `body`, shares avoidance with the movers that steer
 /// around it: not when it stands fixed (held, standing, holding the right of way) or traffic
@@ -92,6 +93,10 @@ class MoverSteering {
     /// (kinetra::AvoidanceResult::feasible false): no velocity within the limits satisfied every
     /// constraint, so the minimax relaxation let a pair close. replay() does not count.
     std::uint64_t infeasible_solves() const { return infeasible_solves_; }
+    /// Mover-ticks, over the whole run, in which guaranteed avoidance found a neighbor or border
+    /// that started outside the guarantee (kinetra::AvoidanceResult::unguarded), closer than the
+    /// clearance with the braking distances counted. replay() does not count.
+    std::uint64_t unguarded_solves() const { return unguarded_solves_; }
     /// Whether each tick keeps what the movers' steering read, for refill() (Simulation::
     /// keep_steering()); off by default, so a headless run copies nothing. Takes effect from
     /// the next tick.
@@ -135,10 +140,11 @@ class MoverSteering {
         const PerTickSettings &motion;
     };
 
-    /// What steer() tells of one mover's steering: whether it counts as limited, and whether
-    /// its reciprocal avoidance was infeasible (kinetra::AvoidanceResult::feasible false).
+    /// What steer() tells of one mover's steering: whether it counts as limited, whether its
+    /// reciprocal avoidance was infeasible (kinetra::AvoidanceResult::feasible false), and
+    /// whether under the guarantee it had a pair outside it (AvoidanceResult::unguarded).
     struct Steered {
-        bool limited{}, infeasible{};
+        bool limited{}, infeasible{}, unguarded{};
     };
     /// Steers mover `index`, the fleet's `m`, from `read` under its profile's alternative of
     /// ProfileSteering: writes `m.forces` and the aids when it is aided.
@@ -159,7 +165,7 @@ class MoverSteering {
     void constrain(Call &call);
 
     std::size_t avoidance_limited_{};
-    std::uint64_t infeasible_solves_{};
+    std::uint64_t infeasible_solves_{}, unguarded_solves_{};
     bool keep_inputs_{};
     /// The choice of the diagnosis and the aids of the last tick, or of the last refill.
     Record record_;
@@ -174,6 +180,13 @@ class MoverSteering {
     std::vector<kinetra::Body> plain_neighbors_;
     /// `around.neighbors` as plain bodies, in plain_neighbors_.
     const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);
+    /// What guaranteed avoidance avoids: `around.agents`, and its borders as fixed boxes with hard
+    /// constraints alone, which keep a mover at `start` at least `border_gap_mm` from each under
+    /// a clearance of `clearance` (border_agent()).
+    std::vector<kinetra::AvoidanceAgent> guarded_agents_;
+    std::span<const kinetra::AvoidanceAgent> guarded_agents(const kinetra::Body &start,
+                                                            const Surroundings &around, float clearance,
+                                                            const PerTickSettings &motion);
 };
 
 /// What the replay of the movers' steering works on: the steering, the fleet of the last

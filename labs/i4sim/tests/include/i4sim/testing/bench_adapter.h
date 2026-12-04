@@ -45,8 +45,8 @@ struct BenchVariant {
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 /// The switches of a variant from its `geometry` object as JSON text (GeometrySettings, #245):
-/// `exactPredicates`, each a boolean that turns its switch on or off; the others keep their
-/// defaults, off. Throws std::runtime_error naming `context` for text that is no JSON object, a
+/// `exactPredicates` and `guaranteedAvoidance`, each a boolean that turns its switch on or off; the others
+/// keep their defaults, off. Throws std::runtime_error naming `context` for text that is no JSON object, a
 /// property that names no switch, or a value that is no boolean.
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context);
 
@@ -71,14 +71,15 @@ class BenchAdapter {
     /// goal; the violations of each invariant (see Invariant) and the first one's tick, empty
     /// without one. Last, the causes of #245's baseline (step 2), in ticks: of `safety_stop_ticks`
     /// those a border cut and those after an infeasible solve of reciprocal avoidance, of
-    /// `contact_ticks` those with a border, and the mover-ticks with an infeasible solve.
+    /// `contact_ticks` those with a border, and the mover-ticks with an infeasible solve; and the
+    /// mover-ticks in which guaranteed avoidance had a pair outside the guarantee (step 6).
     static constexpr std::string_view columns =
         "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,stuck_movers,"
         "stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,safety_stops,"
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
-        "infeasible_solves";
+        "infeasible_solves,unguarded_solves";
 
     /// Loads the floor of every scenario of `experiment` and reads the motion settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
@@ -202,6 +203,8 @@ class BenchMetrics {
         Metric{"border_contact_s", "pair-seconds in contact between a mover and a border", true, false, true},
         Metric{"infeasible_solve_mover_s", "mover-seconds with an infeasible solve of reciprocal avoidance",
                true, false, false},
+        Metric{"unguarded_solve_mover_s", "mover-seconds with a pair outside the guarantee", true, false,
+               false},
     };
     /// Lexicographic, with the design's margins (D4): none on contacts, 1 % on throughput and
     /// 5 % on waiting.

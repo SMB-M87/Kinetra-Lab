@@ -215,6 +215,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.geometry must be a JSON object");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"rotationalSweep": true}})"}}),
            "Unknown property in variants.a.geometry: rotationalSweep");
+    expect(fault({"test-environment"}, {{"a", R"({"geometry": {"guaranteedAvoidance": "on"}})"}}),
+           "variants.a.geometry.guaranteedAvoidance must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
 }
@@ -226,6 +228,7 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
                  {"empty", R"({"geometry": {}})"},
                  {"without", "{}"}});
     CHECK(bench.variants()[0].settings.geometry.exact_predicates);
+    CHECK_FALSE(bench.variants()[0].settings.geometry.guaranteed_avoidance);
     CHECK(bench.variants()[0].settings.profile == SteeringProfile::reciprocal);
     CHECK_FALSE(bench.variants()[1].settings.geometry.exact_predicates);
     CHECK_FALSE(bench.variants()[2].settings.geometry.exact_predicates);
@@ -330,7 +333,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     // The new metrics after `ticks`, the rates to ten digits, and the invariants with the
     // first violation's tick.
@@ -347,9 +350,10 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.infeasible_stop_ticks = 2;
     result.border_contact_ticks = 1;
     result.infeasible_solves = 11;
+    result.unguarded_solves = 5;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     // As many values as columns after the key: variant, scenario and seed.
@@ -458,24 +462,41 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     // 72,000 ticks; 57 cuts, 7 of them negligible; after the warm-up 150 products per hour,
     // 36 mover-seconds waiting of 720 with a goal, and one conservation violation; of the stop
     // ticks 10 cut by a border and 20 after an infeasible solve, of the contact ticks 40 with a
-    // border, and 400 infeasible solves.
+    // border, 400 infeasible solves and 60 with a pair outside the guarantee.
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,  "test-environment",
-                                        "1",      "18",
-                                        "3",      "100",
-                                        "2.5",    "1",
-                                        "4",      "0",
-                                        "0",      "0",
-                                        "6",      "2",
-                                        "50",     "72000",
-                                        "57",     "7",
-                                        "150",    "36",
-                                        "720",    "0",
-                                        "0",      "1",
-                                        "9000",   "10",
-                                        "20",     "40",
-                                        "400",    "250",
-                                        "288000", "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,
+                                        "test-environment",
+                                        "1",
+                                        "18",
+                                        "3",
+                                        "100",
+                                        "2.5",
+                                        "1",
+                                        "4",
+                                        "0",
+                                        "0",
+                                        "0",
+                                        "6",
+                                        "2",
+                                        "50",
+                                        "72000",
+                                        "57",
+                                        "7",
+                                        "150",
+                                        "36",
+                                        "720",
+                                        "0",
+                                        "0",
+                                        "1",
+                                        "9000",
+                                        "10",
+                                        "20",
+                                        "40",
+                                        "400",
+                                        "60",
+                                        "250",
+                                        "288000",
+                                        "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
@@ -485,7 +506,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     // The causes split the 50 stop ticks into 40 by a neighbor and 10 by a border, and the 100
     // contact ticks into 60 between movers and 40 with a border.
     const std::vector<double> expected{0.75, 150, 180, 36,     1,   3,    57,  7,   2,   0.25, 0.5,
-                                       6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2};
+                                       6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2,    0.3};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
