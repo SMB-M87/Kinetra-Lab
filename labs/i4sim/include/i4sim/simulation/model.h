@@ -99,11 +99,12 @@ struct NumericsSettings {
     /// Improved's steering avoids with Kinetra's bounded escape (`kinetra::SteerAvoidance::
     /// bounded_escape`): no step's velocity change carries the velocity across the edge of a
     /// look ahead; inside a neighbor's clearance the mover slides out; against a moving neighbor
-    /// each takes half of a correction; and a neighbor in front of the goal is passed at top
-    /// speed. The plain escape switched on and off at the edge of its look ahead and, at the
-    /// default step, chattered there in place: a velocity change of 120 mm/s a step against an
-    /// approach of 30 to 60 mm/s (#244). Reciprocal's seek has no obstacles and is not affected.
-    /// Off: the plain escape, as before.
+    /// each takes half of a correction; a neighbor in front of the goal is passed at top speed;
+    /// the floor's borders are its walls, so it takes no side one of them closes, and where
+    /// every side is closed it backs away. The plain escape switched on and off at the edge of
+    /// its look ahead and, at the default step, chattered there in place: a velocity change of
+    /// 120 mm/s a step against an approach of 30 to 60 mm/s (#244). Reciprocal's seek has no
+    /// obstacles and is not affected. Off: the plain escape, as before.
     bool bounded_escape{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <span>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -220,16 +221,22 @@ bool MoverSteering::steer_as(const ImprovedSteering &, Call &call) {
     const auto &read = call.read;
     const auto &around = read.around;
     const auto settings = steer_settings(read.motion, read.arrival, call.settings.arrival_radius);
+    // The bounded escape takes the borders as walls, so that it does not choose a side one of
+    // them closes; the plain escape reads none.
+    const auto walls = read.motion.settings.numerics.bounded_escape
+                           ? std::span<const kinetra::Segment>(around.edges)
+                           : std::span<const kinetra::Segment>{};
     if (call.aids) {
         // The same acceleration as steer(), with the encounter and the wanted velocity.
-        const auto steered = kinetra::steer_forces(call.agent, read.target, around.neighbors, settings);
+        const auto steered =
+            kinetra::steer_forces(call.agent, read.target, around.neighbors, settings, walls);
         m.forces.acceleration = steered.acceleration;
         call.aids->wanted = steered.desired;
         if (steered.encounter)
             call.aids->encounter =
                 encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
     } else {
-        m.forces.acceleration = kinetra::steer(call.agent, read.target, around.neighbors, settings);
+        m.forces.acceleration = kinetra::steer(call.agent, read.target, around.neighbors, settings, walls);
     }
     constrain(call);
     return false;
