@@ -271,7 +271,7 @@ Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/RE
 | In an experiment | For Demo |
 | --- | --- |
 | Scenario | A showcase by its `--scenario` name (`maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`), or `terrain-N`: Terrain with N initial agents (0 to 300). Gravity has no agents and is no scenario |
-| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)) |
+| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)); `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` ([paths](#paths)) |
 | Seed | Chaos's roaming points and Terrain's world and crowd, as in Demo, and each showcase agent's start offset; seed 0 runs the authored scene |
 | `seconds` | Simulated time at the variant's ticks per second, rounded up to a whole tick |
 | `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase), and `contact_episodes`, the times a pair of them, by handle, begins to touch, split into `agent_contact_episodes` (two agents), `player_contact_episodes` (the player with any of them) and `prop_contact_episodes` (a prop with an agent or a prop); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; `fingerprint`, every moving body's position and velocity after every tick; and how the agents' paths look ([paths](#paths)): `turning_per_unit`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks` |
@@ -288,7 +288,8 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | [comparison-smoke.json](experiments/comparison-smoke.json) | Bottleneck, 10 seeds of 10 s: reciprocal avoidance as the `baseline`, a copy of it and legacy steering | `kinetra_demo_bench_smoke`: the copy *equivalent*, legacy steering *worse* on tier 2, and two outputs of it equivalent by `compare` |
 | [convergence.json](experiments/convergence.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance at 60, 120 and 240 ticks per second against 480 as the `baseline`, under three `gates` | Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244), D9; [convergence](#convergence)) |
 | [guarantee.json](experiments/guarantee.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance with the guarantee against without as the `baseline`, under two `gates` | #245's acceptance for Demo ([the guarantee](#the-guarantee)): no contact episode between two agents in any run, legs per minute *not worse* within 1 % |
-| [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, under six `gates` | #247's acceptance for Demo ([paths](#paths)); until step 5 gives `smoothed` its switch both sides are today's routes, so its two gates toward a gain fail on `main` |
+| [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, `funnel_catmull_rom`, under six `gates` | #247's acceptance for Demo ([paths](#paths)) |
+| [paths-methods.json](experiments/paths-methods.json) | The same scenarios and seeds, today's routes as the `baseline` against every smoothing method and the default with pure pursuit, by Demo's objective | Every method reported ([paths](#paths)) |
 | [convergence-smoke.json](experiments/convergence-smoke.json) | Bottleneck, 10 seeds of 10 s, 240 ticks per second with the rules in seconds against an equal copy | `kinetra_demo_bench_smoke`: an A/A at another tick rate passes every gate |
 
 ```sh
@@ -348,6 +349,22 @@ The baseline, today's routes, measured on 2026-12-04 (Linux, GCC, Release, 30 se
 | Terrain, 24 agents | 0.541 | 1.010 | no legs |
 
 Tier 1 was zero in every run; contact episodes 2.15 and legs per minute 663.9 per scenario on average.
+
+**Smoothing (step 5).** A trip's planner, `route_planner()` of a `RoutePlanning` ([route.h](include/demo/world/route.h)), smooths `Navigation::path()` by `kinetra::smooth_path()` with the variant's method, over the corridor of the navigation's grid points (`TerrainStreamer::corridor_grid()`), samples half a resolution apart, a fillet of the turn radius of the top speed and acceleration, and the navigation's own clearance test; every commanded trip, every route wander leg and the player's walk plan through it. `pathFollowing: "pursuit"` steers by `kinetra::pursuit_target()` with the same look-ahead of 2 units instead of `route_target()`. The method `none`, the default, plans as before, bit for bit; a span that fails the clearance test falls back to the route's segment and counts in `Simulation::smoothing_fallbacks()`.
+
+Measured on 2026-12-04 with [paths-methods.json](experiments/paths-methods.json) (Linux, GCC, Release, 2,400 runs, 229 s), each against today's routes, pooled over the ten scenarios, with the 95 % interval:
+
+| Method | Turning | Peak curvature | Path length | Contact episodes | Legs per minute | Fallbacks per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| `shortcut` | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0 |
+| `funnel` | +1.0 % [+0.5, +1.6] | +1.7 % [+0.9, +2.5] | +0.1 % | +2.0 % [−9.2, +13.4] | −4.5 % [−5.3, −3.7] | 168 |
+| `catmull_rom` | −1.8 % [−2.4, −1.3] | −3.1 % [−3.8, −2.4] | −0.2 % | +11.6 % [−2.2, +25.5] | +1.0 % [+0.2, +1.7] | 56 |
+| `funnel_catmull_rom` | −1.7 % [−2.2, −1.2] | −2.6 % [−3.3, −1.9] | −0.3 % | +12.7 % [−0.2, +25.3] | +0.6 % [−0.1, +1.3] | 231 |
+| `chaikin` | −3.0 % [−3.5, −2.6] | −1.5 % [−2.2, −0.9] | −0.4 % | −4.0 % [−17.1, +9.5] | +0.3 % [−0.5, +1.1] | 83 |
+| `fillet` | −0.7 % [−1.1, −0.3] | +1.0 % [+0.4, +1.7] | −0.2 % | +10.1 % [−3.3, +23.3] | −0.1 % [−0.8, +0.7] | 37 |
+| `funnel_catmull_rom` and pursuit | −5.9 % [−6.4, −5.3] | −11.8 % [−12.4, −11.2] | −0.8 % | −7.8 % [−21.0, +4.2] | +4.8 % [+4.0, +5.7] | 209 |
+
+So no method meets [paths.json](experiments/paths.json)'s two gates toward a gain: only with pure pursuit does peak curvature fall beyond 10 %. Smoothing changes what turns along a route, and in most scenarios agents turn for other reasons: Corridor, Crossing and Circle plan straight routes, Terrain's agents wander by steering, Fleet and Swarm follow their slots by legs of a quarter second, and avoidance turns the crowds of Bottleneck, Chaos and Swarm. Where the route decides, the gain is clear: Maze −18 % turning and −18 % peak curvature, Doorway −6 % and −11 % with `funnel_catmull_rom`, −15 % turning with `chaikin`. Bottleneck turns more, +8 %, with 26 % more contact episodes: a taut path holds its agents to the corners of the gap. `shortcut` changes nothing, since `Navigation::path()` already pulls its route taut by line of sight. Which method Demo takes, and whether the gates measure route-following alone, is open in [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247).
 
 #### The comparison
 

@@ -1,0 +1,19 @@
+{
+  "lab": "demo",
+  "description": "Path smoothing methods of Demo (#247, step 5): today's grid routes against every smoothing method and against the default with pure pursuit, every showcase and Terrain with 24 agents, thirty seeds of a minute, judged by Demo's objective; the path columns are reported",
+  "seconds": 60,
+  "budgetSeconds": 900,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-24"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "grid",
+  "variants": {
+    "grid": {},
+    "shortcut": {"paths": {"pathSmoothing": "shortcut"}},
+    "funnel": {"paths": {"pathSmoothing": "funnel"}},
+    "catmull-rom": {"paths": {"pathSmoothing": "catmull_rom"}},
+    "funnel-catmull-rom": {"paths": {"pathSmoothing": "funnel_catmull_rom"}},
+    "chaikin": {"paths": {"pathSmoothing": "chaikin"}},
+    "fillet": {"paths": {"pathSmoothing": "fillet"}},
+    "funnel-catmull-rom-pursuit": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}}
+  }
+}

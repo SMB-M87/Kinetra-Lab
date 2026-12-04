@@ -186,6 +186,22 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
     CHECK((!read[2].geometry.exact_predicates && !read[2].geometry.rotational_sweep &&
            read[2].geometry.guaranteed_avoidance));
     CHECK_FALSE(read[3].geometry.guaranteed_avoidance);
+    // The path switches of #247 are off unless a variant sets them: a method by its name, and
+    // pure pursuit.
+    for (const auto &variant : bench.variants()) {
+        CHECK(variant.paths.smoothing == kinetra::PathSmoothing::none);
+        CHECK_FALSE(variant.paths.pursuit);
+    }
+    const auto paths = adapter(
+        {"maze"}, {{"default", R"({"paths": {"pathSmoothing": "funnel_catmull_rom"}})"},
+                   {"fillet", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"},
+                   {"none", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"}});
+    CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::funnel_catmull_rom);
+    CHECK_FALSE(paths.variants()[0].paths.pursuit);
+    CHECK(paths.variants()[1].paths.smoothing == kinetra::PathSmoothing::fillet);
+    CHECK(paths.variants()[1].paths.pursuit);
+    CHECK(paths.variants()[2].paths.smoothing == kinetra::PathSmoothing::none);
+    CHECK_FALSE(paths.variants()[2].paths.pursuit);
     CHECK(bench.event_file({.variant = 0, .scenario = 1, .seed = 7}) ==
           std::filesystem::path("zz-first") / "terrain-24-7.csv");
     // Every showcase is a scenario, and Terrain from no agents to the most.
@@ -239,6 +255,16 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "Unknown property in variants.a.geometry: exact");
     CHECK(fault({"maze"}, {{"a", R"({"geometry": {"rotationalSweep": 1}})"}}) ==
           "variants.a.geometry.rotationalSweep must be true or false");
+    // The path switches (#247): a method by its name, a following policy by its name.
+    CHECK(fault({"maze"}, {{"a", R"({"paths": "funnel"})"}}) == "variants.a.paths must be a JSON object");
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"smoothing": "funnel"}})"}}) ==
+          "Unknown property in variants.a.paths: smoothing");
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"pathSmoothing": "spline"}})"}})
+              .starts_with("variants.a.paths.pathSmoothing must be one of"));
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"pathSmoothing": true}})"}})
+              .starts_with("variants.a.paths.pathSmoothing must be one of"));
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"pathFollowing": "ahead"}})"}}) ==
+          R"(variants.a.paths.pathFollowing must be "visible" or "pursuit")");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -700,6 +726,24 @@ TEST_CASE("a run measures how its agents' paths look and changes nothing it coun
     CHECK(bench.run({.variant = 0, .scenario = 1, .seed = 1}, std::nullopt).measured_legs > 0);
 }
 
+TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)") {
+    const auto bench = adapter({"maze"},
+                               {{"default", "{}"},
+                                {"none", R"({"paths": {"pathSmoothing": "none"}})"},
+                                {"smoothed", R"({"paths": {"pathSmoothing": "funnel_catmull_rom"}})"}},
+                               10);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto none = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto smoothed = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    // The method none is today's planner, bit for bit.
+    CHECK(none.fingerprint == plain.fingerprint);
+    CHECK(none.smoothing_fallbacks == 0);
+    // Smoothing changes the motion, and in Maze, whose agents turn along their routes, they
+    // turn less.
+    CHECK(smoothed.fingerprint != plain.fingerprint);
+    CHECK(smoothed.turning_per_unit < plain.turning_per_unit);
+}
+
 TEST_CASE("every bundled Demo experiment builds an adapter") {
     std::size_t files = 0;
     for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DEMO_EXPERIMENT_DIR)) {
@@ -723,7 +767,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 8);
+    CHECK(files == 9);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.

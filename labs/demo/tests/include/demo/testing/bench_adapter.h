@@ -99,7 +99,7 @@ struct CrowdRun {
     double turning_per_unit{}, peak_curvature{}, path_length_ratio{};
     std::uint64_t measured_legs{};
     /// Spans of a smoothed route that failed the obstacle check and fell back to the route's own
-    /// segment (#247); zero while Demo smooths no route.
+    /// segment (#247, Simulation::smoothing_fallbacks()); zero with smoothing off.
     std::uint64_t smoothing_fallbacks{};
     /// Every moving body's position and velocity after every tick, and the number of agents,
     /// hashed (kinetra_lab::testing::Fingerprint): equal for equal runs on any machine.
@@ -138,6 +138,11 @@ struct BenchVariant {
     /// off unless the object turns it on: `exactPredicates` (step 3), `rotationalSweep` (step 4),
     /// `guaranteedAvoidance` (step 7).
     GeometrySettings geometry;
+    /// `"paths": {...}`, the switches of paths and path smoothing (#247), each off unless the
+    /// object sets it: `pathSmoothing`, a method by kinetra::PathSmoothing's name (`"none"`,
+    /// `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`,
+    /// `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` (step 5).
+    PathSettings paths;
 };
 
 /// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.

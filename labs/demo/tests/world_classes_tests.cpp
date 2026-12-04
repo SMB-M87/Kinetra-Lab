@@ -138,6 +138,51 @@ TEST_CASE("a body store's arrange replaces every body, and every earlier handle 
     CHECK_FALSE(store.world().contains(old));
 }
 
+TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of obstacles (#247)") {
+    // A wall between the start and the goal: the route bends around it.
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    const Vec2 from{-6, 0}, to{6, 0};
+    const auto route = navigation.path(from, to);
+    REQUIRE(route.size() > 1);
+    int fallbacks = 0;
+    // Off: Navigation::path(), bit for bit, whatever the corridor and motion.
+    const auto off =
+        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, &fallbacks);
+    CHECK(demo::route_planner(off)(from, to) == route);
+    CHECK(demo::route_planner(navigation)(from, to) == route);
+    // Every method ends where the route ends, and every segment from the start is clear or one
+    // of the route's own.
+    for (const auto method : {kinetra::PathSmoothing::shortcut, kinetra::PathSmoothing::funnel,
+                              kinetra::PathSmoothing::catmull_rom, kinetra::PathSmoothing::funnel_catmull_rom,
+                              kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
+        CAPTURE(int(method));
+        const auto planning = demo::route_planning(navigation, grid, demo::PathSettings{.smoothing = method},
+                                                   demo::MotionTuning{}, 1, &fallbacks);
+        const auto smoothed = demo::route_planner(planning)(from, to);
+        REQUIRE_FALSE(smoothed.empty());
+        CHECK(smoothed.back() == route.back());
+        Vec2 previous = from;
+        for (const Vec2 point : smoothed) {
+            CHECK(navigation.clear(previous, point));
+            previous = point;
+        }
+    }
+    CHECK(fallbacks >= 0);
+    // The player's walk plans and follows by the planning: pure pursuit heads along the route.
+    PlayerWalker walker;
+    const auto pursuit = demo::route_planning(
+        navigation, grid,
+        demo::PathSettings{.smoothing = kinetra::PathSmoothing::funnel_catmull_rom, .pursuit = true},
+        demo::MotionTuning{}, 1, &fallbacks);
+    REQUIRE(walker.walk_to(from, to, pursuit));
+    CHECK(walker.route().back() == route.back());
+    const Vec2 target = walker.advance(from, 0.1f, pursuit);
+    CHECK(kinetra::length(target - from) <= 2.0001f);
+}
+
 TEST_CASE("the player's walk ends on input and at its goal, and refuses a point that is not finite") {
     kinetra::Navigation navigation;
     navigation.rebuild({{-10, -10}, {10, 10}}, {});
