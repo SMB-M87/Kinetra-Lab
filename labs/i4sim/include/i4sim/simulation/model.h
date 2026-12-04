@@ -97,11 +97,12 @@ struct NumericsSettings {
     /// free cell, as before.
     bool holding_avoids_passages{};
     /// Improved's steering avoids with Kinetra's bounded escape (`kinetra::SteerAvoidance::
-    /// bounded_escape`): the escape velocity at top speed, but each step's velocity change only
-    /// as far as the look ahead just clears, and seek only to just before the edge. The escape
-    /// switched on and off at the edge of its look ahead and, at the default step, chattered
-    /// there in place: a velocity change of 120 mm/s a step against an approach of 30 to 60
-    /// mm/s (#244, Kinetra-Lab #411). Reciprocal's seek has no obstacles and is not affected.
+    /// bounded_escape`): no step's velocity change carries the velocity across the edge of a
+    /// look ahead; inside a neighbor's clearance the mover slides out; against a moving neighbor
+    /// each takes half of a correction; and a neighbor in front of the goal is passed at top
+    /// speed. The plain escape switched on and off at the edge of its look ahead and, at the
+    /// default step, chattered there in place: a velocity change of 120 mm/s a step against an
+    /// approach of 30 to 60 mm/s (#244). Reciprocal's seek has no obstacles and is not affected.
     /// Off: the plain escape, as before.
     bool bounded_escape{};
     /// #363: an arrival ends the trip's count of steps without progress

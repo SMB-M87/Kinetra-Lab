@@ -3449,6 +3449,32 @@ TEST_CASE("crossing encounters reach both goals without contacts") {
     check_encounters(true);
 }
 
+TEST_CASE("Improved's bounded escape changes its avoidance and keeps a factory free of contacts") {
+    // The fixture's encounters are planned apart, so the escape never fires there; a factory's
+    // traffic needs it. The switch must take effect, and SAFETY STOP must still keep every pair
+    // apart.
+    const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
+    for (const int steps : {200, 1600}) {
+        CAPTURE(steps);
+        const auto run = [&](bool bounded) {
+            Simulation factory(blueprint, 1);
+            auto settings = factory.motion_settings();
+            settings.steps_per_second = steps;
+            settings.numerics.bounded_escape = bounded;
+            factory.configure_motion(settings);
+            factory.run();
+            std::vector<Vec2> positions;
+            for (long tick = 0; tick < 30L * steps; ++tick)
+                factory.tick();
+            CHECK_MESSAGE(factory.motion().collisions() == 0, "A factory run made contact");
+            for (const auto &mover : factory.fleet().movers)
+                positions.push_back(mover.body.position);
+            return positions;
+        };
+        CHECK_MESSAGE(run(true) != run(false), "The switch changes no mover's position");
+    }
+}
+
 TEST_CASE("drawing interpolates between a mover's last two ticks") {
     Simulation simulation(load_blueprint(i4sim::test::showcase_blueprint("predictive-passing")));
     simulation.set_workload(false);
