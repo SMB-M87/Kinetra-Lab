@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -30,9 +31,12 @@ std::string totals_text(const Simulation &simulation, double measured_ups) {
     const auto &motion = simulation.motion_settings();
     std::ostringstream text;
     // Reached, then asked for, as in Demo; the bitmap font has no parentheses.
-    text << "TICK " << simulation.ticks() << " UPS " << std::llround(measured_ups) << "/"
-         << simulation.updates_per_second() << " CONTACTS " << simulation.motion().collisions()
-         << " DURATION " << simulation.motion().contact_ticks();
+    // Times show in seconds, never in ticks: the step is a numerical choice, not part of the factory.
+    text << "TIME " << std::fixed << std::setprecision(2) << simulation.time() << " S UPS "
+         << std::llround(measured_ups) << "/" << simulation.updates_per_second() << " CONTACTS "
+         << simulation.motion().collisions() << " DURATION "
+         << double(simulation.motion().contact_ticks()) / motion.steps_per_second << " S"
+         << std::defaultfloat;
     if (motion.predictive_passing && supports_predictive_passing(motion.profile))
         text << " PASS " << simulation.passing().pairs();
     if (motion.corridor_traffic)

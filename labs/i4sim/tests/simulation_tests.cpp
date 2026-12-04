@@ -1926,6 +1926,9 @@ TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck
         standstill.tick();
     CHECK(wait(0).current == doctest::Approx(0.1));
     CHECK(wait(0).total == doctest::Approx(previous_total + 0.1));
+    // Every time the inspector shows is in seconds, the contact time among them.
+    CHECK(inspection_value(inspect_mover(standstill, 0), "CONTACT") ==
+          kinetra::inspector_number(double(a.collision_ticks) / 200) + " S");
     standstill = Simulation(corridor_fixture());
     CHECK(inspection_value(inspect_mover(standstill, 0), "TOTAL WAIT") ==
           kinetra::inspector_number(0.0) + " S");

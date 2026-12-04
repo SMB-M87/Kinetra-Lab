@@ -66,7 +66,7 @@ Ctrl or SETTINGS opens the modal settings panel, with BLUEPRINTS back to the blu
 | Shift + left click | Send the selected mover there as a manual goal |
 | Escape / M | On the blueprint screen, leave i4sim |
 
-A setting or goal the simulation rejects shows its reason as a red message and changes nothing. The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](include/i4sim/simulation/motion_aids.h), [screenshot](../../docs/media/i4sim-aids.png)).
+Every time the HUD and the inspector show is in simulated seconds, never in ticks: i4sim has a real scale, and its step is a numerical choice that must not show in what it measures (the HUD's TIME and contact DURATION, the inspector's waits, contact time and when a stall was detected). Labs without a scale, Demo and Dotio, may count in ticks. A setting or goal the simulation rejects shows its reason as a red message and changes nothing. The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](include/i4sim/simulation/motion_aids.h), [screenshot](../../docs/media/i4sim-aids.png)).
 
 ## Concepts
 
