@@ -20,52 +20,11 @@ inline constexpr float slow_radius = 1;
 /// radius is invalid for the steering code.
 inline constexpr float stop_radius = 0.08f;
 
-/// The switches of the numerical foundation (#244): one flag per behavior change of its plan,
-/// each off by default so that a run keeps today's results, until the plan's last step turns
-/// every one on, removes it and records once (D10). Set only by a bench variant's `numerics`
-/// object; no debug row shows it.
-struct NumericsSettings {
-    /// Step 4 (D7): every rounding guard of Kinetra's steering, avoidance and contacts relative
-    /// to the magnitudes it compares (`kinetra::ToleranceMode::relative`), and none of them
-    /// scaled by the simulation's `length_scale` any more. Model thresholds keep their world
-    /// units. Off: every guard absolute, as before.
-    bool relative_guards{};
-    /// Step 10 (S5): the rules that counted in ticks count in seconds, each at the value it had
-    /// at Demo's 120 ticks per second (`reference_tick_seconds`), so that a run at 120 ticks
-    /// per second is unchanged bit for bit and another tick rate keeps the same rules: the
-    /// passing lane guard's sample interval, the progress a passing plan must make, the time
-    /// within which reciprocal avoidance escapes an overlap, the wander angle's drift, which
-    /// becomes a random walk whose spread per second does not depend on the tick, and the
-    /// command interval of a follow script (Fleet, Swarm), which keeps its remainder instead
-    /// of rounding up to whole ticks. Off: each per tick, as before.
-    bool rules_in_seconds{};
-    /// Found by step 10's convergence check: an agent arrives at the state after the world's
-    /// step that reached its goal, at the end of the tick (D3's phases), and not in the next
-    /// tick's navigation, after the showcase script has already given its next command. Off:
-    /// a leg that reached its goal in the tick before a command loses its arrival, which a
-    /// coarser tick does more often.
-    bool arrival_after_move{};
-    /// Step 9 (S6, D8): the simulation computes near its own origin (Simulation::origin()),
-    /// the corner of a terrain chunk, rather than at world coordinates. arrange() puts it at
-    /// the chunk that holds its navigation area's center, so a layout moved by whole chunks
-    /// runs bit for bit as the unmoved one; in Terrain, stream() moves it to the player's chunk
-    /// once the player is more than Simulation::rebase_chunks chunks from it (a floating
-    /// origin). 32,768 units out floats step by 1/256 of a unit, more than the contact slop;
-    /// near the origin by at most 1/32,768. Read by arrange() and stream(). Off: the
-    /// simulation's origin is the world's, as before.
-    bool local_origin{};
-    /// Found by step 10's convergence check (Doorway at 60 ticks per second, decided by the
-    /// user on 2026-12-04): an agent whose avoidance of movers pushed it off its route, so far
-    /// that the way to its next waypoint is no longer clear of terrain, plans its route again
-    /// from where it is, at most every Agent::off_route_replan_seconds, rather than steer
-    /// straight into the terrain the route went around. A model change. Off: it follows the
-    /// route it has until the next plan.
-    bool replan_off_route{};
-};
-
 /// The tick, in seconds, at which Demo's rules that once counted in ticks were tuned: one tick
 /// at 120 ticks per second, as a float, which is what the simulation receives as its step.
-/// NumericsSettings::rules_in_seconds keeps each such rule at its value at this tick.
+/// Each such rule keeps its value at this tick at every tick rate (#244, S5): the passing lane
+/// guard's sample interval and progress, the time within which reciprocal avoidance escapes an
+/// overlap, the wander angle's drift and a follow script's command interval.
 inline constexpr float reference_tick_seconds = float(1.0 / 120);
 
 /// Motion limits and local avoidance of the agents and of a player that follows a route, in
@@ -92,8 +51,6 @@ struct MotionTuning {
     /// Reciprocal avoidance only: fraction of the wanted speed added toward the right-hand
     /// passing side near neighbors ahead; zero switches the preference off.
     float passing_bias{0.05f};
-    /// The numerical foundation's switches, every one off by default.
-    NumericsSettings numerics;
 };
 
 /// How agents wander, in world units, seconds and radians.

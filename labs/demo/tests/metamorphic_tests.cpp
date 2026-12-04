@@ -109,10 +109,10 @@ struct Outcome : kinetra_lab::testing::PassingTally {
     std::vector<kinetra::PassingEvent> events;
 };
 
-/// Runs `scene` transformed by `transform`, under reciprocal avoidance or legacy steering, with
-/// the local origin (#244's step 9, NumericsSettings::local_origin) on or off. Goals, arrivals
-/// and the closest approach are in the simulation's coordinates, relative to its origin.
-Outcome run(const Scene &scene, const Transform &transform, bool reciprocal, bool local_origin = false) {
+/// Runs `scene` transformed by `transform`, under reciprocal avoidance or legacy steering. Goals,
+/// arrivals and the closest approach are in the simulation's coordinates, relative to its
+/// origin.
+Outcome run(const Scene &scene, const Transform &transform, bool reciprocal) {
     std::vector walls{wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}),
                       wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
     walls.insert(walls.end(), scene.inner.begin(), scene.inner.end());
@@ -129,7 +129,6 @@ Outcome run(const Scene &scene, const Transform &transform, bool reciprocal, boo
     const auto area = demo::testing::arena_area;
     const auto a = transformed(area.min, transform), b = transformed(area.max, transform);
     demo::Simulation world(0, 7, demo::Scenario::gravity);
-    world.tuning().motion.numerics.local_origin = local_origin;
     world.arrange(std::move(movers), 0, std::move(walls),
                   {{std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)}});
     Outcome result;
@@ -205,14 +204,14 @@ std::string describe_parting(const Outcome &base, const Outcome &other, const Tr
 enum class Models { both, reciprocal, legacy };
 
 /// Requires of `scene` that its run transformed by `transform` gives its authored run, within
-/// the tolerances, under the motion models `models`, with the local origin on or off.
+/// the tolerances, under the motion models `models`.
 void check_relation(std::string_view name, const Scene &scene, const Transform &transform,
-                    Models models = Models::both, bool local_origin = false) {
+                    Models models = Models::both) {
     for (const bool reciprocal : {true, false}) {
         if ((models == Models::reciprocal && !reciprocal) || (models == Models::legacy && reciprocal))
             continue;
-        const auto base = run(scene, {}, reciprocal, local_origin);
-        const auto other = run(scene, transform, reciprocal, local_origin);
+        const auto base = run(scene, {}, reciprocal);
+        const auto other = run(scene, transform, reciprocal);
         std::ostringstream report;
         report << name << " on " << scene.name
                << (reciprocal ? " under reciprocal avoidance" : " under legacy steering")
@@ -343,9 +342,6 @@ struct ScaledModel {
     demo::WanderMode wander{demo::WanderMode::steering};
     /// Agents alternate a disc, a box and a pentagon rather than all discs.
     bool mixed_shapes{};
-    /// The numerical foundation's relative rounding guards (#244, step 4), which no length
-    /// scales.
-    bool relative_guards{};
 };
 
 /// Runs `scene` with every length and speed times `factor`.
@@ -380,7 +376,6 @@ ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor)
     tuning.wander.mode = model.wander;
     tuning.wander.range *= factor;
     tuning.wander.reach *= factor;
-    tuning.motion.numerics.relative_guards = model.relative_guards;
     world.arrange(std::move(movers), 0, std::move(walls), {area.min * factor, area.max * factor});
     world.place_agents(world.bodies().movers().subspan(1), 7);
     world.set_reciprocal_avoidance(model.reciprocal);
@@ -433,9 +428,8 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
         std::ostringstream name;
         name << scene.name << (model.reciprocal ? " under reciprocal avoidance" : " under legacy steering")
              << (model.mixed_shapes ? " with mixed shapes" : "")
-             << (model.wander == demo::WanderMode::route ? " wandering by route" : "")
-             << (model.relative_guards ? " with relative guards" : "") << " scaled by " << factor
-             << " (mover 0 is the player)";
+             << (model.wander == demo::WanderMode::route ? " wandering by route" : "") << " scaled by "
+             << factor << " (mover 0 is the player)";
         INFO(name.str());
         const auto other = run_scaled(scene, model, factor);
         REQUIRE(other.positions.size() == base.positions.size());
@@ -467,37 +461,19 @@ TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
     check_scaling(doorway(), {.wander = demo::WanderMode::route});
 }
 
-TEST_CASE("with relative rounding guards, unscaled, scenes scaled by a power of two run bit for bit scaled") {
-    for (const auto &scene : {head_on(), column(), crossing(), doorway()})
-        for (const bool reciprocal : {true, false})
-            check_scaling(scene, {.reciprocal = reciprocal, .mixed_shapes = true, .relative_guards = true});
-    check_scaling(doorway(), {.wander = demo::WanderMode::route, .relative_guards = true});
-}
-
 // Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so
 // that the change that fixes it drops the mark. KINETRA_PRINT_GOLDEN=1 and -tc='<name>' replay
 // one with its arrivals, closest approach and the tick where the runs part.
 
-TEST_CASE("finding: the doorway under legacy steering parts under every turn, a move and a reorder" *
+TEST_CASE("finding: the doorway under legacy steering parts under every turn and a reorder" *
           doctest::should_fail()) {
     // Under reciprocal avoidance every turn keeps the agents within 0.0001 units of their turned
     // paths, and under legacy steering the head-on, column and crossing scenes within 0.003. The doorway
-    // under legacy steering does not: a turn changes its arrivals by up to 425 ticks and its passing plans, a
-    // move by a chunk by 16 ticks, a reorder by 8. Its six agents jostle in the doorway, so the run amplifies
-    // any change in the order of the world's work.
-    for (const Transform transform :
-         {Transform{1}, Transform{2}, Transform{3}, Transform{0, {chunk, 2 * chunk}}, Transform{0, {}, true}})
+    // under legacy steering does not: a turn changes its arrivals and its passing plans, a reorder its
+    // arrivals. Its six agents jostle in the doorway, so the run amplifies any change in the order of the
+    // world's work. A move by whole chunks is exact (below).
+    for (const Transform transform : {Transform{1}, Transform{2}, Transform{3}, Transform{0, {}, true}})
         check_relation("legacy doorway", doorway(), transform, Models::legacy);
-}
-
-TEST_CASE("finding: 1024 chunks from the origin every scene arrives late" * doctest::should_fail()) {
-    // At 32,768 units floats step by 1/256 of a unit, more than the 0.001 contact slop: the
-    // agents part from their authored paths from the 14th tick, arrive 6 to 112 ticks late, and
-    // the crossing's closest approach changes by 0.58 units. With the local origin (#381, the
-    // case below) the relation holds bit for bit; the mark goes when #244's last step turns
-    // that switch on for good.
-    for (const auto &scene : {head_on(), column(), crossing(), doorway()})
-        check_relation("far move", scene, {0, {1024 * chunk, 0}});
 }
 
 // The local origin (#244's step 9, #381): arrange() simulates a layout relative to the corner
@@ -505,21 +481,22 @@ TEST_CASE("finding: 1024 chunks from the origin every scene arrives late" * doct
 // unmoved layout's coordinates. Its run is then the unmoved run bit for bit, in the simulation's
 // coordinates, wherever it lies, as long as its world coordinates hold its positions exactly.
 
-TEST_CASE("with a local origin, 1024 chunks from the origin every scene keeps the relation") {
+TEST_CASE("1024 chunks from the origin every scene keeps the relation") {
+    // Before the local origin, at 32,768 units floats stepped by 1/256 of a unit, more than the
+    // 0.001 contact slop, and the agents arrived 6 to 112 ticks late (#381).
     for (const auto &scene : {head_on(), column(), crossing()})
-        check_relation("far move with a local origin", scene, {0, {1024 * chunk, 0}}, Models::both, true);
-    check_relation("far move with a local origin", doorway(), {0, {1024 * chunk, 0}}, Models::reciprocal,
-                   true);
+        check_relation("far move", scene, {0, {1024 * chunk, 0}});
+    check_relation("far move", doorway(), {0, {1024 * chunk, 0}}, Models::reciprocal);
 }
 
-TEST_CASE("with a local origin, scenes moved by whole chunks run bit for bit as unmoved") {
-    // The doorway under legacy steering too, which parts under a move without the local origin
-    // (the finding above). The offsets keep every coordinate of the scenes exact in the world:
+TEST_CASE("scenes moved by whole chunks run bit for bit as unmoved") {
+    // The doorway under legacy steering too, which parts under a turn and a reorder (the finding
+    // above). The offsets keep every coordinate of the scenes exact in the world:
     // whole and half units move exactly, but the doorway's rows at 1.8 units from its axis do
     // not once moved along y, so the doorway moves along x only.
     for (const auto &scene : {head_on(), column(), crossing(), doorway()})
         for (const bool reciprocal : {true, false}) {
-            const auto base = run(scene, {}, reciprocal, true);
+            const auto base = run(scene, {}, reciprocal);
             CHECK(base.origin == Vec2{});
             for (const Transform transform :
                  {Transform{0, {chunk, 2 * chunk}}, Transform{0, {1024 * chunk, 0}},
@@ -529,7 +506,7 @@ TEST_CASE("with a local origin, scenes moved by whole chunks run bit for bit as 
                 CAPTURE(scene.name);
                 CAPTURE(reciprocal);
                 CAPTURE(transform.offset.x);
-                const auto other = run(scene, transform, reciprocal, true);
+                const auto other = run(scene, transform, reciprocal);
                 CHECK(other.origin == transform.offset);
                 CHECK(other.arrival_ticks == base.arrival_ticks);
                 CHECK(std::bit_cast<std::uint32_t>(other.closest) ==
@@ -586,10 +563,9 @@ void take_player(demo::Simulation &scene, kinetra::Camera2D &camera, Vec2 to) {
 }
 
 /// Terrain from seed 42 with 8 agents, the player taken to each of `stops` in turn and left
-/// there for `ticks` ticks, with the local origin on or off.
-TerrainRun travel(std::span<const Vec2> stops, int ticks, bool local_origin) {
+/// there for `ticks` ticks.
+TerrainRun travel(std::span<const Vec2> stops, int ticks) {
     demo::Simulation scene(8, 42);
-    scene.tuning().motion.numerics.local_origin = local_origin;
     auto camera = demo::testing::session_camera();
     TerrainRun run;
     for (const auto stop : stops) {
@@ -615,8 +591,7 @@ TerrainRun travel(std::span<const Vec2> stops, int ticks, bool local_origin) {
 }
 } // namespace
 
-TEST_CASE("with a local origin, a Terrain run far out that rebased on its way runs bit for bit as one that "
-          "did not") {
+TEST_CASE("a Terrain run far out that rebased on its way runs bit for bit as one that did not") {
     // 1,024 chunks out, at once or by way of a stop past the limit and one 625 chunks the other
     // way, where the origin moves twice. Arriving far out evicts every mover but the player and
     // the terrain, so both runs then hold the same bodies in the same order.
@@ -624,8 +599,8 @@ TEST_CASE("with a local origin, a Terrain run far out that rebased on its way ru
     const Vec2 far{1024 * chunk + 40, -18};
     const std::vector<Vec2> direct{far};
     const std::vector<Vec2> detour{{600, -18}, {-20000, 5000}, far};
-    const auto at_once = travel(direct, ticks, true);
-    const auto rebased = travel(detour, ticks, true);
+    const auto at_once = travel(direct, ticks);
+    const auto rebased = travel(detour, ticks);
     const Vec2 corner{1025 * chunk, -chunk};
     CHECK(at_once.origins.back() == corner);
     CHECK(rebased.origins.back() == corner);
@@ -646,9 +621,8 @@ TEST_CASE("with a local origin, a Terrain run far out that rebased on its way ru
     }
     CHECK_MESSAGE(!parted, "The runs part at tick " << *parted << " after arriving far out");
     // Far out the simulation computes near its own origin: within the area it keeps around the
-    // player, where floats step by at most 1/32,768 of a unit. Without the local origin it
-    // computes 32,768 units out, where they step by 1/256.
+    // player, where floats step by at most 1/32,768 of a unit, not 32,768 units out, where
+    // they step by 1/256.
     const float limit = float(demo::Simulation::rebase_chunks) * chunk;
     CHECK(at_once.largest < limit);
-    CHECK(travel(direct, 1, false).largest > 1024 * chunk);
 }

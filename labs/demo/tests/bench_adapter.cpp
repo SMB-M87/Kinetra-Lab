@@ -97,28 +97,6 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                                          std::to_string(min_ticks_per_second) + " to " +
                                          std::to_string(max_ticks_per_second));
             variant.ticks_per_second = value.get<unsigned>();
-        } else if (key == "numerics") {
-            // Each step of #244's plan adds its switch here, a boolean that defaults to off.
-            if (!value.is_object())
-                throw std::runtime_error(where + ".numerics must be a JSON object");
-            for (const auto &[switch_name, flag] : value.items()) {
-                bool *setting = nullptr;
-                if (switch_name == "relativeGuards")
-                    setting = &variant.numerics.relative_guards;
-                else if (switch_name == "rulesInSeconds")
-                    setting = &variant.numerics.rules_in_seconds;
-                else if (switch_name == "arrivalAfterMove")
-                    setting = &variant.numerics.arrival_after_move;
-                else if (switch_name == "replanOffRoute")
-                    setting = &variant.numerics.replan_off_route;
-                else if (switch_name == "localOrigin")
-                    setting = &variant.numerics.local_origin;
-                else
-                    throw std::runtime_error("Unknown property in " + where + ".numerics: " + switch_name);
-                if (!flag.is_boolean())
-                    throw std::runtime_error(where + ".numerics." + switch_name + " must be true or false");
-                *setting = flag.get<bool>();
-            }
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }
@@ -472,7 +450,6 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
     scene->tuning().wander.mode = variant.wander;
     scene->set_reciprocal_avoidance(variant.reciprocal);
     scene->set_passing(variant.passing);
-    scene->tuning().motion.numerics = variant.numerics;
     offset_starts(*scene, seed);
     auto camera = session_camera();
     Observer observer(*scene, variant.ticks_per_second, events);

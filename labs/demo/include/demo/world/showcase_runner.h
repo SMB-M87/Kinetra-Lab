@@ -45,9 +45,8 @@ class ShowcaseRunner {
   private:
     std::optional<Showcase> showcase_;
 
-    /// Advances the script by `dt` seconds under `numerics` and ends the passing plans of the
-    /// agents it commanded.
-    void advance(float dt, std::span<Agent> agents, PassingAdapter &passing,
-                 const NumericsSettings &numerics = {});
+    /// Advances the script by `dt` seconds and ends the passing plans of the agents it
+    /// commanded.
+    void advance(float dt, std::span<Agent> agents, PassingAdapter &passing);
 };
 } // namespace demo

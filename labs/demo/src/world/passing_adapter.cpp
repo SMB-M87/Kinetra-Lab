@@ -22,13 +22,12 @@ constexpr float passing_arrival_distance = 0.3f;
 /// Share of the top speed below which an agent at a lane target counts as standing there.
 /// Steering slows down within slow_radius, so an agent passes this well before it stops.
 constexpr float passing_stop_fraction = 0.25f;
-/// Share of the distance of one tick at the speed limit by which the participants of a plan
-/// must come closer to their targets, together, to count as progressing. With the rules in
-/// seconds (NumericsSettings::rules_in_seconds) the tick is reference_tick_seconds at every
-/// tick rate, so the distance stays the same.
+/// Share of the distance of one reference tick (reference_tick_seconds) at the speed limit by
+/// which the participants of a plan must come closer to their targets, together, to count as
+/// progressing: the same distance at every tick rate.
 constexpr float passing_progress_fraction = 0.05f;
-/// Ticks between two predicted positions of another mover in the lane guard; with the rules
-/// in seconds, the seconds of that many reference ticks, rounded to whole ticks of the run.
+/// Reference ticks between two predicted positions of another mover in the lane guard; their
+/// seconds are rounded to whole ticks of the run.
 constexpr int passing_sample_ticks = 4;
 constexpr double passing_sample_seconds = passing_sample_ticks * double(reference_tick_seconds);
 /// Seconds the lane ahead of a waiting agent stays clear before it drives on; the longest
@@ -57,12 +56,9 @@ PassingCoordination passing_coordination(const MotionTuning &motion, float dt, f
     // The coordinator counts in ticks: speeds become world units per tick.
     const float speed = motion.max_speed * dt;
     const double ticks_per_second = 1.0 / dt;
-    // The two rules that counted in ticks. In seconds, each keeps its value at the reference
-    // tick: at 120 ticks per second the same numbers, bit for bit.
-    const bool in_seconds = motion.numerics.rules_in_seconds;
-    const int sample_ticks = in_seconds ? static_cast<int>(ticks_in(passing_sample_seconds, ticks_per_second))
-                                        : passing_sample_ticks;
-    const float progress_tick = in_seconds ? reference_tick_seconds : dt;
+    // The two rules that once counted in ticks keep their values at the reference tick (#244,
+    // S5).
+    const int sample_ticks = static_cast<int>(ticks_in(passing_sample_seconds, ticks_per_second));
     return {.margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
             .prediction = {speed, motion.max_acceleration * dt * dt,
                            static_cast<int>(std::ceil(motion.horizon / dt)), sample_ticks},
@@ -72,7 +68,7 @@ PassingCoordination passing_coordination(const MotionTuning &motion, float dt, f
             .resume_steps = ticks_in(passing_resume_seconds, ticks_per_second),
             .timeout_steps = ticks_in(passing_timeout_seconds, ticks_per_second),
             .retry_steps = ticks_in(passing_retry_seconds, ticks_per_second),
-            .progress_distance = motion.max_speed * progress_tick * passing_progress_fraction};
+            .progress_distance = motion.max_speed * reference_tick_seconds * passing_progress_fraction};
 }
 
 void PassingAdapter::replan_after(std::span<const PassingEvent> events, std::span<Agent> agents) const {

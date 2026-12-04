@@ -48,21 +48,13 @@ Vec2 Showcase::slot_target(std::size_t index) const {
     return follow->slot_target(index);
 }
 
-std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents,
-                                              const NumericsSettings &numerics) {
+std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents) {
     if (!std::isfinite(dt) || dt < 0)
         throw std::invalid_argument("A showcase advances by a finite time that is not negative");
     if (agents.size() != agent_count())
         throw std::invalid_argument("A showcase needs exactly the agents it was made for");
     legs_.begin(dt, agents);
-    std::visit(
-        [&](auto &script) {
-            if constexpr (std::is_same_v<std::decay_t<decltype(script)>, FollowScript>)
-                script.update(dt, agents, legs_, numerics);
-            else
-                script.update(dt, agents, legs_);
-        },
-        script_);
+    std::visit([&](auto &script) { script.update(dt, agents, legs_); }, script_);
     return legs_.commanded();
 }
 
