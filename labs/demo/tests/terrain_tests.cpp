@@ -1081,6 +1081,64 @@ TEST_CASE("an arranged scene holds the movers, then the obstacles, and plans aro
     CHECK_FALSE(scene.streamer().navigation().path({-12, 0}, {12, 0}).empty());
 }
 
+TEST_CASE("with a local origin, an arranged scene lies relative to the chunk that holds its center") {
+    demo::Simulation scene(1, 42);
+    CHECK(scene.origin() == Vec2{});
+    const auto &agent = scene.population().agents()[0];
+    const Vec2 home = agent.home(), goal = agent.goal();
+    scene.tuning().motion.numerics.local_origin = true;
+    // The navigation area's center (32,773, -59) lies in chunk (1024, -2), whose corner is
+    // (32,768, -64).
+    const Vec2 far{32768, -64};
+    Body walker;
+    walker.motion = Motion::controlled;
+    walker.radius = 0.32f;
+    walker.position = far + Vec2{-12, 0};
+    Body obstacle = wall_box(0);
+    obstacle.position = far;
+    scene.arrange({walker, follower_player(far + Vec2{-12, -15})}, 1, {obstacle},
+                  {far + Vec2{-15, -15}, far + Vec2{25, 25}});
+    CHECK(scene.origin() == far);
+    // Everything the simulation holds is relative to the origin, exactly.
+    CHECK(scene.bodies().world().body(scene.bodies().movers()[0]).position == Vec2{-12, 0});
+    CHECK(scene.bodies().world().body(scene.bodies().player()).position == Vec2{-12, -15});
+    CHECK(scene.streamer().loaded()[0].position == Vec2{});
+    CHECK_FALSE(scene.streamer().navigation().clear({-12, 0}, {12, 0}));
+    CHECK_FALSE(scene.streamer().navigation().path({-12, 0}, {12, 0}).empty());
+    // The kept agent stays where it was in the world.
+    CHECK(agent.home() == home - far);
+    CHECK(agent.goal() == goal - far);
+    // Off, the origin is the world's again, and the agent's points move back, each rounded
+    // once more as a coordinate 32,768 units out: within a float step there, 1/512 of a unit.
+    scene.tuning().motion.numerics.local_origin = false;
+    scene.arrange({walker, follower_player(far + Vec2{-12, -15})}, 1, {obstacle},
+                  {far + Vec2{-15, -15}, far + Vec2{25, 25}});
+    CHECK(scene.origin() == Vec2{});
+    CHECK(scene.bodies().world().body(scene.bodies().movers()[0]).position == walker.position);
+    CHECK(distance(agent.home(), home) <= 1.f / 512);
+    CHECK(distance(agent.goal(), goal) <= 1.f / 512);
+}
+
+TEST_CASE("a local origin that moves removes the showcase, whose points stay in the world") {
+    for (const bool far : {false, true}) {
+        CAPTURE(far);
+        demo::Simulation scene(0, 7, demo::Scenario::doorway);
+        REQUIRE(scene.showcase().showcase());
+        scene.tuning().motion.numerics.local_origin = true;
+        const Vec2 offset = far ? Vec2{1024 * demo::Terrain::chunk_size, 0} : Vec2{};
+        std::vector<Body> movers;
+        for (const auto mover : scene.bodies().movers()) {
+            movers.push_back(scene.bodies().world().body(mover));
+            movers.back().position += offset;
+        }
+        scene.arrange(movers, scene.bodies().mover_index(scene.bodies().player()), {},
+                      {Vec2{-22, -14} + offset, Vec2{22, 14} + offset});
+        CHECK(scene.origin() == offset);
+        // An arrangement around the world's origin keeps the origin there, and the showcase.
+        CHECK(scene.showcase().showcase().has_value() == !far);
+    }
+}
+
 TEST_CASE("arranging a player or agent outside the movers is rejected before anything changes") {
     demo::Simulation scene(1, 42);
     const std::vector<Body> before(scene.bodies().world().bodies().begin(),

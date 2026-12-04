@@ -89,6 +89,12 @@ class Population {
     void wake(kinetra::Aabb area, const BodyStore &bodies);
     /// Makes every agent plan its route again, after the terrain or the navigation changed.
     void invalidate_routes();
+    /// Moves every point the agents hold by `offset` (Agent::translate()), for a simulation
+    /// whose origin moved.
+    void translate(kinetra::Vec2 offset) {
+        for (auto &agent : agents_)
+            agent.translate(offset);
+    }
 
   private:
     float length_scale_;

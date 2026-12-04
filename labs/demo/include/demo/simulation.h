@@ -115,6 +115,12 @@ class Simulation {
 
     /// The layout selected at construction. Authored layouts keep their original bodies.
     Scenario scenario() const { return scenario_; }
+    /// Where the simulation's origin lies in the world: the corner of a terrain chunk. Every
+    /// position the simulation holds, takes and gives (bodies, goals, routes, homes, areas,
+    /// the camera's view) is relative to it, a world position minus origin(). It is the
+    /// world's origin, zero, unless arrange() moved it under NumericsSettings::local_origin;
+    /// nothing else moves it.
+    kinetra::Vec2 origin() const { return streamer_.terrain().area(origin_).min; }
     /// Handle of the selected agent's body, if one is selected.
     std::optional<kinetra::BodyHandle> selected_body() const;
     /// Whether the camera follows the player: false for a ghost camera and for a camera locked
@@ -170,6 +176,14 @@ class Simulation {
     /// and agents without a route avoid. Every earlier handle names no body from then on; each
     /// agent drives the new mover at its old body's mover index. Gravity, agents and tuning
     /// stay; the player's goal and route are dropped and agent routes replanned.
+    ///
+    /// The layout is in world coordinates. With NumericsSettings::local_origin, origin()
+    /// becomes the corner of the chunk that holds the center of `navigation_area`, and the
+    /// layout is simulated relative to it: a layout moved by whole chunks then runs bit for
+    /// bit as the unmoved one, in the simulation's own coordinates. Without, the origin is
+    /// the world's. When the origin moves, the points the kept agents and the selection hold
+    /// move with it, so they stay where they were in the world, each rounded once as the
+    /// float it becomes, and a running showcase, whose points do not, is removed.
     ///
     /// Throws std::invalid_argument, before changing anything, when `player` is not an
     /// index into `movers`, or an agent's mover index is not an index into `movers` or is the
@@ -246,6 +260,8 @@ class Simulation {
 
     /// World units per unit of the simulation's own lengths; before the parts built with it.
     float length_scale_;
+    /// The chunk whose corner is origin().
+    Terrain::Coordinate origin_{};
     /// The world: the movers and the loaded terrain.
     BodyStore bodies_;
     Scenario scenario_;
