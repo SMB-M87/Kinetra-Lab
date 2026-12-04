@@ -2,9 +2,10 @@
 //
 // Each case runs a pressure scenario on its fixture and on the fixture transformed: turned by
 // quarter turns, moved by whole cells (a few, and about 2^20 mm, where a float's step is an
-// eighth of a millimeter), or with its movers relabeled. The transformed floor is the same
-// factory, so the run must give the transformed outcome: the same passing plans, each mover's
-// arrival within 0.05 s (the convergence checks' tolerance, ten default steps) and the closest
+// eighth of a millimeter: a move changes only the floor's origin, as i4sim simulates in floor
+// coordinates, so a moved run equals its base bit for bit), or with its movers relabeled. The transformed
+// floor is the same factory, so the run must give the transformed outcome: the same passing plans, each
+// mover's arrival within 0.05 s (the convergence checks' tolerance, ten default steps) and the closest
 // approach within 2 mm, without contact, with every mover at its goal and none stuck. Both runs
 // are at the default step, with predictive passing on and heatmap costs off, as in the pressure
 // suite.
@@ -254,11 +255,17 @@ TEST_CASE("the blueprint transforms turn, move and relabel a floor") {
         CHECK(floor.movers[0].position + size / 2 ==
               i4sim::test::transformed_point(center, blueprint.dimension, turned(1)));
     }
-    SUBCASE("a move grows the floor and forbids the strips it adds") {
+    SUBCASE("a move keeps the floor's coordinates and moves its origin") {
         const auto floor = i4sim::test::transformed(blueprint, moved({480, 240}));
-        CHECK(floor.dimension == blueprint.dimension + Vec2{480, 240});
-        CHECK(floor.zones.size() == blueprint.zones.size() + 2);
-        CHECK(floor.movers[0].position == blueprint.movers[0].position + Vec2{480, 240});
+        CHECK(floor.origin == blueprint.origin + Vec2{480, 240});
+        CHECK(floor.dimension == blueprint.dimension);
+        CHECK(floor.zones.size() == blueprint.zones.size());
+        CHECK(floor.movers[0].position == blueprint.movers[0].position);
+        CHECK(i4sim::test::transformed_point({10, 20}, blueprint.dimension, moved({480, 240})) ==
+              Vec2{10, 20});
+        const auto both = i4sim::test::transformed(blueprint, {2, {480, 240}, {}});
+        CHECK(both.origin == Vec2{480, 240});
+        CHECK(both.movers[0].position == i4sim::test::transformed(blueprint, turned(2)).movers[0].position);
     }
     SUBCASE("a relabeling permutes the movers and nothing else") {
         const auto floor = i4sim::test::transformed(blueprint, reversed(blueprint.movers.size()));
@@ -323,18 +330,31 @@ TEST_CASE("a move by five and three cells keeps every pressure scenario") {
                    profile, moved({1000, 600}), divergence_mm);
 }
 
-TEST_CASE("a move by 2^20 mm along x keeps every pressure scenario but the lane stop") {
+TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
+    // #381: before the floor kept its origin, every scenario arrived up to ten steps late along
+    // x, and the lane stop, lane intrusion and narrow aisle 13 to 88 steps late.
     for (const auto profile : profiles)
-        check_each("far move along x",
-                   {three_oncoming_scenario(), lane_intrusion_scenario(), simultaneous_scenario(),
-                    narrow_aisle_scenario()},
-                   profile, moved({far_mm, 0}));
+        for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
+            check_each("far move",
+                       {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                        simultaneous_scenario(), narrow_aisle_scenario()},
+                       profile, moved(offset), divergence_mm);
 }
 
-TEST_CASE("a move by 2^20 mm along y keeps three oncoming movers and two simultaneous pairs") {
+TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
+    // A move changes only the floor's origin (Blueprint::origin): i4sim simulates in floor
+    // coordinates, so no tick sees it (#381, design D8 of #244).
     for (const auto profile : profiles)
-        check_each("far move along y", {three_oncoming_scenario(), simultaneous_scenario()}, profile,
-                   moved({0, far_mm}));
+        for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
+            for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
+                CAPTURE(profile);
+                CAPTURE(scenario.fixture);
+                const auto base = run(scenario, profile, FloorTransform{});
+                const auto other = run(scenario, profile, moved(offset));
+                CHECK(other.centers == base.centers);
+                CHECK(other.arrival_ticks == base.arrival_ticks);
+                CHECK(other.plans == base.plans);
+            }
 }
 
 TEST_CASE("movers in reverse order keep every pressure scenario") {
@@ -711,21 +731,4 @@ TEST_CASE("finding: a half turn changes how the lane intrusion and lane stop sce
           doctest::should_fail()) {
     for (const auto profile : profiles)
         check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, profile, turned(2));
-}
-
-TEST_CASE("finding: 2^20 mm from the origin along x, the lane stop scenario arrives late" *
-          doctest::should_fail()) {
-    // Floats step by 1/8 mm there. Every scenario arrives up to ten steps late; the lane stop
-    // arrives 13 (improved) to 51 (reciprocal) steps late.
-    for (const auto profile : profiles)
-        check_each("far move along x", {lane_stop_scenario()}, profile, moved({far_mm, 0}));
-}
-
-TEST_CASE(
-    "finding: 2^20 mm from the origin along y, lane intrusion, lane stop and the narrow aisle arrive late" *
-    doctest::should_fail()) {
-    for (const auto profile : profiles)
-        check_each("far move along y",
-                   {lane_intrusion_scenario(), lane_stop_scenario(), narrow_aisle_scenario()}, profile,
-                   moved({0, far_mm}));
 }
