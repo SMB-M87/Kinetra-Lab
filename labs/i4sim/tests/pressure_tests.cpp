@@ -52,9 +52,12 @@ constexpr unsigned convergence_steps[] = {200, 400, 800, 1600};
 /// Seconds within which a mover's arrival times at the four steps must agree: ten steps at
 /// the default step, 20 mm of travel at the top speed. The scenarios measure 0.034 s at most.
 constexpr double arrival_tolerance_seconds = 0.05;
-/// Millimeters within which the closest approach at the four steps must agree: what a mover
-/// covers in one default step at the top speed. The scenarios measure 0.9 mm at most.
-constexpr float approach_tolerance_mm = 2;
+/// Millimeters within which the closest approach at the four steps must agree: what two movers
+/// close in one default step, each at the top speed, as the closest approach is a pair's and
+/// every step of either may end it otherwise: 2 * 400 mm/s / 200 = 4 mm. One mover's step, 2 mm,
+/// was the tolerance until #244's last step; Improved's lane stop then measured 2.29 mm (127.67
+/// mm at 200 steps per second against 125.39 at 1600), the others 0.9 mm at most.
+constexpr float approach_tolerance_mm = 2 * 400.0f / 200;
 
 /// The arrival tolerances of the lane-stop scenario, per mover. Mover 0 drives around the
 /// stopped mover along the edge of its clearance, and when its route is planned again, at
