@@ -209,6 +209,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.numerics.flushExitAtTouch must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"holdingAvoidsPassages": 1}})"}}),
            "variants.a.numerics.holdingAvoidsPassages must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"boundedEscape": "yes"}})"}}),
+           "variants.a.numerics.boundedEscape must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
 }
@@ -263,6 +265,10 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
     const auto holding =
         adapter({"test-environment"}, {{"on", R"({"numerics": {"holdingAvoidsPassages": true}})"}});
     CHECK(holding.variants()[0].settings.numerics.holding_avoids_passages);
+    CHECK(!holding.variants()[0].settings.numerics.bounded_escape);
+    const auto bounded = adapter({"test-environment"}, {{"on", R"({"numerics": {"boundedEscape": true}})"}});
+    CHECK(bounded.variants()[0].settings.numerics.bounded_escape);
+    CHECK(!bounded.variants()[0].settings.numerics.flush_exit_at_touch);
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
     CHECK(parts.numerics == "{}");
     CHECK(parts.transform == R"({"rotate":180})");

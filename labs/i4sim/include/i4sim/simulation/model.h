@@ -96,6 +96,15 @@ struct NumericsSettings {
     /// producers, where it closes the way through for every other mover (#244). Off: the nearest
     /// free cell, as before.
     bool holding_avoids_passages{};
+    /// Improved's steering avoids with Kinetra's bounded escape (`kinetra::SteerAvoidance::
+    /// bounded_escape`): no step's velocity change carries the velocity across the edge of a
+    /// look ahead; inside a neighbor's clearance the mover slides out; against a moving neighbor
+    /// each takes half of a correction; and a neighbor in front of the goal is passed at top
+    /// speed. The plain escape switched on and off at the edge of its look ahead and, at the
+    /// default step, chattered there in place: a velocity change of 120 mm/s a step against an
+    /// approach of 30 to 60 mm/s (#244). Reciprocal's seek has no obstacles and is not affected.
+    /// Off: the plain escape, as before.
+    bool bounded_escape{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
     /// count it had, until its next goal resets it, so the plan toward that goal and

@@ -200,6 +200,10 @@ Steering steer_settings(const PerTickSettings &motion, bool arrival, float arriv
     settings.clearance = motion.scaled(clearance_mm);
     settings.rectangular_clearance = true;
     settings.travel_speed = motion.travel_speed;
+    // The escape bounded per step, so that it cannot overshoot the edge of its look ahead and
+    // chatter at the default step (NumericsSettings::bounded_escape).
+    if (motion.settings.numerics.bounded_escape)
+        settings.avoidance = SteerAvoidance::bounded_escape;
     // The two rounding guards scale with the floor, or are relative to the speeds they compare.
     settings.tolerances = motion.tolerances();
     if (!motion.relative_guards()) {
