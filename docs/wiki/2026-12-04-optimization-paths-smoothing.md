@@ -1,8 +1,8 @@
 # Optimization 5: paths, path smoothing and fields
 
-Status: proposed · Issue: [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) · Related: [planning and assignment in i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-planning-assignment) ([#246](https://github.com/SMB-M87/Kinetra-Lab/issues/246)), [geometry and avoidance with a guarantee](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee) ([#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)), [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243))
+Status: accepted · Issue: [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) · Related: [planning and assignment in i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-planning-assignment) ([#246](https://github.com/SMB-M87/Kinetra-Lab/issues/246)), [geometry and avoidance with a guarantee](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee) ([#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)), [test foundation](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation) ([#243](https://github.com/SMB-M87/Kinetra-Lab/issues/243))
 
-Agents in all three labs follow grid routes: eight-neighbor A* over cells or grid points, followed waypoint by waypoint. They turn sharply at cell corners, zigzag along diagonals that are not a multiple of 45°, and in Dotio and i4sim visibly steer to each waypoint in turn. Fleet's formations hold their slots by a fixed index and a leg to a point ahead. This document designs smoother and more believable motion: route smoothing as an option of route following, on by default (a taut path in the corridor, then a centripetal Catmull-Rom curve, checked against obstacles), any-angle routes (Theta*) in Demo and Dotio, flow fields from fast marching for Demo's crowds towards one goal, and Fleet's slots assigned optimally and tracked by their velocity. It is the design step of #247 and changes no code. The load-bearing choices were settled with the user on 2026-12-04 in #247; the rest follows from them and is recorded under [Decisions](#decisions).
+Agents in all three labs follow grid routes: eight-neighbor A* over cells or grid points, followed waypoint by waypoint. They turn sharply at cell corners, zigzag along diagonals that are not a multiple of 45°, and in Dotio and i4sim visibly steer to each waypoint in turn. Fleet's formations hold their slots by a fixed index and a leg to a point ahead. This document designs smoother and more believable motion: route smoothing as an option of route following, on by default (a taut path in the corridor, then a centripetal Catmull-Rom curve, checked against obstacles), any-angle routes (Theta*) in all three labs, flow fields from fast marching for Demo's crowds towards one goal, and Fleet's slots assigned optimally and tracked by their velocity. It is the design step of #247 and changes no code. The load-bearing choices were settled with the user on 2026-12-04 in #247; the rest follows from them and is recorded under [Decisions](#decisions).
 
 ## Table of contents
 
@@ -45,7 +45,7 @@ Goals:
 
 - Smoothing as an option of every route a `RouteFollower` follows in the three labs, on by default: no sharp turn at a cell corner, no zigzag along a diagonal, no stop-and-turn at each waypoint.
 - Several algorithms, selectable per lab and per bench variant (`"pathSmoothing"`), compared on the objective.
-- Any-angle routes (Theta*) in Demo and Dotio, so smoothing only rounds what is left.
+- Any-angle routes (Theta*) in all three labs, so smoothing only rounds what is left; in i4sim also on #246's roadmap, so SIPP and Theta* give the same routes.
 - Flow fields from fast marching for Demo's crowds towards one goal.
 - Fleet's slots assigned optimally and tracked by the slot's velocity.
 - Generic parts in Kinetra next to `RouteFollower`; choices and defaults in each lab; small pull requests behind switches, one re-recording at the end.
@@ -53,7 +53,7 @@ Goals:
 Non-goals:
 
 - Any code, test or recording change; this document is text only.
-- i4sim's planner: #246 replaces it by SIPP on a roadmap; this design smooths what a planner returns, whichever it is.
+- SIPP and its reservations: #246 designs them; this design only adds any-angle links to its roadmap ([D5](#d5-any-angle-routes)) and smooths what a planner returns.
 - Steering and avoidance (#245): a smoothed path only moves the targets.
 - Turning bodies: i4sim's movers stay axis-aligned boxes; a curve moves their center.
 
@@ -103,7 +103,7 @@ Follower side, `pursuit` is a target policy: a pure-pursuit look-ahead that stee
 
 ### Any-angle routes
 
-Theta* replaces A* where a route may run at any angle ([D5](#d5-any-angle-routes)): like A*, but a node's parent becomes its parent's parent when the line between them is clear, so a route's legs leave the grid's eight directions. It is added to `WeightedGrid` (Dotio, and selectable in i4sim) and to `Navigation` (Demo), with the same clearance, goal replacement and departure rules as `path()`. On a `WeightedGrid`, a straight leg costs its length in each cell times one plus that cell's weight, so weights still price a route. Theta* is not exactly taut, so the default funnel still tightens what is left over the cells the route crosses, and the spline rounds the corners.
+Theta* replaces A* where a route may run at any angle ([D5](#d5-any-angle-routes)): like A*, but a node's parent becomes its parent's parent when the line between them is clear, so a route's legs leave the grid's eight directions. It is added to `WeightedGrid` (Dotio and i4sim) and to `Navigation` (Demo), with the same clearance, goal replacement and departure rules as `path()`. On a `WeightedGrid`, a straight leg costs its length in each cell times one plus that cell's weight, so weights still price a route. Theta* is not exactly taut, so the default funnel still tightens what is left over the cells the route crosses, and the spline rounds the corners.
 
 ### i4sim: smoothing within the lanes
 
@@ -112,7 +112,8 @@ i4sim smooths, but lane-aware ([D6](#d6-i4sim-lane-aware)): a curve may round a 
 - The corridor is the route's own cells, each clear for the footprint; the funnel and the spline stay inside it, and `clear` tests the footprint on the grid, so no curve enters a cell the route did not.
 - The first and last legs, from and to a parking place, processing goal or holding place, stay as planned: a place's approach is never smoothed, and no curve enters a cell next to a place that the route only passed.
 - Every waypoint traffic fixes is a hard knot that the curve passes through with the planned direction: stop lines at junctions, the waypoints of a passing plan, the corners of a route refined around standing movers. Smoothing works between knots.
-- i4sim keeps grid routes: Theta* is selectable (`"routes": "any-angle"`) but not the default, since #246's SIPP plans on a roadmap of grid moves, and its reservations then claim the sampled polyline's straight segments as they would claim any route.
+- i4sim plans with Theta* too, lane-aware: a leg is in sight only when it is clear for the footprint and enters no cell beside a place it does not end at, so an any-angle leg never cuts along a process place.
+- **Consequence for #246.** Optimization 4's roadmap gets any-angle links: besides the eight neighbors of a cell and the links from each place, a straight free line between two nodes in sight of each other, by the same lane-aware test as Theta*, so SIPP and Theta* give the same routes where no reservation is in the way. Its reservations claim the sampled polyline's straight segments as they claim any route. The links are pruned to those Theta* could take (to nodes at a corner of a blocked cell), so the roadmap stays a few links per node.
 
 ### Flow fields for crowds
 
@@ -130,6 +131,7 @@ Each command, the agents of a formation are assigned to its slots by Kinetra's r
 | --- | --- | --- |
 | Shortcutting, funnel over a corridor of cells, Chaikin, centripetal Catmull-Rom, fillets, sampling, the span check with its fallback, `smoothed()` as a `RoutePlanner` and the `pursuit` target policy | Kinetra (a new `path_smoothing.h`, next to `route_follower.h`) | Geometry without a game rule; no mathematics in Lab |
 | Theta* on `WeightedGrid` and `Navigation` | Kinetra (`weighted_grid.h`, `navigation.h`) | The same |
+| Any-angle links on #246's roadmap, by a caller's sight test | Kinetra (navigation, #246 step 8) | The roadmap is Kinetra's |
 | Fast marching and a distance field with its gradient | Kinetra (a new `distance_field.h`) | The same |
 | Velocity tracking of a moving slot | Kinetra (`steering.h`) | A steering law |
 | Rectangular Hungarian assignment | Kinetra (`assignment.h`, #246 step 5) | Already planned there |
@@ -151,7 +153,7 @@ As in #244 to #246: each behavior change lands on `main` behind a switch that is
 | 6 | Lab Dotio: smoothing for pursuers and recovery (*Smoother pursuit*) | `pathSmoothing` | The gates in Dotio; Dotio's metamorphic relations still hold |
 | 7 | Lab i4sim: lane-aware smoothing | `pathSmoothing` | The gates in i4sim; no curve outside the route's cells or near a place it only passed |
 | 8 | Kinetra: Theta* on `WeightedGrid` and `Navigation` | — | Paths no longer than A*'s and every leg clear, on random grids; equal to A* where every leg is a grid move |
-| 9 | Lab: Theta* in Demo and Dotio, selectable in i4sim | `routes` | Path length per leg *better*, turning per metre *not worse* than step 5 and 6 |
+| 9 | Lab: Theta* in all three labs, lane-aware in i4sim; #246's roadmap gets the any-angle links in its step 8 | `routes` | Path length per leg *better*, turning per metre *not worse* than steps 5 to 7; in i4sim no leg along a place it does not end at |
 | 10 | Kinetra: fast marching and its gradient; slot velocity tracking | — | Travel times against Dijkstra on the eight-neighbor grid within the first-order error, exact along axes; descent reaches the goal on random grids |
 | 11 | Lab Demo: flow fields and the Rally showcase | `flowFields` | In Rally and Bottleneck, legs per minute and tier 1 *not worse*, planning time per tick *better* |
 | 12 | Lab Demo: Fleet and Swarm by assigned slots and slot velocity (after #246 step 5) | `slotAssignment` | Formation error *better* beyond 10 %; tier 1 *not worse* |
@@ -161,7 +163,7 @@ Steps 2 to 7, 8 and 9, 10 and 11, and 12 are independent tracks; step 12 waits f
 
 ## Decisions
 
-The user settled D1, D2, D5's Theta* in Demo and Dotio, D6's principle, D7's fast marching, D8's Hungarian assignment and slot velocity, and D10 on 2026-12-04 in #247. The rest follows from them and the design's recommendations; D5's exception for i4sim is the one choice the user did not name. Per decision: the choice, why, and the options not chosen in one line.
+The user settled D1, D2, D6's principle, D7's fast marching, D8's Hungarian assignment and slot velocity, and D10 on 2026-12-04 in #247, and D5 on 2026-12-04 on this design, with another option than it recommended. The rest follows from them and the design's recommendations. Per decision: the choice, why, and the options not chosen in one line.
 
 ### D1. The default
 
@@ -189,9 +191,9 @@ The user settled D1, D2, D5's Theta* in Demo and Dotio, D6's principle, D7's fas
 
 ### D5. Any-angle routes
 
-- **Choice:** Theta* instead of A* in Demo and Dotio, settled with the user; in i4sim selectable, not the default.
-- **Why:** Theta*'s legs leave the eight directions, so smoothing only rounds corners. i4sim's planner becomes #246's SIPP on a roadmap of grid moves, and lane-aware smoothing (D6) already takes the taut path inside the route's own cells; any-angle legs there would cut across lanes the factory keeps.
-- **Not chosen:** Theta* in i4sim by default (overruled by #246's roadmap and D6); Lazy Theta* (fewer clearance tests, but its first version is the plain one, measured first).
+- **Choice:** Theta* instead of A* in all three labs, by default; in i4sim with a lane-aware sight test, and #246's roadmap gets any-angle links so SIPP and Theta* give the same routes. Settled with the user on 2026-12-04, departing from the design's recommendation (Theta* selectable in i4sim, not the default).
+- **Why:** Theta*'s legs leave the eight directions, so smoothing only rounds corners, in the factory as elsewhere; one kind of route for planning alone and planning with reservations; the lane-aware sight test keeps legs off process places.
+- **Not chosen:** Theta* in i4sim selectable but not the default (the recommendation: #246's roadmap of grid moves and lane-aware smoothing were to give the taut path within the route's cells); Lazy Theta* (fewer clearance tests, but its first version is the plain one, measured first).
 
 ### D6. i4sim: lane-aware
 
@@ -242,7 +244,7 @@ Level of this pull request: Docs.
 
 - **Catmull-Rom overshoots.** Through a taut corner the curve swings outwards, so a corner next to a second obstacle can fail the check and fall back; step 5 reports the fallbacks per scenario, and a lab where they are frequent picks `fillet` instead.
 - **Sampled paths have many waypoints.** A route of a few corners becomes tens of samples; replanning and drawing cost more, which the 90 % budget catches. Demo's look-ahead skips samples in sight anyway.
-- **i4sim's reservations (#246) claim segments.** A sampled curve is a sequence of straight segments, so SIPP claims it like any route; if #246's roadmap edges must stay straight between nodes, smoothing applies only between knots that are nodes.
+- **i4sim's roadmap grows (#246).** Any-angle links add edges per node and time-of-impact tests per expansion; pruned to the links Theta* could take, they stay a few per node, and #246's D9 gate on ticks per second still holds. A sampled curve is a sequence of straight segments, so SIPP claims it like any route.
 - **Dotio's grid and its metamorphic relations.** A smoothed path turned by a quarter turn is the turned path only if ties in the funnel and Theta* are by position, not by index; step 6 keeps the relations as they are, within their 3 legacy pixels.
 - **Flow fields and avoidance.** Agents descending one field converge; avoidance (#245) keeps them apart, and Rally's tier 1 measures it.
 
@@ -252,6 +254,5 @@ Docs level: `python3 external/Kinetra/tools/check_docs.py`. This design ran no m
 
 ## Open points
 
-- D5's exception (Theta* not the default in i4sim) is the one choice that departs from the issue's wording; the user may overrule it, which changes only step 9's default.
 - Which method each lab ends with is measured in steps 5 to 7; `funnel_catmull_rom` stays the default unless another wins on the gates.
 - Flow fields for Dotio's pursuers, who all head for the player, are a candidate after step 11.
