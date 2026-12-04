@@ -295,18 +295,18 @@ Not covered: the player's input and clicks, the debug menu's tuning, and a crowd
 
 Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244), D9; [several gates](../../tools/bench/README.md#several-gates-the-convergence-check)) runs [convergence.json](experiments/convergence.json): every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance with every numerics switch on, at 60, 120 and 240 ticks per second against 480. A tick rate converges when every gate is *equivalent*: tier 1, no deep overlap or exhausted sweep, without a margin; contact episodes within 20 %; legs per minute within 1 %. Contact is gated in episodes, not pair-seconds: almost every contact between moving bodies is a touch of one tick at the contact slop's depth (about 0.001 units), and their number is level from 60 to 480 ticks per second, so pair-seconds in contact shrink with the tick by the measure alone (Terrain, 10 seeds: 29 to 33 episodes at every rate, 26 to 32 of them one tick long, 0.14 against 0.013 pair-seconds per run at 60 and 480). The objective's tier 2 stays in pair-seconds and is reported there.
 
-Measured on 2026-12-04 (Linux, GCC, Release, 1,200 runs in 290 s on four threads):
+Measured on 2026-12-04 (Linux, GCC, Release, 1,200 runs in 292 s on four threads), with `relativeGuards`, `rulesInSeconds` and `arrivalAfterMove`:
 
 | Ticks per second | Tier 1 | Contact episodes (gate, 20 %) | Legs per minute (gate, 1 %) | Waiting (reported) | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| 60 | 0 against 0 | −28.5 % [−38.9, −17.8], inconclusive | −2.4 % [−3.0, −1.7], worse | +8.8 % [−3.8, +21.7] | **worse** |
-| 120 | 0 against 0 | −10.9 % [−21.2, −0.8], inconclusive | −0.5 % [−1.1, +0.1], inconclusive | −2.5 % [−14.2, +9.9] | inconclusive |
-| 240 | 0 against 0 | −5.3 % [−15.4, +4.3], equivalent | 0.0 % [−0.6, +0.7], equivalent | −7.4 % [−17.0, +2.2] | **equivalent** |
+| 60 | 0 against 0 | −28.4 % [−38.2, −18.3], inconclusive | −1.2 % [−1.9, −0.5], worse | +18.6 % [+7.1, +31.8] | **worse** |
+| 120 | 0 against 0 | −10.5 % [−19.8, −1.3], equivalent | 0.0 % [−0.6, +0.6], equivalent | +2.5 % [−9.9, +17.3] | **equivalent** |
+| 240 | 0 against 0 | −2.4 % [−12.9, +7.9], equivalent | +0.1 % [−0.5, +0.8], equivalent | −4.1 % [−14.9, +7.4] | **equivalent** |
 
-What still differs, each with its replay (`kinetra_bench run labs/demo/experiments/convergence.json --variant V --scenario S --seed N --events`):
+Without `arrivalAfterMove`, 120 was *inconclusive* (legs −0.5 % [−1.1, +0.1], Swarm −5.4 %). What still differs, each with its replay (`kinetra_bench run labs/demo/experiments/convergence.json --variant V --scenario S --seed N --events`):
 
-- **Doorway at 60 ticks per second** completes one round fewer in the minute, 36 legs against 42, in every seed: each round one agent arrives about a second after the others (tick-60, doorway, seed 1: agent 3 at 15.63 s, agent 5 at 25.03 s), so a round takes 9.4 s against 8.27 s at 120 to 480, whose rounds agree within 0.03 s. The same with every switch off: the coarse tick's motion at the door, not a rule in ticks.
-- **Fleet and Swarm's legs** are a formation's arrivals between two commands a quarter second apart, so a few milliseconds of arrival per leg move whole legs: Fleet −1.1 % at 120 in every seed, Swarm −5.4 % [−9.1, −1.9]. Before the follow script kept its interval in seconds (`rulesInSeconds`), Fleet's legs followed the interval each tick rate rounded to (1,880, 1,976, 1,942 and 1,914 per minute at 60, 120, 240 and 480).
+- **Doorway at 60 ticks per second** completes one round fewer in the minute, 36 legs against 42, in every seed, with every switch on or off. The order at the door turns: at 120 and 480 agent 3 passes first (13.71 and 13.61 s in seed 1), at 60 last (15.63 s). At 60 reciprocal avoidance pushes it off its route before the door (avoidance at its limit at 11.3 to 11.5 s), and an agent on a route avoids only movers, since the route keeps its clearance from terrain ([a tick](#a-tick)): it steers straight at the next waypoint, runs into the door frame at 4 units per second at 12.55 s, and needs about a second to come free. The rounds then take 9.4 s against 8.27 s at 120 to 480, whose rounds agree within 0.03 s. No rule in ticks: the coarse tick changes who reaches the door first, and the rest is the model. Avoiding terrain locally on a route too would be a model change.
+- **Fleet and Swarm's legs** are a formation's arrivals between two commands a quarter second apart, a race against the next command decided by milliseconds: Fleet +1.2 % at 120 in every seed, +4.2 % at 60, from semi-implicit Euler's lead of about half a tick under acceleration (a leg takes 0.1857, 0.1874, 0.1878 and 0.1885 s on average at 60, 120, 240 and 480); Swarm −3.9 % [−7.7, −0.3] at 120. Pooled over the nine scenarios with legs they cancel.
 - **Contact episodes fall at coarse ticks** in Maze, Bottleneck and Chaos (−33 % to −54 % at 60), probably because the observer reads the bodies after each tick only, and a touch that begins and ends between two readings is not seen.
 
 #### The comparison
@@ -326,7 +326,7 @@ Measured on 2026-12-03 (Linux, GCC, Release): the standard experiment against it
 
 ## Open points
 
-- Demo's convergence check passes at 240 ticks per second, is *inconclusive* at 120 and fails at 60 ([convergence](#convergence)): the doorway's rounds at 60 and the formation scripts' legs.
+- Demo's convergence check passes at 120 and 240 ticks per second and fails at 60 ([convergence](#convergence)): the doorway's order at 60, where an agent on a route runs into the door frame because it does not avoid terrain locally.
 - Metamorphic findings ([relations](#metamorphic-relations)): the doorway under legacy steering parts under every turn, a move and a reorder; 32,768 units from the origin every scene arrives late. Long runs of the relations need the showcases transformed in the adapter.
 
 - The circular planning envelope can reject narrow gaps, and moving crowds may prevent arrival; an agent near the edge of the active area can walk out and fall asleep there.
