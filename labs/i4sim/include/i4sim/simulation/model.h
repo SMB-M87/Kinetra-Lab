@@ -60,6 +60,11 @@ struct NumericsSettings {
     /// `length_scale` any more. Model thresholds keep their millimeters, SAFETY STOP's border
     /// gap among them, which acts as one (safety_stop.cpp). Off: every guard absolute, as before.
     bool relative_guards{};
+    /// #363: an arrival ends the trip's count of steps without progress
+    /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
+    /// count it had, until its next goal resets it, so the plan toward that goal and
+    /// `Simulation::stalled()` can read the last trip's stall.
+    bool arrival_resets_progress{};
 };
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
