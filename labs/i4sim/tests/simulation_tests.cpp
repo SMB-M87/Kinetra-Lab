@@ -5143,32 +5143,31 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
 }
 
 TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagnosed as pushed back") {
-    // Seed 19 under Reciprocal with MAKE WAY: from tick 7193 mover 7 pushes mover 17 away from
-    // its goal for over two thousand ticks. The recording is of steering alone, without SAFETY
-    // STOP. (Until 2026-11-30 seed 9, mover 21 pushing mover 17 from tick 7069; a position that
-    // keeps what its moves leave over changed every run by a rounding.)
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 19);
+    // Seed 159 under Reciprocal with MAKE WAY: from tick 8380 mover 21 pushes mover 4 away from
+    // its goal for over three thousand ticks. The recording is of steering alone, without SAFETY
+    // STOP. (Until #244's last step seed 19, mover 7 pushing mover 17 from tick 7193.)
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
     settings.safety_stop = false;
     simulation.configure_motion(settings);
     simulation.run();
-    while (simulation.ticks() < 7193)
+    while (simulation.ticks() < 8380)
         simulation.tick();
-    const auto stall = simulation.stalls().details(17);
+    const auto stall = simulation.stalls().details(4);
     REQUIRE(stall);
-    CHECK(stall->detected_at == 7193);
+    CHECK(stall->detected_at == 8380);
     CHECK(stall->reason == StallReason::pushed_back);
-    CHECK(stall->blocker == 7u);
+    CHECK(stall->blocker == 21u);
 }
 
 namespace {
-/// Runs `4320x2400`, seed 19, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
-/// RIGHT OF WAY, and returns the longest stall episode of mover 17 and the simulation. Without
+/// Runs `4320x2400`, seed 159, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
+/// RIGHT OF WAY, and returns the longest stall episode of mover 4 and the simulation. Without
 /// SAFETY STOP, as the stall was recorded.
 std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 19);
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -5181,28 +5180,26 @@ std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
         simulation.tick();
     std::uint64_t longest = 0;
     for (const auto &event : simulation.event_log().events())
-        if (event.kind == EventKind::stall_ended && event.movers[0] == 17)
+        if (event.kind == EventKind::stall_ended && event.movers[0] == 4)
             longest = std::max(longest, event.tick - event.stall->detected_at);
     return {longest, std::move(simulation)};
 }
 } // namespace
 
 TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal") {
-    // Without it, mover 7 pushes mover 17 off its goal for 2,182 ticks. With it the run differs
-    // from tick 3885, the policy's first grant, so that push does not come back: movers 5 and
-    // 22 push mover 17 instead, and each stall ends within one right of way, 480 ticks (182
-    // and 283 when recorded on 2026-11-30).
+    // Without it, mover 21 pushes mover 4 off its goal for 3,297 ticks. With it the run differs
+    // from the policy's first grant, so that push does not come back: mover 2 pushes mover 4
+    // instead, and its stall ends within one right of way, 480 ticks (69 when recorded at #244's
+    // last step).
     CHECK(pushed_mover_run(false).first > 1000);
     auto [longest, simulation] = pushed_mover_run(true);
     CHECK(longest > 0);
     CHECK(longest < 480);
     CHECK(simulation.motion().collisions() == 0);
     const auto &events = simulation.event_log().events();
-    for (const std::size_t pusher : {5u, 22u})
-        CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
-            return event.kind == EventKind::right_of_way_granted && event.movers[0] == 17 &&
-                   event.movers[1] == pusher;
-        }));
+    CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
+        return event.kind == EventKind::right_of_way_granted && event.movers[0] == 4 && event.movers[1] == 2;
+    }));
     // Every right of way that started and ended lasted its window of four stall windows, or
     // ended early when its mover left its route.
     for (const auto &event : events)
@@ -5351,10 +5348,9 @@ TEST_CASE("right of way runs from the first tick of a scene whose movers already
 }
 
 TEST_CASE("make way clears the recorded 4320x2400 departure") {
-    // Seed 61: at tick 11916 mover 20 makes way for stalled mover 23, which clears the space it
-    // needed at tick 12344. (Until 2026-11-30 seed 2, mover 6 for mover 9; a position that
-    // keeps what its moves leave over changed every run by a rounding.)
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 61);
+    // Seed 16: mover 10 makes way for stalled mover 11, which clears the space it needed at tick
+    // 13965. (Until #244's last step seed 61, mover 20 for mover 23.)
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 16);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
@@ -5365,11 +5361,11 @@ TEST_CASE("make way clears the recorded 4320x2400 departure") {
         simulation.tick();
     CHECK(std::any_of(simulation.event_log().events().begin(), simulation.event_log().events().end(),
                       [](const auto &event) {
-                          return event.kind == EventKind::make_way_ended && event.movers[0] == 23 &&
-                                 event.movers[1] == 20 && event.make_way_end == MakeWayEnd::cleared;
+                          return event.kind == EventKind::make_way_ended && event.movers[0] == 11 &&
+                                 event.movers[1] == 10 && event.make_way_end == MakeWayEnd::cleared;
                       }));
-    CHECK_FALSE(simulation.stalls().details(23));
-    CHECK_FALSE(simulation.stalls().details(20));
+    CHECK_FALSE(simulation.stalls().details(11));
+    CHECK_FALSE(simulation.stalls().details(10));
     CHECK(simulation.motion().collisions() == 0);
 }
 
