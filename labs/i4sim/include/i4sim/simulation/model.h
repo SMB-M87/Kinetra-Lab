@@ -91,6 +91,14 @@ struct NumericsSettings {
     /// soon as it moves away by however little (`kinetra::FlushExit::moving_away`), and could slide
     /// into the obstacle on the other axis, as before.
     bool flush_exit_at_touch{};
+    /// Improved's steering avoids with Kinetra's bounded escape (`kinetra::SteerAvoidance::
+    /// bounded_escape`): the escape velocity at top speed, but each step's velocity change only
+    /// as far as the look ahead just clears, and seek only to just before the edge. The escape
+    /// switched on and off at the edge of its look ahead and, at the default step, chattered
+    /// there in place: a velocity change of 120 mm/s a step against an approach of 30 to 60
+    /// mm/s (#244, Kinetra-Lab #411). Reciprocal's seek has no obstacles and is not affected.
+    /// Off: the plain escape, as before.
+    bool bounded_escape{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
     /// count it had, until its next goal resets it, so the plan toward that goal and
