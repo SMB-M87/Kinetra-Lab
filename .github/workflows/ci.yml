@@ -1,5 +1,10 @@
 # Checks pull requests, and main after each merge, on Ubuntu 24.04 LTS using the
 # distribution's GCC, CMake and SDL2.
+# A pull request runs the fast gate: the build entry (the headless and ci presets, without the
+# tests labelled soak or slow, four at a time), clang-tidy on the changed files and the two
+# Windows builds; "checks" requires them. A push to main and a manual run (workflow_dispatch)
+# also run the sanitizers, the fuzzer, coverage and the soak and slow tests; a failure there
+# turns main red and is fixed in the next pull request, without blocking the gate.
 # Formatting uses a pinned clang-format from PyPI. Update CLANG_FORMAT_VERSION in both
 # CI workflows and clang_format_version in Kinetra's tools/cloud_setup.sh together; Lab's
 # tools/cloud_setup.sh reads the version here, with this line's two-space indent.
@@ -17,6 +22,8 @@ on:
   # Fills the compiler cache that pull requests read, and checks the merge commit.
   push:
     branches: [main]
+  # Runs everything main runs, on any branch, by hand.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -139,10 +146,11 @@ jobs:
           python3 external/Kinetra/tools/check_docs.py
 
   # Builds and checks on Ubuntu, as parallel entries of one matrix that share the package
-  # installation; each has its own compiler cache, and "checks" requires every entry.
+  # installation; each has its own compiler cache, and "checks" requires every entry that runs.
+  # A pull request runs build and clang-tidy; a push to main and a manual run all five.
   # - build: formatting, documentation links, the test-input rule, the headless preset and
-  #   the ci preset (every application, the graphics tests and the smoke runs). About eight
-  #   minutes.
+  #   the ci preset (every application, the graphics tests and the smoke runs), their tests
+  #   without the soak and slow ones; on main and by hand, then also those (ci-slow).
   # - sanitizers: the asan preset, AddressSanitizer and UndefinedBehaviorSanitizer over the
   #   headless code and every test of it but the soak runs.
   # - fuzz: the fuzz preset, Clang's libFuzzer on i4sim's blueprint loaders for 20 seconds
@@ -162,17 +170,7 @@ jobs:
       # One entry's failure must not cancel the others, which may show another fault.
       fail-fast: false
       matrix:
-        include:
-          - check: build
-            packages: libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv
-          - check: sanitizers
-            packages: ""
-          - check: fuzz
-            packages: clang libclang-rt-18-dev
-          - check: coverage
-            packages: python3-venv
-          - check: clang-tidy
-            packages: clang clang-tidy python3 libsdl2-dev libgl-dev libegl-dev zlib1g-dev
+        check: ${{ fromJSON(github.event_name == 'pull_request' && '["build", "clang-tidy"]' || '["build", "clang-tidy", "sanitizers", "fuzz", "coverage"]') }}
     env:
       # CMake takes the launcher from these on the first configure of each build directory, so
       # every preset compiles through ccache. A compiler is recognized by its content, since a
@@ -197,7 +195,14 @@ jobs:
           # the submodule: the headless part here, the entry's own packages from the matrix
           # (SDL2 and OpenGL for a build with the applications, venv for clang-format and gcovr,
           # Clang for the fuzzer and clang-tidy).
-          packages="build-essential cmake ninja-build ccache nlohmann-json3-dev git ca-certificates ${{ matrix.packages }}"
+          case "${{ matrix.check }}" in
+            build) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv" ;;
+            fuzz) extra="clang libclang-rt-18-dev" ;;
+            coverage) extra="python3-venv" ;;
+            clang-tidy) extra="clang clang-tidy python3 libsdl2-dev libgl-dev libegl-dev zlib1g-dev" ;;
+            *) extra="" ;;
+          esac
+          packages="build-essential cmake ninja-build ccache nlohmann-json3-dev git ca-certificates $extra"
           # Canonical's mirror inside Azure, where the runners run, serves the same archive.
           # The copy of the image's sources stays outside sources.list.d, where apt would
           # report its extension.
@@ -295,6 +300,12 @@ jobs:
         if: matrix.check == 'build'
         run: cmake --workflow --preset ci
 
+      # The tests the gate leaves out: the soak runs and those labelled slow, which take tens
+      # of seconds each even in Release.
+      - name: Soak and slow tests (main and manual runs only)
+        if: matrix.check == 'build' && github.event_name != 'pull_request'
+        run: ctest --preset ci-slow
+
       # The runner's four processors run four tests at once; the soak runs repeat code that
       # shorter tests cover and would take most of an hour under the sanitizers.
       - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs)
@@ -390,15 +401,15 @@ jobs:
 
   # Builds and tests on Windows, once per MSYS2 toolchain: UCRT64 (GCC, libstdc++) and
   # CLANG64 (Clang, libc++). The windows-native workflow has the ci settings (engine and Lab
-  # warnings as errors) and runs every test, the graphics cases and the smoke
-  # runs on Mesa's software OpenGL.
+  # warnings as errors) and runs the tests, the graphics cases and the smoke runs on Mesa's
+  # software OpenGL, without the soak and slow ones, which main and a manual run add.
   windows:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
-    # A run takes about seven minutes.
-    timeout-minutes: 45
+    # The gate's run takes about four minutes, main's about six.
+    timeout-minutes: 30
     strategy:
       # One toolchain's failure must not cancel the other's run, which may show another fault.
       fail-fast: false
@@ -490,6 +501,10 @@ jobs:
 
       - name: Build and test on Windows (engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset windows-native
+
+      - name: Soak and slow tests on Windows (main and manual runs only)
+        if: github.event_name != 'pull_request'
+        run: ctest --preset windows-native-slow
 
       - name: Compiler cache statistics
         if: ${{ !cancelled() }}

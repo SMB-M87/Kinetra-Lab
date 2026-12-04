@@ -1,6 +1,6 @@
 # Coverage report
 
-`coverage_report.py` reports which lines, functions and branches of Lab's logic the test suites run. The `coverage` preset builds the headless code with GCC's coverage counters and runs the logic suites; the script hands the counters to [gcovr](https://gcovr.com) and writes a table per module. CI does this on every pull request (the `coverage` entry of the `linux` job): the table goes into the run's summary, and every file's lines into the `coverage-report` artifact. It reports and sets no minimum, so a review sees what a change leaves untested.
+`coverage_report.py` reports which lines, functions and branches of Lab's logic the test suites run. The `coverage` preset builds the headless code with GCC's coverage counters and runs the logic suites; the script hands the counters to [gcovr](https://gcovr.com) and writes a table per module. CI does this on every push to `main` and on a manual run (the `coverage` entry of the `linux` job): the table goes into the run's summary, and every file's lines into the `coverage-report` artifact. It reports and sets no minimum, so a review sees what a change leaves untested.
 
 ## Table of contents
 

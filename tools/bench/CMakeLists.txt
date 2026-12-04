@@ -41,3 +41,18 @@ add_test(NAME kinetra_bench_end_to_end COMMAND ${CMAKE_COMMAND}
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/end-to-end"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/end_to_end.cmake")
 set_tests_properties(kinetra_bench_end_to_end PROPERTIES LABELS unit)
+
+# One cheap slice of each lab's standard experiment against its committed recording, so that
+# every pull request keeps the recordings bit for bit: seed 1 of Demo's and Dotio's, and seed 1
+# on the 3840x2400 floor of i4sim's, about a second each in Release. The whole experiments run
+# by hand ("Every run equals the recording"), and Dotio's also as a soak test on main.
+foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "i4sim|--seed;1;--scenario;3840x2400")
+    string(REPLACE "|" ";" parts "${slice}")
+    list(POP_FRONT parts lab)
+    add_test(NAME kinetra_bench_standard:${lab}
+        COMMAND kinetra_bench run "${PROJECT_SOURCE_DIR}/labs/${lab}/experiments/standard.json" ${parts}
+            --output "${CMAKE_CURRENT_BINARY_DIR}/standard-${lab}" --events
+            --recorded "${PROJECT_SOURCE_DIR}/labs/${lab}/experiments/standard.recording.csv")
+    set_tests_properties(kinetra_bench_standard:${lab} PROPERTIES LABELS unit TIMEOUT 600
+        PASS_REGULAR_EXPRESSION "Every run equals the recording")
+endforeach()

@@ -225,6 +225,32 @@
       }
     },
     {
+      "name": "fast",
+      "hidden": true,
+      "filter": {
+        "exclude": {
+          "label": "^(soak|slow)$"
+        }
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "slow",
+      "hidden": true,
+      "filter": {
+        "include": {
+          "label": "^(soak|slow)$"
+        }
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
       "name": "no-graphics",
       "hidden": true,
       "inherits": "base",
@@ -247,7 +273,10 @@
     {
       "name": "headless",
       "configurePreset": "headless",
-      "inherits": "base"
+      "inherits": [
+        "fast",
+        "base"
+      ]
     },
     {
       "name": "asan",
@@ -291,7 +320,18 @@
     {
       "name": "ci",
       "configurePreset": "ci",
-      "inherits": "software-gl"
+      "inherits": [
+        "fast",
+        "software-gl"
+      ]
+    },
+    {
+      "name": "ci-slow",
+      "configurePreset": "ci",
+      "inherits": [
+        "slow",
+        "software-gl"
+      ]
     },
     {
       "name": "windows",
@@ -301,7 +341,21 @@
     {
       "name": "windows-native",
       "configurePreset": "windows-native",
-      "inherits": "base",
+      "inherits": [
+        "fast",
+        "base"
+      ],
+      "environment": {
+        "GALLIUM_DRIVER": "llvmpipe"
+      }
+    },
+    {
+      "name": "windows-native-slow",
+      "configurePreset": "windows-native",
+      "inherits": [
+        "slow",
+        "base"
+      ],
       "environment": {
         "GALLIUM_DRIVER": "llvmpipe"
       }
