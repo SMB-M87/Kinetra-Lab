@@ -1375,6 +1375,27 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     open_map(application.simulation().grid());
 }
 
+TEST_CASE("a change of UPS draws the movers where they are, not a tick back") {
+    dotio::Application application(42);
+    open_map(application.simulation().grid());
+    kinetra::Camera2D camera;
+    dotio::Commands right;
+    right.direction = {1, 0};
+    application.advance(0, right, camera);
+    application.advance(5.5 / 60, right, camera);
+    REQUIRE((application.before_tick()[0] && application.after_tick()[0]));
+    REQUIRE(application.before_tick()[0]->x != application.after_tick()[0]->x);
+    // The new rate starts from the last tick and this frame runs none, so the blend is zero:
+    // the snapshots of the tick before would draw the player a whole tick behind.
+    application.ups = dotio::Application::real_time_ups / 2;
+    application.advance(0, right, camera);
+    REQUIRE(application.ticks_run() == 0);
+    REQUIRE(application.interpolation() == 0);
+    const auto drawn = application.moving_positions();
+    CHECK_MESSAGE((application.before_tick() == drawn && application.after_tick() == drawn),
+                  "After a change of UPS the movers were drawn behind their simulated positions");
+}
+
 TEST_CASE("the UPS, the tick limit and a single tick decide how many updates a frame runs") {
     dotio::Application application(42);
     for (auto &enemy : application.simulation().get_enemies())
