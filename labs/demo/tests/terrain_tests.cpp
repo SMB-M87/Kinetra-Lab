@@ -1142,6 +1142,58 @@ TEST_CASE("a local origin that moves removes the showcase, whose points stay in 
     }
 }
 
+TEST_CASE(
+    "an agent pushed off its route plans again once terrain blocks its way, at most every quarter second") {
+    for (const bool replan : {false, true}) {
+        CAPTURE(replan);
+        demo::Simulation scene(0, 7, demo::Scenario::gravity);
+        scene.tuning().motion.numerics.replan_off_route = replan;
+        // A wall from y = -7 to 7 between the agent and its goal: the route goes around an end.
+        Body wall = wall_box(0);
+        Body agent;
+        agent.motion = Motion::controlled;
+        agent.radius = 0.32f;
+        agent.position = {-4, 0};
+        scene.arrange({agent, follower_player({-12, -12})}, 1, {wall}, {{-20, -20}, {20, 20}});
+        scene.place_agents(scene.bodies().movers().subspan(0, 1), 7);
+        scene.command_agent(0, {4, 0});
+        constexpr float dt = 1.f / 120;
+        scene.update(dt, {});
+        const auto &trip = scene.population().agents()[0];
+        REQUIRE_FALSE(trip.route().empty());
+        REQUIRE(trip.replan_in() == 2.f);
+        // Avoidance pushes it past the wall's side, from where the wall blocks its way.
+        const auto push = [&](Vec2 to) {
+            auto &body = scene.moving_body(trip.body());
+            body.position = to;
+            body.velocity = {};
+        };
+        // Just over a quarter second on its route, so that a plan may start again.
+        const int quarter = int(demo::Agent::off_route_replan_seconds / dt) + 3;
+        for (int t = 0; t < quarter; ++t)
+            scene.update(dt, {});
+        push({1.6f, 0});
+        scene.update(dt, {});
+        // With the switch it planned again in this tick; without, its plan is a tick older.
+        CHECK((trip.replan_in() == 2.f) == replan);
+        if (!replan)
+            continue;
+        // Pushed back behind the wall every tick: it plans again only a quarter second after
+        // its last plan.
+        int planned_at = 0;
+        for (int t = 1; t <= 40 && planned_at == 0; ++t) {
+            push({-1.6f, 3});
+            scene.update(dt, {});
+            if (trip.replan_in() == 2.f)
+                planned_at = t;
+        }
+        // The check before a tick's navigation sees the time of the ticks before it, rounded
+        // in float: the plan comes in the 31st or 32nd tick.
+        CHECK(planned_at >= int(demo::Agent::off_route_replan_seconds / dt));
+        CHECK(planned_at <= int(demo::Agent::off_route_replan_seconds / dt) + 3);
+    }
+}
+
 namespace {
 /// A position of the simulation in world coordinates, in double, where the sum is exact.
 std::pair<double, double> in_world(const demo::Simulation &scene, Vec2 point) {

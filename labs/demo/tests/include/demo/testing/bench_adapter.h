@@ -121,7 +121,8 @@ struct BenchVariant {
     unsigned ticks_per_second{default_ticks_per_second};
     /// `"numerics": {...}`, the numerical foundation's switches (#244), each off unless the
     /// object turns it on: `relativeGuards` (step 4), `rulesInSeconds` (step 10), `arrivalAfterMove`
-    /// (found by step 10's convergence check), `localOrigin` (step 9).
+    /// (found by step 10's convergence check), `localOrigin` (step 9), `replanOffRoute` (found by
+    /// the same check in Doorway at 60 ticks per second).
     NumericsSettings numerics;
 };
 

@@ -8,6 +8,22 @@
 namespace demo {
 using namespace kinetra;
 namespace {
+/// Whether `body`, as a circle of its bounding radius plus the motion's clearance, can travel
+/// straight to `waypoint` without touching loaded terrain: whether its route still leads
+/// there from where it stands (NumericsSettings::replan_off_route).
+bool way_clear(const Body &body, Vec2 waypoint, const TickContext &tick) {
+    Body sweep;
+    sweep.shape = Shape::circle;
+    sweep.position = body.position;
+    sweep.radius = bounding_radius(body) + tick.tuning.motion.clearance;
+    const Vec2 extent{sweep.radius, sweep.radius};
+    const auto &terrain = tick.terrain;
+    for (const auto index : terrain.loaded_near(swept_box_bounds(body.position, waypoint, extent)))
+        if (sweep_circle(sweep, waypoint, terrain.loaded()[index], tick.bodies.world().contact_settings))
+            return false;
+    return true;
+}
+
 /// Distance in world units within which legacy steering looks for other movers.
 constexpr float legacy_neighbor_range = 6;
 /// Speed in world units per second above which a steered body turns toward its travel.
@@ -271,8 +287,11 @@ void NavigateAgents::run(TickContext &tick) {
             continue;
         }
         tick.bodies.wake(agent.body());
-        tick.targets[i] = agent.advance_navigation(tick.dt, tick.bodies.body(agent.body()),
-                                                   tick.terrain.navigation(), tick.tuning);
+        const auto &body = tick.bodies.body(agent.body());
+        if (tick.tuning.motion.numerics.replan_off_route && !agent.route().empty() &&
+            !way_clear(body, agent.route().front(), tick))
+            agent.replan_off_route();
+        tick.targets[i] = agent.advance_navigation(tick.dt, body, tick.terrain.navigation(), tick.tuning);
     }
 }
 
