@@ -428,11 +428,11 @@ TEST_CASE("a narrow aisle under improved steering lets both movers arrive at the
     check_convergence("narrow aisle", narrow_aisle, SteeringProfile::improved);
 }
 
-// The same step cases with the exact relaxation (#244, step 7): the time constants of seek and
-// of Reciprocal's overlap escape relax over a step as the continuous model does, so the
-// default step, as long as both, no longer closes a whole gap in one step. Each case requires
-// what its counterpart above requires, at the same tolerances, but for Reciprocal's closest
-// approach, which is a finding below.
+// The same step cases with the exact relaxation (#244, step 7): the time constants of Improved's
+// seek and of Reciprocal's overlap escape relax over a step as the continuous model does, so the
+// default step, as long as both, no longer closes a whole gap in one step; Reciprocal's seek,
+// which only sets its preferred velocity, stays linear. Each case requires what its counterpart
+// above requires, at the same tolerances.
 
 namespace {
 /// The numerical foundation's switches with the exact relaxation on.
@@ -470,20 +470,10 @@ TEST_CASE("with the exact relaxation every scenario under improved steering arri
     check_every_convergence_exactly(SteeringProfile::improved, approach_tolerance_mm);
 }
 
-TEST_CASE("with the exact relaxation every scenario under reciprocal steering arrives at the same times and "
-          "with the same plans at every step") {
-    check_every_convergence_exactly(SteeringProfile::reciprocal, std::nullopt);
-}
-
-// Finding (#244, step 7): with the exact relaxation, Reciprocal's closest approach converges at
-// first order, toward the value the linear relaxation keeps at every step, and errs by more
-// than the 2 mm tolerance at the default step: in the three oncoming movers 143.1, 140.3,
-// 139.1 and 138.5 mm at 200, 400, 800 and 1600 steps per second (linear: 137.9 at each); in
-// the narrow aisle 168.1 to 162.2 mm (linear: 161.5). The pairs pass up to 6 mm wider at the
-// default step. Arrivals and plans agree within their tolerances (the case above). Marked
-// should_fail until a step of #244 makes the approach converge; drop the mark then.
-TEST_CASE("finding: with the exact relaxation reciprocal steering's closest approach differs between steps" *
-          doctest::should_fail()) {
+TEST_CASE("with the exact relaxation every scenario under reciprocal steering arrives at the same times at "
+          "every step") {
+    // Its seek stays linear: relaxed exactly, it pulled the preferred velocity 37 % more weakly
+    // at the default step, and the pairs passed up to 6 mm wider there (#244).
     check_every_convergence_exactly(SteeringProfile::reciprocal, approach_tolerance_mm);
 }
 
@@ -537,17 +527,16 @@ TEST_CASE("with the pair time of impact and the exact relaxation every scenario 
 }
 
 TEST_CASE("with the pair time of impact and the exact relaxation every scenario under reciprocal steering "
-          "arrives at the same times and with the same plans at every step") {
-    // Its closest approach is the exact relaxation's finding above.
-    check_every_convergence(SteeringProfile::reciprocal, pair_time_of_impact(true), std::nullopt);
+          "arrives at the same times at every step") {
+    check_every_convergence(SteeringProfile::reciprocal, pair_time_of_impact(true), approach_tolerance_mm);
 }
 
-TEST_CASE("the exact relaxation reaches Improved's and Reciprocal's steering") {
-    // At the default step both time constants are one step long, where the two relaxations
-    // differ most: the run at that step is another run.
-    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::improved}) {
-        CAPTURE(profile);
-        CHECK(three_oncoming(profile, convergence_steps[0], {}).line !=
-              three_oncoming(profile, convergence_steps[0], exact_relaxation()).line);
-    }
+TEST_CASE("the exact relaxation reaches Improved's steering") {
+    // At the default step seek's time constant is one step long, where the two relaxations
+    // differ most: the run at that step is another run. Reciprocal's seek stays linear, and no
+    // scenario here reaches its overlap escape; a factory does (simulation_tests.cpp).
+    CHECK(three_oncoming(SteeringProfile::improved, convergence_steps[0], {}).line !=
+          three_oncoming(SteeringProfile::improved, convergence_steps[0], exact_relaxation()).line);
+    CHECK(three_oncoming(SteeringProfile::reciprocal, convergence_steps[0], {}).line ==
+          three_oncoming(SteeringProfile::reciprocal, convergence_steps[0], exact_relaxation()).line);
 }
