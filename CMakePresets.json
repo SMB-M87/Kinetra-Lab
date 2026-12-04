@@ -96,7 +96,7 @@
     },
     {
       "name": "coverage",
-      "displayName": "Debug with GCC's coverage counters, updated atomically for the threaded suites, headless: the logic suites' coverage, reported by gcovr",
+      "displayName": "Debug with GCC's coverage counters, headless: the logic suites' coverage, reported by gcovr",
       "inherits": [
         "base",
         "ccache"
@@ -104,7 +104,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "KINETRA_LAB_BUILD_RUNTIME": "OFF",
-        "CMAKE_CXX_FLAGS": "--coverage -fprofile-update=atomic",
+        "CMAKE_CXX_FLAGS": "--coverage",
         "CMAKE_EXE_LINKER_FLAGS": "--coverage"
       }
     },

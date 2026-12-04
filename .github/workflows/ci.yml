@@ -308,8 +308,11 @@ jobs:
         if: matrix.check == 'fuzz'
         run: cmake --workflow --preset fuzz
 
+      # About 5 minutes of tests on four cores (2026-12-04), several times that on a slow runner;
+      # the limit stops a hung suite well before the job's own.
       - name: Logic suites with coverage counters (coverage preset, without soak runs)
         if: matrix.check == 'coverage'
+        timeout-minutes: 25
         run: |
           cmake --preset coverage
           cmake --build --preset coverage
