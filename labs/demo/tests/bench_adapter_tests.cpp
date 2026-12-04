@@ -167,6 +167,24 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
         CHECK_FALSE(bench.variants()[v].passing);
         CHECK(bench.variants()[v].wander == WanderMode::steering);
     }
+    // The geometry switches of #245 are off unless a variant turns them on, each on its own.
+    for (const auto &variant : bench.variants()) {
+        CHECK_FALSE(variant.geometry.exact_predicates);
+        CHECK_FALSE(variant.geometry.rotational_sweep);
+        CHECK_FALSE(variant.geometry.guaranteed_avoidance);
+    }
+    const auto geometry = adapter({"maze"}, {{"exact", R"({"geometry": {"exactPredicates": true}})"},
+                                             {"sweep", R"({"geometry": {"rotationalSweep": true}})"},
+                                             {"hard", R"({"geometry": {"guaranteedAvoidance": true}})"},
+                                             {"off", R"({"geometry": {"guaranteedAvoidance": false}})"}});
+    const auto &read = geometry.variants();
+    CHECK((read[0].geometry.exact_predicates && !read[0].geometry.rotational_sweep &&
+           !read[0].geometry.guaranteed_avoidance));
+    CHECK((!read[1].geometry.exact_predicates && read[1].geometry.rotational_sweep &&
+           !read[1].geometry.guaranteed_avoidance));
+    CHECK((!read[2].geometry.exact_predicates && !read[2].geometry.rotational_sweep &&
+           read[2].geometry.guaranteed_avoidance));
+    CHECK_FALSE(read[3].geometry.guaranteed_avoidance);
     CHECK(bench.event_file({.variant = 0, .scenario = 1, .seed = 7}) ==
           std::filesystem::path("zz-first") / "terrain-24-7.csv");
     // Every showcase is a scenario, and Terrain from no agents to the most.
@@ -214,6 +232,12 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           R"(variants.a.wander must be "steering" or "route")");
     // The numerical foundation's switches are gone: every one is on (#244, step 11).
     CHECK(fault({"maze"}, {{"a", R"({"numerics": {}})"}}) == "Unknown property in variants.a: numerics");
+    // The geometry switches (#245) are booleans in an object, each by its name.
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": true})"}}) == "variants.a.geometry must be a JSON object");
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": {"exact": true}})"}}) ==
+          "Unknown property in variants.a.geometry: exact");
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": {"rotationalSweep": 1}})"}}) ==
+          "variants.a.geometry.rotationalSweep must be true or false");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -275,6 +299,9 @@ TEST_CASE("a run at another tick rate plays the same seconds in its own ticks an
         CHECK(result.agents > 0);
         // An episode lasts at least one tick.
         CHECK(result.contact_episodes <= result.contact_ticks);
+        // Every episode is between two agents, of the player, or of a prop.
+        CHECK(result.agent_contact_episodes + result.player_contact_episodes + result.prop_contact_episodes ==
+              result.contact_episodes);
     }
     // Another tick is another run.
     CHECK(results[0].fingerprint != results[2].fingerprint);
@@ -449,7 +476,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 18);
+    REQUIRE(header.size() == 21);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -458,8 +485,11 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
-    CHECK(std::stod(row[11]) == result.formation_error());
-    CHECK(std::stod(row[12]) == result.waiting_seconds());
+    CHECK(row[8] == std::to_string(result.agent_contact_episodes));
+    CHECK(row[9] == std::to_string(result.player_contact_episodes));
+    CHECK(row[10] == std::to_string(result.prop_contact_episodes));
+    CHECK(std::stod(row[14]) == result.formation_error());
+    CHECK(std::stod(row[15]) == result.waiting_seconds());
     // Every statistic of report() is a column of runs.csv but the time per tick.
     for (const auto &statistic : crowd_statistics())
         CHECK((statistic.column == "tick_us" ||
@@ -481,7 +511,8 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     std::string header, line;
     REQUIRE(std::getline(csv, header));
     CHECK(header ==
-          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,legs_per_min,"
+          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,"
+          "agent_contact_episodes,player_contact_episodes,prop_contact_episodes,legs_per_min,"
           "formation_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
           "tick_us");
     REQUIRE(std::getline(csv, line));
@@ -491,7 +522,7 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     CHECK(chaos[1] == "chaos");
     CHECK(chaos[2] == "2");
     // Runs are in matrix order: scenario, then seed.
-    CHECK(std::stod(chaos[7]) ==
+    CHECK(std::stod(chaos[10]) ==
           doctest::Approx((results[0].legs_per_minute() + results[1].legs_per_minute()) / 2).epsilon(1e-3));
     REQUIRE(std::getline(csv, line));
     CHECK(fields(line)[1] == "doorway");
@@ -542,7 +573,8 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto bench = adapter({"fleet"}, {{"reciprocal", "{}"}});
     // A minute of 7,200 ticks: 3 deep overlaps and 2 exhausted sweeps, 240 contact pair-ticks,
-    // 30 legs and 1 timed out, a formation 0.5 units off its slots, 50 waiting windows of 0.1 s
+    // 17 contact episodes (9 of agent pairs, 3 of the player, 5 of props), 30 legs and 1 timed
+    // out, a formation 0.5 units off its slots, 50 waiting windows of 0.1 s
     // and 120 agent-ticks of avoidance at its limit; then elapsed_ms, ticks_per_second, replay.
     const CrowdRun result{.ticks = 7200,
                           .agents = 10,
@@ -552,6 +584,9 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           .sweep_exhausted = 2,
                           .contact_ticks = 240,
                           .contact_episodes = 17,
+                          .agent_contact_episodes = 9,
+                          .player_contact_episodes = 3,
+                          .prop_contact_episodes = 5,
                           .legs = 30,
                           .legs_timed_out = 1,
                           .formation_distance = 360,
@@ -564,7 +599,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the deep overlaps and the exhausted sweeps.
-    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000, 17};
+    const std::vector<double> expected{5, 2, 30, 5, 0.5, 3, 2, 1, 0.25, 1, 5000, 17, 9, 3, 5};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -627,7 +662,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 6);
+    CHECK(files == 7);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.
@@ -650,6 +685,22 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
         const auto &variant = convergence.at("variants").at(name);
         CHECK(variant.value("ticksPerSecond", 120) == rate);
     }
+}
+
+TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
+    // #245's acceptance for Demo: guaranteed avoidance against the standard reciprocal
+    // avoidance, no contact episode between agents in any run, legs per minute not worse than
+    // 1 %; tier 2 is judged and reported.
+    std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "guarantee.json");
+    const auto json = nlohmann::json::parse(in);
+    CHECK(json.at("seeds").at("count") == 30);
+    CHECK(json.at("baseline") == "reciprocal");
+    CHECK(json.at("variants").at("reciprocal") == nlohmann::json::object());
+    CHECK(json.at("variants").at("guaranteed") ==
+          nlohmann::json::parse(R"({"geometry": {"guaranteedAvoidance": true}})"));
+    CHECK(json.at("gates") == nlohmann::json::parse(R"([
+        {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0},
+        {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}])"));
 }
 
 TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480") {

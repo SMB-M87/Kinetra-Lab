@@ -76,6 +76,10 @@ struct CrowdRun {
     /// contact slop, so pair-seconds in contact shrink with the tick where episodes do not
     /// (the convergence check, #244).
     std::uint64_t contact_episodes{};
+    /// The contact episodes split by the pair (#245, step 2): between two agents, of the player
+    /// with any moving body, and the others, a prop with an agent or another prop. They add up
+    /// to contact_episodes.
+    std::uint64_t agent_contact_episodes{}, player_contact_episodes{}, prop_contact_episodes{};
     /// Commanded legs that ended by arrival, and those that ran out of time.
     std::uint64_t legs{}, legs_timed_out{};
     /// Distance from each agent of a follow script (Fleet, Swarm) to its slot, summed over the
@@ -119,6 +123,10 @@ struct BenchVariant {
     /// min_ticks_per_second to max_ticks_per_second; Demo's 120 by default. Every tick takes
     /// 1/N simulated seconds, and the run plays the experiment's seconds at that rate.
     unsigned ticks_per_second{default_ticks_per_second};
+    /// `"geometry": {...}`, the switches of geometry and avoidance with a guarantee (#245), each
+    /// off unless the object turns it on: `exactPredicates` (step 3), `rotationalSweep` (step 4),
+    /// `guaranteedAvoidance` (step 7).
+    GeometrySettings geometry;
 };
 
 /// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.
@@ -142,7 +150,8 @@ class BenchAdapter {
     /// The compared columns of runs.csv, the key first.
     static constexpr std::string_view columns =
         "variant,scenario,seed,ticks,agents,awake_agent_s,deep_overlaps,deepest_overlap,sweep_exhausted,"
-        "contact_pair_s,contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
+        "contact_pair_s,contact_episodes,agent_contact_episodes,player_contact_episodes,"
+        "prop_contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint";
 
     /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
@@ -250,6 +259,13 @@ class BenchMetrics {
         // in episodes settled with the user on 2026-12-04).
         Metric{"contact_episodes", "contact episodes between moving bodies", true, Pooling::difference,
                false},
+        // Descriptive: contact episodes by pair, the baseline of #245's guarantee, which covers
+        // agent pairs.
+        Metric{"agent_contact_episodes", "contact episodes between two agents", true, Pooling::difference,
+               false},
+        Metric{"player_contact_episodes", "contact episodes of the player", true, Pooling::difference, false},
+        Metric{"prop_contact_episodes", "contact episodes of props with agents or props", true,
+               Pooling::difference, false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377); tier 2
     /// counts contact episodes since 2026-12-04 (#244), pair-seconds stay descriptive.

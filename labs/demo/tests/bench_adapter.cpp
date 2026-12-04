@@ -97,6 +97,24 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                                          std::to_string(min_ticks_per_second) + " to " +
                                          std::to_string(max_ticks_per_second));
             variant.ticks_per_second = value.get<unsigned>();
+        } else if (key == "geometry") {
+            // Each step of #245's plan adds its switch here, a boolean that defaults to off.
+            if (!value.is_object())
+                throw std::runtime_error(where + ".geometry must be a JSON object");
+            for (const auto &[switch_name, flag] : value.items()) {
+                bool *setting = nullptr;
+                if (switch_name == "exactPredicates")
+                    setting = &variant.geometry.exact_predicates;
+                else if (switch_name == "rotationalSweep")
+                    setting = &variant.geometry.rotational_sweep;
+                else if (switch_name == "guaranteedAvoidance")
+                    setting = &variant.geometry.guaranteed_avoidance;
+                else
+                    throw std::runtime_error("Unknown property in " + where + ".geometry: " + switch_name);
+                if (!flag.is_boolean())
+                    throw std::runtime_error(where + ".geometry." + switch_name + " must be true or false");
+                *setting = flag.get<bool>();
+            }
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }
@@ -323,9 +341,37 @@ class Observer {
         // An episode begins where a pair touches that did not after the last tick; handles,
         // unlike mover indices, survive streaming.
         std::sort(touching_now_.begin(), touching_now_.end());
-        for (const auto &pair : touching_now_)
-            run.contact_episodes += !std::binary_search(touching_.begin(), touching_.end(), pair);
+        agent_keys_.clear();
+        for (const auto &pair : touching_now_) {
+            if (std::binary_search(touching_.begin(), touching_.end(), pair))
+                continue;
+            ++run.contact_episodes;
+            count_episode(pair, run);
+        }
         std::swap(touching_, touching_now_);
+    }
+
+    /// Counts a contact episode of `pair` by the bodies it is between: two agents, the player
+    /// with any body, or a prop with an agent or another prop.
+    void count_episode(std::pair<std::uint64_t, std::uint64_t> pair, CrowdRun &run) {
+        const auto player = handle_key(scene_.bodies().player());
+        if (pair.first == player || pair.second == player) {
+            ++run.player_contact_episodes;
+            return;
+        }
+        // The agents' handles, sorted, once per tick that begins an episode.
+        if (agent_keys_.empty()) {
+            for (const auto &agent : scene_.population().agents())
+                agent_keys_.push_back(handle_key(agent.body()));
+            std::sort(agent_keys_.begin(), agent_keys_.end());
+        }
+        const auto agent = [&](std::uint64_t key) {
+            return std::binary_search(agent_keys_.begin(), agent_keys_.end(), key);
+        };
+        if (agent(pair.first) && agent(pair.second))
+            ++run.agent_contact_episodes;
+        else
+            ++run.prop_contact_episodes;
     }
 
     /// A body handle as one number, for the sorted pairs.
@@ -356,16 +402,25 @@ class Observer {
     /// The pairs of moving bodies that touched after the last tick and after this one, by
     /// handle_key(), sorted.
     std::vector<std::pair<std::uint64_t, std::uint64_t>> touching_, touching_now_;
+    /// The agents' bodies by handle_key(), sorted; filled by count_episode() in a tick that
+    /// begins an episode.
+    std::vector<std::uint64_t> agent_keys_;
 };
 
 /// The statistics in the order of Demo's objective, then the descriptive ones.
-constexpr std::array<CrowdStatistic, 11> statistic_list{{
+constexpr std::array<CrowdStatistic, 14> statistic_list{{
     {"Deep overlaps (pair-ticks)", "deep_overlaps",
      [](const CrowdRun &r) { return double(r.deep_overlaps); }},
     {"Exhausted sweep budgets (ticks)", "sweep_exhausted",
      [](const CrowdRun &r) { return double(r.sweep_exhausted); }},
     {"Contact (pair-s)", "contact_pair_s", [](const CrowdRun &r) { return r.contact_seconds(); }},
     {"Contact episodes", "contact_episodes", [](const CrowdRun &r) { return double(r.contact_episodes); }},
+    {"Contact episodes, agent pairs", "agent_contact_episodes",
+     [](const CrowdRun &r) { return double(r.agent_contact_episodes); }},
+    {"Contact episodes, the player", "player_contact_episodes",
+     [](const CrowdRun &r) { return double(r.player_contact_episodes); }},
+    {"Contact episodes, props", "prop_contact_episodes",
+     [](const CrowdRun &r) { return double(r.prop_contact_episodes); }},
     {"Legs / min", "legs_per_min", [](const CrowdRun &r) { return r.legs_per_minute(); }},
     {"Formation error (units)", "formation_error", [](const CrowdRun &r) { return r.formation_error(); }},
     {"Waiting (agent-s)", "waiting_agent_s", [](const CrowdRun &r) { return r.waiting_seconds(); }},
@@ -435,6 +490,9 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("avoidance_limited_agent_s"),
         field("ticks_per_second"),
         field("contact_episodes"),
+        field("agent_contact_episodes"),
+        field("player_contact_episodes"),
+        field("prop_contact_episodes"),
     };
     return {values.begin(), values.end()};
 }
@@ -450,6 +508,7 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
     scene->tuning().wander.mode = variant.wander;
     scene->set_reciprocal_avoidance(variant.reciprocal);
     scene->set_passing(variant.passing);
+    scene->tuning().motion.geometry = variant.geometry;
     offset_starts(*scene, seed);
     auto camera = session_camera();
     Observer observer(*scene, variant.ticks_per_second, events);
@@ -512,8 +571,9 @@ CrowdRun BenchAdapter::run(const kinetra::ExperimentRun &run,
 void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
     out << r.ticks << ',' << r.agents << ',' << exact(r.simulated(r.awake_ticks)) << ',' << r.deep_overlaps
         << ',' << exact(double(r.deepest_overlap)) << ',' << r.sweep_exhausted << ','
-        << exact(r.contact_seconds()) << ',' << r.contact_episodes << ',' << r.legs << ',' << r.legs_timed_out
-        << ',' << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
+        << exact(r.contact_seconds()) << ',' << r.contact_episodes << ',' << r.agent_contact_episodes << ','
+        << r.player_contact_episodes << ',' << r.prop_contact_episodes << ',' << r.legs << ','
+        << r.legs_timed_out << ',' << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint);
 }
