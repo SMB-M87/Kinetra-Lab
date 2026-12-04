@@ -51,6 +51,12 @@ class PassingAdapter {
     /// Ends every plan, and the participants among `agents` plan their routes again;
     /// called before mover indices change. Records no event.
     void end(std::span<Agent> agents);
+    /// Moves every point of the plans and of the last tick's events by `offset`, for a
+    /// simulation whose origin moved (kinetra::PassingCoordinator::translate()): the plans
+    /// go on as if they had been agreed in the moved frame. A zero component of `offset`
+    /// changes nothing on its axis. Throws std::invalid_argument for a nonfinite offset,
+    /// before changing anything.
+    void translate(kinetra::Vec2 offset);
 
     /// The tick's passing step while passing is on: steps the coordinator over the tick's
     /// snapshot, keeps its events, replans the routes of the agents whose plan ended, and

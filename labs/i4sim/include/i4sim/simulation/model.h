@@ -78,6 +78,12 @@ struct NumericsSettings {
     /// its neighbors where they stand when its turn comes, those earlier in the fleet already
     /// moved, as before.
     bool pair_time_of_impact{};
+    /// With `pair_time_of_impact`: a mover that moves away from its partner on the axis of impact
+    /// keeps its move, and the partner closing in on it is cut against where it ends the step,
+    /// instead of both being cut to their shared time of impact (D6). A leader no longer brakes
+    /// for a faster follower; every pair is still checked as a whole before anyone moves. Off:
+    /// both are cut, as D6 settled.
+    bool receding_keeps_move{};
     /// A mover that waits for a producer at a holding place instead of its enclosed parking place
     /// does not wait in a passage one cell wide (`detail::FloorPlan::passage_cell`), as between two
     /// producers, where it closes the way through for every other mover (#244). Off: the nearest

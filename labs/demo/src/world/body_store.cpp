@@ -96,4 +96,13 @@ void BodyStore::index_movers(std::size_t first) {
         mover_of_slot_[slot] = i;
     }
 }
+void BodyStore::translate_movers(kinetra::Vec2 offset) {
+    for (const auto mover : movers_) {
+        auto &position = world_.body(mover).position;
+        if (offset.x != 0)
+            position.x += offset.x;
+        if (offset.y != 0)
+            position.y += offset.y;
+    }
+}
 } // namespace demo
