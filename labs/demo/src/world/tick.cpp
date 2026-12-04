@@ -320,6 +320,12 @@ void SteerPlayer::run(TickContext &tick) {
 
 void StepWorld::run(TickContext &tick) {
     tick.bodies.step(tick.dt);
+    if (!tick.tuning.motion.numerics.arrival_after_move)
+        return;
+    // Arrival reads the state the step left, before the next tick's script can command again.
+    for (auto &agent : tick.agents)
+        if (agent.active())
+            agent.arrive(tick.bodies.body(agent.body()));
 }
 
 void ReplaySteering::run(TickContext &tick) const {

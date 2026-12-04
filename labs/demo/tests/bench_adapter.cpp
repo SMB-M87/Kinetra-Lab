@@ -107,6 +107,8 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                     setting = &variant.numerics.relative_guards;
                 else if (switch_name == "rulesInSeconds")
                     setting = &variant.numerics.rules_in_seconds;
+                else if (switch_name == "arrivalAfterMove")
+                    setting = &variant.numerics.arrival_after_move;
                 else
                     throw std::runtime_error("Unknown property in " + where + ".numerics: " + switch_name);
                 if (!flag.is_boolean())

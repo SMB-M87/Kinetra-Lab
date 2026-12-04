@@ -57,6 +57,18 @@ void Agent::end_travel() {
         activity_.change<Wandering>(*this, Wandering{});
 }
 
+bool Agent::arrive(const kinetra::Body &body) {
+    // Commanded travel arrives, and so does a wander leg that still has a route.
+    if (holding() || (wandering() && trip_.route().empty()))
+        return false;
+    const std::optional<kinetra::Vec2> trip_goal = trip_.goal();
+    if (!trip_.arrive(body.position))
+        return false;
+    leave_trip(*trip_goal);
+    end_travel();
+    return true;
+}
+
 void Agent::update_visibility(kinetra::Aabb view, const kinetra::Body &body) {
     const bool was_active = active_;
     active_ = view.overlaps(kinetra::bounds(body));
@@ -82,14 +94,7 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body,
     }
     if (auto *wandering = activity_.get_if<Wandering>())
         wandering->leg_left -= dt;
-    // Commanded travel arrives, and so does a wander leg that still has a route.
-    if (!holding() && (!wandering() || !trip_.route().empty())) {
-        const std::optional<kinetra::Vec2> trip_goal = trip_.goal();
-        if (trip_.arrive(body.position)) {
-            leave_trip(*trip_goal);
-            end_travel();
-        }
-    }
+    arrive(body);
     if (holding()) {
         // A hold that the time limit started holds where the agent stands.
         if (trip_.following())

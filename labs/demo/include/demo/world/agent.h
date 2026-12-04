@@ -112,6 +112,11 @@ class Agent {
     /// whatever `dt`, instead of once per tick by a share of `dt`.
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body,
                                      const kinetra::Navigation &navigation, const Tuning &tuning);
+    /// Ends the trip of commanded travel, or of a wander leg that has a route, when `body`
+    /// stands within the arrival distance of its goal: the agent then holds, or wanders on.
+    /// Returns whether it arrived. advance_navigation() calls it first; a caller may call it
+    /// after a move, so that an arrival counts at the state that reached it.
+    bool arrive(const kinetra::Body &body);
 
   private:
     /// The agent wanders around its home, by steering or along short routes.
