@@ -4087,6 +4087,49 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
     CHECK_FALSE(floor.processing_cell(floor.grid().cell(hold)));
 }
 
+TEST_CASE("with holding avoiding passages a mover waits for its producer outside a passage one cell wide") {
+    // On 4320x2400 the nearest free cell to some producers is the one-cell aisle between two
+    // producers' footprints: a mover with a product whose parking place is enclosed waited there
+    // and closed the aisle (#244). With the switch, no producer's holding place is a passage.
+    const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
+    const detail::FloorPlan floor(blueprint);
+    auto fleet = parked_fleet(blueprint, floor);
+    const auto enclosed = std::find(fleet.enclosed.begin(), fleet.enclosed.end(), true);
+    REQUIRE(enclosed != fleet.enclosed.end());
+    auto &mover = fleet.movers[std::size_t(enclosed - fleet.enclosed.begin())];
+    mover.product = 1;
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    for (const bool avoid : {false, true}) {
+        CAPTURE(avoid);
+        MotionSettings settings;
+        settings.numerics.holding_avoids_passages = avoid;
+        const auto step = detail::per_tick_settings(settings);
+        const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+        int in_passage = 0;
+        for (const auto &producer : blueprint.producers) {
+            const auto hold =
+                goals.holding_position(mover, floor.processing_goal(producer.processing_position));
+            in_passage += floor.passage_cell(floor.grid().cell(hold));
+        }
+        if (avoid)
+            CHECK(in_passage == 0);
+        else
+            CHECK_MESSAGE(in_passage > 0, "No holding place lies in a passage any more without the switch");
+    }
+}
+
+TEST_CASE("a passage cell is free and closed on both sides along one axis") {
+    const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
+    const detail::FloorPlan floor(blueprint);
+    // The aisle between Kuka 4 and Staubli 4.
+    CHECK(floor.passage_cell(floor.grid().cell({2280, 1320})));
+    // Open floor, and a producer's own blocked cell.
+    CHECK_FALSE(floor.passage_cell(floor.grid().cell({2280, 840})));
+    CHECK_FALSE(floor.passage_cell(floor.grid().cell({2040, 1320})));
+}
+
 TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
     // Two free movers on the open fixture floor; the one marked enclosed stands nearer the Kuka.
     // It is taken only when it stands more than `mover_max_extent` nearer, so an outer mover

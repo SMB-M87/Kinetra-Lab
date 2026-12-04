@@ -203,6 +203,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.numerics.exactRelaxation must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"pairTimeOfImpact": 0}})"}}),
            "variants.a.numerics.pairTimeOfImpact must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"holdingAvoidsPassages": 1}})"}}),
+           "variants.a.numerics.holdingAvoidsPassages must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
 }
@@ -242,6 +244,10 @@ TEST_CASE("a variant's numerics object is read apart from its motion settings") 
     CHECK(!pair.variants()[0].settings.numerics.exact_relaxation);
     CHECK(pair.variants()[1].settings.numerics.pair_time_of_impact);
     CHECK(pair.variants()[1].settings.numerics.exact_relaxation);
+    CHECK(!bench.variants()[0].settings.numerics.holding_avoids_passages);
+    const auto holding =
+        adapter({"test-environment"}, {{"on", R"({"numerics": {"holdingAvoidsPassages": true}})"}});
+    CHECK(holding.variants()[0].settings.numerics.holding_avoids_passages);
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
     CHECK(parts.numerics == "{}");
     CHECK(parts.transform == R"({"rotate":180})");

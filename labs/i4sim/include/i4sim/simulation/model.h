@@ -78,6 +78,11 @@ struct NumericsSettings {
     /// its neighbors where they stand when its turn comes, those earlier in the fleet already
     /// moved, as before.
     bool pair_time_of_impact{};
+    /// A mover that waits for a producer at a holding place instead of its enclosed parking place
+    /// does not wait in a passage one cell wide (`detail::FloorPlan::passage_cell`), as between two
+    /// producers, where it closes the way through for every other mover (#244). Off: the nearest
+    /// free cell, as before.
+    bool holding_avoids_passages{};
     /// #363: an arrival ends the trip's count of steps without progress
     /// (`RouteProgress::no_progress`), as a new goal does. Off: an arriving mover keeps the
     /// count it had, until its next goal resets it, so the plan toward that goal and

@@ -89,6 +89,10 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".pairTimeOfImpact must be true or false");
             settings.pair_time_of_impact = value.get<bool>();
+        } else if (key == "holdingAvoidsPassages") {
+            if (!value.is_boolean())
+                throw std::runtime_error(context + ".holdingAvoidsPassages must be true or false");
+            settings.holding_avoids_passages = value.get<bool>();
         } else if (key == "arrivalResetsProgress") {
             if (!value.is_boolean())
                 throw std::runtime_error(context + ".arrivalResetsProgress must be true or false");
