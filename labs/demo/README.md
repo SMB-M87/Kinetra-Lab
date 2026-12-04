@@ -321,6 +321,34 @@ At 120 the contact gate is inconclusive by Maze, Bottleneck and Chaos, with one 
 
 The contact gate stays two-sided, *equivalent* within 20 %, and does not take i4sim's one-sided [*not worse*](../../tools/bench/README.md#a-one-sided-gate-not-worse) (checked on 2026-12-04 against the user's rule for i4sim's tier 1): it already has a margin, so it passes while both tick rates touch, and fewer episodes at a coarse tick are the touches it steps over, as above, not a gain, which a one-sided gate would pass unseen. Tier 1 is zero at every tick rate, so without a margin it passes as [0, 0].
 
+#### Paths
+
+[#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) smooths the routes agents follow; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#acceptance) is measured by [paths.json](experiments/paths.json) with three columns per run, from `kinetra_lab::testing::PathMeasure` in Lab's shared test helpers ([path_measure.h](../shared/tests/include/kinetra_lab/testing/path_measure.h)), which observes and changes nothing:
+
+- **`turning_per_unit`**: the absolute changes of each agent's velocity heading, summed, over the distance it travels, in radians per world unit, over the agent-ticks with the velocity above a tenth of the top speed before and after the tick. A move of the simulation's origin is added back to the displacement.
+- **`peak_curvature`**: the 95th percentile, by nearest rank, of a tick's heading change over its displacement, over the same ticks.
+- **`path_length_ratio`**: the distance travelled on the commanded legs that ended by arrival, over the straight lines from where each began to where it ended (`measured_legs`); zero without one, as in Terrain, whose agents wander. A leg that timed out, or whose goal the script replaced before arrival, is not measured.
+- **`smoothing_fallbacks`**: spans of a smoothed route that failed the obstacle check; zero until step 5.
+
+They are descriptive in Demo's objective; the experiment gates them: turning per unit and peak curvature [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %, pooled by log ratio; path length and legs per minute *not worse* within 1 %; tier 1 *not worse* within one per run; contact episodes *not worse* within the larger of one per run and 5 %. Until step 5 gives the variant `smoothed` its switch, both sides are today's routes, so the two gates toward a gain fail, *not better*, by design.
+
+The baseline, today's routes, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s, 79 s on four threads):
+
+| Scenario | Turning (rad per unit) | Peak curvature (rad per unit) | Path length per leg |
+| --- | --- | --- | --- |
+| Maze | 0.305 | 1.335 | 1.549 |
+| Doorway | 0.058 | 0.296 | 1.012 |
+| Corridor | 0.045 | 0.267 | 1.004 |
+| Crossing | 0.014 | 0.122 | 1.001 |
+| Circle | 0.063 | 0.340 | 1.044 |
+| Bottleneck | 0.173 | 1.373 | 1.092 |
+| Chaos | 0.156 | 1.336 | 1.075 |
+| Fleet | 0.421 | 2.027 | 1.004 |
+| Swarm | 0.255 | 1.067 | 1.001 |
+| Terrain, 24 agents | 0.541 | 1.010 | no legs |
+
+Tier 1 was zero in every run; contact episodes 2.15 and legs per minute 663.9 per scenario on average.
+
 #### The comparison
 
 `kinetra_bench` judges a candidate against a baseline by Demo's objective ([the comparison](../../tools/bench/README.md#the-comparison)), through `BenchMetrics` in [bench_adapter.h](tests/include/demo/testing/bench_adapter.h), which reads every value from `runs.csv`: within one output when the experiment names a `baseline`, as `avoidance.json` does, and across two outputs of the same experiment with `kinetra_bench compare`. The tiers and margins were settled with the user on 2026-12-03 ([#377](https://github.com/SMB-M87/Kinetra-Lab/issues/377)); tier 2 counts contact episodes since 2026-12-04 ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)), as the convergence check does, since an episode counts the same at every tick rate where pair-seconds in contact shrink with the tick ([convergence](#convergence)):
