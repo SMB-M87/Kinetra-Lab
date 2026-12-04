@@ -472,11 +472,11 @@ TEST_CASE("with the rules in seconds a follow script commands four times per sec
         legs.begin(0, agents);
         script.update(0, agents, legs);
         REQUIRE(legs.commanded().size() == 1);
-        for (int tick = 1; tick <= 60 * ticks_per_second; ++tick) {
+        for (int step = 1; step <= 60 * ticks_per_second; ++step) {
             legs.begin(dt, agents);
             script.update(dt, agents, legs, numerics);
             if (!legs.commanded().empty())
-                ticks.push_back(tick);
+                ticks.push_back(step);
         }
         return ticks;
     };
