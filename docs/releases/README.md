@@ -1,0 +1,36 @@
+# Releases and videos
+
+Every version of Kinetra-Lab comes with a text that says what changed and a video that shows it, so that someone who was not there can follow the project and learn from it. This page lists them, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
+
+## Table of contents
+
+- [Versions](#versions)
+- [Videos](#videos)
+- [The text of a version](#the-text-of-a-version)
+
+[Parent guide / documentation index](../README.md) · [Project overview](../../README.md#the-labs)
+
+## Versions
+
+| Version | Released | What it adds | Text | Video |
+| --- | --- | --- | --- | --- |
+| v0.1.0 | Not tagged yet | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | The full tour, about fifteen minutes; it gets its row under [Videos](#videos) when it is on YouTube |
+
+The first version's video shows everything. From the second on, a version's text and video show what is new since the version before, in the same form: plain language first, and a part for programmers that can be skipped.
+
+## Videos
+
+Every video that was published, newest first. A row is added by the pull request that follows an upload ([step 7](../../tools/release/README.md#versions)).
+
+| Published | Video | Version | What it shows |
+| --- | --- | --- | --- |
+| 2026-11 | [Kinetra-Lab tour](https://youtu.be/jkPwx831MOU) | Before v0.1.0 | The launcher, Demo's Terrain, Dotio and one i4sim floor, five minutes without a voice or chapters. The README linked it until the tour of v0.1.0 |
+
+## The text of a version
+
+`docs/releases/<version>.md` is written before the version is tagged and becomes the text of its release on GitHub ([release_text.sh](../../tools/release/release_text.sh)), with the list of the version's pull requests folded below it.
+
+- **For a reader who was not there.** What is new, in plain language first: what it is, what you see, how to try it. Then a part for programmers: the mechanism, the choice that was made and why, what was measured, with links to the pages that explain it.
+- **Only what changed** since the version before, from the second version on; the first describes everything.
+- **Links are whole addresses** to files on `main` (`https://github.com/SMB-M87/Kinetra-Lab/blob/main/...`), because in a release's text a relative link leads nowhere. The release gets them pointed at the version's tag, so they keep showing the state the text describes; here and in the wiki they follow `main`.
+- **The title** is `# Kinetra-Lab <version>`; the release has it as its name, so its text starts below it.
