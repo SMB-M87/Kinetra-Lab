@@ -19,25 +19,28 @@ struct FlowTraveller {
     kinetra::Vec2 position, goal;
 };
 
-/// A field an agent steers along: the field, where its raster lies in the simulation's
-/// coordinates (a position is turned into the field's own by subtracting `origin`), the goals
-/// of its group, which are its sources, the group's radius and the raster's cell.
+/// A field an agent steers along: the field, and where its raster lies in the simulation's
+/// coordinates (a position is turned into the field's own by subtracting `origin`).
 struct FlowGuide {
     const kinetra::DistanceField *field{};
     kinetra::Vec2 origin{};
+    /// The group's anchor goal, the field's sources and how near the anchor the field ends:
+    /// the radius plus the farthest of the group's goals from the anchor, the edge of the group.
+    kinetra::Vec2 anchor{};
     const std::vector<kinetra::Vec2> *goals{};
-    float radius{};
+    float reach{};
+    /// The raster's cell, in world units.
     float cell{};
 
     /// The unit direction of descent at `position`, in the simulation's coordinates; zero
     /// where the field has none (kinetra::DistanceField::direction()).
     kinetra::Vec2 direction(kinetra::Vec2 position) const { return field->direction(position - origin); }
-    /// Whether `position` lies within the radius of `own_goal`: the agent leaves the field
-    /// there for a route of its own, the last metre.
-    bool reached(kinetra::Vec2 position, kinetra::Vec2 own_goal) const;
-    /// Whether `position` lies within a cell of one of the group's goals, the bottom of the
-    /// field: an agent there that has not reached its own goal plans a route of its own at
-    /// once, the safety net (settled with the coordinator on 2026-12-05).
+    /// Whether `position` lies within `reach` of the anchor, at the edge of the group: the agent
+    /// leaves the field there for a route of its own, so the agents spread over the ways in.
+    bool reached(kinetra::Vec2 position) const;
+    /// Whether `position` lies within a cell of one of the field's sources, the bottom of the
+    /// field: an agent there plans a route of its own at once, the safety net (settled with
+    /// the coordinator on 2026-12-05).
     bool bottom(kinetra::Vec2 position) const;
 };
 
@@ -47,17 +50,18 @@ struct FlowGuide {
 /// The fields march over a raster of the navigation's grid points: a kinetra::WeightedGrid of
 /// cells one resolution wide around each grid point (TerrainStreamer::corridor_grid()), a cell
 /// blocked where the agents' clearance envelope covers its point (Navigation::clear() of the
-/// point with itself). Destination groups form around anchors (settled with the coordinator on
-/// 2026-12-05): the first traveller, in the agents' order, that no group holds yet anchors one,
-/// which takes every later traveller without a group whose goal lies within `radius` of the
-/// anchor's goal, so every goal of a group lies within the radius of its anchor. A group of at
-/// least `agents` travellers gets one field that marches from all its goals at once
-/// (kinetra::DistanceField of several goals), so each agent descends to the group's goal nearest
-/// it and the crowd spreads over the group. A radius of zero groups equal goals alone, one field
-/// per goal shared, as the design's D7 says. Fields are kept while a group has the same goals and
-/// dropped otherwise, and every field and the raster are built anew when the navigation
-/// changes. Deterministic: the same navigation and travellers give the same fields, bit for
-/// bit.
+/// point with itself). Destination groups form around anchors (settled with the coordinator and
+/// the user on 2026-12-05): the first traveller, in the agents' order, without a field anchors
+/// one, which takes every later traveller without a field whose goal lies within `radius` of the
+/// anchor's goal; a group of at least `agents` travellers gets one field that marches from all
+/// its goals at once (kinetra::DistanceField of several goals). The field ends at the edge of
+/// the group, `radius` beyond its goal farthest from the anchor: there each agent leaves it for
+/// a route of its own, so the crowd spreads over the ways in. A kept field keeps its group:
+/// every traveller without a field whose goal lies within `radius` of its anchor, so a field
+/// lasts while its crowd arrives, and goes when none of its travellers is left. A radius of
+/// zero groups equal goals alone, one field per goal shared, the design's D7. Every field and
+/// the raster are built anew when the navigation changes. Deterministic: the same navigation
+/// and travellers give the same fields, bit for bit.
 class FlowFields {
   public:
     /// Rebuilds what `travellers` need, parallel to them: for each, the guide of its group's
@@ -75,7 +79,9 @@ class FlowFields {
 
   private:
     struct Field {
+        kinetra::Vec2 anchor;
         std::vector<kinetra::Vec2> goals;
+        float reach;
         kinetra::DistanceField field;
     };
     /// The raster of the navigation, built at the first field it needs.

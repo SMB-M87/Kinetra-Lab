@@ -272,14 +272,13 @@ Layout rally() {
     for (const Vec2 position :
          {Vec2{-3, -7}, Vec2{-3, 0}, Vec2{-3, 7}, Vec2{4, -3.5f}, Vec2{4, 3.5f}, Vec2{4, 10}})
         layout.walls.push_back(circle_body(position, 1.2f, Motion::fixed));
-    for (int column = 0; column < 8; ++column)
-        for (int row = 0; row < 5; ++row)
-            layout.homes.push_back({-19 + 1.6f * float(column), -4 + 2 * float(row)});
+    // Agent i's home and slot lie in the same column and row of their blocks.
     std::vector<std::vector<Vec2>> stops;
-    for (std::size_t i = 0; i < layout.homes.size(); ++i) {
-        const auto column = float(i / 5), row = float(i % 5);
-        stops.push_back({layout.homes[i], {9 + 1.6f * column, -4 + 2 * row}});
-    }
+    for (int column = 0; column < 8; ++column)
+        for (int row = 0; row < 5; ++row) {
+            layout.homes.push_back({-19 + 1.6f * float(column), -4 + 2 * float(row)});
+            stops.push_back({layout.homes.back(), {9 + 1.6f * float(column), -4 + 2 * float(row)}});
+        }
     layout.showcase = Showcase::shuttle(std::move(stops), Turn::together, 2);
     return layout;
 }

@@ -6,8 +6,8 @@
 
 namespace demo {
 
-bool FlowGuide::reached(kinetra::Vec2 position, kinetra::Vec2 own_goal) const {
-    return kinetra::length(own_goal - position) <= radius;
+bool FlowGuide::reached(kinetra::Vec2 position) const {
+    return kinetra::length(anchor - position) <= reach;
 }
 
 bool FlowGuide::bottom(kinetra::Vec2 position) const {
@@ -34,77 +34,78 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
         fields_.clear();
         revision_ = revision;
     }
-    // Destination groups around anchors (settled with the coordinator on 2026-12-05): the
-    // first traveller in the agents' order that no group holds yet anchors a group, which
-    // takes every later traveller without one whose goal lies within the radius of the
-    // anchor's goal.
-    std::vector<std::optional<std::size_t>> group_of(travellers.size());
-    std::vector<std::vector<std::size_t>> groups;
+    const auto near = [&](kinetra::Vec2 goal, kinetra::Vec2 anchor) {
+        return kinetra::length(goal - anchor) <= radius;
+    };
+    std::vector<std::optional<std::size_t>> field_of(travellers.size());
+    // A kept field keeps its group: every traveller without a field whose goal lies within the
+    // radius of its anchor, so a field lasts while its crowd arrives and is not built again at
+    // each arrival. It goes when no traveller is left in its group.
+    std::vector<Field> kept;
+    for (auto &field : fields_) {
+        bool members = false;
+        for (std::size_t i = 0; i < travellers.size(); ++i)
+            if (!field_of[i] && near(travellers[i].goal, field.anchor)) {
+                field_of[i] = kept.size();
+                members = true;
+            }
+        if (members)
+            kept.push_back(std::move(field));
+    }
+    fields_ = std::move(kept);
+    // New groups form around anchors (settled with the coordinator on 2026-12-05): the first
+    // traveller, in the agents' order, without a field anchors one, which takes every later
+    // traveller without a field whose goal lies within the radius of the anchor's goal; a group
+    // of at least `agents` gets a field.
+    std::size_t built = 0;
+    std::vector<bool> grouped(travellers.size(), false);
     for (std::size_t anchor = 0; anchor < travellers.size(); ++anchor) {
-        if (group_of[anchor])
+        if (field_of[anchor] || grouped[anchor])
             continue;
         std::vector<std::size_t> members{anchor};
-        group_of[anchor] = groups.size();
         for (std::size_t other = anchor + 1; other < travellers.size(); ++other)
-            if (!group_of[other] &&
-                kinetra::length(travellers[other].goal - travellers[anchor].goal) <= radius) {
-                group_of[other] = groups.size();
+            if (!field_of[other] && !grouped[other] && near(travellers[other].goal, travellers[anchor].goal))
                 members.push_back(other);
-            }
-        groups.push_back(std::move(members));
-    }
-
-    std::size_t built = 0;
-    std::vector<bool> used(fields_.size(), false);
-    std::vector<std::optional<std::size_t>> field_of_group(groups.size());
-    for (std::size_t g = 0; g < groups.size(); ++g) {
-        if (groups[g].size() < std::size_t(agents))
+        for (const auto member : members)
+            grouped[member] = true;
+        if (members.size() < std::size_t(agents))
             continue;
-        // The field marches from every goal of the group, in the agents' order.
-        std::vector<kinetra::Vec2> goals;
-        for (const auto member : groups[g])
-            goals.push_back(travellers[member].goal);
-        auto kept = std::find_if(fields_.begin(), fields_.end(),
-                                 [&](const Field &field) { return field.goals == goals; });
-        if (kept == fields_.end()) {
-            if (!raster_) {
-                // One cell around each grid point of the navigation, covering its area; a cell
-                // is blocked where the clearance envelope covers its point.
-                origin_ = grid.origin;
-                raster_.emplace(area.max - area.min + grid.cell * 1.25f, grid.cell);
-                for (int cell = 0; cell < raster_->width() * raster_->height(); ++cell) {
-                    const kinetra::Vec2 point = raster_->center(cell) + origin_;
-                    if (!navigation.clear(point, point))
-                        raster_->block(cell);
-                }
+        if (!raster_) {
+            // One cell around each grid point of the navigation, covering its area; a cell is
+            // blocked where the clearance envelope covers its point.
+            origin_ = grid.origin;
+            raster_.emplace(area.max - area.min + grid.cell * 1.25f, grid.cell);
+            for (int cell = 0; cell < raster_->width() * raster_->height(); ++cell) {
+                const kinetra::Vec2 point = raster_->center(cell) + origin_;
+                if (!navigation.clear(point, point))
+                    raster_->block(cell);
             }
-            std::vector<kinetra::Vec2> local;
-            for (const auto goal : goals)
-                local.push_back(goal - origin_);
-            fields_.push_back(
-                {goals, kinetra::DistanceField(*raster_, std::span<const kinetra::Vec2>(local))});
-            used.push_back(false);
-            kept = fields_.end() - 1;
-            ++built;
         }
-        const auto index = std::size_t(kept - fields_.begin());
-        used[index] = true;
-        field_of_group[g] = index;
+        const kinetra::Vec2 goal = travellers[anchor].goal;
+        // The field ends at the edge of the group: the radius beyond its farthest goal.
+        float reach = radius;
+        std::vector<kinetra::Vec2> goals;
+        for (const auto member : members) {
+            goals.push_back(travellers[member].goal);
+            reach = std::max(reach, radius + kinetra::length(travellers[member].goal - goal));
+        }
+        // The field marches from every goal of the group (kinetra::DistanceField of several
+        // goals), which measured better than from the anchor alone (#247, step 11).
+        std::vector<kinetra::Vec2> local;
+        for (const auto source : goals)
+            local.push_back(source - origin_);
+        for (const auto member : members)
+            field_of[member] = fields_.size();
+        fields_.push_back(
+            {goal, goals, reach, kinetra::DistanceField(*raster_, std::span<const kinetra::Vec2>(local))});
+        ++built;
     }
-    // Fields whose group ended go; the others keep their order.
-    std::vector<Field> kept_fields;
-    std::vector<std::size_t> moved(fields_.size(), 0);
-    for (std::size_t f = 0; f < fields_.size(); ++f)
-        if (used[f]) {
-            moved[f] = kept_fields.size();
-            kept_fields.push_back(std::move(fields_[f]));
-        }
-    fields_ = std::move(kept_fields);
     guides.assign(travellers.size(), std::nullopt);
     for (std::size_t i = 0; i < travellers.size(); ++i)
-        if (const auto index = field_of_group[*group_of[i]]) {
-            const auto &field = fields_[moved[*index]];
-            guides[i] = FlowGuide{&field.field, origin_, &field.goals, radius, grid.cell.x};
+        if (field_of[i]) {
+            const auto &field = fields_[*field_of[i]];
+            guides[i] =
+                FlowGuide{&field.field, origin_, field.anchor, &field.goals, field.reach, grid.cell.x};
         }
     return built;
 }
