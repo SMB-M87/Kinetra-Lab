@@ -275,6 +275,8 @@ void PrepareTick::run(TickContext &context) {
     world.set_rotational_sweep(geometry.rotational_sweep ? RotationalSweep::on : RotationalSweep::off);
     const bool guaranteed = context.reciprocal_avoidance && geometry.guaranteed_avoidance;
     avoidance.guarantee = guaranteed ? AvoidanceGuarantee::hard : AvoidanceGuarantee::off;
+    // A bench variant's fault for the guarantee gate's mutation check; none by default.
+    avoidance.mutation = geometry.guarantee_mutation;
     // The world moves a body by its two substeps, not by its end velocity over the tick.
     avoidance.displacement = guaranteed ? StepDisplacement::world_step : StepDisplacement::end_velocity;
     // How far a mover's guarantee bounds reach, as local_acceleration() meets every mover: an
