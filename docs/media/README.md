@@ -106,11 +106,22 @@ cmake --build --preset release --target kinetra_evo
 )
 ```
 
-The tour video has its own script, because it renders for minutes:
+The tour video has its own script, because it renders for most of half an hour:
 
 ```sh
 cmake --build --preset graphics --target kinetra_capture
-tools/capture/capture_tour.sh
+tools/capture/setup_voice.sh     # once: the voice model and its package, into .docs/voice
+tools/capture/capture_tour.sh    # --version v0.1.0 names the release in the title and description
 ```
 
-It needs ffmpeg with libx264 and writes `.docs/kinetra-lab-tour.mp4`, in a folder Git ignores: H.264 with `yuv420p` and MP4 fast start, for broad playback support, without an audio track. The video goes to YouTube and not into the repository, where every render stayed in the history of each clone (the user's decision of 2026-11-23; `.gitignore` keeps `*.mp4` out). Then it runs `tools/capture/tour_thumbnail.sh`, which writes `kinetra-lab-tour-thumbnail.png` here from the new video; run that script alone to refresh only the thumbnail, from a video in `.docs/` that `capture_tour.sh` rendered or from a video passed as its first argument. Two renders give the same frames, Dotio's chapter included ([Dotio captures](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-dotio-captures#verification)). Look at frames from every chapter before uploading it; a click that went wrong shows as a scene that does not match its caption. Look at the thumbnail too: its four moments are fixed times in the tour, so a changed chapter can move another scene into a tile. The video is uploaded by hand when the user asks for a new one; then replace the YouTube link in the README and in the thumbnail's row above.
+It needs ffmpeg with libx264 and Python 3, and writes into `.docs/`, a folder Git ignores:
+
+| File | What |
+| --- | --- |
+| `kinetra-lab-tour.mp4` | The video: H.264 with `yuv420p` and MP4 fast start, for broad playback support, with the generated voice as AAC |
+| `kinetra-lab-tour-title.txt`, `kinetra-lab-tour-description.txt` | The texts for the upload; the description holds the chapter list with the times of this render |
+| `kinetra-lab-tour-transcript.json` | The chapters and spoken lines the texts and the voice were made from |
+
+The video goes to YouTube and not into the repository, where every render stayed in the history of each clone (the user's decision of 2026-11-23; `.gitignore` keeps `*.mp4` out). Then it runs `tools/capture/tour_thumbnail.sh`, which writes `kinetra-lab-tour-thumbnail.png` here from the new video; run that script alone to refresh only the thumbnail, from a video in `.docs/` that `capture_tour.sh` rendered or from a video passed as its first argument. Two renders give the same frames, Dotio's chapter included ([Dotio captures](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-dotio-captures#verification)).
+
+Before uploading it, look at frames from every chapter and listen to it: a click that went wrong shows as a scene that does not match its caption or its voice. Look at the thumbnail too: its four moments are fixed times in the tour, so a changed chapter can move another scene into a tile. The video is uploaded by hand when the user asks for a new one: the title and the description are pasted from the two text files, and YouTube makes its chapters from the list in the description. Then replace the YouTube link in the README and in the thumbnail's row above. `capture_tour.sh --silent` renders the picture alone, for a trial ([how the tour is made](../../tools/capture/README.md#the-tour-video)).

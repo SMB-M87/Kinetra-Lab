@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sets up the voice of the tour video: a Python environment with the kokoro-onnx package and
 # the Kokoro model files (Apache-2.0), which tour_voice.py speaks the tour's lines with. Run it
-# once; capture_tour.sh then adds the voice to the video. The files (some 700 MB) go to the
+# once; capture_tour.sh then adds the voice to the video. The files (some 500 MB) go to the
 # ignored .docs/ directory, never into Git.
 #
 # Usage: tools/capture/setup_voice.sh [directory]
