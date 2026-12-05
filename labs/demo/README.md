@@ -272,7 +272,7 @@ Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/RE
 | In an experiment | For Demo |
 | --- | --- |
 | Scenario | A showcase by its `--scenario` name (`maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`, `rally`), or `terrain-N`: Terrain with N initial agents (0 to 300). Gravity has no agents and is no scenario |
-| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)); `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` ([paths](#paths)); `flowFields`, `true` or `false`, with `flowFieldAgents` (2 or more, 2 by default) and `flowFieldRadius` (units, 4 by default) ([flow fields](#flow-fields)); `slotAssignment`, `true` or `false` ([formation slots](#formation-slots)) |
+| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)); `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` ([paths](#paths)); `flowFields`, `true` or `false`, with `flowFieldAgents` (2 or more, 2 by default) and `flowFieldRadius` (units, 4 by default) ([flow fields](#flow-fields)); `slotAssignment`, `true` or `false` ([formation slots](#formation-slots)); `"motion": {...}`, `MotionTuning`'s avoidance values, each at its default unless set: `responseTime`, `lookahead`, `clearance`, `separationRadius`, `separationWeight`, `horizon` and `passingBias` ([tuning](#tuning)) |
 | Seed | Chaos's roaming points and Terrain's world and crowd, as in Demo, and each showcase agent's start offset; seed 0 runs the authored scene |
 | `seconds` | Simulated time at the variant's ticks per second, rounded up to a whole tick |
 | `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase), and `contact_episodes`, the times a pair of them, by handle, begins to touch, split into `agent_contact_episodes` (two agents), `player_contact_episodes` (the player with any of them) and `prop_contact_episodes` (a prop with an agent or a prop); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; `fingerprint`, every moving body's position and velocity after every tick; and how the agents' paths look ([paths](#paths)): `turning_per_unit`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks`; `route_plans_per_min`, routes planned per simulated minute by the agents and the player, and `field_builds`, flow fields built ([flow fields](#flow-fields)); `slot_error`, the mean distance of a Fleet or Swarm agent from where its slot is now, without the half second `formation_error`'s point leads by (zero elsewhere, [formation slots](#formation-slots)) |
@@ -292,6 +292,7 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, Demo's choice (`funnel_catmull_rom` with pursuit), under six `gates` | #247's acceptance for Demo ([paths](#paths)) |
 | [flow-fields-rally.json](experiments/flow-fields-rally.json), [flow-fields-bottleneck.json](experiments/flow-fields-bottleneck.json) | Rally or Bottleneck, 30 seeds of 60 s, each agent's own route (`routes`, the `baseline`) against `fields`, under three `gates` each | #247's acceptance of flow fields ([flow fields](#flow-fields)) |
 | [formation-slots.json](experiments/formation-slots.json) | Fleet and Swarm, 30 seeds of 60 s, each agent's own slot with its legs (`fixed`, the `baseline`) against `assigned`, under three `gates` | #247's acceptance of slot assignment ([formation slots](#formation-slots)) |
+| [motion-tuning.json](experiments/motion-tuning.json), with [tuning/motion.json](experiments/tuning/motion.json) | Every showcase and `terrain-48` on the held-out seeds 101–130, today's `MotionTuning` (`reciprocal`, the `baseline`) against `tuned`, the values `kinetra_bench tune` found, under three `gates` | #248's tuning acceptance for Demo ([tuning](#tuning)) |
 | [paths-methods.json](experiments/paths-methods.json) | The same scenarios and seeds, today's routes as the `baseline` against every smoothing method, each with Demo's visible route target and with pure pursuit, by Demo's objective | Every method reported ([paths](#paths)) |
 | [convergence-smoke.json](experiments/convergence-smoke.json) | Bottleneck, 10 seeds of 10 s, 240 ticks per second with the rules in seconds against an equal copy | `kinetra_demo_bench_smoke`: an A/A at another tick rate passes every gate |
 
@@ -500,6 +501,40 @@ Why the guarantee falls short, found with a trace of each tick's `kinetra::Avoid
 - Legs per minute −6.7 % [−7.3, −6.0], against −29.7 % before; waiting +844 %, most of it in Bottleneck (1.3 against 44.8 agent-seconds) and Chaos (3.2 against 31.2), where agents now wait their turn instead of touching.
 
 The switch stays off; [Open points](#open-points) has what remains.
+
+#### Tuning
+
+[#248](https://github.com/SMB-M87/Kinetra-Lab/issues/248)'s step 12 tunes `MotionTuning` by `kinetra_bench tune` ([tuning](../../tools/bench/README.md#tuning); [design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-game-theory-tuning#tuning-by-search)). The values stay a variant, `tuned` in [motion-tuning.json](experiments/motion-tuning.json), until step 14 makes them the default with one re-recording; the defaults are untouched, so every recording holds.
+
+[tuning/motion.json](experiments/tuning/motion.json) searches the four values reciprocal avoidance reads, from today's: response time (0.1 to 1 s, logarithmic), horizon (0.5 to 3 s, logarithmic), clearance (0 to 0.25 units) and passing bias (0 to 0.2). Look-ahead and separation are read by legacy steering alone, so they are no direction the search could move in. The tuned metric is contact episodes, tier 2, by the best worst seed, under two constraints: no deep overlap or exhausted sweep in any run, legs per minute *not worse* within 1 %. It trains on every showcase, seeds 1–30; the showcases without contact (Doorway, Corridor, Crossing, Circle, Fleet) are not scored and judge the constraints alone. Terrain is left out: its contact episodes are all of props, which these values do not reach (27 of 30 held-out runs equal in the first tuning), so its worst seed cannot get better.
+
+```sh
+cmake --build --preset release --target kinetra_bench
+./build-release/kinetra_bench tune labs/demo/experiments/tuning/motion.json --output /tmp/demo-tuning
+./build-release/kinetra_bench run labs/demo/experiments/motion-tuning.json --output /tmp/demo-tuned
+```
+
+Measured on 2026-12-05 (Linux, GCC, Release, 4 jobs). The search: 20 generations of 8 candidates, 160 evaluations of 300 runs of 60 s, 88 minutes with the validation. The median score of a generation fell from 3.33 to 1.40 and the spread of the horizon from 0.59 to 0.05 s, toward its lower bound; the score counts episodes, so Maze, under one per run, moves it in steps (2.22 is a worst seed of two). Its best, generation 17 candidate 2, has the score 0.714 against the baseline's 5.56:
+
+| Value | Today | `tuned` |
+| --- | --- | --- |
+| `responseTime` (s) | 0.25 | 0.696 |
+| `horizon` (s) | 1.5 | 0.517 |
+| `clearance` (units) | 0.05 | 0.194 |
+| `passingBias` | 0.05 | 0.059 |
+
+On the held-out seeds, [motion-tuning.json](experiments/motion-tuning.json) passes every gate, and the worst seed in contact episodes is better in every showcase with contact (Maze 3 → 1, Bottleneck 14 → 5, Chaos 5 → 2, Swarm 12 → 6, Rally 12 → 7) and not worse in the others:
+
+| | Today → `tuned` per run | Pooled |
+| --- | --- | --- |
+| Tier 1 | 0 → 0 in all 330 runs | at most 0 (gate) |
+| Contact episodes | Maze 1.6 → 0.03, Bottleneck 8.8 → 2.0, Chaos 1.83 → 0.27, Swarm 8.87 → 3.27, Rally 7.83 → 4.27, Terrain 3.7 → 3.67, the others 0 | −58.6 % [−63.3, −53.8] (gate, *better* beyond 5 %) |
+| Legs per minute | Bottleneck +12.6 %, Rally +12.0 %, Chaos +8.2 %, Swarm +3.7 %, Maze +1.9 %, Doorway and Crossing equal, Corridor −0.2 %, Fleet −9.4 %, Circle −16.7 % | +0.8 % [−0.1, +1.6] (gate, *not worse*) |
+| Waiting | | −24.2 % [−49.4, +4.1] (reported) |
+
+The legs gate pools, each scenario weighing the same, so it lets Circle (96 → 80, in every seed) and Fleet (2021 → 1831) pay for the gains elsewhere. One value at a time (seeds 101 and 102): Circle's loss is the shorter horizon's alone (80 with it, 96 with each of the others), Fleet's mostly the larger clearance's (1938 against 2020) and the rest the values together; Fleet's legs are a race with the next command a quarter second away ([convergence](#convergence)). Whether step 14 adopts the values with these two losses is its decision, with this table.
+
+**Why every showcase trains.** The first tuning trained on the six scenarios with contact alone, since `tune` then refused a scenario whose baseline mean is zero. It found response time 0.555 s, horizon 0.778 s, clearance 0.132 and passing bias 0.008: on its held-out seeds contact −52.9 % [−57.9, −48.0] and legs per minute +10.1 %, but over every scenario Circle fell from 96 to 31.7 legs per minute and Crossing from 66 to 60, which it never saw. So `tune` now keeps such a scenario for the constraints.
 
 ## Open points
 
