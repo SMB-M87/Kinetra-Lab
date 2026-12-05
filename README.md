@@ -34,7 +34,7 @@ Demo and i4sim start in Debug Mode with their default layers on: VELOCITY and PA
 
 ### Demo
 
-The reference for Kinetra's mechanisms: physics and contacts, A* navigation, steering and reciprocal avoidance, in eleven scenarios that the launcher offers when DEMO is chosen. In Terrain a player walks a streamed, seeded world among a crowd of agents that wander around their homes, by steering or by planned routes, and a click sends the player along a planned route. The debug menu tunes the agents' motion and wander while they run. [Demo guide](labs/demo/README.md)
+The reference for Kinetra's mechanisms: physics and contacts, A* navigation, steering and reciprocal avoidance, in twelve scenarios that the launcher offers when DEMO is chosen. In Terrain a player walks a streamed, seeded world among a crowd of agents that wander around their homes, by steering or by planned routes, and a click sends the player along a planned route. The debug menu tunes the agents' motion and wander while they run. [Demo guide](labs/demo/README.md)
 
 | Normal view | Debug view |
 | --- | --- |

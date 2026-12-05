@@ -68,13 +68,13 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its eleven scenarios and starts the selected scene") {
+TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
     CHECK(registration.choice.configurations ==
           std::vector<std::string>{"TERRAIN", "GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM"});
+                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
     CHECK(registration.choice.default_configuration == 2);
     const auto selection = launcher::selection(Variant::demo, options);
     CHECK(selection.configuration == 2);
