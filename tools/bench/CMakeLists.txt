@@ -55,7 +55,8 @@ set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS unit TIMEOUT 300
 # The mutation check of the guarantee gates (#245, step 9): per lab, the smoke of its
 # guarantee-mutation.json, in which the guarantee passes the contact gate and each deliberate fault
 # in it (kinetra::GuaranteeMutation) fails it; a few seconds each in Release. The full check, thirty
-# seeds, runs by hand.
+# seeds, runs by hand. i4sim's takes 23 s in CI's build, 165 s under the sanitizers and 296 s and
+# more with coverage counters, which a limit of 300 s failed on every other run of main.
 foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
     string(REPLACE "|" ";" parts "${check}")
     list(GET parts 0 lab)
@@ -67,7 +68,7 @@ foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
         "-DMETRIC=${metric}"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/guarantee-mutation-${lab}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/guarantee_mutation.cmake")
-    set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS unit TIMEOUT 300)
+    set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS unit TIMEOUT 900)
 endforeach()
 
 # One cheap slice of each lab's standard experiment against its committed recording, so that
