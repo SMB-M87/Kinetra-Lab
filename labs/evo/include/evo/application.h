@@ -1,0 +1,107 @@
+#pragma once
+
+#include "evo/world.h"
+
+#include <kinetra/simulation/clock.h>
+#include <kinetra/view/camera.h>
+#include <kinetra/view/debug_menu.h>
+#include <kinetra/view/frame_rate.h>
+#include <kinetra/view/zoom_control.h>
+
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace evo {
+
+/// What a frame's input asks of the application, without keys or a window.
+struct Commands {
+    /// A world point that was clicked: selects the creature there, or none.
+    std::optional<kinetra::Vec2> select;
+    /// Wheel steps of zoom, positive inward.
+    float zoom_steps{};
+    /// Direction the camera pans in, in world axes; zero stands still.
+    kinetra::Vec2 pan{};
+    /// Space: pauses a running meadow and resumes a paused one.
+    bool toggle_pause{};
+};
+
+/// One line of a meadow's history, taken once per simulated second.
+struct HistorySample {
+    std::uint16_t population{};
+    float mean_generation{};
+};
+
+/// A meadow that runs in a session: the world, its clock and speed, the camera's fit, pan
+/// and zoom, the selected creature, the history the window graphs and the rows of the debug
+/// menu. Headless: it needs no window, so it is tested without one.
+class Application {
+  public:
+    /// Ticks per second at which a meadow runs in real time: one per WorldSettings::tick_seconds.
+    static constexpr std::uint64_t real_time_ups = 60;
+    /// Samples the history keeps: ten simulated minutes.
+    static constexpr std::size_t history_limit = 600;
+    /// Screen pixels per second the camera pans at.
+    static constexpr float pan_pixels_per_second = 600;
+
+    /// A session's meadow for `seed` from `founders`; throws as World does.
+    Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings = {});
+    Application(const Application &) = delete;
+    Application &operator=(const Application &) = delete;
+
+    /// The settings panel's flags, the pause, the ticks per second the meadow runs at (the
+    /// UPS row), and the most ticks one advance() may run.
+    bool statistics{true}, debug{}, frame_times{}, paused{};
+    std::uint64_t ups{real_time_ups};
+    std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
+    /// The FPS row and the ZOOM row of the debug menu.
+    kinetra::FrameRateSetting frame_rate_setting;
+    kinetra::ZoomControl zoom;
+
+    /// One frame: applies `commands`, fits the camera to the meadow on the first call and
+    /// after restart(), and runs the ticks that `elapsed` seconds make due at `ups`, none
+    /// while paused but a requested single tick. Throws std::invalid_argument for a zero
+    /// `ups` and for a negative or nonfinite `elapsed`.
+    void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
+    /// Ticks the last advance() ran.
+    std::uint64_t ticks_run() const { return run_.ticks(); }
+    /// Asks a paused meadow for exactly one tick at the next advance().
+    void request_single_tick() { step_requested_ = true; }
+    /// Starts the meadow again from its founders with the next seed.
+    void restart();
+
+    const World &world() const { return world_; }
+    std::uint32_t seed() const { return seed_; }
+    /// The selected creature while it lives; a selection ends with its creature.
+    const Creature *selected() const;
+    void clear_selection() { selected_.reset(); }
+    /// The history, oldest first, at most history_limit samples.
+    const std::vector<HistorySample> &history() const { return history_; }
+    /// The zoom at which the whole meadow fits a window of `viewport` logical pixels, with
+    /// room for the statistics below it.
+    float fit_zoom(kinetra::Vec2 viewport) const;
+
+    /// The rows of the debug menu as they stand: RUNNING, SINGLE TICK, UPS, FPS, RESTART and
+    /// ZOOM. The rows borrow this application.
+    std::vector<kinetra::DebugEntry> debug_entries();
+    /// One line on the run, for tests and diagnostics.
+    std::string status() const;
+
+  private:
+    std::uint32_t seed_;
+    std::vector<Founder> founders_;
+    WorldSettings settings_;
+    World world_;
+    kinetra::RunClock run_{static_cast<double>(real_time_ups)};
+    bool step_requested_{}, fitted_{};
+    std::optional<std::uint32_t> selected_;
+    std::vector<HistorySample> history_;
+    std::uint64_t next_sample_tick_{};
+
+    void select(kinetra::Vec2 point);
+    void sample();
+};
+
+} // namespace evo

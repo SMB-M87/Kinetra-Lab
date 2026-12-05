@@ -1,0 +1,170 @@
+#include "evo/application.h"
+
+#include "kinetra_lab/debug.h"
+
+#include <doctest/doctest.h>
+
+#include <random>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+std::vector<evo::Founder> wanderers() {
+    std::mt19937 random(2);
+    return {{evo::Brain::random(random, 0.6f), 0}};
+}
+
+kinetra::Camera2D window() {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    return camera;
+}
+} // namespace
+
+TEST_CASE("the first frame fits the whole meadow in the window, above the statistics") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    const auto half = application.world().settings().half_extents;
+    const auto low = camera.world_to_screen({-half.x, -half.y}),
+               high = camera.world_to_screen({half.x, half.y});
+    CHECK(low.x >= 0);
+    CHECK(high.x <= 1280);
+    CHECK(high.y >= 0);
+    // Screen Y grows downward: the meadow's lower edge leaves the footer free.
+    CHECK(low.y <= 800 - 70);
+    CHECK(camera.pixels_per_unit == application.fit_zoom(camera.viewport));
+}
+
+TEST_CASE("a frame runs the ticks its time makes due at the UPS, and none while paused") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.advance(0.5, {}, camera);
+    CHECK(application.ticks_run() == 30);
+    CHECK(application.world().ticks() == 30);
+    application.ups = 240;
+    application.advance(0.25, {}, camera);
+    CHECK(application.world().ticks() == 90);
+    application.paused = true;
+    application.advance(1, {}, camera);
+    CHECK(application.ticks_run() == 0);
+    application.request_single_tick();
+    application.advance(1, {}, camera);
+    CHECK(application.world().ticks() == 91);
+    application.advance(1, {}, camera);
+    CHECK(application.world().ticks() == 91);
+    application.tick_limit = 5;
+    application.paused = false;
+    application.advance(0, {}, camera);
+    application.advance(1, {}, camera);
+    CHECK(application.ticks_run() == 5);
+    application.ups = 0;
+    CHECK_THROWS_AS(application.advance(0.1, {}, camera), std::invalid_argument);
+}
+
+TEST_CASE("a click selects the creature under it, and a click on nothing none") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.paused = true;
+    application.advance(0, {}, camera);
+    CHECK(application.selected() == nullptr);
+    const auto &target = application.world().creatures()[5];
+    evo::Commands click;
+    click.select = target.position + kinetra::Vec2{0.2f, -0.1f};
+    application.advance(0, click, camera);
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected()->id == target.id);
+    click.select = kinetra::Vec2{500, 500};
+    application.advance(0, click, camera);
+    CHECK(application.selected() == nullptr);
+}
+
+TEST_CASE("a selection ends when its creature dies") {
+    evo::WorldSettings settings;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.rescue_below = 0;
+    settings.rest_cost = 1;
+    evo::Application application(1, wanderers(), settings);
+    auto camera = window();
+    evo::Commands click;
+    click.select = application.world().creatures()[0].position;
+    application.advance(0, click, camera);
+    REQUIRE(application.selected() != nullptr);
+    // Two units of energy at one a second: gone within three seconds.
+    application.advance(3, {}, camera);
+    CHECK(application.world().creatures().empty());
+    CHECK(application.selected() == nullptr);
+}
+
+TEST_CASE("space pauses, pan moves the camera and the wheel zooms within its limits") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    evo::Commands commands;
+    commands.toggle_pause = true;
+    application.advance(0, commands, camera);
+    CHECK(application.paused);
+    application.advance(0, commands, camera);
+    CHECK(!application.paused);
+    const auto before = camera.position;
+    evo::Commands pan;
+    pan.pan = {1, 0};
+    application.advance(0.1, pan, camera);
+    CHECK(camera.position.x > before.x);
+    CHECK(camera.position.y == before.y);
+    const float fit = application.fit_zoom(camera.viewport);
+    evo::Commands zoom;
+    zoom.zoom_steps = 200;
+    application.advance(0, zoom, camera);
+    CHECK(camera.pixels_per_unit == 120);
+    zoom.zoom_steps = -400;
+    application.advance(0, zoom, camera);
+    CHECK(camera.pixels_per_unit == doctest::Approx(fit / 2));
+}
+
+TEST_CASE("the history takes a sample per simulated second and keeps ten minutes") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    CHECK(application.history().size() == 1);
+    CHECK(application.history().front().population == 48);
+    application.advance(5, {}, camera);
+    CHECK(application.history().size() == 6);
+    application.ups = 24000;
+    application.advance(2, {}, camera);
+    CHECK(application.history().size() == evo::Application::history_limit);
+    CHECK(application.history().back().population == application.world().creatures().size());
+}
+
+TEST_CASE("restart begins a new meadow with the next seed") {
+    evo::Application application(7, wanderers());
+    auto camera = window();
+    application.advance(2, {}, camera);
+    application.advance(2, {}, camera);
+    camera.pixels_per_unit = 90;
+    application.restart();
+    CHECK(application.seed() == 8);
+    CHECK(application.world().ticks() == 0);
+    CHECK(application.history().size() == 1);
+    application.paused = true;
+    application.advance(0, {}, camera);
+    CHECK(camera.pixels_per_unit == application.fit_zoom(camera.viewport));
+}
+
+TEST_CASE("the debug menu has the run rows, and its rows act on the application") {
+    evo::Application application(1, wanderers());
+    auto entries = application.debug_entries();
+    const auto rows = kinetra::debug_row_labels(entries);
+    for (const auto *label : {"RUNNING", "SINGLE TICK", "UPS", "FPS", "RESTART", "ZOOM"})
+        CHECK_NOTHROW(kinetra_lab::debug_row(rows, label));
+    entries[kinetra_lab::debug_row(rows, "RUNNING")].action();
+    CHECK(application.paused);
+    entries[kinetra_lab::debug_row(rows, "UPS")].increase();
+    CHECK(application.ups == 120);
+    entries[kinetra_lab::debug_row(rows, "RESTART")].action();
+    CHECK(application.seed() == 2);
+    CHECK(application.status().find("seed 2") != std::string::npos);
+    CHECK(application.status().find("paused") != std::string::npos);
+}

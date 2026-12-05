@@ -1,0 +1,210 @@
+#include "evo/presentation/presentation.h"
+
+#include <kinetra/runtime/bitmap_text.h>
+#include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/frame_time_graph.h>
+#include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/overlay_style.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <string>
+#include <string_view>
+
+namespace evo {
+namespace {
+using kinetra::Color;
+using kinetra::Runtime;
+using kinetra::Vec2;
+
+constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
+    floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
+    eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
+    attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
+    negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f};
+
+constexpr std::array<Color, 8> tribe_colors{{{0.95f, 0.45f, 0.30f},
+                                             {0.35f, 0.70f, 0.95f},
+                                             {0.95f, 0.80f, 0.30f},
+                                             {0.75f, 0.50f, 0.95f},
+                                             {0.40f, 0.90f, 0.70f},
+                                             {0.95f, 0.50f, 0.75f},
+                                             {0.65f, 0.85f, 0.35f},
+                                             {0.85f, 0.85f, 0.90f}}};
+
+Color scaled(Color color, float share) {
+    return {color.r * share, color.g * share, color.b * share, color.a};
+}
+
+/// Orange for a positive value, blue for a negative one, brighter the nearer its size is to one.
+Color signed_color(float value) {
+    const float size = std::min(1.f, value < 0 ? -value : value);
+    return scaled(value < 0 ? negative_color : positive_color, 0.15f + 0.85f * size);
+}
+
+/// A straight line between two screen points, `width` screen pixels wide.
+void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color) {
+    const auto &camera = runtime.camera;
+    runtime.renderer().line(camera.screen_to_world(from), camera.screen_to_world(to),
+                            width / camera.pixels_per_unit, color);
+}
+
+void draw_meadow(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto &settings = world.settings();
+    const float edge = 4 / runtime.camera.pixels_per_unit;
+    renderer.box({}, settings.half_extents + Vec2{edge, edge}, 0, border);
+    renderer.box({}, settings.half_extents, 0, floor_color);
+    for (const auto &rock : world.rocks())
+        renderer.circle(rock.position, rock.radius, rock_color);
+    for (const auto piece : world.food())
+        renderer.circle(piece, settings.food_radius, food_color);
+    for (const auto &creature : world.creatures()) {
+        // Brighter with more energy, full at the energy that breeds.
+        const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
+        renderer.circle(creature.position, settings.creature_radius,
+                        scaled(tribe_color(creature.tribe), 0.4f + 0.6f * share));
+        renderer.circle(creature.position + creature.facing * (settings.creature_radius * 0.55f),
+                        settings.creature_radius * 0.28f, eye_color);
+    }
+}
+
+/// The brain of `creature` at work, in a panel at the right edge: its senses, hidden units
+/// and action as squares, and its heavier weights as lines.
+void draw_brain(Runtime &runtime, const World &world, const Creature &creature) {
+    constexpr float width = 250, row = 13, node = 9, top = 150, pad = 12;
+    constexpr float heavy = 0.35f;
+    constexpr std::array<std::string_view, senses::count> labels{
+        "FOOD F", "FOOD L", "FOOD N", "SPEED",  "HUNGER", "NB 0",   "NB 1",
+        "NB 2",   "NB 3",   "NB 4",   "NB 5",   "NB 6",   "NB 7",   "ROCK 0",
+        "ROCK 1", "ROCK 2", "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6", "ROCK 7"};
+    const auto viewport = runtime.camera.viewport;
+    const Vec2 corner{viewport.x - width - pad, top};
+    const float height = row * static_cast<float>(senses::count) + 2 * pad + 24;
+    kinetra::overlay::draw_rectangle(runtime, corner, {width, height},
+                                     scaled(kinetra::overlay::panel_color, 0.9f));
+    kinetra::overlay::draw_outline(runtime, corner, {width, height}, 1, kinetra::overlay::border_color);
+    char title[64];
+    std::snprintf(title, sizeof title, "BRAIN %u  GEN %u  E %.1f", creature.id, creature.generation,
+                  static_cast<double>(creature.energy));
+    kinetra::draw_text(runtime, title, corner + Vec2{pad, 8}, 1, kinetra::overlay::text_color);
+
+    const auto felt = world.senses_of(creature);
+    const auto thought = creature.brain.think(felt);
+    const auto &genome = creature.brain.genome();
+    const float first = corner.y + pad + 24;
+    const float sense_x = corner.x + 64, hidden_x = corner.x + 150, action_x = corner.x + 215;
+    const auto sense_at = [&](std::size_t s) { return Vec2{sense_x, first + row * static_cast<float>(s)}; };
+    const float hidden_step =
+        row * static_cast<float>(senses::count - 1) / static_cast<float>(hidden_count - 1);
+    const auto hidden_at = [&](std::size_t h) {
+        return Vec2{hidden_x, first + hidden_step * static_cast<float>(h)};
+    };
+    const std::array<Vec2, 2> action_at{Vec2{action_x, first + row * 7}, Vec2{action_x, first + row * 13}};
+    // The weights that carry most of a decision: sense to hidden, then hidden to action.
+    for (std::size_t h = 0; h < hidden_count; ++h) {
+        for (std::size_t s = 0; s < senses::count; ++s) {
+            const float weight = genome[h * (senses::count + 1) + s];
+            if (weight > heavy || weight < -heavy)
+                screen_line(runtime, sense_at(s), hidden_at(h), 1, scaled(signed_color(weight), 0.5f));
+        }
+        for (std::size_t o = 0; o < 2; ++o) {
+            const float weight = genome[(senses::count + 1) * hidden_count + o * (hidden_count + 1) + h];
+            if (weight > heavy || weight < -heavy)
+                screen_line(runtime, hidden_at(h), action_at[o], 1, scaled(signed_color(weight), 0.7f));
+        }
+    }
+    const auto square = [&](Vec2 center, float value) {
+        kinetra::overlay::draw_rectangle(runtime, center - Vec2{node / 2, node / 2}, {node, node},
+                                         signed_color(value));
+    };
+    for (std::size_t s = 0; s < senses::count; ++s) {
+        kinetra::draw_text(runtime, labels[s], {corner.x + pad, sense_at(s).y - 3}, 1,
+                           kinetra::overlay::dim_color);
+        square(sense_at(s), felt[s]);
+    }
+    for (std::size_t h = 0; h < hidden_count; ++h)
+        square(hidden_at(h), thought.hidden[h]);
+    square(action_at[0], thought.action.forward);
+    square(action_at[1], thought.action.left);
+    kinetra::draw_text(runtime, "FWD", action_at[0] + Vec2{-8, 9}, 1, kinetra::overlay::dim_color);
+    kinetra::draw_text(runtime, "LEFT", action_at[1] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
+}
+
+void draw_selection(Runtime &runtime, const World &world, const Creature &creature) {
+    const auto &settings = world.settings();
+    const float radius = settings.creature_radius;
+    if (const auto attractor = world.attractor_of(creature))
+        runtime.renderer().line(creature.position, *attractor, 1.5f / runtime.camera.pixels_per_unit,
+                                attractor_color);
+    kinetra::draw_debug_circle(runtime, creature.position, radius * (1 + settings.sense.radii), range_color);
+    kinetra::draw_debug_circle(runtime, creature.position, radius * 1.5f, selection_color);
+}
+
+/// The population over the history as bars at the bottom right, newest on the right.
+void draw_history(Runtime &runtime, const Application &application) {
+    constexpr float width = 300, height = 48, pad = 10;
+    const auto &history = application.history();
+    const auto viewport = runtime.camera.viewport;
+    const Vec2 corner{viewport.x - width - pad, viewport.y - height - pad};
+    kinetra::overlay::draw_rectangle(runtime, corner, {width, height},
+                                     scaled(kinetra::overlay::panel_color, 0.9f));
+    const float most = static_cast<float>(std::max(1, application.world().settings().population_limit));
+    const float bar = width / static_cast<float>(Application::history_limit);
+    for (std::size_t index = 0; index < history.size(); ++index) {
+        const float tall = height * std::min(1.f, static_cast<float>(history[index].population) / most);
+        const float x = corner.x + width - bar * static_cast<float>(history.size() - index);
+        kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - tall}, {std::max(1.f, bar), tall},
+                                         graph_color);
+    }
+    kinetra::draw_text(runtime, "CREATURES, LAST 10 MIN", corner + Vec2{4, 4}, 1,
+                       kinetra::overlay::dim_color);
+}
+
+void draw_statistics(Runtime &runtime, const Application &application) {
+    const auto &world = application.world();
+    const auto count = census(world);
+    const auto &tally = world.tally();
+    char line[160];
+    std::snprintf(line, sizeof line, "CREATURES %u  FOOD %u  GENERATION %.1f / %u  ENERGY %.2f",
+                  static_cast<unsigned>(count.population), static_cast<unsigned>(count.food),
+                  static_cast<double>(count.mean_generation), count.max_generation,
+                  static_cast<double>(count.mean_energy));
+    kinetra::hud::draw_line(runtime, line, 2, kinetra::hud::statistics_color);
+    std::snprintf(line, sizeof line, "TIME %.0f S  BIRTHS %lu  STARVED %lu  AGED %lu  EATEN %lu  SEED %u%s",
+                  world.seconds(), static_cast<unsigned long>(tally.births),
+                  static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
+                  static_cast<unsigned long>(tally.eaten), application.seed(),
+                  application.paused ? "  PAUSED" : "");
+    kinetra::hud::draw_line(runtime, line, 1, kinetra::hud::statistics_color);
+}
+} // namespace
+
+Color tribe_color(std::uint8_t tribe) {
+    return tribe_colors[tribe % tribe_colors.size()];
+}
+
+void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
+            const kinetra::DebugMenu &menu) {
+    runtime.begin(background);
+    const auto &world = application.world();
+    draw_meadow(runtime, world);
+    const auto *chosen = application.selected();
+    if (chosen)
+        draw_selection(runtime, world, *chosen);
+    if (application.statistics) {
+        draw_statistics(runtime, application);
+        draw_history(runtime, application);
+    }
+    if (chosen)
+        draw_brain(runtime, world, *chosen);
+    if (application.frame_times)
+        kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
+    if (menu.visible)
+        menu.draw(runtime, application.debug_entries());
+    settings.draw(runtime);
+    runtime.end();
+}
+
+} // namespace evo
