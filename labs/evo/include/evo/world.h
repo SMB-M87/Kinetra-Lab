@@ -171,6 +171,8 @@ struct Census {
     /// Mean and largest generation, and mean energy, of the living; zero for none.
     float mean_generation{}, mean_energy{};
     std::uint32_t max_generation{};
+    /// The living per tribe, indexed by tribe; as long as the largest tribe alive needs.
+    std::vector<std::size_t> tribes;
 };
 
 /// Counts `world` as it stands.

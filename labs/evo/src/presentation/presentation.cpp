@@ -167,8 +167,13 @@ void draw_statistics(Runtime &runtime, const Application &application) {
     const auto count = census(world);
     const auto &tally = world.tally();
     char line[160];
-    std::snprintf(line, sizeof line, "CREATURES %u  FOOD %u  GENERATION %.1f / %u  ENERGY %.2f",
-                  static_cast<unsigned>(count.population), static_cast<unsigned>(count.food),
+    // The tribes that live, each as T<number> and its count, in the order of their numbers.
+    std::string tribes;
+    for (std::size_t tribe = 0; tribe < count.tribes.size(); ++tribe)
+        if (count.tribes[tribe] > 0)
+            tribes += " T" + std::to_string(tribe) + " " + std::to_string(count.tribes[tribe]);
+    std::snprintf(line, sizeof line, "CREATURES %u %s  FOOD %u  GENERATION %.1f / %u  ENERGY %.2f",
+                  static_cast<unsigned>(count.population), tribes.c_str(), static_cast<unsigned>(count.food),
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy));
     kinetra::hud::draw_line(runtime, line, 2, kinetra::hud::statistics_color);

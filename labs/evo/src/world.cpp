@@ -278,6 +278,9 @@ Census census(const World &world) {
         generations += creature.generation;
         energy += creature.energy;
         count.max_generation = std::max(count.max_generation, creature.generation);
+        if (count.tribes.size() <= creature.tribe)
+            count.tribes.resize(std::size_t{creature.tribe} + 1);
+        ++count.tribes[creature.tribe];
     }
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));

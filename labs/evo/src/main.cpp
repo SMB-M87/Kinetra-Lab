@@ -1,6 +1,7 @@
 #include "evo/archive.h"
 #include "evo/lessons.h"
 #include "evo/school/demo_teacher.h"
+#include "evo/school/dotio_teacher.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
 #ifdef EVO_RUNTIME
@@ -25,16 +26,19 @@
 
 namespace {
 constexpr const char *usage =
-    "Usage: kinetra_evo [--seed N] [--unschooled] [--frames N | --seconds N [--report N] | --record FILE.gif "
+    "Usage: kinetra_evo [--seed N] [--school demo|dotio|all | --unschooled] [--frames N | --seconds N "
+    "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]]";
 
 /// The columns of the census, each as wide as its heading needs.
-constexpr std::array<std::string_view, 11> columns{"seconds", "creatures", "food",   "mean gen",
-                                                   "max gen", "energy",    "births", "starved",
-                                                   "aged",    "eaten",     "rescued"};
+constexpr std::array<std::string_view, 13> columns{"seconds",  "creatures", "demo",   "dotio",  "food",
+                                                   "mean gen", "max gen",   "energy", "births", "starved",
+                                                   "aged",     "eaten",     "rescued"};
 constexpr int column_width = 10;
 /// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
+/// Simulated seconds of Dotio a pupil watches.
+constexpr double dotio_seconds = 120;
 /// Simulated seconds between two stored generations unless --save-every says otherwise.
 constexpr std::uint64_t default_keep = 60;
 
@@ -51,6 +55,10 @@ void print_census(const evo::World &world) {
     std::cout << std::fixed << std::setprecision(0);
     cell(world.seconds());
     cell(count.population);
+    // The living per school; a meadow without school counts as Demo's column.
+    for (const std::size_t tribe :
+         {std::size_t{evo::school::demo_tribe}, std::size_t{evo::school::dotio_tribe}})
+        cell(tribe < count.tribes.size() ? count.tribes[tribe] : 0);
     cell(count.food);
     std::cout << std::setprecision(2);
     cell(count.mean_generation);
@@ -63,21 +71,45 @@ void print_census(const evo::World &world) {
     cell(tally.rescued);
     std::cout << '\n';
 }
-/// The founder of a run: a random brain from `seed`, taught at Demo unless `schooled` is off.
-/// Prints what the school did.
-std::vector<evo::Founder> founders_for(std::uint32_t seed, bool schooled) {
-    std::mt19937 random(seed);
+/// Which schools the founders of a run go to.
+enum class Schools { none, demo, dotio, all };
+
+Schools schools_of(const std::string &name) {
+    if (name == "demo")
+        return Schools::demo;
+    if (name == "dotio")
+        return Schools::dotio;
+    if (name == "all")
+        return Schools::all;
+    throw std::invalid_argument("Unknown school " + name + ": demo, dotio or all");
+}
+
+/// A random brain from `random`, taught `lessons`; prints what the school did.
+evo::Brain pupil(std::mt19937 &random, const evo::Lessons &lessons, std::string_view school) {
     const evo::Schooling schooling;
     auto brain = evo::Brain::random(random, schooling.initial_scale);
-    if (schooled) {
-        const auto lessons = evo::school::watch_demo_showcases(seed);
-        const auto taught = evo::teach(brain, lessons, schooling, random);
-        std::cout << "School: " << lessons.size() << " lessons from Demo, error " << std::fixed
-                  << std::setprecision(4) << taught.before << " before and " << taught.after << " after\n";
-    } else {
+    const auto taught = evo::teach(brain, lessons, schooling, random);
+    std::cout << "School: " << lessons.size() << " lessons from " << school << ", error " << std::fixed
+              << std::setprecision(4) << taught.before << " before and " << taught.after << " after\n";
+    return brain;
+}
+
+/// The founders of a run for `seed`: a pupil per school of `schools`, each of its own tribe,
+/// or one random brain without school.
+std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools) {
+    std::mt19937 random(seed);
+    std::vector<evo::Founder> founders;
+    if (schools == Schools::demo || schools == Schools::all)
+        founders.push_back(
+            {pupil(random, evo::school::watch_demo_showcases(seed), "Demo"), evo::school::demo_tribe});
+    if (schools == Schools::dotio || schools == Schools::all)
+        founders.push_back({pupil(random, evo::school::watch_dotio({seed, dotio_seconds}), "Dotio"),
+                            evo::school::dotio_tribe});
+    if (founders.empty()) {
         std::cout << "School: none, the founders start with random brains\n";
+        founders.push_back({evo::Brain::random(random, evo::Schooling{}.initial_scale), 0});
     }
-    return {{brain, 0}};
+    return founders;
 }
 
 /// What a run starts from: its founders, and the settings of its meadow.
@@ -154,7 +186,8 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> seconds;
         std::optional<std::uint64_t> report;
         int frames = 0;
-        bool schooled = true, brain = false;
+        bool brain = false;
+        std::optional<Schools> schools;
         std::optional<std::string> record;
         std::optional<int> speed;
         std::optional<std::string> load, keep;
@@ -184,8 +217,10 @@ int main(int argc, char **argv) {
                                                                          1, 10'000'000);
             else if (option == "--brain")
                 brain = true;
-            else if (option == "--unschooled")
-                schooled = false;
+            else if (option == "--unschooled" && !schools)
+                schools = Schools::none;
+            else if (option == "--school" && i + 1 < argc && !schools)
+                schools = schools_of(argv[++i]);
             else
                 throw std::invalid_argument(usage);
         }
@@ -199,14 +234,15 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--save-every is for --save DIR");
         if (keep && (!seconds || record))
             throw std::invalid_argument("--save DIR is for a run without a window: pass --seconds N");
-        if (load && !schooled)
+        if (load && schools)
             throw std::invalid_argument(
-                "--load starts from a stored generation, so --unschooled has no meaning");
+                "--load starts from a stored generation, so --school and --unschooled have no meaning");
 #ifndef EVO_RUNTIME
         if (!seconds || record)
             throw std::invalid_argument("This build has no window: pass --seconds N for a run without one");
 #endif
-        const auto start = load ? loaded(*load) : Start{founders_for(seed, schooled), {}};
+        const auto start =
+            load ? loaded(*load) : Start{founders_for(seed, schools.value_or(Schools::all)), {}};
         if (seconds && !record) {
             print_run(seed, start, *seconds, report.value_or(default_report), keep,
                       keep_every.value_or(default_keep));
