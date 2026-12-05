@@ -202,6 +202,7 @@ TEST_CASE("the scenes are the expected list, each once") {
     CHECK(names == std::set<std::string>{"launcher",
                                          "launcher-demo-scenarios",
                                          "launcher-difficulty",
+                                         "launcher-evo-habitats",
                                          "demo",
                                          "demo-debug",
                                          "demo-aids",
@@ -237,6 +238,7 @@ TEST_CASE("the scenes are the expected list, each once") {
                                          "i4sim-showcase-predictive-passing-clip",
                                          "i4sim-showcase-h-crossing-clip",
                                          "i4sim-showcase-make-way-clip",
+                                         "evo-preview",
                                          "ui-launcher",
                                          "ui-settings",
                                          "ui-debug-menu",
@@ -258,7 +260,7 @@ TEST_CASE("a launcher preview is a screenshot at a whole multiple of the launche
         CHECK(scene.width % 480 == 0);
         CHECK(scene.width / 480 * 270 == scene.height);
     }
-    CHECK(previews == 3);
+    CHECK(previews == 4);
 }
 
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
@@ -954,18 +956,6 @@ TEST_CASE("the tour's parts are the expected list, and a name outside it is reje
     const std::vector<std::string> unknown{"demo", "credits"};
     CHECK_THROWS_WITH_AS(capture::require_tour_parts(unknown), "The tour has no part credits",
                          std::invalid_argument);
-}
-
-TEST_CASE("the tour's one guest is Evo, with a meadow and a maze with hunters to start") {
-    // Starting one sends its founders to school, which takes the tour's render seconds and a
-    // Debug build half a minute: the render, not this case, plays both.
-    const auto guests = capture::tour_guests();
-    REQUIRE(guests.size() == 1);
-    CHECK(guests[0].choice.name == "EVO");
-    CHECK(guests[0].choice.configurations == std::vector<std::string>{"MEADOW", "MAZE WITH HUNTERS"});
-    CHECK(guests[0].create);
-    // A host takes them after the launcher's own applications, as the tour gives them.
-    CHECK_NOTHROW(kinetra::SessionHost{capture::tour_guests()});
 }
 
 namespace {

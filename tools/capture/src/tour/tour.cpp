@@ -86,19 +86,6 @@ launcher::Options tour_options() {
     return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
 }
 
-/// The bundled launcher's applications as the tour starts them, with `guests` after them.
-std::vector<kinetra::ApplicationRegistration> hosted(std::vector<kinetra::ApplicationRegistration> guests) {
-    auto applications = launcher::applications(tour_options());
-    std::ranges::move(guests, std::back_inserter(applications));
-    return applications;
-}
-
-/// `choices` without its last `guests` entries: what the launcher's own menu lists.
-std::vector<kinetra::LaunchChoice> listed(std::vector<kinetra::LaunchChoice> choices, std::size_t guests) {
-    choices.resize(choices.size() - guests);
-    return choices;
-}
-
 std::size_t index(Key key) {
     return static_cast<std::size_t>(key);
 }
@@ -138,11 +125,9 @@ struct Tour::PanelMirror {
     void click(Vec2 point) { overlay.update(input.move_to(point).click().next_frame(), camera); }
 };
 
-Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed,
-           std::vector<kinetra::ApplicationRegistration> guests)
-    : runtime_(runtime), sink_(std::move(sink)), guest_count_(guests.size()),
-      host_(hosted(std::move(guests))), menu_(listed(host_.choices(), guest_count_)), random_(seed),
-      pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
+Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
+    : runtime_(runtime), sink_(std::move(sink)), host_(launcher::applications(tour_options())),
+      menu_(host_.choices()), random_(seed), pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
       scene_(static_cast<int>(runtime.camera.viewport.x), static_cast<int>(runtime.camera.viewport.y)),
       canvas_(scene_) {
     // read_frame() takes each picture from the frame that end() read back.
@@ -154,21 +139,6 @@ kinetra_lab::Session &Tour::session() {
     if (!running)
         throw std::logic_error("The tour asked for its session while the launcher menu shows");
     return *running;
-}
-
-void Tour::start_guest(std::size_t guest, std::size_t configuration) {
-    if (host_.session())
-        throw std::logic_error("The tour starts a guest from the launcher's menu, not while a session runs");
-    if (guest >= guest_count_)
-        throw std::out_of_range("The tour has no guest " + std::to_string(guest));
-    host_.start({host_.choices().size() - guest_count_ + guest, configuration}, runtime_.camera);
-    run_every_due_tick(host_.session());
-}
-
-void Tour::end_session() {
-    if (!host_.session())
-        throw std::logic_error("The tour has no session to close: the launcher menu shows");
-    host_.return_to_menu();
 }
 
 void Tour::step(const Input &input) {

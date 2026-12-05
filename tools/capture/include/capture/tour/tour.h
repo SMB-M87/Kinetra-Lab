@@ -50,20 +50,13 @@ inline constexpr int tour_width = 1920, tour_height = 1080, tour_frames_per_seco
 /// the frame it starts at (Narration): chapter() and say() record them, and transcript() returns
 /// them for the description and the voice track.
 ///
-/// A guest is an application the launcher does not offer, because it is a program of its own:
-/// the tour is given its registration, shows it in place of the menu (start_guest()) and
-/// closes it again (end_session()). The menu never lists a guest.
-///
 /// Positions are logical window pixels. Every verb returns when it is done and has emitted
 /// the frames it took. Not copyable; borrows the Runtime, which must outlive the tour and
 /// have the size of the video without display scaling, and switches on its frame read-back.
 class Tour {
   public:
-    /// `seed` seeds the pointer's bends and the pauses between actions; `guests` are the
-    /// applications start_guest() starts, in its order. Throws as kinetra::SessionHost does
-    /// for a guest without a name or a factory.
-    Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed = capture_seed,
-         std::vector<kinetra::ApplicationRegistration> guests = {});
+    /// `seed` seeds the pointer's bends and the pauses between actions.
+    Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed = capture_seed);
     Tour(const Tour &) = delete;
     Tour &operator=(const Tour &) = delete;
 
@@ -167,14 +160,6 @@ class Tour {
     bool finished() const { return finished_; }
     /// The running session. Throws std::logic_error in the menu.
     kinetra_lab::Session &session();
-    /// Starts configuration `configuration` of guest `guest` in place of the menu, without a
-    /// click: the launcher has no row for it. The next frame shows its session. Throws
-    /// std::logic_error while a session runs, and as kinetra::SessionHost::start() does for a
-    /// guest or a configuration the tour was not given.
-    void start_guest(std::size_t guest, std::size_t configuration = 0);
-    /// Closes the running session without a click, as closing a program's window does; the
-    /// next frame shows the menu as it was left. Throws std::logic_error in the menu.
-    void end_session();
     kinetra::Vec2 viewport() const { return runtime_.camera.viewport; }
     const kinetra::Camera2D &camera() const { return runtime_.camera; }
     /// Current launcher layout in the launcher, or the layout of `rows` blueprint rows
@@ -246,8 +231,6 @@ class Tour {
 
     kinetra::Runtime &runtime_;
     FrameSink sink_;
-    /// The launcher's applications, then the guests, which the menu leaves out.
-    std::size_t guest_count_;
     kinetra::SessionHost host_;
     kinetra::LaunchMenu menu_;
     std::mt19937 random_;
@@ -294,10 +277,6 @@ kinetra::Vec2 nearest_demo_agent(Tour &tour, kinetra::Vec2 near);
 /// and returns to it, so any selection of them plays on its own.
 std::span<const std::string_view> tour_parts();
 
-/// The guests play_tour() needs its Tour to have: Evo, with a configuration for each meadow
-/// the tour shows. A factory sends Evo's founders to school first, which takes a few seconds
-/// and no frame.
-std::vector<kinetra::ApplicationRegistration> tour_guests();
 /// The Evo application of the tour's running session. Throws std::bad_cast when another
 /// application runs, and std::logic_error in the launcher menu.
 const evo::Application &evo_application(Tour &tour);
@@ -306,9 +285,9 @@ const evo::Application &evo_application(Tour &tour);
 void require_tour_parts(std::span<const std::string> names);
 
 /// Plays the tour: through the launcher, Demo, Dotio, i4sim and Evo, and how the project is
-/// made. `tour` has tour_guests() as its guests. With `parts` it plays only those, in the tour's
-/// order, for a trial of one part. A click that no longer finds what the script expects ends it
-/// with an exception from Tour or the session casts. Throws std::invalid_argument for a name
-/// tour_parts() does not hold.
+/// made. With `parts` it plays only those, in the tour's order, for a trial of one part. A click
+/// that no longer finds what the script expects ends it with an exception from Tour or the
+/// session casts. Throws std::invalid_argument for a name tour_parts() does not hold. The start
+/// of Evo sends its founders to school, which takes seconds and no frame.
 void play_tour(Tour &tour, std::span<const std::string> parts = {});
 } // namespace capture
