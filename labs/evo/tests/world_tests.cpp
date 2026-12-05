@@ -48,6 +48,12 @@ evo::Brain chaser() {
     return evo::Brain(genome);
 }
 
+evo::Brain straight_ahead() {
+    evo::Genome genome{};
+    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
+    return evo::Brain(genome);
+}
+
 /// A small meadow without rocks, food or rescue, with exact copies of its founders.
 evo::WorldSettings bare(int grazers, int hunters) {
     evo::WorldSettings settings;
@@ -177,10 +183,8 @@ TEST_CASE("a long maze step stops at an interior wall and slides along it") {
     settings.food_per_second = 0;
     settings.rescue_below = 0;
     settings.tick_seconds = 10;
-    evo::Genome genome{};
     // The forward output bias alone sends the creature toward the center where it faces.
-    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
-    const std::vector<evo::Founder> founders{{evo::Brain(genome), 0}};
+    const std::vector<evo::Founder> founders{{straight_ahead(), 0}};
     evo::World world(settings, 7, founders);
     const auto start = world.creatures()[0].position;
     const auto barrier = world.walls().front();
@@ -195,6 +199,78 @@ TEST_CASE("a long maze step stops at an interior wall and slides along it") {
     CHECK(moved.velocity.x == 0);
     CHECK(moved.position.y != start.y);
     CHECK(moved.velocity.y != 0);
+}
+
+TEST_CASE("pressing against the rift gate counts as one impact") {
+    auto settings = bare(1, 0);
+    settings.habitat = evo::Habitat::rift;
+    settings.rest_cost = settings.speed_cost = 0;
+    const std::vector<evo::Founder> founders{{straight_ahead(), 0}};
+    evo::World world(settings, 43, founders);
+    run(world, 900);
+    REQUIRE(world.rift_gate());
+    CHECK(world.rift_hits() == 1);
+    CHECK(world.bounds().max.x == settings.half_extents.x);
+    REQUIRE(world.creatures().size() == 1);
+    CHECK(world.creatures().front().position.x == world.bounds().max.x - settings.creature_radius);
+}
+
+TEST_CASE("enough separate impacts open a passage into a second biome with food") {
+    auto settings = bare(96, 0);
+    settings.habitat = evo::Habitat::rift;
+    settings.food_at_start = settings.food_limit = 16;
+    settings.population_limit = settings.founders;
+    settings.rest_cost = settings.speed_cost = 0;
+    const std::vector<evo::Founder> founders{{straight_ahead(), 0}};
+    evo::World world(settings, 7, founders);
+    REQUIRE(world.rift_gate());
+    const auto gate = *world.rift_gate();
+    for (int tick = 0; tick < 1200 && world.rift_gate(); ++tick) {
+        CHECK(world.bounds().max.x == gate.min.x);
+        world.tick();
+    }
+    REQUIRE(world.beyond_rift());
+    CHECK_FALSE(world.rift_gate());
+    CHECK(world.rift_hits() == evo::rift_hits_to_open);
+    CHECK(world.bounds().max.x > gate.max.x);
+    REQUIRE(world.walls().size() == 2);
+    CHECK(world.walls()[0].max.y == gate.min.y);
+    CHECK(world.walls()[1].min.y == gate.max.y);
+    CHECK(std::ranges::any_of(world.food(), [&](auto piece) { return piece.x > gate.max.x; }));
+    CHECK(world.food().size() <= static_cast<std::size_t>(settings.food_limit));
+
+    run(world, 480);
+    CHECK(std::ranges::any_of(world.creatures(), [&](const auto &creature) {
+        return creature.position.x > gate.max.x + settings.creature_radius;
+    }));
+    for (const auto &creature : world.creatures()) {
+        CHECK(creature.position.x <= world.bounds().max.x - settings.creature_radius);
+        const float margin = settings.creature_radius - 0.0001f;
+        for (const auto wall : world.walls())
+            CHECK_FALSE(wall.expanded({margin, margin}).overlaps({creature.position, creature.position}));
+    }
+}
+
+TEST_CASE("exploration learns from a meal and keeps the birth genome") {
+    auto settings = bare(12, 0);
+    settings.population_limit = settings.founders;
+    settings.experience_rate = .1f;
+    const std::vector<evo::Founder> founders{{chaser(), 0}};
+    evo::World hungry(settings, 7, founders);
+    settings.food_at_start = 100;
+    evo::World fed(settings, 7, founders);
+    run(hungry, 480);
+    run(fed, 480);
+    REQUIRE(hungry.creatures().size() == 12);
+    REQUIRE(fed.creatures().size() == 12);
+    CHECK(fed.tally().eaten > 0);
+    CHECK(std::ranges::any_of(fed.creatures(), [](const auto &c) {
+        return c.eaten > 0 && c.learned.genome() != c.brain.genome();
+    }));
+    for (const auto &creature : hungry.creatures())
+        CHECK(creature.learned.genome() == founders[0].brain.genome());
+    for (const auto &creature : fed.creatures())
+        CHECK(creature.brain.genome() == founders[0].brain.genome());
 }
 
 TEST_CASE("every creature is accounted for: founders and births less the dead") {
@@ -402,11 +478,16 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
     refused([](evo::WorldSettings &s) { s.breed_energy = s.birth_energy; });
     refused([](evo::WorldSettings &s) { s.energy_limit = 1; });
     refused([](evo::WorldSettings &s) { s.mutation_chance = 1.5f; });
+    refused([](evo::WorldSettings &s) { s.experience_rate = -0.1f; });
     refused([](evo::WorldSettings &s) { s.founders = -1; });
     refused([](evo::WorldSettings &s) { s.max_speed = std::numeric_limits<float>::infinity(); });
     refused([](evo::WorldSettings &s) {
         s.habitat = evo::Habitat::maze;
         s.food_radius = s.half_extents.y;
+    });
+    refused([](evo::WorldSettings &s) {
+        s.habitat = evo::Habitat::rift;
+        s.food_radius = s.half_extents.x;
     });
     CHECK_THROWS_AS(evo::World({}, 1, {}), std::invalid_argument);
     refused([](evo::WorldSettings &s) { s.prey_energy = 0; });
