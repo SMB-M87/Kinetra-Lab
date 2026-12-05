@@ -231,7 +231,7 @@ On the standard experiment every count is zero. A mutation that lets every 500th
 | [convergence.json](../experiments/convergence.json), [convergence-reciprocal.json](../experiments/convergence-reciprocal.json) | Improved, and Reciprocal, at 400 and 800 steps per second against 1600, five floors, 30 seeds, 600 s with 60 s of warm-up: 450 runs each | The [convergence checks](#convergence-checks), gated by D1 of #244; budget 1,200 and 1,800 s (measured 908 and 1,633 s on four threads) |
 | [convergence-200.json](../experiments/convergence-200.json), [convergence-reciprocal-200.json](../experiments/convergence-reciprocal-200.json) | The same at 200 steps per second against 1600, without gates: 300 runs each | A report: the default step's distance to the reference, settled with the user on 2026-12-04 not to gate it |
 | [convergence-smoke.json](../experiments/convergence-smoke.json) | Reciprocal at the default step against an equal copy under the convergence gates, `test-environment`, ten seeds, 60 s | The end-to-end CTest script's A/A, which passes every gate, tier 1 *not worse* |
-| [guarantee.json](../experiments/guarantee.json) | Reciprocal with SAFETY STOP at the default step as the baseline, and without it at 200, 400, 800 and 1600 steps per second, five floors, 30 seeds, 600 s with 60 s of warm-up: 750 runs | [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s acceptance, the [guarantee check](#guarantee-check); fails on `main` until the candidates run with the guarantee; budget 2,400 s |
+| [guarantee.json](../experiments/guarantee.json) | Reciprocal with SAFETY STOP at the default step as the baseline, and with the guarantee, which turns SAFETY STOP off, at 200, 400, 800 and 1600 steps per second, five floors, 30 seeds, 600 s with 60 s of warm-up: 750 runs | [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s acceptance, the [guarantee check](#guarantee-check); budget 3,900 s (measured 3,453 s on four threads) |
 | [convergence-profiles.json](../experiments/convergence-profiles.json) | The other profiles and policies at 200 to 1600 steps per second, three seeds | A report: products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |
 
 ### Convergence checks
@@ -287,9 +287,9 @@ The waiting at 400 and 800 that S1+S3 decided *worse* with exact seek (+43.5 % a
 
 ### Guarantee check
 
-[guarantee.json](../experiments/guarantee.json) is [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s acceptance for i4sim ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee)): Reciprocal without SAFETY STOP at 200, 400, 800 and 1600 steps per second against Reciprocal with it at the default step, five floors, 30 seeds of 600 s after 60 s of warm-up. Two [gates](../../../tools/bench/README.md#several-gates-the-convergence-check): tier 1, `steering_contact_s`, at most 0 in every run (`"rule": "at_most", "limit": 0`), so that one contact or one cut above the negligible length fails it; and products per hour [not worse](../../../tools/bench/README.md#a-one-sided-gate-not-worse) than 1 % (`"floor": 0, "relative": 0.01`). Waiting is reported. Until step 6 turns the guarantee on, the candidates run without it, so the check fails on `main` by design.
+[guarantee.json](../experiments/guarantee.json) is [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s acceptance for i4sim ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee)): Reciprocal with guaranteed avoidance, which turns SAFETY STOP off, at 200, 400, 800 and 1600 steps per second against Reciprocal with SAFETY STOP at the default step, five floors, 30 seeds of 600 s after 60 s of warm-up. Two [gates](../../../tools/bench/README.md#several-gates-the-convergence-check): tier 1, `steering_contact_s`, at most 0 in every run (`"rule": "at_most", "limit": 0`), so that one contact or one cut above the negligible length fails it; and products per hour [not worse](../../../tools/bench/README.md#a-one-sided-gate-not-worse) than 1 % (`"floor": 0, "relative": 0.01`). Waiting is reported.
 
-The baseline, measured on 2026-12-05 in one build (Kinetra `d03eb7d`), per run pooled over the floors; tier 1 and its causes in mover-seconds (contacts in pair-seconds), at each variant's step:
+Until step 6 the candidates ran without the guarantee, and the check failed by design. The baseline, measured on 2026-12-05 in one build (Kinetra `d03eb7d`), per run pooled over the floors; tier 1 and its causes in mover-seconds (contacts in pair-seconds), at each variant's step:
 
 | Variant | Tier 1 | Cut by a neighbor | by a border | after an infeasible solve | Contacts, mover–mover | mover–border | Infeasible solves |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -302,6 +302,19 @@ Against the baseline, without SAFETY STOP: at 200 tier 1 fails (10 of 150 runs w
 **Exact predicates** (`"geometry": {"exactPredicates": true}`, step 3), Reciprocal with SAFETY STOP at the default step, change nothing on the same 150 runs: every metric equals the baseline's run for run. The filtered predicates decide every sign as the exact ones do on these floors, so step 3 explains none of tier 1.
 
 What it shows: every cut of tier 1 with SAFETY STOP is a neighbor's, 62 % of them in a tick whose reciprocal avoidance was infeasible; no border cut one. Infeasible solves are common, about 85 mover-seconds per run at every step, and let a pair close by the minimax relaxation: SAFETY STOP turns that into a cut, and without it into a contact at the default step. The causes are the columns `border_stop_ticks`, `infeasible_stop_ticks`, `border_contact_ticks` and `infeasible_solves` of `runs.csv`, and the descriptive metrics `pair_stop_mover_s`, `border_stop_mover_s`, `infeasible_stop_mover_s`, `pair_contact_s`, `border_contact_s` and `infeasible_solve_mover_s`.
+
+**With the guarantee** (`"geometry": {"guaranteedAvoidance": true}`, step 6), measured on 2026-12-05 in one build with the baseline (Kinetra `d03eb7d`), the check passes at 200, 400 and 800 steps per second and is *inconclusive* on throughput at 1600:
+
+| Step | Tier 1 `at_most 0` | Products per hour, 893.4 baseline | Waiting per goal-hour, 94.9 baseline | Ticks per second | Unguarded, mover-s per run |
+| --- | --- | --- | --- | --- | --- |
+| 200 | 0 in every run, passes | +1.2 % [+0.3, +1.9], not worse | +67.0 % [+43.7, +98.9] | −20.0 % | 0.044 |
+| 400 | passes | +1.2 % [+0.2, +2.1], not worse | +66.7 % [+41.6, +102.1] | −11.1 % | 0.065 |
+| 800 | passes | +1.3 % [+0.6, +2.0], not worse | +48.5 % [+33.9, +62.7] | −11.9 % | 0.049 |
+| 1600 | passes | −0.2 % [−3.2, +1.6], inconclusive | +87.6 % [+55.5, +136.3] | −10.7 % | 0.028 |
+
+No run has a contact, a cut or an invariant violation. At 1600 the interval reaches below the 1 % margin through `8640x4800` (−1.2 % [−3.0, +0.6]); every other floor gains. Waiting rises by half to nine tenths at every step: the hard constraints brake pairs that the ORCA planes alone let close. Infeasible solves of the ORCA planes stay at 72 to 79 mover-seconds per run; under the guarantee they relax the planes only, never a hard constraint. The file exits 3 for 1600's inconclusive throughput. The slower avoidance took 3,453 s on four threads, over the budget of 2,400 s, now 3,900.
+
+The first attempt kept a mover within SAFETY STOP's 0.001 mm border gap of a border: each border a box moved beyond it by the clearance less the gap and shortened at its ends. It touched in 37 to 52 of 150 runs per step, every contact a mover's corner coming diagonally at the corner of a block past the shortened ends. Within a clearance above the gap no fixed shape closes such a corner while letting a mover slide along both of its sides within the gap, so a border is now kept the clearance from, as a neighbor is.
 
 ## Blueprint fuzzing
 

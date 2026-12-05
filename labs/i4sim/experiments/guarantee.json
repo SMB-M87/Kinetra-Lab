@@ -3,7 +3,7 @@
   "description": "Guarantee check of i4sim (#245, acceptance): Reciprocal with the guarantee, which turns SAFETY STOP off, at 200, 400, 800 and 1600 steps per second against Reciprocal with SAFETY STOP at the default step, five floors, 30 seeds of 600 s measured after 60 s of warm-up; it passes when no run has a contact or a cut above the negligible length (tier 1, at most 0 mover-seconds) and throughput is not worse than 1 %; waiting is reported.",
   "seconds": 600,
   "warmupSeconds": 60,
-  "budgetSeconds": 2400,
+  "budgetSeconds": 3900,
   "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
   "seeds": {"from": 1, "count": 30},
   "baseline": "reciprocal",
