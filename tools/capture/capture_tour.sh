@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Renders the tour video: kinetra_capture plays the tour through the launcher and the three
-# applications, ffmpeg encodes its frames as H.264, and tour_voice.py speaks the tour's lines
-# with a generated voice, at the frames the tour kept free for them. Next to the video it writes
-# the title and the description for the upload, with the chapter list (tour_text.py), and the
-# tour's transcript they come from. Then tour_thumbnail.sh makes the README thumbnail in docs/media,
-# or next to a video written elsewhere. The video itself goes to YouTube, not into the
-# repository: its default place is the ignored .docs/ directory, and .gitignore keeps *.mp4 out
-# of Git.
+# Renders the tour video: kinetra_capture plays the tour through the launcher, its three
+# applications and Evo, ffmpeg encodes its frames as H.264, and tour_voice.py speaks the tour's
+# lines with a generated voice, at the frames the tour kept free for them. Next to the video it
+# writes the title and the description for the upload, with the chapter list (tour_text.py), and
+# the tour's transcript they come from. Then tour_thumbnail.sh makes the README thumbnail in
+# docs/media, or next to a video written elsewhere. The video itself goes to YouTube, not into
+# the repository: its default place is the ignored .docs/ directory, and .gitignore keeps *.mp4
+# out of Git.
 #
 # Usage: tools/capture/capture_tour.sh [--silent] [--version V] [--voice DIRECTORY]
 #                                      [build-directory] [output-file]

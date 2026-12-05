@@ -82,12 +82,15 @@ long write_tour(const TourRequest &request) {
         runtime.pacer().limit_frames(false);
         runtime.pacer().fix_frame_times(1.0 / capture::tour_frames_per_second);
         runtime.poll(false);
-        capture::Tour tour(runtime, [&](const capture::Canvas &frame) {
-            if (std::fwrite(frame.rgb.data(), 1, frame.rgb.size(), out) != frame.rgb.size())
-                throw std::runtime_error("Could not write a tour frame; is the encoder still running?");
-            if (++frames == request.frame_limit)
-                throw FrameLimitReached{};
-        });
+        capture::Tour tour(
+            runtime,
+            [&](const capture::Canvas &frame) {
+                if (std::fwrite(frame.rgb.data(), 1, frame.rgb.size(), out) != frame.rgb.size())
+                    throw std::runtime_error("Could not write a tour frame; is the encoder still running?");
+                if (++frames == request.frame_limit)
+                    throw FrameLimitReached{};
+            },
+            capture::capture_seed, capture::tour_guests());
         bool whole = request.parts.empty();
         try {
             capture::play_tour(tour, request.parts);

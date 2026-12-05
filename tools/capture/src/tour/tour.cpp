@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -84,6 +86,19 @@ launcher::Options tour_options() {
     return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
 }
 
+/// The bundled launcher's applications as the tour starts them, with `guests` after them.
+std::vector<kinetra::ApplicationRegistration> hosted(std::vector<kinetra::ApplicationRegistration> guests) {
+    auto applications = launcher::applications(tour_options());
+    std::ranges::move(guests, std::back_inserter(applications));
+    return applications;
+}
+
+/// `choices` without its last `guests` entries: what the launcher's own menu lists.
+std::vector<kinetra::LaunchChoice> listed(std::vector<kinetra::LaunchChoice> choices, std::size_t guests) {
+    choices.resize(choices.size() - guests);
+    return choices;
+}
+
 std::size_t index(Key key) {
     return static_cast<std::size_t>(key);
 }
@@ -123,9 +138,11 @@ struct Tour::PanelMirror {
     void click(Vec2 point) { overlay.update(input.move_to(point).click().next_frame(), camera); }
 };
 
-Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
-    : runtime_(runtime), sink_(std::move(sink)), host_(launcher::applications(tour_options())),
-      menu_(host_.choices()), random_(seed), pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
+Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed,
+           std::vector<kinetra::ApplicationRegistration> guests)
+    : runtime_(runtime), sink_(std::move(sink)), guest_count_(guests.size()),
+      host_(hosted(std::move(guests))), menu_(listed(host_.choices(), guest_count_)), random_(seed),
+      pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
       scene_(static_cast<int>(runtime.camera.viewport.x), static_cast<int>(runtime.camera.viewport.y)),
       canvas_(scene_) {
     // read_frame() takes each picture from the frame that end() read back.
@@ -137,6 +154,21 @@ kinetra_lab::Session &Tour::session() {
     if (!running)
         throw std::logic_error("The tour asked for its session while the launcher menu shows");
     return *running;
+}
+
+void Tour::start_guest(std::size_t guest, std::size_t configuration) {
+    if (host_.session())
+        throw std::logic_error("The tour starts a guest from the launcher's menu, not while a session runs");
+    if (guest >= guest_count_)
+        throw std::out_of_range("The tour has no guest " + std::to_string(guest));
+    host_.start({host_.choices().size() - guest_count_ + guest, configuration}, runtime_.camera);
+    run_every_due_tick(host_.session());
+}
+
+void Tour::end_session() {
+    if (!host_.session())
+        throw std::logic_error("The tour has no session to close: the launcher menu shows");
+    host_.return_to_menu();
 }
 
 void Tour::step(const Input &input) {
@@ -205,7 +237,8 @@ void Tour::draw_overlays() {
         const float box_wide = std::max(name_wide, mark_wide) + 2 * corner_padding;
         const float box_high =
             (chapter_for_programmers_ ? 2 * text_high + corner_padding : text_high) + 2 * corner_padding;
-        const Vec2 corner{width - corner_margin - box_wide, height - corner_margin - box_high};
+        const Vec2 corner{width - corner_margin - corner_inset_ - box_wide,
+                          height - corner_margin - box_high};
         fill(canvas_, corner, {box_wide, box_high}, {0, 0, 0, backdrop_alpha});
         float y = corner.y + corner_padding;
         if (chapter_for_programmers_) {
@@ -216,7 +249,8 @@ void Tour::draw_overlays() {
     }
     if (slide_strength_ > 0)
         draw_slide();
-    if (card_strength_ > 0)
+    // A slide has the chapter's name as its heading, so the card gives way as the slide comes.
+    if (card_strength_ * (1 - slide_strength_) > 0)
         draw_chapter_card();
     // The keys that are down, or were a moment ago, as a centered row of caps.
     float row_width = 0;
@@ -254,7 +288,7 @@ void Tour::draw_slide() {
 }
 
 void Tour::draw_chapter_card() {
-    const auto strength = static_cast<float>(card_strength_);
+    const auto strength = static_cast<float>(card_strength_ * (1 - slide_strength_));
     const auto width = static_cast<float>(canvas_.width);
     const float top = static_cast<float>(canvas_.height) * card_center_fraction - card_height / 2;
     fill(canvas_, {0, top}, {width, card_height}, {0, 0, 0, card_alpha * strength});

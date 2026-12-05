@@ -947,12 +947,25 @@ TEST_CASE("to_json writes the chapters and lines with their seconds, and escapes
 TEST_CASE("the tour's parts are the expected list, and a name outside it is rejected") {
     const auto parts = capture::tour_parts();
     const std::vector<std::string> names(parts.begin(), parts.end());
-    CHECK(names == std::vector<std::string>{"opening", "demo", "scenarios", "dotio", "i4sim", "closing"});
+    CHECK(names ==
+          std::vector<std::string>{"opening", "demo", "scenarios", "dotio", "i4sim", "evo", "closing"});
     CHECK_NOTHROW(capture::require_tour_parts(names));
     CHECK_NOTHROW(capture::require_tour_parts({}));
-    const std::vector<std::string> unknown{"demo", "evo"};
-    CHECK_THROWS_WITH_AS(capture::require_tour_parts(unknown), "The tour has no part evo",
+    const std::vector<std::string> unknown{"demo", "credits"};
+    CHECK_THROWS_WITH_AS(capture::require_tour_parts(unknown), "The tour has no part credits",
                          std::invalid_argument);
+}
+
+TEST_CASE("the tour's one guest is Evo, with a meadow and a maze with hunters to start") {
+    // Starting one sends its founders to school, which takes the tour's render seconds and a
+    // Debug build half a minute: the render, not this case, plays both.
+    const auto guests = capture::tour_guests();
+    REQUIRE(guests.size() == 1);
+    CHECK(guests[0].choice.name == "EVO");
+    CHECK(guests[0].choice.configurations == std::vector<std::string>{"MEADOW", "MAZE WITH HUNTERS"});
+    CHECK(guests[0].create);
+    // A host takes them after the launcher's own applications, as the tour gives them.
+    CHECK_NOTHROW(kinetra::SessionHost{capture::tour_guests()});
 }
 
 namespace {

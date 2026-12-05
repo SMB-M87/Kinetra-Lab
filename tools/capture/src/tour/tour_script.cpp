@@ -1,5 +1,5 @@
 // What the tour shows and tells, in order: the launcher, Demo's Terrain and its other
-// scenarios, Dotio, i4sim, how the project is made, and EXIT. Every part is written in the verbs
+// scenarios, Dotio, i4sim, Evo, how the project is made, and EXIT. Every part is written in the verbs
 // of Tour: a chapter for the video's chapter list, a line for the voice, a caption for each
 // thing a viewer should notice, and the input a person would give.
 // Captions, term lines, slides and chapter titles use only the characters of the engine's
@@ -11,6 +11,12 @@
 #include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
+#include "evo/application.h"
+#include "evo/lessons.h"
+#include "evo/presentation/session.h"
+#include "evo/school/demo_teacher.h"
+#include "evo/school/dotio_teacher.h"
+#include "evo/school/i4sim_teacher.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/view.h"
 
@@ -20,10 +26,13 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -144,20 +153,21 @@ void demo_to_scenarios(Tour &tour) {
 // The opening, on the launcher.
 
 void opening_part(Tour &tour) {
-    tour.chapter("Kinetra-Lab: three worlds on one engine",
-                 "What Kinetra-Lab is: a crowd demo, a survival game and a factory simulation on the "
-                 "Kinetra engine, started from one launcher. What this tour shows, and for whom.");
+    tour.chapter("Kinetra-Lab: four worlds on one engine",
+                 "What Kinetra-Lab is: three applications in one launcher and Evo, a lab of its own, all on "
+                 "the Kinetra engine. What this tour shows, and for whom.");
     tour.fade_in(0.7);
-    tour.say("This is Kinetra Lab: three small worlds built on one engine, called Kinetra.");
+    tour.say("This is Kinetra Lab: four small worlds built on one engine, called Kinetra.");
     tour.wait(3.6);
-    tour.caption("THREE APPLICATIONS ON THE KINETRA ENGINE");
-    tour.say("A crowd demo, a survival game and a factory simulation.");
+    tour.caption("THREE APPLICATIONS IN ONE LAUNCHER, AND A FOURTH LAB OF ITS OWN");
+    tour.say("A crowd demo, a survival game and a factory simulation start from this launcher. The "
+             "fourth, Evo, in which creatures learn and evolve, is a program of its own.");
     const auto layout = tour.menu_layout(launcher_rows);
     for (const std::size_t row : {std::size_t{0}, std::size_t{1}, std::size_t{2}}) {
         tour.move_to(layout.row_center(row) + Vec2{60, 4});
         tour.pause(0.8, 1.0);
     }
-    tour.say("In about twelve minutes you see all three, the tools that let you look inside them while "
+    tour.say("In about fifteen minutes you see all four, the tools that let you look inside them while "
              "they run, and how the project is made.");
     tour.say("Every part starts in plain language. The parts for programmers are marked, so you can "
              "skip them.");
@@ -271,11 +281,9 @@ void demo_part(Tour &tour) {
     tour.click_row("AIDS");
 
     tour.chapter("Demo: steering, routes and avoidance",
-                 "Wander by steering or by A* routes, reciprocal avoidance (velocity obstacles, both "
-                 "agents take half) against the older probe-and-separate model, and the fixed tick "
-                 "of 1/120 s that makes a seed repeat exactly. Measured: 1.3 ms per tick at 48 "
-                 "agents in the baseline, under a quarter of that since the physics grid rebuilds "
-                 "only the bodies that move.",
+                 "Wander by steering or by A* routes, reciprocal avoidance (velocity obstacles, each agent "
+                 "takes half), and a fixed tick of 1/120 s, so a seed repeats exactly. Baseline: 1.3 ms per "
+                 "tick at 48 agents, and under a quarter of that since.",
                  Audience::programmers);
     tour.caption("AGENTS: THE HOME RANGE CHANGES WHILE THEY WALK");
     tour.say("For programmers. An agent wanders by steering: it aims at a point ahead whose "
@@ -592,9 +600,8 @@ void dotio_part(Tour &tour) {
     dotio_fight_through(tour, 5, false);
 
     tour.chapter("Dotio: a state machine with fuzzy rules",
-                 "Five states in a state machine, a fuzzy rule for the kamikaze turn and the spawn "
-                 "rate, decisions at 20 Hz, A* on the maze's grid, and a balance that the menu "
-                 "tunes while the game runs. About 0.055 ms per update.",
+                 "Five states in a state machine, a fuzzy rule for the kamikaze turn and the spawn rate, "
+                 "decisions at 20 Hz, and A* on the maze's grid. About 0.055 ms per update.",
                  Audience::programmers);
     tour.caption("ENEMIES: WANDER ALONG A PLANNED PATH INSTEAD OF BY STEERING");
     tour.say("For programmers. Every enemy is a small state machine with five states. Each state "
@@ -768,10 +775,9 @@ void i4sim_part(Tour &tour) {
     tour.listen();
 
     tour.chapter("i4sim: profiles, planners and traffic",
-                 "A steering profile per fleet (here Kinetra's reciprocal avoidance), A* with or "
-                 "without heatmap costs, rules in seconds so the update rate only sets the pace, and "
-                 "traffic policies on top. A tick with 106 movers took 0.25 ms in the baseline "
-                 "measurement, and less since.",
+                 "A steering profile per fleet (here reciprocal avoidance), A* with or without heatmap "
+                 "costs, rules in seconds so the update rate only sets the pace, and traffic policies on "
+                 "top. Baseline: 0.25 ms per tick with 106 movers, and less since.",
                  Audience::programmers);
     tour.caption("MOTION: THE STEERING PROFILE AND THE PLANNER");
     tour.say("For programmers. How a mover avoids the others is its steering profile. This one is "
@@ -857,14 +863,239 @@ void i4sim_part(Tour &tour) {
     tour.caption("");
 }
 
+// Evo, which the launcher does not start: the tour shows it as its guest.
+
+/// The meadows of Evo that the tour shows, as the configurations of its guest registration.
+constexpr std::size_t evo_guest = 0, evo_meadow = 0, evo_maze = 1;
+/// Simulated seconds of Dotio a pupil watches, and hunters a hunted meadow starts with: what
+/// kinetra_evo takes.
+constexpr double evo_dotio_seconds = 120;
+constexpr int evo_hunters = 8;
+/// Clicks on UPS's [+] that make a meadow run eight times as fast, each doubling it.
+constexpr int evo_fast = 3;
+/// Pixels at the window's right edge that Evo's population graph takes, below the meadow.
+constexpr float evo_graph_room = 320;
+/// A creature the tour selects is no older than this, in seconds, so it lives while its brain
+/// is on screen: a creature dies of age at 90.
+constexpr float evo_young = 25;
+
+/// A random brain from `random` after school on `lessons`.
+evo::Brain evo_pupil(std::mt19937 &random, const evo::Lessons &lessons) {
+    const evo::Schooling schooling;
+    auto brain = evo::Brain::random(random, schooling.initial_scale);
+    evo::teach(brain, lessons, schooling, random);
+    return brain;
+}
+
+/// Evo's founders for the tour's seed: a pupil of Demo's showcases, of a Dotio game and of
+/// i4sim's showcases, each the founder of a tribe; with `hunters`, one more pupil of Demo after
+/// them, the hunters' founder. The schools of `kinetra_evo --school all`, and of its
+/// `--hunters demo`.
+std::vector<evo::Founder> evo_founders(bool hunters) {
+    namespace school = evo::school;
+    std::mt19937 random(capture_seed);
+    std::vector<evo::Founder> founders;
+    founders.push_back({evo_pupil(random, school::watch_demo_showcases(capture_seed)), school::demo_tribe});
+    founders.push_back(
+        {evo_pupil(random, school::watch_dotio({capture_seed, evo_dotio_seconds})), school::dotio_tribe});
+    founders.push_back({evo_pupil(random, school::watch_i4sim_showcases(capture_seed)), school::i4sim_tribe});
+    if (hunters) {
+        // A stream of its own, so the hunters change no grazer's founder.
+        std::mt19937 hunter_random(capture_seed + 1);
+        founders.push_back({evo_pupil(hunter_random, school::watch_demo_showcases(capture_seed)),
+                            school::demo_tribe, evo::Role::hunter});
+    }
+    return founders;
+}
+
+/// Screen position of the living creature of `role` that `rank` puts highest, or nothing when
+/// `rank` returns nothing for all of them.
+std::optional<Vec2>
+evo_creature_point(Tour &tour, evo::Role role,
+                   const std::function<std::optional<float>(const evo::Creature &)> &rank) {
+    const evo::Creature *best = nullptr;
+    float best_rank = 0;
+    for (const auto &creature : evo_application(tour).world().creatures()) {
+        if (creature.role != role)
+            continue;
+        if (const auto value = rank(creature); value && (!best || *value > best_rank)) {
+            best = &creature;
+            best_rank = *value;
+        }
+    }
+    return best ? std::optional(tour.camera().world_to_screen(best->position)) : std::nullopt;
+}
+
+/// Screen position of the grazer of `tribe` nearest to screen point `near`, or `near` itself
+/// when the tribe has no grazer left.
+Vec2 evo_tribe_point(Tour &tour, std::uint8_t tribe, Vec2 near) {
+    return evo_creature_point(tour, evo::Role::grazer,
+                              [&](const evo::Creature &creature) -> std::optional<float> {
+                                  if (creature.tribe != tribe)
+                                      return std::nullopt;
+                                  return -kinetra::length(tour.camera().world_to_screen(creature.position) -
+                                                          near);
+                              })
+        .value_or(near);
+}
+
+/// Screen position of the grazer the tour selects: the best fed one no older than evo_young,
+/// away from the window's edges, where the panels are. Throws std::runtime_error when the meadow
+/// holds none.
+Vec2 evo_subject_point(Tour &tour) {
+    const Vec2 viewport = tour.viewport();
+    const auto point = evo_creature_point(
+        tour, evo::Role::grazer, [&](const evo::Creature &creature) -> std::optional<float> {
+            const Vec2 screen = tour.camera().world_to_screen(creature.position);
+            const bool central = screen.x > .25f * viewport.x && screen.x < .75f * viewport.x &&
+                                 screen.y > .25f * viewport.y && screen.y < .7f * viewport.y;
+            return creature.age <= evo_young && central ? std::optional(creature.energy) : std::nullopt;
+        });
+    if (!point)
+        throw std::runtime_error("Evo's meadow holds no young grazer in the middle of the window to select");
+    return *point;
+}
+
+/// Starts Evo's `meadow` behind a short fade, as a program that opens.
+void evo_open(Tour &tour, std::size_t meadow) {
+    tour.fade_out(0.4);
+    tour.start_guest(evo_guest, meadow);
+    tour.fade_in(0.6);
+}
+
+/// Closes Evo behind a short fade; with `menu` the launcher's menu fades in again.
+void evo_close(Tour &tour, bool menu) {
+    tour.fade_out(0.4);
+    tour.end_session();
+    if (menu)
+        tour.fade_in(0.6);
+}
+
+void evo_part(Tour &tour) {
+    tour.caption("");
+    tour.keep_corner_free(evo_graph_room);
+    tour.chapter("Evo: creatures that learn, then evolve",
+                 "A program of its own. Creatures with a small neural network as their brain go to school "
+                 "with the AI of Demo, Dotio and i4sim, then eat, breed with mutations and die in a meadow. "
+                 "Sped up, one tribe takes it over.");
+    tour.say("The fourth world, Evo, is not in the launcher. It is a program of its own.");
+    tour.wait(1.6);
+    evo_open(tour, evo_meadow);
+    tour.caption("EVO: EVERY CREATURE HAS A SMALL NEURAL NETWORK AS ITS BRAIN");
+    tour.say("Nobody programmed what these creatures do. Each has a small neural network as its "
+             "brain, and decides with it where to go.");
+    tour.term("NEURAL NETWORK: NUMBERS GO IN, A DECISION COMES OUT, AND THE WEIGHTS BETWEEN CAN CHANGE");
+    tour.listen();
+
+    tour.caption("THREE TRIBES: PUPILS OF DEMO IN RED, OF DOTIO IN BLUE, OF I4SIM IN GOLD");
+    tour.say("First they went to school. One watched the agents of Demo, one the enemies of Dotio "
+             "and one the movers of i four sim, and learned to do as its teacher did. Their copies "
+             "are three tribes: red, blue and gold.");
+    for (const std::uint8_t tribe :
+         {evo::school::demo_tribe, evo::school::dotio_tribe, evo::school::i4sim_tribe}) {
+        tour.move_to(evo_tribe_point(tour, tribe, at(tour, .5f, .45f)));
+        tour.wait(1.8);
+    }
+    tour.listen();
+
+    tour.caption("FOOD IS GREEN: ENOUGH OF IT GIVES A CHILD, NONE OF IT IS THE END");
+    tour.say("Then they live in this meadow. A creature that eats enough has a child, which gets "
+             "its brain with small random changes. One that runs out of energy is gone. Nothing "
+             "else scores them.");
+    tour.term("MUTATION: A CHILD GETS ITS PARENT'S BRAIN WITH SMALL RANDOM CHANGES");
+    tour.listen();
+
+    tour.caption("UPS: EIGHT TIMES AS FAST, SO GENERATIONS FLY BY");
+    tour.toggle_debug_menu();
+    tour.pause(0.5, 0.8);
+    tour.step_row("UPS", true, evo_fast);
+    tour.say("Sped up, generations fly by. The numbers at the lower left count the living of each "
+             "tribe, and the graph at the lower right counts them all. In this run the pupils of "
+             "Demo, in red, take over the meadow.");
+    tour.wait(7);
+    tour.caption("LOWER LEFT: THE LIVING PER TRIBE, T0 DEMO, T1 DOTIO, T2 I4SIM");
+    tour.wait(17);
+    tour.listen();
+    // The voice said who wins; a tour whose meadow went otherwise stops here.
+    if (const auto count = evo::census(evo_application(tour).world());
+        count.tribes.empty() || 10 * count.tribes[evo::school::demo_tribe] < 9 * count.population)
+        throw std::runtime_error("The tour says Demo's tribe takes over Evo's meadow, and it did not: " +
+                                 evo_application(tour).status());
+
+    tour.chapter("Evo: senses, a network and a genome",
+                 "A click shows a brain at work: 32 senses, 12 hidden units and 3 outputs. Its 435 weights "
+                 "are the genome, and a child gets each changed with a chance of 8 percent. School is "
+                 "gradient descent on what a teacher sensed and did.",
+                 Audience::programmers);
+    tour.step_row("UPS", false, evo_fast);
+    tour.toggle_debug_menu();
+    tour.caption("A CLICK SHOWS WHAT A CREATURE SENSES AND ITS BRAIN AT WORK");
+    tour.say("For programmers. A click shows a brain at work. Thirty-two senses go in: the "
+             "direction of its food, its speed and its hunger, and how near bodies, walls and "
+             "hunters are in eight sectors around it.");
+    tour.click_on([&] { return evo_subject_point(tour); });
+    tour.listen();
+    tour.caption("32 SENSES, 12 HIDDEN UNITS, 3 OUTPUTS: FORWARD, LEFT AND CALL");
+    tour.say("Twelve hidden units lead to three outputs: forward, left, and a call. The four "
+             "hundred and thirty-five weights are the genome. A child gets them, each changed "
+             "with a chance of eight percent.");
+    tour.term("GENOME: THE 435 WEIGHTS OF A BRAIN, WHICH A CHILD INHERITS");
+    tour.listen();
+    tour.caption("SCHOOL: GRADIENT DESCENT ON WHAT A TEACHER SENSED AND DID");
+    tour.say("School is gradient descent on lessons: what a teacher sensed, and what it did next. "
+             "No teacher ever saw food. They headed for a waypoint, and in the meadow food takes "
+             "the waypoint's place.");
+    tour.listen();
+    evo_close(tour, false);
+
+    tour.chapter(
+        "Evo: hunters, calls and duels",
+        "A maze with hunters: pupils of Demo that chase grazers as they learned to walk to a waypoint. Calls "
+        "that have no meaning yet. Creatures as codes that duel, and imitation within a lifetime.");
+    tour.start_guest(evo_guest, evo_maze);
+    tour.fade_in(0.6);
+    tour.caption("A MAZE WITH HUNTERS: THE RINGS CATCH THE DISCS");
+    tour.say("Back to plain language. This is a maze, with hunters: the rings. They went to school "
+             "too, and what they learned as walking to a waypoint is now chasing prey.");
+    tour.click_on(
+        [&] {
+            return evo_creature_point(
+                       tour, evo::Role::hunter,
+                       [&](const evo::Creature &hunter) {
+                           return std::optional(-kinetra::length(
+                               tour.camera().world_to_screen(hunter.position) - tour.pointer()));
+                       })
+                .value_or(tour.pointer());
+        },
+        2.5);
+    tour.listen();
+    tour.say("No teacher ever met a hunter, so no pupil knows how to flee. If fleeing comes, it "
+             "comes from evolution.");
+    tour.click_at(at(tour, .5f, .04f));
+    tour.listen();
+    tour.caption("PALE CIRCLES: CREATURES THAT CALL");
+    tour.say("The pale circles are calls. No teacher calls either, so what a call means is left to "
+             "evolution. So far it means nothing: over thirty simulated minutes, a meadow that "
+             "hears did no better than a deaf one.");
+    tour.listen();
+    tour.caption("ALSO IN EVO: CREATURES AS CODES, DUELS, AND IMITATION WITHIN A LIFETIME");
+    tour.say("A creature can be shared as a line of text, and two of them can duel, to see whose "
+             "children outlive the other's. And with imitation on, a creature also learns from "
+             "its best fed neighbor while it lives.");
+    tour.listen();
+    tour.caption("");
+    evo_close(tour, true);
+    tour.keep_corner_free(0);
+}
+
 // How the project is made, and the end.
 
 void closing_part(Tour &tour) {
     tour.caption("");
     tour.chapter("How Kinetra-Lab is made",
-                 "An AI coding agent writes the code and one person directs: an issue, a plan in a "
-                 "pull request, tests, the agent's own review, checks on Linux and Windows, and the "
-                 "plan as a wiki page after the merge. This video is rendered by a script.");
+                 "An AI coding agent writes the code and one person directs: an issue, a plan in a pull "
+                 "request, tests, the agent's own review, checks on Linux and Windows, and the plan as a "
+                 "wiki page after the merge.");
     tour.slide("HOW KINETRA-LAB IS MADE");
     tour.say("One more thing: how this is made. The code is written by an AI coding agent, directed "
              "by one person.");
@@ -891,15 +1122,13 @@ void closing_part(Tour &tour) {
     tour.wait(1.0);
     tour.end_slide();
 
-    tour.chapter("Where to find it",
-                 "Kinetra and Kinetra-Lab are open source under the MIT license; the links below "
-                 "lead to both repositories and to a Windows download that needs no installation.");
+    tour.chapter("Where to find it", "Kinetra and Kinetra-Lab are open source under the MIT license. The "
+                                     "links and a Windows download that needs no installation are below.");
     tour.caption("GITHUB.COM/SMB-M87/KINETRA-LAB");
     tour.say("Kinetra and Kinetra Lab are open source. The links are in the description, with a "
              "Windows download that needs no installation.");
     tour.wait(2.0);
-    tour.say("A fourth lab, Evo, in which small neural networks evolve, is not part of this tour "
-             "yet. Thank you for watching.");
+    tour.say("Thank you for watching.");
     tour.move_to(
         tour.menu_layout(launcher_rows).footer_center(*tour.menu().footer_x(kinetra::FooterButton::exit)) +
         Vec2{0, 2});
@@ -914,7 +1143,8 @@ struct Part {
     void (*play)(Tour &);
 };
 constexpr Part parts[]{{"opening", opening_part}, {"demo", demo_part},   {"scenarios", scenarios_part},
-                       {"dotio", dotio_part},     {"i4sim", i4sim_part}, {"closing", closing_part}};
+                       {"dotio", dotio_part},     {"i4sim", i4sim_part}, {"evo", evo_part},
+                       {"closing", closing_part}};
 constexpr auto part_names = [] {
     std::array<std::string_view, std::size(parts)> names{};
     for (std::size_t i = 0; i < names.size(); ++i)
@@ -938,6 +1168,29 @@ Vec2 nearest_demo_agent(Tour &tour, Vec2 near) {
             best = point;
     }
     return best.value_or(near);
+}
+
+const evo::Application &evo_application(Tour &tour) {
+    return dynamic_cast<evo::Session &>(tour.session()).application();
+}
+
+std::vector<kinetra::ApplicationRegistration> tour_guests() {
+    std::vector<kinetra::ApplicationRegistration> guests;
+    guests.push_back({{"EVO",
+                       "Watch creatures with a neural network learn from the other labs and then evolve.",
+                       {"MEADOW", "MAZE WITH HUNTERS"}},
+                      [](kinetra::Camera2D &camera, std::size_t meadow) -> std::unique_ptr<kinetra::Session> {
+                          // Evo fits its camera to the meadow on its first frame, from where a window opens.
+                          camera.position = {};
+                          evo::WorldSettings settings;
+                          if (meadow == evo_maze) {
+                              settings.habitat = evo::Habitat::maze;
+                              settings.hunters = evo_hunters;
+                          }
+                          return evo::create_session(capture_seed, evo_founders(meadow == evo_maze),
+                                                     settings);
+                      }});
+    return guests;
 }
 
 std::span<const std::string_view> tour_parts() {

@@ -116,15 +116,16 @@ class DescriptionTests(unittest.TestCase):
     def test_the_chapter_list_has_the_times_of_the_transcript_and_marks_chapters_for_programmers(self):
         text = tour_text.description(transcript(), None)
         self.assertIn("CHAPTERS\n0:00 Opening\n0:20 Demo: steering (for programmers)\n0:40 Where to find it\n", text)
-        self.assertIn("Demo: steering (for programmers). What it shows.\n", text)
+        # The paragraph below the list names the chapter without the mark.
+        self.assertIn("\nDemo: steering. What it shows.\n", text)
         self.assertIn("https://github.com/SMB-M87/Kinetra-Lab/releases", text)
         self.assertTrue(text.endswith("\n"))
 
     def test_the_version_is_named_when_given(self):
         self.assertIn("A full tour of Kinetra-Lab v0.1.0:", tour_text.description(transcript(), "v0.1.0"))
         self.assertIn("A full tour of Kinetra-Lab:", tour_text.description(transcript(), None))
-        self.assertEqual(tour_text.title("v0.1.0"), "Kinetra-Lab v0.1.0: the full tour (Demo, Dotio, i4sim)")
-        self.assertEqual(tour_text.title(None), "Kinetra-Lab: the full tour (Demo, Dotio, i4sim)")
+        self.assertEqual(tour_text.title("v0.1.0"), "Kinetra-Lab v0.1.0: the full tour (Demo, Dotio, i4sim, Evo)")
+        self.assertEqual(tour_text.title(None), "Kinetra-Lab: the full tour (Demo, Dotio, i4sim, Evo)")
 
     def test_chapters_that_would_not_show_as_a_list_are_rejected(self):
         cases = {
@@ -156,7 +157,7 @@ class TextToolTests(unittest.TestCase):
             path = str(write_transcript(directory, transcript()))
             self.assertEqual(
                 run(tour_text, ["title", path, "--version", "v0.1.0"]),
-                (0, "Kinetra-Lab v0.1.0: the full tour (Demo, Dotio, i4sim)\n", ""),
+                (0, "Kinetra-Lab v0.1.0: the full tour (Demo, Dotio, i4sim, Evo)\n", ""),
             )
             status, out, err = run(tour_text, ["description", path])
             self.assertEqual((status, err), (0, ""))
