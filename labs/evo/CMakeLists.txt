@@ -1,6 +1,6 @@
 # Evo: the Evolution lab (#263). Creatures with a small neural network go to school with the
 # other labs' AI and then evolve in a meadow of their own.
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/lessons.cpp src/senses.cpp src/world.cpp)
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/lessons.cpp src/senses.cpp src/settling.cpp src/world.cpp)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.
@@ -18,7 +18,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/film_tests.cpp tests/school_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/film_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
 endif()
@@ -108,6 +108,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
+    "^--settle and --tools do not go together yet" --unschooled --habitat rift --tools --settle --seconds 5)
 if(BUILD_TESTING)
     # Food in patches is named before the census, which starts with the usual 160 pieces.
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
@@ -117,4 +119,8 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:handicap COMMAND kinetra_evo --unschooled --handicap mute --seconds 2)
     set_tests_properties(kinetra_evo_arguments:handicap PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Handicap: every creature is mute\n.*\n +2 +[0-9]+ [^\n]* +0\n$")
+    # A settling meadow says so before the census and sums up its camps and its work after it.
+    add_test(NAME kinetra_evo_arguments:settle COMMAND kinetra_evo --unschooled --settle --seconds 5)
+    set_tests_properties(kinetra_evo_arguments:settle PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Settling: wood and stone appear.*\nSettling: [0-9]+ camps, [0-9]+ fires burning, [0-9]+ of [0-9]+ grazers know fire\nWork: [0-9]+ pieces gathered, [0-9]+ delivered, ")
 endif()

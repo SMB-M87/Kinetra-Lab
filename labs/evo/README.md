@@ -1,6 +1,6 @@
 # Evo
 
-The Evolution lab: small creatures with a neural network as their brain first go to school with the AI of the other labs, where they learn by imitation, and then live in a meadow of their own, where they eat, breed with mutations and die, call to each other, and where hunters can chase them. Nothing scores them: a creature that gathers enough energy has a child, and one that runs out is gone. It is the agent's own project ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)); no language model is involved anywhere.
+The Evolution lab: small creatures with a neural network as their brain first go to school with the AI of the other labs, where they learn by imitation, and then live in a meadow of their own, where they eat, breed with mutations and die, call to each other, carry wood and stone to camps where they learn to light a fire, and where hunters can chase them. Nothing scores them: a creature that gathers enough energy has a child, and one that runs out is gone. It is the agent's own project ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)); no language model is involved anywhere.
 
 ## Table of contents
 
@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow, a maze or an expanding rift habitat as grazers or as hunters that catch grazers. Food grows everywhere, or in patches that wilt and sprout elsewhere. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. Share an evolved creature as a code and enter it in a duel or a grazer tournament. A duel against a deaf or mute twin measures what calls are worth to a creature.
+The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow, a maze or an expanding rift habitat as grazers or as hunters that catch grazers. Food grows everywhere, or in patches that wilt and sprout elsewhere. In a settling world, wood and stone lie in the meadow, fed grazers carry them to the camps of their tribe, and a line that knows fire keeps one burning there. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. Share an evolved creature as a code and enter it in a duel or a grazer tournament. A duel against a deaf or mute twin measures what calls are worth to a creature.
 
 ## Concepts
 
@@ -39,6 +39,10 @@ The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow,
 | Generation | Births between a founder and a creature |
 | Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
 | Patch | A round place where food grows in a run with `--patches`. After a set number of pieces it wilts and sprouts again somewhere else |
+| Material | Wood and stone: loose pieces that appear in a settling world (`--settle`). A creature carries two at most |
+| Camp | The place the grazers of a tribe carry material to: a pile, a hearth of stones and a fire. A tribe founds its camps 16 units apart |
+| Know-how | What a creature knows how to make; for now, fire. It is in no gene: a child has it from its parent, a creature finds it by trying, or learns it in the light of a fire of its tribe, and it is gone when the last that knew it dies |
+| Chronicle | What happened in a settling world, in order: camps founded and left, fire found, fires lit and gone out |
 | Handicap | What a whole line lacks in an experiment: a deaf line hears no call, a mute line never calls. It is inherited like the tribe, and is no gene and no part of a code |
 
 Lengths are world units, times seconds, energy in pieces of food (one piece is one unit).
@@ -71,6 +75,7 @@ flowchart TD
 | [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Handicap`, `Patch`, `Creature`, `World`, `with_patches()` and `census()`: the meadow and its rules |
 | [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
+| [settling.h](include/evo/settling.h) | `Material`, `Loose`, `Craft`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](src/settling.cpp) |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
 | [school/founders.h](include/evo/school/founders.h) | `grazer_founders()`, `hunter_founder()` and `founders()`: the founders of a run from its seed and its schools, for `kinetra_evo` and for the launcher's row |
@@ -194,6 +199,31 @@ Measured on 2026-12-05: 30 random brains that neither breed, die nor pay to live
 
 What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
 
+**Settling: camps, wood, stone and fire.** With `--settle`, loose pieces appear at random free points, three every two seconds: two of wood and then one of stone, and no more of a kind than 24 lying loose. A grazer that holds at least 1.3 units of energy works. It walks to a piece it sees, which is as far as its neighbor senses reach, 6 units, and picks it up. With two pieces, or with one and no other in sight, it carries them to the nearest camp of its tribe. If no such camp lies within 16 units, it founds one where it stands, provided a camp fits there: the light of its fire inside the outer walls, clear of rocks and inner walls, and 16 units from every other camp. The first of a tribe carries full hands toward the middle of the world until one fits. A camp takes the stones of one hearth, and wood until its pile holds twelve pieces. A grazer that gets hungry goes back to food and keeps what it carries; one that dies drops it where it died.
+
+A fire takes a hearth of three stones, once, and three pieces of wood to light. A creature that knows fire lays the hearth and lights the fire as it delivers, when the pile holds enough. One that does not know fire tries: the try uses the three pieces all the same, and catches one time in twenty. A try that catches is a fire, and the creature that made it now knows fire. A burning fire takes a piece from the pile every twelve seconds and goes out when the pile is empty. Its light reaches 6 units from the camp's center. In it, no hunter smells or catches a grazer, and every creature rests at half the cost. A fed grazer that knows fire and sees a hunter heads for the fire of its camp, if the camp lies within 16 units.
+
+**Know-how.** Knowing fire is no gene and no part of a creature code. A child is taught what its parent knows. A grazer in the light of a fire of its own tribe learns fire, so one find spreads through a tribe from camp to camp, and not to another tribe. A founder that walks in knows nothing. A camp is left when the last grazer of its tribe has died. The chronicle keeps each find and each fire, and the program prints every tribe's first camp, find and fire. It is the lab's first knowledge that lives in a population and not in a genome: found by trying, handed down, seen at a fire, and lost with the last that had it.
+
+**What settling costs and what fire is worth.** Measured on 2026-12-05 with the program on seeds 1 to 8, fifteen minutes each, counted every half minute from the fifth:
+
+| Run | Grazers, lowest to highest (mean) | Caught in the run (mean) |
+| --- | --- | --- |
+| Plain meadow | 103 to 119 (112) | none |
+| `--settle` | 103 to 118 (113) | none |
+| `--hunters demo` | 48 to 63 (56) | 2,164 to 2,695 (2,434) |
+| `--hunters demo --settle` | 52 to 98 (76) | 1,221 to 2,466 (1,972) |
+
+- **Fire is found in every run**: the first fire burned after 34 to 111 seconds without hunters and after 42 to 215 with them, from one to three finds per run. At the end a run held three to seven camps, and in all sixteen runs every grazer alive knew fire.
+- **Without hunters, settling costs nothing that shows.** Carrying takes time from eating and the warmth of a fire gives it back.
+- **With hunters, a settling meadow holds more grazers on every one of the eight seeds**, a third more on average, and fewer were caught on seven of them. The spread is wide: where hunters kept the grazers few, little wood reached the camps and the fires were out for part of the run.
+- Two controls with a scratch program that links the lab's libraries, on the same seeds and counted every second: grazers that carry but never find fire (a chance of zero) numbered 106 without hunters and 58 with them, so the gain is the fire's and not the carrying's; and lines that knew fire from the start numbered 80 with hunters.
+
+```sh
+kinetra_evo --seed 1 --seconds 900 --hunters demo            # a census without camps
+kinetra_evo --seed 1 --seconds 900 --hunters demo --settle   # the same seed with camps and fire
+```
+
 **The network.** Every unit squashes its sum with `x / (1 + |x|)`. It needs no function of the C library, so a brain decides the same on Linux and Windows bit for bit, which a `tanh` would not ([Windows tests](../../docs/windows.md#tests)).
 
 ### Decisions
@@ -222,6 +252,13 @@ Made by the agent, as the issue leaves them to it:
 | A patch wilts after a number of pieces and sprouts elsewhere | A patch that stayed would be camped on for good. One that moves keeps asking where the food is, which is the news a call could carry |
 | `--patches` also shortens smell to sight and lengthens hearing across most of the meadow | With the meadow's own reach a creature smells food from farther than it hears a call, so a call could tell it nothing its nose does not |
 | A handicap belongs to a line, not to a brain | The twin has the same genome and the same code, so a duel differs in hearing or voice alone. A gene for deafness would change the brain's layout and every code shared so far |
+| Building is a set of fixed jobs for a fed grazer, and the brain only walks | The attractor is the one sense a pupil learned to follow at school. A piece or a camp as its attractor needs no new sense, output or lesson, so every brain and every code shared so far settles as it is. What a creature learns here is know-how, not a movement |
+| Know-how is taught and seen, and is not in the genome | The user asked for creatures that learn more and for evolution that shows. Knowledge that is found by trying, handed to children and seen at a fire can be watched as it spreads, and it can be lost. A gene for fire would spread no faster than births and would change the brain's layout |
+| A try uses the wood of a lighting | When a failed try cost one piece, a pile filled up, nobody delivered to a full pile, and without a delivery nobody tried: fire could stay unfound for good. A try that takes what a fire takes keeps a camp asking for wood until fire is found |
+| A creature sees material within its neighbor senses' reach, not at the three sense ranges it smells food from | At smell's reach every fed grazer within 18 units walked to the same piece, and a settling meadow held a tenth fewer grazers than a plain one. At sight it holds as many (measured above) |
+| A fire keeps hunters off in its light and halves the cost of rest there | One craft, with an effect that can be measured in a census: with hunters a fire pays, and without them it gives back what carrying costs |
+| Camps belong to a tribe, lie 16 units apart, and are left with their tribe | Several camps keep a walk short and show where a tribe lives. A tribe with nobody left should hold no ground |
+| `--settle` and `--tools` do not go together yet | Tools give a grazer stones of their own to carry. One pair of hands for both is a step of its own |
 | `--handicap` is the second creature's in a duel and every creature's in any other run | The twin duel shows what a brain makes of calls as it is. A whole run without hearing gives lines that never leaned on it, to set against lines that did |
 
 **Tournaments.** `--tournament` takes three or more grazer codes or code files and a duration in simulated seconds. Every pair duels twice at the same seed and habitat, swapping which entry starts as tribe 0. Both legs keep the ordinary duel rules, including exact copies of the founders and no rescue. A win earns three points, and a draw earns one for each entry. Equal scores share a place. The pair results show survivor counts in entry order for both legs. Entry numbers follow the command-line order. Hunters are eligible for `--duel` against a grazer.
@@ -247,6 +284,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --tournament mine.evo alex.evo sam.evo --seed 7 --seconds 120 --habitat maze
 ./build-release/kinetra_evo --seed 1 --patches                              # food in three patches that move
 ./build-release/kinetra_evo --seed 7 --duel mine.evo mine.evo --handicap deaf --seconds 600  # against its deaf twin
+./build-release/kinetra_evo --seed 1 --hunters demo --settle                # camps, wood, stone and fire
 ```
 
 The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build.
@@ -273,6 +311,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |
 | `--tools` | Add loose stones and wedge crafting to the rift. Combine with `--experience` for learning where to place a wedge | off |
 | `--patches` | Food grows in three patches that wilt and sprout elsewhere; a creature smells food only as far as it sees, and hears calls across most of the meadow. In any habitat | off |
+| `--settle` | Wood and stone appear, fed grazers carry them to camps of their tribe, and a line that finds fire keeps fires burning, which keep hunters off. In any habitat, with or without hunters and patches, and in a duel; not with `--tools` | off |
 | `--handicap NAME` | `deaf` or `mute`: with `--duel` the second creature's line, tribe 1, hears no call or never calls; in any other run every creature. Not kept in a code or a stored generation | none |
 | `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
@@ -289,7 +328,7 @@ With `--experience`, a grazer increases a site's value when a placement advances
 
 In the controlled site-choice test, feedback increased useful choices on all four seeds. In three pairs of 75-second Demo runs (seeds 1, 2 and 7), useful placements were 6 of 11 with experience enabled and 8 of 16 with it off. Opening was faster on seed 1 and slower on seeds 2 and 7. These runs include movement exploration as well as site learning.
 
-**The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, a patch is richer ground under it, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
+**The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, a patch is richer ground under it, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. In a settling world, wood lies as brown sticks and stone as pale squares, and a creature shows what it carries above its body. A camp is a round of trodden ground inside a ring in its tribe's color, with its pile as a row of wood above a row of stone, its hearth as a ring of stones and its fire as a flame that flickers; the ground in a fire's light is warmer. A creature that knows fire carries a spark on its back, so a find can be seen spreading. Two more lines count the camps, the fires, the grazers that know fire, the pieces delivered and the tries, and name the latest event of the chronicle. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
 
 | Control | Effect |
 | --- | --- |
@@ -302,7 +341,7 @@ In the controlled site-choice test, feedback increased useful choices on all fou
 
 **The film.** `--record` draws the run as the window shows it, twenty frames per second of film at half the window's size, and writes each frame into a GIF with the lab's own writer: a color table per frame, and only the pixels that changed. Four simulated minutes at speed 12 are 401 frames of 640 by 400 pixels in about 6 MB and take some eight seconds to film (measured on 2026-12-05 with software rendering). The window is on screen while it films; where there is no display, SDL's offscreen driver films just the same (`SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`), which is how the tests run it.
 
-**Stored generations.** Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, role, food (or prey), children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 310 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow, grazers first and hunters after: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason, so generations stored before the hunter senses and the call (format versions 1 and 2) no longer load. The layout line names the senses, hidden units and outputs. A handicap is not stored: pass `--handicap` again to a run that loads the file. The lab keeps this storage itself until Lab has saved user data (issue 475).
+**Stored generations.** Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, role, food (or prey), children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 310 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow, grazers first and hunters after: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason, so generations stored before the hunter senses and the call (format versions 1 and 2) no longer load. The layout line names the senses, hidden units and outputs. A handicap is not stored: pass `--handicap` again to a run that loads the file. Know-how is not stored either: a loaded generation knows nothing, as founders do, and has to find fire again. The lab keeps this storage itself until Lab has saved user data (issue 475).
 
 The census of a run without a window lists the creatures and the grazers by school, the food, the mean and largest generation, and the mean energy. It also shows births, deaths by starvation and age, pieces eaten and rescues since the start, and last the living hunters, the grazers they caught and the creatures calling.
 
@@ -311,8 +350,11 @@ The census of a run without a window lists the creatures and the grazers by scho
 - **Deterministic.** The same settings, seed and founders give the same meadow after every tick, on every platform: every draw goes through Kinetra's `random.h`, every length and direction through its `math.h`, and no angle is computed anywhere (a body's direction is a unit vector, a sector is found by comparing coordinates). A recorded fingerprint holds CI's three compilers to it.
 - **Two random streams** per meadow, one for where things appear and one for how genes change, so a change in one does not shift the other.
 - **The school only reads.** `kinetra_evo_school` includes the teachers' headers privately and calls their headless interfaces. `kinetra_evo_logic` depends on `Kinetra::Simulation` and Lab's headless helpers. The school target is the exception described in the [Lab boundaries](../../.agents/README.md#lab-boundaries). When moving the Evo executable to another directory, bring `i4sim-blueprints` alongside it for `--school i4sim` and `--school all`.
-- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
+- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues. In a settling world each creature takes its turn at camp work before any of them senses, and fires burn, camps are left and pieces appear after the food has grown. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
 - **Patches change nothing without them.** A run without `--patches` draws exactly as before: the food at the start and every later piece take the same draws, so the recorded fingerprint stands. With patches, each piece and each new patch takes its draws from the placement stream.
+- **Settling changes nothing without it.** A run without `--settle` takes no draw for it and decides nothing by it, so the recorded fingerprints stand. With it, loose pieces take their places from the placement stream, and whether a try catches is drawn from a stream of its own, so a change of that chance moves no piece.
+- **A camp's light stays inside the outer walls**, and camps keep their spacing; rocks and inner walls may stand in a light, and it shines past them.
+- **Know-how only grows in a life.** A creature never forgets; knowledge ends with the last that had it. A hunter knows nothing and carries nothing.
 - **Rescue.** Below six grazers a mutated grazer founder walks in every second, so a run never ends empty. It carries its founder's handicap, as a child carries its parent's. Below two hunters, a hunter founder does the same, when the run has one. The tally counts both, and a run that needed none shows zero.
 - **Every creature is accounted for.** The living are the founders, plus births and rescues, less those that starved, aged or were caught.
 
@@ -323,6 +365,7 @@ The census of a run without a window lists the creatures and the grazers by scho
 - **A change of the brain's layout** makes every stored generation unreadable, on purpose: `read()` refuses a file of another layout. Raise the format's version when the file itself changes.
 - **A change of the meadow's rules** changes the recorded fingerprint in `world_tests.cpp`: run the case, check that the change is the one meant, and record the new value.
 - **A change of the patch regime** (`with_patches()` in `world.cpp`) changes what `--patches` means in the program and in a tournament at once; the measurements above were made with three patches, smell at one sense range and hearing at 80 body radii, so measure again.
+- **A new craft** is a bit in `Craft` in `settling.h`, what it takes and gives as fields of `WorldSettings`, and its use in `World::use_camp()` in `settling.cpp`, where a creature that knows it makes it and one that does not tries. Say what the camp then wants in `wanted_piece()`, or nobody brings it. Give it an effect that a census can show, and measure it across seeds against a run where it is never found (`discovery_chance` zero).
 - **Mathematics stays in Kinetra**: `python3 tools/math_check/check_math.py` reads this folder too.
 
 ## Tests
@@ -342,7 +385,15 @@ The crafting tests cover preference after feedback across four seeds, material c
 
 The patch tests cover food that grows only inside its patches, a piece for each in turn; a patch that sprouts elsewhere, clear of rocks and walls, exactly when it has grown its pieces, and leaves them behind; patches in a maze; the regime of `--patches` in every habitat; and refused patch settings. The handicap tests cover a deaf creature whose hearing senses stay zero beside a listener that hears the same caller, a mute creature that makes no call and pays for none, and lines that keep their handicap through births and rescues. `kinetra_evo_arguments:patches` and `kinetra_evo_arguments:handicap` run the program with each option, `kinetra_evo_duel` also duels a code against its deaf twin among patches, the tournament case plays its legs among patches, and a graphics case reads a patch's ground back from a drawn frame. Not covered: what calls are worth, which is measured above and not asserted.
 
+The settling tests (`settling_tests.cpp`) cover pieces that appear in turn up to their limit and only in a settling world; a fed grazer that gathers two pieces, founds a camp where one fits, delivers, and stops when the camp wants no more; a try that uses the wood of a lighting and catches with its chance, and the chronicle of a find; a fire that burns its pile down at its rate and goes out, and a camp left with its tribe; a grazer in the light that a hunter neither smells nor catches and that rests at half the cost, beside the same grazer caught without fire; the walk to the fire with a hunter in sight; fire learned in the light of the tribe's own fire and by no other tribe; a child taught by its parent; pieces dropped at death; refused settings; and a recorded fingerprint of a settling world. The scenarios hold on four seeds each. `kinetra_evo_arguments:settle` runs the program with the option, `kinetra_evo_arguments:settle-tools` checks the refusal with `--tools`, and a graphics case reads a camp's ground, hearth, flame and light back from a drawn frame. Not covered: what fire is worth, which is measured above and not asserted.
+
 ## Open points
+
+- Settling is the first step of a world that builds ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)). Fire is its only craft, and stone has no use beyond a hearth. Fields, stores and huts, a cart, a kiln and a workshop, a world that grows by regions, and what lies beyond are steps of their own.
+- Every fed grazer works. How much a line works could be a trait it inherits, so that evolution shows whether work pays.
+- The launcher has no row for a settling meadow yet, so it shows only from this program.
+- With hunters, fires go out where few grazers are left to carry wood, and the gain differs much between seeds (52 to 98 grazers). Whether a larger pile or a slower fire steadies it has not been measured.
+- A tribe learns fire only at its own fires. Whether tribes should learn from each other, by watching or by trade, is open.
 
 - The window stands still while the founders are at school, in the launcher and in this program: nothing on screen says so ([issue 550](https://github.com/SMB-M87/Kinetra-Lab/issues/550)).
 - A stored generation holds the creatures, not the meadow: a run cannot be continued from the tick it was stored at. The window and a film cannot store yet, only a run without a window.

@@ -11,8 +11,6 @@ constexpr int initial_stones = 24, stones_per_wedge = 2, wedge_damage = 3;
 /// A work site sits off the wall to leave room for steering around obstacles. Reach,
 /// the setback and the pickup distance are in body radii.
 constexpr float work_setback = 3.f, work_reach = 2.5f, pickup_reach = 2.f;
-/// Below this share of its starting energy a grazer goes back to looking for food.
-constexpr float work_energy_share = .65f;
 /// Simulated seconds to pull a wedge free after a failed placement.
 constexpr double retrieve_seconds = .5;
 

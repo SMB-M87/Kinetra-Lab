@@ -25,7 +25,9 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
     hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f},
     rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f},
-    patch_color{0.11f, 0.20f, 0.11f};
+    patch_color{0.11f, 0.20f, 0.11f}, wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f},
+    camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f}, flame_color{1.00f, 0.55f, 0.10f},
+    flame_core{1.00f, 0.90f, 0.45f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -74,6 +76,69 @@ void draw_carried(Runtime &runtime, const Creature &creature, float radius) {
         renderer.circle(at + Vec2{.3f * radius, 0}, .24f * radius, stone_color);
 }
 
+/// The wood and stone a settling creature carries, above its body.
+void draw_load(Runtime &runtime, const Creature &creature, float radius) {
+    auto &renderer = runtime.renderer();
+    auto at = creature.position + Vec2{-.3f * radius, 1.4f * radius};
+    for (const auto kind : {Material::wood, Material::stone})
+        for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece) {
+            if (kind == Material::wood)
+                renderer.box(at, Vec2{.34f, .14f} * radius, 0, wood_color);
+            else
+                renderer.box(at, Vec2{.22f, .22f} * radius, 0, cobble_color);
+            at.x += .6f * radius;
+        }
+}
+
+/// The ground of the camps, below everything that lies or walks on it: the light of a fire
+/// as warmer ground, and the camp as trodden ground with a ring in its tribe's color.
+void draw_camp_grounds(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto &settings = world.settings();
+    for (const auto &camp : world.camps())
+        if (camp.fire)
+            renderer.circle(camp.center, settings.fire_glow, glow_floor);
+    for (const auto &camp : world.camps()) {
+        renderer.circle(camp.center, settings.camp_radius, camp_floor);
+        kinetra::draw_debug_circle(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
+    }
+}
+
+/// What stands in a camp: its pile, a row of wood above a row of stone, its hearth as a ring
+/// of stones, and its fire, which flickers with the world's ticks.
+void draw_camps(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto &settings = world.settings();
+    const float unit = settings.creature_radius;
+    constexpr int shown = 12, hearth_ring = 8;
+    constexpr std::array<Vec2, hearth_ring> around{{{1, 0},
+                                                    {.707f, .707f},
+                                                    {0, 1},
+                                                    {-.707f, .707f},
+                                                    {-1, 0},
+                                                    {-.707f, -.707f},
+                                                    {0, -1},
+                                                    {.707f, -.707f}}};
+    for (const auto &camp : world.camps()) {
+        const auto pile = camp.center + Vec2{-settings.camp_radius * .8f, -settings.camp_radius * .55f};
+        for (int piece = 0; piece < std::min(shown, camp.stock[0]); ++piece)
+            renderer.box(pile + Vec2{static_cast<float>(piece) * .28f * unit, .32f * unit},
+                         Vec2{.10f, .26f} * unit, 0, wood_color);
+        for (int piece = 0; piece < std::min(shown, camp.stock[1]); ++piece)
+            renderer.box(pile + Vec2{static_cast<float>(piece) * .44f * unit, -.30f * unit},
+                         Vec2{.18f, .18f} * unit, 0, cobble_color);
+        if (camp.hearth)
+            for (const auto direction : around)
+                renderer.circle(camp.center + direction * (1.1f * unit), .26f * unit, cobble_color);
+        if (camp.fire) {
+            // Two sizes in turn, a tenth of a second each.
+            const float flicker = (world.ticks() / 6) % 2 == 0 ? 1.f : .82f;
+            renderer.circle(camp.center, .80f * unit * flicker, flame_color);
+            renderer.circle(camp.center, .40f * unit * flicker, flame_core);
+        }
+    }
+}
+
 void draw_meadow(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
@@ -90,6 +155,7 @@ void draw_meadow(Runtime &runtime, const World &world) {
     // Richer ground where food grows now; a wilted patch leaves only its pieces.
     for (const auto &patch : world.patches())
         renderer.circle(patch.center, settings.patch_radius, patch_color);
+    draw_camp_grounds(runtime, world);
     for (const auto &rock : world.rocks())
         renderer.circle(rock.position, rock.radius, rock_color);
     for (const auto &wall : world.walls())
@@ -101,6 +167,13 @@ void draw_meadow(Runtime &runtime, const World &world) {
     if (const auto sites = world.work_sites())
         for (const auto site : *sites)
             kinetra::draw_debug_circle(runtime, site, 1.2f * settings.creature_radius, stone_color);
+    for (const auto &piece : world.materials()) {
+        if (piece.kind == Material::wood)
+            renderer.box(piece.position, Vec2{.50f, .16f} * settings.creature_radius, 0, wood_color);
+        else
+            renderer.box(piece.position, Vec2{.28f, .28f} * settings.creature_radius, 0, cobble_color);
+    }
+    draw_camps(runtime, world);
     for (const auto &creature : world.creatures()) {
         // Brighter with more energy, full at the energy that breeds.
         const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
@@ -118,7 +191,12 @@ void draw_meadow(Runtime &runtime, const World &world) {
                                        settings.creature_radius *
                                            (call_circle + call_spread * creature.action.call),
                                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
+        // A creature that knows fire carries a spark on its back.
+        if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
+            renderer.circle(creature.position - creature.facing * (settings.creature_radius * 0.45f),
+                            settings.creature_radius * 0.22f, flame_color);
         draw_carried(runtime, creature, settings.creature_radius);
+        draw_load(runtime, creature, settings.creature_radius);
     }
 }
 
@@ -263,6 +341,24 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                       static_cast<unsigned long long>(tally.wedges_used),
                       static_cast<unsigned long long>(tally.useful_wedges));
         kinetra::hud::draw_line(runtime, line, 4, stone_color);
+    }
+    if (world.settings().settling) {
+        std::snprintf(line, sizeof line, "CAMPS %u  FIRES %u  KNOW FIRE %u  DELIVERED %llu  TRIES %llu",
+                      static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
+                      static_cast<unsigned>(count.knowing_fire),
+                      static_cast<unsigned long long>(tally.delivered),
+                      static_cast<unsigned long long>(tally.tries));
+        kinetra::hud::draw_line(runtime, line, 4, flame_color);
+        if (!world.chronicle().empty()) {
+            constexpr std::array<std::string_view, 5> words{"FOUNDED A CAMP", "FOUND FIRE", "LIT A FIRE",
+                                                            "LOST A FIRE", "LEFT A CAMP"};
+            const auto &event = world.chronicle().back();
+            std::snprintf(line, sizeof line, "T%u %s AT %.0f S", unsigned{event.tribe},
+                          words[static_cast<std::size_t>(event.kind)].data(),
+                          static_cast<double>(event.tick) *
+                              static_cast<double>(world.settings().tick_seconds));
+            kinetra::hud::draw_line(runtime, line, 5, flame_core);
+        }
     }
 }
 } // namespace
