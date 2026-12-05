@@ -1,0 +1,17 @@
+{
+  "lab": "demo",
+  "description": "Smoke of the mutation check of Demo's guarantee gate (#245, step 9), for CI: its contact gate on Bottleneck, two seeds of a minute in which each deliberate fault in the guarantee lets two agents touch: reciprocal avoidance with the guarantee passes it, each mutation fails it.",
+  "seconds": 60,
+  "scenarios": ["bottleneck"],
+  "seeds": [24, 27],
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}
+  ],
+  "variants": {
+    "reciprocal": {},
+    "guaranteed": {"geometry": {"guaranteedAvoidance": true}},
+    "drop-hard-constraint": {"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}},
+    "minimax-relaxation": {"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}}
+  }
+}

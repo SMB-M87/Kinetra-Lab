@@ -72,6 +72,18 @@ if(BUILD_TESTING)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:hunters-unknown kinetra_evo
+    "^Unknown hunter school wolves" --hunters wolves --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:hunter-count-alone kinetra_evo
+    "^--hunter-count is for --hunters" --hunter-count 4 --seconds 5)
+if(BUILD_TESTING)
+    # Hunters without a school join a meadow without one: 48 grazers and 5 hunters, counted
+    # in the census's last two columns.
+    add_test(NAME kinetra_evo_arguments:hunters COMMAND kinetra_evo --unschooled --hunters random
+        --hunter-count 5 --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:hunters PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +0 +53 +48 .* +5 +0 +[0-9]+\n")
+endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
     "^Unknown habitat desert" --habitat desert --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo

@@ -232,6 +232,7 @@ On the standard experiment every count is zero. A mutation that lets every 500th
 | [convergence-200.json](../experiments/convergence-200.json), [convergence-reciprocal-200.json](../experiments/convergence-reciprocal-200.json) | The same at 200 steps per second against 1600, without gates: 300 runs each | A report: the default step's distance to the reference, settled with the user on 2026-12-04 not to gate it |
 | [convergence-smoke.json](../experiments/convergence-smoke.json) | Reciprocal at the default step against an equal copy under the convergence gates, `test-environment`, ten seeds, 60 s | The end-to-end CTest script's A/A, which passes every gate, tier 1 *not worse* |
 | [guarantee.json](../experiments/guarantee.json), [guarantee-1600.json](../experiments/guarantee-1600.json) | Reciprocal with SAFETY STOP at the default step as the baseline, and with the guarantee, which turns SAFETY STOP off, at 200, 400 and 800 steps per second on 30 seeds, and at 1600 on 60; five floors, 600 s with 60 s of warm-up: 600 runs each | [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s acceptance, the [guarantee check](#guarantee-check); budgets 2,400 and 3,900 s (about 1,700 and 3,396 s on four threads) |
+| [guarantee-mutation.json](../experiments/guarantee-mutation.json), [guarantee-mutation-smoke.json](../experiments/guarantee-mutation-smoke.json) | `guarantee.json` with two faults in the guarantee beside it at each step: 1,500 runs; and its smoke on two floors, two seeds of 120 s | The [mutation check](#mutation-check): the guarantee passes, each fault fails the contact gate; the smoke is `kinetra_bench_guarantee_mutation:i4sim` |
 | [convergence-profiles.json](../experiments/convergence-profiles.json) | The other profiles and policies at 200 to 1600 steps per second, three seeds | A report: products per run agree at every step ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-step-independence#verification)) |
 
 ### Convergence checks
@@ -316,6 +317,29 @@ What it shows: every cut of tier 1 with SAFETY STOP is a neighbor's, 62 % of the
 No run has a contact, a cut or an invariant violation. At 1600 the interval reaches below the 1 % margin through `8640x4800` alone: −1.2 % [−3.0, +0.6] on 30 seeds and −1.3 % [−2.7, 0.0] on 60 (2,028 against 2,002 products per hour, 35 of 60 seeds lose), where waiting rises by +229 % [+201, +257]; every other floor gains, and `8640x4800` stays within ±1 % at 200, 400 and 800. Sixty seeds left 1 % *inconclusive*, so 1600 is gated at 2 %, decided on 2026-12-05 as for Demo: the guarantee wins at no contact and a limited loss of throughput, and waiting is reported. The waiting in dense traffic on the largest floor goes to [#246](https://github.com/SMB-M87/Kinetra-Lab/issues/246) (planning and assignment) as a measure of its baseline. Waiting rises by half to nine tenths at every step: the hard constraints brake pairs that the ORCA planes alone let close. Infeasible solves of the ORCA planes stay at 72 to 79 mover-seconds per run; under the guarantee they relax the planes only, never a hard constraint. Both files exit 0. The slower avoidance took 3,453 s on four threads for the five variants, so 1600 has its own file and budget.
 
 The first attempt kept a mover within SAFETY STOP's 0.001 mm border gap of a border: each border a box moved beyond it by the clearance less the gap and shortened at its ends. It touched in 37 to 52 of 150 runs per step, every contact a mover's corner coming diagonally at the corner of a block past the shortened ends. Within a clearance above the gap no fixed shape closes such a corner while letting a mover slide along both of its sides within the gap, so a border is now kept the clearance from, as a neighbor is.
+
+### Mutation check
+
+A gate that never fails proves nothing, so step 9 of [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s [plan](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee#plan-in-pull-requests) breaks the guarantee on purpose and requires the [guarantee check](#guarantee-check) to fail. A variant turns a fault on with `"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "<name>"}` (`GeometrySettings::guarantee_mutation`, `kinetra::GuaranteeMutation`; only with the guarantee, and set by nothing but a bench variant):
+
+- `drop_hard_constraint`: each solve leaves out its tightest hard constraint, the one with the smallest margin; its ORCA plane stays.
+- `minimax_relaxation`: the minimax relaxation over the hard and ORCA planes alike, as before the guarantee, without the check against the hard constraints.
+
+[guarantee-mutation.json](../experiments/guarantee-mutation.json) is `guarantee.json` with both faults beside the guarantee at each of its steps: the same floors, seeds, run and gates. The guaranteed variants pass both gates; each mutation makes tier 1 nonzero, fails the contact gate, and the file exits 1. It runs by hand; CTest runs its smoke, [guarantee-mutation-smoke.json](../experiments/guarantee-mutation-smoke.json) (`4320x2400` and `8640x4800`, seeds 1 and 2, 120 s at the default step, about 11 s in Release), as `kinetra_bench_guarantee_mutation:i4sim`, which requires exactly that ([bench](../../../tools/bench/README.md#an-absolute-gate-at-most)). In the smoke, tier 1 per run is 0 under the guarantee, 22.4 and 0.94 mover-seconds on the two floors with the dropped constraint, and 2.16 and 0.62 with the minimax relaxation.
+
+Measured on 2026-12-05 (Kinetra `da55585`, Linux, GCC, Release, 1,500 runs in 62 minutes on four threads), tier 1 in mover-seconds per run, against Reciprocal with SAFETY STOP at the default step (tier 1 0.0069, 893.4 products per hour):
+
+| Variant | Pooled | `test-environment` | `1680x960+` | `3840x2400` | `4320x2400` | `8640x4800` | Runs with contact | Contact gate | Products per hour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Guaranteed, 200 / 400 / 800 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 150 each | passes | +1.2 %, +1.2 %, +1.3 %, not worse |
+| `drop_hard_constraint`, 200 | 196.8 | 14.2 | 0.03 | 136.7 | 817.8 | 15.4 | 123 | fails | −5.1 % [−8.0, −2.9], worse |
+| `drop_hard_constraint`, 400 | 139.4 | 39.8 | 0.07 | 78.6 | 567.5 | 10.9 | 125 | fails | −5.9 % [−10.8, −2.6], worse |
+| `drop_hard_constraint`, 800 | 121.3 | 11.7 | 0.02 | 111.2 | 477.3 | 6.3 | 124 | fails | −4.1 % [−5.9, −2.6], worse |
+| `minimax_relaxation`, 200 | 24.3 | 0.16 | 0 | 22.0 | 83.2 | 16.4 | 88 | fails | +0.5 % [−0.5, +1.4], not worse |
+| `minimax_relaxation`, 400 | 33.7 | 0.11 | 0 | 5.8 | 113.3 | 49.6 | 89 | fails | −3.6 % [−8.0, −0.4], worse |
+| `minimax_relaxation`, 800 | 50.4 | 0.30 | 0 | 14.5 | 85.1 | 152.0 | 104 | fails | +0.1 % [−1.2, +1.4], inconclusive |
+
+The file exits 1: every guaranteed variant passes both gates, its figures those of the [guarantee check](#guarantee-check) at each step, so `none` leaves the guarantee as it was; every mutation fails the contact gate at every step. Nearly every contact of a mutation is a mover against a border (mover pairs 0.0007 pair-seconds per run, with the dropped constraint at 200 only): borders are hard-only, without an ORCA plane, so a border's hard constraint is often the tightest one dropped, and the first plane the relaxation gives up, while between movers the ORCA planes still keep most pairs apart.
 
 ## Blueprint fuzzing
 

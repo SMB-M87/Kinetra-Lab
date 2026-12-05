@@ -52,6 +52,24 @@ add_test(NAME kinetra_bench_tune_smoke COMMAND ${CMAKE_COMMAND}
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tune_smoke.cmake")
 set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS unit TIMEOUT 300)
 
+# The mutation check of the guarantee gates (#245, step 9): per lab, the smoke of its
+# guarantee-mutation.json, in which the guarantee passes the contact gate and each deliberate fault
+# in it (kinetra::GuaranteeMutation) fails it; a few seconds each in Release. The full check, thirty
+# seeds, runs by hand.
+foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
+    string(REPLACE "|" ";" parts "${check}")
+    list(GET parts 0 lab)
+    list(GET parts 1 metric)
+    add_test(NAME kinetra_bench_guarantee_mutation:${lab} COMMAND ${CMAKE_COMMAND}
+        "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+        "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/${lab}/experiments/guarantee-mutation-smoke.json"
+        -DBASELINE=reciprocal -DGUARANTEED=guaranteed -DMUTATIONS=drop-hard-constraint,minimax-relaxation
+        "-DMETRIC=${metric}"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/guarantee-mutation-${lab}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/guarantee_mutation.cmake")
+    set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS unit TIMEOUT 300)
+endforeach()
+
 # One cheap slice of each lab's standard experiment against its committed recording, so that
 # every pull request keeps the recordings bit for bit: seed 1 of Demo's and Dotio's, and seed 1
 # on the 3840x2400 floor of i4sim's, about a second each in Release. The whole experiments run

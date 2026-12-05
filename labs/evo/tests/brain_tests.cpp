@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <random>
+#include <span>
 #include <vector>
 
 namespace {
@@ -23,6 +24,7 @@ TEST_CASE("a brain without weights decides to do nothing") {
     const auto action = evo::Brain{}.decide(filled(1));
     CHECK(action.forward == 0);
     CHECK(action.left == 0);
+    CHECK(action.call == 0);
 }
 
 TEST_CASE("an action stays within one, whatever the senses") {
@@ -32,6 +34,7 @@ TEST_CASE("an action stays within one, whatever the senses") {
         const auto action = brain.decide(filled(value));
         CHECK(std::abs(action.forward) <= 1);
         CHECK(std::abs(action.left) <= 1);
+        CHECK(std::abs(action.call) <= 1);
     }
 }
 
@@ -56,6 +59,22 @@ TEST_CASE("one step of learning lowers the error of its lesson") {
         const float after = brain.learn(senses, wanted, 0);
         CHECK(after < before);
     }
+}
+
+TEST_CASE("learning leaves the call alone: no teacher is heard calling") {
+    std::mt19937 random(12);
+    auto brain = evo::Brain::random(random, 0.5f);
+    const auto before = brain.genome();
+    const auto senses = filled(0.5f);
+    // A wanted call, however far off, changes nothing.
+    const float error = brain.learn(senses, {0.2f, 0.1f, 1}, 0.1f);
+    const float again = evo::Brain(before).learn(senses, {0.2f, 0.1f, -1}, 0);
+    CHECK(error == again);
+    // The call's weights, the last output's, are those it had.
+    const std::size_t call_start = evo::gene_count - (evo::hidden_count + 1);
+    for (std::size_t gene = call_start; gene < evo::gene_count; ++gene)
+        CHECK(brain.genome()[gene] == before[gene]);
+    CHECK(brain.genome() != before);
 }
 
 TEST_CASE("a brain learns to turn toward its attractor") {
@@ -174,6 +193,44 @@ TEST_CASE("a neighbor counts in its sector by the gap between the surfaces") {
     // The nearer of two neighbors in one sector decides.
     const std::vector<evo::Neighbor> two{{{4, 0.5f}, 0.5f}, {{2, 0.5f}, 0.5f}};
     CHECK(evo::sense(sensor, two, {})[evo::senses::neighbors] > senses[evo::senses::neighbors]);
+    // Without hunters, the hunter senses stay empty.
+    for (std::size_t sector = 0; sector < evo::senses::sectors; ++sector)
+        CHECK(senses[evo::senses::hunters + sector] == 0);
+}
+
+TEST_CASE("a hunter counts as a neighbor and as a hunter, in the same sector") {
+    evo::Sensor sensor;
+    // A grazer ahead to the left and a hunter behind to the right, both 2 units away.
+    const std::vector<evo::Neighbor> neighbors{{{3, 0.5f}, 0.5f}, {{-3, -0.5f}, 0.5f, true}};
+    const auto senses = evo::sense(sensor, neighbors, {});
+    CHECK(senses[evo::senses::neighbors + 0] > 0);
+    CHECK(senses[evo::senses::neighbors + 4] > 0);
+    CHECK(senses[evo::senses::hunters + 4] == senses[evo::senses::neighbors + 4]);
+    for (const std::size_t sector : {0u, 1u, 2u, 3u, 5u, 6u, 7u})
+        CHECK(senses[evo::senses::hunters + sector] == 0);
+}
+
+TEST_CASE("the loudest call heard decides the hearing senses, beyond sight") {
+    evo::Sensor sensor;
+    // Sight reaches 6 units beyond the surfaces, hearing 12. A quiet caller ahead at a gap of
+    // 2, a loud one to the left at a gap of 9, and a silent one close behind.
+    const std::vector<evo::Neighbor> neighbors{
+        {{3, 0}, 0.5f, false, 0.2f}, {{0, 10}, 0.5f, false, 1}, {{-2, 0}, 0.5f, false, -0.5f}};
+    const auto senses = evo::sense(sensor, neighbors, {});
+    // Loudness is the call times the nearness within hearing: 0.2 * (1 - 2/12) and 1 * (1 - 9/12).
+    CHECK(senses[evo::senses::heard_loud] == doctest::Approx(0.25f));
+    CHECK(senses[evo::senses::heard_forward] == doctest::Approx(0));
+    CHECK(senses[evo::senses::heard_left] == doctest::Approx(1));
+    // Out of sight, the loud caller counts in no neighbor sector.
+    for (const std::size_t sector : {1u, 2u})
+        CHECK(senses[evo::senses::neighbors + sector] == 0);
+    // Without the loud one, the quiet one ahead is heard; with no caller, nothing is.
+    const auto quiet = evo::sense(sensor, std::span(neighbors).first(1), {});
+    CHECK(quiet[evo::senses::heard_forward] == doctest::Approx(1));
+    CHECK(quiet[evo::senses::heard_loud] == doctest::Approx(0.2f * (1 - 2.f / 12)));
+    const auto silent = evo::sense(sensor, std::span(neighbors).last(1), {});
+    CHECK(silent[evo::senses::heard_loud] == 0);
+    CHECK(silent[evo::senses::heard_forward] == 0);
 }
 
 TEST_CASE("an obstacle counts in the sector of its nearest point") {

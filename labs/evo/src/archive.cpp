@@ -11,7 +11,8 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-snapshot", layout = "senses";
-constexpr int version = 1;
+/// Version 2 added the role after the tribe, version 3 the number of outputs to the layout.
+constexpr int version = 3;
 /// More creatures than any meadow holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_creatures = 1'000'000;
 
@@ -67,14 +68,14 @@ Snapshot snapshot(const World &world, std::uint32_t seed) {
 
 void write(std::ostream &out, const Snapshot &snapshot) {
     out << magic << ' ' << version << '\n'
-        << layout << ' ' << senses::count << ' ' << hidden_count << '\n'
+        << layout << ' ' << senses::count << ' ' << hidden_count << ' ' << output_count << '\n'
         << "seed " << snapshot.seed << '\n'
         << "tick " << snapshot.tick << '\n'
         << "creatures " << snapshot.creatures.size() << '\n';
     for (const auto &creature : snapshot.creatures) {
         out << "c " << creature.id << ' ' << creature.parent << ' ' << creature.generation << ' '
-            << static_cast<unsigned>(creature.tribe) << ' ' << creature.eaten << ' ' << creature.children
-            << ' ';
+            << static_cast<unsigned>(creature.tribe) << ' ' << static_cast<unsigned>(creature.role) << ' '
+            << creature.eaten << ' ' << creature.children << ' ';
         put_float(out, creature.energy);
         out.put(' ');
         put_float(out, creature.age);
@@ -92,9 +93,11 @@ Snapshot read(std::istream &in) {
         refuse("this program reads version " + std::to_string(version));
     auto brain = keyed_line(in, layout);
     if (number(brain, "the number of senses", most32) != senses::count ||
-        number(brain, "the number of hidden units", most32) != hidden_count)
+        number(brain, "the number of hidden units", most32) != hidden_count ||
+        number(brain, "the number of outputs", most32) != output_count)
         refuse("its brains have another layout than this program's " + std::to_string(senses::count) +
-               " senses and " + std::to_string(hidden_count) + " hidden units");
+               " senses, " + std::to_string(hidden_count) + " hidden units and " +
+               std::to_string(output_count) + " outputs");
     Snapshot snapshot;
     auto seed = keyed_line(in, "seed");
     snapshot.seed = static_cast<std::uint32_t>(number(seed, "the seed", most32));
@@ -110,6 +113,7 @@ Snapshot read(std::istream &in) {
         creature.parent = static_cast<std::uint32_t>(number(line, where + "'s parent", most32));
         creature.generation = static_cast<std::uint32_t>(number(line, where + "'s generation", most32));
         creature.tribe = static_cast<std::uint8_t>(number(line, where + "'s tribe", 255));
+        creature.role = static_cast<Role>(number(line, where + "'s role", 1));
         creature.eaten = static_cast<std::uint32_t>(number(line, where + "'s food", most32));
         creature.children = static_cast<std::uint32_t>(number(line, where + "'s children", most32));
         std::string energy, age, genes;
@@ -130,7 +134,7 @@ Snapshot read(std::istream &in) {
 std::vector<Founder> founders(const Snapshot &snapshot) {
     std::vector<Founder> out;
     for (const auto &creature : snapshot.creatures)
-        out.push_back({creature.brain, creature.tribe});
+        out.push_back({creature.brain, creature.tribe, creature.role});
     return out;
 }
 

@@ -32,6 +32,8 @@ struct Commands {
 struct HistorySample {
     std::uint16_t population{};
     float mean_generation{};
+    /// Hunters among them.
+    std::uint16_t hunters{};
 };
 
 /// A meadow that runs in a session: the world, its clock and speed, the camera's fit, pan
