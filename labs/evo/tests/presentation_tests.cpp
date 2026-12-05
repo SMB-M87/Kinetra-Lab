@@ -122,6 +122,28 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     }
 }
 
+TEST_CASE("the maze draws an interior wall and leaves its passage open") {
+    kinetra::Runtime runtime("Evo maze", 1280, 800);
+    runtime.reader().read_back(true);
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::maze;
+    settings.founders = settings.food_at_start = settings.rescue_below = 0;
+    auto session = evo::create_session(3, {}, settings);
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto walls = application.world().walls();
+    REQUIRE(!walls.empty());
+    const auto first = walls.front();
+    const Vec2 passage{first.center().x, (first.max.y + settings.half_extents.y) / 2};
+    CHECK(is_color(pixel_at(runtime, first.center()), {0.30f, 0.31f, 0.34f}));
+    CHECK(is_color(pixel_at(runtime, passage), {0.07f, 0.11f, 0.08f}));
+}
+
 TEST_CASE("a recording films the session into a GIF of the window's picture, shrunk") {
     kinetra::Runtime runtime("Evo recording", 640, 400);
     auto session = evo::create_session(3, wanderers(2));

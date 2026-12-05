@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <random>
@@ -101,6 +102,73 @@ TEST_CASE("creatures stay between the walls and out of the rocks") {
         }
         CHECK(world.food().size() <= static_cast<std::size_t>(settings.food_limit));
     }
+}
+
+TEST_CASE("the maze keeps creatures and food on free floor and its walls enter the senses") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::maze;
+    const auto founders = wanderers(5);
+    evo::World world(settings, 5, founders), replay(settings, 5, founders);
+    REQUIRE(world.walls().size() == 4);
+    CHECK(world.rocks().empty());
+    const auto on_free_floor = [&](kinetra::Vec2 point, float radius) {
+        // A sweep may leave contact within the rounding guard.
+        const float margin = radius - 0.0001f;
+        return std::ranges::none_of(world.walls(), [&](kinetra::Aabb bounds) {
+            return bounds.expanded({margin, margin}).overlaps({point, point});
+        });
+    };
+    bool sensed_interior = false;
+    for (const auto &creature : world.creatures()) {
+        CHECK(on_free_floor(creature.position, settings.creature_radius));
+        const auto at = creature.position;
+        const float reach = (1 + settings.sense.radii) * settings.creature_radius;
+        if (std::abs(at.x) + reach >= settings.half_extents.x ||
+            std::abs(at.y) + reach >= settings.half_extents.y)
+            continue;
+        const auto felt = world.senses_of(creature);
+        sensed_interior |= std::ranges::any_of(felt.begin() + evo::senses::obstacles, felt.end(),
+                                               [](float value) { return value > 0; });
+    }
+    CHECK(sensed_interior);
+    for (int tick = 0; tick < 600; ++tick) {
+        for (const auto &creature : world.creatures())
+            CHECK(on_free_floor(creature.position, settings.creature_radius));
+        for (const auto piece : world.food())
+            CHECK(on_free_floor(piece, settings.food_radius));
+        world.tick();
+        replay.tick();
+    }
+    CHECK(fingerprint(world) == fingerprint(replay));
+}
+
+TEST_CASE("a long maze step stops at an interior wall and slides along it") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::maze;
+    settings.founders = 1;
+    settings.mutate_founders = false;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.rescue_below = 0;
+    settings.tick_seconds = 10;
+    evo::Genome genome{};
+    // The forward output bias alone sends the creature toward the center where it faces.
+    genome[evo::gene_count - evo::hidden_count - 2] = 4;
+    const std::vector<evo::Founder> founders{{evo::Brain(genome), 0}};
+    evo::World world(settings, 7, founders);
+    const auto start = world.creatures()[0].position;
+    const auto barrier = world.walls().front();
+    CAPTURE(start.x);
+    CAPTURE(start.y);
+    REQUIRE(start.x < barrier.min.x - settings.creature_radius);
+    REQUIRE(start.y < barrier.max.y);
+    world.tick();
+    REQUIRE(world.creatures().size() == 1);
+    const auto &moved = world.creatures()[0];
+    CHECK(moved.position.x == doctest::Approx(barrier.min.x - settings.creature_radius));
+    CHECK(moved.velocity.x == 0);
+    CHECK(moved.position.y != start.y);
+    CHECK(moved.velocity.y != 0);
 }
 
 TEST_CASE("every creature is accounted for: founders and births less the dead") {
@@ -220,5 +288,9 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
     refused([](evo::WorldSettings &s) { s.mutation_chance = 1.5f; });
     refused([](evo::WorldSettings &s) { s.founders = -1; });
     refused([](evo::WorldSettings &s) { s.max_speed = std::numeric_limits<float>::infinity(); });
+    refused([](evo::WorldSettings &s) {
+        s.habitat = evo::Habitat::maze;
+        s.food_radius = s.half_extents.y;
+    });
     CHECK_THROWS_AS(evo::World({}, 1, {}), std::invalid_argument);
 }

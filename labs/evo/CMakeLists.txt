@@ -66,5 +66,7 @@ if(BUILD_TESTING)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school i4sim" --school i4sim --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
+    "^Unknown habitat desert" --habitat desert --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)

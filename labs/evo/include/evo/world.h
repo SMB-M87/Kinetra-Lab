@@ -15,6 +15,9 @@
 
 namespace evo {
 
+/// Terrain for a new world: scattered rocks, or walls with alternating passages.
+enum class Habitat { meadow, maze };
+
 /// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
 /// `food_energy`. Defaults are the lab's own game.
 struct WorldSettings {
@@ -32,7 +35,9 @@ struct WorldSettings {
     /// A creature smells food, as its attractor, up to this many sense ranges away.
     float smell_ranges{3};
 
-    /// Round rocks placed at random, and the range their radius is drawn from.
+    /// Terrain used for movement, sensing and placement from the first tick.
+    Habitat habitat{Habitat::meadow};
+    /// Round rocks placed at random in the meadow, and the range their radius is drawn from.
     int rocks{7};
     float rock_radius_min{1.2f}, rock_radius_max{3};
 
@@ -68,7 +73,8 @@ struct WorldSettings {
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
 /// values, positive sizes, times, speeds and energies, counts of zero or more, at least one
-/// decision tick, a meadow larger than its largest rock and chances within [0, 1].
+/// decision tick, a meadow larger than its largest rock and chances within [0, 1]. A maze
+/// also needs room for its creatures and food in every passage.
 void validate(const WorldSettings &settings);
 
 /// A brain to start a meadow with, and the tribe its descendants belong to.
@@ -127,6 +133,8 @@ class World {
     std::span<const kinetra::Vec2> food() const { return food_; }
     /// The rocks: centers and radii.
     std::span<const Neighbor> rocks() const { return rocks_; }
+    /// Interior maze walls in world coordinates, empty in the open meadow.
+    std::span<const kinetra::Aabb> walls() const { return walls_; }
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision.
@@ -143,7 +151,8 @@ class World {
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;
     std::vector<Neighbor> rocks_;
-    /// The rocks and the four walls as the shapes sense() takes.
+    std::vector<kinetra::Aabb> walls_;
+    /// The rocks and walls as the shapes sense() takes.
     std::vector<kinetra::ConvexShape> obstacles_;
     Tally tally_;
     std::uint64_t ticks_{};
@@ -154,8 +163,10 @@ class World {
     /// and how genes change.
     std::mt19937 placement_, mutation_;
 
-    /// A random point at least `margin` inside the walls and outside every rock grown by it.
+    /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);
+    /// Clips a single-axis displacement against the maze walls.
+    kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const;
     void grow_food();
     void rescue();
     void decide();
