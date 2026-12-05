@@ -8,8 +8,9 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # The school watches other labs through their headless logic libraries. It is the one place
 # where this lab includes another application's headers, kept apart from kinetra_evo_logic
 # and private to this target, so the creatures themselves depend on Kinetra only.
-add_library(kinetra_evo_school src/school/demo_teacher.cpp src/school/dotio_teacher.cpp)
-target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic PRIVATE kinetra_demo_logic kinetra_dotio_logic)
+add_library(kinetra_evo_school src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/i4sim_teacher.cpp)
+target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
+    PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
 # The film: an animated GIF writer for recordings of a run. It needs nothing, not even Kinetra.
 add_library(kinetra_evo_film src/film/gif.cpp)
 target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
@@ -18,11 +19,13 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
         SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/film_tests.cpp tests/school_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
+    kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
 endif()
 # Schools the founders and shows their meadow in a window, or runs it without one
 # (--seconds) and prints its census; without the runtime only the latter.
 add_executable(kinetra_evo src/main.cpp)
 target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab)
+kinetra_i4sim_bundle_blueprints(kinetra_evo)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/presentation.cpp src/presentation/recording.cpp
@@ -63,9 +66,12 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/generations"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/generations.cmake")
     set_tests_properties(kinetra_evo_generations PROPERTIES LABELS unit TIMEOUT 120)
+    add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
-    "^Unknown school i4sim" --school i4sim --seconds 5)
+    "^Unknown school unknown" --school unknown --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
     "^Unknown habitat desert" --habitat desert --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo

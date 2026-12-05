@@ -2,6 +2,7 @@
 #include "evo/lessons.h"
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
+#include "evo/school/i4sim_teacher.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
 #ifdef EVO_RUNTIME
@@ -26,15 +27,15 @@
 
 namespace {
 constexpr const char *usage =
-    "Usage: kinetra_evo [--seed N] [--school demo|dotio|all | --unschooled] [--habitat meadow|maze] "
+    "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] [--habitat meadow|maze] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]]";
 
 /// The columns of the census, each as wide as its heading needs.
-constexpr std::array<std::string_view, 13> columns{"seconds",  "creatures", "demo",   "dotio",  "food",
-                                                   "mean gen", "max gen",   "energy", "births", "starved",
-                                                   "aged",     "eaten",     "rescued"};
+constexpr std::array<std::string_view, 14> columns{"seconds", "creatures", "demo",    "dotio",  "i4sim",
+                                                   "food",    "mean gen",  "max gen", "energy", "births",
+                                                   "starved", "aged",      "eaten",   "rescued"};
 constexpr int column_width = 10;
 /// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
@@ -58,7 +59,7 @@ void print_census(const evo::World &world) {
     cell(count.population);
     // The living per school; a meadow without school counts as Demo's column.
     for (const std::size_t tribe :
-         {std::size_t{evo::school::demo_tribe}, std::size_t{evo::school::dotio_tribe}})
+         {evo::school::demo_tribe, evo::school::dotio_tribe, evo::school::i4sim_tribe})
         cell(tribe < count.tribes.size() ? count.tribes[tribe] : 0);
     cell(count.food);
     std::cout << std::setprecision(2);
@@ -73,16 +74,18 @@ void print_census(const evo::World &world) {
     std::cout << '\n';
 }
 /// Which schools the founders of a run go to.
-enum class Schools { none, demo, dotio, all };
+enum class Schools { none, demo, dotio, i4sim, all };
 
 Schools schools_of(const std::string &name) {
     if (name == "demo")
         return Schools::demo;
     if (name == "dotio")
         return Schools::dotio;
+    if (name == "i4sim")
+        return Schools::i4sim;
     if (name == "all")
         return Schools::all;
-    throw std::invalid_argument("Unknown school " + name + ": demo, dotio or all");
+    throw std::invalid_argument("Unknown school " + name + ": demo, dotio, i4sim or all");
 }
 
 evo::Habitat habitat_of(std::string_view name) {
@@ -114,6 +117,9 @@ std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools) {
     if (schools == Schools::dotio || schools == Schools::all)
         founders.push_back({pupil(random, evo::school::watch_dotio({seed, dotio_seconds}), "Dotio"),
                             evo::school::dotio_tribe});
+    if (schools == Schools::i4sim || schools == Schools::all)
+        founders.push_back(
+            {pupil(random, evo::school::watch_i4sim_showcases(seed), "i4sim"), evo::school::i4sim_tribe});
     if (founders.empty()) {
         std::cout << "School: none, the founders start with random brains\n";
         founders.push_back({evo::Brain::random(random, evo::Schooling{}.initial_scale), 0});

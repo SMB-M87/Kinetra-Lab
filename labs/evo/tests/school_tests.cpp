@@ -1,10 +1,12 @@
 #include "evo/lessons.h"
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
+#include "evo/school/i4sim_teacher.h"
 #include "evo/world.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <stdexcept>
@@ -144,6 +146,63 @@ TEST_CASE("a pupil of Dotio's enemies imitates them") {
     schooling.steps = 30000;
     const auto report = evo::teach(pupil, lessons, schooling, random);
     CHECK(report.after < report.before / 2);
+}
+
+TEST_CASE("i4sim teaches movers to steer near walls and neighbors") {
+    using evo::school::I4simShowcase;
+    const auto lessons = evo::school::watch_i4sim(I4simShowcase::junction_crossing, 1, 12);
+    const auto replay = evo::school::watch_i4sim(I4simShowcase::junction_crossing, 1, 12);
+    REQUIRE(lessons.size() > 100);
+    REQUIRE(lessons.size() == replay.size());
+    // The north mover's first goal is down the factory's screen and to the right of its
+    // initial east-facing body in Evo's coordinates.
+    CHECK(lessons[1].senses[evo::senses::attractor_left] < -0.5f);
+    bool sensed_wall = false, sensed_neighbor = false, turned = false;
+    for (std::size_t index = 0; index < lessons.size(); ++index) {
+        const auto &lesson = lessons[index];
+        CHECK(lesson.senses == replay[index].senses);
+        CHECK(lesson.action.forward == replay[index].action.forward);
+        CHECK(lesson.action.left == replay[index].action.left);
+        for (const auto value : lesson.senses) {
+            CHECK(std::isfinite(value));
+            CHECK(std::abs(value) <= 1.01f);
+        }
+        CHECK(std::abs(lesson.action.forward) <= 1);
+        CHECK(std::abs(lesson.action.left) <= 1);
+        for (std::size_t sector = 0; sector < evo::senses::sectors; ++sector) {
+            sensed_wall |= lesson.senses[evo::senses::obstacles + sector] > 0;
+            sensed_neighbor |= lesson.senses[evo::senses::neighbors + sector] > 0;
+        }
+        turned |= std::abs(lesson.action.left) > 0.01f;
+    }
+    CHECK(sensed_wall);
+    CHECK(sensed_neighbor);
+    CHECK(turned);
+    CHECK_THROWS_AS(evo::school::watch_i4sim(I4simShowcase::junction_crossing, 1, 0), std::invalid_argument);
+}
+
+TEST_CASE("i4sim keeps lessons from movers waiting for a turn in the corridor") {
+    const auto lessons = evo::school::watch_i4sim(evo::school::I4simShowcase::corridor_passing, 1, 12);
+    CHECK(std::ranges::any_of(lessons, [](const evo::Lesson &lesson) {
+        return lesson.senses[evo::senses::attractor_forward] != 0 && lesson.senses[evo::senses::speed] == 0 &&
+               lesson.action.forward == 0 && lesson.action.left == 0;
+    }));
+}
+
+TEST_CASE("a pupil of i4sim's movers reduces its error on an unseen showcase") {
+    const auto lessons = evo::school::watch_i4sim_showcases(1);
+    const auto held_out = evo::school::watch_i4sim(evo::school::I4simShowcase::h_crossing, 1, 12);
+    REQUIRE(lessons.size() > 400);
+    REQUIRE(held_out.size() > 100);
+    std::mt19937 random(1);
+    auto pupil = evo::Brain::random(random, 0.3f);
+    const float before = evo::mean_error(pupil, held_out);
+    evo::teach(pupil, lessons, {}, random);
+    const float after = evo::mean_error(pupil, held_out);
+    CHECK(after < before * 0.75f);
+    // At cruising speed the velocity changes very little. Beating the random pupil alone
+    // could therefore reward a pupil that simply predicts zero acceleration everywhere.
+    CHECK(after < evo::mean_error(evo::Brain{}, held_out));
 }
 
 TEST_CASE("a census counts the living per tribe") {
