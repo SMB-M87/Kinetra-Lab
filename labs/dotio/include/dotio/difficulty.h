@@ -109,9 +109,6 @@ struct PathSettings {
 
 /// The highest level EnemyTuning::strength names (#248, D5).
 inline constexpr int max_strength = 4;
-/// The highest level that runs: the levels 3 and 4 search by Monte Carlo tree search, which
-/// #248's step 9 adds.
-inline constexpr int searched_strength = 2;
 
 /// Enemy behavior a session can change while it runs, next to its DifficultySettings.
 /// The defaults are the values of the original game.
@@ -137,7 +134,7 @@ struct EnemyTuning {
     /// How well the enemies think (#248), a level of dotio::strength_levels
     /// (dotio/ai/pursuit_search.h): 0, the default until #248's last step, is the original
     /// game's pursuit, every enemy along its own shortest route; above, the pursuers near the
-    /// player search one game together and cut the player off. 0 to searched_strength run.
+    /// player search one game together and cut the player off.
     int strength{};
     /// Whether the mode and every force match, for example a tuned copy and the defaults.
     friend bool operator==(const EnemyTuning &, const EnemyTuning &) = default;
@@ -164,7 +161,7 @@ void validate(const DifficultySettings &settings);
 /// Throws std::invalid_argument, naming the value, unless enemies can run with `tuning`:
 /// `wander` must be a WanderMode enumerator and every force finite and in
 /// [0, max_state_force]. A force of zero makes the state stand still. The path smoothing must be
-/// a kinetra::PathSmoothing enumerator, and `strength` a level from 0 to searched_strength.
+/// a kinetra::PathSmoothing enumerator, and `strength` a level from 0 to max_strength.
 void validate(const EnemyTuning &tuning);
 /// The balance a simulation runs with: its difficulty, the settings that the difficulty's
 /// preset starts and the debug menu may change, and the enemy tuning.

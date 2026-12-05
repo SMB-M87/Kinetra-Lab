@@ -1,13 +1,14 @@
 {
   "lab": "dotio",
-  "description": "Smoke experiment: both wander modes and the group search at level 2 (#248), every difficulty, the mixed player on Hard and the capture game with one pursuer, two seeds, for the CTest run",
+  "description": "Smoke experiment: both wander modes and the group search at levels 2 and 4 (#248), every difficulty, the mixed player on Hard and the capture game with one and with three pursuers, two seeds, for the CTest run",
   "seconds": 10,
   "budgetSeconds": 30,
-  "scenarios": ["easy", "medium", "hard", "hard:mixed", "capture-1"],
+  "scenarios": ["easy", "medium", "hard", "hard:mixed", "capture-1", "capture-3"],
   "seeds": [1, 2],
   "variants": {
     "steering": {},
     "path": {"wander": "path"},
-    "level-2": {"strength": 2}
+    "level-2": {"strength": 2},
+    "level-4": {"strength": 4}
   }
 }

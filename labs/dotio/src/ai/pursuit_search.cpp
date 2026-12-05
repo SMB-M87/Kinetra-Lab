@@ -111,9 +111,13 @@ kinetra::PursuitCapture SearchWindow::capture() const {
 }
 
 NoisyPursuitGame::NoisyPursuitGame(const kinetra::PursuitGame &game,
-                                   std::span<const std::array<int, cell_moves>> offsets)
-    : game_(&game), offsets_(offsets.begin(), offsets.end()),
+                                   std::span<const std::array<int, cell_moves>> offsets,
+                                   kinetra::GameValue reward_scale)
+    : game_(&game), offsets_(offsets.begin(), offsets.end()), reward_scale_(reward_scale),
       keys_(std::size_t(2 * most_noise + 1) + (std::size_t{1} << kinetra::pursuit_max_pursuers)) {
+    if (reward_scale < 1)
+        throw std::invalid_argument("NoisyPursuitGame: reward scale " + std::to_string(reward_scale) +
+                                    " is below 1");
     if (offsets_.size() != game.pursuer_count())
         throw std::invalid_argument("NoisyPursuitGame: " + std::to_string(offsets_.size()) +
                                     " rows of offsets for " + std::to_string(game.pursuer_count()) +
@@ -149,6 +153,21 @@ std::optional<kinetra::GameValue> NoisyPursuitGame::terminal_value(const State &
     return value ? std::optional<kinetra::GameValue>(*value + state.noise) : std::nullopt;
 }
 
+double NoisyPursuitGame::reward(kinetra::GameValue value) const {
+    // A capture is worth -(C - p) plus the line's noise, far below every evaluation, which is at
+    // least -most_noise; half of C tells the two apart whatever the noise.
+    const kinetra::GameValue capture = game_->rules().capture_value;
+    if (value < -capture / 2) {
+        const kinetra::GameValue moves =
+            std::clamp<kinetra::GameValue>(value + capture, 0, kinetra::GameValue(capture_horizon));
+        return capture_reward * double(moves) / double(capture_horizon);
+    }
+    const kinetra::GameValue evaluation = std::clamp<kinetra::GameValue>(value, 0, reward_scale_);
+    // The share first, then the step: (1 − r) × e / s could round past 1 where e = s.
+    const double share = double(evaluation) / double(reward_scale_);
+    return std::min(1.0, evaluation_reward + (1 - evaluation_reward) * share);
+}
+
 std::uint64_t NoisyPursuitGame::hash(const State &state) const {
     return game_->hash(state.inner) ^ keys_[std::size_t(state.noise + most_noise)] ^
            keys_[std::size_t(2 * most_noise + 1) + state.moved];
@@ -158,9 +177,6 @@ PursuitPlan PursuitSearch::search(const kinetra::PursuitGame &game, const kinetr
                                   const StrengthLevel &level, std::mt19937 &noise) {
     if (level.group_size == 0)
         throw std::invalid_argument("PursuitSearch: a strength level without a group searches nothing");
-    if (!search_ || search_->settings().node_budget != level.node_budget)
-        search_.emplace(
-            kinetra::AlphaBetaSettings{.max_depth = 64, .node_budget = level.node_budget, .table_bits = 16});
     // A fixed number of draws per search, in pursuer and move order, whatever the position.
     std::vector<std::array<int, cell_moves>> offsets(game.pursuer_count());
     if (const int half = level.noise / 2; half > 0)
@@ -180,15 +196,20 @@ PursuitPlan PursuitSearch::search(const kinetra::PursuitGame &game, const kinetr
             plan.paths.push_back({vertex});
         return plan;
     }
-    const NoisyPursuitGame noisy(game, offsets);
-    const auto result = search_->search(noisy, NoisyPursuitState{.inner = root});
-    plan.line = result.principal_variation;
-    plan.depth = result.depth;
-    plan.value = result.value;
-    plan.nodes = result.nodes;
-    // The goal: where the line puts each pursuer after the rounds a member looks ahead; the
-    // path: the vertices each stands on on its way there.
-    const std::size_t rounds = std::min(result.depth, goal_rounds);
+    const bool tree = level.monte_carlo_from > 0 && game.pursuer_count() >= level.monte_carlo_from;
+    if (tree) {
+        // The rewards rank evaluations up to twice the root's: a playout that closes in ranks
+        // below one that falls behind, whatever the distances' size.
+        const kinetra::GameValue scale = std::max<kinetra::GameValue>(1, 2 * game.evaluate(root));
+        const NoisyPursuitGame noisy(game, offsets, scale);
+        plan = monte_carlo(noisy, root, level.budget, noise);
+    } else {
+        const NoisyPursuitGame noisy(game, offsets);
+        plan = alpha_beta(noisy, root, level.budget);
+    }
+    // The goal: where the line puts each pursuer after the rounds a member looks ahead, or as
+    // far as a shorter line reaches; the path: the vertices each stands on on its way there.
+    const std::size_t rounds = std::min(std::max<std::size_t>(plan.depth, 1), goal_rounds);
     auto state = root;
     plan.paths.resize(game.pursuer_count());
     for (std::size_t i = 0; i < game.pursuer_count(); ++i)
@@ -205,6 +226,43 @@ PursuitPlan PursuitSearch::search(const kinetra::PursuitGame &game, const kinetr
         closed += closes ? 1 : 0;
     }
     plan.goals = pursuers(state);
+    return plan;
+}
+
+PursuitPlan PursuitSearch::alpha_beta(const NoisyPursuitGame &game, const kinetra::PursuitState &root,
+                                      std::uint64_t budget) {
+    if (!search_ || search_->settings().node_budget != budget)
+        search_.emplace(kinetra::AlphaBetaSettings{.max_depth = 64, .node_budget = budget, .table_bits = 16});
+    const auto result = search_->search(game, NoisyPursuitState{.inner = root});
+    PursuitPlan plan;
+    plan.line = result.principal_variation;
+    plan.depth = result.depth;
+    plan.value = result.value;
+    plan.nodes = result.nodes;
+    return plan;
+}
+
+PursuitPlan PursuitSearch::monte_carlo(const NoisyPursuitGame &game, const kinetra::PursuitState &root,
+                                       std::uint64_t budget, std::mt19937 &random) {
+    if (!tree_ || tree_->settings().iterations != budget)
+        tree_.emplace(kinetra::MonteCarloSettings{.iterations = budget,
+                                                  .playout_depth = playout_rounds,
+                                                  .exploration = monte_carlo_exploration,
+                                                  .reward_low = -1,
+                                                  .reward_high = 1});
+    // The playouts are greedy (NoisyPursuitGame::playout_move()), so the search draws nothing.
+    const auto result = tree_->search(game, NoisyPursuitState{.inner = root}, random);
+    PursuitPlan plan;
+    plan.line = result.principal_variation;
+    plan.nodes = result.nodes;
+    plan.monte_carlo = true;
+    // The whole rounds of the most visited line: how far the tree looked ahead with confidence.
+    const kinetra::PursuitGame &inner = game.inner();
+    auto step = root.step;
+    for (std::size_t i = 0; i < plan.line.size(); ++i) {
+        plan.depth += inner.closes_round(step) ? std::size_t{1} : std::size_t{0};
+        step = (step + 1) % inner.cycle_length();
+    }
     return plan;
 }
 
@@ -244,7 +302,8 @@ std::optional<math::GridEntry> PursuitPlanner::seen_cell(const Simulation &world
 }
 
 void PursuitPlanner::plan(Simulation &world) {
-    const StrengthLevel &level = strength_levels.at(std::size_t(world.enemy_tuning().strength));
+    const StrengthLevel level =
+        override_ ? *override_ : strength_levels.at(std::size_t(world.enemy_tuning().strength));
     if (level.group_size == 0) {
         if (goals_set_ || !ring_.empty())
             forget(world);
@@ -277,9 +336,12 @@ void PursuitPlanner::plan(Simulation &world) {
         return;
     const std::size_t n = window_->vertex_count();
     if (!ranking_) {
+        // The window's graph with its distances, built once per window; each search's game
+        // takes it with its own rules (kinetra::PursuitGame::with_rules()).
         kinetra::PursuitRules rules;
+        rules.weights = {.territory = 0, .exits = 0, .distance = 1};
         rules.distance_cap = n;
-        ranking_.emplace(n, window_->links(), std::span<const std::size_t>{}, rules);
+        ranking_.emplace(n, window_->links(), window_->exits(), rules);
     }
 
     // The candidates: pursuers without sight on a cell of the window that reaches the player's,
@@ -298,7 +360,7 @@ void PursuitPlanner::plan(Simulation &world) {
         if (!vertex)
             continue;
         const std::array at{*vertex};
-        const std::size_t distance = ranking_->evaluation(ranking_->start(*player_vertex, at)).distance;
+        const auto distance = std::size_t(ranking_->evaluate(ranking_->start(*player_vertex, at)));
         if (distance < n)
             candidates.push_back({distance, slot, *vertex});
     }
@@ -325,7 +387,7 @@ void PursuitPlanner::plan(Simulation &world) {
         identities.push_back({candidate.slot, std::size_t(enemy.generation()), speeds.back()});
     }
     std::sort(identities.begin(), identities.end());
-    Key key{.player = *player_vertex, .members = {}, .level = tuning.strength};
+    Key key{.player = *player_vertex, .members = {}, .level = level};
     for (const auto &identity : identities)
         key.members.insert(key.members.end(), identity.begin(), identity.end());
     // The place of `slot` in the last search's order.
@@ -341,8 +403,7 @@ void PursuitPlanner::plan(Simulation &world) {
             return std::find(path.begin(), path.end(), c.vertex) != path.end();
         });
     if (!on_line) {
-        const kinetra::PursuitGame game(n, window_->links(), window_->exits(),
-                                        pursuit_rules(speeds, window_->capture()));
+        const auto game = ranking_->with_rules(pursuit_rules(speeds, window_->capture()));
         plan_ = search_.search(game, game.start(*player_vertex, vertices), level, world.search_random());
         key_ = key;
         planned_slots_.clear();
@@ -350,13 +411,17 @@ void PursuitPlanner::plan(Simulation &world) {
             planned_slots_.push_back(candidate.slot);
     }
 
-    PursuitGroup group{
-        .slots = {}, .player_cell = *seen, .goals = {}, .depth = plan_.depth, .nodes = plan_.nodes};
+    PursuitGroup group{.slots = {},
+                       .player_cell = *seen,
+                       .goals = {},
+                       .depth = plan_.depth,
+                       .nodes = plan_.nodes,
+                       .monte_carlo = plan_.monte_carlo};
     for (const auto &candidate : candidates) {
         group.slots.push_back(candidate.slot);
         // A member already in sight of the player's cell has nothing to search: it pursues as
         // today, and its sight soon ends the pursuit.
-        if (plan_.depth == 0)
+        if (plan_.line.empty())
             continue;
         const auto goal = Grid::center_of(window_->cell(plan_.goals.at(planned(candidate.slot))));
         enemies[candidate.slot].pursuit_goal = goal;

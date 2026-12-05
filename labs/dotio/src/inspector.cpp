@@ -85,6 +85,7 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
          {"MEMBER", member ? "YES" : "NO"},
          {"PURSUIT GOAL", enemy->pursuit_goal ? location(*enemy->pursuit_goal) : "NONE"}}};
     if (member) {
+        search.rows.push_back({"METHOD", group->monte_carlo ? "MONTE CARLO" : "ALPHA-BETA"});
         search.rows.push_back({"DEPTH", std::to_string(group->depth) + " ROUNDS"});
         search.rows.push_back({"NODES", std::to_string(group->nodes)});
     }

@@ -1,0 +1,21 @@
+{
+  "lab": "dotio",
+  "description": "Strength levels on Hard (#248, step 9): the levels 3 and 4 against level 2, with today's walker and with the mixed player, thirty seeds of three minutes; it passes when pursuit success is not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. The pursuit duration is reported, not gated: settled with the user on 2026-12-05 in #248, step 11's tuning of the weights must bring the levels 3 and 4 within 10 % of level 2 on these seeds. The alpha-beta variants search every group by alpha-beta at the level's budget, against Monte Carlo tree search for a group of three or four: the comparison of the two methods in play",
+  "seconds": 180,
+  "budgetSeconds": 120,
+  "scenarios": ["hard", "hard:mixed"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "level-2",
+  "gates": [
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1}
+  ],
+  "variants": {
+    "level-2": {"strength": 2},
+    "level-3": {"strength": 3},
+    "level-4": {"strength": 4},
+    "level-3-alpha-beta": {"strength": 3, "search": "alpha-beta"},
+    "level-4-alpha-beta": {"strength": 4, "search": "alpha-beta"}
+  }
+}
