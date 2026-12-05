@@ -10,10 +10,14 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # and private to this target, so the creatures themselves depend on Kinetra only.
 add_library(kinetra_evo_school src/school/demo_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic PRIVATE kinetra_demo_logic)
+# The film: an animated GIF writer for recordings of a run. It needs nothing, not even Kinetra.
+add_library(kinetra_evo_film src/film/gif.cpp)
+target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
+target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/brain_tests.cpp tests/school_tests.cpp tests/world_tests.cpp
-        LIBRARIES kinetra_evo_school kinetra_lab_testing)
+        SOURCES tests/application_tests.cpp tests/brain_tests.cpp tests/film_tests.cpp tests/school_tests.cpp tests/world_tests.cpp
+        LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
 endif()
 # Schools the founders and shows their meadow in a window, or runs it without one
 # (--seconds) and prints its census; without the runtime only the latter.
@@ -21,12 +25,21 @@ add_executable(kinetra_evo src/main.cpp)
 target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_evo_presentation src/presentation/presentation.cpp src/presentation/session.cpp)
-    target_link_libraries(kinetra_evo_presentation PUBLIC kinetra_evo_logic kinetra_lab Kinetra::Runtime)
+    add_library(kinetra_evo_presentation src/presentation/presentation.cpp src/presentation/recording.cpp
+        src/presentation/session.cpp)
+    target_link_libraries(kinetra_evo_presentation
+        PUBLIC kinetra_evo_logic kinetra_lab Kinetra::Runtime PRIVATE kinetra_evo_film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
     target_link_libraries(kinetra_evo PRIVATE kinetra_evo_presentation)
     # Without a school, so the smoke run does not wait for Demo's showcases.
     kinetra_lab_add_smoke(evo kinetra_evo --unschooled)
+    # A short film of a run, written next to the build's other test output.
+    if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
+        add_test(NAME kinetra_smoke:evo-record COMMAND kinetra_evo --unschooled --seconds 6 --speed 4 --brain
+            --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif)
+        set_tests_properties(kinetra_smoke:evo-record PROPERTIES LABELS "graphics;unit" TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Filmed 31 frames")
+    endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_evo_presentation_tests PREFIX kinetra_evo_graphics
@@ -38,3 +51,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:seconds-zero kinetra_evo "^
 kinetra_lab_add_argument_check(kinetra_evo_arguments:frames-zero kinetra_evo "^Invalid frame count" --frames 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:frames-and-seconds kinetra_evo
     "^--frames is for the window" --frames 5 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-without-record kinetra_evo
+    "^--speed and --brain are for --record" --speed 4)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
+    "^Invalid speed" --record film.gif --speed 0)
