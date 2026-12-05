@@ -1,6 +1,6 @@
 # Media capture
 
-`kinetra_capture` renders the Demo, Dotio and i4sim screenshots and clips from real sessions offscreen with a fixed seed and scripted input. It also renders the shared UI GIFs in Kinetra's README and the tour video of the launcher and those three labs. Evo records its own clip. The media guides list which captures to refresh on request. [Lab media guide](../../docs/media/README.md) · [Kinetra media guide](../../external/Kinetra/docs/media/README.md)
+`kinetra_capture` renders the Demo, Dotio and i4sim screenshots and clips from real sessions offscreen with a fixed seed and scripted input. It also renders the shared UI GIFs in Kinetra's README and the tour video of the launcher and those three labs. Evo records its own clips. The media guides list which captures to refresh on request. [Lab media guide](../../docs/media/README.md) · [Kinetra media guide](../../external/Kinetra/docs/media/README.md)
 
 ## Table of contents
 

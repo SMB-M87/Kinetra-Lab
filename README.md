@@ -87,11 +87,15 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures learn from Demo's agents and Dotio's enemies before competing for food and passing on their brains with mutations. This run follows the red Demo tribe and the blue Dotio tribe through the maze for 96 simulated seconds. [Evo guide](labs/evo/README.md)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. [Evo guide](labs/evo/README.md)
 
-![Evo maze: red and blue creatures forage and reproduce in corridors between four walls](docs/media/evo-maze-clip.gif)
+| Scene | Clip |
+| --- | --- |
+| **Meadow**. The three tribes fan out around the rocks. The graph shows the population climbing and then falling. | ![Evo meadow with red, blue and gold creatures foraging between rocks](docs/media/evo-meadow-clip.gif) |
+| **Maze**. The same three tribes find food along the walls and through gaps at alternating ends. | ![Evo maze with all three tribes moving through gaps between the corridors](docs/media/evo-maze-clip.gif) |
+| **Brain inspector**. A circle marks a gold creature's sensing range. The orange and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected gold creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
-The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its maze clip directly. [Media guide](docs/media/README.md)
+The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
 
 ## Quick start
 
