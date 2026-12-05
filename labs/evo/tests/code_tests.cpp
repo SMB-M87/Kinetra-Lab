@@ -20,8 +20,8 @@ void check_refused(const std::string &code, const std::string &reason) {
 
 /// `code` with the character at `at` replaced by another of the alphabet.
 std::string changed_at(std::string code, std::size_t at) {
-    code[at] = code[at] == 'A' ? 'B' : 'A';
-    return code;
+    // replace(), not code[at]: GCC 16 at -O3 warns of an overflow it cannot rule out there.
+    return code.replace(at, 1, 1, code.at(at) == 'A' ? 'B' : 'A');
 }
 } // namespace
 
