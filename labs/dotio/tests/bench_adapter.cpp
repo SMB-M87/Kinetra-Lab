@@ -733,7 +733,7 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
     const auto json = nlohmann::json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object())
         throw std::runtime_error(where + " must be a JSON object");
-    BenchVariant variant{.name = name, .paths = {}};
+    BenchVariant variant{.name = name, .paths = {}, .forces = {}};
     for (const auto &[key, value] : json.items()) {
         if (key == "wander") {
             if (!value.is_string() || (value != "steering" && value != "path"))
@@ -770,6 +770,25 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                 throw std::runtime_error(where + ".strength " + value.dump() +
                                          ": only 0 runs until #248's steps 8 and 9 add the levels 1 to 4");
             variant.strength = value.get<int>();
+        } else if (key == "forces") {
+            // The state forces, the parameters kinetra_bench tune searches (#248, step 7).
+            if (!value.is_object())
+                throw std::runtime_error(where + ".forces must be a JSON object");
+            for (const auto &[state, force] : value.items()) {
+                float *field = state == "wander"     ? &variant.forces.wander_force
+                               : state == "attack"   ? &variant.forces.attack_force
+                               : state == "pursue"   ? &variant.forces.pursue_force
+                               : state == "recover"  ? &variant.forces.recover_force
+                               : state == "kamikaze" ? &variant.forces.kamikaze_force
+                                                     : nullptr;
+                if (field == nullptr)
+                    throw std::runtime_error("Unknown property in " + where + ".forces: " + state);
+                if (!force.is_number() || !(force.get<double>() >= 0) ||
+                    force.get<double>() > double(max_state_force))
+                    throw std::runtime_error(where + ".forces." + state + " must be a number from 0 to " +
+                                             std::to_string(int(max_state_force)));
+                *field = force.get<float>();
+            }
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }
@@ -1023,13 +1042,19 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength)
 }
 
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
-                          const PathSettings &paths, std::ostream *events, PlayerStrategy strategy) {
+                          const PathSettings &paths, std::ostream *events, PlayerStrategy strategy,
+                          const EnemyTuning &forces) {
     auto application = std::make_unique<Application>(seed, difficulty);
     application->ups = kinetra_lab::fastest_ups;
     const double elapsed_per_tick = 1.0 / static_cast<double>(application->ups);
     auto &world = application->simulation();
     world.enemy_tuning().wander = wander;
     world.enemy_tuning().paths = paths;
+    world.enemy_tuning().wander_force = forces.wander_force;
+    world.enemy_tuning().attack_force = forces.attack_force;
+    world.enemy_tuning().pursue_force = forces.pursue_force;
+    world.enemy_tuning().recover_force = forces.recover_force;
+    world.enemy_tuning().kamikaze_force = forces.kamikaze_force;
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = initial_zoom;
@@ -1084,10 +1109,10 @@ BehaviorRun BenchAdapter::run(const kinetra::ExperimentRun &run,
     }
     if (!event_log)
         return play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, nullptr,
-                             scenario.player);
+                             scenario.player, variant.forces);
     std::ostringstream events;
     auto result = play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, &events,
-                                scenario.player);
+                                scenario.player, variant.forces);
     write_file(*event_log, events.str());
     return result;
 }
