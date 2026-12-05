@@ -325,7 +325,21 @@ A gate that never fails proves nothing, so step 9 of [#245](https://github.com/S
 - `drop_hard_constraint`: each solve leaves out its tightest hard constraint, the one with the smallest margin; its ORCA plane stays.
 - `minimax_relaxation`: the minimax relaxation over the hard and ORCA planes alike, as before the guarantee, without the check against the hard constraints.
 
-[guarantee-mutation.json](../experiments/guarantee-mutation.json) is `guarantee.json` with both faults beside the guarantee at each of its steps: the same floors, seeds, run and gates. The guaranteed variants pass both gates; each mutation makes tier 1 nonzero, fails the contact gate, and the file exits 1. It runs by hand; CTest runs its smoke, [guarantee-mutation-smoke.json](../experiments/guarantee-mutation-smoke.json) (`4320x2400` and `8640x4800`, seeds 1 and 2, 120 s at the default step, about 11 s in Release), as `kinetra_bench_guarantee_mutation:i4sim`, which requires exactly that ([bench](../../../tools/bench/README.md#an-absolute-gate-at-most)). In the smoke, tier 1 per run is 0 under the guarantee, 22.4 and 0.94 mover-seconds on the two floors with the dropped constraint, and 2.16 and 0.62 with the minimax relaxation, every contact of the latter a mover against a border: borders are hard-only, without an ORCA plane, so the relaxation gives them up first.
+[guarantee-mutation.json](../experiments/guarantee-mutation.json) is `guarantee.json` with both faults beside the guarantee at each of its steps: the same floors, seeds, run and gates. The guaranteed variants pass both gates; each mutation makes tier 1 nonzero, fails the contact gate, and the file exits 1. It runs by hand; CTest runs its smoke, [guarantee-mutation-smoke.json](../experiments/guarantee-mutation-smoke.json) (`4320x2400` and `8640x4800`, seeds 1 and 2, 120 s at the default step, about 11 s in Release), as `kinetra_bench_guarantee_mutation:i4sim`, which requires exactly that ([bench](../../../tools/bench/README.md#an-absolute-gate-at-most)). In the smoke, tier 1 per run is 0 under the guarantee, 22.4 and 0.94 mover-seconds on the two floors with the dropped constraint, and 2.16 and 0.62 with the minimax relaxation.
+
+Measured on 2026-12-05 (Kinetra `da55585`, Linux, GCC, Release, 1,500 runs in 62 minutes on four threads), tier 1 in mover-seconds per run, against Reciprocal with SAFETY STOP at the default step (tier 1 0.0069, 893.4 products per hour):
+
+| Variant | Pooled | `test-environment` | `1680x960+` | `3840x2400` | `4320x2400` | `8640x4800` | Runs with contact | Contact gate | Products per hour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Guaranteed, 200 / 400 / 800 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 150 each | passes | +1.2 %, +1.2 %, +1.3 %, not worse |
+| `drop_hard_constraint`, 200 | 196.8 | 14.2 | 0.03 | 136.7 | 817.8 | 15.4 | 123 | fails | −5.1 % [−8.0, −2.9], worse |
+| `drop_hard_constraint`, 400 | 139.4 | 39.8 | 0.07 | 78.6 | 567.5 | 10.9 | 125 | fails | −5.9 % [−10.8, −2.6], worse |
+| `drop_hard_constraint`, 800 | 121.3 | 11.7 | 0.02 | 111.2 | 477.3 | 6.3 | 124 | fails | −4.1 % [−5.9, −2.6], worse |
+| `minimax_relaxation`, 200 | 24.3 | 0.16 | 0 | 22.0 | 83.2 | 16.4 | 88 | fails | +0.5 % [−0.5, +1.4], not worse |
+| `minimax_relaxation`, 400 | 33.7 | 0.11 | 0 | 5.8 | 113.3 | 49.6 | 89 | fails | −3.6 % [−8.0, −0.4], worse |
+| `minimax_relaxation`, 800 | 50.4 | 0.30 | 0 | 14.5 | 85.1 | 152.0 | 104 | fails | +0.1 % [−1.2, +1.4], inconclusive |
+
+The file exits 1: every guaranteed variant passes both gates, its figures those of the [guarantee check](#guarantee-check) at each step, so `none` leaves the guarantee as it was; every mutation fails the contact gate at every step. Nearly every contact of a mutation is a mover against a border (mover pairs 0.0007 pair-seconds per run, with the dropped constraint at 200 only): borders are hard-only, without an ORCA plane, so a border's hard constraint is often the tightest one dropped, and the first plane the relaxation gives up, while between movers the ORCA planes still keep most pairs apart.
 
 ## Blueprint fuzzing
 
