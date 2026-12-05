@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Mutation check of Demo's guarantee gate (#245, step 9): guarantee.json's contact gate, no contact episode between two agents in any run, over its scenarios but Swarm, whose authored start overlaps and so lies outside the guarantee, thirty seeds of a minute: reciprocal avoidance with the guarantee passes it, and each deliberate fault in the guarantee (kinetra::GuaranteeMutation), the tightest hard constraint dropped or the minimax relaxation over the hard and ORCA planes alike, fails it, so the run exits 1. Run by hand; CI runs guarantee-mutation-smoke.json.",
+  "seconds": 60,
+  "budgetSeconds": 600,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "terrain-48"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}
+  ],
+  "variants": {
+    "reciprocal": {},
+    "guaranteed": {"geometry": {"guaranteedAvoidance": true}},
+    "drop-hard-constraint": {"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}},
+    "minimax-relaxation": {"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}}
+  }
+}

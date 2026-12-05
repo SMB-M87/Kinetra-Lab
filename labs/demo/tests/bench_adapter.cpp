@@ -2,6 +2,7 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/testing/guarantee_mutation_names.h"
 #include "kinetra_lab/testing/path_measure.h"
 #include "kinetra_lab/testing/path_smoothing_names.h"
 #include "kinetra_lab/testing/test_support.h"
@@ -128,10 +129,23 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                                          std::to_string(max_ticks_per_second));
             variant.ticks_per_second = value.get<unsigned>();
         } else if (key == "geometry") {
-            // Each step of #245's plan adds its switch here, a boolean that defaults to off.
+            // Each step of #245's plan adds its switch here, a boolean that defaults to off; step 9's
+            // mutation check its fault, by name, only with the guarantee.
             if (!value.is_object())
                 throw std::runtime_error(where + ".geometry must be a JSON object");
             for (const auto &[switch_name, flag] : value.items()) {
+                if (switch_name == "guaranteeMutation") {
+                    const auto mutation =
+                        flag.is_string()
+                            ? kinetra_lab::testing::guarantee_mutation_of(flag.get<std::string>())
+                            : std::nullopt;
+                    if (!mutation)
+                        throw std::runtime_error(
+                            where + ".geometry.guaranteeMutation must be one of " +
+                            std::string(kinetra_lab::testing::known_guarantee_mutations));
+                    variant.geometry.guarantee_mutation = *mutation;
+                    continue;
+                }
                 bool *setting = nullptr;
                 if (switch_name == "exactPredicates")
                     setting = &variant.geometry.exact_predicates;
@@ -145,6 +159,10 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                     throw std::runtime_error(where + ".geometry." + switch_name + " must be true or false");
                 *setting = flag.get<bool>();
             }
+            // A fault in a guarantee that is off would measure nothing it claims to.
+            if (variant.geometry.guarantee_mutation != kinetra::GuaranteeMutation::none &&
+                !variant.geometry.guaranteed_avoidance)
+                throw std::runtime_error(where + ".geometry.guaranteeMutation needs guaranteedAvoidance");
         } else if (key == "paths") {
             // Each step of #247's plan adds its switch here, off by default.
             if (!value.is_object())

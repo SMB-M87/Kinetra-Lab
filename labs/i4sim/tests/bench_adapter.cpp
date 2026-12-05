@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/showcase.h"
+#include "kinetra_lab/testing/guarantee_mutation_names.h"
 
 #include <nlohmann/json.hpp>
 
@@ -88,6 +89,17 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
         throw std::runtime_error(context + " must be a JSON object");
     GeometrySettings settings;
     for (const auto &item : object.items()) {
+        if (item.key() == "guaranteeMutation") {
+            const auto mutation =
+                item.value().is_string()
+                    ? kinetra_lab::testing::guarantee_mutation_of(item.value().get<std::string>())
+                    : std::nullopt;
+            if (!mutation)
+                throw std::runtime_error(context + ".guaranteeMutation must be one of " +
+                                         std::string(kinetra_lab::testing::known_guarantee_mutations));
+            settings.guarantee_mutation = *mutation;
+            continue;
+        }
         bool *flag = nullptr;
         if (item.key() == "exactPredicates")
             flag = &settings.exact_predicates;
@@ -99,6 +111,9 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
             throw std::runtime_error(context + "." + item.key() + " must be true or false");
         *flag = item.value().get<bool>();
     }
+    // A fault in a guarantee that is off would measure nothing it claims to.
+    if (settings.guarantee_mutation != kinetra::GuaranteeMutation::none && !settings.guaranteed_avoidance)
+        throw std::runtime_error(context + ".guaranteeMutation needs guaranteedAvoidance");
     return settings;
 }
 

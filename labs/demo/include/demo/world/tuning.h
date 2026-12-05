@@ -1,5 +1,6 @@
 #pragma once
 
+#include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/path_smoothing.h>
 
 /// Values of the Demo simulation that can change while it runs: how movers accelerate and avoid
@@ -48,6 +49,11 @@ struct GeometrySettings {
     /// mover its guarantee needs (kinetra::guarantee_bounds()). Only with reciprocal avoidance.
     /// Off: ORCA planes with the minimax relaxation.
     bool guaranteed_avoidance{};
+    /// Step 9: a deliberate fault in the guarantee (kinetra::GuaranteeMutation), for the mutation
+    /// check that shows the guarantee gate fails when the guarantee breaks. Only with
+    /// `guaranteed_avoidance`. Never for a run that measures the agents:
+    /// kinetra::GuaranteeMutation::none, the default, is the guarantee.
+    kinetra::GuaranteeMutation guarantee_mutation{kinetra::GuaranteeMutation::none};
 };
 
 /// Motion limits and local avoidance of the agents and of a player that follows a route, in

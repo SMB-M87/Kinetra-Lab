@@ -75,6 +75,11 @@ struct GeometrySettings {
     /// SteeringProfile::reciprocal; the other profiles ignore it. Off: ORCA planes with the minimax
     /// relaxation, and SAFETY STOP as its setting says.
     bool guaranteed_avoidance{};
+    /// Step 9: a deliberate fault in the guarantee (kinetra::GuaranteeMutation), for the mutation
+    /// check that shows the guarantee gate fails when the guarantee breaks. Only with
+    /// `guaranteed_avoidance`, which it leaves on, SAFETY STOP off among it. Never for a run that
+    /// measures the factory: kinetra::GuaranteeMutation::none, the default, is the guarantee.
+    kinetra::GuaranteeMutation guarantee_mutation{kinetra::GuaranteeMutation::none};
 };
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
