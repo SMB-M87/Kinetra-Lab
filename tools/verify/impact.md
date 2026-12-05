@@ -26,7 +26,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 | dotio | `labs/dotio/src/main.cpp` | Full | dev | `kinetra_dotio` | `^kinetra_dotio_arguments:` | The command-line checks of `main.cpp`, which need no window |
 | evo | `labs/evo/**` `!labs/evo/**/presentation/**` `!labs/evo/src/main.cpp` `!labs/evo/tests/presentation_tests.cpp` | Targeted | dev | `kinetra_evo_tests kinetra_evo` | `^kinetra_evo` | Its school runs Demo's logic, so CI's gate also runs these cases on a change to Demo |
 | evo | `labs/evo/**/presentation/**` `labs/evo/src/main.cpp` `labs/evo/tests/presentation_tests.cpp` | Full | graphics | `kinetra_evo_presentation_tests kinetra_evo` | `kinetra_evo_graphics\|kinetra_smoke:evo` | Presentation and `main.cpp` |
-| evo | `labs/evo/src/main.cpp` | Full | dev | `kinetra_evo` | `^kinetra_evo_arguments:` | The command-line checks of `main.cpp`, which need no window |
+| evo | `labs/evo/src/main.cpp` | Full | dev | `kinetra_evo` | `^kinetra_evo_(arguments:\|generations$)` | The command-line checks of `main.cpp` and its run that stores and loads generations, which need no window |
 | shared | `labs/shared/**` `labs/CMakeLists.txt` | Targeted | dev | `kinetra_lab_tests` | `^kinetra_lab:` | |
 | shared | `labs/shared/tests/inspector_trace.cmake` `labs/shared/include/kinetra_lab/inspector*.h` | Targeted | dev | `kinetra_demo kinetra_demo_tests kinetra_dotio kinetra_dotio_tests kinetra_i4sim kinetra_i4sim_tests` | `_inspector_trace` | The inspector trace check and format, which every lab's trace uses |
 | launcher | `launcher/include/launcher/applications.h` `launcher/src/applications.cpp` | Targeted | dev | `kinetra_menu_tests` | `^kinetra_menu:` | The registrations |

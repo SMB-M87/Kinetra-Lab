@@ -42,8 +42,11 @@ struct WorldSettings {
     int food_limit{260}, food_at_start{160};
     float food_radius{0.25f}, food_energy{1};
 
-    /// Creatures at the start, made in turn from the founders given to the World.
+    /// Creatures at the start, made in turn from the founders given to the World: mutated
+    /// copies, or exact ones with `mutate_founders` off, as for a stored generation that is
+    /// looked at again. A rescued founder is always a mutated copy.
     int founders{48};
+    bool mutate_founders{true};
     /// A creature starts with `birth_energy`, which its parent pays, and has a child as soon
     /// as it holds `breed_energy`. It stores at most `energy_limit` and eats nothing beyond.
     float birth_energy{2}, breed_energy{4}, energy_limit{5};
@@ -159,7 +162,7 @@ class World {
     void move(Creature &creature) const;
     void eat(Creature &creature);
     void breed_and_die();
-    Creature founder_creature();
+    Creature founder_creature(bool mutate);
 };
 
 /// A count of a world at one moment.

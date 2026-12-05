@@ -77,7 +77,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
         food_.push_back(free_point(settings_.food_radius));
     for (int creature = 0; creature < settings_.founders; ++creature)
-        creatures_.push_back(founder_creature());
+        creatures_.push_back(founder_creature(settings_.mutate_founders));
 }
 
 kinetra::Vec2 World::free_point(float margin) {
@@ -95,7 +95,7 @@ kinetra::Vec2 World::free_point(float margin) {
     return point;
 }
 
-Creature World::founder_creature() {
+Creature World::founder_creature(bool mutate) {
     const auto &founder = founders_[next_founder_++ % founders_.size()];
     Creature creature;
     creature.position = free_point(settings_.creature_radius);
@@ -103,7 +103,9 @@ Creature World::founder_creature() {
     const auto inward = kinetra::normalized(-creature.position);
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy;
-    creature.brain = founder.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength);
+    creature.brain =
+        mutate ? founder.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength)
+               : founder.brain;
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
     return creature;
@@ -246,7 +248,7 @@ void World::rescue() {
     if (rescue_due_ < settings_.rescue_seconds)
         return;
     rescue_due_ = 0;
-    creatures_.push_back(founder_creature());
+    creatures_.push_back(founder_creature(true));
     ++tally_.rescued;
 }
 
