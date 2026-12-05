@@ -26,7 +26,8 @@ class EvoSession final : public Session {
     kinetra::DebugMenu menu_;
 
   public:
-    EvoSession(std::uint32_t seed, std::vector<Founder> founders) : application_(seed, std::move(founders)) {}
+    EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
+        : application_(seed, std::move(founders), settings) {}
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
@@ -70,8 +71,9 @@ class EvoSession final : public Session {
 };
 } // namespace
 
-std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders) {
-    return std::make_unique<EvoSession>(seed, std::move(founders));
+std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
+                                        const WorldSettings &settings) {
+    return std::make_unique<EvoSession>(seed, std::move(founders), settings);
 }
 
 } // namespace evo

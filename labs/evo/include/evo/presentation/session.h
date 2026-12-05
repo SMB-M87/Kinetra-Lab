@@ -18,10 +18,11 @@ class Session : public kinetra_lab::Session {
     virtual Application &application() = 0;
 };
 
-/// Creates a session that runs a meadow for `seed` from `founders` and draws it: creatures
+/// Creates a session that runs a meadow of `settings` for `seed` from `founders` and draws it: creatures
 /// in their tribe's color, food, rocks, the statistics, a graph of the population, and the
 /// brain of a creature that was clicked. The first frame fits the camera to the meadow.
 /// Throws as evo::World does.
-std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders);
+std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
+                                        const WorldSettings &settings = {});
 
 } // namespace evo
