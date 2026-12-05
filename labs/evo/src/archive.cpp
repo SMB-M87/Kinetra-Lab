@@ -125,7 +125,7 @@ Snapshot read(std::istream &in) {
         Genome genome;
         for (std::size_t gene = 0; gene < gene_count; ++gene)
             genome[gene] = float_of(std::string_view(genes).substr(gene * 8, 8), where + "'s gene");
-        creature.brain = Brain(genome);
+        creature.brain = creature.learned = Brain(genome);
         snapshot.creatures.push_back(creature);
     }
     return snapshot;

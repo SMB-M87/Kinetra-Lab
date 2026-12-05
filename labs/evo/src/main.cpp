@@ -30,7 +30,8 @@
 namespace {
 constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
-    "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--habitat meadow|maze] "
+    "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--habitat "
+    "meadow|maze] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]";
@@ -218,6 +219,10 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
         throw std::runtime_error("Cannot write " + path.string());
 }
 
+/// Step of gradient descent toward a better fed neighbor with --imitation: of 0.01 to 0.3,
+/// 0.03 let random brains eat the most (README).
+constexpr float imitation_rate = 0.03f;
+
 /// Creatures per grazer and per hunter code at the start of a duel.
 constexpr int duel_grazers = 24, duel_hunters = 8;
 
@@ -328,7 +333,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> seconds;
         std::optional<std::uint64_t> report;
         int frames = 0;
-        bool brain = false, code = false;
+        bool brain = false, code = false, imitation = false;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<Schools> schools;
         std::optional<HunterSchool> hunters;
@@ -378,6 +383,8 @@ int main(int argc, char **argv) {
                 i += 2;
             } else if (option == "--code")
                 code = true;
+            else if (option == "--imitation")
+                imitation = true;
             else
                 throw std::invalid_argument(usage);
         }
@@ -412,6 +419,8 @@ int main(int argc, char **argv) {
         if (hunters)
             start.settings.hunters = hunter_count.value_or(default_hunters);
         start.settings.habitat = habitat;
+        if (imitation)
+            start.settings.imitation_rate = imitation_rate;
         if (habitat == evo::Habitat::maze)
             std::cout << "Habitat: maze\n";
         if (seconds && !record) {

@@ -112,8 +112,8 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
     kinetra::draw_text(runtime, title, corner + Vec2{pad, 8}, 1, kinetra::overlay::text_color);
 
     const auto felt = world.senses_of(creature);
-    const auto thought = creature.brain.think(felt);
-    const auto &genome = creature.brain.genome();
+    const auto thought = creature.learned.think(felt);
+    const auto &genome = creature.learned.genome();
     const float first = corner.y + pad + 24;
     const float sense_x = corner.x + 64, hidden_x = corner.x + 150, action_x = corner.x + 215;
     const auto sense_at = [&](std::size_t s) { return Vec2{sense_x, first + row * static_cast<float>(s)}; };
