@@ -3523,8 +3523,8 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
          [](MotionSettings &m) {
              m.path_planning = false;
              m.heatmap = false;
-             m.acceleration_limit = 20000;
-             m.horizon = 0.08;
+             m.acceleration_limit = 40000;
+             m.horizon = 0.12;
          },
          {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
         // Only the through mover drives; the parked mover yields on every leg.
@@ -3742,6 +3742,59 @@ TEST_CASE("the h-crossing scene completes its legs without contacts when a mover
             CHECK_MESSAGE(legs == wanted_legs, "The movers locked");
             CHECK(s.motion().collisions() == 0);
         }
+}
+
+TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves no mover behind") {
+    // What the scene shows: a mover and the one diagonally opposite drive each other's path
+    // through the hall's center, and the four arrive together. A leg that only completes
+    // without a collision can still push two of them along a wall of the bar and leave them
+    // at its exit while the others have arrived (#545).
+    const auto file = i4sim::test::showcase_blueprint("h-crossing");
+    const auto scenario = load_scenario(file);
+    REQUIRE(scenario);
+    Simulation s(load_blueprint(file));
+    apply_scenario(*scenario, s);
+    const auto &movers = s.fleet().movers;
+    REQUIRE(movers.size() == 4);
+    // Movers 1 and 4, and 2 and 3, start as each other's image through the hall's center.
+    const Vec2 center = (movers[0].body.position + movers[3].body.position) * 0.5f;
+    const auto off_mirror = [&](std::size_t mover, std::size_t partner) {
+        return kinetra::length(movers[mover].body.position + movers[partner].body.position - center * 2.0f);
+    };
+    REQUIRE(off_mirror(1, 2) < 0.01f);
+    s.run();
+    // Out and back: the second leg starts from the state the first one left.
+    constexpr int wanted_legs = 2;
+    int legs = 0;
+    bool under_way = true;
+    std::uint64_t leg_start = 0;
+    std::array<std::uint64_t, 4> arrived{};
+    float furthest_off_mirror = 0;
+    while (legs < wanted_legs && s.ticks() < 8000) {
+        s.tick();
+        furthest_off_mirror = std::max({furthest_off_mirror, off_mirror(0, 3), off_mirror(1, 2)});
+        for (std::size_t mover = 0; mover < movers.size(); ++mover)
+            if (movers[mover].lifecycle != MoverLifecycle::idle)
+                arrived[mover] = s.ticks() - leg_start;
+        const bool idle = std::all_of(movers.begin(), movers.end(),
+                                      [](const Mover &m) { return m.lifecycle == MoverLifecycle::idle; });
+        if (under_way && idle) {
+            ++legs;
+            CAPTURE(legs);
+            const auto [first, last] = std::minmax_element(arrived.begin(), arrived.end());
+            // The mirrored swap's last mover arrives 0.24 s after its first; the two that a
+            // jam leaves at the bar's exit arrive 0.8 s after the others.
+            CHECK_MESSAGE(*last - *first <= steps_in(0.4, scenario->motion), "A leg left movers behind");
+        }
+        if (!under_way && !idle)
+            leg_start = s.ticks();
+        under_way = !idle;
+    }
+    CHECK_MESSAGE(legs == wanted_legs, "The movers locked");
+    // The mirrored swap stays within 10 mm of the mirror image, a fifth of a mover's half
+    // width; a leg that jams is over 300 mm off.
+    CHECK_MESSAGE(furthest_off_mirror < 25.0f, "The movers did not swap in mirrored pairs");
+    CHECK(s.motion().collisions() == 0);
 }
 
 TEST_CASE("a restarting scene is due once its movers have stood still for the pause") {
@@ -5523,10 +5576,10 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(steps_in(shuttle_pause_seconds, defaults) == 400);
     // h-crossing's force and horizon, the only others a bundled file sets.
     MotionSettings h_crossing;
-    h_crossing.acceleration_limit = 20000;
-    h_crossing.horizon = 0.08;
-    CHECK(acceleration_limit_per_step(h_crossing) == 0.5f);
-    CHECK(horizon_steps(h_crossing) == 16.0f);
+    h_crossing.acceleration_limit = 40000;
+    h_crossing.horizon = 0.12;
+    CHECK(acceleration_limit_per_step(h_crossing) == 1.0f);
+    CHECK(horizon_steps(h_crossing) == 24.0f);
 }
 
 namespace {

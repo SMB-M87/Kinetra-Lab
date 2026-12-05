@@ -68,7 +68,7 @@ The case names say what each requires; by area:
 
 | Area | Covered |
 | --- | --- |
-| Blueprints, scenarios | The five originals load without a scenario; groups expand as in the reference; invalid input names path and cause; deeply nested JSON is an error, never a stack overflow; the six showcase scenes run tick for tick like the same setup built by hand |
+| Blueprints, scenarios | The five originals load without a scenario; groups expand as in the reference; invalid input names path and cause; deeply nested JSON is an error, never a stack overflow; the six showcase scenes run tick for tick like the same setup built by hand; the H crossing's four movers swap in mirrored pairs and arrive together, out and back |
 | Production | Both recipes; bounded queues; a blocked producer pauses and resumes; an interaction takes exactly its time; a product that found every producer blocked is rescheduled in the tick after one opens |
 | Time step | The default step converts every rule to exactly the counts of before; a finer step keeps them in seconds; a mover reaches a far goal at every step; a change of step keeps speeds and adds up time; horizons above 1024 steps are refused |
 | Goals and parking | Manual goals and their refusal reasons; enclosed parking places and holding places, never in a passage one cell wide (`FloorPlan::passage_cell`); leaving and returning beside walls and neighbors without contact or drift |
