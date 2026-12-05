@@ -193,7 +193,7 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 - A film is half the window's size, at which the small text of the brain panel cannot be read; a film at full size, or a larger panel while filming, is due.
 - A film shows one run; a film that sets generations side by side, or one made by the daily video's steps (issue 487), is not there yet.
 - A school at i4sim (its movers), as a third tribe. Another session works in i4sim (issue 245), so it waits.
-- Dotio's tribe loses every meadow so far. Whether a meadow with walls, where its teachers' skill counts, or a predator's role suits it better is the question behind the issue's predators and prey.
+- Dotio's tribe lost the runs measured in the open meadow. Comparing the same schools on the same seeds in a walled habitat would show how much of that result depends on the terrain.
 - Predators and prey, signals between creatures, and learning within a lifetime, as the issue sketches.
 - An evolved creature as a short code to share, and an evolved brain back in a lab (issue 480).
 - Neighbors are sensed by their position only: a teacher that avoids by a neighbor's velocity is imitated roughly.
