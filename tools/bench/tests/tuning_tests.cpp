@@ -319,12 +319,24 @@ TEST_CASE("a candidate's score is its worst seed as a share of the baseline's me
     // A tie keeps the earliest seed.
     const std::vector<bench::RunValues> tied{run("c", "easy", 4, 5), run("c", "easy", 3, 5)};
     CHECK(bench::score_runs(baseline, tied, 0, bench::Direction::lower_is_better).scenarios[0].seed == 4);
-    // No share of a mean of zero, no score without runs.
+    // No share of a mean of zero: such a scenario keeps its worst seed but is not scored, even
+    // when its candidate's value is far worse; with nothing scored there is no score.
     const std::vector<bench::RunValues> zero{run("b", "easy", 1, 0), run("b", "easy", 2, 0)};
     CHECK_THROWS_WITH_AS(bench::score_runs(zero, tied, 0, bench::Direction::lower_is_better),
-                         "The baseline's mean of the tuned metric is zero on easy, so no share of it can be "
-                         "taken; leave the scenario out with \"scenarios\"",
+                         "The baseline's mean of the tuned metric is zero on every scenario, so no share of "
+                         "it can be taken",
                          std::runtime_error);
+    std::vector<bench::RunValues> partly{run("b", "easy", 1, 0), run("b", "easy", 2, 0),
+                                         run("b", "hard", 1, 10), run("b", "hard", 2, 10)};
+    const auto unscored = bench::score_runs(partly, candidate, 0, bench::Direction::lower_is_better);
+    REQUIRE(unscored.scenarios.size() == 2);
+    CHECK_FALSE(unscored.scenarios[0].scored);
+    CHECK(unscored.scenarios[0].seed == 2);
+    CHECK(unscored.scenarios[0].value == 3.6);
+    CHECK(unscored.scenarios[0].share == 0);
+    CHECK(unscored.scenarios[1].scored);
+    CHECK(unscored.worst == 1);
+    CHECK(unscored.score == doctest::Approx(0.9));
     CHECK_THROWS_AS(bench::score_runs(baseline, {}, 0, bench::Direction::lower_is_better),
                     std::runtime_error);
     const std::vector<bench::RunValues> elsewhere{run("c", "medium", 1, 1)};
@@ -429,7 +441,66 @@ TEST_CASE("tuning.csv holds every candidate exactly, and the report concludes fr
     // A worst held-out seed that is no better fails it.
     report.validation_tuned = report.validation_baseline;
     CHECK(bench::tuning_status(report) == 1);
-    CHECK(bench::tuning_markdown(report).find("not better in every scenario") != std::string::npos);
+    CHECK(bench::tuning_markdown(report).find("not better in every scored scenario") != std::string::npos);
+}
+
+TEST_CASE("a scenario without the tuned metric stays out of the score and may not get worse when validated") {
+    // Demo's Circle has no contact episode at all (#248, step 12): it is not scored, but its
+    // worst held-out seed may not get worse, while the scored scenario's must get better.
+    using bench::Direction;
+    const std::vector<bench::RunValues> baseline{run("b", "circle", 101, 0), run("b", "circle", 102, 0),
+                                                 run("b", "maze", 101, 2), run("b", "maze", 102, 4)};
+    const auto validation_baseline = bench::score_runs(baseline, baseline, 0, Direction::lower_is_better);
+    const auto with = [&](double circle, double maze) {
+        const std::vector<bench::RunValues> tuned{run("t", "circle", 101, 0), run("t", "circle", 102, circle),
+                                                  run("t", "maze", 101, 1), run("t", "maze", 102, maze)};
+        return bench::worst_seeds_better(validation_baseline,
+                                         bench::score_runs(baseline, tuned, 0, Direction::lower_is_better),
+                                         Direction::lower_is_better);
+    };
+    CHECK(with(0, 3));       // Circle as before, Maze's worst seed better: passes
+    CHECK_FALSE(with(1, 3)); // Circle worse
+    CHECK_FALSE(with(0, 4)); // Maze no better
+
+    bench::Parameter bias;
+    bias.name = "bias";
+    bias.path = "/motion/passingBias";
+    bias.high = 0.2;
+    const std::vector<bench::Parameter> parameters{bias};
+    const std::vector<bench::RunValues> tuned_runs{run("t", "circle", 101, 0), run("t", "circle", 102, 0),
+                                                   run("t", "maze", 101, 1), run("t", "maze", 102, 3)};
+    std::vector<bench::TuningRow> rows(2);
+    rows[0].values = {std::nullopt};
+    rows[0].score = validation_baseline;
+    rows[1].generation = 1;
+    rows[1].candidate = 1;
+    rows[1].values = {0.1};
+    rows[1].score = bench::score_runs(baseline, tuned_runs, 0, Direction::lower_is_better);
+    const std::vector<std::uint32_t> seeds{101, 102};
+    const bench::TuningReport report{.title = "Tuning: bias",
+                                     .tuning_file = "tune.json",
+                                     .experiment_file = "motion.json",
+                                     .baseline = "reciprocal",
+                                     .metric = {.name = "contact_episodes", .label = "contact episodes"},
+                                     .parameters = parameters,
+                                     .constraints = {},
+                                     .stop = "its generations",
+                                     .generations = 1,
+                                     .evaluations = 1,
+                                     .baseline_row = &rows[0],
+                                     .best = &rows[1],
+                                     .tuned_settings = R"({"motion":{"passingBias":0.1}})",
+                                     .validation_seeds = seeds,
+                                     .validation_baseline = rows[0].score,
+                                     .validation_tuned = rows[1].score,
+                                     .gate_status = 0,
+                                     .validation_report = "validation/report.md"};
+    CHECK(bench::tuning_status(report) == 0);
+    const auto text = bench::tuning_markdown(report);
+    CHECK(text.find("| circle | 101 | 0 | none | 101 | 0 | none |") != std::string::npos);
+    CHECK(text.find("The baseline's mean is zero on circle: no share is taken there") != std::string::npos);
+    CHECK(text.find("| circle | 101 | 0 | 101 | 0 | not worse, unscored |") != std::string::npos);
+    CHECK(text.find("| maze | 102 | 4 | 102 | 3 | yes |") != std::string::npos);
 }
 
 TEST_CASE("the bundled smoke tuning and its experiment load") {
