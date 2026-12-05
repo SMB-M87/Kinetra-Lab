@@ -1,6 +1,7 @@
 #include "evo/world.h"
 
 #include "kinetra_lab/testing/test_support.h"
+#include "test_worlds.h"
 
 #include <doctest/doctest.h>
 
@@ -14,6 +15,10 @@
 #include <vector>
 
 namespace {
+using evo::testing::bare;
+using evo::testing::chaser;
+using evo::testing::run;
+
 /// A founder with random weights from `seed`: it moves, which a brain of zeros does not.
 std::vector<evo::Founder> wanderers(std::uint32_t seed) {
     std::mt19937 random(seed);
@@ -37,42 +42,12 @@ std::uint64_t fingerprint(const evo::World &world) {
     return hash.value();
 }
 
-/// A brain that steers toward its attractor and stands without one: a hidden unit for each
-/// direction of the attractor, passed on to the action of the same direction.
-evo::Brain chaser() {
-    evo::Genome genome{};
-    constexpr std::size_t inputs = evo::senses::count + 1, outputs = inputs * evo::hidden_count;
-    genome[0 * inputs + evo::senses::attractor_forward] = 4;
-    genome[1 * inputs + evo::senses::attractor_left] = 4;
-    genome[outputs + 0] = 4;
-    genome[outputs + (evo::hidden_count + 1) + 1] = 4;
-    return evo::Brain(genome);
-}
-
 evo::Brain straight_ahead() {
     evo::Genome genome{};
     genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
     return evo::Brain(genome);
 }
 
-/// A small meadow without rocks, food or rescue, with exact copies of its founders.
-evo::WorldSettings bare(int grazers, int hunters) {
-    evo::WorldSettings settings;
-    settings.half_extents = {12, 10};
-    settings.rocks = 0;
-    settings.food_at_start = 0;
-    settings.food_per_second = 0;
-    settings.founders = grazers;
-    settings.hunters = hunters;
-    settings.mutate_founders = false;
-    settings.rescue_below = settings.hunter_rescue_below = 0;
-    return settings;
-}
-
-void run(evo::World &world, int ticks) {
-    for (int tick = 0; tick < ticks; ++tick)
-        world.tick();
-}
 } // namespace
 
 TEST_CASE("a meadow starts with its founders, food and rocks") {
