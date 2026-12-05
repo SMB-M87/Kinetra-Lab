@@ -261,6 +261,7 @@ Creature World::founder_creature(bool mutate, Role role) {
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
     creature.role = role;
+    creature.handicap = founder.handicap;
     return creature;
 }
 
@@ -307,7 +308,10 @@ Senses World::senses_of(const Creature &creature) const {
     sensor.max_speed = settings_.max_speed;
     sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
     sensor.attractor = attractor_of(creature);
-    return sense(sensor, near, obstacles_, settings_.sense);
+    auto felt = sense(sensor, near, obstacles_, settings_.sense);
+    if (creature.handicap == Handicap::deaf)
+        felt[senses::heard_forward] = felt[senses::heard_left] = felt[senses::heard_loud] = 0;
+    return felt;
 }
 
 void World::decide() {
@@ -317,6 +321,8 @@ void World::decide() {
     for (auto &creature : creatures_) {
         creature.felt = senses_of(creature);
         creature.action = creature.learned.decide(creature.felt);
+        if (creature.handicap == Handicap::mute)
+            creature.action.call = 0;
     }
     if (settings_.imitation_rate > 0)
         imitate();
@@ -466,6 +472,7 @@ void World::breed_and_die() {
         child.generation = parent.generation + 1;
         child.tribe = parent.tribe;
         child.role = parent.role;
+        child.handicap = parent.handicap;
         ++tally_.births;
         creatures_.push_back(child);
     }

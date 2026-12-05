@@ -623,6 +623,60 @@ TEST_CASE("a creature that calls pays for it, and the census counts it") {
     CHECK(silent.energy - caller.energy == doctest::Approx(0.8f * world.settings().call_cost).epsilon(0.01));
 }
 
+TEST_CASE("a deaf creature hears no call and a mute one makes none") {
+    evo::Genome loud{};
+    // The call's bias alone, as above: it calls at 0.8 and stands still.
+    loud[evo::gene_count - 1] = 4;
+    using evo::Handicap;
+    const std::vector<evo::Founder> founders{{evo::Brain(loud), 0},
+                                             {evo::Brain(loud), 0, evo::Role::grazer, Handicap::mute},
+                                             {evo::Brain{}, 0, evo::Role::grazer, Handicap::deaf},
+                                             {evo::Brain{}, 0}};
+    auto settings = bare(4, 0);
+    // Every creature of this small meadow is within hearing of every other.
+    settings.sense.hearing_radii = 100;
+    evo::World world(settings, 4, founders);
+    run(world, 60);
+    REQUIRE(world.creatures().size() == 4);
+    const auto &caller = world.creatures()[0], &mute = world.creatures()[1], &deaf = world.creatures()[2],
+               &listener = world.creatures()[3];
+    CHECK(caller.action.call == doctest::Approx(0.8f));
+    CHECK(mute.action.call == 0);
+    CHECK(evo::census(world).calling == 1);
+    // The mute one pays as the silent listener does, and hears the caller as it does.
+    CHECK(mute.energy == listener.energy);
+    CHECK(caller.energy < listener.energy);
+    CHECK(listener.felt[evo::senses::heard_loud] > 0);
+    CHECK(mute.felt[evo::senses::heard_loud] > 0);
+    for (const auto &felt : {deaf.felt, world.senses_of(deaf)}) {
+        CHECK(felt[evo::senses::heard_forward] == 0);
+        CHECK(felt[evo::senses::heard_left] == 0);
+        CHECK(felt[evo::senses::heard_loud] == 0);
+    }
+}
+
+TEST_CASE("a line keeps its handicap through births and rescues") {
+    for (const auto handicap : {evo::Handicap::deaf, evo::Handicap::mute}) {
+        auto founders = wanderers(6);
+        founders[0].handicap = handicap;
+        evo::WorldSettings settings;
+        // A meadow that starts this small is below its rescue at once, so founders walk in too.
+        settings.founders = 4;
+        settings.rescue_below = 12;
+        evo::World world(settings, 6, founders);
+        run(world, 60 * 20);
+        CHECK(world.tally().births > 0);
+        CHECK(world.tally().rescued > 0);
+        const bool deaf = handicap == evo::Handicap::deaf;
+        // Random brains call, so a deaf line has callers; a mute line has none to hear.
+        CHECK((evo::census(world).calling > 0) == deaf);
+        for (const auto &creature : world.creatures()) {
+            CHECK(creature.handicap == handicap);
+            CHECK(creature.felt[evo::senses::heard_loud] == 0);
+        }
+    }
+}
+
 TEST_CASE("hunters are rescued apart from grazers") {
     auto settings = bare(0, 1);
     settings.hunter_rescue_below = 3;

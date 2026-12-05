@@ -29,6 +29,12 @@ inline constexpr int rift_hits_to_open = 12;
 /// other bodies (evo::senses::hunters).
 enum class Role : std::uint8_t { grazer, hunter };
 
+/// What a line of descent lacks, inherited like its tribe and its role: a control for
+/// measuring what calls are worth. A deaf creature hears no call: its three hearing senses
+/// stay zero. A mute one never calls: its Action::call is zero, so it pays nothing for it.
+/// Both keep the brain layout of every other creature.
+enum class Handicap : std::uint8_t { none, deaf, mute };
+
 /// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
 /// `food_energy`. Defaults are the lab's own game.
 struct WorldSettings {
@@ -128,6 +134,8 @@ struct Founder {
     /// A number the caller gives a line of descent, such as the school a founder went to.
     std::uint8_t tribe{};
     Role role{Role::grazer};
+    /// What its whole line lacks; none outside an experiment.
+    Handicap handicap{Handicap::none};
 };
 
 /// A place where food grows while WorldSettings::food_patches is above zero.
@@ -164,6 +172,8 @@ struct Creature {
     std::uint32_t generation{};
     std::uint8_t tribe{};
     Role role{Role::grazer};
+    /// What its line lacks (Founder::handicap).
+    Handicap handicap{Handicap::none};
     /// Pieces of food it ate, or for a hunter grazers it caught, and children it had.
     std::uint32_t eaten{}, children{};
 };
@@ -225,7 +235,7 @@ class World {
     std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
-    /// given at a decision.
+    /// given at a decision. A deaf creature's hearing senses are zero.
     Senses senses_of(const Creature &creature) const;
     /// The current work target of a grazer, or the nearest food within smell range.
     /// A hunter tracks the nearest grazer within its smell range.

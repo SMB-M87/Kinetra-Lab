@@ -32,7 +32,7 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift] [--tools] [--patches] "
+    "meadow|maze|rift] [--tools] [--patches] [--handicap deaf|mute] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
@@ -116,6 +116,26 @@ evo::Habitat habitat_of(std::string_view name) {
     if (name == "rift")
         return evo::Habitat::rift;
     throw std::invalid_argument("Unknown habitat " + std::string(name) + ": meadow, maze or rift");
+}
+
+evo::Handicap handicap_of(std::string_view name) {
+    if (name == "deaf")
+        return evo::Handicap::deaf;
+    if (name == "mute")
+        return evo::Handicap::mute;
+    throw std::invalid_argument("Unknown handicap " + std::string(name) + ": deaf or mute");
+}
+
+std::string_view handicap_name(evo::Handicap handicap) {
+    switch (handicap) {
+    case evo::Handicap::none:
+        return "none";
+    case evo::Handicap::deaf:
+        return "deaf";
+    case evo::Handicap::mute:
+        return "mute";
+    }
+    throw std::invalid_argument("Unknown handicap");
 }
 
 std::string_view habitat_name(evo::Habitat habitat) {
@@ -472,6 +492,7 @@ int main(int argc, char **argv) {
         int frames = 0;
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false;
+        std::optional<evo::Handicap> handicap;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -534,6 +555,8 @@ int main(int argc, char **argv) {
                 tools = true;
             else if (option == "--patches")
                 patches = true;
+            else if (option == "--handicap" && i + 1 < argc)
+                handicap = handicap_of(argv[++i]);
             else
                 throw std::invalid_argument(usage);
         }
@@ -541,7 +564,7 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--tools requires --habitat rift");
         if (tournament) {
             if (duel || load || schools || hunters || hunter_count || frames || record || report || speed ||
-                brain || keep || keep_every || code)
+                brain || keep || keep_every || code || handicap)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -584,6 +607,14 @@ int main(int argc, char **argv) {
             start.settings.hunters = hunter_count.value_or(evo::school::default_hunters);
         if (patches)
             start.settings = evo::with_patches(start.settings);
+        if (handicap) {
+            // A duel sets its second creature apart; any other run is of one kind throughout.
+            for (auto &founder : start.founders)
+                if (!duel || founder.tribe == 1)
+                    founder.handicap = *handicap;
+            std::cout << "Handicap: " << (duel ? "tribe 1 is " : "every creature is ")
+                      << handicap_name(*handicap) << '\n';
+        }
         start.settings.habitat = habitat;
         if (imitation)
             start.settings.imitation_rate = imitation_rate;

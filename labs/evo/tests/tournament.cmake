@@ -110,6 +110,7 @@ endforeach()
 expect_error("--tournament needs at least three" --tournament "${first}" "${second}" --seconds 1)
 expect_error("--tournament requires --seconds" --tournament ${entries})
 expect_error("--tournament only takes --seconds" --tournament ${entries} --seconds 1 --unschooled)
+expect_error("--tournament only takes --seconds" --tournament ${entries} --seconds 1 --handicap deaf)
 expect_error("Tournament entry 3: Invalid creature code"
     --tournament "${first}" "${second}" EVO1-AAAA --seconds 1)
 
