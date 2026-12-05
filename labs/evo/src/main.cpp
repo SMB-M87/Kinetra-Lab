@@ -26,7 +26,8 @@
 
 namespace {
 constexpr const char *usage =
-    "Usage: kinetra_evo [--seed N] [--school demo|dotio|all | --unschooled] [--frames N | --seconds N "
+    "Usage: kinetra_evo [--seed N] [--school demo|dotio|all | --unschooled] [--habitat meadow|maze] "
+    "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]]";
 
@@ -82,6 +83,14 @@ Schools schools_of(const std::string &name) {
     if (name == "all")
         return Schools::all;
     throw std::invalid_argument("Unknown school " + name + ": demo, dotio or all");
+}
+
+evo::Habitat habitat_of(std::string_view name) {
+    if (name == "meadow")
+        return evo::Habitat::meadow;
+    if (name == "maze")
+        return evo::Habitat::maze;
+    throw std::invalid_argument("Unknown habitat " + std::string(name) + ": meadow or maze");
 }
 
 /// A random brain from `random`, taught `lessons`; prints what the school did.
@@ -188,6 +197,7 @@ int main(int argc, char **argv) {
         int frames = 0;
         bool brain = false;
         std::optional<Schools> schools;
+        auto habitat = evo::Habitat::meadow;
         std::optional<std::string> record;
         std::optional<int> speed;
         std::optional<std::string> load, keep;
@@ -221,6 +231,8 @@ int main(int argc, char **argv) {
                 schools = Schools::none;
             else if (option == "--school" && i + 1 < argc && !schools)
                 schools = schools_of(argv[++i]);
+            else if (option == "--habitat" && i + 1 < argc)
+                habitat = habitat_of(argv[++i]);
             else
                 throw std::invalid_argument(usage);
         }
@@ -241,8 +253,10 @@ int main(int argc, char **argv) {
         if (!seconds || record)
             throw std::invalid_argument("This build has no window: pass --seconds N for a run without one");
 #endif
-        const auto start =
-            load ? loaded(*load) : Start{founders_for(seed, schools.value_or(Schools::all)), {}};
+        auto start = load ? loaded(*load) : Start{founders_for(seed, schools.value_or(Schools::all)), {}};
+        start.settings.habitat = habitat;
+        if (habitat == evo::Habitat::maze)
+            std::cout << "Habitat: maze\n";
         if (seconds && !record) {
             print_run(seed, start, *seconds, report.value_or(default_report), keep,
                       keep_every.value_or(default_keep));

@@ -58,6 +58,8 @@ void draw_meadow(Runtime &runtime, const World &world) {
     renderer.box({}, settings.half_extents, 0, floor_color);
     for (const auto &rock : world.rocks())
         renderer.circle(rock.position, rock.radius, rock_color);
+    for (const auto &wall : world.walls())
+        renderer.box(wall.center(), wall.half_extents(), 0, rock_color);
     for (const auto piece : world.food())
         renderer.circle(piece, settings.food_radius, food_color);
     for (const auto &creature : world.creatures()) {

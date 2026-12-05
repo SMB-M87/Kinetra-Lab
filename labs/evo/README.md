@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-So far the lab has the brain, the senses, the schools at Demo and Dotio, the meadow, a window to watch it in, a film of a run as a GIF, a run without a window that prints a census, and storage that keeps generations to look at again. Still [open](#open-points): the school at i4sim, and the lab is not in the bundled launcher yet.
+So far the lab has the brain, the senses, the schools at Demo and Dotio, a meadow and a maze, a window to watch them in, a film of a run as a GIF, a run without a window that prints a census, and storage that keeps generations to look at again. Still [open](#open-points): the school at i4sim, and the lab is not in the bundled launcher yet.
 
 ## Concepts
 
@@ -120,6 +120,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1                              # the window
 ./build-release/kinetra_evo --seed 1 --unschooled                 # the same meadow without school
 ./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
+./build-release/kinetra_evo --seed 1 --habitat maze --seconds 300 # census in a maze
 ./build-release/kinetra_evo --seed 1 --seconds 600 --save generations   # keep a generation a minute
 ./build-release/kinetra_evo --load generations/evo-seed1-600s.evo       # look at one again
 ./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain   # a film
@@ -132,6 +133,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--seed N` | Seed of Demo's showcases, Dotio's game, the pupils and the meadow | 1 |
 | `--school NAME` | The schools the founders went to: `demo`, `dotio` or `all`, a founder and a tribe per school | all |
 | `--unschooled` | No school: the founder is a random brain | off |
+| `--habitat NAME` | `meadow` gives scattered rocks. `maze` gives four walls with gaps at alternating ends | meadow |
 | `--frames N` | Close the window after N frames | no limit |
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
 | `--report N` | Simulated seconds between two lines of the census | 30 |
@@ -142,7 +144,9 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 
-**The window.** Creatures are discs in their tribe's color, brighter with more energy, with a light dot where they face; food is green, rocks are gray. The two lines at the bottom left count the meadow, with the living per tribe as `T0` and `T1`, and the graph at the bottom right shows the number of creatures over the last ten simulated minutes. A click on a creature selects it: a ring, the reach of its senses, a line to the food it smells, and at the right its brain at work, with every sense, hidden unit and output as a square (orange positive, blue negative) and its heavier weights as lines. A build without the runtime has no window and needs `--seconds`.
+**The maze.** Both schools can start in either habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, both habitats start with the same brains. Starting positions can differ because terrain affects placement.
+
+**The window.** Creatures are discs in their tribe's color, brighter with more energy, with a light dot where they face; food is green, rocks and maze walls are gray. The two lines at the bottom left count the meadow, with the living per tribe as `T0` and `T1`, and the graph at the bottom right shows the number of creatures over the last ten simulated minutes. A click on a creature selects it: a ring, the reach of its senses, a line to the food it smells, and at the right its brain at work, with every sense, hidden unit and output as a square (orange positive, blue negative) and its heavier weights as lines. A build without the runtime has no window and needs `--seconds`.
 
 | Control | Effect |
 | --- | --- |
@@ -193,7 +197,7 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 - A film is half the window's size, at which the small text of the brain panel cannot be read; a film at full size, or a larger panel while filming, is due.
 - A film shows one run; a film that sets generations side by side, or one made by the daily video's steps (issue 487), is not there yet.
 - A school at i4sim (its movers), as a third tribe. Another session works in i4sim (issue 245), so it waits.
-- Dotio's tribe lost the runs measured in the open meadow. Comparing the same schools on the same seeds in a walled habitat would show how much of that result depends on the terrain.
+- Whether Dotio's pupils fare better as predators remains open.
 - Predators and prey, signals between creatures, and learning within a lifetime, as the issue sketches.
 - An evolved creature as a short code to share, and an evolved brain back in a lab (issue 480).
 - Neighbors are sensed by their position only: a teacher that avoids by a neighbor's velocity is imitated roughly.

@@ -1,5 +1,6 @@
 #include "evo/world.h"
 
+#include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
 
 #include <algorithm>
@@ -15,6 +16,16 @@ constexpr float wall_thickness = 1;
 constexpr int placement_tries = 64;
 /// The mutation stream's seed is the world's plus this, so the two streams differ.
 constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
+/// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
+/// is expressed as a share of the habitat's half extents.
+constexpr std::array<kinetra::Aabb, 4> maze_layout{{
+    {{-.70f, -1}, {-.62f, .35f}},
+    {{-.26f, -.35f}, {-.18f, 1}},
+    {{.18f, -1}, {.26f, .35f}},
+    {{.62f, -.35f}, {.70f, 1}},
+}};
+/// Keeps the passages and the fallback spawn at the center clear at any supported size.
+constexpr float maze_radius_share = .125f;
 
 kinetra::ConvexShape round_shape(kinetra::Vec2 center, float radius) {
     kinetra::ConvexShape shape;
@@ -52,6 +63,11 @@ void validate(const WorldSettings &s) {
         share(s.mutation_chance) && s.mutation_strength >= 0 && std::isfinite(s.mutation_strength);
     if (!sizes || !motion || !counts || !energy || !mutation)
         throw std::invalid_argument("Invalid world settings");
+    if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze)
+        throw std::invalid_argument("Unknown habitat");
+    if (s.habitat == Habitat::maze && std::max(s.creature_radius, s.food_radius) >=
+                                          std::min(s.half_extents.x, s.half_extents.y) * maze_radius_share)
+        throw std::invalid_argument("The maze needs more room for its creatures and food");
 }
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
@@ -61,7 +77,18 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     if (founders_.empty() && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
     const auto half = settings_.half_extents;
-    for (int rock = 0; rock < settings_.rocks; ++rock) {
+    if (settings_.habitat == Habitat::maze) {
+        const auto scale = [half](kinetra::Vec2 point) {
+            return kinetra::Vec2{half.x * point.x, half.y * point.y};
+        };
+        for (const auto &box : maze_layout) {
+            const kinetra::Aabb bounds{scale(box.min), scale(box.max)};
+            walls_.push_back(bounds);
+            obstacles_.push_back(wall(bounds.min, bounds.max));
+        }
+    }
+    const int rock_count = walls_.empty() ? settings_.rocks : 0;
+    for (int rock = 0; rock < rock_count; ++rock) {
         const float radius =
             kinetra::uniform_between(placement_, settings_.rock_radius_min, settings_.rock_radius_max);
         const kinetra::Vec2 center{kinetra::uniform_between(placement_, radius - half.x, half.x - radius),
@@ -86,13 +113,16 @@ kinetra::Vec2 World::free_point(float margin) {
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
         point = {kinetra::uniform_between(placement_, margin - half.x, half.x - margin),
                  kinetra::uniform_between(placement_, margin - half.y, half.y - margin)};
-        const bool blocked = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
+        const bool in_rock = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
             return kinetra::distance(point, rock.position) < rock.radius + margin;
         });
-        if (!blocked)
-            break;
+        const bool in_wall = std::any_of(walls_.begin(), walls_.end(), [&](kinetra::Aabb bounds) {
+            return bounds.expanded({margin, margin}).overlaps({point, point});
+        });
+        if (!in_rock && !in_wall)
+            return point;
     }
-    return point;
+    return walls_.empty() ? point : kinetra::Vec2{};
 }
 
 Creature World::founder_creature(bool mutate) {
@@ -147,12 +177,34 @@ void World::decide() {
         creature.action = creature.brain.decide(senses_of(creature));
 }
 
+kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const {
+    const float radius = settings_.creature_radius;
+    for (const auto &bounds : walls_)
+        step = kinetra::clear_box_move(position, bounds.center(), step,
+                                       bounds.half_extents() + kinetra::Vec2{radius, radius}, 0);
+    return step;
+}
+
 void World::move(Creature &creature) const {
     const float dt = settings_.tick_seconds, radius = settings_.creature_radius;
     const auto push = to_world({creature.action.forward, creature.action.left}, creature.facing);
     creature.velocity =
         kinetra::limited(creature.velocity + push * (settings_.max_acceleration * dt), settings_.max_speed);
-    creature.position += creature.velocity * dt;
+    const auto step = creature.velocity * dt;
+    if (walls_.empty()) {
+        creature.position += step;
+    } else {
+        // Sweep one axis at a time: sliding along one wall must still respect the next
+        // wall. A square envelope gives the round creature room at each corner.
+        const auto across = clear_maze_step(creature.position, {step.x, 0});
+        creature.position += across;
+        const auto along = clear_maze_step(creature.position, {0, step.y});
+        creature.position += along;
+        if (across.x != step.x)
+            creature.velocity.x = 0;
+        if (along.y != step.y)
+            creature.velocity.y = 0;
+    }
     // Rocks and walls stop a creature: it is put back at their surface and keeps only the
     // part of its velocity along it.
     for (const auto &rock : rocks_) {
