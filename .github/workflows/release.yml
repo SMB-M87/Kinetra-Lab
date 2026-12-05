@@ -121,7 +121,7 @@ jobs:
       - name: Cross-build the launcher and the applications for Windows
         run: |
           cmake --preset windows
-          cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinetra_i4sim
+          cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo
 
       - name: Check that the executables import only Windows libraries and SDL2.dll
         run: |
