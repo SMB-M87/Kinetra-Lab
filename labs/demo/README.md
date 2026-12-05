@@ -439,12 +439,12 @@ Measured on 2026-12-05 (Linux, GCC, Release, 30 seeds of 60 s), `fixed` against 
 | --- | --- | --- | --- |
 | Tier 1 | 0 against 0 | 0 against 0 | not worse (gate) |
 | Contact episodes | 0 → 0 | 8.4 → 2.77 | −67.1 % [−80.6, −54.4] (gate, *not worse*) |
-| `slot_error` | 0.382 → 0.300, −21.6 % | 1.096 → 0.448, −59.1 % | −49.4 % [−52.0, −46.9] (proposed gate) |
-| `formation_error` | 1.300 → 1.458, +12 % | 1.945 → 1.743, −10 % | −1.4 % [−2.7, −0.1] (the design's gate, *not better*) |
+| `slot_error` | 0.382 → 0.300, −21.6 % | 1.096 → 0.448, −59.1 % | −49.4 % [−52.0, −46.9] (gate, *better* beyond 10 %) |
+| `formation_error` | 1.300 → 1.458, +12 % | 1.945 → 1.743, −10 % | −1.4 % [−2.7, −0.1] (reported) |
 | Legs per minute | 2021 → 12 | 3178 → 30 | reported: only the first legs, to the slots of the start |
 | Ticks per wall-clock second | −8 % | −3 % | reported |
 
-**The gate.** The design's gate was the formation error *better* beyond 10 %. `formation_error` cannot judge tracking: in Fleet a tracking agent stands in its slot, 1.25 units (2.5 units per second for half a second) behind the point it measures to. `formation-slots.json` keeps the design's gate, which the candidate fails; the proposal, awaiting a decision, is to gate `slot_error` instead and report `formation_error`.
+**The gate.** The design's gate was the formation error *better* beyond 10 %. `formation_error` cannot judge tracking: in Fleet a tracking agent stands in its slot, 1.25 units (2.5 units per second for half a second) behind the point it measures to. So, settled with the coordinator on 2026-12-05, `formation-slots.json` gates `slot_error` *better* beyond 10 %, with tier 1 and contact episodes *not worse*, and reports `formation_error`. Legs per minute fall because a tracking agent gets no legs: only the first ones, to the slots of the start, are commanded. The ticks cost the tracking velocity and the assignment per command; whether the switch turns on by default is step 13's decision.
 
 #### The comparison
 
