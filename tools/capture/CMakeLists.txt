@@ -1,3 +1,13 @@
+# The unit tests of the tour video's Python tools (tour_text.py, tour_voice.py), as one CTest
+# case. They need Python 3 and no voice model, and run on Linux, where the video is made; the
+# Windows builds skip them.
+find_package(Python3 COMPONENTS Interpreter)
+if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
+    add_test(NAME kinetra_capture_tour_tools
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    set_tests_properties(kinetra_capture_tour_tools PROPERTIES LABELS unit TIMEOUT 120)
+endif()
+
 # kinetra_capture renders the screenshots and clip frames of docs/media (README.md).
 # It needs the runtime and zlib for its PNG files; without zlib it is skipped.
 find_package(ZLIB)
@@ -10,8 +20,8 @@ endif()
 # launcher::applications.
 add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp
     src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/showcase.cpp src/scenes/ui_clips.cpp
-    src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/pointer_path.cpp src/tour/tour.cpp
-    src/tour/tour_script.cpp)
+    src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
+    src/tour/tour.cpp src/tour/tour_script.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_capture_core PUBLIC ZLIB::ZLIB kinetra_sessions)
 
@@ -20,6 +30,15 @@ target_link_libraries(kinetra_capture PRIVATE kinetra_capture_core)
 kinetra_i4sim_bundle_blueprints(kinetra_capture)
 
 if(BUILD_TESTING)
+    # The tour refuses these arguments before it opens a window or writes a frame.
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:unknown-part kinetra_capture
+        "^kinetra_capture: The tour has no part evo" --tour - evo)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:frames-zero kinetra_capture
+        "^kinetra_capture: The frame limit must be a positive number, not 0" --tour - --frames 0)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:frames-text kinetra_capture
+        "^kinetra_capture: The frame limit must be a positive number, not 12s" --tour - --frames 12s)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:option-without-value kinetra_capture
+        "^kinetra_capture: --transcript needs a value" --tour - --transcript)
     # Window-free: the PNG writer, the scene list, the clicked menu rows, the scripted Dotio
     # player and the tour's parts that need no Runtime; the sessions of the tick case need no
     # window.

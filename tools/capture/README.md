@@ -24,11 +24,13 @@ cmake --preset graphics
 cmake --build --preset graphics --target kinetra_capture
 tools/capture/capture_media.sh                # all scenes, into docs/media and external/Kinetra/docs/media
 tools/capture/capture_media.sh build-graphics dotio dotio-clip   # only these
-tools/capture/capture_tour.sh                 # the tour video into .docs/, its thumbnail into docs/media
+tools/capture/setup_voice.sh                  # once: the tour's voice (model and package) into .docs/voice
+tools/capture/capture_tour.sh                 # the tour video with its voice and upload texts into .docs/, its thumbnail into docs/media
+tools/capture/capture_tour.sh --silent        # a trial of the picture alone
 tools/capture/tour_thumbnail.sh [video]       # only the thumbnail
 ```
 
-It changes nothing an application or the launcher does: it calls the same `Session::advance` and `render` the launcher calls, and reads Dotio's world through `dotio::Session::application` for its scripted player. It is a Linux developer tool; it needs zlib, and the scripts bash and ffmpeg.
+It changes nothing an application or the launcher does: it calls the same `Session::advance` and `render` the launcher calls, and reads Dotio's world through `dotio::Session::application` for its scripted player. It is a Linux developer tool; it needs zlib, and the scripts bash and ffmpeg. The tour's voice and texts need Python 3, and the voice one run of `setup_voice.sh`, which downloads the Kokoro model (Apache-2.0) and the `kokoro-onnx` package.
 
 ## Concepts
 
@@ -43,6 +45,11 @@ It changes nothing an application or the launcher does: it calls the same `Sessi
 | Scripted player | Dotio's player in the captures: it reads the running world between frames and answers with a pointer and the fire button |
 | Menu click | A debug-menu or settings row a script clicks by its label, found among the rows the session lists at that moment (`kinetra_lab::debug_row_point`, `kinetra_lab::settings_row`) |
 | Tour, tour clip | The launcher and its sessions played by a scripted user, with pointer, keycaps and captions; a tour clip is part of it recorded by a `ClipRecorder`, as Kinetra's `ui-*` clips are |
+| Part | A stretch of the tour that starts on the launcher's menu and returns to it (`opening`, `demo`, `scenarios`, `dotio`, `i4sim`, `closing`), so it plays on its own |
+| Chapter | A named stretch of the video with a summary, for everyone or for programmers; a chapter for programmers is marked in the picture and in the chapter list |
+| Spoken line, slot | A sentence or two for the voice, and the frames the tour keeps free for it: its characters at fifteen a second plus a breath |
+| Term | A word explained on first use: the voice says it and an amber line under the caption repeats it |
+| Transcript | The chapters and spoken lines of a played tour with their frames and seconds, as JSON; the title, the description and the voice track are made from it |
 
 ## Structure
 
@@ -65,7 +72,21 @@ flowchart LR
 
 *Takeaway:* the scripts know the applications' controls; the stage drives a session and saves a frame; the tour clips borrow the tour's driving and drawing; the two i4sim measurements replay a scene without a window; the scripted player only reads; only `png.cpp` touches zlib.
 
-`include/capture/` holds what both topics use (`stage.h`, `png.h`, `dotio_player.h`); `scenes/` the scene scripts, the tour clips and the i4sim measurements; `tour/` the tour, its canvas, pointer paths and clip recorder; `src/` mirrors them. `capture_media.sh` runs the tool into a temporary directory, makes the GIFs and copies both galleries; `capture_tour.sh` pipes the tour into ffmpeg and writes `.docs/kinetra-lab-tour.mp4`, which Git ignores; `tour_thumbnail.sh` makes `docs/media/kinetra-lab-tour-thumbnail.png`.
+```mermaid
+flowchart LR
+    Script[tour_script.cpp: parts, chapters, lines] --> Tour
+    Tour -->|frames| Encoder[ffmpeg: H.264]
+    Tour -->|Narration| Transcript[transcript.json]
+    Transcript --> Text[tour_text.py: title, description]
+    Transcript --> Voice[tour_voice.py: Kokoro, WAV]
+    Encoder --> Join[ffmpeg: picture and voice]
+    Voice --> Join
+    Join --> Video[.docs/kinetra-lab-tour.mp4]
+```
+
+*Takeaway:* the tour script is the one place that says what is shown and what is said; picture, voice and description all take their times from the frames it played.
+
+`include/capture/` holds what both topics use (`stage.h`, `png.h`, `dotio_player.h`); `scenes/` the scene scripts, the tour clips and the i4sim measurements; `tour/` the tour, its narration, canvas, pointer paths and clip recorder; `src/` mirrors them. `capture_media.sh` runs the tool into a temporary directory, makes the GIFs and copies both galleries; `capture_tour.sh` pipes the tour into ffmpeg, adds the voice of `tour_voice.py`, and writes `.docs/kinetra-lab-tour.mp4` with the texts of `tour_text.py` next to it, in a folder Git ignores; `setup_voice.sh` fetches what the voice needs; `tour_thumbnail.sh` makes `docs/media/kinetra-lab-tour-thumbnail.png`.
 
 ## How it works
 
@@ -83,13 +104,20 @@ flowchart LR
 
 ### The tour video
 
-`Tour` owns the engine's `SessionHost` and `LaunchMenu` with Lab's registrations and drives them as `kinetra::run_launcher` does; `tour_script.cpp` (`play_tour`) is one function per chapter. It shows every application, the settings panel's SCENARIOS, DIFFICULTY and BLUEPRINTS, and EXIT.
+`Tour` owns the engine's `SessionHost` and `LaunchMenu` with Lab's registrations and drives them as `kinetra::run_launcher` does; `tour_script.cpp` (`play_tour`) is one function per part. It shows every application, Demo's twelve scenarios, two of i4sim's showcase scenes, the settings panel's SCENARIOS, DIFFICULTY and BLUEPRINTS, how the project is made, and EXIT. `kinetra_capture --tour - demo` plays one part for a trial.
 
-- **The pointer** is the tool's: sessions only get a position. `plan_pointer_path` bends each move by a seeded amount and times it by Fitts' law along a minimum-jerk profile, so a move starts and ends at rest. `click_on` follows a moving target; in Dotio the pointer tracks the scripted player's aim as a hand does.
+- **One video for two audiences.** Every part starts in plain language. What names the algorithm, the choice and the measurement is a chapter of its own for programmers (`Audience::programmers`): the lower right corner shows the chapter's name with `FOR PROGRAMMERS` over it, and the description's chapter list marks it, so a viewer can skip it ([decisions](https://github.com/SMB-M87/Kinetra-Lab/issues/259)).
+- **Narration.** `tour.chapter(title, summary)` starts a chapter and shows its card; `tour.say(text)` gives the voice a line and returns at once, so the clicks that follow play while it speaks; `tour.listen()` waits for the voice, and `say` and `chapter` wait for it too, so two lines never overlap. `tour.term(text)` explains a term. A `Narration` collects chapters and lines with the frame each starts at; the text spells names and numbers as they are spoken ("i four sim", "A star"), because the slot counts characters.
+- **The slot.** The tour does not hear the voice: it keeps `speech_seconds(text)` free for a line, fifteen characters a second plus a breath, the pace of the slowest voice tried. So the frames do not depend on the voice engine, and a voice can be replaced without a new picture. `tour_voice.py` checks afterwards that each recording fits the time until the next line, speaks a line up to 1.15 times as fast when it does not, and stops beyond that with the line's text.
+- **The transcript.** `--transcript FILE` writes the chapters and lines as JSON. A whole tour has to make a chapter list a video platform shows: a first chapter at frame 0, at least three chapters, none under ten seconds (`Narration::finish`); a tour of some parts or of `--frames` writes what it has.
+- **Title and description.** `tour_text.py` writes them from the transcript: the chapter list with the times of the picture, a paragraph per chapter from its summary, how the project is made, and the links. It refuses what the platform would: a description over 5000 characters or with an angle bracket, a title over 100.
+- **The voice.** `tour_voice.py` lets Kokoro (voice `af_heart`) speak each line and places the recordings at their seconds in one WAV as long as the video. `capture_tour.sh` brings it to -16 LUFS, because the model's output is some 8 dB quieter than videos usually are, and joins it with the picture, which is copied, not encoded again. The model files stay out of Git: `setup_voice.sh` downloads them into `.docs/voice` and checks their SHA-256.
+
+- **The pointer** is the tool's: sessions only get a position. `plan_pointer_path` bends each move by a seeded amount and times it by Fitts' law along a minimum-jerk profile, so a move starts and ends at rest. `click_on` follows a moving target; in Dotio the pointer tracks the scripted player's aim as a hand does, and holds its fire over the open debug menu, where a press would click a row.
 - **Rows by label.** `click_row("WANDER")` and `step_row` find the label in the session's `debug_rows()`, as the stage does; a missing label stops the tour and names the rows that were there.
-- **Overlays** (click rings, caption, keycaps, pointer, fades) are drawn on the read-back frame on a `Canvas`; the applications draw nothing of this.
+- **Overlays** (click rings, caption, term line, chapter card and corner label, slide, keycaps, pointer, fades) are drawn on the read-back frame on a `Canvas`; the applications draw nothing of this.
 - **Frames** are 1920 × 1080 at 60 per second, about 100 MB/s of raw RGB, so they go through a pipe to ffmpeg, never to disk.
-- **The thumbnail.** GitHub plays a README video only up to 10 MB and the tour is about 90 MB, so the README links a picture to the YouTube copy: `tour_thumbnail.sh` takes four fixed moments (`moments`), stacks them 2 × 2 and draws a play button.
+- **The thumbnail.** GitHub plays a README video only up to 10 MB and the tour is far larger, so the README links a picture to the YouTube copy: `tour_thumbnail.sh` takes four fixed moments (`moments`), stacks them 2 × 2 and draws a play button.
 
 ## Invariants and contracts
 
@@ -97,7 +125,8 @@ flowchart LR
 - **Input only.** A script changes a session through `kinetra::Input` alone; the scripted player and the tour only read.
 - **One Runtime at a time.** Each scene creates and destroys its own `Runtime`, and a session is released before the next starts, because Dotio's world is a singleton.
 - **Names are file names.** A scene's name is its file name in its gallery; Lab's clip names end in `-clip`, Kinetra's are `ui-*`. Each README and media guide refers to these names, which a test checks.
-- **Captions** use only characters of the engine's bitmap font.
+- **Captions**, terms and chapter titles use only characters of the engine's bitmap font; a chapter title with another one stops the tour (`drawable`). Spoken lines and summaries are printable ASCII.
+- **The voice follows the picture.** A line starts at the frame the tour gave it and ends before the next one starts, or the voice tool fails; nothing shifts a line to make it fit.
 
 ## Changing this module
 
@@ -110,7 +139,9 @@ The script converts the three `*-preview.png` screenshots to the 480 × 270 stil
 | Change what a capture or the Dotio player does | Its script in `scenes.cpp`, or `dotio_player.cpp` | The player cases, which place enemies by hand; then look at a clip |
 | Change the i4sim floor or settings | `i4sim_capture_blueprint` and `i4sim_motion_clicks`; the busiest stretch follows | The menu-click cases |
 | Follow a renamed menu or settings row | Its label in `scenes.h` or in the script | The menu cases name the label and list the rows; then the smoke test and a full refresh |
-| Change the tour or its thumbnail | Its chapter in `tour_script.cpp`, or `moments` in `tour_thumbnail.sh` | Only when the user asks for a video: `capture_tour.sh`, and a look at every chapter and the thumbnail |
+| Change the tour or its thumbnail | Its part in `tour_script.cpp`, with the line the voice says about it, or `moments` in `tour_thumbnail.sh` | A trial of the part: `kinetra_capture --tour - --transcript t.json <part>` into ffmpeg, and a look at its frames. Only when the user asks for a video: `capture_tour.sh`, and a look at every chapter and the thumbnail |
+| Change the voice | `DEFAULT_VOICE` in `tour_voice.py`; another engine is a new `Synthesizer` there. A slower voice may need a lower `characters_per_second` in `narration.cpp`, which moves every frame after the first line | `kinetra_capture_tour_tools`; then `capture_tour.sh`, whose report lists every line with its length and its time |
+| Change the description | The fixed paragraphs in `tour_text.py`; a chapter's paragraph is its summary in `tour_script.cpp` | `kinetra_capture_tour_tools` |
 
 Pitfall: no test sees a picture, so look at every refreshed capture before committing it.
 
@@ -118,7 +149,9 @@ Pitfall: no test sees a picture, so look at every refreshed capture before commi
 
 | Suite | Covers | Needs |
 | --- | --- | --- |
-| `kinetra_capture` (`kinetra_capture_tests`) | `write_png`; the scene list against each gallery's files, media guide and README; the i4sim measurements; the menu clicks against the applications' own rows; the scripted player; the tour's canvas, pointer paths and row lookup; the clip recorder; every due tick | Nothing |
+| `kinetra_capture` (`kinetra_capture_tests`) | `write_png`; the scene list against each gallery's files, media guide and README; the i4sim measurements; the menu clicks against the applications' own rows; the scripted player; the tour's canvas, pointer paths, row lookup and part names; the narration: slots, refused text, the chapter-list rules and the transcript's JSON; the clip recorder; every due tick | Nothing |
+| `kinetra_capture_tour_tools` (`tests/test_tour_tools.py`) | `tour_text.py`: timestamps, the chapter list, refused transcripts and texts. `tour_voice.py` with a stand-in voice: each line at its second, a line spoken faster or refused, the track's length and WAV format | Python 3; no voice model |
+| `kinetra_capture_arguments` | The tour's arguments, through the executable: an unknown part, a frame limit of 0 or of text, and an option without its value each end with their message, before a window opens | Nothing |
 | `kinetra_capture_smoke` | Renders `launcher`, `i4sim-debug-clip`, `dotio-debug-clip`, a showcase clip, `ui-settings` and `ui-launcher` and checks the files; renders `dotio-debug-clip` twice and requires the same frames. It does not play the tour | Graphics |
 
 ```sh
@@ -129,3 +162,7 @@ cmake --build --preset graphics --target kinetra_capture && ctest --preset graph
 ## Open points
 
 - The tour is checked only by looking at it, when the user asks for a video ([decisions](https://github.com/SMB-M87/Kinetra-Lab/pull/227)); a change can break it unnoticed, and the thumbnail's fixed moments can drift onto another scene.
+- A part played alone is not frame for frame what it is in the whole tour: the pointer starts elsewhere and the seeded pauses differ, so Dotio's game takes another course. A trial of one part shows its scenes and its timing; only the whole tour proves a click that depends on the game.
+- The tour cannot close an inspector: the engine's `InspectorView` gives a tool no point for its close button, as the debug menu does for its rows, so i4sim's view with Debug Mode off keeps the panel of the mover that was picked.
+- Whether voice and picture agree is checked by ear and eye: the tools prove that a line fits its time, not that it describes what shows.
+- Evo is not in the tour: the launcher does not start it ([issue 532](https://github.com/SMB-M87/Kinetra-Lab/issues/532)).
