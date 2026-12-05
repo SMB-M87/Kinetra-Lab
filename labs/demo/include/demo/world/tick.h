@@ -15,6 +15,7 @@
 #include <kinetra/simulation/steering.h>
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -61,6 +62,9 @@ struct SteeredBody {
     /// (kinetra::AvoidanceAgent::hard_only): an agent on a route under guaranteed avoidance,
     /// whose route already keeps it clear of terrain.
     bool terrain_hard_only{};
+    /// The velocity its reciprocal avoidance prefers instead of seeking `target`: a formation
+    /// slot's (TickContext::slot_velocities); none for every other body.
+    std::optional<kinetra::Vec2> velocity{};
 };
 
 /// What the steering of one tick read: kept after the tick, so that ReplaySteering can fill
@@ -104,6 +108,11 @@ struct TickContext {
     /// Per agent (an index into `agents`): the point its steering heads for in this tick.
     /// NavigateAgents fills it, passing may replace some, SteerAgents reads it.
     std::vector<kinetra::Vec2> targets{};
+    /// Per agent (an index into `agents`): the velocity that holds its formation slot (#247, step
+    /// 12, Showcase::tracking_velocity()), which its reciprocal avoidance prefers instead of
+    /// seeking its target; none for an agent without one. ShowcaseRunner fills it, SteerAgents
+    /// reads it; empty when no agent tracks a slot.
+    std::vector<std::optional<kinetra::Vec2>> slot_velocities{};
     /// Every body SteerAgents and SteerPlayer steered, with its target; with the snapshot
     /// what the steering read.
     std::vector<SteeredBody> steered{};

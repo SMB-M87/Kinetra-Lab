@@ -278,6 +278,13 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fields.variants()[0].paths.flow_fields);
     CHECK(fields.variants()[0].paths.flow_field_agents == 3);
     CHECK(fields.variants()[0].paths.flow_field_radius == 2.5f);
+    // The slot assignment switch (#247, step 12).
+    CHECK(fault({"fleet"}, {{"a", R"({"paths": {"slotAssignment": "on"}})"}}) ==
+          "variants.a.paths.slotAssignment must be true or false");
+    CHECK_FALSE(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
+    CHECK(adapter({"fleet"}, {{"a", R"({"paths": {"slotAssignment": true}})"}})
+              .variants()[0]
+              .paths.slot_assignment);
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -516,7 +523,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 28);
+    REQUIRE(header.size() == 29);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -532,6 +539,10 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(std::stod(row[23]) == result.route_plans_per_minute());
     CHECK(result.route_plans > 0);
     CHECK(row[24] == "0");
+    // The distance to the slot itself (#247, step 12), in a follow script like Swarm's.
+    CHECK(header[28] == "slot_error");
+    CHECK(std::stod(row[25]) == result.slot_error());
+    CHECK(result.slot_error() > 0);
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
@@ -560,11 +571,12 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     std::istringstream csv(read(directory / "statistics.csv"));
     std::string header, line;
     REQUIRE(std::getline(csv, header));
-    CHECK(header ==
-          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,"
-          "agent_contact_episodes,player_contact_episodes,prop_contact_episodes,legs_per_min,"
-          "formation_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
-          "turning_per_unit,peak_curvature,path_length_ratio,tick_us");
+    CHECK(
+        header ==
+        "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,"
+        "agent_contact_episodes,player_contact_episodes,prop_contact_episodes,legs_per_min,"
+        "formation_error,slot_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
+        "turning_per_unit,peak_curvature,path_length_ratio,tick_us");
     REQUIRE(std::getline(csv, line));
     const auto chaos = fields(line);
     REQUIRE(chaos.size() == fields(header).size());
@@ -782,6 +794,25 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
     CHECK(fields.deep_overlaps == 0);
 }
 
+TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots closer without legs (#247)") {
+    const auto bench = adapter({"swarm"},
+                               {{"plain", "{}"},
+                                {"off", R"({"paths": {"slotAssignment": false}})"},
+                                {"assigned", R"({"paths": {"slotAssignment": true}})"}},
+                               10);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto off = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto assigned = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(off.fingerprint == plain.fingerprint);
+    CHECK(assigned.fingerprint != plain.fingerprint);
+    // Tracking agents hold their slots and plan no route; only the first legs, to the slots of
+    // the start, are commanded.
+    CHECK(assigned.slot_error() < plain.slot_error());
+    CHECK(assigned.route_plans < plain.route_plans);
+    CHECK(assigned.legs < plain.legs);
+    CHECK(assigned.deep_overlaps == 0);
+}
+
 TEST_CASE("every bundled Demo experiment builds an adapter") {
     std::size_t files = 0;
     for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DEMO_EXPERIMENT_DIR)) {
@@ -805,7 +836,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 11);
+    CHECK(files == 12);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.

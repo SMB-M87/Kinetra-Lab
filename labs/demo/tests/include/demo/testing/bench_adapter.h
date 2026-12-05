@@ -86,6 +86,9 @@ struct CrowdRun {
     /// agent-ticks, and those agent-ticks; zero in the other scenarios.
     double formation_distance{};
     std::uint64_t formation_ticks{};
+    /// Distance from each such agent to where its slot is now, without the half second its
+    /// leg leads (Showcase::slot_position(), #247 step 12), summed over the same agent-ticks.
+    double slot_distance{};
     /// Windows of kinetra::ProgressWindows that counted as waiting, over every agent.
     std::uint64_t waiting_windows{};
     /// Agent-ticks in which an agent's avoidance could not meet every constraint.
@@ -121,6 +124,8 @@ struct CrowdRun {
     double legs_per_minute() const;
     /// Mean distance from an agent of a follow script to its slot; zero without one.
     double formation_error() const;
+    /// Mean distance of a formation's agent to its slot now (#247, step 12).
+    double slot_error() const;
     /// Agent-seconds waiting by displacement.
     double waiting_seconds() const;
     /// Routes planned per simulated minute.
@@ -148,7 +153,8 @@ struct BenchVariant {
     /// `"paths": {...}`, the switches of paths and path smoothing (#247), each off unless the
     /// object sets it: `pathSmoothing`, a method by kinetra::PathSmoothing's name (`"none"`,
     /// `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`,
-    /// `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` (step 5).
+    /// `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` (step 5); `flowFields`,
+    /// `flowFieldAgents` and `flowFieldRadius` (step 11); `slotAssignment` (step 12).
     PathSettings paths;
 };
 
@@ -177,7 +183,7 @@ class BenchAdapter {
         "prop_contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint,turning_per_unit,peak_curvature,path_length_ratio,measured_"
         "legs,"
-        "smoothing_fallbacks,route_plans_per_min,field_builds";
+        "smoothing_fallbacks,route_plans_per_min,field_builds,slot_error";
 
     /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
@@ -312,6 +318,11 @@ class BenchMetrics {
         Metric{"route_plans_per_min", "routes planned per simulated minute", true,
                Pooling::log_ratio_where_defined, false},
         Metric{"field_builds", "flow fields built", true, Pooling::difference, false},
+        // Fleet and Swarm only, zero in the other scenarios (#247, step 12): formation_error
+        // measures to the point the leg leads by half a second, which an agent that tracks its
+        // slot by velocity does not head for; this measures to the slot itself.
+        Metric{"slot_error", "mean distance of a formation's agent to its slot now, in units", true,
+               Pooling::difference, false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377); tier 2
     /// counts contact episodes since 2026-12-04 (#244), pair-seconds stay descriptive.
