@@ -64,6 +64,13 @@ class Brain {
     const Genome &genome() const { return genome_; }
     /// The action for `senses`. Nonfinite senses give a nonfinite action.
     Action decide(const Senses &senses) const;
+    /// What decide() computes on its way: the value of every hidden unit, each within one
+    /// of zero, and the action. For a view that draws a brain at work.
+    struct Thought {
+        std::array<float, hidden_count> hidden{};
+        Action action;
+    };
+    Thought think(const Senses &senses) const;
     /// One step of gradient descent toward answering `senses` with `wanted`: every weight
     /// moves by `rate` against the gradient of the squared error, summed over both outputs.
     /// Returns that squared error as it was before the step.

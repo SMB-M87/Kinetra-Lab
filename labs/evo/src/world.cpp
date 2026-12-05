@@ -109,33 +109,40 @@ Creature World::founder_creature() {
     return creature;
 }
 
-void World::decide() {
-    const float reach = settings_.sense.radii * settings_.creature_radius;
-    const float smell = reach * settings_.smell_ranges;
-    std::vector<Neighbor> near;
-    for (auto &creature : creatures_) {
-        near.clear();
-        for (const auto &other : creatures_)
-            if (&other != &creature &&
-                kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
-                near.push_back({other.position, settings_.creature_radius});
-        Sensor sensor;
-        sensor.position = creature.position;
-        sensor.velocity = creature.velocity;
-        sensor.facing = creature.facing;
-        sensor.radius = settings_.creature_radius;
-        sensor.max_speed = settings_.max_speed;
-        sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
-        float nearest = smell;
-        for (const auto &piece : food_) {
-            const float away = kinetra::distance(piece, creature.position);
-            if (away < nearest) {
-                nearest = away;
-                sensor.attractor = piece;
-            }
+std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const {
+    std::optional<kinetra::Vec2> attractor;
+    float nearest = settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
+    for (const auto &piece : food_) {
+        const float away = kinetra::distance(piece, creature.position);
+        if (away < nearest) {
+            nearest = away;
+            attractor = piece;
         }
-        creature.action = creature.brain.decide(sense(sensor, near, obstacles_, settings_.sense));
     }
+    return attractor;
+}
+
+Senses World::senses_of(const Creature &creature) const {
+    const float reach = settings_.sense.radii * settings_.creature_radius;
+    std::vector<Neighbor> near;
+    for (const auto &other : creatures_)
+        if (&other != &creature &&
+            kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
+            near.push_back({other.position, settings_.creature_radius});
+    Sensor sensor;
+    sensor.position = creature.position;
+    sensor.velocity = creature.velocity;
+    sensor.facing = creature.facing;
+    sensor.radius = settings_.creature_radius;
+    sensor.max_speed = settings_.max_speed;
+    sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
+    sensor.attractor = attractor_of(creature);
+    return sense(sensor, near, obstacles_, settings_.sense);
+}
+
+void World::decide() {
+    for (auto &creature : creatures_)
+        creature.action = creature.brain.decide(senses_of(creature));
 }
 
 void World::move(Creature &creature) const {
