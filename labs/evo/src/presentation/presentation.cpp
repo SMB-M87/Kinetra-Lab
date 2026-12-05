@@ -27,7 +27,8 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f},
     patch_color{0.11f, 0.20f, 0.11f}, wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f},
     camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f}, flame_color{1.00f, 0.55f, 0.10f},
-    flame_core{1.00f, 0.90f, 0.45f};
+    flame_core{1.00f, 0.90f, 0.45f}, soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f},
+    hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -101,11 +102,34 @@ void draw_camp_grounds(Runtime &runtime, const World &world) {
     for (const auto &camp : world.camps()) {
         renderer.circle(camp.center, settings.camp_radius, camp_floor);
         kinetra::draw_debug_circle(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
+        // The shelter of a hut is trodden ground like the camp's; a field is tilled soil
+        // inside its fence, with a sprout for each seed that waits.
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
+            renderer.circle(camp.huts[hut], settings.hut_shelter, camp_floor);
+        if (!camp.field)
+            continue;
+        renderer.circle(camp.field->center, settings.field_radius, soil_color);
+        kinetra::draw_debug_circle(runtime, camp.field->center, settings.field_radius, wood_color);
+        for (int seed = 0; seed < camp.field->seeds; ++seed)
+            renderer.circle(camp.field->center + Vec2{(static_cast<float>(seed) -
+                                                       .5f * static_cast<float>(camp.field->seeds - 1)) *
+                                                          .5f * settings.creature_radius,
+                                                      -.7f * settings.field_radius},
+                            .12f * settings.creature_radius, sprout_color);
     }
 }
 
+/// A cart: its bed with a wheel on either side of `along`, the way it rolls.
+void draw_cart(Runtime &runtime, Vec2 center, Vec2 along, float unit) {
+    auto &renderer = runtime.renderer();
+    const auto side = kinetra::perpendicular(along) * (.42f * unit);
+    renderer.circle(center, .40f * unit, wood_color);
+    renderer.circle(center + side, .20f * unit, wheel_color);
+    renderer.circle(center - side, .20f * unit, wheel_color);
+}
+
 /// What stands in a camp: its pile, a row of wood above a row of stone, its hearth as a ring
-/// of stones, and its fire, which flickers with the world's ticks.
+/// of stones, its fire, which flickers with the world's ticks, its huts and its waiting carts.
 void draw_camps(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
@@ -136,6 +160,15 @@ void draw_camps(Runtime &runtime, const World &world) {
             renderer.circle(camp.center, .80f * unit * flicker, flame_color);
             renderer.circle(camp.center, .40f * unit * flicker, flame_core);
         }
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut) {
+            renderer.box(camp.huts[hut], Vec2{1.5f, 1.2f} * unit, 0, hut_wall);
+            renderer.box(camp.huts[hut] + Vec2{0, .5f * unit}, Vec2{1.7f, .7f} * unit, 0, hut_roof);
+        }
+        for (int cart = 0; cart < camp.carts; ++cart)
+            draw_cart(runtime,
+                      camp.center + Vec2{settings.camp_radius * .6f,
+                                         settings.camp_radius * (.55f - .5f * static_cast<float>(cart))},
+                      Vec2{1, 0}, unit);
     }
 }
 
@@ -195,6 +228,9 @@ void draw_meadow(Runtime &runtime, const World &world) {
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
             renderer.circle(creature.position - creature.facing * (settings.creature_radius * 0.45f),
                             settings.creature_radius * 0.22f, flame_color);
+        if (creature.cart)
+            draw_cart(runtime, creature.position - creature.facing * (1.7f * settings.creature_radius),
+                      creature.facing, settings.creature_radius);
         draw_carried(runtime, creature, settings.creature_radius);
         draw_load(runtime, creature, settings.creature_radius);
     }
@@ -343,21 +379,48 @@ void draw_statistics(Runtime &runtime, const Application &application) {
         kinetra::hud::draw_line(runtime, line, 4, stone_color);
     }
     if (world.settings().settling) {
-        std::snprintf(line, sizeof line, "CAMPS %u  FIRES %u  KNOW FIRE %u  DELIVERED %llu  TRIES %llu",
+        std::snprintf(line, sizeof line, "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  DELIVERED %llu",
                       static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
-                      static_cast<unsigned>(count.knowing_fire),
-                      static_cast<unsigned long long>(tally.delivered),
-                      static_cast<unsigned long long>(tally.tries));
+                      static_cast<unsigned>(count.huts), static_cast<unsigned>(count.fields),
+                      static_cast<unsigned>(count.carts), static_cast<unsigned long long>(tally.delivered));
         kinetra::hud::draw_line(runtime, line, 4, flame_color);
+        constexpr std::array<std::string_view, craft_count> crafts{"FIRE", "BUILDING", "FARMING",
+                                                                   "THE WHEEL"};
+        std::snprintf(line, sizeof line, "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  TRIES %llu",
+                      static_cast<unsigned>(count.knowing[0]), static_cast<unsigned>(count.knowing[1]),
+                      static_cast<unsigned>(count.knowing[2]), static_cast<unsigned>(count.knowing[3]),
+                      static_cast<unsigned long long>(tally.tries));
+        kinetra::hud::draw_line(runtime, line, 5, flame_color);
         if (!world.chronicle().empty()) {
-            constexpr std::array<std::string_view, 5> words{"FOUNDED A CAMP", "FOUND FIRE", "LIT A FIRE",
-                                                            "LOST A FIRE", "LEFT A CAMP"};
             const auto &event = world.chronicle().back();
-            std::snprintf(line, sizeof line, "T%u %s AT %.0f S", unsigned{event.tribe},
-                          words[static_cast<std::size_t>(event.kind)].data(),
+            std::size_t rung = 0;
+            while (rung + 1 < craft_count && ladder[rung] != event.craft)
+                ++rung;
+            std::string words;
+            switch (event.kind) {
+            case EventKind::camp_founded:
+                words = "FOUNDED A CAMP";
+                break;
+            case EventKind::craft_found:
+                words = "FOUND " + std::string(crafts[rung]);
+                break;
+            case EventKind::fire_lit:
+                words = "LIT A FIRE";
+                break;
+            case EventKind::fire_out:
+                words = "LOST A FIRE";
+                break;
+            case EventKind::built:
+                words = event.craft == Craft::farming ? "LAID OUT A FIELD" : "RAISED A HUT";
+                break;
+            case EventKind::camp_left:
+                words = "LEFT A CAMP";
+                break;
+            }
+            std::snprintf(line, sizeof line, "T%u %s AT %.0f S", unsigned{event.tribe}, words.c_str(),
                           static_cast<double>(event.tick) *
                               static_cast<double>(world.settings().tick_seconds));
-            kinetra::hud::draw_line(runtime, line, 5, flame_core);
+            kinetra::hud::draw_line(runtime, line, 6, flame_core);
         }
     }
 }

@@ -304,6 +304,71 @@ TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fir
     CHECK(2 * floor >= beyond);
 }
 
+TEST_CASE("a village shows its huts, its field and its waiting carts") {
+    kinetra::Runtime runtime("Evo village", 1280, 800);
+    runtime.reader().read_back(true);
+    // Three grazers that know every craft build all a camp has room for, and then die of
+    // age in the same tick, half a second before the camp would be left: nobody stands in
+    // the picture.
+    auto settings = evo::testing::bare(3, 0);
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 100.5f;
+    settings.population_limit = 3;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.fire_wood_seconds = 1e6f;
+    std::uint8_t all = 0;
+    for (const auto craft : evo::ladder)
+        all |= static_cast<std::uint8_t>(craft);
+    auto session = evo::create_session(
+        5, {{evo::testing::chaser(), 2, evo::Role::grazer, evo::Handicap::none, all}}, settings);
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto &world = application.world();
+    for (int step = 0; step < 60 * 101 && !world.creatures().empty(); ++step)
+        application.advance(1, {}, runtime.camera);
+    REQUIRE(world.creatures().empty());
+    REQUIRE(world.camps().size() == 1);
+    const auto &camp = world.camps()[0];
+    REQUIRE(camp.hut_count == evo::hut_limit);
+    REQUIRE(camp.field);
+    REQUIRE(camp.carts > 0);
+    session->render(runtime);
+
+    const float unit = settings.creature_radius;
+    const kinetra::Color wall{0.56f, 0.38f, 0.20f}, roof{0.36f, 0.22f, 0.11f}, soil{0.21f, 0.15f, 0.08f},
+        wood{0.66f, 0.44f, 0.24f}, wheel{0.20f, 0.15f, 0.10f}, trodden{0.13f, 0.12f, 0.09f};
+    for (const auto hut : camp.huts) {
+        // The roof over the upper part of the wall, and trodden ground in the hut's shelter.
+        CHECK(is_color(pixel_at(runtime, hut + Vec2{0, 0.7f * unit}), roof));
+        CHECK(is_color(pixel_at(runtime, hut + Vec2{0, -0.8f * unit}), wall));
+        CHECK(is_color(pixel_at(runtime, hut + Vec2{0, -0.9f * settings.hut_shelter}), trodden));
+    }
+    // Tilled soil; a piece of food or a sprout may cover some of the points.
+    constexpr std::array<Vec2, 8> around{{{1, 0},
+                                          {.707f, .707f},
+                                          {0, 1},
+                                          {-.707f, .707f},
+                                          {-1, 0},
+                                          {-.707f, -.707f},
+                                          {0, -1},
+                                          {.707f, -.707f}}};
+    int tilled = 0;
+    for (const auto direction : around)
+        tilled += is_color(pixel_at(runtime, camp.field->center + direction * (settings.field_radius * 0.5f)),
+                           soil);
+    CHECK(tilled >= 5);
+    // The first waiting cart: its bed between its two wheels.
+    const auto cart = camp.center + Vec2{settings.camp_radius * 0.6f, settings.camp_radius * 0.55f};
+    CHECK(is_color(pixel_at(runtime, cart), wood));
+    CHECK(is_color(pixel_at(runtime, cart + Vec2{0, 0.5f * unit}), wheel));
+    CHECK(is_color(pixel_at(runtime, cart - Vec2{0, 0.5f * unit}), wheel));
+}
+
 TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {
     kinetra::Runtime runtime("Evo hunter", 1280, 800);
     runtime.reader().read_back(true);
