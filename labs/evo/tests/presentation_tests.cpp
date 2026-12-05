@@ -5,6 +5,7 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
+#include "test_worlds.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/synthetic_input.h>
@@ -237,6 +238,70 @@ TEST_CASE("a patch shows as richer ground under its food") {
         if (!in_other)
             CHECK(is_color(pixel_at(runtime, outside), {0.07f, 0.11f, 0.08f}));
     }
+}
+
+TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fire's light around it") {
+    kinetra::Runtime runtime("Evo settling", 1280, 800);
+    runtime.reader().read_back(true);
+    // Three grazers that know fire, see every loose piece and never tire; the fire, once
+    // lit, takes no more wood, so the pile fills and they drift off to the walls.
+    auto settings = evo::testing::bare(3, 0);
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.fire_wood_seconds = 1e6f;
+    const auto fire = static_cast<std::uint8_t>(evo::Craft::fire);
+    auto session = evo::create_session(
+        5, {{evo::testing::chaser(), 2, evo::Role::grazer, evo::Handicap::none, fire}}, settings);
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto &world = application.world();
+    const auto clear = [&] {
+        return !world.camps().empty() && world.camps()[0].fire &&
+               std::ranges::none_of(world.creatures(), [&](const evo::Creature &creature) {
+                   return world.lit(creature.position);
+               });
+    };
+    for (int step = 0; step < 300 && !clear(); ++step)
+        application.advance(1, {}, runtime.camera);
+    REQUIRE(clear());
+    session->render(runtime);
+
+    const auto &camp = world.camps()[0];
+    const float unit = settings.creature_radius;
+    CHECK(is_color(pixel_at(runtime, camp.center), {1.00f, 0.90f, 0.45f}));
+    CHECK(is_color(pixel_at(runtime, camp.center + Vec2{1.1f * unit, 0}), {0.72f, 0.74f, 0.78f}));
+    // Around the camp: trodden ground inside it, warmer ground in the light of its fire, and
+    // the meadow's floor beyond. A loose piece or the pile may cover some of the points.
+    constexpr std::array<Vec2, 8> around{{{1, 0},
+                                          {.707f, .707f},
+                                          {0, 1},
+                                          {-.707f, .707f},
+                                          {-1, 0},
+                                          {-.707f, -.707f},
+                                          {0, -1},
+                                          {.707f, -.707f}}};
+    int trodden = 0, warm = 0, beyond = 0, floor = 0;
+    for (const auto direction : around) {
+        trodden += is_color(pixel_at(runtime, camp.center + direction * (settings.camp_radius * 0.7f)),
+                            {0.13f, 0.12f, 0.09f});
+        warm += is_color(pixel_at(runtime, camp.center + direction * (settings.fire_glow * 0.8f)),
+                         {0.20f, 0.13f, 0.06f});
+        const auto outside = camp.center + direction * (settings.fire_glow * 1.15f);
+        if (std::abs(outside.x) >= settings.half_extents.x || std::abs(outside.y) >= settings.half_extents.y)
+            continue;
+        ++beyond;
+        floor += is_color(pixel_at(runtime, outside), {0.07f, 0.11f, 0.08f});
+    }
+    CHECK(trodden >= 5);
+    CHECK(warm >= 5);
+    REQUIRE(beyond >= 2);
+    CHECK(2 * floor >= beyond);
 }
 
 TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {
