@@ -75,3 +75,7 @@ Testing/
 # Local simulation metrics
 Output/
 dist/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
