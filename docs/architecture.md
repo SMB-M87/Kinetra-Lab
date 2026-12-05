@@ -45,6 +45,7 @@ flowchart TD
     Evo --> EvoLogic
     Evo --> Runtime
     Evo --> Common
+    Evo --> EvoFilm[kinetra_evo_film: GIF writer]
     EvoSchool --> EvoLogic[kinetra_evo_logic]
     EvoSchool -->|reads| DemoLogic
     EvoLogic --> Sim

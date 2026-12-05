@@ -3,6 +3,7 @@
 // one Runtime, because only one may exist at a time. CTest labels the suite `graphics`.
 #include "evo/application.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
 
 #include <kinetra/runtime/engine.h>
@@ -14,6 +15,9 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -116,4 +120,37 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
         CHECK(session->status().find("paused") != std::string::npos);
         CHECK(session->title() == "Evo");
     }
+}
+
+TEST_CASE("a recording films the session into a GIF of the window's picture, shrunk") {
+    kinetra::Runtime runtime("Evo recording", 640, 400);
+    auto session = evo::create_session(3, wanderers(2));
+    evo::Recording recording;
+    recording.seconds = 2;
+    recording.speed = 4;
+    recording.frames_per_second = 10;
+    recording.shrink = 2;
+    recording.brain = true;
+    std::ostringstream out;
+    // Two simulated seconds at four per second of film, ten frames a second: five frames
+    // after the opening one.
+    CHECK(evo::record(runtime, *session, recording, out) == 6);
+    const auto file = out.str();
+    REQUIRE(file.size() > 1000);
+    CHECK(file.substr(0, 6) == "GIF89a");
+    CHECK(file.back() == ';');
+    const auto word = [&](std::size_t at) {
+        return static_cast<unsigned char>(file[at]) | static_cast<unsigned char>(file[at + 1]) << 8;
+    };
+    // Half the drawable, which is at least the window's logical size.
+    CHECK(word(6) >= 320);
+    CHECK(word(8) >= 200);
+    auto &application = session->application();
+    CHECK(application.world().ticks() == 120);
+    CHECK(application.ups == 240);
+    CHECK(session->runs_every_due_tick());
+    // A film with a brain keeps a creature selected.
+    CHECK(application.selected() != nullptr);
+    recording.speed = 0;
+    CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
 }

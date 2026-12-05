@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-So far the lab has the brain, the senses, the school at Demo, the meadow, a window to watch it in and a run without a window that prints a census. Recordings of a run and the storage of generations are [open points](#open-points), as are the schools at Dotio and i4sim, and the lab is not in the bundled launcher yet.
+So far the lab has the brain, the senses, the school at Demo, the meadow, a window to watch it in, a film of a run as a GIF and a run without a window that prints a census. The storage of generations is an [open point](#open-points), as are the schools at Dotio and i4sim, and the lab is not in the bundled launcher yet.
 
 ## Concepts
 
@@ -46,6 +46,7 @@ flowchart TD
     Exe --> Presentation[kinetra_evo_presentation: session and drawing]
     Presentation --> Logic
     Presentation --> Runtime[Kinetra::Runtime]
+    Presentation --> Film[kinetra_evo_film: GIF writer]
     School[kinetra_evo_school: watch_demo] --> Logic
     School -->|reads, never changes| Demo[kinetra_demo_logic]
     Logic[kinetra_evo_logic: Brain, sense, teach, World, Application] --> Sim[Kinetra::Simulation]
@@ -63,7 +64,9 @@ flowchart TD
 | [application.h](include/evo/application.h) | `Application`: a meadow in a session, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
 | [presentation/session.h](include/evo/presentation/session.h) | `create_session()`: the session with Lab's settings panel and debug menu |
 | [presentation/presentation.h](include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph and a selected creature's brain |
-| [main.cpp](src/main.cpp) | The program: the window, or a run without one |
+| [presentation/recording.h](include/evo/presentation/recording.h) | `record()`: films a session, frame by frame as the window draws it |
+| [film/gif.h](include/evo/film/gif.h) | `GifWriter` and `shrunk()`: an animated GIF from frames of pixels; it depends on nothing, not even Kinetra |
+| [main.cpp](src/main.cpp) | The program: the window, a film, or a run without a window |
 
 ## How it works
 
@@ -110,6 +113,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1                              # the window
 ./build-release/kinetra_evo --seed 1 --unschooled                 # the same meadow without school
 ./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
+./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain   # a film
 ```
 
 The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build.
@@ -121,6 +125,9 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--frames N` | Close the window after N frames | no limit |
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
 | `--report N` | Simulated seconds between two lines of the census | 30 |
+| `--record FILE.gif` | Film the run into an animated GIF and exit; `--seconds` is then the simulated time filmed | 120 seconds |
+| `--speed N` | With `--record`: simulated seconds per second of film, 1 to 1000 | 4 |
+| `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 
 **The window.** Creatures are discs in their tribe's color, brighter with more energy, with a light dot where they face; food is green, rocks are gray. The two lines at the bottom left count the meadow, and the graph at the bottom right shows the number of creatures over the last ten simulated minutes. A click on a creature selects it: a ring, the reach of its senses, a line to the food it smells, and at the right its brain at work, with every sense, hidden unit and output as a square (orange positive, blue negative) and its heavier weights as lines. A build without the runtime has no window and needs `--seconds`.
 
@@ -132,6 +139,8 @@ The program first prints what the school did. Five simulated minutes without a w
 | Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
 | Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, Exit |
 | Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed) and ZOOM |
+
+**The film.** `--record` draws the run as the window shows it, twenty frames per second of film at half the window's size, and writes each frame into a GIF with the lab's own writer: a color table per frame, and only the pixels that changed. Four simulated minutes at speed 12 are 401 frames of 640 by 400 pixels in about 6 MB and take some eight seconds to film (measured on 2026-12-05 with software rendering). The window is on screen while it films; where there is no display, SDL's offscreen driver films just the same (`SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`), which is how the tests run it.
 
 The census of a run without a window lists per interval the creatures, the food, the mean and the largest generation, the mean energy, and the births, the starved, the dead of age, the pieces eaten and the rescues since the start.
 
@@ -152,7 +161,7 @@ The census of a run without a window lists per interval the creatures, the food,
 
 ## Tests
 
-`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) and the school (lessons within range, the same lessons twice, a pupil that imitates and then forages better). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, nothing outside the walls, and a click that opens a brain. `kinetra_smoke:evo` runs the window for 120 frames, and `kinetra_evo_arguments:` checks the program's refusals. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
+`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) and the school (lessons within range, the same lessons twice, a pupil that imitates and then forages better). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, nothing outside the walls, and a click that opens a brain. The GIF writer is tested against a decoder written for the test (`film_tests.cpp`): frames read back exactly, a still picture costs little, a frame with more colors than a table holds stays close, a long frame fills the dictionary and starts it again. A graphics case films a session and checks the file and what the film did to the session. `kinetra_smoke:evo` runs the window for 120 frames, `kinetra_smoke:evo-record` films six simulated seconds into the build directory, and `kinetra_evo_arguments:` checks the program's refusals. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
 
 ```sh
 cmake --build --preset dev --target kinetra_evo_tests kinetra_evo
@@ -164,7 +173,9 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 ## Open points
 
 - The lab is not registered in the bundled launcher, the capture tool or the release zip: that changes shared code and recordings, and is a change of its own.
-- Recordings of a run as GIFs, rendered without a window, and storage that keeps generations to look at again (issue 475).
+- Storage that keeps generations to look at again (issue 475).
+- A film is half the window's size, at which the small text of the brain panel cannot be read; a film at full size, or a larger panel while filming, is due.
+- A film shows one run; a film that sets generations side by side, or one made by the daily video's steps (issue 487), is not there yet.
 - Schools at Dotio (its enemies) and at i4sim (its movers), each with a tribe, so that the three compete in one meadow.
 - Predators and prey, signals between creatures, and learning within a lifetime, as the issue sketches.
 - An evolved creature as a short code to share, and an evolved brain back in a lab (issue 480).
