@@ -174,8 +174,9 @@ TEST_CASE("tool mode draws loose stones and marks both work sites") {
     const auto &world = application.world();
     REQUIRE(!world.stones().empty());
     CHECK(is_color(pixel_at(runtime, world.stones().front()), {.94f, .71f, .36f}));
-    REQUIRE(world.work_sites());
-    for (const auto site : *world.work_sites()) {
+    const auto sites = world.work_sites();
+    REQUIRE(sites);
+    for (const auto site : *sites) {
         const auto center = runtime.camera.world_to_screen(site);
         const auto reach = settings.creature_radius * runtime.camera.pixels_per_unit * 1.4f;
         const Vec2 extent{reach, reach};
