@@ -78,7 +78,7 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
     entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
     entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
     // How well the enemies think (#248): the levels that run, 0 the original game's pursuit.
-    entries.push_back(kinetra::debug_count("STRENGTH", tuning.strength, 0, searched_strength));
+    entries.push_back(kinetra::debug_count("STRENGTH", tuning.strength, 0, max_strength));
     entries.push_back(
         {.label = "PASSING",
          .action =

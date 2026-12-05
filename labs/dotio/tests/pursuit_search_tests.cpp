@@ -1,5 +1,7 @@
 // The pursuit search of #248 (dotio/ai/pursuit_search.h): the window the search plays on, the
-// search with its noise, the group and its goals, and the enemies that cut the player off.
+// search with its noise, alpha-beta and Monte Carlo tree search by group size and their rewards,
+// the group and its goals, a level that overrides the strength's, and the enemies that cut the
+// player off.
 #include "dotio/ai/pursuit_search.h"
 #include "dotio/application.h"
 #include "dotio/testing/worlds.h"
@@ -151,6 +153,86 @@ TEST_CASE("a search without noise is plain alpha-beta, and its draws are a fixed
     CHECK_THROWS_AS(search.search(game, root, strength_levels[0], noise), std::invalid_argument);
 }
 
+TEST_CASE("a group of three searches by Monte Carlo tree search from level 3, a smaller one by alpha-beta") {
+    auto world = loop_world(0);
+    const SearchWindow window(world->grid(), {top + 2, left + 5});
+    const auto game_of = [&](std::size_t pursuers) {
+        return kinetra::PursuitGame(
+            window.vertex_count(), window.links(), window.exits(),
+            pursuit_rules(std::vector<std::uint32_t>(pursuers, kinetra::pursuit_equal_speed),
+                          window.capture()));
+    };
+    const std::size_t player = *window.vertex({top + 2, left + 5});
+    const std::array three{*window.vertex({top, left + 1}), *window.vertex({top, left + 5}),
+                           *window.vertex({top, left + 9})};
+    const auto group = game_of(3);
+    const auto root = group.start(player, three);
+    const auto &level = strength_levels[3];
+    REQUIRE(level.group_size == 3);
+    REQUIRE(level.monte_carlo_from == 3);
+    std::mt19937 random(11), untouched(11);
+    const auto plan = PursuitSearch{}.search(group, root, level, random);
+    CHECK(plan.monte_carlo);
+    CHECK_MESSAGE(random == untouched, "greedy playouts and no noise draw nothing");
+    CHECK(plan.nodes >= 2);
+    CHECK(plan.nodes <= level.budget + 1);
+    REQUIRE_FALSE(plan.line.empty());
+    REQUIRE(plan.goals.size() == 3);
+    REQUIRE(plan.paths.size() == 3);
+    // Each path starts on its pursuer's cell and ends on its goal, one move at a time.
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(plan.paths[i].front() == three[i]);
+        CHECK(plan.paths[i].back() == plan.goals[i]);
+    }
+    // The same search again, in a fresh object, gives the same plan.
+    const auto again = PursuitSearch{}.search(group, root, level, random);
+    CHECK(again.line == plan.line);
+    CHECK(again.goals == plan.goals);
+    CHECK(again.nodes == plan.nodes);
+
+    // Two pursuers at level 3 search by alpha-beta with the level's budget.
+    const auto pair = game_of(2);
+    const std::array two{three[0], three[1]};
+    const auto pair_plan = PursuitSearch{}.search(pair, pair.start(player, two), level, random);
+    CHECK_FALSE(pair_plan.monte_carlo);
+    CHECK(pair_plan.depth >= 1);
+    // A level without a tree searches three by alpha-beta too.
+    auto alpha_beta = level;
+    alpha_beta.monte_carlo_from = 0;
+    CHECK_FALSE(PursuitSearch{}.search(group, root, alpha_beta, random).monte_carlo);
+}
+
+TEST_CASE("a value's reward ranks captures below every position that goes on, within [0, 1]") {
+    auto world = loop_world(0);
+    const SearchWindow window(world->grid(), {top + 2, left + 5});
+    const kinetra::PursuitGame game(window.vertex_count(), window.links(), window.exits(),
+                                    pursuit_rules({kinetra::pursuit_equal_speed}, window.capture()));
+    const std::array<std::array<int, cell_moves>, 1> rows{};
+    const kinetra::GameValue scale = 96;
+    const NoisyPursuitGame noisy(game, rows, scale);
+    const kinetra::GameValue capture = game.rules().capture_value;
+    // Captures: sooner is lower, capped at the horizon, all below an evaluation of zero.
+    CHECK(noisy.reward(-capture) == 0);
+    CHECK(noisy.reward(-capture + 1) < noisy.reward(-capture + 2));
+    CHECK(noisy.reward(-capture + kinetra::GameValue(NoisyPursuitGame::capture_horizon)) ==
+          NoisyPursuitGame::capture_reward);
+    CHECK(noisy.reward(-capture + 1000) == NoisyPursuitGame::capture_reward);
+    CHECK(NoisyPursuitGame::capture_reward < noisy.reward(0));
+    // Evaluations: from evaluation_reward at zero up to exactly 1 at the scale and beyond, where
+    // the arithmetic in another order rounded past 1.
+    CHECK(noisy.reward(0) == NoisyPursuitGame::evaluation_reward);
+    CHECK(noisy.reward(-5) == NoisyPursuitGame::evaluation_reward);
+    CHECK(noisy.reward(48) < noisy.reward(49));
+    CHECK(noisy.reward(scale) == 1.0);
+    CHECK(noisy.reward(scale * 10) == 1.0);
+    for (kinetra::GameValue value = 0; value <= scale; ++value) {
+        CHECK(noisy.reward(value) >= 0);
+        CHECK(noisy.reward(value) <= 1);
+    }
+    CHECK(noisy.playout_move(NoisyPursuitState{}, {3, 1, 2}) == 0);
+    CHECK_THROWS_AS(NoisyPursuitGame(game, rows, 0), std::invalid_argument);
+}
+
 TEST_CASE("noise moves the value of a pursuer's first move and nothing else") {
     auto world = loop_world(0);
     const SearchWindow window(world->grid(), {top + 2, left + 5});
@@ -248,6 +330,38 @@ TEST_CASE("a group keeps its search while no cell changes, and the player it see
     CHECK(world->pursuit_group()->player_cell == math::GridEntry{top + 2, left + 6});
 }
 
+TEST_CASE(
+    "at level 3 three pursuers form one group that searches by tree search, unless a level overrides it") {
+    auto world = loop_world(3);
+    pursuer(*world, 0, top, left + 1);
+    pursuer(*world, 1, top, left + 5);
+    pursuer(*world, 2, top, left + 9);
+    world->plan_pursuits();
+    const auto &group = world->pursuit_group();
+    REQUIRE(group);
+    CHECK(group->slots.size() == 3);
+    CHECK(group->monte_carlo);
+    CHECK(group->goals.size() == 3);
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        CHECK(world->get_enemies()[slot].pursuit_goal);
+    // An experiment's level replaces the strength's: here level 3 by alpha-beta alone.
+    auto alpha_beta = strength_levels[3];
+    alpha_beta.monte_carlo_from = 0;
+    world->override_strength_level(alpha_beta);
+    world->plan_pursuits();
+    REQUIRE(world->pursuit_group());
+    CHECK_FALSE(world->pursuit_group()->monte_carlo);
+    CHECK(world->pursuit_group()->slots.size() == 3);
+    // A level without a group plans nothing, whatever the strength.
+    world->override_strength_level(strength_levels[0]);
+    world->plan_pursuits();
+    CHECK_FALSE(world->pursuit_group());
+    CHECK_FALSE(world->get_enemies()[0].pursuit_goal);
+    world->override_strength_level(std::nullopt);
+    world->plan_pursuits();
+    CHECK(world->pursuit_group());
+}
+
 TEST_CASE("two pursuers at level 2 cut the player off around a loop where level 0 queues them on one side") {
     // Both start on the top row left of the middle, out of the player's sight: the left end is
     // the shorter way down for both.
@@ -266,12 +380,10 @@ TEST_CASE("two pursuers at level 2 cut the player off around a loop where level 
 
 TEST_CASE("strength is validated and the inspector shows the group and the goal") {
     EnemyTuning tuning;
-    tuning.strength = searched_strength;
-    CHECK_NOTHROW(validate(tuning));
-    tuning.strength = searched_strength + 1;
-    CHECK_THROWS_WITH_AS(validate(tuning),
-                         "Dotio strength 3: only 0 to 2 run until #248's step 9 adds the levels 3 and 4",
-                         std::invalid_argument);
+    for (int strength = 0; strength <= max_strength; ++strength) {
+        tuning.strength = strength;
+        CHECK_NOTHROW(validate(tuning));
+    }
     tuning.strength = -1;
     CHECK_THROWS_AS(validate(tuning), std::invalid_argument);
     tuning.strength = max_strength + 1;
@@ -303,6 +415,7 @@ TEST_CASE("strength is validated and the inspector shows the group and the goal"
     CHECK(row("GROUP") == "0");
     CHECK(row("MEMBER") == "YES");
     CHECK(row("PURSUIT GOAL") != "NONE");
+    CHECK(row("METHOD") == "ALPHA-BETA");
     CHECK(row("DEPTH").ends_with(" ROUNDS"));
     world.enemy_tuning().strength = 0;
     world.plan_pursuits();

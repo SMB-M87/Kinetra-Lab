@@ -6,6 +6,7 @@
 #include <kinetra/simulation/game_search.h>
 #include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/monte_carlo_search.h>
 #include <kinetra/simulation/pursuit_game.h>
 
 #include <array>
@@ -32,18 +33,25 @@ namespace dotio {
 class Grid;
 class Simulation;
 
-/// How well the enemies think at one strength level (#248, D5 and D6).
+/// How well the enemies think at one strength level (#248, D1, D5 and D6).
 struct StrengthLevel {
     /// Pursuers that search one game together, the nearest to the player; 0 at level 0, where
     /// every enemy pursues along its own shortest route, as the original game did.
     std::size_t group_size;
-    /// Positions one search may visit (kinetra::AlphaBetaSettings::node_budget).
-    std::uint64_t node_budget;
+    /// What one search may spend: positions visited by alpha-beta
+    /// (kinetra::AlphaBetaSettings::node_budget), or iterations of Monte Carlo tree search
+    /// (kinetra::MonteCarloSettings::iterations).
+    std::uint64_t budget;
+    /// The smallest group that searches by Monte Carlo tree search, where alpha-beta's tree is
+    /// too wide (D1); a smaller group searches by alpha-beta. 0: every group by alpha-beta.
+    std::size_t monte_carlo_from;
     /// The most a root move's value moves by, in evaluation units: the noise that makes a weaker
     /// group sometimes take the second-best move.
     int noise;
     /// How old the player's cell is that the search sees, in decision ticks (20 per second).
     int reaction_decisions;
+
+    friend bool operator==(const StrengthLevel &, const StrengthLevel &) = default;
 };
 
 /// The levels 0 to max_strength, by EnemyTuning::strength. Level 1 searches the nearest pursuer
@@ -51,14 +59,26 @@ struct StrengthLevel {
 /// default to be, the two nearest together without noise or delay, since both made every measure
 /// worse, with half the design's budget: the capture game gains with every node, while a game
 /// on Hard keeps at least half of level 0's updates per second (tests/strength_speed.cpp). The
-/// levels 3 and 4 are reserved for #248's step 9, which measures them; they do not run yet.
+/// levels 3 and 4 (#248's step 9) search the three and four nearest, a group of three or four by
+/// Monte Carlo tree search, a smaller one by alpha-beta with the same budget.
 inline constexpr std::array<StrengthLevel, max_strength + 1> strength_levels{{
-    {.group_size = 0, .node_budget = 0, .noise = 0, .reaction_decisions = 0},
-    {.group_size = 1, .node_budget = 200, .noise = 2, .reaction_decisions = 2},
-    {.group_size = 2, .node_budget = 1000, .noise = 0, .reaction_decisions = 0},
-    {.group_size = 3, .node_budget = 5000, .noise = 0, .reaction_decisions = 0},
-    {.group_size = 4, .node_budget = 20000, .noise = 0, .reaction_decisions = 0},
+    {.group_size = 0, .budget = 0, .monte_carlo_from = 0, .noise = 0, .reaction_decisions = 0},
+    {.group_size = 1, .budget = 200, .monte_carlo_from = 0, .noise = 2, .reaction_decisions = 2},
+    {.group_size = 2, .budget = 1000, .monte_carlo_from = 0, .noise = 0, .reaction_decisions = 0},
+    {.group_size = 3, .budget = 2000, .monte_carlo_from = 3, .noise = 0, .reaction_decisions = 0},
+    {.group_size = 4, .budget = 3000, .monte_carlo_from = 3, .noise = 0, .reaction_decisions = 0},
 }};
+
+/// UCT's exploration constant for the group's Monte Carlo tree search
+/// (kinetra::MonteCarloSettings::exploration), against the rewards of NoisyPursuitGame::reward().
+/// Measured in step 9 with three pursuers (capture-3): 0.05 to 0.25 capture alike, 0.5 and
+/// above later.
+inline constexpr double monte_carlo_exploration = 0.1;
+/// Rounds a Monte Carlo playout plays greedily from a new position before it evaluates: none,
+/// a new position is evaluated where it stands. The design's two greedy rounds (D1) captured
+/// later in step 9's measurement, since a greedy playout sends every pursuer down the same
+/// shortest route and blurs the moves apart.
+inline constexpr std::size_t playout_rounds = 0;
 
 /// The weights of the pursuers' evaluation (kinetra::PursuitWeights): the distances alone. The
 /// design's territory and exits (4 and 16, the distance 1) left a pursuer beyond the horizon
@@ -150,6 +170,11 @@ struct NoisyPursuitState {
 /// pursuers choose among the root's joint moves by their values plus the sum of their members'
 /// offsets. The moves, their order, the rounds and the capture are the game's. Borrows the game,
 /// which must outlive it.
+///
+/// It is also a kinetra::PlayoutGame and kinetra::RewardGame for kinetra::MonteCarloSearch: a
+/// playout plays the first move in the game's order, a pursuer's step nearest the evader and the
+/// evader's farthest from the nearest pursuer, the greedy playout of D1; and reward() ranks a
+/// value between the capture and the evaluation's bounds.
 class NoisyPursuitGame {
   public:
     using State = NoisyPursuitState;
@@ -157,10 +182,20 @@ class NoisyPursuitGame {
 
     /// The largest offset, by size: the noise of level 1.
     static constexpr int most_offset = 8;
+    /// The moves after which a capture's reward stops growing: a capture this late ranks as
+    /// the best capture for the evader, still below every position that goes on.
+    static constexpr std::size_t capture_horizon = 64;
+    /// The reward of the latest capture; positions that go on rank above it.
+    static constexpr double capture_reward = 0.1;
+    /// The reward of an evaluation of zero; the highest, 1, is reached at `reward_scale`.
+    static constexpr double evaluation_reward = 0.2;
 
-    /// `offsets` holds one row per pursuer of `game`, each offset within ±most_offset. Throws
-    /// std::invalid_argument for another number of rows or an offset out of that range.
-    NoisyPursuitGame(const kinetra::PursuitGame &game, std::span<const std::array<int, cell_moves>> offsets);
+    /// `offsets` holds one row per pursuer of `game`, each offset within ±most_offset;
+    /// `reward_scale` is the evaluation that reward() maps to 1, such as twice the root's, at
+    /// least 1. Throws std::invalid_argument for another number of rows, an offset out of that
+    /// range or a scale below 1.
+    NoisyPursuitGame(const kinetra::PursuitGame &game, std::span<const std::array<int, cell_moves>> offsets,
+                     kinetra::GameValue reward_scale = 1);
 
     bool maximizing(const State &state) const { return game_->maximizing(state.inner); }
     void moves(const State &state, std::vector<Move> &out) const { game_->moves(state.inner, out); }
@@ -173,6 +208,14 @@ class NoisyPursuitGame {
     std::size_t depth_cost(const State &state, Move move) const {
         return game_->depth_cost(state.inner, move);
     }
+    /// The game it adds the noise to.
+    const kinetra::PursuitGame &inner() const { return *game_; }
+    /// The playout's move: the first in the game's order (kinetra::PursuitGame::moves()).
+    std::size_t playout_move(const State &, const std::vector<Move> &) const { return 0; }
+    /// A value's reward in [0, 1], non-decreasing, 1 best for the evader: a capture after p
+    /// moves ranks p / capture_horizon of the way up to capture_reward, an evaluation v at
+    /// evaluation_reward + (1 − evaluation_reward) × v / reward_scale, both clamped.
+    double reward(kinetra::GameValue value) const;
 
   private:
     /// The most noise one line draws: four pursuers at the largest offset.
@@ -180,6 +223,7 @@ class NoisyPursuitGame {
 
     const kinetra::PursuitGame *game_;
     std::vector<std::array<int, cell_moves>> offsets_;
+    kinetra::GameValue reward_scale_;
     /// One key per noise from -most_noise to most_noise, then one per mask of moved pursuers.
     kinetra::ZobristKeys keys_;
 };
@@ -193,25 +237,31 @@ struct PursuitPlan {
     std::vector<std::vector<std::size_t>> paths;
     /// The line of best play from the root: the vertices the movers go to.
     std::vector<std::size_t> line;
-    /// The rounds searched completely, the line's value with the noise, and the positions
-    /// visited (kinetra::AlphaBetaResult).
+    /// The rounds searched completely by alpha-beta, or the whole rounds of the most visited
+    /// line of Monte Carlo tree search; the line's value with the noise (alpha-beta only); and
+    /// the positions visited (alpha-beta) or kept in the tree (Monte Carlo).
     std::size_t depth{};
     kinetra::GameValue value{};
     std::uint64_t nodes{};
+    /// Whether Monte Carlo tree search found the line.
+    bool monte_carlo{};
 };
 
 /// The group search of the strength levels, reusable for many searches: it keeps one
 /// kinetra::AlphaBetaSearch, whose transposition table of 2^16 entries is allocated once per
-/// node budget.
+/// budget, and one kinetra::MonteCarloSearch.
 ///
-/// A search is minimax with alpha-beta and iterative deepening by whole rounds within the
-/// level's node budget, never a clock (D2), on NoisyPursuitGame: before the group chooses, each
+/// A group smaller than the level's StrengthLevel::monte_carlo_from searches by minimax with
+/// alpha-beta and iterative deepening by whole rounds within the level's budget of nodes; a
+/// larger one by Monte Carlo tree search (UCT) within its budget of iterations, each pursuer's
+/// move a level of the tree, a playout of playout_rounds greedy rounds, the most visited line
+/// its line (D1). Never a clock (D2), and on NoisyPursuitGame: before the group chooses, each
 /// pursuer's first move gets the level's noise, per pursuer and per move the sum of two uniform
 /// integers within half the level's amount (kinetra::uniform_index), drawn from `noise`. So a
 /// joint move's value moves by the sum of its members' draws, and a weaker group sometimes takes
 /// the second-best way without moving erratically (D6). The draws are a fixed number per search:
-/// two per pursuer and move, none at a level without noise. Not thread-safe; one object per
-/// thread.
+/// two per pursuer and move, none at a level without noise; the tree search draws nothing, its
+/// playouts being greedy. Not thread-safe; one object per thread.
 class PursuitSearch {
   public:
     /// Searches `root` of `game` at `level`, drawing the noise from `noise`. A root that has
@@ -221,7 +271,13 @@ class PursuitSearch {
                        const StrengthLevel &level, std::mt19937 &noise);
 
   private:
+    PursuitPlan alpha_beta(const NoisyPursuitGame &game, const kinetra::PursuitState &root,
+                           std::uint64_t budget);
+    PursuitPlan monte_carlo(const NoisyPursuitGame &game, const kinetra::PursuitState &root,
+                            std::uint64_t budget, std::mt19937 &random);
+
     std::optional<kinetra::AlphaBetaSearch<NoisyPursuitGame>> search_;
+    std::optional<kinetra::MonteCarloSearch<NoisyPursuitGame>> tree_;
 };
 
 /// The group of one decision tick and what it searched, as the inspector shows it.
@@ -232,9 +288,11 @@ struct PursuitGroup {
     math::GridEntry player_cell;
     /// The members' goals, legacy pixels of the resident window, in the order of `slots`.
     std::vector<kinetra::Vec2> goals;
-    /// The search's depth in rounds and the positions it visited.
+    /// The search's depth in rounds, the positions it visited or kept, and whether it searched
+    /// by Monte Carlo tree search (PursuitPlan).
     std::size_t depth{};
     std::uint64_t nodes{};
+    bool monte_carlo{};
 };
 
 /// Forms the group of each decision tick and gives its members their pursuit goals (D4).
@@ -262,6 +320,10 @@ class PursuitPlanner {
     void shift(Simulation &world);
     /// The group of the last decision tick, none when there was none.
     const std::optional<PursuitGroup> &group() const { return group_; }
+    /// The level the planner plays instead of strength_levels[EnemyTuning::strength], or none
+    /// for that one again (Simulation::override_strength_level()). Takes effect at the next
+    /// decision tick; forget() keeps it.
+    void override_level(std::optional<StrengthLevel> level) { override_ = level; }
 
   private:
     /// What a search depended on beside the window, whose change forgets it: equal keys give
@@ -271,7 +333,7 @@ class PursuitPlanner {
         std::size_t player{};
         /// Per member, by slot: its slot, generation and speed.
         std::vector<std::size_t> members;
-        int level{};
+        StrengthLevel level{};
         bool operator==(const Key &) const = default;
     };
     void clear_goals(Simulation &world);
@@ -291,6 +353,7 @@ class PursuitPlanner {
     PursuitPlan plan_;
     std::vector<std::size_t> planned_slots_;
     std::optional<PursuitGroup> group_;
+    std::optional<StrengthLevel> override_;
     bool goals_set_{};
 };
 } // namespace dotio
