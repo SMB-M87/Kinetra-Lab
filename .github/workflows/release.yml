@@ -1,16 +1,20 @@
-# Publishes a ready-to-run Windows zip (launcher, applications, SDL2.dll,
-# i4sim blueprints, licenses) as a GitHub Release asset, so trying Kinetra-Lab
-# needs no compiler. See tools/release/README.md.
+# Builds a ready-to-run Windows zip (launcher, applications, SDL2.dll, i4sim blueprints,
+# licenses) and publishes it with a version, so trying Kinetra-Lab needs no compiler. See
+# tools/release/README.md.
 #
-# - A push to main refreshes the pre-release "main-build"; its zip has a fixed
-#   download URL that the README links to. The "changes" job skips the build when
-#   nothing that goes into the zip changed since the commit main-build was built
-#   from: tools/release/needs_build.sh, the decision CI uses too (only Markdown,
-#   docs/ or .agents/ in Lab, apart from README.md, docs/media/ and the blueprints,
-#   and in a moved Kinetra range also .claude/, .codex/config.toml, .github/ or tools/,
-#   apart from its README.md and docs/media/). main-build then stays on that commit.
-# - A tag v* publishes a release of its own with the same zip, always built.
-# - workflow_dispatch always builds; on main it also refreshes main-build.
+# - A tag v* publishes the zip in the version's release, where tour.yml adds the version's
+#   video. Nothing else publishes: a release is a version, with its text, its video and its
+#   zip (the user's decision of 2026-12-05; before it, every push to main refreshed a
+#   pre-release "main-build").
+# - A push to main only proves that the zip still builds, so that a version's tag is not the
+#   first to find out. The "changes" job skips that build when nothing that goes into the
+#   zip changed in the push: tools/release/needs_build.sh, the decision CI uses too (only
+#   Markdown, docs/ or .agents/ in Lab, apart from README.md, docs/media/ and the
+#   blueprints, and in a moved Kinetra range also .claude/, .codex/config.toml, .github/ or
+#   tools/, apart from its README.md and docs/media/).
+# - workflow_dispatch builds the zip of the chosen branch. Like a push to main it keeps the
+#   zip as an artifact of the run and publishes nothing; run on a tag v*, it publishes that
+#   version's zip again.
 #
 # Ubuntu 24.04 cross-builds the zip with MinGW-w64 (the "windows" preset). The build links
 # the GCC runtime statically and checks that the executables need only SDL2.dll and
@@ -27,17 +31,20 @@ on:
 permissions:
   contents: read
 
+# The runs of one tag wait for each other, because they write the same release. A run for a
+# branch publishes nothing and stands alone, by its commit: a run that waited behind another
+# would be dropped when a third arrives, and its push would never be built.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ startsWith(github.ref, 'refs/tags/') && github.ref || github.sha }}
   cancel-in-progress: false
 
 env:
   PACKAGE: Kinetra-Lab-windows-x64
 
 jobs:
-  # Only for a push to main: compares HEAD with the commit of the main-build tag. Any doubt
-  # (no tag, a failed decision) builds, because package runs unless this job succeeded and
-  # said "false".
+  # Only for a push to main: compares the pushed commit with main as it was before the push.
+  # Any doubt (no commit before it, a failed decision) builds, because package runs unless
+  # this job succeeded and said "false".
   changes:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -51,17 +58,14 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - name: Decide whether the zip can have changed since main-build
+      - name: Decide whether the push can have changed the zip
         id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          if base=$(git rev-parse -q --verify 'refs/tags/main-build^{commit}'); then
-            build=$(tools/release/needs_build.sh "$base" "$GITHUB_SHA")
-          else
-            echo "No main-build tag; the zip is built."
-            build=true
-          fi
+          build=$(tools/release/needs_build.sh "$BEFORE" "$GITHUB_SHA")
           if [ "$build" = false ]; then
-            echo "::notice title=Release not rebuilt::Nothing that goes into the zip changed since ${base::7} (tools/release/needs_build.sh); main-build keeps the zip built from that commit."
+            echo "::notice title=Zip not built::Nothing that goes into the zip changed since ${BEFORE::7} (tools/release/needs_build.sh)."
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
 
@@ -142,10 +146,11 @@ jobs:
           path: dist/${{ env.PACKAGE }}.zip
           if-no-files-found: error
 
+  # Only a version publishes. For a branch the zip stays an artifact of the run.
   publish:
     needs: package
     # Explicit: the default success() also looks at changes, which is skipped for a tag.
-    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    if: ${{ !cancelled() && needs.package.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -156,7 +161,6 @@ jobs:
     steps:
       # Only what writes the release's text: the script and the versions' pages.
       - uses: actions/checkout@v7
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
           sparse-checkout: |
             tools/release
@@ -166,8 +170,7 @@ jobs:
         with:
           name: ${{ env.PACKAGE }}
 
-      - name: Publish a tagged release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish the version's release
         run: |
           tag="${GITHUB_REF_NAME}"
           # The version's own text (tools/release/README.md#versions); without one, GitHub's
@@ -189,13 +192,3 @@ jobs:
               gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
             fi
           fi
-
-      - name: Refresh the main-build pre-release
-        if: github.ref == 'refs/heads/main'
-        run: |
-          gh release delete main-build --cleanup-tag --yes || true
-          gh release create main-build "${PACKAGE}.zip" \
-            --prerelease \
-            --target "${GITHUB_SHA}" \
-            --title "Kinetra-Lab main build" \
-            --notes "Windows build of main at ${GITHUB_SHA::7}, refreshed on every merge that can change the zip. Unzip and start kinetra.exe; see README.txt in the zip. For a fixed version, use a release tagged v*."
