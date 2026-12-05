@@ -80,6 +80,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.infeasible_stop_ticks = simulation.motion().infeasible_safety_stop_ticks();
     result.border_contact_ticks = simulation.motion().border_contact_ticks();
     result.infeasible_solves = simulation.motion().infeasible_solves();
+    result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
     return result;

@@ -49,6 +49,9 @@ struct MotionRun {
     /// border; and the mover-ticks whose reciprocal avoidance was infeasible
     /// (`MotionStep::infeasible_solves()`).
     std::uint64_t border_stop_ticks{}, infeasible_stop_ticks{}, border_contact_ticks{}, infeasible_solves{};
+    /// Mover-ticks in which guaranteed avoidance had a pair outside the guarantee
+    /// (`MotionStep::unguarded_solves()`); zero without it.
+    std::uint64_t unguarded_solves{};
     /// Ticks run after the warm-up, and over them: products completed per simulated hour,
     /// zero without such ticks; mover-seconds waiting by displacement
     /// (`FlowMetrics::waiting_by_displacement()`); and mover-seconds with an active goal.

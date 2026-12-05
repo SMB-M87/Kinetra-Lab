@@ -43,6 +43,11 @@ void Agent::leave_trip(kinetra::Vec2 goal) {
     trip_.stop();
 }
 
+void Agent::hold_at(kinetra::Vec2 point) {
+    if (holding() && kinetra::finite(point))
+        goal_ = point;
+}
+
 void Agent::invalidate_route() {
     trip_.invalidate();
     // A wanderer that found no leg chooses one at once.

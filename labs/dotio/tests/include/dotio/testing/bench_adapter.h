@@ -129,6 +129,11 @@ struct BenchVariant {
     /// `"strength": 0`, how well the enemies think (#248, D5, EnemyTuning::strength): 0 is
     /// today's pursuit, 1 and 2 the group search; 3 and 4 fail until #248's step 9 adds them.
     int strength{};
+    /// `"forces": {...}`, the state forces a variant sets, for `kinetra_bench tune` (#248, step 7):
+    /// `wander`, `attack`, `pursue`, `recover` and `kamikaze`, each a number in [0,
+    /// max_state_force]; a force the object leaves out keeps EnemyTuning's default. Only the five
+    /// forces of this tuning are read; its wander mode and paths are the members above.
+    EnemyTuning forces;
 };
 
 /// Dotio's side of one experiment, built from its file's matrix. Every member function is safe
@@ -263,10 +268,12 @@ class BenchMetrics {
 /// `wander`, their routes smoothed and followed as `paths` asks and thinking at `strength`
 /// (EnemyTuning::strength, #248), against the scripted `player`, and counts what happens. With
 /// `events`, writes a line per counted event to it: `tick,slot,event,detail` (see the module
-/// README). Throws std::invalid_argument for a strength that does not run.
+/// README). The enemies push with the five state forces of `forces`, by default EnemyTuning's.
+/// Throws std::invalid_argument for a strength that does not run.
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths = {}, std::ostream *events = nullptr,
-                          PlayerStrategy player = PlayerStrategy::walker, int strength = 0);
+                          PlayerStrategy player = PlayerStrategy::walker, const EnemyTuning &forces = {},
+                          int strength = 0);
 
 /// A bounded arena of the capture game (#248): the largest connected part of the free cells of
 /// a 16×16-cell cut from Dotio's terrain, as a graph whose vertices are those cells, linked as

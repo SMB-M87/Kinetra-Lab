@@ -136,7 +136,14 @@ LocalSteering local_acceleration(TickContext &context, const SteeredBody &steere
         // the velocity the body wants and what it would do alone, for the aids and the recorded
         // forces.
         ReciprocalSteerForces parts;
-        if (aided || record.records_forces())
+        if (steered.velocity) {
+            // A formation slot's velocity (#247, step 12) is what the agent wants, in place of
+            // seek's; alone it is what avoidance chooses toward it without a neighbor.
+            parts.desired = parts.preferred = *steered.velocity;
+            parts.result = avoid_collisions(self, *steered.velocity, agents, dt, avoidance);
+            if (aided || record.records_forces())
+                parts.alone = avoid_collisions(self, *steered.velocity, {}, dt, avoidance).acceleration;
+        } else if (aided || record.records_forces())
             parts = reciprocal_steer_forces(self, target, agents, dt, steering, avoidance);
         else
             parts.result = reciprocal_steer(self, target, agents, dt, steering, avoidance);
@@ -355,9 +362,10 @@ void SteerAgents::run(TickContext &tick) {
         // for a wall it passes.
         const bool own_terrain = agent.steers_without_route() || agent.holding();
         const bool guaranteed = tick.reciprocal_avoidance && tick.tuning.motion.geometry.guaranteed_avoidance;
-        const auto &steered =
-            tick.steered.emplace_back(SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i],
-                                                  own_terrain || guaranteed, guaranteed && !own_terrain});
+        const auto &steered = tick.steered.emplace_back(
+            SteeredBody{tick.bodies.mover_index(agent.body()), tick.targets[i], own_terrain || guaranteed,
+                        guaranteed && !own_terrain,
+                        i < tick.slot_velocities.size() ? tick.slot_velocities[i] : std::nullopt});
         const auto steering = local_acceleration(tick, steered);
         if (steering.limited)
             ++tick.avoidance_limited;

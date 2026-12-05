@@ -31,7 +31,7 @@ std::string_view invariant_name(Invariant invariant) {
 }
 
 InvariantChecker::InvariantChecker(const MotionSettings &expected, kinetra::Vec2 floor)
-    : safety_stop_(expected.safety_stop), speed_(speed_per_step(expected)),
+    : safety_stop_(safety_stop_on(expected)), speed_(speed_per_step(expected)),
       acceleration_(acceleration_limit_per_step(expected)), floor_(floor) {
     if (!(floor.x > 0) || !(floor.y > 0) || !kinetra::finite(floor))
         throw std::invalid_argument("InvariantChecker needs a floor of positive size");

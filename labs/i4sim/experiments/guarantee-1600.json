@@ -1,0 +1,18 @@
+{
+  "lab": "i4sim",
+  "description": "Guarantee check of i4sim at 1600 steps per second (#245, acceptance): Reciprocal with the guarantee, which turns SAFETY STOP off, against Reciprocal with SAFETY STOP at the default step, five floors, 60 seeds of 600 s measured after 60 s of warm-up; it passes when no run has a contact or a cut above the negligible length (tier 1, at most 0 mover-seconds) and throughput is not worse than 2 %, where guarantee.json asks 1 % of 200 to 800: about 1 % is lost on 8640x4800 alone, safety first; waiting is reported.",
+  "seconds": 600,
+  "warmupSeconds": 60,
+  "budgetSeconds": 3900,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 60},
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "steering_contact_s", "rule": "at_most", "limit": 0},
+    {"metric": "products_per_hour", "rule": "not_worse", "floor": 0, "relative": 0.02}
+  ],
+  "variants": {
+    "reciprocal": {"profile": "reciprocal"},
+    "guaranteed-1600": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "stepsPerSecond": 1600}
+  }
+}

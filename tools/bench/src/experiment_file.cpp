@@ -1,6 +1,5 @@
 #include "bench/experiment_file.h"
-
-#include <nlohmann/json.hpp>
+#include "experiment_fields.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,10 +11,9 @@
 #include <stdexcept>
 
 namespace bench {
-namespace {
-/// Keeps an object's keys in the file's order, so the variants run in the order written.
-using Json = nlohmann::ordered_json;
+using detail::Json;
 
+namespace {
 constexpr std::uint64_t largest_seed = std::numeric_limits<std::uint32_t>::max();
 
 const Json &member(const Json &root, const char *key) {
@@ -50,6 +48,9 @@ std::uint32_t seed_value(const Json &entry) {
     return entry.get<std::uint32_t>();
 }
 
+} // namespace
+
+namespace detail {
 std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
     std::vector<std::uint32_t> list;
     if (seeds.is_object()) {
@@ -78,6 +79,9 @@ std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
     }
     return list;
 }
+} // namespace detail
+
+namespace {
 /// The number `key` of a gate, finite and zero or more; `what` names it in the error.
 double gate_amount(const Json &gate, const char *key, const std::string &what) {
     if (!gate.contains(key) || !gate.at(key).is_number() || !std::isfinite(gate.at(key).get<double>()) ||
@@ -86,7 +90,9 @@ double gate_amount(const Json &gate, const char *key, const std::string &what) {
     return gate.at(key).get<double>();
 }
 
-/// One entry of `gates`, which may not name a metric of `earlier` again.
+} // namespace
+
+namespace detail {
 Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
     if (!gate.is_object())
         throw std::runtime_error("Every gate must be an object {\"metric\", \"margin\"}");
@@ -143,7 +149,7 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
         throw std::runtime_error("Duplicate gate: " + read.metric);
     return read;
 }
-} // namespace
+} // namespace detail
 
 ExperimentFile parse_experiment_file(std::string_view text) {
     Json root;
@@ -195,7 +201,7 @@ ExperimentFile parse_experiment_file(std::string_view text) {
         file.matrix.scenarios.push_back(name);
     }
 
-    file.matrix.seeds = parse_seeds(member(root, "seeds"));
+    file.matrix.seeds = detail::parse_seeds(member(root, "seeds"));
 
     const auto &variants = member(root, "variants");
     if (!variants.is_object() || variants.empty())
@@ -228,7 +234,7 @@ ExperimentFile parse_experiment_file(std::string_view text) {
         if (!gates.is_array() || gates.empty())
             throw std::runtime_error("gates must be a list of at least one gate {\"metric\", \"margin\"}");
         for (const auto &gate : gates)
-            file.gates.push_back(parse_gate(gate, file.gates));
+            file.gates.push_back(detail::parse_gate(gate, file.gates));
     }
     return file;
 }

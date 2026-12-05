@@ -4,7 +4,8 @@
 find_package(nlohmann_json 3.11 REQUIRED)
 
 # The lab-neutral part: the experiment file and the tables.
-add_library(kinetra_bench_core STATIC src/comparison.cpp src/experiment_file.cpp src/run_record.cpp src/tables.cpp)
+add_library(kinetra_bench_core STATIC src/comparison.cpp src/experiment_file.cpp src/run_record.cpp src/tables.cpp
+    src/tuning.cpp)
 target_include_directories(kinetra_bench_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_bench_core PUBLIC Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
 
@@ -27,11 +28,13 @@ target_link_libraries(kinetra_bench PRIVATE kinetra_bench_core kinetra_i4sim_ben
 kinetra_i4sim_bundle_blueprints(kinetra_bench)
 
 kinetra_add_doctest(kinetra_bench_tests PREFIX kinetra_bench
-    SOURCES tests/bench_tests.cpp tests/comparison_tests.cpp LIBRARIES kinetra_bench_core kinetra_i4sim_bench_adapter)
+    SOURCES tests/bench_tests.cpp tests/comparison_tests.cpp tests/tuning_tests.cpp
+    LIBRARIES kinetra_bench_core kinetra_i4sim_bench_adapter)
 kinetra_i4sim_bundle_blueprints(kinetra_bench_tests)
 # The experiment files and the standard recording, read from the source tree.
 target_compile_definitions(kinetra_bench_tests PRIVATE
-    KINETRA_BENCH_EXPERIMENT_DIR="${PROJECT_SOURCE_DIR}/labs/i4sim/experiments")
+    KINETRA_BENCH_EXPERIMENT_DIR="${PROJECT_SOURCE_DIR}/labs/i4sim/experiments"
+    KINETRA_BENCH_TOOL_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME kinetra_bench_end_to_end COMMAND ${CMAKE_COMMAND}
     "-DBENCH=$<TARGET_FILE:kinetra_bench>"
     "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/smoke.json"
@@ -41,6 +44,13 @@ add_test(NAME kinetra_bench_end_to_end COMMAND ${CMAKE_COMMAND}
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/end-to-end"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/end_to_end.cmake")
 set_tests_properties(kinetra_bench_end_to_end PROPERTIES LABELS unit)
+# The smoke of `tune` (#248): one Dotio force over two generations, twice; never a full tuning.
+add_test(NAME kinetra_bench_tune_smoke COMMAND ${CMAKE_COMMAND}
+    "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+    "-DTUNING=${CMAKE_CURRENT_SOURCE_DIR}/tests/tune-smoke.json"
+    "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tune-smoke"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tune_smoke.cmake")
+set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS unit TIMEOUT 300)
 
 # One cheap slice of each lab's standard experiment against its committed recording, so that
 # every pull request keeps the recordings bit for bit: seed 1 of Demo's and Dotio's, and seed 1

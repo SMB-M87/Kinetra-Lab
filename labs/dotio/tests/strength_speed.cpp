@@ -24,11 +24,11 @@ int main() {
     using namespace dotio::testing;
     double level_0 = 0, level_2 = 0;
     for (std::uint32_t seed = 1; seed <= seeds; ++seed) {
-        level_0 += play_behavior(seed, dotio::Difficulty::hard, ticks, dotio::WanderMode::steering, {}, nullptr,
-                                 PlayerStrategy::walker, 0)
+        level_0 += play_behavior(seed, dotio::Difficulty::hard, ticks, dotio::WanderMode::steering, {},
+                                 nullptr, PlayerStrategy::walker, {}, 0)
                        .seconds;
-        level_2 += play_behavior(seed, dotio::Difficulty::hard, ticks, dotio::WanderMode::steering, {}, nullptr,
-                                 PlayerStrategy::walker, 2)
+        level_2 += play_behavior(seed, dotio::Difficulty::hard, ticks, dotio::WanderMode::steering, {},
+                                 nullptr, PlayerStrategy::walker, {}, 2)
                        .seconds;
     }
     // Updates per second are ticks over seconds, and both strengths ran as many ticks.

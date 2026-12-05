@@ -122,10 +122,10 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
 }
 
 /// Runs `scenario` under `profile` at `steps_per_second` with the numerical foundation's
-/// switches `numerics`, requires that it ends without contact, with every mover at its goal
-/// and without a stuck mover, and returns its outcome; `watch` sees every tick.
+/// switches `numerics` and #245's `geometry`, requires that it ends without contact, with every
+/// mover at its goal and without a stuck mover, and returns its outcome; `watch` sees every tick.
 Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned steps_per_second,
-            const NumericsSettings &numerics, const Watch &watch) {
+            const NumericsSettings &numerics, const Watch &watch, const GeometrySettings &geometry = {}) {
     Simulation simulation(load_blueprint(std::filesystem::path(__FILE__).parent_path() /
                                          (std::string(scenario.fixture) + ".json")));
     REQUIRE(simulation.fleet().movers.size() == scenario.goals.size());
@@ -136,6 +136,7 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned 
     motion.heatmap = false;
     motion.steps_per_second = steps_per_second;
     motion.numerics = numerics;
+    motion.geometry = geometry;
     simulation.configure_motion(motion);
     for (std::size_t mover = 0; mover < scenario.goals.size(); ++mover)
         REQUIRE_MESSAGE(simulation.move_to(mover, scenario.goals[mover]),
@@ -437,4 +438,21 @@ TEST_CASE(
 
 TEST_CASE("a narrow aisle under improved steering lets both movers arrive at the same times at every step") {
     check_convergence("narrow aisle", narrow_aisle, SteeringProfile::improved);
+}
+
+TEST_CASE("guaranteed avoidance keeps every pressure scenario free of contact without SAFETY STOP") {
+    // #245, step 6: Reciprocal with the guarantee, which turns SAFETY STOP off, at the default
+    // step and a finer one. run() requires no contact, every mover at its goal and none stuck;
+    // SAFETY STOP cuts nothing, as it no longer runs.
+    GeometrySettings geometry;
+    geometry.guaranteed_avoidance = true;
+    for (const auto &scenario : {i4sim::test::three_oncoming_scenario(),
+                                 i4sim::test::lane_intrusion_scenario(), i4sim::test::lane_stop_scenario(),
+                                 i4sim::test::simultaneous_scenario(), i4sim::test::narrow_aisle_scenario()})
+        for (const unsigned steps : {200u, 800u}) {
+            INFO(scenario.fixture << " at " << steps << " steps per second");
+            const auto outcome =
+                run(scenario, SteeringProfile::reciprocal, steps, {}, [](const Simulation &) {}, geometry);
+            CHECK(outcome.line.find(" contact_ticks=0 ") != std::string::npos);
+        }
 }

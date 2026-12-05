@@ -73,6 +73,8 @@ void MoverSteering::run(MoverStep &step) {
         ++avoidance_limited_;
     if (steered.infeasible)
         ++infeasible_solves_;
+    if (steered.unguarded)
+        ++unguarded_solves_;
     step.infeasible = steered.infeasible;
 }
 
@@ -116,8 +118,9 @@ struct MoverSteering::Call {
     const ValidBody &agent;
     /// Its aids, while it is aided; null otherwise.
     MoverAids *aids;
-    /// Set by Reciprocal's steering when its avoidance was infeasible.
-    bool infeasible{};
+    /// Set by Reciprocal's steering when its avoidance was infeasible, and under the guarantee
+    /// when a pair started outside it.
+    bool infeasible{}, unguarded{};
 };
 
 MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
@@ -144,7 +147,8 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
                   },
               .agent = valid_agents_[index],
               .aids = nullptr,
-              .infeasible = false};
+              .infeasible = false,
+              .unguarded = false};
     if (record_.aided(index)) {
         call.aids = &record_.start_aids(index);
         call.aids->position = read.body.position;
@@ -155,7 +159,7 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
     }
     const bool limited = std::visit([&](const auto &profile) { return steer_as(profile, call); },
                                     profile_steering(motion.settings.profile));
-    return {limited, call.infeasible};
+    return {limited, call.infeasible, call.unguarded};
 }
 
 bool MoverSteering::steer_as(const OriginalSteering &, Call &call) {
@@ -189,6 +193,70 @@ void MoverSteering::collision_force(Call &call) {
     }
     if (call.aids)
         call.aids->wanted = m.forces.desired;
+}
+
+namespace {
+/// The id of a border among a guaranteed mover's avoidance agents: above every mover index, so
+/// that no border shares an id with a mover.
+constexpr std::uint64_t border_agent_id = std::uint64_t{1} << 32;
+
+/// Border `edge`, horizontal or vertical, as a fixed box that guaranteed avoidance keeps a mover
+/// the clearance from, as it keeps two movers: the segment itself, `gap` thick on each side, so
+/// that a mover stays the clearance and `gap` from every point of it, its ends and the corners
+/// where borders meet included. A box moved beyond the border by the clearance less the gap,
+/// which would let a mover come within the gap as SAFETY STOP did, leaves the corner of a block
+/// open: within a clearance above the gap, no fixed shape keeps a mover from such a corner while
+/// it lets the mover slide along both of its sides within the gap.
+kinetra::AvoidanceAgent border_agent(std::size_t id, const Segment &edge, float gap) {
+    const bool horizontal = edge.start.y == edge.end.y;
+    const Vec2 half = (edge.end - edge.start) / 2;
+    kinetra::AvoidanceAgent agent;
+    agent.id = border_agent_id + id;
+    agent.cooperative = false;
+    agent.hard_only = true;
+    agent.position = edge.start + half;
+    agent.half_extents = horizontal ? Vec2{std::abs(half.x), gap} : Vec2{gap, std::abs(half.y)};
+    agent.radius = length(agent.half_extents);
+    return agent;
+}
+} // namespace
+
+kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion) {
+    kinetra::AvoidanceSettings avoidance;
+    avoidance.max_speed = motion.speed;
+    avoidance.max_acceleration = motion.acceleration_limit;
+    avoidance.horizon = motion.horizon;
+    avoidance.clearance = motion.scaled(clearance_mm);
+    avoidance.overlap_horizon = motion.reaction;
+    avoidance.relaxation = motion.relaxation();
+    avoidance.passing_bias = motion.passing_bias;
+    // The tolerances are relative: Kinetra derives them from the solver's speed and ignores the
+    // fields.
+    avoidance.tolerances = motion.tolerances();
+    avoidance.predicates =
+        motion.settings.geometry.exact_predicates ? Predicates::exact : Predicates::filtered;
+    // A mover moves by its end velocity over its step (Advance), the displacement the guarantee
+    // assumes by default, and brakes at the acceleration limit, its default deceleration.
+    avoidance.guarantee =
+        guaranteed_avoidance(motion.settings) ? AvoidanceGuarantee::hard : AvoidanceGuarantee::off;
+    return avoidance;
+}
+
+bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id) {
+    // Movers stopped by traffic do not cooperate: the others avoid them alone.
+    return body.motion != Motion::fixed && !fleet.movers[id].coordination.junction_waiting &&
+           !fleet.movers[id].coordination.corridor_waiting;
+}
+
+std::span<const kinetra::AvoidanceAgent> MoverSteering::guarded_agents(const Surroundings &around,
+                                                                       const PerTickSettings &motion) {
+    guarded_agents_.assign(around.agents.begin(), around.agents.end());
+    // The first entries of `edges` are the borders; the stop lines after them are traffic's, which
+    // shape the preferred velocity only.
+    for (std::size_t k = 0; k < around.border_ids.size(); ++k)
+        guarded_agents_.push_back(
+            border_agent(around.border_ids[k], around.edges[k], motion.scaled(border_gap_mm)));
+    return guarded_agents_;
 }
 
 namespace {
@@ -278,19 +346,8 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     // converge at first order (#244). So seek stays linear; the overlap escape, which integrates
     // the velocity itself, relaxes exactly.
     settings.relaxation = kinetra::Relaxation::linear;
-    AvoidanceSettings avoidance;
-    avoidance.max_speed = motion.speed;
-    avoidance.max_acceleration = motion.acceleration_limit;
-    avoidance.horizon = motion.horizon;
-    avoidance.clearance = settings.clearance;
-    avoidance.overlap_horizon = motion.reaction;
-    avoidance.relaxation = motion.relaxation();
-    avoidance.passing_bias = motion.passing_bias;
-    // The tolerances are relative: Kinetra derives them from the solver's speed and ignores the
-    // fields.
-    avoidance.tolerances = motion.tolerances();
-    avoidance.predicates =
-        motion.settings.geometry.exact_predicates ? Predicates::exact : Predicates::filtered;
+    const AvoidanceSettings avoidance = reciprocal_avoidance(motion);
+    const bool guaranteed = avoidance.guarantee == AvoidanceGuarantee::hard;
     // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
     // velocity of the aids.
     if (call.aids) {
@@ -300,19 +357,33 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     } else {
         m.forces.seek = kinetra::steer(start, read.target, {}, settings);
     }
-    const auto preferred = start.velocity + m.forces.seek;
+    const auto &around = read.around;
+    // Under the guarantee the border step and the stop lines shape the velocity the mover prefers,
+    // and the borders bound the result by hard constraints: a border step after the avoidance
+    // could turn its result into one that a hard constraint forbids.
+    const Vec2 seek = guaranteed ? constrain_borders(call.agent, m.forces.seek, around.edges, call.settings)
+                                 : m.forces.seek;
+    const auto preferred = start.velocity + seek;
     // i4sim velocities and accelerations are per step: one control step is dt = 1.
     const kinetra::AvoidanceAgent self{call.index, start.position,    start.velocity, bounding_radius(start),
                                        true,       start.half_extents};
-    const auto &around = read.around;
-    const auto result = avoid_collisions(self, preferred, around.agents, 1, avoidance);
+    const auto result = avoid_collisions(self, preferred,
+                                         guaranteed ? guarded_agents(around, motion)
+                                                    : std::span<const kinetra::AvoidanceAgent>(around.agents),
+                                         1, avoidance);
     if (call.aids)
         if (const auto contact = kinetra::first_contact(self, around.agents, avoidance))
             call.aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
     m.forces.acceleration = result.acceleration;
     m.forces.predictive = result.acceleration - m.forces.seek;
     call.infeasible = !result.feasible;
-    constrain(call);
+    call.unguarded = result.unguarded > 0;
+    if (guaranteed && length(m.forces.collision) == 0)
+        m.forces.border = seek - m.forces.seek;
+    else
+        // An overlap's collision force overrides the result, outside the guarantee, and the
+        // borders constrain it as they do without the guarantee.
+        constrain(call);
     const float border_guard =
         rounding_guard(border_correction_epsilons, std::max(length(m.forces.acceleration),
                                                             length(m.forces.acceleration - m.forces.border)));

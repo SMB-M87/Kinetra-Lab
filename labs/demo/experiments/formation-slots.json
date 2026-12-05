@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Formation slots in Fleet and Swarm (#247, step 12): each agent's own slot with a leg to it half a second ahead every quarter second, against slots assigned by least total squared distance and held by the slot's velocity, thirty seeds of a minute; it passes when the distance to the slot itself (slot_error) is better beyond 10 % and deep overlaps and contact episodes are not worse. The formation error is reported: it measures to the point half a second ahead, the old leg's goal, which a tracking agent does not head for (settled with the coordinator on 2026-12-05)",
+  "seconds": 60,
+  "budgetSeconds": 60,
+  "scenarios": ["fleet", "swarm"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "fixed",
+  "gates": [
+    {"metric": "slot_error", "rule": "better", "margin": 0.1},
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "contact_episodes", "rule": "not_worse", "floor": 1, "relative": 0.05}
+  ],
+  "variants": {
+    "fixed": {},
+    "assigned": {"paths": {"slotAssignment": true}}
+  }
+}

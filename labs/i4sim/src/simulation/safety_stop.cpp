@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/safety_stop.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -16,12 +17,6 @@ namespace {
 /// SAFETY STOP keeps a mover this far, in millimeters, from every neighbor: more than the
 /// rounding of a position on the largest floor, so a stopped pair never counts as touching.
 constexpr float safety_gap_mm = 0.05f;
-/// The same for a border, which a mover may touch, as at a parking place against a wall, but
-/// not cross: twice the rounding of a position on the largest floor. Sized as a rounding guard,
-/// it acts as a model threshold, so it stays in millimeters though every other guard is relative
-/// (#244, D7): derived from the coordinates, as half a float epsilon of them, it changes results
-/// beyond rounding, Improved's products per hour on 4320x2400 by -4 % [-7, -1] over ten seeds.
-constexpr float border_gap_mm = 0.001f;
 
 /// Shortens `move` to `cut` on each axis where `cut`, a share of `move` in [0, 1] from
 /// kinetra::box_pair_time_of_impact(), is shorter: a mover cut by several pairs keeps the
@@ -206,7 +201,7 @@ void SafetyStop::plan(MotionTick &tick, std::span<const MoverStep> steps) {
 
 void SafetyStop::run(MoverStep &step) {
     auto &goals = step.tick.goals;
-    if (!goals.motion.settings.safety_stop)
+    if (!safety_stop_on(goals.motion.settings))
         return;
     step.safety_stopped = true;
     const std::size_t i = step.mover;

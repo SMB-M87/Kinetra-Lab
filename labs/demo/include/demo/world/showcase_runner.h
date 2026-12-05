@@ -39,14 +39,17 @@ class ShowcaseRunner {
     /// The tick's first step: clears the passing events of the last tick, then advances the
     /// script by `tick.dt` and ends the passing plans of the agents it commanded, so the
     /// agents' navigation in this tick plans their new routes. Records no passing event.
-    /// Throws what Showcase::update() throws.
+    /// With the tuning's slot assignment (#247, step 12), the script assigns its slots from
+    /// where the agents stand, and with reciprocal avoidance fills `tick.slot_velocities` for
+    /// the agents that track their slots, each of which then holds at its slot
+    /// (Agent::hold_at()). Throws what Showcase::update() throws.
     void run(TickContext &tick);
 
   private:
     std::optional<Showcase> showcase_;
 
-    /// Advances the script by `dt` seconds and ends the passing plans of the agents it
-    /// commanded.
-    void advance(float dt, std::span<Agent> agents, PassingAdapter &passing);
+    /// Advances the script by `dt` seconds, keeping its slots as `keeping` says, and ends the
+    /// passing plans of the agents it commanded.
+    void advance(float dt, std::span<Agent> agents, PassingAdapter &passing, const SlotKeeping &keeping = {});
 };
 } // namespace demo

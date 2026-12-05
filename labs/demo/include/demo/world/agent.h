@@ -94,6 +94,10 @@ class Agent {
     /// the next retarget(). An agent that wanders holds at once, at its goal(), which for a
     /// new agent is its home.
     void hold_on_arrival();
+    /// Moves the point a holding agent holds at, and goal() with it, to `point`, as a formation
+    /// slot that the agent tracks moves (#247, step 12); nothing for an agent that does not
+    /// hold, and for a `point` that is not finite.
+    void hold_at(kinetra::Vec2 point);
     /// Plans the route again at the next active tick, for example after terrain changed;
     /// an agent that found no wander leg tries again then.
     void invalidate_route();

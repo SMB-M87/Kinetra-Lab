@@ -56,6 +56,16 @@ class Showcase {
     /// its lure. Throws std::out_of_range for an index beyond the slots, and in a shuttle or
     /// roam script, which has no slots.
     kinetra::Vec2 slot_target(std::size_t index) const;
+    /// Where the slot of agent `index` of a follow script is now (FollowScript::slot_position()).
+    /// Throws as slot_target().
+    kinetra::Vec2 slot_position(std::size_t index) const;
+    /// The velocity that holds agent `index` of a follow script, `agent` at `position` with top
+    /// speed `max_speed`, in its slot (FollowScript::tracking_velocity(), #247 step 12): for an
+    /// awake agent the script owns that holds, after an update whose SlotKeeping tracked; none
+    /// for any other agent, and in a shuttle or roam script. Throws std::out_of_range for an
+    /// index beyond agent_count().
+    std::optional<kinetra::Vec2> tracking_velocity(std::size_t index, const Agent &agent,
+                                                   kinetra::Vec2 position, float max_speed) const;
 
     /// Advances the script by `dt` seconds and commands the awake agents whose leg begins.
     /// A dormant agent waits until it wakes. In a shared turn the group does not wait for a
@@ -64,10 +74,12 @@ class Showcase {
     /// authored scenarios keep every agent awake). An agent released to a user's command misses
     /// the shared turns until it holds, then joins the next one at the group's stop.
     /// Returns the indices of the agents it commanded, valid until the next update(), so
-    /// the caller can end what their old goal started (a passing plan). Throws
+    /// the caller can end what their old goal started (a passing plan). A follow script keeps
+    /// its slots as `keeping` says (#247, step 12); the other scripts ignore it. Throws
     /// std::invalid_argument, before anything changes, for a negative or non-finite `dt`,
-    /// or when `agents` holds another number of agents than agent_count().
-    std::span<const std::size_t> update(float dt, std::span<Agent> agents);
+    /// or when `agents` holds another number of agents than agent_count(), and what
+    /// FollowScript::update() throws.
+    std::span<const std::size_t> update(float dt, std::span<Agent> agents, const SlotKeeping &keeping = {});
     /// Leaves agent `index` to a command of the user until it holds at that goal; then the
     /// script takes it back. Throws std::out_of_range for an index beyond agent_count().
     void release(std::size_t index);
@@ -77,6 +89,8 @@ class Showcase {
     using Script = std::variant<ShuttleScript, RoamScript, FollowScript>;
 
     Script script_;
+    /// Whether the last update's SlotKeeping tracked the slots by velocity.
+    bool tracking_{};
     /// Per agent, the seconds held and the user's release, and the agents commanded by the
     /// last update().
     ShowcaseLegs legs_;

@@ -78,8 +78,10 @@ void Arrive::run(MoverStep &step) const {
                 return contact && contact->penetration > 0;
             };
             // SAFETY STOP stops short of the gap, so the snap closes it; it only checks that
-            // the place touches no neighbor where that one stands now.
-            if (step.safety_stopped)
+            // the place touches no neighbor where that one stands now. So does guaranteed
+            // avoidance, under which the movers move in turn: one that moved before stands
+            // elsewhere than in the snapshot.
+            if (step.safety_stopped || guaranteed_avoidance(goals.motion.settings))
                 return std::none_of(around.neighbor_ids.begin(), around.neighbor_ids.end(),
                                     [&](std::size_t id) { return touches(goals.fleet.movers[id].body); });
             return std::none_of(around.neighbors.begin(), around.neighbors.end(), touches);

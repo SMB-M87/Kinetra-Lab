@@ -19,7 +19,7 @@ inline constexpr int most_pair_rounds = 16;
 /// run() applies the cut.
 ///
 /// The mover brakes at once, harder than its force allows, and may slide along what it
-/// stopped short of. `MotionSettings::safety_stop` is its switch: with the setting off the
+/// stopped short of. `safety_stop_on()` of the settings is its switch: with it off the
 /// step does nothing and says so (`MoverStep::safety_stopped` stays false). It keeps the
 /// counters of the run and, per mover, when it last stopped it, so a stop that goes on over
 /// consecutive ticks counts once.

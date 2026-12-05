@@ -18,6 +18,15 @@ namespace i4sim::detail {
 /// and parking places; also the steering clearance between movers.
 inline constexpr float clearance_mm = 2;
 
+/// The gap in millimeters that SAFETY STOP, and guaranteed avoidance in its place (#245), keep
+/// between a mover and a border, which a mover may touch, as at a parking place against a
+/// wall, but not cross: twice the rounding of a position on the largest floor. Sized as a
+/// rounding guard, it acts as a model threshold, so it stays in millimeters though every other
+/// guard is relative (#244, D7): derived from the coordinates, as half a float epsilon of them,
+/// it changes results beyond rounding, Improved's products per hour on 4320x2400 by -4 %
+/// [-7, -1] over ten seeds.
+inline constexpr float border_gap_mm = 0.001f;
+
 /// Speed in millimeters per second below which a mover counts as standing still.
 inline constexpr double stop_speed_mm_s = 10;
 /// Distance in millimeters below which two goal positions count as the same place, and a mover

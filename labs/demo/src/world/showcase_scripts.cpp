@@ -1,6 +1,8 @@
 #include "demo/world/showcase_scripts.h"
 
+#include <kinetra/simulation/assignment.h>
 #include <kinetra/simulation/random.h>
+#include <kinetra/simulation/slot_tracking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -99,40 +101,106 @@ FollowScript::FollowScript(std::vector<Lure> lures, std::vector<Slot> slots, boo
     for (const auto &slot : slots)
         if (slot.lure >= lures.size() || !kinetra::finite(slot.offset))
             throw std::invalid_argument("Every slot needs one of the lures and a finite offset");
-    for (const auto &lure : lures)
-        travelled_.push_back(std::fmod(lure.start, kinetra::loop_length(lure.loop)));
+    for (const auto &lure : lures) {
+        loop_lengths_.push_back(kinetra::loop_length(lure.loop));
+        auto &segments = segment_lengths_.emplace_back();
+        for (std::size_t i = 0; i < lure.loop.size(); ++i)
+            segments.push_back(kinetra::length(lure.loop[(i + 1) % lure.loop.size()] - lure.loop[i]));
+        travelled_.push_back(std::fmod(lure.start, loop_lengths_.back()));
+    }
     lures_ = std::move(lures);
     slots_ = std::move(slots);
+    for (std::size_t i = 0; i < slots_.size(); ++i)
+        slot_of_.push_back(i);
 }
 
 Vec2 FollowScript::lure_position(std::size_t index) const {
-    return along(lures_.at(index), travelled_.at(index)).first;
+    return along(index, travelled_.at(index)).first;
 }
 
-std::pair<Vec2, Vec2> FollowScript::along(const Lure &lure, float distance) {
-    const float total = kinetra::loop_length(lure.loop);
+std::pair<Vec2, Vec2> FollowScript::along(std::size_t index, float distance) const {
+    const Lure &lure = lures_[index];
+    const std::vector<float> &segments = segment_lengths_[index];
+    const float total = loop_lengths_[index];
     float rest = std::fmod(distance, total);
     if (rest < 0)
         rest += total;
-    for (std::size_t i = 0;; i = (i + 1) % lure.loop.size()) {
-        const Vec2 from = lure.loop[i], to = lure.loop[(i + 1) % lure.loop.size()];
-        const float segment = kinetra::length(to - from);
+    // The next corner by a comparison, not a remainder: along() runs for every slot each tick.
+    for (std::size_t i = 0;;) {
+        const std::size_t next = i + 1 == lure.loop.size() ? 0 : i + 1;
+        const Vec2 from = lure.loop[i], to = lure.loop[next];
+        const float segment = segments[i];
         if (segment > 0 && rest <= segment) {
             const Vec2 direction = (to - from) / segment;
             return {from + direction * rest, direction};
         }
         rest -= segment;
+        i = next;
     }
 }
 
-Vec2 FollowScript::slot_target(std::size_t index) const {
-    const Slot &slot = slots_.at(index);
-    const Lure &lure = lures_[slot.lure];
-    const auto [position, direction] = along(lure, travelled_[slot.lure] + follow_lead * lure.speed);
+Vec2 FollowScript::slot_at(std::size_t index, float ahead) const {
+    const Slot &slot = slots_[index];
+    const auto [position, direction] = along(slot.lure, travelled_[slot.lure] + ahead);
     const Vec2 offset = rotate_ ? Vec2{slot.offset.x * direction.x - slot.offset.y * direction.y,
                                        slot.offset.x * direction.y + slot.offset.y * direction.x}
                                 : slot.offset;
     return position + offset;
+}
+
+Vec2 FollowScript::slot_target(std::size_t index) const {
+    const std::size_t slot = slot_of_.at(index);
+    return slot_at(slot, follow_lead * lures_[slots_[slot].lure].speed);
+}
+
+Vec2 FollowScript::slot_position(std::size_t index) const {
+    return slot_at(slot_of_.at(index), 0);
+}
+
+Vec2 FollowScript::tracking_velocity(std::size_t index, Vec2 position, float max_speed) const {
+    const std::size_t slot = slot_of_.at(index);
+    const Vec2 now = slot_at(slot, 0);
+    // Over a quarter second rather than one tick, centered on now: a lure's loop is a polyline,
+    // and a rotated slot jumps where its lure turns a corner; averaged, the jump becomes the
+    // formation's turn.
+    const float half = 0.5f * follow_interval * lures_[slots_[slot].lure].speed;
+    const Vec2 velocity = (slot_at(slot, half) - slot_at(slot, -half)) / follow_interval;
+    return kinetra::track_slot(position, now, velocity,
+                               kinetra::SlotTracking{.gain = tracking_gain, .max_speed = max_speed});
+}
+
+void FollowScript::assign(std::span<const Vec2> positions) {
+    if (positions.size() != slots_.size() || !std::ranges::all_of(positions, kinetra::finite))
+        throw std::invalid_argument("Slot assignment needs one finite position per agent");
+    for (std::size_t lure = 0; lure < lures_.size(); ++lure) {
+        // The lure's agents and its slots, each in index order.
+        std::vector<std::size_t> agents, slots;
+        for (std::size_t i = 0; i < slots_.size(); ++i) {
+            if (slots_[slot_of_[i]].lure == lure)
+                agents.push_back(i);
+            if (slots_[i].lure == lure)
+                slots.push_back(i);
+        }
+        if (agents.empty())
+            continue;
+        std::vector<Vec2> places;
+        for (const std::size_t slot : slots)
+            places.push_back(slot_at(slot, 0));
+        std::vector<double> costs;
+        double current = 0;
+        for (const std::size_t agent : agents)
+            for (std::size_t column = 0; column < slots.size(); ++column) {
+                const Vec2 offset = places[column] - positions[agent];
+                costs.push_back(double(kinetra::dot(offset, offset)));
+                if (slots[column] == slot_of_[agent])
+                    current += costs.back();
+            }
+        const kinetra::Assignment best = kinetra::min_cost_assignment(agents.size(), slots.size(), costs);
+        if (!(best.cost < (1 - reassign_margin) * current))
+            continue;
+        for (std::size_t row = 0; row < agents.size(); ++row)
+            slot_of_[agents[row]] = slots[best.column_of_row[row]];
+    }
 }
 
 bool FollowScript::command_due(float dt) {
@@ -146,11 +214,17 @@ bool FollowScript::command_due(float dt) {
     return true;
 }
 
-void FollowScript::update(float dt, std::span<Agent> agents, ShowcaseLegs &legs) {
+void FollowScript::update(float dt, std::span<Agent> agents, ShowcaseLegs &legs, const SlotKeeping &keeping) {
     for (std::size_t i = 0; i < lures_.size(); ++i)
-        travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, kinetra::loop_length(lures_[i].loop));
+        travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, loop_lengths_[i]);
     if (!command_due(dt))
         return;
+    if (keeping.assign) {
+        assign(keeping.positions);
+        // A tracking agent holds and steers by its slot's velocity, which the tick reads.
+        if (keeping.track)
+            return;
+    }
     for (std::size_t i = 0; i < agents.size(); ++i)
         if (!legs.released(i))
             legs.send(i, agents[i], [&] { return slot_target(i); });

@@ -43,6 +43,11 @@ struct MotionTick {
     std::span<const kinetra::Body> snapshot{};
     std::span<const kinetra::Aabb> boxes{};
     const kinetra::SpatialGrid *index{};
+    /// From `SnapshotBodies`: under guaranteed avoidance, the farthest that any mover's
+    /// guarantee bounds (kinetra::guarantee_bounds()) reach from its center along an axis, so
+    /// that a neighbor query that reaches its own bounds and this much farther finds every mover
+    /// the guarantee needs; zero otherwise.
+    float guarantee_reach{};
 
     /// Whether mover `mover` holds the right of way in this tick.
     bool holds_right_of_way(std::size_t mover) const { return right_of_way && right_of_way->granted(mover); }
