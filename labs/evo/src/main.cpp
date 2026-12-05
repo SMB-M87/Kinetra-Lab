@@ -236,19 +236,13 @@ std::string code_text(const std::string &given) {
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 
-/// A duel: the creature of the first code founds tribe 0, the second's tribe 1, as exact
-/// copies, without school and without rescue, so a line that dies out has lost.
-Start duel_start(const std::array<std::string, 2> &given) {
+/// A duel: the first creature founds tribe 0, the second's tribe 1, as exact copies,
+/// without school and without rescue, so a line that dies out has lost.
+Start duel_start(const std::array<evo::Decoded, 2> &duelists) {
     Start start;
     start.settings.founders = start.settings.hunters = 0;
-    for (std::size_t side = 0; side < given.size(); ++side) {
-        evo::Decoded decoded;
-        try {
-            decoded = evo::decode(code_text(given[side]));
-        } catch (const std::invalid_argument &error) {
-            throw std::invalid_argument(std::string(side == 0 ? "The first" : "The second") +
-                                        " duelist: " + error.what());
-        }
+    for (std::size_t side = 0; side < duelists.size(); ++side) {
+        const auto &decoded = duelists[side];
         start.founders.push_back({decoded.brain, static_cast<std::uint8_t>(side), decoded.role});
         (decoded.role == evo::Role::hunter ? start.settings.hunters : start.settings.founders) +=
             decoded.role == evo::Role::hunter ? duel_hunters : duel_grazers;
@@ -257,26 +251,59 @@ Start duel_start(const std::array<std::string, 2> &given) {
         throw std::invalid_argument("Two hunters cannot duel: a duel needs a grazer");
     start.settings.mutate_founders = false;
     start.settings.rescue_below = start.settings.hunter_rescue_below = 0;
+    return start;
+}
+
+Start read_duel(const std::array<std::string, 2> &given) {
+    std::array<evo::Decoded, 2> duelists;
+    for (std::size_t side = 0; side < given.size(); ++side) {
+        try {
+            duelists[side] = evo::decode(code_text(given[side]));
+        } catch (const std::invalid_argument &error) {
+            throw std::invalid_argument(std::string(side == 0 ? "The first" : "The second") +
+                                        " duelist: " + error.what());
+        }
+    }
+    auto start = duel_start(duelists);
     std::cout << "Duel: tribe 0 (red) against tribe 1 (blue)\n";
     return start;
 }
 
-/// The living of each side of a duel, against how many it started with, and who won: the
-/// side with more living for each it started with.
-void print_verdict(const evo::World &world, const Start &start) {
+enum class DuelOutcome { first, draw, second };
+
+struct DuelResult {
     std::array<std::size_t, 2> living{}, started{};
+
+    /// The side with more living for each it started with wins.
+    DuelOutcome outcome() const {
+        // Cross-multiplied, so equal shares are a draw without a division.
+        const auto first = living[0] * started[1], second = living[1] * started[0];
+        return first > second ? DuelOutcome::first : first < second ? DuelOutcome::second : DuelOutcome::draw;
+    }
+};
+
+/// Count the living of each side of a duel, against how many it started with.
+DuelResult duel_result(const evo::World &world, const Start &start) {
+    DuelResult result;
     for (const auto &founder : start.founders)
-        started[founder.tribe] =
+        result.started[founder.tribe] =
             static_cast<std::size_t>(founder.role == evo::Role::hunter ? duel_hunters : duel_grazers);
     for (const auto &creature : world.creatures())
-        if (creature.tribe < living.size())
-            ++living[creature.tribe];
+        if (creature.tribe < result.living.size())
+            ++result.living[creature.tribe];
+    return result;
+}
+
+void print_verdict(const evo::World &world, const Start &start) {
+    const auto result = duel_result(world, start);
+    const auto outcome = result.outcome();
     std::cout << "Duel after " << std::fixed << std::setprecision(0) << world.seconds() << " s: tribe 0 "
-              << living[0] << " of " << started[0] << ", tribe 1 " << living[1] << " of " << started[1]
-              << ": ";
-    // Cross-multiplied, so equal shares are a draw without a division.
-    const auto first = living[0] * started[1], second = living[1] * started[0];
-    std::cout << (first > second ? "tribe 0 wins" : first < second ? "tribe 1 wins" : "a draw") << '\n';
+              << result.living[0] << " of " << result.started[0] << ", tribe 1 " << result.living[1] << " of "
+              << result.started[1] << ": "
+              << (outcome == DuelOutcome::first    ? "tribe 0 wins"
+                  : outcome == DuelOutcome::second ? "tribe 1 wins"
+                                                   : "a draw")
+              << '\n';
 }
 
 /// Prints the code of the living creature with the most children, the oldest of equals.
@@ -413,7 +440,7 @@ int main(int argc, char **argv) {
         if (!seconds || record)
             throw std::invalid_argument("This build has no window: pass --seconds N for a run without one");
 #endif
-        auto start = duel   ? duel_start(*duel)
+        auto start = duel   ? read_duel(*duel)
                      : load ? loaded(*load)
                             : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
         if (hunters)
