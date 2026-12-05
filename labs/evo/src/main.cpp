@@ -217,8 +217,6 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
 /// Step of gradient descent toward a better fed neighbor with --imitation: of 0.01 to 0.3,
 /// 0.03 let random brains eat the most (README).
 constexpr float imitation_rate = 0.03f;
-/// A recent exploratory decision gets one small lesson after a meal.
-constexpr float experience_rate = 0.1f;
 
 /// Creatures per grazer and per hunter code at the start of a duel.
 constexpr int duel_grazers = 24, duel_hunters = 8;
@@ -572,7 +570,7 @@ int main(int argc, char **argv) {
             if (tournament->size() < 3)
                 throw std::invalid_argument("--tournament needs at least three grazer codes or code files");
             print_tournament(*tournament, {seed, *seconds, habitat, imitation ? imitation_rate : 0.f,
-                                           experience ? experience_rate : 0.f, tools, patches});
+                                           experience ? evo::experience_learning_rate : 0.f, tools, patches});
             return 0;
         }
         if (seconds && frames)
@@ -619,7 +617,7 @@ int main(int argc, char **argv) {
         if (imitation)
             start.settings.imitation_rate = imitation_rate;
         if (experience)
-            start.settings.experience_rate = experience_rate;
+            start.settings.experience_rate = evo::experience_learning_rate;
         start.settings.tools = tools;
         if (habitat != evo::Habitat::meadow)
             std::cout << "Habitat: " << habitat_name(habitat) << '\n';

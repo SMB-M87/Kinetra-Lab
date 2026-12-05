@@ -1,6 +1,6 @@
 # Windows release
 
-`package_windows.sh` turns a Windows cross build into `Kinetra-Lab-windows-x64.zip`, which runs without installing anything; `needs_build.sh` tells the workflow when a merge cannot change that zip, and tells [CI](../../.github/workflows/ci.yml) when a pull request cannot change the build. The [release workflow](../../.github/workflows/release.yml) builds and publishes it as a GitHub Release asset, so someone who wants to try Kinetra-Lab needs no compiler, dependencies or Git. A [version](#versions) is a tag whose release holds that zip, the tour video of the same commit and a text on what it adds; `release_text.sh` makes that text from the version's page in `docs/releases`.
+`package_windows.sh` turns a Windows cross build into `Kinetra-Lab-windows-x64.zip`, which runs without installing anything; `needs_build.sh` tells the workflow when a merge cannot change that zip, and tells [CI](../../.github/workflows/ci.yml) when a pull request cannot change the build. The [release workflow](../../.github/workflows/release.yml) publishes the zip with every version as a GitHub Release asset, so someone who wants to try Kinetra-Lab needs no compiler, dependencies or Git. A [version](#versions) is a tag whose release holds that zip, the video of the same commit and a text on what it adds, and nothing else is released; `release_text.sh` makes that text from the version's page in `docs/releases`.
 
 ## Table of contents
 
@@ -15,8 +15,9 @@
 
 ## Download
 
-- Latest `main`: [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/download/main-build/Kinetra-Lab-windows-x64.zip) from the [`main-build` pre-release](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/main-build), refreshed on every merge that can change the zip.
-- Fixed versions: the [releases](https://github.com/SMB-M87/Kinetra-Lab/releases) tagged `v*`, each with a text on what it adds and the video of that state ([versions](#versions)).
+- The newest version: [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/latest/download/Kinetra-Lab-windows-x64.zip) from the [newest release](https://github.com/SMB-M87/Kinetra-Lab/releases/latest), next to a text on what the version adds and the video that shows it ([versions](#versions)).
+- Earlier versions: the [releases](https://github.com/SMB-M87/Kinetra-Lab/releases) tagged `v*`.
+- `main` between two versions is not published. [Build the zip locally](#build-the-zip-locally), or take the artifact `Kinetra-Lab-windows-x64` of the newest [*Release* run on `main`](https://github.com/SMB-M87/Kinetra-Lab/actions/workflows/release.yml?query=branch%3Amain), which needs a GitHub login and is kept for a limited time (90 days by GitHub's default).
 
 Unzip, then start `kinetra.exe`. Windows 10 or later with an OpenGL 3.3 driver is enough. The executables are not signed, so SmartScreen may ask for confirmation (*More info*, *Run anyway*).
 
@@ -41,25 +42,24 @@ The executables link the GCC runtime statically ([toolchain](../../docs/windows.
 
 ```mermaid
 flowchart LR
-    Main["push to main"] --> Changes{"changes job: needs_build.sh since the main-build commit"}
-    Changes -->|"only .md, docs/, .agents/"| Keep["no build; main-build stays"]
+    Main["push to main"] --> Changes{"changes job: needs_build.sh over the push"}
+    Changes -->|"only .md, docs/, .agents/"| Keep["no build"]
     Changes -->|"anything else, or doubt"| Build
     Tag["tag v* or workflow_dispatch"] --> Build["package job: Ubuntu 24.04, MinGW-w64, Windows application targets"]
     Build --> Check["DLL import check"] --> Zip["package_windows.sh"]
     Zip --> Artifact["workflow artifact"]
-    Artifact --> Publish["publish job"]
-    Publish -->|main| MainBuild["pre-release main-build, recreated"]
-    Publish -->|v*| Release["release v*"]
+    Artifact -->|"tag v*"| Publish["publish job"] --> Release["release v*"]
+    Artifact -->|"a branch"| Stop["nothing published"]
 ```
 
-*Takeaway:* the zip is built from exactly the merged commit, unless nothing that goes into it changed since the last build; tests are not repeated, because the pull request's CI already ran them, natively on Windows included.
+*Takeaway:* only a version's tag publishes a zip, built from exactly the tagged commit. A push to `main` builds it as a check, so that a break of the cross build shows at the merge that caused it and not at the tag, after a video was approved. Tests are not repeated, because the pull request's CI already ran them, natively on Windows included.
 
 - The build runs in Ubuntu 24.04 and uses the distribution's POSIX MinGW-w64 cross compiler. The package step uses the Azure mirror with a bounded fallback to Ubuntu's original sources. The DLL import check applies to each executable.
 - Only the five application targets are built. The doctest discovery of the test executables would need to run `.exe` files on Linux.
-- A push to `main` builds only when the zip can differ from the one `main-build` holds. The `changes` job runs `needs_build.sh` from the commit of the `main-build` tag to the pushed commit: it skips the build only when every changed Lab path is Markdown, `docs/` or `.agents/`, apart from `README.md`, `docs/media/` and `labs/i4sim/blueprints/`, and every path in the Kinetra range of a moved pointer is Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`, apart from Kinetra's `README.md` and `docs/media/`. [ci.yml](../../.github/workflows/ci.yml)'s `changes` job runs the base branch's copy of the same script on every pull request, so a pull request whose build is skipped there leaves the zip unchanged here. The three Lab paths build because a test reads the first two and the zip holds the third, and the two Kinetra paths because the same test reads them; the zip cannot differ when only a `README.md` or `docs/media/` changed, so such a push rebuilds it and moves `main-build` for nothing, the cost of one decision for both workflows. A rename counts with its old path, so a source moved into `docs/` builds. Any doubt builds: no tag, a commit that is not an ancestor, a failed diff, `grep` or Kinetra clone, or a failed `changes` job. The run then shows the notice *Release not rebuilt*.
-- When it builds, `main-build` is deleted and created again, so its tag points at the commit the zip came from and its download URL never changes. A skipped push leaves it on that commit, whose zip is the same apart from the commit in `README.txt`.
-- A tag `v*` and `workflow_dispatch` always build.
-- `workflow_dispatch` on `main` refreshes `main-build` by hand; on another branch it only builds the artifact.
+- A push to `main` builds only when it can have changed the zip. The `changes` job runs `needs_build.sh` from `main` as it was before the push to the pushed commit: it skips the build only when every changed Lab path is Markdown, `docs/` or `.agents/`, apart from `README.md`, `docs/media/` and `labs/i4sim/blueprints/`, and every path in the Kinetra range of a moved pointer is Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`, apart from Kinetra's `README.md` and `docs/media/`. [ci.yml](../../.github/workflows/ci.yml)'s `changes` job runs the base branch's copy of the same script on every pull request, so a pull request whose build is skipped there leaves the zip unchanged here. The three Lab paths build because a test reads the first two and the zip holds the third, and the two Kinetra paths because the same test reads them; the zip cannot differ when only a `README.md` or `docs/media/` changed, so such a push builds it for nothing, the cost of one decision for both workflows. A rename counts with its old path, so a source moved into `docs/` builds. Any doubt builds: no tag, a commit that is not an ancestor, a failed diff, `grep` or Kinetra clone, or a failed `changes` job. The run then shows the notice *Release not rebuilt*.
+- A build for a branch publishes nothing. Its zip is an artifact of the run, to try the state of `main` or of a branch before a version. Until 2026-12-05 every such push to `main` also refreshed a pre-release `main-build`; the user ended that, so that the releases page lists versions only and each of them shows what changed since the one before.
+- Each run for a branch stands alone, by its commit. Runs that share a group wait for each other, and one that waits is dropped when a third arrives; its push would then never be built, because the next push is compared with it. The runs of one tag do share a group, because they write the same release.
+- A tag `v*` and `workflow_dispatch` always build. `workflow_dispatch` on a tag publishes that version's zip again.
 
 ## Versions
 
@@ -81,14 +81,14 @@ Not every merge is a release.
 
 | What happens | How often | What it gives |
 | --- | --- | --- |
-| A merge to `main` that can change the zip | Every time, by itself | The pre-release `main-build`: the newest state to try, without a number, a text or a video |
-| A version | When `main` holds something new to see or to use since the version before, and at most once a day | A numbered release with its text, its video and its zip, and a README that shows that state |
+| A merge to `main` | Every time | Nothing on the releases page. The zip is built as a check when the merge can change it, and stays an artifact of that run |
+| A version | When `main` holds something new to see or to use since the version before, and at most once a day | A numbered release with its text, its video and its zip, and a README that shows that state. A release is always all three: no zip without a video, and no video without a zip |
 
 - **Something new to see or to use**: a lab, a scenario or a behavior, a visible change in an application, or a new way to look inside one. Documentation, tests, tools and a restructuring make no version on their own; they ride along with the next one.
 - **At most one a day.** What a day merged goes into one version, so a text and a video have something to explain.
 - **The user decides** that a state becomes a version, and approves its video and its text before the tag. An agent proposes a version when the rule above is met and prepares it by the steps below. It never tags on its own ([Git rules](../../external/Kinetra/.agents/README.md#git)): the user sets the tag, or tells an agent to in so many words after watching the preview.
 - **Numbering.** Before `v1.0.0` the minor number goes up with each new version, and the patch number is for a repair of a version that is already out; such a repair gets a new tag, never a moved one.
-- **The first version**, `v0.1.0`, describes and shows everything: its video is the full tour. From the second on, text and video show what is new since the version before.
+- **The first version**, `v0.1.0`, describes and shows everything: its video is the full tour. From the second on, text and video show only what differs from the video before, so that someone who watched that one can follow each change without seeing the rest again. How such a video is made from the scenes of the changes is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built: the *Tour* workflow renders the full tour.
 
 ### Making a version
 
@@ -116,17 +116,17 @@ flowchart LR
 6. **Upload.** The video goes to YouTube with the title and the description from the release. The user does that by hand, from the download, on a phone too; an upload by the workflow is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built.
 7. **Link.** A pull request gives the [README](../../README.md#the-labs) the new video's link with a thumbnail of it (`tour_thumbnail.sh`), and the [overview](../../docs/releases/README.md#videos) the video's row.
 
-- **`tour-preview`** is deleted and created again by each run of the workflow by hand, as `main-build` is, so its link stays the same and its tag names the commit of the video.
+- **`tour-preview`** is the one pre-release: the video that waits for the user's approval. Each run of the workflow by hand deletes it and creates it again, so its link stays the same and its tag names the commit of the video.
 - **A release without a text** still gets its files: the workflows warn and let GitHub list the pull requests instead. The text can be added on the release's page afterwards.
 - `workflow_dispatch` on another branch than `main` gives a preview of that branch, for a trial of the workflow or the tour.
 
 ## Build the zip locally
 
-To see what the workflow would decide for a push, from a Lab checkout with full history (`true` builds, the reason goes to stderr):
+To see what the workflow would decide for the newest merge, from a Lab checkout with full history (`true` builds, the reason goes to stderr):
 
 ```sh
-git fetch --tags origin
-tools/release/needs_build.sh main-build origin/main
+git fetch origin main
+tools/release/needs_build.sh origin/main~1 origin/main
 ```
 
 

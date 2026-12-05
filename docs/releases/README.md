@@ -1,6 +1,6 @@
 # Releases and videos
 
-Every version of Kinetra-Lab comes with a text that says what changed and a video that shows it, so that someone who was not there can follow the project and learn from it. This page lists them, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
+Every version of Kinetra-Lab is a release with a text that says what changed, a video that shows it and a zip to try it, so that someone who was not there can follow the project and learn from it. Nothing is released between two versions. This page lists them, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
 
 ## Table of contents
 
@@ -14,9 +14,9 @@ Every version of Kinetra-Lab comes with a text that says what changed and a vide
 
 | Version | Released | What it adds | Text | Video |
 | --- | --- | --- | --- | --- |
-| v0.1.0 | Not tagged yet | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | The full tour, about fifteen minutes; it gets its row under [Videos](#videos) when it is on YouTube |
+| [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
-The first version's video shows everything. From the second on, a version's text and video show what is new since the version before, in the same form: plain language first, and a part for programmers that can be skipped.
+The first version's video shows everything. From the second on, a version's text and video show only what differs from the video before, in the same form: plain language first, and a part for programmers that can be skipped.
 
 ## Videos
 
@@ -24,6 +24,7 @@ Every video that was published, newest first. A row is added by the pull request
 
 | Published | Video | Version | What it shows |
 | --- | --- | --- | --- |
+| 2026-12 | [Kinetra-Lab v0.1.0: the full tour](https://youtu.be/ou5pp4i-V_s) | v0.1.0 | The launcher and all four labs with a voice and chapters, fifteen minutes: Demo's scenarios, Dotio, i4sim's floors and Evo's creatures, the tools that look inside them, and how the project is made. Every part starts in plain language; the chapters for programmers can be skipped |
 | 2026-11 | [Kinetra-Lab tour](https://youtu.be/jkPwx831MOU) | Before v0.1.0 | The launcher, Demo's Terrain, Dotio and one i4sim floor, five minutes without a voice or chapters. The README linked it until the tour of v0.1.0 |
 
 ## The text of a version

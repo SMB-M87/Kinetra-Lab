@@ -27,7 +27,7 @@ Directory guides: [docs](docs/README.md), [external](external/README.md), [labs]
 
 ## The labs
 
-[![Kinetra-Lab tour on YouTube: the launcher, Demo, Dotio and i4sim](docs/media/kinetra-lab-tour-thumbnail.png)](https://youtu.be/jkPwx831MOU)
+[![The full tour of Kinetra-Lab v0.1.0 on YouTube: Demo, Dotio, i4sim and Evo](docs/media/kinetra-lab-tour-thumbnail.png)](https://youtu.be/ou5pp4i-V_s)
 
 The video is the tour of the newest version; [releases and videos](docs/releases/README.md) lists every version with the text that explains it and every video. The video can be older than the code; the clips below are refreshed with each version and when the user asks ([media guide](docs/media/README.md)). The launcher's menu and the overlays every lab shares, the settings panel, the debug menu and the agent inspector, are shown in [Kinetra's README](https://github.com/SMB-M87/Kinetra#shared-ui).
 
@@ -100,7 +100,7 @@ The capture tool renders the Demo, Dotio and i4sim clips, the tour and the share
 
 ## Quick start
 
-**Try it on Windows without building:** download [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/download/main-build/Kinetra-Lab-windows-x64.zip) (built from the latest `main`), unzip it and start `kinetra.exe`. It needs Windows 10 or later with an OpenGL 3.3 driver and nothing else; the i4sim blueprints are included. Fixed versions are on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases); how the zip is made is in the [release tool](tools/release/README.md).
+**Try it on Windows without building:** download [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/latest/download/Kinetra-Lab-windows-x64.zip) of the newest version, unzip it and start `kinetra.exe`. It needs Windows 10 or later with an OpenGL 3.3 driver and nothing else; the i4sim blueprints are included. Every version is on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases) with its zip, a video of what changed since the version before and a text that explains it; `main` between two versions is not published. How the zip is made is in the [release tool](tools/release/README.md).
 
 **Build from source.** Requires a C++20 compiler, CMake 3.16+ and a build tool, SDL2 and OpenGL development files with an OpenGL 3.3 context, and the header-only nlohmann JSON package 3.11+ (i4sim needs it in every build, headless included). The [CMake presets](CMakePresets.json) also need CMake 3.25+, Ninja and ccache. Linux users build from source. Windows builds use a MinGW-w64 cross compiler from WSL or Linux, or a native MSYS2 shell ([Windows](docs/windows.md)). Install the dependencies for your distribution. Ubuntu 24.04 LTS is the Linux CI environment.
 

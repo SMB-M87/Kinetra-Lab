@@ -23,6 +23,9 @@ enum class Habitat { meadow, maze, rift };
 /// Separate approaches that must strike the rift gate before it opens.
 inline constexpr int rift_hits_to_open = 12;
 
+/// Learning rate for the experience preset in the standalone app and launcher.
+inline constexpr float experience_learning_rate = 0.1f;
+
 /// How a creature feeds, which its children inherit: a grazer eats the food that grows, a
 /// hunter catches grazers. Both have the same body and the same brain layout; a hunter's
 /// attractor is the nearest grazer it smells, and every creature senses hunters apart from
