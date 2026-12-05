@@ -5,6 +5,7 @@
 // Captions, term lines, slides and chapter titles use only the characters of the engine's
 // bitmap font: letters, digits and `/ + [ ] : - _ . , * ( ) ' " ;`.
 #include "capture/dotio_player.h"
+#include "capture/scenes/showcase.h"
 #include "capture/tour/tour.h"
 
 #include "demo/application.h"
@@ -116,6 +117,20 @@ void demo_walk_click(Tour &tour, std::initializer_list<Vec2> fractions) {
 // A chapter starts in plain language; what is for programmers is a chapter of its own, marked.
 // The voice's text spells numbers and names out as they are spoken ("i four sim", "A star").
 
+/// Clicks row `row` of the launcher page that shows, a list of `rows` rows of which a screen
+/// holds kinetra::MenuLayout::page_size: first NEXT or PREVIOUS until the row is on screen.
+void click_listed_row(Tour &tour, std::size_t row, std::size_t rows) {
+    constexpr auto screen = kinetra::MenuLayout::page_size;
+    while (tour.menu().selected() / screen != row / screen) {
+        tour.click_menu_footer(row / screen > tour.menu().selected() / screen
+                                   ? kinetra::FooterButton::next
+                                   : kinetra::FooterButton::previous,
+                               rows);
+        tour.pause(0.3, 0.5);
+    }
+    tour.click_menu_page_row(row % screen, rows);
+}
+
 /// Opens the settings panel of a Demo session and leaves through SCENARIOS, to the scenario page.
 void demo_to_scenarios(Tour &tour) {
     tour.open_settings(demo_sim_lines, demo_debug_lines);
@@ -140,7 +155,7 @@ void opening_part(Tour &tour) {
         tour.move_to(layout.row_center(row) + Vec2{60, 4});
         tour.pause(0.8, 1.0);
     }
-    tour.say("In about ten minutes you see all three, the tools that let you look inside them while "
+    tour.say("In about twelve minutes you see all three, the tools that let you look inside them while "
              "they run, and how the project is made.");
     tour.say("Every part starts in plain language. The parts for programmers are marked, so you can "
              "skip them.");
@@ -448,24 +463,25 @@ std::size_t scenario_row(std::string_view label) {
     return static_cast<std::size_t>(found - labels.begin());
 }
 
+/// Wheel notches that bring a scenario's arena from the size a session starts at to most of the
+/// window.
+constexpr int scenario_zoom = 3;
+
 void scenarios_part(Tour &tour) {
     const std::size_t scenarios = demo::scenario_labels().size();
     tour.caption("DEMO HAS TWELVE SCENARIOS");
+    tour.click_menu_page_row(0, launcher_rows);
+    tour.chapter("Demo: eleven more scenarios",
+                 "Gravity, Maze, Doorway, Corridor, Crossing, Circle, Bottleneck, Chaos, Fleet, "
+                 "Swarm and Rally: each shows one mechanism from its start and repeats on its own.");
     tour.say("Terrain is one of twelve scenarios. The other eleven each show one thing, and repeat "
              "on their own.");
-    tour.click_menu_page_row(0, launcher_rows);
-    tour.pause(0.5, 0.8);
-    bool first = true;
+    tour.listen();
     for (const auto &stop : scenario_stops) {
-        tour.click_menu_page_row(scenario_row(stop.label), scenarios);
-        if (first)
-            tour.chapter("Demo: eleven more scenarios",
-                         "Gravity, Maze, Doorway, Corridor, Crossing, Circle, Bottleneck, Chaos, Fleet, "
-                         "Swarm and Rally: each shows one mechanism from its start and repeats on its "
-                         "own.");
-        first = false;
+        click_listed_row(tour, scenario_row(stop.label), scenarios);
         tour.caption(std::string(stop.caption));
         tour.say(std::string(stop.line));
+        tour.scroll(scenario_zoom);
         tour.wait(stop.seconds);
         tour.listen();
         demo_to_scenarios(tour);
@@ -629,6 +645,15 @@ std::size_t row_of(const std::vector<std::filesystem::path> &files, std::string_
     return rows_before + static_cast<std::size_t>(found - files.begin());
 }
 
+/// Plays until the showcase scene `scene`, which loaded at tour frame `loaded`, has run one whole
+/// cycle, so the viewer sees it to the point where it starts over. A tour frame is one of the
+/// steps showcase_cycle_steps() counts.
+void finish_showcase_cycle(Tour &tour, const std::filesystem::path &scene, long loaded) {
+    const long left = loaded + showcase_cycle_steps(scene) - tour.frames();
+    if (left > 0)
+        tour.wait(double(left) / tour_frames_per_second);
+}
+
 /// Leaves the running i4sim blueprint through BLUEPRINTS in the settings panel, to the catalog.
 void i4sim_to_catalog(Tour &tour) {
     tour.open_settings(i4sim_sim_lines, i4sim_debug_lines);
@@ -656,24 +681,26 @@ void i4sim_part(Tour &tour) {
     tour.click_menu_page_row(0, catalog_rows);
     tour.pause(0.7, 1.0);
     tour.click_menu_page_row(row_of(scenes, showcase_scene, 0), scenes.size());
-    tour.wait(1.2);
     // A scene loads running.
+    const long crossing_loaded = tour.frames();
+    tour.wait(1.2);
     tour.caption("H CROSSING: FOUR MOVERS SWAP CORNERS WITHOUT PATH PLANNING");
     tour.term("MOVER: A VEHICLE THAT CARRIES PRODUCTS ACROSS THE FLOOR");
     tour.say("Here four movers, the vehicles of the factory, swap corners. Nobody planned a route: "
              "they steer around each other and along the walls.");
-    tour.wait(11.0);
+    finish_showcase_cycle(tour, directory / "showcase" / showcase_scene, crossing_loaded);
     tour.listen();
     tour.caption("BLUEPRINTS IN THE SETTINGS RETURNS TO THE CATALOG");
     i4sim_to_catalog(tour);
     tour.click_menu_page_row(0, catalog_rows);
     tour.pause(0.7, 1.0);
     tour.click_menu_page_row(row_of(scenes, yield_scene, 0), scenes.size());
+    const long yield_loaded = tour.frames();
     tour.wait(1.0);
     tour.caption("MAKE WAY: A PARKED MOVER YIELDS AND PARKS AGAIN");
     tour.say("In this one a parked mover stands in the only lane. The simulation notices that the "
              "other one is stuck, and the parked mover makes way, then parks again.");
-    tour.wait(13.0);
+    finish_showcase_cycle(tour, directory / "showcase" / yield_scene, yield_loaded);
     tour.listen();
     i4sim_to_catalog(tour);
 
