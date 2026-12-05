@@ -91,6 +91,15 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(bench.variants()[2].wander == WanderMode::steering);
     CHECK(bench.event_file({.variant = 0, .scenario = 1, .seed = 7}) ==
           std::filesystem::path("zz-first") / "easy-7.csv");
+    // The path switches of #247 are off unless a variant sets them, as in Demo.
+    for (const auto &variant : bench.variants())
+        CHECK(variant.paths == PathSettings{});
+    const auto paths = adapter(
+        {"easy"}, {{"fillet", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"},
+                   {"none", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"}});
+    CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::fillet);
+    CHECK(paths.variants()[0].paths.pursuit);
+    CHECK(paths.variants()[1].paths == PathSettings{});
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
@@ -111,6 +120,14 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           R"(variants.a.wander must be "steering" or "path")");
     CHECK(fault({"easy"}, {{"a", R"({"wander": 1})"}}) ==
           R"(variants.a.wander must be "steering" or "path")");
+    // The path switches (#247): a method by its name, a following policy by its name.
+    CHECK(fault({"easy"}, {{"a", R"({"paths": []})"}}) == "variants.a.paths must be a JSON object");
+    CHECK(fault({"easy"}, {{"a", R"({"paths": {"method": "fillet"}})"}}) ==
+          "Unknown property in variants.a.paths: method");
+    CHECK(fault({"easy"}, {{"a", R"({"paths": {"pathSmoothing": "bezier"}})"}})
+              .starts_with("variants.a.paths.pathSmoothing must be one of"));
+    CHECK(fault({"easy"}, {{"a", R"({"paths": {"pathFollowing": true}})"}}) ==
+          R"(variants.a.paths.pathFollowing must be "visible" or "pursuit")");
     CHECK(fault({"easy"}, {{"a", "{}"}}, 2000000) == "seconds must give 1 to 100000000 ticks");
     CHECK(fault({"easy"}, {{"a", "{}"}}, 0) == "seconds must give 1 to 100000000 ticks");
     CHECK(fault({"easy"}, {{"a", "{}"}}, 180) == "");
@@ -128,8 +145,9 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a gam
         CAPTURE(i);
         CHECK(values(bench, alone[i]) == values(bench, together[i]));
         const auto &run = runs[i];
-        const auto direct = play_behavior(run.seed, bench.difficulties()[run.scenario], bench.ticks(),
-                                          bench.variants()[run.variant].wander);
+        const auto direct =
+            play_behavior(run.seed, bench.difficulties()[run.scenario], bench.ticks(),
+                          bench.variants()[run.variant].wander, bench.variants()[run.variant].paths);
         CHECK(values(bench, direct) == values(bench, alone[i]));
         CHECK(alone[i].ticks == 180);
     }
@@ -216,6 +234,23 @@ TEST_CASE("a run measures how its enemies' paths look (#247)") {
     CHECK(result.measured_legs <= result.pursuit_found + result.pursuit_gave_up);
     if (result.measured_legs > 0)
         CHECK(result.path_length_ratio >= 1);
+}
+
+TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)") {
+    const auto bench =
+        adapter({"hard"},
+                {{"plain", "{}"},
+                 {"none", R"({"paths": {"pathSmoothing": "none"}})"},
+                 {"smoothed", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"}},
+                60);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto none = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto smoothed = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(none.fingerprint == plain.fingerprint);
+    CHECK(none.smoothing_fallbacks == 0);
+    CHECK(smoothed.fingerprint != plain.fingerprint);
+    CHECK(smoothed.turning_per_cell < plain.turning_per_cell);
+    CHECK(smoothed.overlap_ticks == 0);
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
@@ -325,5 +360,5 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 5);
+    CHECK(files == 6);
 }
