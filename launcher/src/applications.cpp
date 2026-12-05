@@ -32,12 +32,16 @@ struct EvoStart {
     evo::Habitat habitat;
     bool hunters;
     bool tools{};
+    bool settling{};
 };
 /// Indexed by EvoHabitat.
-constexpr EvoStart evo_starts[]{
-    {"MEADOW", evo::Habitat::meadow, false}, {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
-    {"MAZE", evo::Habitat::maze, false},     {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
-    {"RIFT", evo::Habitat::rift, false},     {"RIFT WITH TOOLS", evo::Habitat::rift, false, true}};
+constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
+                                {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
+                                {"MAZE", evo::Habitat::maze, false},
+                                {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
+                                {"RIFT", evo::Habitat::rift, false},
+                                {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
+                                {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 
 /// Evo's founders once they went to school: they follow from the seed alone, and the schools
@@ -60,6 +64,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     evo::WorldSettings settings;
     settings.habitat = start.habitat;
     settings.tools = start.tools;
+    settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
     if (start.hunters) {
         if (!kept.hunter)

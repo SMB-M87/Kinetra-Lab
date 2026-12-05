@@ -395,14 +395,16 @@ TEST_CASE("Evo starts each launcher configuration with three schooled tribes and
         evo::Habitat habitat;
         bool hunters;
         bool tools{};
+        bool settling{};
     };
-    for (const auto &[row, habitat, hunters, tools] :
+    for (const auto &[row, habitat, hunters, tools, settling] :
          {Row{EvoHabitat::meadow, evo::Habitat::meadow, false},
           Row{EvoHabitat::meadow_with_hunters, evo::Habitat::meadow, true},
           Row{EvoHabitat::maze, evo::Habitat::maze, false},
           Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true},
           Row{EvoHabitat::rift, evo::Habitat::rift, false},
-          Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true}}) {
+          Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true},
+          Row{EvoHabitat::meadow_with_camps, evo::Habitat::meadow, true, false, true}}) {
         CAPTURE(static_cast<int>(row));
         runtime.camera.position = {40, -7};
         auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
@@ -413,6 +415,7 @@ TEST_CASE("Evo starts each launcher configuration with three schooled tribes and
         CHECK(application.seed() == seed);
         CHECK(application.world().settings().habitat == habitat);
         CHECK(application.world().settings().tools == tools);
+        CHECK(application.world().settings().settling == settling);
         CHECK(application.world().settings().experience_rate ==
               (tools ? evo::experience_learning_rate : 0.f));
         CHECK(application.world().rift_gate().has_value() == (habitat == evo::Habitat::rift));
@@ -427,8 +430,7 @@ TEST_CASE("Evo starts each launcher configuration with three schooled tribes and
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
-    CHECK_THROWS_AS(registration.create(runtime.camera, std::size_t(EvoHabitat::rift_with_tools) + 1),
-                    std::out_of_range);
+    CHECK_THROWS_AS(registration.create(runtime.camera, launcher::evo_habitat_count), std::out_of_range);
 
     // The row's meadow is the one of the same seed with every school and Demo's pupil as the
     // hunters' founder, also when the founders come from an earlier start.
