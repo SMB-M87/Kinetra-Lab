@@ -202,6 +202,30 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
     CHECK(paths.variants()[1].paths.pursuit);
     CHECK(paths.variants()[2].paths.smoothing == kinetra::PathSmoothing::none);
     CHECK_FALSE(paths.variants()[2].paths.pursuit);
+    // MotionTuning's avoidance values (#248, step 12) keep their defaults unless a variant's
+    // motion object sets them, each by its name.
+    for (const auto &variant : bench.variants()) {
+        CHECK(variant.motion.response_time == MotionTuning{}.response_time);
+        CHECK(variant.motion.horizon == MotionTuning{}.horizon);
+        CHECK(variant.motion.passing_bias == MotionTuning{}.passing_bias);
+    }
+    const auto motion =
+        adapter({"maze"}, {{"tuned", R"({"motion": {"responseTime": 0.4, "lookahead": 1.2, "clearance": 0.08,
+                                            "separationRadius": 2, "separationWeight": 0.5,
+                                            "horizon": 2.25, "passingBias": 0}})"},
+                           {"horizon", R"({"motion": {"horizon": 3}})"}});
+    const auto &tuned = motion.variants()[0].motion;
+    CHECK(tuned.response_time == 0.4f);
+    CHECK(tuned.lookahead == 1.2f);
+    CHECK(tuned.clearance == 0.08f);
+    CHECK(tuned.separation_radius == 2.0f);
+    CHECK(tuned.separation_weight == 0.5f);
+    CHECK(tuned.horizon == 2.25f);
+    CHECK(tuned.passing_bias == 0.0f);
+    const auto &horizon = motion.variants()[1].motion;
+    CHECK(horizon.horizon == 3.0f);
+    CHECK(horizon.response_time == MotionTuning{}.response_time);
+    CHECK(horizon.max_speed == MotionTuning{}.max_speed);
     CHECK(bench.event_file({.variant = 0, .scenario = 1, .seed = 7}) ==
           std::filesystem::path("zz-first") / "terrain-24-7.csv");
     // Every showcase is a scenario, and Terrain from no agents to the most.
@@ -285,6 +309,18 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(adapter({"fleet"}, {{"a", R"({"paths": {"slotAssignment": true}})"}})
               .variants()[0]
               .paths.slot_assignment);
+    // MotionTuning's avoidance values (#248, step 12): numbers by name, valid for the simulation.
+    CHECK(fault({"maze"}, {{"a", R"({"motion": 1})"}}) == "variants.a.motion must be a JSON object");
+    CHECK(fault({"maze"}, {{"a", R"({"motion": {"maxSpeed": 5}})"}}) ==
+          "Unknown property in variants.a.motion: maxSpeed; known are responseTime, lookahead, clearance, "
+          "separationRadius, separationWeight, horizon and passingBias");
+    CHECK(fault({"maze"}, {{"a", R"({"motion": {"horizon": "long"}})"}}) ==
+          "variants.a.motion.horizon must be a finite number");
+    CHECK(fault({"maze"}, {{"a", R"({"motion": {"horizon": 0}})"}})
+              .starts_with("variants.a.motion is invalid: "));
+    CHECK(fault({"maze"}, {{"a", R"({"motion": {"clearance": -0.1}})"}})
+              .starts_with("variants.a.motion is invalid: "));
+    CHECK(fault({"maze"}, {{"a", R"({"motion": {"responseTime": 0.1, "passingBias": 0}})"}}) == "");
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -813,6 +849,20 @@ TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots close
     CHECK(assigned.deep_overlaps == 0);
 }
 
+TEST_CASE("motion at its defaults plays as before, and another horizon changes the run (#248)") {
+    const auto bench = adapter({"bottleneck"},
+                               {{"plain", "{}"},
+                                {"defaults", R"({"motion": {"responseTime": 0.25, "horizon": 1.5,
+                                                            "clearance": 0.05, "passingBias": 0.05}})"},
+                                {"horizon", R"({"motion": {"horizon": 2.5}})"}},
+                               10);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto defaults = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto horizon = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(defaults.fingerprint == plain.fingerprint);
+    CHECK(horizon.fingerprint != plain.fingerprint);
+}
+
 TEST_CASE("every bundled Demo experiment builds an adapter") {
     std::size_t files = 0;
     for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DEMO_EXPERIMENT_DIR)) {
@@ -836,7 +886,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 12);
+    CHECK(files == 13);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.
@@ -858,6 +908,40 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
         CAPTURE(name);
         const auto &variant = convergence.at("variants").at(name);
         CHECK(variant.value("ticksPerSecond", 120) == rate);
+    }
+}
+
+TEST_CASE("the motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
+    // kinetra_bench tune writes each parameter into a copy of the baseline's variant object; every
+    // corner of the search's box must build an adapter, so no candidate fails as invalid.
+    const auto directory = std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR);
+    std::ifstream tuning_in(directory / "tuning" / "motion.json");
+    const auto tuning = nlohmann::json::parse(tuning_in);
+    // The tuning file names its experiment relative to itself.
+    std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
+    const auto experiment = nlohmann::json::parse(experiment_in);
+    const auto &parameters = tuning.at("parameters");
+    for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
+        auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
+        for (std::size_t i = 0; i < parameters.size(); ++i) {
+            const auto &parameter = parameters[i];
+            variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
+                parameter.at((corner >> i) & 1 ? "max" : "min");
+        }
+        CAPTURE(variant.dump());
+        CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
+                    {{"candidate", variant.dump()}}) == "");
+    }
+    // The start is today's MotionTuning, so the search begins at the baseline.
+    const MotionTuning today;
+    for (const auto &[name, value] :
+         {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
+          std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
+        CAPTURE(name);
+        const auto match = std::find_if(parameters.begin(), parameters.end(),
+                                        [&](const auto &parameter) { return parameter.at("name") == name; });
+        REQUIRE(match != parameters.end());
+        CHECK(match->at("start").template get<float>() == value);
     }
 }
 

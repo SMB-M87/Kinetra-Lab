@@ -1,7 +1,8 @@
 #pragma once
 // Demo's adapter for kinetra_bench (tools/bench): an experiment's scenarios are Demo's
 // showcases (Maze to Swarm) and Terrain with an agent count, its variants the agents' motion
-// models (reciprocal avoidance or legacy steering, passing, wander mode), and a run is a
+// models (reciprocal avoidance or legacy steering, passing, wander mode, MotionTuning's avoidance
+// values), and a run is a
 // seeded Demo played headless for the experiment's simulated seconds, with an idle player and
 // the camera of a new session. The seed moves each showcase agent's start by a small offset,
 // so a showcase is measured as a family of runs near its authored scene. kinetra_bench reads the experiment
@@ -156,6 +157,11 @@ struct BenchVariant {
     /// `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` (step 5); `flowFields`,
     /// `flowFieldAgents` and `flowFieldRadius` (step 11); `slotAssignment` (step 12).
     PathSettings paths;
+    /// `"motion": {...}`, MotionTuning's avoidance values that #248's tuning searches, each at
+    /// its default unless the object sets it: `responseTime`, `lookahead`, `clearance`,
+    /// `separationRadius`, `separationWeight`, `horizon` and `passingBias`, as demo::validate()
+    /// accepts them. Its `geometry` is unused: the variant's `geometry` sets it.
+    MotionTuning motion;
 };
 
 /// A scenario of an experiment: an authored showcase, or Terrain with its initial agents.
