@@ -12,6 +12,7 @@
     {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}
   ],
   "variants": {
-    "reciprocal": {}
+    "reciprocal": {},
+    "tuned": {"motion": {"responseTime": 0.6960717018099799, "horizon": 0.5167353346227941, "clearance": 0.19416704548275376, "passingBias": 0.05924944415594714}}
   }
 }
