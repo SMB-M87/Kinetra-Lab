@@ -206,10 +206,10 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
           std::filesystem::path("zz-first") / "terrain-24-7.csv");
     // Every showcase is a scenario, and Terrain from no agents to the most.
     CHECK(adapter({"maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet",
-                   "swarm", "terrain-0", "terrain-300"},
+                   "swarm", "rally", "terrain-0", "terrain-300"},
                   {{"a", "{}"}})
               .scenarios()
-              .size() == 11);
+              .size() == 12);
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at the variant's ticks per second, 120 by default, "
@@ -233,7 +233,7 @@ TEST_CASE("an adapter plays the experiment's seconds at the variant's ticks per 
 TEST_CASE("an adapter names what is wrong with its experiment") {
     const std::string known =
         "; Demo's experiments know maze, doorway, corridor, crossing, circle, bottleneck, "
-        "chaos, fleet, swarm and terrain-N with N from 0 to 300";
+        "chaos, fleet, swarm, rally and terrain-N with N from 0 to 300";
     CHECK(fault({"labyrinth"}, {{"a", "{}"}}) == "Unknown scenario labyrinth" + known);
     CHECK(fault({"Maze"}, {{"a", "{}"}}) == "Unknown scenario Maze" + known);
     CHECK(fault({"gravity"}, {{"a", "{}"}}) == "Scenario gravity has no agents to measure" + known);
@@ -265,6 +265,19 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
               .starts_with("variants.a.paths.pathSmoothing must be one of"));
     CHECK(fault({"maze"}, {{"a", R"({"paths": {"pathFollowing": "ahead"}})"}}) ==
           R"(variants.a.paths.pathFollowing must be "visible" or "pursuit")");
+    // The flow field switches (#247, step 11).
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFields": 1}})"}}) ==
+          "variants.a.paths.flowFields must be true or false");
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldAgents": 1}})"}}) ==
+          "variants.a.paths.flowFieldAgents must be a whole number from 2 to 1000");
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldRadius": -1}})"}}) ==
+          "variants.a.paths.flowFieldRadius must be a number of zero or more");
+    const auto fields =
+        adapter({"rally"},
+                {{"a", R"({"paths": {"flowFields": true, "flowFieldAgents": 3, "flowFieldRadius": 2.5}})"}});
+    CHECK(fields.variants()[0].paths.flow_fields);
+    CHECK(fields.variants()[0].paths.flow_field_agents == 3);
+    CHECK(fields.variants()[0].paths.flow_field_radius == 2.5f);
     // The tick rate is a whole number from 60 to 480 (#244's convergence experiment).
     for (const auto *rate : {"60", "120", "333", "480"})
         CHECK(fault({"maze"}, {{"a", R"({"ticksPerSecond": )" + std::string(rate) + "}"}}) == "");
@@ -503,7 +516,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 26);
+    REQUIRE(header.size() == 28);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -515,6 +528,10 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(std::stod(row[20]) == result.path_length_ratio);
     CHECK(row[21] == std::to_string(result.measured_legs));
     CHECK(row[22] == "0");
+    // The planning work of #247's step 11: routes per minute and fields built.
+    CHECK(std::stod(row[23]) == result.route_plans_per_minute());
+    CHECK(result.route_plans > 0);
+    CHECK(row[24] == "0");
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
@@ -637,8 +654,8 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the deep overlaps and the exhausted sweeps.
-    const std::vector<double> expected{5,    2,  30, 5, 0.5, 3,    2,   1,     0.25, 1,
-                                       5000, 17, 9,  3, 5,   0.75, 2.5, 1.125, 4};
+    const std::vector<double> expected{5,  2, 30, 5, 0.5,  3,   2,     1, 0.25, 1, 5000,
+                                       17, 9, 3,  5, 0.75, 2.5, 1.125, 4, 0,    0};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -749,6 +766,22 @@ TEST_CASE("path smoothing off plays as before, and on smooths the routes it coun
     CHECK(smoothed.turning_per_unit < plain.turning_per_unit);
 }
 
+TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer routes (#247)") {
+    const auto bench = adapter({"rally"},
+                               {{"plain", "{}"},
+                                {"off", R"({"paths": {"flowFields": false}})"},
+                                {"fields", R"({"paths": {"flowFields": true}})"}},
+                               10);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto off = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto fields = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(off.fingerprint == plain.fingerprint);
+    CHECK(off.field_builds == 0);
+    CHECK(fields.field_builds > 0);
+    CHECK(fields.route_plans < plain.route_plans);
+    CHECK(fields.deep_overlaps == 0);
+}
+
 TEST_CASE("every bundled Demo experiment builds an adapter") {
     std::size_t files = 0;
     for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DEMO_EXPERIMENT_DIR)) {
@@ -772,7 +805,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 9);
+    CHECK(files == 11);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.

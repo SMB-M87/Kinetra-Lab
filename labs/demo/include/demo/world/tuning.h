@@ -94,6 +94,17 @@ struct PathSettings {
     /// Step 5: a trip steers by pure pursuit along its route (kinetra::pursuit_target()), with
     /// the look-ahead of visible_route_target(), instead of that policy. Off by default.
     bool pursuit{};
+    /// Step 11: commanded travellers of one destination group steer along a shared flow field
+    /// (FlowFields) instead of a route each, and plan a route of their own within
+    /// `flow_field_radius` of their goal. Off by default.
+    bool flow_fields{};
+    /// Step 11: travellers a destination group needs for a field; at least 2.
+    int flow_field_agents{2};
+    /// Step 11: how close, in units times the simulation's `length_scale`, a goal lies to its
+    /// group's anchor to share its field, and how close to its own goal an agent leaves the
+    /// field for a route of its own; zero or more. Zero shares a field only among equal goals,
+    /// the design's D7.
+    float flow_field_radius{4};
 };
 
 /// How agents wander, in world units, seconds and radians.

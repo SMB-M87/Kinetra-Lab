@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Flow fields in Bottleneck (#247, step 11): each agent's own route against one flow field per destination group, thirty seeds of a minute; it passes when deep overlaps and legs per minute are not worse and routes planned per minute are better beyond 10 %",
+  "seconds": 60,
+  "budgetSeconds": 60,
+  "scenarios": ["bottleneck"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "routes",
+  "gates": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "route_plans_per_min", "rule": "better", "margin": 0.1}
+  ],
+  "variants": {
+    "routes": {},
+    "fields": {"paths": {"flowFields": true}}
+  }
+}

@@ -105,6 +105,12 @@ class Simulation {
     /// Spans of every route planned since the simulation began that path smoothing sent back
     /// to the unsmoothed path (#247, kinetra::SmoothedPath::fallbacks); zero with smoothing off.
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
+    /// Routes planned since the simulation began, by the agents and the player's walk
+    /// (Navigation::path()), and flow fields built (#247, step 11).
+    std::uint64_t route_plans() const { return route_plans_; }
+    std::uint64_t field_builds() const { return field_builds_; }
+    /// The flow fields kept while the tuning's paths turn them on.
+    const FlowFields &flow_fields() const { return flow_fields_; }
     /// Passing: whether it is on (off by default), the active plans and the events of the
     /// last tick; mover indices are indices into bodies().movers().
     const PassingAdapter &passing() const { return passing_adapter(); }
@@ -291,6 +297,8 @@ class Simulation {
     /// Awake agents whose avoidance met its limit in the last tick.
     std::size_t avoidance_limited_{};
     std::uint64_t smoothing_fallbacks_{};
+    std::uint64_t route_plans_{}, field_builds_{};
+    FlowFields flow_fields_;
     /// What the steering of the last tick read, for refill_record(); empty after streaming or
     /// an arrangement changed the movers.
     SteeringInputs steering_inputs_;

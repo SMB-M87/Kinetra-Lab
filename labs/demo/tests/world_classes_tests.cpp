@@ -3,6 +3,7 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/world/body_store.h"
+#include "demo/world/flow_fields.h"
 #include "demo/world/motion_aids.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
@@ -194,6 +195,58 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(walker.route().back() == route.back());
     const Vec2 target = walker.advance(from, 0.1f, pursuit);
     CHECK(kinetra::length(target - from) <= 2.0001f);
+}
+
+TEST_CASE("flow fields group goals around anchors, march from every goal and last while their crowd arrives "
+          "(#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    // Two travellers bound for goals within the radius of the first, the anchor, share a field;
+    // a third, within the radius of the second but not of the anchor, is no member (anchors,
+    // not chains), and alone it gets none.
+    const std::vector<demo::FlowTraveller> travellers{
+        {{-6, 0}, {6, 0}}, {{-6, 2}, {7, 1}}, {{-6, -2}, {8.5f, 2.5f}}};
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    CHECK(fields.size() == 1);
+    REQUIRE(guides.size() == 3);
+    REQUIRE(guides[0]);
+    REQUIRE(guides[1]);
+    CHECK_FALSE(guides[2]);
+    CHECK(guides[0]->field == guides[1]->field);
+    CHECK(guides[0]->anchor == Vec2{6, 0});
+    // The field ends the radius beyond the group's goal farthest from the anchor.
+    CHECK(guides[0]->reach == doctest::Approx(2 + std::sqrt(2.f)));
+    CHECK(guides[0]->reached({6, 3}));
+    CHECK_FALSE(guides[0]->reached({-6, 0}));
+    // It leads round the wall: from the left the descent heads away from the straight line.
+    const Vec2 direction = guides[0]->direction({-3, 0});
+    CHECK(kinetra::length(direction) == doctest::Approx(1));
+    CHECK(std::abs(direction.y) > 0.1f);
+    // Near one of its sources an agent is at the bottom of the field.
+    CHECK(guides[0]->bottom({7.2f, 1.1f}));
+    CHECK_FALSE(guides[0]->bottom({3, 1}));
+    // One traveller arrived: the field stays, not built again, while its crowd lasts.
+    const std::vector<demo::FlowTraveller> one_left{{{-4, 2}, {7, 1}}};
+    CHECK(fields.update(navigation, grid, area, 1, one_left, 2, 2, guides) == 0);
+    CHECK(fields.size() == 1);
+    REQUIRE(guides[0]);
+    // None left: it goes. A new navigation builds anew.
+    CHECK(fields.update(navigation, grid, area, 1, {}, 2, 2, guides) == 0);
+    CHECK(fields.size() == 0);
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    CHECK(fields.update(navigation, grid, area, 2, travellers, 2, 2, guides) == 1);
+    // A radius of zero shares a field among equal goals alone, as the design's D7 says.
+    demo::FlowFields exact;
+    CHECK(exact.update(navigation, grid, area, 1, travellers, 2, 0, guides) == 0);
+    const std::vector<demo::FlowTraveller> same{{{-6, 0}, {6, 0}}, {{-6, 2}, {6, 0}}};
+    CHECK(exact.update(navigation, grid, area, 1, same, 2, 0, guides) == 1);
+    // A field needs at least two travellers and a radius of zero or more.
+    CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 1, 0, guides), std::invalid_argument);
+    CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 2, -1, guides), std::invalid_argument);
 }
 
 TEST_CASE("the player's walk ends on input and at its goal, and refuses a point that is not finite") {

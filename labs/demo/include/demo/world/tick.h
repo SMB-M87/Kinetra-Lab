@@ -113,6 +113,13 @@ struct TickContext {
     /// Spans of the routes planned in this tick that smoothing sent back to the unsmoothed
     /// path (#247); zero with smoothing off. NavigateAgents and SteerPlayer count them.
     int smoothing_fallbacks{};
+    /// Routes planned in this tick (#247, step 11); NavigateAgents and SteerPlayer count them.
+    int route_plans{};
+    /// The simulation's flow fields, which NavigateAgents updates while the tuning's paths
+    /// turn them on; none in a context without them, whose agents plan routes.
+    FlowFields *flow_fields{};
+    /// Flow fields built in this tick.
+    std::size_t field_builds{};
 };
 
 // The systems of a simulation tick that keep no state of their own, in the order Simulation's tick

@@ -22,7 +22,8 @@ constexpr std::array entries{Entry{Scenario::terrain, "terrain", "TERRAIN"},
                              Entry{Scenario::bottleneck, "bottleneck", "BOTTLENECK"},
                              Entry{Scenario::chaos, "chaos", "CHAOS"},
                              Entry{Scenario::fleet, "fleet", "FLEET"},
-                             Entry{Scenario::swarm, "swarm", "SWARM"}};
+                             Entry{Scenario::swarm, "swarm", "SWARM"},
+                             Entry{Scenario::rally, "rally", "RALLY"}};
 } // namespace
 
 std::vector<std::string> scenario_labels() {
@@ -46,7 +47,7 @@ Scenario parse_scenario(std::string_view name) {
     if (entry == entries.end())
         throw std::invalid_argument(
             "Demo scenario must be terrain, gravity, maze, doorway, corridor, crossing, "
-            "circle, bottleneck, chaos, fleet or swarm");
+            "circle, bottleneck, chaos, fleet, swarm or rally");
     return entry->scenario;
 }
 } // namespace demo

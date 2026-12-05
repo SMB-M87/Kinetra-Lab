@@ -19,7 +19,8 @@ enum class Scenario {
     bottleneck,
     chaos,
     fleet,
-    swarm
+    swarm,
+    rally
 };
 
 /// Scenario labels in launcher order.

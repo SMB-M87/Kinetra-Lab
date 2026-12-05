@@ -1,5 +1,6 @@
 #pragma once
 
+#include "demo/world/flow_fields.h"
 #include "demo/world/route.h"
 #include "demo/world/tuning.h"
 
@@ -130,6 +131,16 @@ class Agent {
     /// its navigation, smoothed and steered by its policy (#247).
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
                                      const Tuning &tuning);
+    /// advance_navigation() whose commanded travel, given `guide`, steers along its flow field
+    /// (#247, step 11): until the agent is within the guide's radius of its own goal or at the
+    /// bottom of the field, and while the field has a direction where it stands, it heads the
+    /// look-ahead of a route (2 units times `length_scale`) along that direction and plans no
+    /// route; then it plans a route of its own, afresh when it leaves the field. An agent on the field steers
+    /// without a route (steers_without_route()), so local avoidance meets the terrain.
+    kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
+                                     const Tuning &tuning, const FlowGuide *guide);
+    /// Whether the last advance_navigation() steered along a flow field.
+    bool on_field() const { return on_field_; }
     /// Ends the trip of commanded travel, or of a wander leg that has a route, when `body`
     /// stands within the arrival distance of its goal: the agent then holds, or wanders on.
     /// Returns whether it arrived. advance_navigation() calls it first; a caller may call it
@@ -217,6 +228,8 @@ class Agent {
     Activity activity_{Wandering{}};
     /// What steers_without_route() reports: a record of the last active tick.
     bool steers_without_route_{};
+    /// Whether the last advance_navigation() steered along a flow field.
+    bool on_field_{};
     /// `heading_`: direction in radians of the last wander leg, or of the last travel while
     /// steering. `wander_angle_`: where on the wander circle the agent aims, in radians
     /// relative to its direction of travel. `stalled_`: seconds a steering wanderer was

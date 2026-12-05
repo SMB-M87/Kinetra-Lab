@@ -37,6 +37,7 @@ DEMO in the launcher opens the [scenario menu](../../docs/media/launcher-demo-sc
 | Circle, Bottleneck | Sixteen agents cross a circle, or leave a room through one 2.4-unit exit, and come back |
 | Chaos | Forty agents travel to seeded random points between pillars |
 | Fleet, Swarm | Formations follow lures around an oval and meet head-on; a swarm flows along a figure eight |
+| Rally | Forty agents cross between six pillars to a block of slots and back home, the crowd that [flow fields](#flow-fields) serve |
 
 From Maze on every scenario is a **showcase**: a [`Showcase`](include/demo/world/showcase.h) script sends its agents on, so the motion repeats without input, and its agents hold where their travel ends instead of wandering. A script is one of three classes in a `std::variant` ([showcase_scripts.h](include/demo/world/showcase_scripts.h)): `ShuttleScript` (each agent cycles its stops, turning together or alone), `RoamScript` (seeded random points of an area) and `FollowScript` (slots beside lures that travel closed loops). A user's command takes an agent from the script until it holds at that goal; a group that turns together does not wait for it.
 
@@ -270,11 +271,11 @@ Seeded runs are experiments of the harness, [kinetra_bench](../../tools/bench/RE
 
 | In an experiment | For Demo |
 | --- | --- |
-| Scenario | A showcase by its `--scenario` name (`maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`), or `terrain-N`: Terrain with N initial agents (0 to 300). Gravity has no agents and is no scenario |
-| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)); `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` ([paths](#paths)) |
+| Scenario | A showcase by its `--scenario` name (`maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`, `rally`), or `terrain-N`: Terrain with N initial agents (0 to 300). Gravity has no agents and is no scenario |
+| Variant | The agents' motion: `{}` for the defaults, `"avoidance": "legacy"` for legacy steering instead of reciprocal avoidance, `"passing": true`, `"wander": "route"`; `"ticksPerSecond": N`, the tick rate, a whole number from 60 to 480 (120 by default, Demo's own); `"geometry": {...}`, #245's switches, each `true` or `false` and off by default: `exactPredicates`, `rotationalSweep`, `guaranteedAvoidance` ([a tick](#a-tick)); `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` or `"pursuit"` ([paths](#paths)); `flowFields`, `true` or `false`, with `flowFieldAgents` (2 or more, 2 by default) and `flowFieldRadius` (units, 4 by default) ([flow fields](#flow-fields)) |
 | Seed | Chaos's roaming points and Terrain's world and crowd, as in Demo, and each showcase agent's start offset; seed 0 runs the authored scene |
 | `seconds` | Simulated time at the variant's ticks per second, rounded up to a whole tick |
-| `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase), and `contact_episodes`, the times a pair of them, by handle, begins to touch, split into `agent_contact_episodes` (two agents), `player_contact_episodes` (the player with any of them) and `prop_contact_episodes` (a prop with an agent or a prop); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; `fingerprint`, every moving body's position and velocity after every tick; and how the agents' paths look ([paths](#paths)): `turning_per_unit`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks` |
+| `runs.csv` | `agents` at the end; `awake_agent_s`; `deep_overlaps`, pair-ticks in which two moving bodies (agents, the player, props) overlap by more than 0.01 units, and `deepest_overlap`; `sweep_exhausted`, ticks after which the world's swept-event budget was exhausted; `contact_pair_s`, pair-seconds in which two moving bodies touch (`kinetra::collide()`, through Kinetra's broad phase), and `contact_episodes`, the times a pair of them, by handle, begins to touch, split into `agent_contact_episodes` (two agents), `player_contact_episodes` (the player with any of them) and `prop_contact_episodes` (a prop with an agent or a prop); `legs` that arrived and `legs_timed_out` after their 20 seconds, and `legs_per_min`; `formation_error`, the mean distance of a Fleet or Swarm agent from its slot (zero elsewhere); `waiting_agent_s`, waiting by displacement; `avoidance_limited_agent_s`; `fingerprint`, every moving body's position and velocity after every tick; and how the agents' paths look ([paths](#paths)): `turning_per_unit`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks`; `route_plans_per_min`, routes planned per simulated minute by the agents and the player, and `field_builds`, flow fields built ([flow fields](#flow-fields)) |
 | Output | The mean of each statistic per variant and scenario over its seeds, one column per scenario; `statistics.csv` with `--output` |
 | Event log | `events/VARIANT/SCENARIO-SEED.csv`, a line per counted event: `tick,agent,event,detail`, where `event` is `arrive`, `timeout`, `deep_overlap` (no agent; `detail` the two mover indices and the depth) or `sweep_exhausted` (no agent) |
 
@@ -289,6 +290,7 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | [convergence.json](experiments/convergence.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance at 60, 120 and 240 ticks per second against 480 as the `baseline`, under three `gates` | Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244), D9; [convergence](#convergence)) |
 | [guarantee.json](experiments/guarantee.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance with the guarantee against without as the `baseline`, under two `gates` | #245's acceptance for Demo ([the guarantee](#the-guarantee)): no contact episode between two agents in any run, legs per minute *not worse* within 1 % |
 | [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, Demo's choice (`funnel_catmull_rom` with pursuit), under six `gates` | #247's acceptance for Demo ([paths](#paths)) |
+| [flow-fields-rally.json](experiments/flow-fields-rally.json), [flow-fields-bottleneck.json](experiments/flow-fields-bottleneck.json) | Rally or Bottleneck, 30 seeds of 60 s, each agent's own route (`routes`, the `baseline`) against `fields`, under three `gates` each | #247's acceptance of flow fields ([flow fields](#flow-fields)) |
 | [paths-methods.json](experiments/paths-methods.json) | The same scenarios and seeds, today's routes as the `baseline` against every smoothing method, each with Demo's visible route target and with pure pursuit, by Demo's objective | Every method reported ([paths](#paths)) |
 | [convergence-smoke.json](experiments/convergence-smoke.json) | Bottleneck, 10 seeds of 10 s, 240 ticks per second with the rules in seconds against an equal copy | `kinetra_demo_bench_smoke`: an A/A at another tick rate passes every gate |
 
@@ -382,6 +384,43 @@ Every method, each with Demo's visible route target and with pure pursuit, by [p
 | `fillet`, pursuit | −7.6 % [−8.2, −7.0] | −9.8 % [−10.6, −9.0] | −1.2 % | −5.9 % [−18.8, +6.5] | +4.9 % [+3.5, +6.1] | 0 | — |
 
 With Demo's visible route target, the smoothed routes turn barely less, since `route_target()` already skips every waypoint in sight, and the splines bring more contact into Bottleneck and Chaos: their agents cut the samples towards the corners of the gap. Pure pursuit follows the curve and removes most of it: Bottleneck turns 33 % less with 36 % fewer contact episodes. `shortcut` changes nothing, since `Navigation::path()` already pulls its route taut by line of sight.
+
+#### Flow fields
+
+[#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)'s step 11 lets a crowd heading for one place share one flow field instead of a route each ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#flow-fields-for-crowds)). `FlowFields` ([flow_fields.h](include/demo/world/flow_fields.h)), behind the variant's `flowFields`, works as follows:
+
+- **The raster.** The fields march over a `kinetra::WeightedGrid` with one cell around each grid point of the navigation. A cell is blocked where the clearance envelope covers its point.
+- **The groups.** Destination groups form around anchors, settled with the coordinator and the user on 2026-12-05. The first commanded traveller without a field anchors a group, which takes every later traveller whose goal lies within `flowFieldRadius` of the anchor's goal. A group of at least `flowFieldAgents` gets one `kinetra::DistanceField` that marches from all its goals at once ([several goals](../../external/Kinetra/docs/engine/navigation.md#flow-fields-and-slot-tracking)).
+- **Steering.** An agent steers along the field's descent with the look-ahead of a route. It plans a route of its own at the edge of the group, `flowFieldRadius` beyond the goal farthest from the anchor, or at once where it reaches a source, so the crowd spreads over the ways in. On the field it steers without a route, so local avoidance meets the terrain.
+- **Lifetime.** A field lasts while its crowd arrives, and is built anew when the navigation changes.
+- **D7 and the default.** A radius of zero shares a field among equal goals alone, as the design's D7 says. Off, the default until step 13, Demo plays as before, bit for bit.
+
+The planning work is counted, so the comparison stays deterministic: `route_plans_per_min`, the routes planned by the agents and the player, and `field_builds`. Rally is the new showcase for it: forty agents cross between six pillars to a block of slots and back home. Bottleneck's sixteen mirrored homes beyond the exit form one group too.
+
+Measured on 2026-12-05 (Linux, GCC, Release, 30 seeds of 60 s), routes against fields:
+
+| | Rally | Bottleneck |
+| --- | --- | --- |
+| Tier 1 | 0 against 0 | 0 against 0 |
+| Contact episodes | 8.53 → 0.03, −99.6 % | 8.07 → 0, −100 % |
+| Legs per minute | 203 → 174, −14.9 % [−19.1, −10.7] (reported) | 68.0 → 78.8, +16.0 % [+12.2, +19.6] (gate, *not worse*) |
+| Routes planned per minute | 998 → 329, −67 % (gate, *better*) | 409 → 184, −55 % (gate, *better*) |
+| Fields built per run | 30 | 21 |
+| Wall time per tick, `--jobs 1`, median | 123 → 133 µs, +8 % | 29.5 → 33.3 µs, +13 % |
+
+**The gates.**
+
+- **Bottleneck** keeps the design's acceptance: tier 1 and legs per minute *not worse*, routes planned per minute *better* beyond 10 %.
+- **Rally** misses the design's throughput: one field leads its crowd through fewer of the gaps between the pillars than forty routes of their own. Before settling, the user had one more attempt measured: the field ending at the group's edge, and kept, not built again, while its crowd arrives. Each source and radius was measured:
+
+| Variant | Rally's legs per minute |
+| --- | --- |
+| All goals, radius 4 (Demo's choice) | −14.4 % |
+| Anchor alone, radius 4 | −20 % |
+| Anchor alone, radius 2 | −7.4 % [−10.6, −4.3] |
+
+  None held within 5 %. So, settled with the user on 2026-12-05, Rally's gates are tier 1 and contact episodes *not worse* and routes planned per minute *better* beyond 10 %, and its legs per minute are reported.
+- **Wall time:** fewer plans do not make the ticks cheaper. A field's march and its bilinear descent per agent and tick cost more than the routes they replace in arenas this small. The wall time is reported, never a gate (D12).
 
 #### The comparison
 

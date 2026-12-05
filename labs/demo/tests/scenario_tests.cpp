@@ -14,9 +14,9 @@ namespace {
 constexpr double tick = demo::testing::frame_seconds;
 } // namespace
 
-TEST_CASE("the catalog lists eleven scenarios in launcher order with their CLI names") {
+TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI names") {
     const std::vector<std::string> names{"terrain", "gravity",    "maze",  "doorway", "corridor", "crossing",
-                                         "circle",  "bottleneck", "chaos", "fleet",   "swarm"};
+                                         "circle",  "bottleneck", "chaos", "fleet",   "swarm",    "rally"};
     const auto labels = demo::scenario_labels();
     REQUIRE(labels.size() == names.size());
     for (std::size_t index = 0; index < names.size(); ++index) {

@@ -16,8 +16,9 @@ namespace demo {
 /// How a trip plans and follows its route (#247): over `navigation`, smoothed by
 /// kinetra::smooth_path() with `smoothing` unless its method is none, and steered by pure
 /// pursuit instead of kinetra::route_target() when `pursuit` holds. Each plan adds its
-/// smoothing's fallbacks to `fallbacks` when it is not null. Refers to `navigation` and
-/// `fallbacks`, which must outlive the planners and policies made from it.
+/// smoothing's fallbacks to `fallbacks` and one to `plans` when they are not null. Refers to
+/// `navigation`, `fallbacks` and `plans`, which must outlive the planners and policies made
+/// from it.
 struct RoutePlanning {
     const kinetra::Navigation &navigation;
     /// The method none, the default, plans exactly as Navigation::path() does.
@@ -25,6 +26,7 @@ struct RoutePlanning {
         .method = kinetra::PathSmoothing::none, .spacing = 1, .grid = {{0, 0}, {1, 1}}};
     bool pursuit{};
     int *fallbacks{};
+    int *plans{};
 };
 
 /// The planning `paths` asks for over `navigation` with its corridor raster `grid` (see
@@ -33,8 +35,9 @@ struct RoutePlanning {
 /// fallbacks counted in `fallbacks`. With smoothing off, `grid` and `motion` are not read.
 inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinetra::CorridorGrid grid,
                                     const PathSettings &paths, const MotionTuning &motion, float length_scale,
-                                    int *fallbacks) {
-    RoutePlanning planning{.navigation = navigation, .pursuit = paths.pursuit, .fallbacks = fallbacks};
+                                    int *fallbacks, int *plans = nullptr) {
+    RoutePlanning planning{
+        .navigation = navigation, .pursuit = paths.pursuit, .fallbacks = fallbacks, .plans = plans};
     if (paths.smoothing == kinetra::PathSmoothing::none)
         return planning;
     planning.smoothing = {.method = paths.smoothing,
@@ -50,6 +53,8 @@ inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinet
 inline auto route_planner(const RoutePlanning &planning) {
     return [planning](kinetra::Vec2 from, kinetra::Vec2 to) {
         auto route = planning.navigation.path(from, to);
+        if (planning.plans)
+            ++*planning.plans;
         if (planning.smoothing.method == kinetra::PathSmoothing::none)
             return route;
         const auto &navigation = planning.navigation;
