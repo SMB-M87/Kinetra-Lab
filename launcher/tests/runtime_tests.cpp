@@ -381,7 +381,7 @@ std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Came
 }
 } // namespace
 
-TEST_CASE("Evo starts each of its habitats with three schooled tribes, and hunters where its row says") {
+TEST_CASE("Evo starts each launcher configuration with three schooled tribes and its selected settings") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
@@ -394,12 +394,15 @@ TEST_CASE("Evo starts each of its habitats with three schooled tribes, and hunte
         EvoHabitat row;
         evo::Habitat habitat;
         bool hunters;
+        bool tools{};
     };
-    for (const auto &[row, habitat, hunters] :
+    for (const auto &[row, habitat, hunters, tools] :
          {Row{EvoHabitat::meadow, evo::Habitat::meadow, false},
           Row{EvoHabitat::meadow_with_hunters, evo::Habitat::meadow, true},
           Row{EvoHabitat::maze, evo::Habitat::maze, false},
-          Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true}}) {
+          Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true},
+          Row{EvoHabitat::rift, evo::Habitat::rift, false},
+          Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true}}) {
         CAPTURE(static_cast<int>(row));
         runtime.camera.position = {40, -7};
         auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
@@ -409,6 +412,12 @@ TEST_CASE("Evo starts each of its habitats with three schooled tribes, and hunte
         const auto &application = dynamic_cast<evo::Session &>(*session).application();
         CHECK(application.seed() == seed);
         CHECK(application.world().settings().habitat == habitat);
+        CHECK(application.world().settings().tools == tools);
+        CHECK(application.world().settings().experience_rate ==
+              (tools ? evo::experience_learning_rate : 0.f));
+        CHECK(application.world().rift_gate().has_value() == (habitat == evo::Habitat::rift));
+        CHECK(application.world().work_sites().has_value() == tools);
+        CHECK(application.world().stones().empty() == !tools);
         const auto count = evo::census(application.world());
         // A pupil of Demo's, of Dotio's and of i4sim's AI each founded a tribe.
         REQUIRE(count.tribes.size() == 3);
@@ -418,7 +427,8 @@ TEST_CASE("Evo starts each of its habitats with three schooled tribes, and hunte
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
-    CHECK_THROWS_AS(registration.create(runtime.camera, 4), std::out_of_range);
+    CHECK_THROWS_AS(registration.create(runtime.camera, std::size_t(EvoHabitat::rift_with_tools) + 1),
+                    std::out_of_range);
 
     // The row's meadow is the one of the same seed with every school and Demo's pupil as the
     // hunters' founder, also when the founders come from an earlier start.
