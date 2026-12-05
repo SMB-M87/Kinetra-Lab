@@ -18,6 +18,7 @@ current labs/demo/src/world/showcase_scripts.cpp wrap 3
 current labs/demo/src/world/terrain.cpp pi 1
 current labs/demo/src/world/terrain.cpp random 2
 current labs/dotio/include/dotio/simulation.h interpolation 2
+exception labs/dotio/src/ai/pursuit_search.cpp raster 1 rounds a speed ratio to the whole quarters kinetra::PursuitRules takes, no position to a cell (#248)
 current labs/dotio/src/ai/state.cpp pi 1
 current labs/dotio/src/ai/state.cpp root 1
 current labs/dotio/src/ai/wander.cpp pi 1

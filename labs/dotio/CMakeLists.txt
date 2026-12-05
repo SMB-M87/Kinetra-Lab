@@ -1,6 +1,7 @@
 add_library(kinetra_dotio_logic
     src/ai/fuzzy.cpp
     src/ai/passing.cpp
+    src/ai/pursuit_search.cpp
     src/ai/state.cpp
     src/application.cpp
     src/debug/menu.cpp
@@ -35,7 +36,7 @@ if(BUILD_TESTING)
     target_include_directories(kinetra_dotio_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
     target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
-        SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp
+        SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     # Metamorphic relations on authored arenas: turned, moved and relabeled arenas give the same
     # arrivals and passing within a tolerance.

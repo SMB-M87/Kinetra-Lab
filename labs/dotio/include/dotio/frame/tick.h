@@ -51,7 +51,8 @@ struct ShootBolt {
     void run(TickContext &tick);
 };
 /// The decision of every active enemy that is not frozen (Enemy::tick): contact, sight and
-/// the decision of its AI state. GameTick runs it every third tick, 20 Hz.
+/// the decision of its AI state, after the pursuit group's search (Simulation::plan_pursuits).
+/// GameTick runs it every third tick, 20 Hz.
 struct Decide {
     void run(TickContext &tick);
 };

@@ -65,8 +65,9 @@ struct Attack {
 };
 
 /// Follows a route to the player after losing sight of it, replanned when the player leaves
-/// the route's last cell. Sight: attack; DifficultySettings::pursuit_cycles cooldowns without
-/// sight: wander. Recovers ammunition above six.
+/// the route's last cell; in the pursuit group (#248), through its Enemy::pursuit_goal. Sight:
+/// attack; DifficultySettings::pursuit_cycles cooldowns without sight: wander. Recovers
+/// ammunition above six.
 struct Pursue {
     static constexpr EnemyStateTraits traits{"PURSUE", state_color::pursue, &EnemyTuning::pursue_force};
     /// Cooldowns spent in this pursuit without sight; a new pursuit starts at zero.
@@ -94,8 +95,9 @@ struct Recover {
     void decide(Enemy &enemy);
 };
 
-/// Runs straight at a visible player, or along a route to a hidden one, shoots what it has
-/// left, and explodes on contact. Has no way out.
+/// Runs straight at a visible player, or along a route to a hidden one (through its
+/// Enemy::pursuit_goal in the pursuit group, #248), shoots what it has left, and explodes on
+/// contact. Has no way out.
 struct Kamikaze {
     static constexpr EnemyStateTraits traits{"KAMIKAZE", state_color::kamikaze, &EnemyTuning::kamikaze_force};
     void execute(Enemy &enemy, float delta) const;

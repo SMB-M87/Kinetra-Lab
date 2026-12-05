@@ -27,6 +27,7 @@ constexpr std::uint32_t wander_stream = 0x57414E44; // "WAND"
 /// Second words of the seed sequences of RandomStreams::behavior and RandomStreams::placement.
 constexpr std::uint32_t behavior_stream = 0x42485652;  // "BHVR"
 constexpr std::uint32_t placement_stream = 0x504C4345; // "PLCE"
+constexpr std::uint32_t search_stream = 0x53524348;    // "SRCH"
 
 } // namespace
 
@@ -38,6 +39,8 @@ void RandomStreams::seed(std::uint32_t seed) {
     behavior.seed(behavior_seed);
     std::seed_seq placement_seed{seed, placement_stream};
     placement.seed(placement_seed);
+    std::seed_seq search_seed{seed, search_stream};
+    search.seed(search_seed);
 }
 
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
@@ -47,6 +50,7 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     random_.seed(seed);
+    pursuit_.forget(*this);
     offset_row_ = offset_column_ = 0;
     resident_cells_ = {-1, -1, -1, -1};
     grid_.generate(seed);
@@ -78,8 +82,10 @@ kinetra::Vec2 Simulation::stream_around_player() {
                               static_cast<float>(rows) * Grid::cell_size};
     offset_column_ += columns;
     offset_row_ += rows;
-    // Every route is planned again after the shift, and the lanes would lie elsewhere.
+    // Every route is planned again after the shift, and the lanes would lie elsewhere; the
+    // pursuit goals and the search's window too.
     passing_.end(get_enemies(), grid_, false);
+    pursuit_.shift(*this);
     grid_.generate(seed_, offset_row_, offset_column_);
     resident_cells_ = {-1, -1, -1, -1};
     player_.body.position -= shift;
@@ -216,6 +222,7 @@ void Simulation::reset_tuning() {
 void Simulation::reset() {
     ++resets_;
     passing_.end(get_enemies(), grid_, false);
+    pursuit_.forget(*this);
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     projectiles_.clear();
