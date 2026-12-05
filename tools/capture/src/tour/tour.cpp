@@ -53,6 +53,24 @@ constexpr float backdrop_alpha = 0.68f;
 constexpr float title_height_fraction = 0.79f;
 /// Keycaps: distance of the row from the bottom edge and between two caps.
 constexpr float keycap_bottom = 22, keycap_gap = 10;
+/// A term line sits below the caption, smaller and in the color of what is for programmers.
+constexpr int term_scale = 2;
+constexpr float term_top = 84, term_padding = 9;
+constexpr Color accent{1, 0.74f, 0.25f};
+/// A chapter's card: a band across the picture with the title on it, and how long it stays.
+constexpr int card_scale = 6, card_mark_scale = 3;
+constexpr float card_center_fraction = 0.44f, card_height = 210, card_alpha = 0.86f;
+constexpr double card_seconds = 3.4;
+constexpr std::string_view programmers_mark = "FOR PROGRAMMERS";
+/// The chapter's name in the lower right corner: text size and distance from the edges.
+constexpr int corner_scale = 2;
+constexpr float corner_margin = 22, corner_padding = 8;
+/// A slide: how dark the picture behind it gets, where its heading and lines sit, and how
+/// fast it and each of its lines fade in.
+constexpr float slide_brightness = 0.14f;
+constexpr int slide_heading_scale = 6, slide_line_scale = 3;
+constexpr float slide_left = 250, slide_heading_top = 190, slide_first_line_top = 330, slide_line_step = 74;
+constexpr double slide_fade_seconds = 0.4;
 
 /// The keys the tour shows as caps, in the order of the row, with their labels.
 constexpr std::pair<Key, std::string_view> keycaps[]{
@@ -166,9 +184,40 @@ void Tour::draw_overlays() {
     if (caption_strength_ > 0 && !shown_caption_.empty())
         draw_caption(canvas_, shown_caption_, width / 2, caption_top + caption_padding, caption_scale,
                      caption_padding, static_cast<float>(caption_strength_));
+    if (term_strength_ > 0 && !term_.empty()) {
+        const auto strength = static_cast<float>(term_strength_);
+        const auto text_wide = static_cast<float>(text_width(term_, term_scale));
+        fill(canvas_, {width / 2 - text_wide / 2 - term_padding, term_top - term_padding},
+             {text_wide + 2 * term_padding, static_cast<float>(glyph_height * term_scale) + 2 * term_padding},
+             {0, 0, 0, backdrop_alpha * strength});
+        draw_text(canvas_, term_, {width / 2 - text_wide / 2, term_top}, term_scale,
+                  {accent.r, accent.g, accent.b, strength});
+    }
     if (title_strength_ > 0 && !title_.empty())
         draw_caption(canvas_, title_, width / 2, height * title_height_fraction, title_scale, title_padding,
                      static_cast<float>(title_strength_));
+    // The chapter's name stays in the lower right corner, the one no application draws in.
+    if (!chapter_title_.empty() && slide_strength_ == 0) {
+        const auto text_high = static_cast<float>(glyph_height * corner_scale);
+        const auto name_wide = static_cast<float>(text_width(chapter_title_, corner_scale));
+        const auto mark_wide =
+            chapter_for_programmers_ ? static_cast<float>(text_width(programmers_mark, corner_scale)) : 0;
+        const float box_wide = std::max(name_wide, mark_wide) + 2 * corner_padding;
+        const float box_high =
+            (chapter_for_programmers_ ? 2 * text_high + corner_padding : text_high) + 2 * corner_padding;
+        const Vec2 corner{width - corner_margin - box_wide, height - corner_margin - box_high};
+        fill(canvas_, corner, {box_wide, box_high}, {0, 0, 0, backdrop_alpha});
+        float y = corner.y + corner_padding;
+        if (chapter_for_programmers_) {
+            draw_text(canvas_, programmers_mark, {corner.x + corner_padding, y}, corner_scale, accent);
+            y += text_high + corner_padding;
+        }
+        draw_text(canvas_, chapter_title_, {corner.x + corner_padding, y}, corner_scale, {1, 1, 1, 0.9f});
+    }
+    if (slide_strength_ > 0)
+        draw_slide();
+    if (card_strength_ > 0)
+        draw_chapter_card();
     // The keys that are down, or were a moment ago, as a centered row of caps.
     float row_width = 0;
     for (const auto &[key, label] : keycaps)
@@ -191,6 +240,40 @@ void Tour::draw_overlays() {
         dim(canvas_, brightness_);
 }
 
+void Tour::draw_slide() {
+    const auto strength = static_cast<float>(slide_strength_);
+    dim(canvas_, 1 - (1 - slide_brightness) * strength);
+    draw_text(canvas_, slide_heading_, {slide_left, slide_heading_top}, slide_heading_scale,
+              {accent.r, accent.g, accent.b, strength});
+    float top = slide_first_line_top;
+    for (const auto &line : slide_lines_) {
+        draw_text(canvas_, line.text, {slide_left, top}, slide_line_scale,
+                  {1, 1, 1, strength * static_cast<float>(line.strength)});
+        top += slide_line_step;
+    }
+}
+
+void Tour::draw_chapter_card() {
+    const auto strength = static_cast<float>(card_strength_);
+    const auto width = static_cast<float>(canvas_.width);
+    const float top = static_cast<float>(canvas_.height) * card_center_fraction - card_height / 2;
+    fill(canvas_, {0, top}, {width, card_height}, {0, 0, 0, card_alpha * strength});
+    const auto title_high = static_cast<float>(glyph_height * card_scale);
+    const auto mark_high = static_cast<float>(glyph_height * card_mark_scale);
+    // The mark sits above the title, and the two are centered in the band together.
+    const float gap = 26;
+    float y = top + (card_height - title_high - (chapter_for_programmers_ ? mark_high + gap : 0)) / 2;
+    if (chapter_for_programmers_) {
+        draw_text(canvas_, programmers_mark,
+                  {(width - static_cast<float>(text_width(programmers_mark, card_mark_scale))) / 2, y},
+                  card_mark_scale, {accent.r, accent.g, accent.b, strength});
+        y += mark_high + gap;
+    }
+    draw_text(canvas_, chapter_title_,
+              {(width - static_cast<float>(text_width(chapter_title_, card_scale))) / 2, y}, card_scale,
+              {1, 1, 1, strength});
+}
+
 Input Tour::state() const {
     kinetra::SyntheticInput copy = input_;
     return copy.next_frame();
@@ -204,6 +287,7 @@ void Tour::frame() {
         step(input);
     draw_overlays();
     sink_(canvas_);
+    ++frames_;
 
     for (auto &ring : rings_)
         ring.age += frame_seconds;
@@ -223,6 +307,17 @@ void Tour::frame() {
     title_remaining_ = std::max(0.0, title_remaining_ - frame_seconds);
     title_strength_ = title_remaining_ > 0 ? std::min(1.0, title_strength_ + caption_fade)
                                            : std::max(0.0, title_strength_ - caption_fade);
+    term_remaining_ = std::max(0.0, term_remaining_ - frame_seconds);
+    term_strength_ = term_remaining_ > 0 ? std::min(1.0, term_strength_ + caption_fade)
+                                         : std::max(0.0, term_strength_ - caption_fade);
+    card_remaining_ = std::max(0.0, card_remaining_ - frame_seconds);
+    card_strength_ = card_remaining_ > 0 ? std::min(1.0, card_strength_ + caption_fade)
+                                         : std::max(0.0, card_strength_ - caption_fade);
+    const double slide_fade = frame_seconds / slide_fade_seconds;
+    slide_strength_ = slide_shown_ ? std::min(1.0, slide_strength_ + slide_fade)
+                                   : std::max(0.0, slide_strength_ - slide_fade);
+    for (auto &line : slide_lines_)
+        line.strength = std::min(1.0, line.strength + slide_fade);
 }
 
 void Tour::wait(double seconds) {
@@ -358,6 +453,51 @@ void Tour::caption(std::string text) {
 void Tour::title(std::string text, double seconds) {
     title_ = std::move(text);
     title_remaining_ = seconds;
+}
+
+void Tour::term(std::string text, double seconds) {
+    if (!drawable(text))
+        throw std::invalid_argument("The bitmap font cannot draw the term line \"" + text + '"');
+    term_ = std::move(text);
+    term_remaining_ = seconds;
+}
+
+void Tour::slide(std::string heading) {
+    if (!drawable(heading))
+        throw std::invalid_argument("The bitmap font cannot draw the slide heading \"" + heading + '"');
+    slide_heading_ = std::move(heading);
+    slide_lines_.clear();
+    slide_shown_ = true;
+}
+
+void Tour::slide_line(std::string text) {
+    if (!slide_shown_)
+        throw std::logic_error("The tour added a line without a slide");
+    if (!drawable(text))
+        throw std::invalid_argument("The bitmap font cannot draw the slide line \"" + text + '"');
+    slide_lines_.push_back({std::move(text), 0});
+}
+
+void Tour::end_slide() {
+    slide_shown_ = false;
+}
+
+void Tour::chapter(std::string title, std::string summary, Audience audience) {
+    listen();
+    narration_.begin_chapter(frames_, title, std::move(summary), audience);
+    chapter_title_ = std::move(title);
+    chapter_for_programmers_ = audience == Audience::programmers;
+    card_remaining_ = card_seconds;
+}
+
+void Tour::say(std::string text) {
+    listen();
+    narration_.speak(frames_, std::move(text));
+}
+
+void Tour::listen() {
+    while (frames_ < narration_.voice_free())
+        frame();
 }
 
 kinetra::MenuLayout Tour::menu_layout(std::size_t rows) const {

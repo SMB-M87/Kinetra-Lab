@@ -2,8 +2,9 @@
 // PNG writer (png.h), the scene list and the menu rows the scripts click (scenes.h), the showcase
 // cycle measurement (showcase.h), the busiest stretch of the captured i4sim floor (busy_stretch.h),
 // the scripted Dotio player (dotio_player.h), and the tour's frame drawing (canvas.h), pointer
-// motion (pointer_path.h), row lookup (tour.h), and the recorder of the shared-UI clips
-// (clip_recorder.h); also the switch that lets a captured session run every due tick (stage.h).
+// motion (pointer_path.h), row lookup and part names (tour.h), chapters and spoken lines
+// (narration.h), and the recorder of the shared-UI clips (clip_recorder.h); also the switch
+// that lets a captured session run every due tick (stage.h).
 // No Runtime is created; the tick case gets Demo, Dotio and i4sim sessions, which need none.
 #include "capture/dotio_player.h"
 #include "capture/png.h"
@@ -13,6 +14,7 @@
 #include "capture/stage.h"
 #include "capture/tour/canvas.h"
 #include "capture/tour/clip_recorder.h"
+#include "capture/tour/narration.h"
 #include "capture/tour/pointer_path.h"
 #include "capture/tour/tour.h"
 
@@ -37,6 +39,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <set>
 #include <stdexcept>
@@ -819,6 +822,137 @@ TEST_CASE("a clip recorder keeps every n-th frame from its start, numbered from 
     CHECK_THROWS_AS(capture::ClipRecorder(directory, 0, 15), std::invalid_argument);
     CHECK_THROWS_AS(capture::ClipRecorder(directory, 4, 0), std::invalid_argument);
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("speech_seconds leaves room for a voice of fifteen characters a second, and a second for a word") {
+    CHECK(capture::speech_seconds("Hi.") == 1);
+    const std::string line(150, 'a');
+    // The slowest voice the tour is made for needs ten seconds for this line; a far longer wait
+    // would leave the picture silent.
+    CHECK(capture::speech_seconds(line) > 150 / 15.0);
+    CHECK(capture::speech_seconds(line) < 150 / 13.0);
+    CHECK(capture::speech_seconds(line + line) > 2 * 150 / 15.0);
+}
+
+TEST_CASE("drawable tells the text the bitmap font draws from text with a character it lacks") {
+    CHECK(capture::drawable("Demo: a world that walks"));
+    CHECK(capture::drawable("i4sim: profiles, planners and traffic"));
+    CHECK(capture::drawable(""));
+    CHECK_FALSE(capture::drawable("What is next?"));
+    CHECK_FALSE(capture::drawable("100% deterministic"));
+}
+
+TEST_CASE("a narration keeps a line's frames free for the voice and knows when it is free again") {
+    capture::Narration narration(60);
+    CHECK(narration.voice_free() == 0);
+    const std::string text = "Three small worlds, built on one engine.";
+    const long frames = narration.speak(30, text);
+    CHECK(frames == static_cast<long>(std::ceil(capture::speech_seconds(text) * 60)));
+    CHECK(narration.voice_free() == 30 + frames);
+    CHECK_THROWS_AS(narration.speak(30 + frames - 1, "Too early."), std::logic_error);
+    CHECK_NOTHROW(narration.speak(30 + frames, "On time."));
+
+    const auto script = narration.partial(2000);
+    REQUIRE(script.lines.size() == 2);
+    CHECK(script.lines[0].frame == 30);
+    CHECK(script.lines[0].frames == frames);
+    CHECK(script.lines[0].text == text);
+    CHECK(script.lines[1].frame == 30 + frames);
+}
+
+TEST_CASE("a narration rejects text a voice or the font cannot handle, and chapters out of order") {
+    using capture::Audience;
+    CHECK_THROWS_AS(capture::Narration(0), std::invalid_argument);
+    capture::Narration narration(60);
+    CHECK_THROWS_AS(narration.speak(0, ""), std::invalid_argument);
+    CHECK_THROWS_AS(narration.speak(0, "caf\xC3\xA9"), std::invalid_argument);
+    CHECK_THROWS_AS(narration.speak(0, "two\nlines"), std::invalid_argument);
+    CHECK_THROWS_AS(narration.begin_chapter(0, "", "No title.", Audience::everyone), std::invalid_argument);
+    // The chapter card draws the title with the bitmap font, which has no question mark.
+    CHECK_THROWS_AS(narration.begin_chapter(0, "What is next?", "", Audience::everyone),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(narration.begin_chapter(0, "Opening", "caf\xC3\xA9", Audience::everyone),
+                    std::invalid_argument);
+    CHECK_MESSAGE(narration.partial(1).chapters.empty(), "A rejected chapter is not kept");
+
+    narration.begin_chapter(600, "Opening", "What the video shows.", Audience::everyone);
+    CHECK_THROWS_AS(narration.begin_chapter(599, "Earlier", "", Audience::everyone), std::logic_error);
+    narration.begin_chapter(1200, "Deeper", "", Audience::programmers);
+    const auto script = narration.partial(1800);
+    REQUIRE(script.chapters.size() == 2);
+    CHECK(script.chapters[0].title == "Opening");
+    CHECK(script.chapters[0].summary == "What the video shows.");
+    CHECK(script.chapters[0].audience == Audience::everyone);
+    CHECK(script.chapters[1].frame == 1200);
+    CHECK(script.chapters[1].audience == Audience::programmers);
+}
+
+/// A narration at 60 frames a second with a chapter at each of `starts`.
+static capture::Narration narration_with_chapters(std::initializer_list<long> starts) {
+    capture::Narration narration(60);
+    for (const long start : starts)
+        narration.begin_chapter(start, "Chapter", "", capture::Audience::everyone);
+    return narration;
+}
+
+TEST_CASE("a finished narration makes a chapter list: three chapters from frame 0 of ten seconds each") {
+    const auto script = narration_with_chapters({0, 600, 1200}).finish(1800);
+    CHECK(script.frames_per_second == 60);
+    CHECK(script.frames == 1800);
+    CHECK(script.chapters.size() == 3);
+
+    CHECK_THROWS_AS(narration_with_chapters({}).finish(1800), std::runtime_error);
+    CHECK_THROWS_AS(narration_with_chapters({0, 600}).finish(1800), std::runtime_error);
+    CHECK_THROWS_AS(narration_with_chapters({1, 601, 1201}).finish(1801), std::runtime_error);
+    CHECK_THROWS_AS(narration_with_chapters({0, 599, 1200}).finish(1800), std::runtime_error);
+    CHECK_THROWS_AS(narration_with_chapters({0, 600, 1200}).finish(1799), std::runtime_error);
+    // A tour cut short on purpose still gets what it has.
+    CHECK(narration_with_chapters({0, 600}).partial(700).chapters.size() == 2);
+
+    auto spoken = narration_with_chapters({0, 600, 1200});
+    const long frames = spoken.speak(1700, "The voice needs more than the hundred frames that are left.");
+    REQUIRE(frames > 100);
+    CHECK_THROWS_AS(spoken.finish(1800), std::runtime_error);
+    CHECK_NOTHROW(spoken.finish(1700 + frames));
+}
+
+TEST_CASE("to_json writes the chapters and lines with their seconds, and escapes quotes and backslashes") {
+    capture::Narration narration(60);
+    narration.begin_chapter(0, "Opening", "It says \"hello\".", capture::Audience::everyone);
+    narration.begin_chapter(90, "Deeper", "A back\\slash.", capture::Audience::programmers);
+    narration.speak(30, "Hi.");
+    CHECK(capture::to_json(narration.partial(120)) == R"({
+  "frames_per_second": 60,
+  "frames": 120,
+  "chapters": [
+    {"frame": 0, "seconds": 0.000, "title": "Opening", "audience": "everyone", "summary": "It says \"hello\"."},
+    {"frame": 90, "seconds": 1.500, "title": "Deeper", "audience": "programmers", "summary": "A back\\slash."}
+  ],
+  "lines": [
+    {"frame": 30, "seconds": 0.500, "slot_seconds": 1.000, "text": "Hi."}
+  ]
+}
+)");
+    CHECK(capture::to_json(capture::Narration(30).partial(1)) == R"({
+  "frames_per_second": 30,
+  "frames": 1,
+  "chapters": [
+  ],
+  "lines": [
+  ]
+}
+)");
+}
+
+TEST_CASE("the tour's parts are the expected list, and a name outside it is rejected") {
+    const auto parts = capture::tour_parts();
+    const std::vector<std::string> names(parts.begin(), parts.end());
+    CHECK(names == std::vector<std::string>{"opening", "demo", "scenarios", "dotio", "i4sim", "closing"});
+    CHECK_NOTHROW(capture::require_tour_parts(names));
+    CHECK_NOTHROW(capture::require_tour_parts({}));
+    const std::vector<std::string> unknown{"demo", "evo"};
+    CHECK_THROWS_WITH_AS(capture::require_tour_parts(unknown), "The tour has no part evo",
+                         std::invalid_argument);
 }
 
 namespace {

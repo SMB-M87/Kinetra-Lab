@@ -3,6 +3,7 @@
 // frames with a visible pointer, click rings, keycaps and captions.
 #include "capture/stage.h"
 #include "capture/tour/canvas.h"
+#include "capture/tour/narration.h"
 #include "capture/tour/pointer_path.h"
 
 #include <kinetra/runtime/engine.h>
@@ -20,6 +21,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace demo {
@@ -40,6 +42,10 @@ inline constexpr int tour_width = 1920, tour_height = 1080, tour_frames_per_seco
 /// give: a pointer that travels (PointerPath), buttons and keys that go down and up again.
 /// After every frame it reads the picture back, draws the pointer, click rings, the keys
 /// that are down and the caption on it, and hands it to the sink.
+///
+/// Besides the picture it keeps the video's chapters and the lines a voice speaks, each with
+/// the frame it starts at (Narration): chapter() and say() record them, and script() returns
+/// them for the description and the voice track.
 ///
 /// Positions are logical window pixels. Every verb returns when it is done and has emitted
 /// the frames it took. Not copyable; borrows the Runtime, which must outlive the tour and
@@ -105,6 +111,37 @@ class Tour {
     void caption(std::string text);
     /// Shows `text` large in the middle of the picture for `seconds`, while frames go on.
     void title(std::string text, double seconds);
+    /// Shows `text` below the caption for `seconds`, while frames go on: a term with its
+    /// meaning, the first time the voice uses it.
+    void term(std::string text, double seconds = 7);
+    /// Dims the picture and shows `heading` over it until end_slide(): a page of text for what
+    /// no application can show. slide_line() adds a line below the ones before it.
+    void slide(std::string heading);
+    void slide_line(std::string text);
+    void end_slide();
+
+    // What the viewer hears, and how the video is divided.
+
+    /// Starts a chapter: lets the voice finish, records the chapter at this frame and shows
+    /// `title` on a card across the picture for a few seconds, while frames go on. A chapter
+    /// for programmers is marked on the card and beside the chapter's name, which stays in a
+    /// corner. Throws as Narration::begin_chapter() does.
+    void chapter(std::string title, std::string summary, Audience audience = Audience::everyone);
+    /// The voice speaks `text`: lets it finish the line before, records this one at the frame
+    /// reached, and returns, so what follows plays while the voice speaks. Throws as
+    /// Narration::speak() does.
+    void say(std::string text);
+    /// Plays frames until the voice has finished its line.
+    void listen();
+    /// Whether the voice is still speaking its line at the frame reached.
+    bool speaking() const { return frames_ < narration_.voice_free(); }
+    /// Frames played so far.
+    long frames() const { return frames_; }
+    /// The chapters and spoken lines of the tour that was played. Throws as Narration::finish()
+    /// does when they do not make a chapter list.
+    TourScript script() const { return narration_.finish(frames_); }
+    /// The same of a tour played in part or cut short, which need not make a chapter list.
+    TourScript partial_script() const { return narration_.partial(frames_); }
 
     // The launcher and its sessions.
 
@@ -177,12 +214,23 @@ class Tour {
     void draw_overlays();
     void press_button(bool right);
 
+    /// A line of a slide with how far it has faded in, 0 to 1.
+    struct SlideLine {
+        std::string text;
+        double strength{};
+    };
+
+    void draw_slide();
+    void draw_chapter_card();
+
     kinetra::Runtime &runtime_;
     FrameSink sink_;
     kinetra::SessionHost host_;
     kinetra::LaunchMenu menu_;
     std::mt19937 random_;
     bool finished_{};
+    long frames_{};
+    Narration narration_{tour_frames_per_second};
 
     /// The keyboard, the buttons and the wheel; every frame's Input comes from it.
     kinetra::SyntheticInput input_;
@@ -190,8 +238,17 @@ class Tour {
 
     /// The picture as it was read back, and the frame with the overlays on it.
     Canvas scene_, canvas_;
-    std::string caption_, shown_caption_, title_;
-    double caption_strength_{}, title_remaining_{}, title_strength_{};
+    std::string caption_, shown_caption_, title_, term_;
+    double caption_strength_{}, title_remaining_{}, title_strength_{}, term_remaining_{}, term_strength_{};
+    /// The running chapter's name for the corner, and its card while that shows.
+    std::string chapter_title_;
+    bool chapter_for_programmers_{};
+    double card_remaining_{}, card_strength_{};
+    /// The slide over the dimmed picture, while one shows or fades.
+    bool slide_shown_{};
+    double slide_strength_{};
+    std::string slide_heading_;
+    std::vector<SlideLine> slide_lines_;
     /// How bright each key's cap is: 1 while it is down, fading after its release.
     std::array<float, key_count> key_glow_{};
     /// The wheel's cap, and which way it last turned.
@@ -209,7 +266,16 @@ const demo::Application &demo_application(Tour &tour);
 /// when no agent is awake. Same requirements as demo_application().
 kinetra::Vec2 nearest_demo_agent(Tour &tour, kinetra::Vec2 near);
 
-/// Plays the whole tour, through the launcher, Demo, Dotio and i4sim. A click that no longer
-/// finds what the script expects ends it with an exception from Tour or the session casts.
-void play_tour(Tour &tour);
+/// The parts of the tour in the order they play, by name. Each starts on the launcher's menu
+/// and returns to it, so any selection of them plays on its own.
+std::span<const std::string_view> tour_parts();
+
+/// Throws std::invalid_argument naming the first of `names` that tour_parts() does not hold.
+void require_tour_parts(std::span<const std::string> names);
+
+/// Plays the tour: through the launcher, Demo, Dotio and i4sim, and how the project is made.
+/// With `parts` it plays only those, in the tour's order, for a trial of one part. A click that
+/// no longer finds what the script expects ends it with an exception from Tour or the session
+/// casts. Throws std::invalid_argument for a name tour_parts() does not hold.
+void play_tour(Tour &tour, std::span<const std::string> parts = {});
 } // namespace capture
