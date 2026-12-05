@@ -48,6 +48,7 @@ flowchart TD
     Evo --> EvoFilm[kinetra_evo_film: GIF writer]
     EvoSchool --> EvoLogic[kinetra_evo_logic]
     EvoSchool -->|reads| DemoLogic
+    EvoSchool -->|reads| Logic
     EvoLogic --> Sim
     Logic --> Sim
     Launcher --> Runtime[Kinetra::Runtime]

@@ -8,8 +8,8 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # The school watches other labs through their headless logic libraries. It is the one place
 # where this lab includes another application's headers, kept apart from kinetra_evo_logic
 # and private to this target, so the creatures themselves depend on Kinetra only.
-add_library(kinetra_evo_school src/school/demo_teacher.cpp)
-target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic PRIVATE kinetra_demo_logic)
+add_library(kinetra_evo_school src/school/demo_teacher.cpp src/school/dotio_teacher.cpp)
+target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic PRIVATE kinetra_demo_logic kinetra_dotio_logic)
 # The film: an animated GIF writer for recordings of a run. It needs nothing, not even Kinetra.
 add_library(kinetra_evo_film src/film/gif.cpp)
 target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
@@ -64,5 +64,7 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/generations.cmake")
     set_tests_properties(kinetra_evo_generations PROPERTIES LABELS unit TIMEOUT 120)
 endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
+    "^Unknown school i4sim" --school i4sim --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)

@@ -1,5 +1,6 @@
 #include "evo/lessons.h"
 #include "evo/school/demo_teacher.h"
+#include "evo/school/dotio_teacher.h"
 #include "evo/world.h"
 
 #include <doctest/doctest.h>
@@ -92,4 +93,66 @@ TEST_CASE("a pupil of Demo's agents imitates them, and forages better than befor
         CHECK(after > before);
         CHECK(after > 250);
     }
+}
+
+TEST_CASE(
+    "watching a Dotio game gives lessons within range, with walls, neighbors and both kinds of attractor") {
+    const auto lessons = evo::school::watch_dotio({1, 30});
+    REQUIRE(lessons.size() > 500);
+    std::size_t drawn = 0, free = 0, walls = 0, turned = 0;
+    for (const auto &lesson : lessons) {
+        for (std::size_t slot = 0; slot < evo::senses::count; ++slot) {
+            CHECK(std::isfinite(lesson.senses[slot]));
+            CHECK(std::abs(lesson.senses[slot]) <= 2.5f);
+        }
+        CHECK(std::abs(lesson.action.forward) <= 1);
+        CHECK(std::abs(lesson.action.left) <= 1);
+        const bool attractor = lesson.senses[evo::senses::attractor_forward] != 0 ||
+                               lesson.senses[evo::senses::attractor_left] != 0;
+        drawn += attractor;
+        free += !attractor;
+        bool wall = false;
+        for (std::size_t sector = 0; sector < evo::senses::sectors; ++sector)
+            wall |= lesson.senses[evo::senses::obstacles + sector] > 0;
+        walls += wall;
+        turned += std::abs(lesson.action.left) > 0.05f;
+    }
+    // Enemies that follow a route or see the player, and enemies that wander without either.
+    CHECK(drawn > 0);
+    CHECK(free > 0);
+    CHECK(walls > lessons.size() / 2);
+    CHECK(turned > 0);
+}
+
+TEST_CASE("watching the same Dotio game twice gives the same lessons, and a game without time is refused") {
+    const auto first = evo::school::watch_dotio({2, 10}), second = evo::school::watch_dotio({2, 10});
+    REQUIRE(first.size() == second.size());
+    REQUIRE(!first.empty());
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        CHECK(first[index].senses == second[index].senses);
+        CHECK(first[index].action.forward == second[index].action.forward);
+        CHECK(first[index].action.left == second[index].action.left);
+    }
+    CHECK_THROWS_AS(evo::school::watch_dotio({1, 0}), std::invalid_argument);
+}
+
+TEST_CASE("a pupil of Dotio's enemies imitates them") {
+    const auto lessons = evo::school::watch_dotio({1, 30});
+    std::mt19937 random(1);
+    auto pupil = evo::Brain::random(random, 0.3f);
+    evo::Schooling schooling;
+    schooling.steps = 30000;
+    const auto report = evo::teach(pupil, lessons, schooling, random);
+    CHECK(report.after < report.before / 2);
+}
+
+TEST_CASE("a census counts the living per tribe") {
+    std::mt19937 random(3);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.5f), 0},
+                                             {evo::Brain::random(random, 0.5f), 1}};
+    const evo::World world({}, 1, founders);
+    const auto count = evo::census(world);
+    REQUIRE(count.tribes.size() == 2);
+    CHECK(count.tribes[0] == 24);
+    CHECK(count.tribes[1] == 24);
 }
