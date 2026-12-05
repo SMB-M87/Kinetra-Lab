@@ -109,7 +109,7 @@ cmake --build --preset release --target kinetra_evo
 )
 ```
 
-The tour video has its own script, because it renders for most of half an hour. A video for publishing comes from the [*Tour* workflow](../../.github/workflows/tour.yml), which runs the same script on a runner and attaches the result to a release, where a phone can download it ([versions](../../tools/release/README.md#versions)). A local render is for looking at the tour while changing it:
+The tour video has its own script, because it renders for some forty minutes. A video for publishing comes from the [*Tour* workflow](../../.github/workflows/tour.yml), which runs the same script on a runner and attaches the result to a release, where a phone can download it ([versions](../../tools/release/README.md#versions)). A local render is for looking at the tour while changing it:
 
 ```sh
 cmake --build --preset graphics --target kinetra_capture
