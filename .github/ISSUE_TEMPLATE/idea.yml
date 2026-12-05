@@ -1,0 +1,27 @@
+name: Idea
+description: A wish for Kinetra-Lab that is not agreed yet. The roadmap shapes it into work.
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are issues labelled `idea` until the user agrees to pursue them; then they move to `later` or `next` ([how](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/roadmap/SKILL.md)). Search the issues of [Kinetra](https://github.com/SMB-M87/Kinetra/issues) and [Kinetra-Lab](https://github.com/SMB-M87/Kinetra-Lab/issues) first; extend an issue instead of opening a duplicate. An idea for the engine itself belongs in Kinetra.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should become possible, in a sentence or two?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Why does it matter, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: facts
+    attributes:
+      label: Facts and links
+      description: Code paths, issues, discussions or pull requests the idea rests on. Mark guesses as questions.

@@ -1,6 +1,6 @@
 # Evo: the Evolution lab (#263). Creatures with a small neural network go to school with the
 # other labs' AI and then evolve in a meadow of their own.
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/lessons.cpp src/senses.cpp src/world.cpp)
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/lessons.cpp src/senses.cpp src/world.cpp)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.
@@ -17,7 +17,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/film_tests.cpp tests/school_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/film_tests.cpp tests/school_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
 endif()
@@ -66,12 +66,23 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/generations"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/generations.cmake")
     set_tests_properties(kinetra_evo_generations PROPERTIES LABELS unit TIMEOUT 120)
+    # A run prints a creature's code, and two copies of it duel, as text and from a file.
+    add_test(NAME kinetra_evo_duel COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/duel"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/duel.cmake")
+    set_tests_properties(kinetra_evo_duel PROPERTIES LABELS unit TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:code-without-seconds kinetra_evo
+    "^--code is for a run without a window" --code)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:duel-and-school kinetra_evo
+    "^--duel founds a meadow of its two creatures" --duel a b --school demo --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:duel-missing-file kinetra_evo
+    "^Cannot read no-such-file.evo" --duel no-such-file.evo EVO1-AAAA --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hunters-unknown kinetra_evo
     "^Unknown hunter school wolves" --hunters wolves --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hunter-count-alone kinetra_evo
