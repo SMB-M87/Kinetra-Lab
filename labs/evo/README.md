@@ -5,7 +5,6 @@ The Evolution lab: small creatures with a neural network as their brain first go
 ## Table of contents
 
 - [Purpose and scope](#purpose-and-scope)
-- [Field recordings](#field-recordings)
 - [Concepts](#concepts)
 - [Structure](#structure)
 - [How it works](#how-it-works)
@@ -22,32 +21,6 @@ The Evolution lab: small creatures with a neural network as their brain first go
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
 The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow or maze. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit.
-
-## Field recordings
-
-The meadow and maze start with seed 1 and the same three schools. Demo's descendants are red, Dotio's are blue, and i4sim's are gold. The population graph tracks the total as the creatures find food and reproduce.
-
-### Meadow
-
-Watch the three tribes spread among the rocks and cluster around food. At 96 simulated seconds, Demo accounts for 110 of the 129 creatures alive in this run.
-
-### Maze
-
-The interior walls leave gaps at alternating ends. At 96 simulated seconds, the highest generation among the creatures still alive is eight, one higher than in the meadow.
-
-### Brain inspector
-
-Follow the gold i4sim tribe in its own maze. The circle marks the selected creature's sensing range. In the panel, orange and blue squares show positive and negative activation as it steers.
-
-To repeat the captures, [build Evo](#run-it) and run these commands from the repository root. The GIFs go into a temporary directory outside the checkout. For headless Linux capture, set `SDL_VIDEODRIVER=offscreen` and `LIBGL_ALWAYS_SOFTWARE=1`.
-
-```sh
-capture_dir=$(mktemp -d)
-./build-release/kinetra_evo --seed 1 --school all --habitat meadow --seconds 96 --speed 8 --record "$capture_dir/evo-meadow.gif"
-./build-release/kinetra_evo --seed 1 --school all --habitat maze --seconds 96 --speed 8 --record "$capture_dir/evo-maze.gif"
-./build-release/kinetra_evo --seed 1 --school i4sim --habitat maze --seconds 40 --speed 4 --brain --record "$capture_dir/evo-brain.gif"
-printf '%s\n' "$capture_dir"
-```
 
 ## Concepts
 
