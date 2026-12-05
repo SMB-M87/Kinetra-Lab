@@ -68,17 +68,20 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
 }
 
-TEST_CASE("Evo offers its four habitats, in the order of EvoHabitat, and starts with the meadow") {
+TEST_CASE("Evo offers its six configurations in order and starts with the meadow") {
     using launcher::EvoHabitat;
     const launcher::Options options{0, 42, dotio::default_difficulty};
     const auto registrations = launcher::applications(options);
     const auto &choice = registrations[evo_row].choice;
-    REQUIRE(choice.configurations ==
-            std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE", "MAZE WITH HUNTERS"});
+    REQUIRE(choice.configurations == std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE",
+                                                              "MAZE WITH HUNTERS", "RIFT",
+                                                              "RIFT WITH TOOLS"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow)] == "MEADOW");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_hunters)] == "MEADOW WITH HUNTERS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze_with_hunters)] == "MAZE WITH HUNTERS");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::rift)] == "RIFT");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::rift_with_tools)] == "RIFT WITH TOOLS");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::meadow));
     const auto selection = launcher::selection(Variant::evo, options);
     CHECK(selection.application == evo_row);
@@ -189,7 +192,8 @@ TEST_CASE("picking works at resized viewports") {
                 click_at(input, menu.layout(viewport).row_center(std::size_t(Variant::i4sim))), viewport);
             CHECK((picked && picked->application == std::size_t(Variant::i4sim)));
         }
-        for (std::size_t habitat = 0; habitat < 4; ++habitat) {
+        for (std::size_t habitat = 0; habitat <= std::size_t(launcher::EvoHabitat::rift_with_tools);
+             ++habitat) {
             CAPTURE(habitat);
             auto menu = lab_menu();
             kinetra::SyntheticInput input;
