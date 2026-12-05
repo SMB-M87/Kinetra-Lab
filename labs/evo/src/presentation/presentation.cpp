@@ -23,7 +23,10 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
     attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
     negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
-    hunter_core{0.06f, 0.02f, 0.03f};
+    hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f};
+/// A calling creature's circle, in body radii: this far out when barely calling, and this
+/// much farther at full loudness.
+constexpr float call_circle = 1.6f, call_spread = 1.6f;
 /// A hunter is a ring in its tribe's color around a dark core, a grazer a full disc: the
 /// ring's outer and the core's radius, in body radii.
 constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
@@ -78,6 +81,11 @@ void draw_meadow(Runtime &runtime, const World &world) {
         }
         renderer.circle(creature.position + creature.facing * (settings.creature_radius * 0.55f),
                         settings.creature_radius * 0.28f, eye_color);
+        if (creature.action.call > 0)
+            kinetra::draw_debug_circle(runtime, creature.position,
+                                       settings.creature_radius *
+                                           (call_circle + call_spread * creature.action.call),
+                                       scaled(call_color, 0.5f + 0.5f * creature.action.call));
     }
 }
 
@@ -87,9 +95,10 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
     constexpr float width = 250, row = 13, node = 9, top = 150, pad = 12;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
-        "FOOD F", "FOOD L", "FOOD N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",   "NB 3",   "NB 4",
-        "NB 5",   "NB 6",   "NB 7",   "ROCK 0", "ROCK 1", "ROCK 2", "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6",
-        "ROCK 7", "HUNT 0", "HUNT 1", "HUNT 2", "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7"};
+        "FOOD F", "FOOD L", "FOOD N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",
+        "NB 3",   "NB 4",   "NB 5",   "NB 6",   "NB 7",   "ROCK 0", "ROCK 1", "ROCK 2",
+        "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6", "ROCK 7", "HUNT 0", "HUNT 1", "HUNT 2",
+        "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7", "HEAR F", "HEAR L", "HEAR N"};
     const auto viewport = runtime.camera.viewport;
     const Vec2 corner{viewport.x - width - pad, top};
     const float height = row * static_cast<float>(senses::count) + 2 * pad + 24;
@@ -115,7 +124,8 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
     };
     // The two actions sit above and below the middle of the senses.
     const float middle = first + row * static_cast<float>(senses::count - 1) / 2;
-    const std::array<Vec2, 2> action_at{Vec2{action_x, middle - row * 3}, Vec2{action_x, middle + row * 3}};
+    const std::array<Vec2, output_count> action_at{Vec2{action_x, middle - row * 6}, Vec2{action_x, middle},
+                                                   Vec2{action_x, middle + row * 6}};
     // The weights that carry most of a decision: sense to hidden, then hidden to action.
     for (std::size_t h = 0; h < hidden_count; ++h) {
         for (std::size_t s = 0; s < senses::count; ++s) {
@@ -123,7 +133,7 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
             if (weight > heavy || weight < -heavy)
                 screen_line(runtime, sense_at(s), hidden_at(h), 1, scaled(signed_color(weight), 0.5f));
         }
-        for (std::size_t o = 0; o < 2; ++o) {
+        for (std::size_t o = 0; o < output_count; ++o) {
             const float weight = genome[(senses::count + 1) * hidden_count + o * (hidden_count + 1) + h];
             if (weight > heavy || weight < -heavy)
                 screen_line(runtime, hidden_at(h), action_at[o], 1, scaled(signed_color(weight), 0.7f));
@@ -142,8 +152,10 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
         square(hidden_at(h), thought.hidden[h]);
     square(action_at[0], thought.action.forward);
     square(action_at[1], thought.action.left);
+    square(action_at[2], thought.action.call);
     kinetra::draw_text(runtime, "FWD", action_at[0] + Vec2{-8, 9}, 1, kinetra::overlay::dim_color);
     kinetra::draw_text(runtime, "LEFT", action_at[1] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
+    kinetra::draw_text(runtime, "CALL", action_at[2] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
 }
 
 void draw_selection(Runtime &runtime, const World &world, const Creature &creature) {
@@ -185,7 +197,7 @@ void draw_statistics(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     const auto count = census(world);
     const auto &tally = world.tally();
-    char line[160];
+    char line[224];
     // The tribes that live, each as T<number> and its count, in the order of their numbers.
     std::string tribes;
     for (std::size_t tribe = 0; tribe < count.tribes.size(); ++tribe)
@@ -193,6 +205,7 @@ void draw_statistics(Runtime &runtime, const Application &application) {
             tribes += " T" + std::to_string(tribe) + " " + std::to_string(count.tribes[tribe]);
     if (count.hunters > 0 || tally.caught > 0)
         tribes += " HUNTERS " + std::to_string(count.hunters) + " CAUGHT " + std::to_string(tally.caught);
+    tribes += "  CALLING " + std::to_string(count.calling);
     std::snprintf(line, sizeof line, "CREATURES %u %s  FOOD %u  GENERATION %.1f / %u  ENERGY %.2f",
                   static_cast<unsigned>(count.population), tribes.c_str(), static_cast<unsigned>(count.food),
                   static_cast<double>(count.mean_generation), count.max_generation,

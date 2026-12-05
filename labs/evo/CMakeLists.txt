@@ -82,7 +82,7 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:hunters COMMAND kinetra_evo --unschooled --hunters random
         --hunter-count 5 --seconds 1)
     set_tests_properties(kinetra_evo_arguments:hunters PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "\n +0 +53 +48 .* +5 +0\n")
+        PASS_REGULAR_EXPRESSION "\n +0 +53 +48 .* +5 +0 +[0-9]+\n")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
     "^Unknown habitat desert" --habitat desert --seconds 5)

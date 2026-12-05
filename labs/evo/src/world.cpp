@@ -47,7 +47,7 @@ void validate(const WorldSettings &s) {
     const bool sizes =
         positive(s.half_extents.x) && positive(s.half_extents.y) && positive(s.creature_radius) &&
         positive(s.rock_radius_min) && s.rock_radius_max >= s.rock_radius_min && positive(s.food_radius) &&
-        positive(s.sense.radii) && positive(s.smell_ranges) &&
+        positive(s.sense.radii) && positive(s.sense.hearing_radii) && positive(s.smell_ranges) &&
         std::min(s.half_extents.x, s.half_extents.y) > 2 * s.rock_radius_max + 4 * s.creature_radius;
     const bool motion = positive(s.tick_seconds) && s.decision_ticks >= 1 && positive(s.max_speed) &&
                         positive(s.max_acceleration);
@@ -57,9 +57,9 @@ void validate(const WorldSettings &s) {
     const bool energy = positive(s.food_energy) && positive(s.birth_energy) &&
                         s.breed_energy > s.birth_energy && s.energy_limit >= s.breed_energy &&
                         std::isfinite(s.energy_limit) && s.rest_cost >= 0 && s.speed_cost >= 0 &&
-                        std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && positive(s.lifespan) &&
-                        positive(s.rescue_seconds) && positive(s.prey_energy) && s.food_per_second >= 0 &&
-                        std::isfinite(s.food_per_second);
+                        std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && s.call_cost >= 0 &&
+                        std::isfinite(s.call_cost) && positive(s.lifespan) && positive(s.rescue_seconds) &&
+                        positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second);
     const bool mutation =
         share(s.mutation_chance) && s.mutation_strength >= 0 && std::isfinite(s.mutation_strength);
     if (!sizes || !motion || !counts || !energy || !mutation)
@@ -199,12 +199,15 @@ std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const
 }
 
 Senses World::senses_of(const Creature &creature) const {
-    const float reach = settings_.sense.radii * settings_.creature_radius;
+    // Every body within the farther of seeing and hearing; sense() tells the two apart.
+    const float reach =
+        std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
     std::vector<Neighbor> near;
     for (const auto &other : creatures_)
         if (&other != &creature &&
             kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
-            near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter});
+            near.push_back(
+                {other.position, settings_.creature_radius, other.role == Role::hunter, other.action.call});
     Sensor sensor;
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
@@ -397,7 +400,9 @@ void World::tick() {
         else
             eat(creature);
         const float share = kinetra::length(creature.velocity) / settings_.max_speed;
-        creature.energy -= (settings_.rest_cost + settings_.speed_cost * share * share) * dt;
+        const float call = std::max(0.f, creature.action.call);
+        creature.energy -=
+            (settings_.rest_cost + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
         creature.age += dt;
     }
     breed_and_die();
@@ -415,6 +420,8 @@ Census census(const World &world) {
         generations += creature.generation;
         energy += creature.energy;
         count.max_generation = std::max(count.max_generation, creature.generation);
+        if (creature.action.call > 0)
+            ++count.calling;
         if (creature.role == Role::hunter) {
             ++count.hunters;
             continue;

@@ -108,8 +108,8 @@ TEST_CASE("a seeded meadow is the recorded one on every platform") {
     const auto founders = wanderers(2);
     evo::World world({}, 42, founders);
     run(world, 900);
-    CHECK(world.creatures().size() == 64);
-    CHECK(fingerprint(world) == 18277010937999689129u);
+    CHECK(world.creatures().size() == 106);
+    CHECK(fingerprint(world) == 16449226659808426467u);
 }
 
 TEST_CASE("creatures stay between the walls and out of the rocks") {
@@ -179,7 +179,7 @@ TEST_CASE("a long maze step stops at an interior wall and slides along it") {
     settings.tick_seconds = 10;
     evo::Genome genome{};
     // The forward output bias alone sends the creature toward the center where it faces.
-    genome[evo::gene_count - evo::hidden_count - 2] = 4;
+    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
     const std::vector<evo::Founder> founders{{evo::Brain(genome), 0}};
     evo::World world(settings, 7, founders);
     const auto start = world.creatures()[0].position;
@@ -359,6 +359,22 @@ TEST_CASE("a meadow with hunters keeps every line in its role and accounts for t
     CHECK(count.hunters == hunters);
     CHECK(count.tribes.size() == 4);
     CHECK(count.tribes[3] + hunters == world.creatures().size());
+}
+
+TEST_CASE("a creature that calls pays for it, and the census counts it") {
+    evo::Genome loud{};
+    // The call's bias alone: it calls at 4 / (1 + 4) = 0.8 and stands still.
+    loud[evo::gene_count - 1] = 4;
+    const std::vector<evo::Founder> founders{{evo::Brain(loud), 0}, {evo::Brain{}, 0}};
+    evo::World world(bare(2, 0), 4, founders);
+    run(world, 60);
+    REQUIRE(world.creatures().size() == 2);
+    const auto &caller = world.creatures()[0], &silent = world.creatures()[1];
+    CHECK(caller.action.call == doctest::Approx(0.8f));
+    CHECK(silent.action.call == 0);
+    CHECK(evo::census(world).calling == 1);
+    // One second of calling at 0.8 costs 0.8 of call_cost more than silence.
+    CHECK(silent.energy - caller.energy == doctest::Approx(0.8f * world.settings().call_cost).epsilon(0.01));
 }
 
 TEST_CASE("hunters are rescued apart from grazers") {

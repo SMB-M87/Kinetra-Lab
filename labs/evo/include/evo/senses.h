@@ -10,12 +10,14 @@
 
 namespace evo {
 
-/// A moving body near a sensing one: its center and radius in world units, and whether it
-/// hunts, which the hunter senses tell apart.
+/// A moving body near a sensing one: its center and radius in world units, whether it
+/// hunts, which the hunter senses tell apart, and how loud it calls (Action::call), zero or
+/// below for silent.
 struct Neighbor {
     kinetra::Vec2 position;
     float radius{};
     bool hunter{};
+    float call{};
 };
 
 /// The body that senses, in world units and seconds. A creature of this lab and an agent of
@@ -34,9 +36,10 @@ struct Sensor {
     std::optional<kinetra::Vec2> attractor;
 };
 
-/// How far the senses reach: `radii` body radii beyond the sensor's own surface.
+/// How far the senses reach: `radii` body radii beyond the sensor's own surface, and calls
+/// `hearing_radii`.
 struct SenseRange {
-    float radii{12};
+    float radii{12}, hearing_radii{24};
 };
 
 /// Which way a body faces: along `velocity` while it moves faster than a twentieth of
@@ -58,8 +61,9 @@ std::size_t sector_of(kinetra::Vec2 direction);
 /// fixed `obstacles`. A neighbor or obstacle counts in the sector its nearest point lies in,
 /// with the gap between the two surfaces; one that the sensor overlaps counts as touching,
 /// in the sector of its center. A hunter among the neighbors counts in the neighbor senses and
-/// in the hunter senses alike. Obstacle distances are Kinetra's (kinetra::distance, GJK).
-/// Throws std::invalid_argument for an invalid obstacle shape.
+/// in the hunter senses alike. Of the neighbors that call, the loudest as heard decides the
+/// hearing senses, also beyond the reach of the others; the first of equals. Obstacle distances are Kinetra's
+/// (kinetra::distance, GJK). Throws std::invalid_argument for an invalid obstacle shape.
 Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
              std::span<const kinetra::ConvexShape> obstacles, SenseRange range = {});
 

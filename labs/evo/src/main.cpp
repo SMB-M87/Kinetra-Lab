@@ -34,9 +34,9 @@ constexpr const char *usage =
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]]";
 
 /// The columns of the census, each as wide as its heading needs.
-constexpr std::array<std::string_view, 16> columns{
-    "seconds", "creatures", "demo",    "dotio", "i4sim", "food",    "mean gen", "max gen",
-    "energy",  "births",    "starved", "aged",  "eaten", "rescued", "hunters",  "caught"};
+constexpr std::array<std::string_view, 17> columns{
+    "seconds", "creatures", "demo", "dotio", "i4sim",   "food",    "mean gen", "max gen", "energy",
+    "births",  "starved",   "aged", "eaten", "rescued", "hunters", "caught",   "calling"};
 constexpr int column_width = 10;
 /// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
@@ -74,6 +74,7 @@ void print_census(const evo::World &world) {
     cell(tally.rescued);
     cell(count.hunters);
     cell(tally.caught);
+    cell(count.calling);
     std::cout << '\n';
 }
 /// Which schools the founders of a run go to.
