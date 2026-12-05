@@ -14,7 +14,7 @@ Every version of Kinetra-Lab is a release with a text that says what changed, a 
 
 | Version | Released | What it adds | Text | Video |
 | --- | --- | --- | --- | --- |
-| v0.1.0 | Not tagged yet | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
+| [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
 The first version's video shows everything. From the second on, a version's text and video show only what differs from the video before, in the same form: plain language first, and a part for programmers that can be skipped.
 
