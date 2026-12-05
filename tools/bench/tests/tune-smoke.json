@@ -1,0 +1,12 @@
+{
+  "description": "Smoke tuning: Dotio's pursue force over two generations of the smoke experiment on Hard, for the CTest run",
+  "experiment": "../../../labs/dotio/experiments/smoke.json",
+  "baseline": "steering",
+  "scenarios": ["hard"],
+  "validationSeeds": [101, 102],
+  "parameters": [{"name": "pursue", "path": "/forces/pursue", "min": 0.5, "max": 1.5}],
+  "metric": "pursuit_s",
+  "constraints": [{"metric": "routeless_ticks", "rule": "at_most", "limit": 50}],
+  "seed": 1,
+  "generations": 2
+}
