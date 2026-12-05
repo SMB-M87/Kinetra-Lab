@@ -155,10 +155,15 @@ jobs:
           fi
           # release.yml creates the release with the Windows zip in a few minutes. When this job
           # comes first, it creates the release; when both try at once, the one that loses adds
-          # its files to the other's release.
+          # its files to the other's release. A release that exists was made by release.yml, or
+          # by hand with the tag on GitHub's page, where it has no text yet: it gets the
+          # version's text and title too.
           if gh release view "$tag" > /dev/null 2>&1 ||
               ! gh release create "$tag" "${files[@]}" --title "Kinetra-Lab $tag" "${notes[@]}"; then
             gh release upload "$tag" "${files[@]}" --clobber
+            if [[ ${notes[0]} == --notes-file ]]; then
+              gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
+            fi
           fi
 
       - name: Refresh the tour-preview pre-release

@@ -179,10 +179,15 @@ jobs:
             notes=(--generate-notes)
           fi
           # tour.yml adds the tour video to the same release. Whichever comes first creates
-          # it; when both try at once, the one that loses adds its file to the other's.
+          # it; when both try at once, the one that loses adds its file to the other's. A
+          # release that exists was made by tour.yml, or by hand with the tag on GitHub's
+          # page, where it has no text yet: it gets the version's text and title too.
           if gh release view "$tag" > /dev/null 2>&1 ||
               ! gh release create "$tag" "${PACKAGE}.zip" --title "Kinetra-Lab $tag" "${notes[@]}"; then
             gh release upload "$tag" "${PACKAGE}.zip" --clobber
+            if [[ ${notes[0]} == --notes-file ]]; then
+              gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
+            fi
           fi
 
       - name: Refresh the main-build pre-release
