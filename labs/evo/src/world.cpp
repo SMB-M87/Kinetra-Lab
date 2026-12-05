@@ -60,8 +60,9 @@ void validate(const WorldSettings &s) {
                         std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && s.call_cost >= 0 &&
                         std::isfinite(s.call_cost) && positive(s.lifespan) && positive(s.rescue_seconds) &&
                         positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second);
-    const bool mutation =
-        share(s.mutation_chance) && s.mutation_strength >= 0 && std::isfinite(s.mutation_strength);
+    const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
+                          std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
+                          std::isfinite(s.imitation_rate);
     if (!sizes || !motion || !counts || !energy || !mutation)
         throw std::invalid_argument("Invalid world settings");
     if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze)
@@ -169,6 +170,7 @@ Creature World::founder_creature(bool mutate, Role role) {
     creature.brain =
         mutate ? founder.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength)
                : founder.brain;
+    creature.learned = creature.brain;
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
     creature.role = role;
@@ -220,8 +222,26 @@ Senses World::senses_of(const Creature &creature) const {
 }
 
 void World::decide() {
-    for (auto &creature : creatures_)
-        creature.action = creature.brain.decide(senses_of(creature));
+    for (auto &creature : creatures_) {
+        creature.felt = senses_of(creature);
+        creature.action = creature.learned.decide(creature.felt);
+    }
+    if (settings_.imitation_rate > 0)
+        imitate();
+}
+
+void World::imitate() {
+    const float sight = (settings_.sense.radii + 2) * settings_.creature_radius;
+    for (auto &pupil : creatures_) {
+        const Creature *model = nullptr;
+        for (const auto &other : creatures_)
+            if (&other != &pupil && other.role == pupil.role &&
+                other.energy > (model ? model->energy : pupil.energy) &&
+                kinetra::distance(other.position, pupil.position) < sight)
+                model = &other;
+        if (model)
+            pupil.learned.learn(model->felt, model->action, settings_.imitation_rate);
+    }
 }
 
 kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const {
@@ -323,6 +343,7 @@ void World::breed_and_die() {
         child.facing = -parent.facing;
         child.energy = settings_.birth_energy;
         child.brain = parent.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength);
+        child.learned = child.brain;
         child.id = next_id_++;
         child.parent = parent.id;
         child.generation = parent.generation + 1;

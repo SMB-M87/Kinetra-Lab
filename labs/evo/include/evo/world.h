@@ -83,6 +83,11 @@ struct WorldSettings {
 
     /// Per gene of a child: the chance it changes and the standard deviation of the change.
     float mutation_chance{0.08f}, mutation_strength{0.12f};
+    /// Learning within a lifetime: at each decision a creature takes a step of gradient
+    /// descent of this rate (Brain::learn) toward what its most energetic neighbor of the
+    /// same role within sight sensed and did, if that neighbor holds more energy than it.
+    /// What it learns is not inherited. Zero switches imitation off.
+    float imitation_rate{0};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -104,10 +109,15 @@ struct Creature {
     kinetra::Vec2 position, velocity;
     /// Unit vector of the way it faces.
     kinetra::Vec2 facing{1, 0};
-    /// What it decided last, held until its next decision.
+    /// What it sensed at its last decision, and what it decided, held until its next one.
+    Senses felt{};
     Action action;
     float energy{}, age{};
+    /// The brain it was born with: what it passes on, mutated, to its children, and what a
+    /// stored generation and a creature code keep.
     Brain brain;
+    /// The brain it decides with: its brain as born, changed by imitation in its life.
+    Brain learned;
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
     std::uint32_t id{}, parent{};
     /// Births between a founder and this creature; zero for a founder.
@@ -194,6 +204,8 @@ class World {
     void grow_food();
     void rescue();
     void decide();
+    /// Each creature's step toward its model, after every creature has decided.
+    void imitate();
     void move(Creature &creature) const;
     void eat(Creature &creature);
     void hunt(Creature &hunter);
