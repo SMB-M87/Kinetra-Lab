@@ -90,7 +90,7 @@ flowchart LR
     Meadow -->|no energy, or old: dies| Gone[Gone]
 ```
 
-*Takeaway:* imitation gives the first generation its skill, and from then on only birth and death change what the creatures can do.
+*Takeaway:* school gives the first generation its skill. Birth and death then shape the inherited brains, and optional learning lets each creature adapt during its life.
 
 **School.** `watch_demo()` runs a Demo showcase as a session without input does and, ten times per simulated second, describes every awake agent as a `Sensor`: its body, the way it travels, the other moving bodies as neighbors, the fixed bodies as obstacles (their distance by Kinetra's GJK), and as its attractor the next waypoint of its route. A tenth of a second later the change of the agent's velocity, in its own frame and as a share of Demo's largest acceleration, is the lesson's action. `teach()` then shows a brain 60,000 lessons drawn at random and takes one step of gradient descent on each.
 
@@ -138,6 +138,8 @@ What came of it in 30 simulated minutes with seeds 1 to 4 (measured on 2026-12-0
 
 Measured on 2026-12-05: 30 random brains that neither breed, die nor pay to live ate 443 to 729 pieces in two minutes without imitation (seeds 1 to 6). With imitation at rates from 0.01 to 0.3, they ate 687 to 874, more on every seed. A rate of 0.03 ate the most, and the test keeps the relation. In an ordinary run where evolution has already shaped the lines, imitation brought no gain on seeds 1 to 3 over 600 seconds. The grazers' numbers stayed the same, and slightly more food was left standing: 43, 37 and 44 pieces against 33, 27 and 31. The most energetic neighbor is often just the luckiest, so copying it helps a beginner but not an expert.
 
+**Learning from experience.** With `--experience`, a creature tries a slight variation on its own movement in roughly one in four decisions. If it eats or catches prey while trying that move, it takes one step toward repeating it in similar circumstances. The lesson updates its learned brain, and its children inherit the birth genome. This option can run alongside `--imitation`.
+
 **Codes and duels.** `--code` ends a run without a window by printing the code of the living creature with the most children. The code has about 600 characters, starts with `EVO1-` and uses only letters, digits, `-` and `_`, so it fits in a chat message or a file. It holds the brain's layout, the role, the genes at one byte each, and a checksum, so a mistyped character is refused rather than read as another brain. One byte per gene keeps a gene to within half a step of 1/127 of the largest gene. A decoded brain therefore decides almost, but not exactly, as the original did, and it gives the same code again. `--duel A B` founds a meadow with 24 exact copies of each grazer code, or 8 of a hunter code, as tribe 0 (red) and tribe 1 (blue). It uses no school and no rescue, so a line that dies out has lost. After `--seconds`, the side with more living for each creature it started with wins. Each code can be given as itself or as the path of a file that holds it. A duel opens in the window too, without `--seconds`.
 
 What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
@@ -179,6 +181,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --unschooled                 # the same meadow without school
 ./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
 ./build-release/kinetra_evo --seed 1 --habitat maze --seconds 300 # census in a maze
+./build-release/kinetra_evo --school demo --seed 7 --habitat rift --experience
 ./build-release/kinetra_evo --seed 1 --school i4sim --seconds 300 # i4sim's tribe only
 ./build-release/kinetra_evo --seed 1 --hunters demo               # with eight hunters, pupils of Demo
 ./build-release/kinetra_evo --seed 1 --seconds 600 --save generations   # keep a generation a minute
@@ -198,7 +201,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--unschooled` | No school: the founder is a random brain | off |
 | `--hunters NAME` | Add hunters, mutated copies of a pupil of `demo`, `dotio` or `i4sim`, or of a `random` brain. They belong to that school's tribe | no hunters |
 | `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
-| `--habitat NAME` | `meadow` gives scattered rocks. `maze` gives four walls with gaps at alternating ends | meadow |
+| `--habitat NAME` | `meadow` gives scattered rocks, `maze` gives alternating passages, and `rift` gives a breakable gate to a second biome | meadow |
 | `--frames N` | Close the window after N frames | no limit |
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
 | `--report N` | Simulated seconds between two lines of the census | 30 |
@@ -208,12 +211,15 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--save-every N` | Simulated seconds between two stored generations | 60 |
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
 | `--imitation` | Creatures imitate their best fed neighbor during their life (not inherited) | off |
+| `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |
 | `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
-| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat` and `--imitation` | off |
+| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation` and `--experience` | off |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 
-**The maze.** Each school can start in either habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, both habitats start with the same brains. Starting positions can differ because terrain affects placement.
+**The maze.** Each school can start in any habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, the habitats start with the same brains. Starting positions can differ because terrain affects placement.
+
+**The rift.** Twelve separate impacts break the purple gate on the east wall. A creature that keeps pushing counts once until it backs away a body radius. Opening the gate adds a purple biome with a food cache and leaves a passage through the old wall. Creatures cross it in either direction and the overview camera fits the enlarged floor. The headless census reports the opening tick. With the Demo school, seed 7 and experience enabled, the gate opened after about 52 simulated seconds.
 
 **The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
 
@@ -260,6 +266,8 @@ cmake --build --preset graphics --target kinetra_evo_presentation_tests kinetra_
 ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 ```
 
+The experience test covers reward after a meal and the birth genome. The rift tests cover sustained contact, expansion, the food cache, crossing the gap, and the camera and rendering of the second biome.
+
 ## Open points
 
 - The lab is not registered in the bundled launcher, the capture tool or the release zip: that changes shared code and recordings, and is a change of its own.
@@ -269,7 +277,7 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 - Whether grazers learn to flee from hunters, and hunters to cut them off, has not been measured. A census of catches per grazer and hunter over long runs would show it.
 - Hunters have the same body as grazers. A hunter that is faster but pays more to live, or a grazer that hides in a herd, is not there yet.
 - Calls carry no measured benefit yet. Kin that stay together, food in patches or a hunter that only some see may change that; each is a change of the meadow to measure on its own.
-- Imitation is copied from the best fed neighbor only. Learning from one's own success (reinforcement), or a gene that sets how much to imitate, may let evolution decide whether learning pays.
+- How much the new experience mode helps over multiple seeds is open, as is whether imitation strength could itself evolve.
 - An evolved brain back in a lab, such as an ally in Dotio (issue 480).
 - A tournament uses one seed for every leg. Repeat it with another seed to see how the standings change.
 - Neighbors are sensed by their position only: a teacher that avoids by a neighbor's velocity is imitated roughly.

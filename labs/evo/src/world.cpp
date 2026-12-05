@@ -16,6 +16,9 @@ constexpr float wall_thickness = 1;
 constexpr int placement_tries = 64;
 /// The mutation stream's seed is the world's plus this, so the two streams differ.
 constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
+/// Exploration has its own stream so learning draws do not shift placement or mutation.
+constexpr std::uint32_t exploration_stream = 0x45564f58u;
+constexpr float exploration_chance = .25f, exploration_size = .30f;
 /// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
 /// is expressed as a share of the habitat's half extents.
 constexpr std::array<kinetra::Aabb, 4> maze_layout{{
@@ -26,6 +29,10 @@ constexpr std::array<kinetra::Aabb, 4> maze_layout{{
 }};
 /// Keeps the passages and the fallback spawn at the center clear at any supported size.
 constexpr float maze_radius_share = .125f;
+/// The middle stretch of the boundary makes a broad target for creatures that roam.
+constexpr float gate_height_share = .60f;
+/// A quarter of the starting food appears beyond the open gate.
+constexpr int rift_food_share = 4;
 
 kinetra::ConvexShape round_shape(kinetra::Vec2 center, float radius) {
     kinetra::ConvexShape shape;
@@ -62,19 +69,25 @@ void validate(const WorldSettings &s) {
                         positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second);
     const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
                           std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
-                          std::isfinite(s.imitation_rate);
+                          std::isfinite(s.imitation_rate) && share(s.experience_rate);
     if (!sizes || !motion || !counts || !energy || !mutation)
         throw std::invalid_argument("Invalid world settings");
-    if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze)
+    if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift)
         throw std::invalid_argument("Unknown habitat");
+    if (s.habitat == Habitat::rift &&
+        (!std::isfinite(s.half_extents.x * 2) ||
+         std::max(s.creature_radius, s.food_radius) >=
+             std::min((s.half_extents.x - wall_thickness) / 2, s.half_extents.y)))
+        throw std::invalid_argument("The rift's second biome needs room for its creatures and food");
     if (s.habitat == Habitat::maze && std::max(s.creature_radius, s.food_radius) >=
                                           std::min(s.half_extents.x, s.half_extents.y) * maze_radius_share)
         throw std::invalid_argument("The maze needs more room for its creatures and food");
 }
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
-    : settings_(settings), founders_(founders.begin(), founders.end()), placement_(seed),
-      mutation_(seed + mutation_stream) {
+    : settings_(settings), founders_(founders.begin(), founders.end()),
+      bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
+      mutation_(seed + mutation_stream), exploration_(seed + exploration_stream) {
     validate(settings_);
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
@@ -85,11 +98,12 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         const auto scale = [half](kinetra::Vec2 point) {
             return kinetra::Vec2{half.x * point.x, half.y * point.y};
         };
-        for (const auto &box : maze_layout) {
-            const kinetra::Aabb bounds{scale(box.min), scale(box.max)};
-            walls_.push_back(bounds);
-            obstacles_.push_back(wall(bounds.min, bounds.max));
-        }
+        for (const auto &box : maze_layout)
+            add_wall({scale(box.min), scale(box.max)});
+    }
+    if (settings_.habitat == Habitat::rift) {
+        const float gate_half = half.y * gate_height_share;
+        rift_gate_ = kinetra::Aabb{{half.x, -gate_half}, {half.x + wall_thickness, gate_half}};
     }
     // Rocks keep a creature's width from each other and from the walls, so a creature put
     // back at one surface is never inside another. A rock that finds no such place is left out.
@@ -113,11 +127,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
             }
         }
     }
-    const float t = wall_thickness;
-    obstacles_.push_back(wall({-half.x - t, -half.y - t}, {-half.x, half.y + t}));
-    obstacles_.push_back(wall({half.x, -half.y - t}, {half.x + t, half.y + t}));
-    obstacles_.push_back(wall({-half.x - t, -half.y - t}, {half.x + t, -half.y}));
-    obstacles_.push_back(wall({-half.x - t, half.y}, {half.x + t, half.y + t}));
+    add_boundary_obstacles();
     for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
         food_.push_back(free_point(settings_.food_radius));
     for (int creature = 0; creature < settings_.founders; ++creature)
@@ -126,17 +136,53 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::hunter));
 }
 
+void World::add_wall(kinetra::Aabb bounds) {
+    walls_.push_back(bounds);
+    obstacles_.push_back(wall(bounds.min, bounds.max));
+}
+
+void World::add_boundary_obstacles() {
+    const auto [low, high] = bounds_;
+    const float t = wall_thickness;
+    obstacles_.push_back(wall({low.x - t, low.y - t}, {low.x, high.y + t}));
+    obstacles_.push_back(wall({high.x, low.y - t}, {high.x + t, high.y + t}));
+    obstacles_.push_back(wall({low.x - t, low.y - t}, {high.x + t, low.y}));
+    obstacles_.push_back(wall({low.x - t, high.y}, {high.x + t, high.y + t}));
+}
+
+void World::open_rift(kinetra::Aabb gate) {
+    rift_gate_.reset();
+    // Replace the former eastern boundary with the portions on either side of the opening.
+    constexpr std::size_t boundary_sides = 4;
+    obstacles_.resize(obstacles_.size() - boundary_sides);
+    add_wall({{gate.min.x, bounds_.min.y}, {gate.max.x, gate.min.y}});
+    add_wall({{gate.min.x, gate.max.y}, {gate.max.x, bounds_.max.y}});
+    bounds_.max.x += settings_.half_extents.x;
+    add_boundary_obstacles();
+    beyond_rift_ = kinetra::Aabb{{gate.max.x, bounds_.min.y}, bounds_.max};
+
+    // Make space in a full food supply as well, so discovery always has a reward.
+    const auto limit = static_cast<std::size_t>(settings_.food_limit);
+    const auto cache = std::min(static_cast<std::size_t>(settings_.food_at_start / rift_food_share), limit);
+    food_.resize(std::min(food_.size(), limit - cache));
+    for (std::size_t piece = 0; piece < cache; ++piece)
+        food_.push_back(free_point(settings_.food_radius, *beyond_rift_));
+}
+
 bool World::has_founder(Role role) const {
     return std::any_of(founders_.begin(), founders_.end(),
                        [role](const Founder &founder) { return founder.role == role; });
 }
 
 kinetra::Vec2 World::free_point(float margin) {
-    const auto half = settings_.half_extents;
+    return free_point(margin, bounds_);
+}
+
+kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region) {
     kinetra::Vec2 point;
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
-        point = {kinetra::uniform_between(placement_, margin - half.x, half.x - margin),
-                 kinetra::uniform_between(placement_, margin - half.y, half.y - margin)};
+        point = {kinetra::uniform_between(placement_, region.min.x + margin, region.max.x - margin),
+                 kinetra::uniform_between(placement_, region.min.y + margin, region.max.y - margin)};
         const bool in_rock = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
             return kinetra::distance(point, rock.position) < rock.radius + margin;
         });
@@ -146,7 +192,7 @@ kinetra::Vec2 World::free_point(float margin) {
         if (!in_rock && !in_wall)
             return point;
     }
-    return walls_.empty() ? point : kinetra::Vec2{};
+    return walls_.empty() ? point : region.center();
 }
 
 Creature World::founder_creature(bool mutate, Role role) {
@@ -228,6 +274,19 @@ void World::decide() {
     }
     if (settings_.imitation_rate > 0)
         imitate();
+    if (settings_.experience_rate > 0)
+        for (auto &creature : creatures_) {
+            creature.exploring = kinetra::uniform_unit(exploration_) < exploration_chance;
+            if (!creature.exploring)
+                continue;
+            // Around its own policy, try a nearby move. Calls have no reward here.
+            creature.action.forward = std::clamp(
+                creature.action.forward + kinetra::uniform_signed_unit(exploration_) * exploration_size, -1.f,
+                1.f);
+            creature.action.left = std::clamp(
+                creature.action.left + kinetra::uniform_signed_unit(exploration_) * exploration_size, -1.f,
+                1.f);
+        }
 }
 
 void World::imitate() {
@@ -252,7 +311,7 @@ kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step)
     return step;
 }
 
-void World::move(Creature &creature) const {
+void World::move(Creature &creature) {
     const float dt = settings_.tick_seconds, radius = settings_.creature_radius;
     const auto push = to_world({creature.action.forward, creature.action.left}, creature.facing);
     creature.velocity =
@@ -285,13 +344,25 @@ void World::move(Creature &creature) const {
         if (inward < 0)
             creature.velocity -= normal * inward;
     }
-    const auto limit = settings_.half_extents - kinetra::Vec2{radius, radius};
-    if (creature.position.x < -limit.x || creature.position.x > limit.x) {
-        creature.position.x = std::clamp(creature.position.x, -limit.x, limit.x);
+    const auto inset = kinetra::Vec2{radius, radius};
+    const auto low = bounds_.min + inset, high = bounds_.max - inset;
+    if (rift_gate_) {
+        // Staying against the wall, even with repeated acceleration, is one impact.
+        if (creature.position.x < high.x - radius)
+            creature.at_rift_gate = false;
+        if (creature.position.x > high.x && !creature.at_rift_gate &&
+            creature.position.y >= rift_gate_->min.y + radius &&
+            creature.position.y <= rift_gate_->max.y - radius && rift_hits_ < rift_hits_to_open) {
+            ++rift_hits_;
+            creature.at_rift_gate = true;
+        }
+    }
+    if (creature.position.x < low.x || creature.position.x > high.x) {
+        creature.position.x = std::clamp(creature.position.x, low.x, high.x);
         creature.velocity.x = 0;
     }
-    if (creature.position.y < -limit.y || creature.position.y > limit.y) {
-        creature.position.y = std::clamp(creature.position.y, -limit.y, limit.y);
+    if (creature.position.y < low.y || creature.position.y > high.y) {
+        creature.position.y = std::clamp(creature.position.y, low.y, high.y);
         creature.velocity.y = 0;
     }
     creature.facing = facing(creature.velocity, settings_.max_speed, creature.facing);
@@ -416,16 +487,24 @@ void World::tick() {
             continue;
         auto &creature = creatures_[index];
         move(creature);
+        const auto eaten_before = creature.eaten;
         if (creature.role == Role::hunter)
             hunt(creature);
         else
             eat(creature);
+        if (creature.exploring && creature.eaten != eaten_before) {
+            // One lesson per decision, even if the same short move reaches several meals.
+            creature.learned.learn(creature.felt, creature.action, settings_.experience_rate);
+            creature.exploring = false;
+        }
         const float share = kinetra::length(creature.velocity) / settings_.max_speed;
         const float call = std::max(0.f, creature.action.call);
         creature.energy -=
             (settings_.rest_cost + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
         creature.age += dt;
     }
+    if (rift_gate_ && rift_hits_ == rift_hits_to_open)
+        open_rift(*rift_gate_);
     breed_and_die();
     grow_food();
     rescue();

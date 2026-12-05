@@ -17,7 +17,10 @@
 namespace evo {
 
 /// Terrain for a new world: scattered rocks, or walls with alternating passages.
-enum class Habitat { meadow, maze };
+enum class Habitat { meadow, maze, rift };
+
+/// Separate approaches that must strike the rift gate before it opens.
+inline constexpr int rift_hits_to_open = 12;
 
 /// How a creature feeds, which its children inherit: a grazer eats the food that grows, a
 /// hunter catches grazers. Both have the same body and the same brain layout; a hunter's
@@ -28,7 +31,7 @@ enum class Role : std::uint8_t { grazer, hunter };
 /// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
 /// `food_energy`. Defaults are the lab's own game.
 struct WorldSettings {
-    /// Half the meadow's width and height; its center is the origin.
+    /// Half the starting meadow's width and height; its center is the origin.
     kinetra::Vec2 half_extents{32, 20};
     /// Seconds per tick, and ticks between two decisions of a creature: it holds an action
     /// for that long, as its teachers were watched over that long.
@@ -88,6 +91,9 @@ struct WorldSettings {
     /// same role within sight sensed and did, if that neighbor holds more energy than it.
     /// What it learns is not inherited. Zero switches imitation off.
     float imitation_rate{0};
+    /// Step toward an exploratory move after finding food or catching prey. Zero disables
+    /// exploration and reinforcement. Applies to the creature's learned brain only.
+    float experience_rate{0};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -116,8 +122,12 @@ struct Creature {
     /// The brain it was born with: what it passes on, mutated, to its children, and what a
     /// stored generation and a creature code keep.
     Brain brain;
-    /// The brain it decides with: its brain as born, changed by imitation in its life.
+    /// The brain it decides with: its brain as born, shaped by learning during its life.
     Brain learned;
+    /// Whether a meal can still reward the current exploratory action.
+    bool exploring{};
+    /// Contact with the rift gate, rearmed after moving a body radius away.
+    bool at_rift_gate{};
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
     std::uint32_t id{}, parent{};
     /// Births between a founder and this creature; zero for a founder.
@@ -163,8 +173,16 @@ class World {
     std::span<const kinetra::Vec2> food() const { return food_; }
     /// The rocks: centers and radii.
     std::span<const Neighbor> rocks() const { return rocks_; }
-    /// Interior maze walls in world coordinates, empty in the open meadow.
+    /// Interior walls in world coordinates.
     std::span<const kinetra::Aabb> walls() const { return walls_; }
+    /// Current playable rectangle in world coordinates.
+    kinetra::Aabb bounds() const { return bounds_; }
+    /// The rift gate's wall segment, present while closed.
+    std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
+    /// The new biome's rectangle after the rift opens.
+    std::optional<kinetra::Aabb> beyond_rift() const { return beyond_rift_; }
+    /// Count of separate gate impacts, capped when the passage opens.
+    int rift_hits() const { return rift_hits_; }
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision.
@@ -183,6 +201,9 @@ class World {
     std::vector<kinetra::Vec2> food_;
     std::vector<Neighbor> rocks_;
     std::vector<kinetra::Aabb> walls_;
+    kinetra::Aabb bounds_;
+    std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
+    int rift_hits_{};
     /// The rocks and walls as the shapes sense() takes.
     std::vector<kinetra::ConvexShape> obstacles_;
     Tally tally_;
@@ -194,11 +215,16 @@ class World {
     /// Seconds toward the next rescue, per role.
     std::array<float, 2> rescue_due_{};
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
-    /// and how genes change.
-    std::mt19937 placement_, mutation_;
+    /// how genes change, and which moves a creature tries while learning.
+    std::mt19937 placement_, mutation_, exploration_;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);
+    /// Draws a free point within a specific part of the world.
+    kinetra::Vec2 free_point(float margin, kinetra::Aabb region);
+    void add_wall(kinetra::Aabb bounds);
+    void add_boundary_obstacles();
+    void open_rift(kinetra::Aabb gate);
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const;
     void grow_food();
@@ -206,7 +232,7 @@ class World {
     void decide();
     /// Each creature's step toward its model, after every creature has decided.
     void imitate();
-    void move(Creature &creature) const;
+    void move(Creature &creature);
     void eat(Creature &creature);
     void hunt(Creature &hunter);
     void breed_and_die();

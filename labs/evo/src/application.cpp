@@ -22,7 +22,8 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
 }
 
 float Application::fit_zoom(kinetra::Vec2 viewport) const {
-    const auto size = settings_.half_extents * 2;
+    const auto bounds = world_.bounds();
+    const auto size = bounds.max - bounds.min;
     const float across = std::max(1.f, viewport.x - 2 * fit_margin) / size.x;
     const float down = std::max(1.f, viewport.y - fit_margin - fit_footer) / size.y;
     return std::min(across, down);
@@ -71,9 +72,12 @@ void Application::restart() {
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
+    const auto overview_position = [&](float zoom_level) {
+        return world_.bounds().center() + kinetra::Vec2{0, -(fit_footer - fit_margin) / (2 * zoom_level)};
+    };
     const float fit = fit_zoom(camera.viewport);
     if (!std::exchange(fitted_, true)) {
-        camera.position = {0, -(fit_footer - fit_margin) / (2 * fit)};
+        camera.position = overview_position(fit);
         camera.pixels_per_unit = fit;
     }
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
@@ -92,10 +96,17 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
                                     : kinetra::RunMode::paused;
     run_.follow_rate(static_cast<double>(ups));
     const auto ticks = run_.advance(elapsed, tick_limit, mode);
+    const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
+    const bool gate_was_closed = world_.rift_gate().has_value();
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         world_.tick();
         if (world_.ticks() >= next_sample_tick_)
             sample();
+    }
+    if (overview && gate_was_closed && world_.beyond_rift()) {
+        camera.pixels_per_unit = fit_zoom(camera.viewport);
+        camera.position = overview_position(camera.pixels_per_unit);
+        zoom.observe(camera);
     }
     if (selected_ && !selected())
         selected_.reset();
