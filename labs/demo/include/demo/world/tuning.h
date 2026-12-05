@@ -105,6 +105,11 @@ struct PathSettings {
     /// field for a route of its own; zero or more. Zero shares a field only among equal goals,
     /// the design's D7.
     float flow_field_radius{4};
+    /// Step 12: Fleet's and Swarm's agents take their formation's slots by least total squared
+    /// distance (kinetra::min_cost_assignment()) at every command, and with reciprocal avoidance
+    /// hold them by the slot's velocity (kinetra::track_slot()) instead of a leg to a point half a
+    /// second ahead (FollowScript). Off by default: agent i keeps slot i.
+    bool slot_assignment{};
 };
 
 /// How agents wander, in world units, seconds and radians.

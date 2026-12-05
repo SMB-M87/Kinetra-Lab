@@ -48,13 +48,38 @@ Vec2 Showcase::slot_target(std::size_t index) const {
     return follow->slot_target(index);
 }
 
-std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents) {
+Vec2 Showcase::slot_position(std::size_t index) const {
+    const auto *follow = std::get_if<FollowScript>(&script_);
+    if (!follow)
+        throw std::out_of_range("Only a follow script has slots");
+    return follow->slot_position(index);
+}
+
+std::optional<Vec2> Showcase::tracking_velocity(std::size_t index, const Agent &agent, Vec2 position,
+                                                float max_speed) const {
+    if (index >= agent_count())
+        throw std::out_of_range("Showcase agent index out of range");
+    const auto *follow = std::get_if<FollowScript>(&script_);
+    if (!follow || !tracking_ || !agent.active() || !agent.holding() || legs_.released(index))
+        return std::nullopt;
+    return follow->tracking_velocity(index, position, max_speed);
+}
+
+std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents, const SlotKeeping &keeping) {
     if (!std::isfinite(dt) || dt < 0)
         throw std::invalid_argument("A showcase advances by a finite time that is not negative");
     if (agents.size() != agent_count())
         throw std::invalid_argument("A showcase needs exactly the agents it was made for");
     legs_.begin(dt, agents);
-    std::visit([&](auto &script) { script.update(dt, agents, legs_); }, script_);
+    std::visit(
+        [&](auto &script) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(script)>, FollowScript>)
+                script.update(dt, agents, legs_, keeping);
+            else
+                script.update(dt, agents, legs_);
+        },
+        script_);
+    tracking_ = keeping.assign && keeping.track;
     return legs_.commanded();
 }
 

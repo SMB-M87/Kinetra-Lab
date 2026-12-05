@@ -151,6 +151,10 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                         throw std::runtime_error(where +
                                                  ".paths.flowFieldRadius must be a number of zero or more");
                     variant.paths.flow_field_radius = setting.get<float>();
+                } else if (switch_name == "slotAssignment") {
+                    if (!setting.is_boolean())
+                        throw std::runtime_error(where + ".paths.slotAssignment must be true or false");
+                    variant.paths.slot_assignment = setting.get<bool>();
                 } else if (switch_name == "pathFollowing") {
                     if (!setting.is_string() || (setting != "visible" && setting != "pursuit"))
                         throw std::runtime_error(where +
@@ -342,8 +346,9 @@ class Observer {
                 observe_leg(tick, i, agent, before, run);
             }
             if (follows_ && agent.active()) {
-                run.formation_distance +=
-                    kinetra::length(position - scene_.showcase().showcase()->slot_target(i));
+                const Showcase &showcase = *scene_.showcase().showcase();
+                run.formation_distance += kinetra::length(position - showcase.slot_target(i));
+                run.slot_distance += kinetra::length(position - showcase.slot_position(i));
                 ++run.formation_ticks;
             }
             // A travelling agent heads for its goal; a wanderer, which aims at a point that
@@ -528,7 +533,7 @@ class Observer {
 };
 
 /// The statistics in the order of Demo's objective, then the descriptive ones.
-constexpr std::array<CrowdStatistic, 17> statistic_list{{
+constexpr std::array<CrowdStatistic, 18> statistic_list{{
     {"Deep overlaps (pair-ticks)", "deep_overlaps",
      [](const CrowdRun &r) { return double(r.deep_overlaps); }},
     {"Exhausted sweep budgets (ticks)", "sweep_exhausted",
@@ -543,6 +548,7 @@ constexpr std::array<CrowdStatistic, 17> statistic_list{{
      [](const CrowdRun &r) { return double(r.prop_contact_episodes); }},
     {"Legs / min", "legs_per_min", [](const CrowdRun &r) { return r.legs_per_minute(); }},
     {"Formation error (units)", "formation_error", [](const CrowdRun &r) { return r.formation_error(); }},
+    {"Slot error (units)", "slot_error", [](const CrowdRun &r) { return r.slot_error(); }},
     {"Waiting (agent-s)", "waiting_agent_s", [](const CrowdRun &r) { return r.waiting_seconds(); }},
     {"Legs timed out", "legs_timed_out", [](const CrowdRun &r) { return double(r.legs_timed_out); }},
     {"Deepest overlap (units)", "deepest_overlap",
@@ -592,6 +598,10 @@ double CrowdRun::formation_error() const {
     return formation_ticks > 0 ? formation_distance / double(formation_ticks) : 0;
 }
 
+double CrowdRun::slot_error() const {
+    return formation_ticks > 0 ? slot_distance / double(formation_ticks) : 0;
+}
+
 double CrowdRun::waiting_seconds() const {
     return double(waiting_windows) * waiting_window_seconds;
 }
@@ -628,6 +638,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("smoothing_fallbacks"),
         field("route_plans_per_min"),
         field("field_builds"),
+        field("slot_error"),
     };
     return {values.begin(), values.end()};
 }
@@ -714,7 +725,7 @@ void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint) << ',' << exact(r.turning_per_unit) << ',' << exact(r.peak_curvature) << ','
         << exact(r.path_length_ratio) << ',' << r.measured_legs << ',' << r.smoothing_fallbacks << ','
-        << exact(r.route_plans_per_minute()) << ',' << r.field_builds;
+        << exact(r.route_plans_per_minute()) << ',' << r.field_builds << ',' << exact(r.slot_error());
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {

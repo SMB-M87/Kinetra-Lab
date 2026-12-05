@@ -457,6 +457,139 @@ TEST_CASE("a follow script moves its lures and sends the owned agents to their s
     CHECK_THROWS_AS(script.slot_target(2), std::out_of_range);
 }
 
+TEST_CASE(
+    "a follow script with slot assignment gives agents the nearest slots and swaps only for a clear gain") {
+    // A lure along x at 2 units per second, one slot above it and one below.
+    const std::vector<Vec2> line{{0, 0}, {10, 0}};
+    demo::FollowScript script({{line, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}}, false);
+    auto agents = holding_agents({{1, -1}, {1, 1}});
+    demo::ShowcaseLegs legs(2, 0);
+    std::vector<Vec2> positions{{1, -1}, {1, 1}};
+    const auto update = [&](float dt, bool track) {
+        legs.begin(dt, agents);
+        script.update(dt, agents, legs, {.assign = true, .track = track, .positions = positions});
+    };
+    // Each agent stands at the other's slot: the first command swaps them, and tracking
+    // agents get no leg.
+    update(0, true);
+    CHECK(script.slot_of(0) == 1);
+    CHECK(script.slot_of(1) == 0);
+    CHECK(legs.commanded().empty());
+    CHECK(script.slot_position(0) == Vec2{1, -1});
+    CHECK(script.slot_target(0) == Vec2{2, -1});
+    // On a straight leg the slot moves with its lure; an agent in its slot keeps that velocity.
+    CHECK(script.tracking_velocity(0, {1, -1}, 5) == Vec2{2, 0});
+    // Behind its slot it closes the offset at the tracking gain, capped at the top speed.
+    CHECK(script.tracking_velocity(0, {0.5f, -1}, 5) ==
+          Vec2{2 + 0.5f * demo::FollowScript::tracking_gain, 0});
+    CHECK(script.tracking_velocity(0, {-50, -1}, 5) == Vec2{5, 0});
+    // Swapping back would lower the total cost by less than a tenth (2.0808 to 1.9208): kept.
+    positions = {{1.5f, 0.02f}, {1.5f, -0.02f}};
+    update(0.25f, true);
+    CHECK(script.slot_of(0) == 1);
+    // By far more: swapped.
+    positions = {{1.5f, 0.5f}, {1.5f, -0.5f}};
+    update(0.25f, true);
+    CHECK(script.slot_of(0) == 0);
+    CHECK(script.slot_of(1) == 1);
+    // Without tracking, each agent is sent to its assigned slot, half a second ahead.
+    positions = {{2, -1}, {2, 1}};
+    update(0.25f, false);
+    CHECK(script.slot_of(0) == 1);
+    REQUIRE(legs.commanded().size() == 2);
+    CHECK(agents[0].goal() == script.slot_target(0));
+    CHECK(agents[0].goal().y == -1);
+    // Assignment needs a finite position for every agent.
+    positions = {{2, -1}};
+    CHECK_THROWS_AS(update(0.25f, true), std::invalid_argument);
+    positions = {{2, -1}, {NAN, 1}};
+    CHECK_THROWS_AS(update(0.25f, true), std::invalid_argument);
+}
+
+TEST_CASE("slot assignment keeps each agent among its own lure's slots") {
+    // Two lures, the second 20 units above the first.
+    const std::vector<Vec2> line{{0, 0}, {10, 0}};
+    const std::vector<Vec2> high{{0, 20}, {10, 20}};
+    demo::FollowScript script({{line, 1, 1}, {high, 1, 1}},
+                              {{0, {0, 1}}, {0, {0, -1}}, {1, {0, 1}}, {1, {0, -1}}}, false);
+    // The first two stand at the other lure's slots, the last two at each other's.
+    const std::vector<Vec2> positions{{1, 21}, {1, 19}, {1, 19}, {1, 21}};
+    auto agents = holding_agents(positions);
+    demo::ShowcaseLegs legs(4, 0);
+    legs.begin(0, agents);
+    script.update(0, agents, legs, {.assign = true, .track = true, .positions = positions});
+    CHECK(script.slot_of(0) == 0);
+    CHECK(script.slot_of(1) == 1);
+    CHECK(script.slot_of(2) == 3);
+    CHECK(script.slot_of(3) == 2);
+}
+
+TEST_CASE("a showcase gives a slot's velocity only to the awake, holding agents its tracking script owns") {
+    const std::vector<Vec2> line{{0, 0}, {10, 0}};
+    auto showcase = Showcase::follow({{line, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}, {0, {-1, 0}}}, false);
+    auto agents = holding_agents({{1, 1}, {1, -1}, {0, 0}});
+    const std::vector<Vec2> positions{{1, 1}, {1, -1}, {0, 0}};
+    // Before an update that tracks, no agent has one.
+    CHECK_FALSE(showcase.tracking_velocity(0, agents[0], positions[0], 5));
+    showcase.release(1);
+    agents[1].retarget({9, 9});
+    showcase.update(0, agents, {.assign = true, .track = true, .positions = positions});
+    CHECK(showcase.tracking_velocity(0, agents[0], positions[0], 5) == Vec2{2, 0});
+    // Released to a command of the user, and travelling: none.
+    CHECK_FALSE(showcase.tracking_velocity(1, agents[1], positions[1], 5));
+    CHECK(showcase.slot_position(2) == Vec2{0, 0});
+    CHECK_THROWS_AS(showcase.tracking_velocity(3, agents[0], positions[0], 5), std::out_of_range);
+    // Legacy steering keeps the legs: none.
+    showcase.update(0.25f, agents, {.assign = true, .track = false, .positions = positions});
+    CHECK_FALSE(showcase.tracking_velocity(0, agents[0], positions[0], 5));
+    const auto shuttle = Showcase::shuttle({{{-5, 4}, {5, 4}}}, Turn::alone, 1);
+    CHECK_FALSE(shuttle.tracking_velocity(0, agents[0], positions[0], 5));
+    CHECK_THROWS_AS(shuttle.slot_position(0), std::out_of_range);
+}
+
+TEST_CASE("a holding agent moves its hold point to a tracked slot; any other agent keeps its goal") {
+    auto agents = holding_agents({{1, 1}});
+    agents[0].hold_at({3, 4});
+    CHECK(agents[0].goal() == Vec2{3, 4});
+    agents[0].hold_at({NAN, 4});
+    CHECK(agents[0].goal() == Vec2{3, 4});
+    agents[0].retarget({9, 9});
+    agents[0].hold_at({5, 5});
+    CHECK(agents[0].goal() == Vec2{9, 9});
+}
+
+TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than its legs do") {
+    // The mean distance of Swarm's agents to their slots now, from the fifth second to the
+    // fifteenth, with slot assignment off or on.
+    const auto slot_error = [](bool assign) {
+        Simulation scene(0, 42, Scenario::swarm);
+        scene.tuning().paths.slot_assignment = assign;
+        const auto &showcase = *scene.showcase().showcase();
+        float error = 0, deepest = 0;
+        int samples = 0;
+        for (int t = 0; t < 120 * 15; ++t) {
+            scene.update(tick, {});
+            deepest = std::max(deepest, deepest_overlap(scene));
+            if (t < 120 * 5)
+                continue;
+            for (std::size_t i = 0; i < scene.population().agents().size(); ++i) {
+                error += kinetra::length(position(scene, i) - showcase.slot_position(i));
+                ++samples;
+            }
+        }
+        CHECK(deepest < max_penetration);
+        if (assign)
+            // Every agent holds and steers by its slot, which it reports as its goal.
+            for (std::size_t i = 0; i < scene.population().agents().size(); ++i) {
+                CHECK(scene.population().agents()[i].holding());
+                CHECK(scene.population().agents()[i].goal() == showcase.slot_position(i));
+            }
+        return error / float(samples);
+    };
+    const float legs = slot_error(false), tracked = slot_error(true);
+    CHECK(tracked < 0.7f * legs);
+}
+
 TEST_CASE("a follow script commands four times per second at every tick rate") {
     const std::vector<Vec2> line{{0, 0}, {10, 0}};
     // The ticks of a minute at which the script commands its agent, from its first update.
