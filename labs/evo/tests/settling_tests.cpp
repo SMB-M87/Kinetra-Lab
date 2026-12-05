@@ -21,7 +21,9 @@ constexpr std::size_t wood = 0, stone = 1;
 constexpr std::uint8_t fire = static_cast<std::uint8_t>(evo::Craft::fire),
                        building = static_cast<std::uint8_t>(evo::Craft::building),
                        farming = static_cast<std::uint8_t>(evo::Craft::farming),
-                       wheel = static_cast<std::uint8_t>(evo::Craft::wheel);
+                       wheel = static_cast<std::uint8_t>(evo::Craft::wheel),
+                       smelting = static_cast<std::uint8_t>(evo::Craft::smelting),
+                       engine = static_cast<std::uint8_t>(evo::Craft::engine);
 
 /// A bare meadow that settles, where moving and resting cost nothing, nobody dies of age and
 /// a creature sees across the whole meadow: a chaser stays fed, finds every piece that lies
@@ -38,12 +40,22 @@ evo::WorldSettings settlers(int grazers) {
     return settings;
 }
 
-/// settlers() with the whole ladder of crafts, and a fire that takes no more wood once it is
+/// The crafts of a village: the ladder up to the wheel.
+constexpr int village_crafts = 4;
+
+/// settlers() with the crafts of a village, and a fire that takes no more wood once it is
 /// lit: what a camp is given, it holds or builds with.
 evo::WorldSettings villagers(int grazers) {
     auto settings = settlers(grazers);
-    settings.crafts = static_cast<int>(evo::craft_count);
+    settings.crafts = village_crafts;
     settings.fire_wood_seconds = 1e6f;
+    return settings;
+}
+
+/// villagers() with the whole ladder: smelting and the engine too.
+evo::WorldSettings industrials(int grazers) {
+    auto settings = villagers(grazers);
+    settings.crafts = static_cast<int>(evo::craft_count);
     return settings;
 }
 
@@ -136,6 +148,23 @@ std::uint64_t village_fingerprint(const evo::World &world) {
 }
 
 /// village_fingerprint() and how much each creature works.
+/// village_fingerprint() and what smelting and the engine add to a world.
+std::uint64_t industry_fingerprint(const evo::World &world) {
+    kinetra_lab::testing::Fingerprint hash;
+    hash.add(village_fingerprint(world));
+    for (const auto &camp : world.camps()) {
+        hash.add(static_cast<std::uint64_t>(camp.metal));
+        hash.add(std::uint64_t{camp.engine});
+        hash.add(std::uint64_t{camp.kiln.has_value()});
+        if (camp.kiln)
+            hash.add(camp.kiln->center);
+    }
+    for (const auto count : {world.tally().kilns, world.tally().smelted, world.tally().engines,
+                             world.tally().engine_sown, world.tally().smothered})
+        hash.add(count);
+    return hash.value();
+}
+
 std::uint64_t drifting_fingerprint(const evo::World &world) {
     kinetra_lab::testing::Fingerprint hash;
     hash.add(village_fingerprint(world));
@@ -838,6 +867,233 @@ TEST_CASE("in the light of its tribe's fire a grazer learns the crafts that made
     }
 }
 
+/// What `world`, with one camp, no try and a fire that takes no wood after its lighting, used
+/// of what was delivered: the lighting, and what each thing that was made takes.
+std::uint64_t used(const evo::World &world) {
+    const auto &settings = world.settings();
+    const auto &tally = world.tally();
+    const auto times = [](std::uint64_t count, int pieces) {
+        return count * static_cast<std::uint64_t>(pieces);
+    };
+    return static_cast<std::uint64_t>(settings.hearth_stones + settings.fire_wood) +
+           times(tally.huts, settings.hut_wood + settings.hut_stone) +
+           times(tally.fields, settings.field_wood) + times(tally.carts, settings.cart_wood) +
+           times(tally.kilns, settings.kiln_wood + settings.kiln_stone) + times(tally.smelted, 2) +
+           times(tally.engines, settings.engine_wood);
+}
+
+TEST_CASE("by its fire a camp builds a kiln on a site of its own, which makes metal from stone and wood") {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        auto settings = industrials(1);
+        settings.crafts = 5;
+        // No births, so nobody dies with pieces in its hands and the count of them stays whole.
+        settings.population_limit = 1;
+        const std::vector<evo::Founder> founders{
+            knowing(chaser(), 0, fire | building | farming | wheel | smelting)};
+        evo::World world(settings, seed, founders);
+        REQUIRE(run_until(world, 600, [&] { return !world.camps().empty() && world.camps()[0].kiln; }));
+        const auto &camp = world.camps()[0];
+        const auto &kiln = *camp.kiln;
+        CHECK(kinetra::distance(kiln.center, camp.center) ==
+              doctest::Approx(settings.site_distance).epsilon(0.001));
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
+            CHECK(kinetra::distance(camp.huts[hut], kiln.center) > settings.site_distance * 0.99f);
+        if (camp.field)
+            CHECK(kinetra::distance(camp.field->center, kiln.center) > settings.site_distance * 0.99f);
+        CHECK(world.tally().kilns == 1);
+        CHECK(chronicled(world, evo::EventKind::built, evo::Craft::smelting) == 1);
+        CHECK((camp.shows & smelting) != 0);
+        CHECK(camp.metal == 0);
+
+        // It works while the fire burns and the camp holds a stone and wood beyond the fire's
+        // reserve, a piece of metal for every `smelt_seconds` of work, until the store is full.
+        const int reserve = settings.pile_limit / 2;
+        std::uint64_t worked = 0;
+        const double start = world.seconds();
+        while (camp.metal < settings.metal_limit && world.seconds() < start + 600) {
+            world.tick();
+            worked += kiln.working ? 1u : 0u;
+            REQUIRE((!kiln.working || (camp.fire && camp.stock[wood] >= reserve)));
+            REQUIRE(camp.metal <= settings.metal_limit);
+        }
+        REQUIRE(camp.metal == settings.metal_limit);
+        CHECK(world.tally().smelted == static_cast<std::uint64_t>(settings.metal_limit));
+        CHECK(static_cast<double>(worked) * static_cast<double>(settings.tick_seconds) ==
+              doctest::Approx(static_cast<double>(settings.metal_limit) *
+                              static_cast<double>(settings.smelt_seconds))
+                  .epsilon(0.01));
+        // Each piece took one stone and one piece of wood: nothing delivered is unaccounted for.
+        CHECK(world.tally().delivered ==
+              static_cast<std::uint64_t>(camp.stock[wood] + camp.stock[stone]) + used(world));
+
+        // With a full store the kiln stands still, and takes nothing more.
+        run(world, 60 * 20);
+        CHECK_FALSE(kiln.working);
+        CHECK(world.tally().smelted == static_cast<std::uint64_t>(settings.metal_limit));
+        CHECK(world.tally().delivered ==
+              static_cast<std::uint64_t>(camp.stock[wood] + camp.stock[stone]) + used(world));
+
+        // A line that knows the wheel but not smelting, where no try catches, builds none.
+        settings.craft_chance = 0;
+        const std::vector<evo::Founder> carters{knowing(chaser(), 0, fire | building | farming | wheel)};
+        evo::World plain(settings, seed, carters);
+        run(plain, 60 * 240);
+        CHECK(plain.tally().tries > 0);
+        CHECK(plain.tally().kilns == 0);
+        CHECK(plain.tally().smelted == 0);
+        CHECK_FALSE(plain.camps()[0].kiln);
+    }
+}
+
+TEST_CASE("in the smoke of a kiln that works no food grows, except on a field") {
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        CAPTURE(seed);
+        auto settings = industrials(1);
+        settings.crafts = 5;
+        settings.population_limit = 1;
+        // Food grows fast all over the meadow, and nobody is hungry enough to clear it.
+        settings.food_per_second = 10;
+        settings.food_limit = 100000;
+        // A kiln that never fills its store smokes for as long as it has stone and wood.
+        settings.metal_limit = 1000;
+        const std::vector<evo::Founder> founders{
+            knowing(chaser(), 0, fire | building | farming | wheel | smelting)};
+        evo::World world(settings, seed, founders);
+        REQUIRE(run_until(world, 900, [&] { return world.tally().smelted >= 3; }));
+        const auto &camp = world.camps()[0];
+        const auto &kiln = *camp.kiln;
+        // Over two minutes: every piece that appears while the kiln smokes lies outside its
+        // smoke or on the field. Eating moves the last piece into the eaten one's place, so
+        // the pieces of this tick are the last of the list.
+        const auto grown_in_reach = [&](evo::World &meadow, const evo::Kiln &stack, int ticks, bool allowed) {
+            std::uint64_t smoky_ticks = 0, in_reach = 0;
+            for (int tick = 0; tick < ticks; ++tick) {
+                const bool smoking = stack.working;
+                const auto pieces = meadow.food().size();
+                const auto eaten = meadow.tally().eaten;
+                meadow.tick();
+                smoky_ticks += smoking ? 1u : 0u;
+                const auto kept = pieces - static_cast<std::size_t>(meadow.tally().eaten - eaten);
+                for (const auto piece : meadow.food().subspan(kept)) {
+                    const auto &field = meadow.camps()[0].field;
+                    if (field && kinetra::distance(piece, field->center) <= settings.field_radius)
+                        continue;
+                    const bool near = kinetra::distance(piece, stack.center) <= settings.smoke_reach;
+                    REQUIRE((allowed || !smoking || !near));
+                    in_reach += near ? 1u : 0u;
+                }
+            }
+            return std::pair{smoky_ticks, in_reach};
+        };
+        const auto smothered = world.tally().smothered;
+        const auto [smoky_ticks, in_reach] = grown_in_reach(world, kiln, 60 * 120, false);
+        CHECK(smoky_ticks > 60 * 30);
+        CHECK(world.tally().smothered > smothered + 50);
+        CHECK(world.smoky(kiln.center) == kiln.working);
+        CHECK_FALSE(world.smoky(kiln.center + kinetra::Vec2{settings.smoke_reach + 0.1f, 0}));
+
+        // The smoke is the kiln's work and not its place: with its store full after one
+        // piece, it stands still, and food grows around it again.
+        settings.metal_limit = settings.engine_metal = 1;
+        evo::World idle(settings, seed, founders);
+        REQUIRE(run_until(idle, 900, [&] { return idle.tally().smelted == 1; }));
+        idle.tick();
+        const auto lost = idle.tally().smothered;
+        const auto [idle_smoky, idle_reach] = grown_in_reach(idle, *idle.camps()[0].kiln, 60 * 60, true);
+        CHECK(idle_smoky == 0);
+        CHECK(idle_reach > 50);
+        CHECK(idle.tally().smothered == lost);
+
+        // Without a kiln, the same meadow loses nothing.
+        settings.crafts = village_crafts;
+        evo::World clean(settings, seed, founders);
+        run(clean, 60 * 300);
+        CHECK(clean.tally().smothered == 0);
+    }
+}
+
+TEST_CASE("an engine is made of metal and sows the field without a grazer, wearing metal out") {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        auto settings = industrials(1);
+        settings.population_limit = 1;
+        // A fire that burns its wood: a camp works at a delivery, and a pile that nothing
+        // takes from would leave no room for one.
+        settings.fire_wood_seconds = evo::WorldSettings{}.fire_wood_seconds;
+        // Nobody here is hungry, so the field takes more food than it would hold: its seeds
+        // always ripen, and the engine always finds room to sow.
+        settings.field_pieces = 100000;
+        std::uint8_t all = 0;
+        for (const auto craft : evo::ladder)
+            all |= static_cast<std::uint8_t>(craft);
+        const std::vector<evo::Founder> founders{knowing(chaser(), 0, all)};
+        evo::World world(settings, seed, founders);
+        REQUIRE(run_until(world, 900, [&] { return !world.camps().empty() && world.camps()[0].engine; }));
+        const auto &camp = world.camps()[0];
+        const auto &tally = world.tally();
+        REQUIRE(camp.field);
+        REQUIRE(camp.kiln);
+        CHECK(tally.engines == 1);
+        CHECK(chronicled(world, evo::EventKind::built, evo::Craft::engine) == 1);
+        CHECK((camp.shows & engine) != 0);
+        // It took its metal from the camp's store.
+        const auto metal_used = [&] {
+            return static_cast<std::uint64_t>(camp.metal + settings.engine_metal) +
+                   tally.engine_sown / static_cast<std::uint64_t>(settings.engine_wear);
+        };
+        CHECK(tally.smelted == metal_used());
+
+        // Four minutes of it: sowings at its pace at most, each of `sow_seeds` seeds, a piece
+        // of metal for every `engine_wear` of them, and a field that never holds more than
+        // it has room for. Some of its sowings happen with no grazer on the field.
+        const double start = world.seconds();
+        const auto sown_before = tally.engine_sown, ripened_before = tally.ripened;
+        std::uint64_t alone = 0, running = 0;
+        for (int tick = 0; tick < 60 * 240; ++tick) {
+            const auto sowings = tally.engine_sown;
+            world.tick();
+            REQUIRE(camp.field->seeds <= settings.field_seeds);
+            REQUIRE(camp.metal >= 0);
+            REQUIRE(camp.metal <= settings.metal_limit);
+            const bool off_field =
+                std::ranges::none_of(world.creatures(), [&](const evo::Creature &creature) {
+                    return kinetra::distance(creature.position, camp.field->center) < settings.field_radius;
+                });
+            alone += tally.engine_sown > sowings && off_field ? 1u : 0u;
+            running += camp.fire && camp.metal > 0 ? 1u : 0u;
+        }
+        // While it ran, the field ripened faster than a field without one can, and no
+        // faster than the engine brings a seed on.
+        const double elapsed = world.seconds() - start,
+                     ran = static_cast<double>(running) * static_cast<double>(settings.tick_seconds),
+                     plain = static_cast<double>(settings.ripen_seconds),
+                     ripened = static_cast<double>(tally.ripened - ripened_before);
+        CHECK(ran > 60);
+        CHECK(ripened > 1.5 * ran / plain);
+        CHECK(ripened <=
+              ran / (plain * static_cast<double>(settings.engine_ripen)) + (elapsed - ran) / plain + 3);
+        CHECK(tally.engine_sown > sown_before + 10);
+        CHECK(alone > 0);
+        CHECK(static_cast<double>(tally.engine_sown - sown_before) <=
+              elapsed / static_cast<double>(settings.engine_seconds) + 2);
+        CHECK(static_cast<std::uint64_t>(camp.field->seeds) ==
+              (tally.sown + tally.engine_sown) * static_cast<std::uint64_t>(settings.sow_seeds) -
+                  tally.ripened);
+        CHECK(tally.ripened > 10);
+        CHECK(tally.smelted == metal_used());
+        CHECK(tally.engines == 1);
+
+        // A kiln that makes nothing leaves the camp without metal: no engine is made.
+        settings.smelt_seconds = 1e6f;
+        evo::World starved(settings, seed, founders);
+        run(starved, 60 * 300);
+        CHECK(starved.tally().kilns == 1);
+        CHECK(starved.tally().engines == 0);
+        CHECK(starved.tally().engine_sown == 0);
+    }
+}
+
 TEST_CASE("a grazer works from the energy its diligence sets") {
     // A grazer of this meadow holds its two units of energy: it works when its diligence
     // puts the energy to work from at or below them, which is from a diligence of one half.
@@ -920,8 +1176,8 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
     // Recorded on Linux with GCC; the same on every platform CI builds.
     CHECK(fingerprint(first) == 12496412860749236787u);
 
-    // The whole ladder, with tries that catch often enough to climb it in three minutes.
-    settings.crafts = static_cast<int>(evo::craft_count);
+    // The ladder up to the wheel, with tries that catch often enough to climb it in three minutes.
+    settings.crafts = village_crafts;
     settings.craft_chance = 0.5f;
     evo::World village(settings, 11, founders), again(settings, 11, founders);
     run(village, 10800);
@@ -931,6 +1187,20 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
     CHECK(village.tally().ripened > 0);
     CHECK(village.tally().carts > 0);
     CHECK(village_fingerprint(village) == 4851001302110209081u);
+
+    // The whole ladder, in the world of seed 12, where a camp has room for a kiln: its
+    // metal, an engine and smoke.
+    settings.crafts = static_cast<int>(evo::craft_count);
+    evo::World industry(settings, 12, founders), industry_again(settings, 12, founders);
+    run(industry, 21600);
+    run(industry_again, 21600);
+    CHECK(industry_fingerprint(industry) == industry_fingerprint(industry_again));
+    CHECK(industry.tally().smelted > 0);
+    CHECK(industry.tally().engine_sown > 0);
+    CHECK(industry.tally().smothered > 0);
+    // Recorded on Linux with GCC; the same on every platform CI builds.
+    CHECK(industry_fingerprint(industry) == 13091180131751242869u);
+    settings.crafts = village_crafts;
 
     // And with lines that come to differ in how much they work.
     settings.diligence_drift = 0.05f;
@@ -983,6 +1253,25 @@ TEST_CASE("invalid settling settings are refused") {
     refused([](evo::WorldSettings &s) { s.ripen_seconds = 0; });
     refused([](evo::WorldSettings &s) { s.cart_limit = 0; });
     refused([](evo::WorldSettings &s) { s.cart_load = evo::carry_limit - 1; });
+    refused([](evo::WorldSettings &s) { s.kiln_wood = 0; });
+    refused([](evo::WorldSettings &s) { s.kiln_stone = 0; });
+    refused([](evo::WorldSettings &s) { s.metal_limit = 0; });
+    refused([](evo::WorldSettings &s) { s.smelt_stones = 0; });
+    refused([](evo::WorldSettings &s) { s.smelt_seconds = 0; });
+    refused([](evo::WorldSettings &s) { s.smoke_reach = -1; });
+    refused([](evo::WorldSettings &s) { s.engine_metal = 0; });
+    // An engine is made from what a camp can hold.
+    refused([](evo::WorldSettings &s) { s.engine_metal = s.metal_limit + 1; });
+    refused([](evo::WorldSettings &s) { s.engine_wood = -1; });
+    refused([](evo::WorldSettings &s) { s.engine_wear = 0; });
+    refused([](evo::WorldSettings &s) { s.engine_seconds = 0; });
+    refused([](evo::WorldSettings &s) { s.engine_ripen = 0; });
+    refused([](evo::WorldSettings &s) { s.engine_ripen = 1.1f; });
+    refused([](evo::WorldSettings &s) { s.kiln_wood = s.pile_limit - s.pile_limit / 2 + 1; });
+    evo::WorldSettings village = valid;
+    village.crafts = village_crafts;
+    village.kiln_wood = village.pile_limit;
+    CHECK_NOTHROW(evo::validate(village));
     refused([](evo::WorldSettings &s) { s.diligence = -0.1f; });
     refused([](evo::WorldSettings &s) { s.diligence = 1.1f; });
     refused([](evo::WorldSettings &s) { s.diligence_drift = -0.01f; });
