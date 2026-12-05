@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow or maze, as grazers or as hunters that catch grazers. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit.
+The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow or maze, as grazers or as hunters that catch grazers. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. An evolved creature can be shared as a code, and two codes can duel.
 
 ## Concepts
 
@@ -37,6 +37,7 @@ The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow 
 | Founder, tribe | A brain a meadow starts with, and the number its line of descent carries, such as the school it went to; a founder also gives its line its role |
 | Meadow | The world: a walled rectangle of 64 by 40 units with round rocks and food that grows |
 | Generation | Births between a founder and a creature |
+| Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
 
 Lengths are world units, times seconds, energy in pieces of food (one piece is one unit).
 
@@ -64,6 +65,7 @@ flowchart TD
 | [senses.h](include/evo/senses.h) | `sense()`: the senses of a body among neighbors and obstacles, the same function for a creature and for a teacher; the body frame and the sectors |
 | [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
 | [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Creature`, `World` and `census()`: the meadow and its rules |
+| [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
 | [application.h](include/evo/application.h) | `Application`: a meadow in a session, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
@@ -132,6 +134,10 @@ Every school catches more than a random hunter: 1.5 to 1.9 times as many in the 
 
 What came of it in 30 simulated minutes with seeds 1 to 4 (measured on 2026-12-05): calling did not die out. At each five-minute count after the tenth minute, 31 to 100 % of the creatures called without hunters, and 15 to 91 % with Demo's hunters. No benefit showed. From minute 10 to 30, a meadow whose creatures could hear held as many grazers as one that was deaf to every call (114, 117, 125 and 105 against 114, 121, 123 and 101 on average). With hunters, it held 48 to 59 grazers against 51 to 57. A range of 60 body radii, farther than a creature smells food, changed neither. So far a call is cheap noise that drifts. A call that pays, such as an alarm that saves kin, would need more than the meadow gives now: kin that stay together, or food that only some can find.
 
+**Codes and duels.** `--code` ends a run without a window by printing the code of the living creature with the most children. The code has about 600 characters, starts with `EVO1-` and uses only letters, digits, `-` and `_`, so it fits in a chat message or a file. It holds the brain's layout, the role, the genes at one byte each, and a checksum, so a mistyped character is refused rather than read as another brain. One byte per gene keeps a gene to within half a step of 1/127 of the largest gene. A decoded brain therefore decides almost, but not exactly, as the original did, and it gives the same code again. `--duel A B` founds a meadow with 24 exact copies of each grazer code, or 8 of a hunter code, as tribe 0 (red) and tribe 1 (blue). It uses no school and no rescue, so a line that dies out has lost. After `--seconds`, the side with more living for each creature it started with wins. Each code can be given as itself or as the path of a file that holds it. A duel opens in the window too, without `--seconds`.
+
+What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
+
 **The network.** Every unit squashes its sum with `x / (1 + |x|)`. It needs no function of the C library, so a brain decides the same on Linux and Windows bit for bit, which a `tanh` would not ([Windows tests](../../docs/windows.md#tests)).
 
 ### Decisions
@@ -149,6 +155,8 @@ Made by the agent, as the issue leaves them to it:
 | The folder and targets are `evo` | Short, and free in both repositories |
 | Hunters are a role inherited by a line, not a gene that drifts | A role that mutates would need a rule for a child that switches halfway, and a census per tribe would mix grazers and hunters. A fixed role keeps both populations readable, and their brains can still evolve |
 | A hunter's attractor is its nearest prey, and every creature senses hunters in sectors of their own | The attractor reuses all that school taught. Separate hunter senses let a grazer tell a hunter from a neighbor, which is the least it needs to learn to flee |
+| A creature code keeps one byte per gene and a checksum, in URL-safe Base64 | Four bytes per gene would make a code about 2,300 characters long. One byte is about 600 and still decides nearly as the original. The checksum turns a typo into a refusal instead of a different creature |
+| A duel uses exact copies without rescue, and is judged by living per founder | Copies make both sides start equal. Without rescue, extinction is a loss. Comparing per founder makes a hunter code with 8 founders comparable to a grazer code with 24 |
 | A call is a third output with no meaning given, heard as the loudest call's direction and loudness | The issue's alarm and food calls are what evolution might make of it; giving the call a meaning would be designing the answer. Three senses for the loudest call keep the brain small |
 | The call is not taught at school, and costs energy | No teacher calls, so there is nothing to imitate; a cost keeps calling from being free noise that evolution never has to weigh |
 | A catch gives 0.6 units of energy, and hunters have a rescue of their own | Measured above: at 2, the meadow emptied. A separate rescue keeps a hunter line alive without filling the meadow with grazers |
@@ -168,6 +176,8 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --seconds 600 --save generations   # keep a generation a minute
 ./build-release/kinetra_evo --load generations/evo-seed1-600s.evo       # look at one again
 ./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain   # a film
+./build-release/kinetra_evo --seed 1 --seconds 900 --code | tail -1 > mine.evo  # a creature's code
+./build-release/kinetra_evo --seed 7 --duel mine.evo friends.evo --seconds 300  # who outlives whom
 ```
 
 The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build.
@@ -188,6 +198,8 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--save DIR` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo` | off |
 | `--save-every N` | Simulated seconds between two stored generations | 60 |
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
+| `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
+| `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 
 **The maze.** Each school can start in either habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, both habitats start with the same brains. Starting positions can differ because terrain affects placement.
@@ -228,7 +240,7 @@ The census of a run without a window lists the creatures and the grazers by scho
 
 ## Tests
 
-`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error and leaves the call alone, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the loudest call heard beyond sight, the same senses in a turned and moved scene), the cost of calling, the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) the hunters (a hunter that smells, chases and catches a grazer, which feels it coming; lines that keep their role; the account with the caught; a rescue of their own), and the schools (lessons within range, the same lessons twice, a pupil of Demo that imitates and then forages better, a pupil of Dotio that imitates and ends below predicting zero, a pupil of i4sim that beats zero on its own floors, the census per tribe). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, a hunter's ring and dark core, nothing outside the walls, and a click that opens a brain. The GIF writer is tested against a decoder written for the test (`film_tests.cpp`): frames read back exactly, a still picture costs little, a frame with more colors than a table holds stays close, a long frame fills the dictionary and starts it again. A graphics case films a session and checks the file and what the film did to the session. The archive cases store a grown meadow and read it back bit for bit, found a meadow of exactly its brains, and refuse twelve kinds of damaged file with what is wrong; `kinetra_evo_generations` runs the program twice, storing and then loading. `kinetra_smoke:evo` runs the window for 120 frames, `kinetra_smoke:evo-record` films six simulated seconds into the build directory, and `kinetra_evo_arguments:` checks the program's refusals and a census with hunters. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
+`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error and leaves the call alone, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the loudest call heard beyond sight, the same senses in a turned and moved scene), the cost of calling, the creature codes (the brain within half a step, the role exactly, the same code again, nearly the same decisions, a wrapped code, refusals with the reason), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) the hunters (a hunter that smells, chases and catches a grazer, which feels it coming; lines that keep their role; the account with the caught; a rescue of their own), and the schools (lessons within range, the same lessons twice, a pupil of Demo that imitates and then forages better, a pupil of Dotio that imitates and ends below predicting zero, a pupil of i4sim that beats zero on its own floors, the census per tribe). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, a hunter's ring and dark core, nothing outside the walls, and a click that opens a brain. The GIF writer is tested against a decoder written for the test (`film_tests.cpp`): frames read back exactly, a still picture costs little, a frame with more colors than a table holds stays close, a long frame fills the dictionary and starts it again. A graphics case films a session and checks the file and what the film did to the session. The archive cases store a grown meadow and read it back bit for bit, found a meadow of exactly its brains, and refuse twelve kinds of damaged file with what is wrong; `kinetra_evo_generations` runs the program twice, storing and then loading. `kinetra_evo_duel` prints a creature's code and duels it, once as text and once from a file, against itself. `kinetra_smoke:evo` runs the window for 120 frames, `kinetra_smoke:evo-record` films six simulated seconds into the build directory, and `kinetra_evo_arguments:` checks the program's refusals and a census with hunters. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
 
 ```sh
 cmake --build --preset dev --target kinetra_evo_tests kinetra_evo
@@ -247,6 +259,7 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 - Hunters have the same body as grazers. A hunter that is faster but pays more to live, or a grazer that hides in a herd, is not there yet.
 - Calls carry no measured benefit yet. Kin that stay together, food in patches or a hunter that only some see may change that; each is a change of the meadow to measure on its own.
 - Learning within a lifetime, as the issue sketches.
-- An evolved creature as a short code to share, and an evolved brain back in a lab (issue 480).
+- An evolved brain back in a lab, such as an ally in Dotio (issue 480).
+- A duel reports one run. A tournament of several seeds, or a league of shared codes, is not there yet.
 - Neighbors are sensed by their position only: a teacher that avoids by a neighbor's velocity is imitated roughly.
 - Sensing compares every creature with every other; a spatial grid is due before meadows of thousands.

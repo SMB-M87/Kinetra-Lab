@@ -1,4 +1,5 @@
 #include "evo/archive.h"
+#include "evo/code.h"
 #include "evo/lessons.h"
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
@@ -18,6 +19,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -28,10 +30,10 @@
 namespace {
 constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
-    "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--habitat meadow|maze] "
+    "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--habitat meadow|maze] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
-    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]]";
+    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]";
 
 /// The columns of the census, each as wide as its heading needs.
 constexpr std::array<std::string_view, 17> columns{
@@ -216,11 +218,83 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
         throw std::runtime_error("Cannot write " + path.string());
 }
 
+/// Creatures per grazer and per hunter code at the start of a duel.
+constexpr int duel_grazers = 24, duel_hunters = 8;
+
+/// The text of a creature code given as itself, or as the path of a file that holds it.
+std::string code_text(const std::string &given) {
+    if (given.starts_with("EVO"))
+        return given;
+    std::ifstream file(given);
+    if (!file)
+        throw std::runtime_error("Cannot read " + given + ": give a creature code or a file that holds one");
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+/// A duel: the creature of the first code founds tribe 0, the second's tribe 1, as exact
+/// copies, without school and without rescue, so a line that dies out has lost.
+Start duel_start(const std::array<std::string, 2> &given) {
+    Start start;
+    start.settings.founders = start.settings.hunters = 0;
+    for (std::size_t side = 0; side < given.size(); ++side) {
+        evo::Decoded decoded;
+        try {
+            decoded = evo::decode(code_text(given[side]));
+        } catch (const std::invalid_argument &error) {
+            throw std::invalid_argument(std::string(side == 0 ? "The first" : "The second") +
+                                        " duelist: " + error.what());
+        }
+        start.founders.push_back({decoded.brain, static_cast<std::uint8_t>(side), decoded.role});
+        (decoded.role == evo::Role::hunter ? start.settings.hunters : start.settings.founders) +=
+            decoded.role == evo::Role::hunter ? duel_hunters : duel_grazers;
+    }
+    if (start.settings.founders == 0)
+        throw std::invalid_argument("Two hunters cannot duel: a duel needs a grazer");
+    start.settings.mutate_founders = false;
+    start.settings.rescue_below = start.settings.hunter_rescue_below = 0;
+    std::cout << "Duel: tribe 0 (red) against tribe 1 (blue)\n";
+    return start;
+}
+
+/// The living of each side of a duel, against how many it started with, and who won: the
+/// side with more living for each it started with.
+void print_verdict(const evo::World &world, const Start &start) {
+    std::array<std::size_t, 2> living{}, started{};
+    for (const auto &founder : start.founders)
+        started[founder.tribe] =
+            static_cast<std::size_t>(founder.role == evo::Role::hunter ? duel_hunters : duel_grazers);
+    for (const auto &creature : world.creatures())
+        if (creature.tribe < living.size())
+            ++living[creature.tribe];
+    std::cout << "Duel after " << std::fixed << std::setprecision(0) << world.seconds() << " s: tribe 0 "
+              << living[0] << " of " << started[0] << ", tribe 1 " << living[1] << " of " << started[1]
+              << ": ";
+    // Cross-multiplied, so equal shares are a draw without a division.
+    const auto first = living[0] * started[1], second = living[1] * started[0];
+    std::cout << (first > second ? "tribe 0 wins" : first < second ? "tribe 1 wins" : "a draw") << '\n';
+}
+
+/// Prints the code of the living creature with the most children, the oldest of equals.
+void print_code(const evo::World &world) {
+    const evo::Creature *best = nullptr;
+    for (const auto &creature : world.creatures())
+        if (!best || creature.children > best->children)
+            best = &creature;
+    if (!best) {
+        std::cout << "No creature lives to give a code\n";
+        return;
+    }
+    std::cout << "Code of creature " << best->id << " (tribe " << static_cast<unsigned>(best->tribe) << ", "
+              << (best->role == evo::Role::hunter ? "hunter" : "grazer") << ", generation "
+              << best->generation << ", " << best->children << " children):\n"
+              << evo::encode(best->brain, best->role) << '\n';
+}
+
 /// Runs a meadow without a window for `seconds` simulated seconds and prints its census
 /// every `report` of them; with a directory in `keep`, stores the generation there every
-/// `keep_every` simulated seconds and at the end.
-void print_run(std::uint32_t seed, const Start &start, std::uint64_t seconds, std::uint64_t report,
-               const std::optional<std::string> &keep, std::uint64_t keep_every) {
+/// `keep_every` simulated seconds and at the end. Returns the meadow as it ends.
+evo::World print_run(std::uint32_t seed, const Start &start, std::uint64_t seconds, std::uint64_t report,
+                     const std::optional<std::string> &keep, std::uint64_t keep_every) {
     evo::World world(start.settings, seed, start.founders);
     print_heading();
     print_census(world);
@@ -244,6 +318,7 @@ void print_run(std::uint32_t seed, const Start &start, std::uint64_t seconds, st
     }
     if (keep)
         std::cout << "Stored " << kept << " generations in " << *keep << '\n';
+    return world;
 }
 } // namespace
 
@@ -253,7 +328,8 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> seconds;
         std::optional<std::uint64_t> report;
         int frames = 0;
-        bool brain = false;
+        bool brain = false, code = false;
+        std::optional<std::array<std::string, 2>> duel;
         std::optional<Schools> schools;
         std::optional<HunterSchool> hunters;
         std::optional<int> hunter_count;
@@ -297,6 +373,11 @@ int main(int argc, char **argv) {
                 hunter_count = kinetra_lab::number_argument<int>(argv[++i], "Invalid hunter count", 1, 1000);
             else if (option == "--habitat" && i + 1 < argc)
                 habitat = habitat_of(argv[++i]);
+            else if (option == "--duel" && i + 2 < argc) {
+                duel = {argv[i + 1], argv[i + 2]};
+                i += 2;
+            } else if (option == "--code")
+                code = true;
             else
                 throw std::invalid_argument(usage);
         }
@@ -315,20 +396,31 @@ int main(int argc, char **argv) {
                                         "and --hunters have no meaning");
         if (hunter_count && !hunters)
             throw std::invalid_argument("--hunter-count is for --hunters SCHOOL");
+        if (duel && (load || schools || hunters))
+            throw std::invalid_argument("--duel founds a meadow of its two creatures, so --load, --school, "
+                                        "--unschooled and --hunters "
+                                        "have no meaning");
+        if (code && (!seconds || record))
+            throw std::invalid_argument("--code is for a run without a window: pass --seconds N");
 #ifndef EVO_RUNTIME
         if (!seconds || record)
             throw std::invalid_argument("This build has no window: pass --seconds N for a run without one");
 #endif
-        auto start =
-            load ? loaded(*load) : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
+        auto start = duel   ? duel_start(*duel)
+                     : load ? loaded(*load)
+                            : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
         if (hunters)
             start.settings.hunters = hunter_count.value_or(default_hunters);
         start.settings.habitat = habitat;
         if (habitat == evo::Habitat::maze)
             std::cout << "Habitat: maze\n";
         if (seconds && !record) {
-            print_run(seed, start, *seconds, report.value_or(default_report), keep,
-                      keep_every.value_or(default_keep));
+            const auto world = print_run(seed, start, *seconds, report.value_or(default_report), keep,
+                                         keep_every.value_or(default_keep));
+            if (duel)
+                print_verdict(world, start);
+            if (code)
+                print_code(world);
             return 0;
         }
 #ifdef EVO_RUNTIME
