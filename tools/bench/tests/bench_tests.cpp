@@ -281,16 +281,16 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
           "departure-check-improved.json", "standard.json", "head-on.json", "make-way.json",
           "convergence.json", "convergence-reciprocal.json", "convergence-200.json",
           "convergence-reciprocal-200.json", "convergence-smoke.json", "convergence-profiles.json",
-          "metamorphic.json", "metamorphic-quarter.json", "guarantee.json"}) {
+          "metamorphic.json", "metamorphic-quarter.json", "guarantee.json", "guarantee-1600.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
     // The experiments of the comparison measure a filled factory, the design's 60 s of 600
     // (D5); the others, the standard experiment among them, measure the whole run.
-    for (const char *name :
-         {"original-reciprocal.json", "departure-check.json", "departure-check-improved.json",
-          "metamorphic.json", "metamorphic-quarter.json", "convergence.json", "convergence-reciprocal.json",
-          "convergence-200.json", "convergence-reciprocal-200.json", "guarantee.json"}) {
+    for (const char *name : {"original-reciprocal.json", "departure-check.json",
+                             "departure-check-improved.json", "metamorphic.json", "metamorphic-quarter.json",
+                             "convergence.json", "convergence-reciprocal.json", "convergence-200.json",
+                             "convergence-reciprocal-200.json", "guarantee.json", "guarantee-1600.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.seconds == 600);
@@ -329,27 +329,31 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     // #245's acceptance for i4sim: Reciprocal with the guarantee, which turns SAFETY STOP off, at
     // every step of the convergence checks, no contact and no cut above the negligible length in
     // any run (tier 1 at most zero), throughput not worse than 1 % against Reciprocal with SAFETY
-    // STOP at the default step; waiting is reported.
-    {
-        const auto [guarantee, guarantee_adapter] = load("guarantee.json");
+    // STOP at the default step, and at 1600 steps per second not worse than 2 % on 60 seeds
+    // (decided on 2026-12-05: safety first); waiting is reported.
+    for (const auto &[name, steps, seeds, relative] :
+         {std::tuple("guarantee.json", std::vector<unsigned>{200, 400, 800}, std::size_t{30}, 0.01),
+          std::tuple("guarantee-1600.json", std::vector<unsigned>{1600}, std::size_t{60}, 0.02)}) {
+        CAPTURE(name);
+        const auto [guarantee, guarantee_adapter] = load(name);
         REQUIRE(guarantee.gates.size() == 2);
         CHECK(std::tuple(guarantee.gates[0].metric, guarantee.gates[0].rule, guarantee.gates[0].limit) ==
               std::tuple("steering_contact_s", bench::Rule::at_most, 0.0));
         CHECK(std::tuple(guarantee.gates[1].metric, guarantee.gates[1].rule, guarantee.gates[1].floor,
                          guarantee.gates[1].margin) ==
-              std::tuple("products_per_hour", bench::Rule::not_worse, 0.0, 0.01));
-        CHECK(guarantee.matrix.seeds.size() == 30);
+              std::tuple("products_per_hour", bench::Rule::not_worse, 0.0, relative));
+        CHECK(guarantee.matrix.seeds.size() == seeds);
         REQUIRE(guarantee.baseline);
         CHECK(guarantee.matrix.variants[*guarantee.baseline] == "reciprocal");
         const auto &variants = guarantee_adapter.variants();
-        REQUIRE(variants.size() == 5);
+        REQUIRE(variants.size() == steps.size() + 1);
         CHECK(i4sim::safety_stop_on(variants[0].settings));
         CHECK_FALSE(i4sim::guaranteed_avoidance(variants[0].settings));
         for (std::size_t v = 1; v < variants.size(); ++v) {
             CAPTURE(variants[v].name);
             CHECK(i4sim::guaranteed_avoidance(variants[v].settings));
             CHECK_FALSE(i4sim::safety_stop_on(variants[v].settings));
-            CHECK(variants[v].settings.steps_per_second == 200u << (v - 1));
+            CHECK(variants[v].settings.steps_per_second == steps[v - 1]);
         }
     }
     const auto [standard, standard_adapter] = load("standard.json");
