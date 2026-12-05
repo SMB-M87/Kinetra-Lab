@@ -14,6 +14,8 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/view.h"
 
+#include <kinetra/runtime/debug_menu.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -499,9 +501,26 @@ dotio::Application &dotio_application(Tour &tour) {
 /// The four directions the player moves in, in turn.
 constexpr Key dotio_route[]{Key::d, Key::s, Key::a, Key::w};
 
+/// Whether Dotio's debug menu takes a press at `point`: Debug Mode is on and the point lies on
+/// the panel, where a press clicks a row instead of shooting.
+bool dotio_menu_takes(Tour &tour, Vec2 point) {
+    if (!dotio_application(tour).debug)
+        return false;
+    kinetra::DebugMenu menu;
+    menu.screen_origin = SettingsOverlay::debug_menu_origin;
+    const Vec2 viewport = tour.viewport();
+    const Vec2 from = menu.origin(viewport);
+    const Vec2 to =
+        menu.screen_point(viewport, {kinetra::DebugMenu::panel_width,
+                                     kinetra::DebugMenu::height(tour.session().debug_rows().size())});
+    return point.x >= from.x && point.x <= to.x && point.y >= from.y && point.y <= to.y;
+}
+
 /// Plays `seconds` of Dotio: the pointer tracks the enemy the scripted player would shoot
 /// and fires in bursts; with `roam` the player also walks a square through the corridors,
-/// one second per side. Leaves keys and button released.
+/// one second per side. An enemy behind the open debug menu is tracked but not shot at: the
+/// press would open or close a section, and the next click on a row would miss it. Leaves keys
+/// and button released.
 void dotio_fight(Tour &tour, double seconds, bool roam) {
     tour.play(seconds, [&](int frame) {
         if (roam)
@@ -509,7 +528,7 @@ void dotio_fight(Tour &tour, double seconds, bool roam) {
         if (const auto aim = dotio_aim(dotio_application(tour), tour.camera())) {
             tour.aim_at(*aim);
             // Bursts leave mana for the next enemy and show the bolts in flight.
-            tour.press_mouse(frame % tour_frames_per_second < 34);
+            tour.press_mouse(frame % tour_frames_per_second < 34 && !dotio_menu_takes(tour, tour.pointer()));
         } else
             tour.press_mouse(false);
     });

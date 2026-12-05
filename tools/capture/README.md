@@ -113,7 +113,7 @@ flowchart LR
 - **Title and description.** `tour_text.py` writes them from the transcript: the chapter list with the times of the picture, a paragraph per chapter from its summary, how the project is made, and the links. It refuses what the platform would: a description over 5000 characters or with an angle bracket, a title over 100.
 - **The voice.** `tour_voice.py` lets Kokoro (voice `af_heart`) speak each line and places the recordings at their seconds in one WAV as long as the video. `capture_tour.sh` brings it to -16 LUFS, because the model's output is some 8 dB quieter than videos usually are, and joins it with the picture, which is copied, not encoded again. The model files stay out of Git: `setup_voice.sh` downloads them into `.docs/voice` and checks their SHA-256.
 
-- **The pointer** is the tool's: sessions only get a position. `plan_pointer_path` bends each move by a seeded amount and times it by Fitts' law along a minimum-jerk profile, so a move starts and ends at rest. `click_on` follows a moving target; in Dotio the pointer tracks the scripted player's aim as a hand does.
+- **The pointer** is the tool's: sessions only get a position. `plan_pointer_path` bends each move by a seeded amount and times it by Fitts' law along a minimum-jerk profile, so a move starts and ends at rest. `click_on` follows a moving target; in Dotio the pointer tracks the scripted player's aim as a hand does, and holds its fire over the open debug menu, where a press would click a row.
 - **Rows by label.** `click_row("WANDER")` and `step_row` find the label in the session's `debug_rows()`, as the stage does; a missing label stops the tour and names the rows that were there.
 - **Overlays** (click rings, caption, term line, chapter card and corner label, slide, keycaps, pointer, fades) are drawn on the read-back frame on a `Canvas`; the applications draw nothing of this.
 - **Frames** are 1920 × 1080 at 60 per second, about 100 MB/s of raw RGB, so they go through a pipe to ffmpeg, never to disk.
@@ -151,6 +151,7 @@ Pitfall: no test sees a picture, so look at every refreshed capture before commi
 | --- | --- | --- |
 | `kinetra_capture` (`kinetra_capture_tests`) | `write_png`; the scene list against each gallery's files, media guide and README; the i4sim measurements; the menu clicks against the applications' own rows; the scripted player; the tour's canvas, pointer paths, row lookup and part names; the narration: slots, refused text, the chapter-list rules and the transcript's JSON; the clip recorder; every due tick | Nothing |
 | `kinetra_capture_tour_tools` (`tests/test_tour_tools.py`) | `tour_text.py`: timestamps, the chapter list, refused transcripts and texts. `tour_voice.py` with a stand-in voice: each line at its second, a line spoken faster or refused, the track's length and WAV format | Python 3; no voice model |
+| `kinetra_capture_arguments` | The tour's arguments, through the executable: an unknown part, a frame limit of 0 or of text, and an option without its value each end with their message, before a window opens | Nothing |
 | `kinetra_capture_smoke` | Renders `launcher`, `i4sim-debug-clip`, `dotio-debug-clip`, a showcase clip, `ui-settings` and `ui-launcher` and checks the files; renders `dotio-debug-clip` twice and requires the same frames. It does not play the tour | Graphics |
 
 ```sh
@@ -161,5 +162,6 @@ cmake --build --preset graphics --target kinetra_capture && ctest --preset graph
 ## Open points
 
 - The tour is checked only by looking at it, when the user asks for a video ([decisions](https://github.com/SMB-M87/Kinetra-Lab/pull/227)); a change can break it unnoticed, and the thumbnail's fixed moments can drift onto another scene.
+- A part played alone is not frame for frame what it is in the whole tour: the pointer starts elsewhere and the seeded pauses differ, so Dotio's game takes another course. A trial of one part shows its scenes and its timing; only the whole tour proves a click that depends on the game.
 - Whether voice and picture agree is checked by ear and eye: the tools prove that a line fits its time, not that it describes what shows.
 - Evo is not in the tour: the launcher does not start it.
