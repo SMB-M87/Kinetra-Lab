@@ -126,8 +126,8 @@ struct BenchVariant {
     /// object sets it, as Demo's: `pathSmoothing`, a method by kinetra::PathSmoothing's name,
     /// and `pathFollowing`, `"visible"` (PassWithin) or `"pursuit"` (step 6).
     PathSettings paths;
-    /// `"strength": 0`, how well the enemies think (#248, D5): 0 is today's pursuit. Read, but
-    /// only 0 until #248's steps 8 and 9 add the levels 1 to 4.
+    /// `"strength": 0`, how well the enemies think (#248, D5, EnemyTuning::strength): 0 is
+    /// today's pursuit, 1 and 2 the group search; 3 and 4 fail until #248's step 9 adds them.
     int strength{};
 };
 
@@ -260,12 +260,13 @@ class BenchMetrics {
 };
 
 /// Plays `ticks` updates of a game at `difficulty` with `seed`, enemies wandering by
-/// `wander` and their routes smoothed and followed as `paths` asks, against the scripted
-/// `player`, and counts what happens. With `events`, writes a line per counted event to it:
-/// `tick,slot,event,detail` (see the module README).
+/// `wander`, their routes smoothed and followed as `paths` asks and thinking at `strength`
+/// (EnemyTuning::strength, #248), against the scripted `player`, and counts what happens. With
+/// `events`, writes a line per counted event to it: `tick,slot,event,detail` (see the module
+/// README). Throws std::invalid_argument for a strength that does not run.
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths = {}, std::ostream *events = nullptr,
-                          PlayerStrategy player = PlayerStrategy::walker);
+                          PlayerStrategy player = PlayerStrategy::walker, int strength = 0);
 
 /// A bounded arena of the capture game (#248): the largest connected part of the free cells of
 /// a 16×16-cell cut from Dotio's terrain, as a graph whose vertices are those cells, linked as
@@ -285,8 +286,11 @@ struct CaptureArena {
 CaptureArena capture_arena(std::uint32_t seed);
 
 /// Plays the capture game on the arena of `seed` with `pursuers` (1 or 2) of the evader's speed,
-/// captured when a pursuer's cell sees the evader's, at `strength` (only 0: each pursuer steps
-/// along a shortest route to the evader, ties by vertex). retrograde_analysis() gives every
+/// captured when a pursuer's cell sees the evader's, at `strength`: at 0 each pursuer steps
+/// along a shortest route to the evader, ties by vertex; at 1 and 2 the pursuers play the line
+/// of best play of the level's search (dotio::PursuitSearch), together as one group when the
+/// level's group holds them all, else each alone, with the noise from a stream of the seed's
+/// own and no reaction time. retrograde_analysis() gives every
 /// start's exact value; the start is drawn among those captured in four rounds or more under
 /// best play, the evader plays the table's best move (ties by PursuitGame's order), and the
 /// game ends at a capture or after the cap, four times the value plus 20 rounds. Counts the

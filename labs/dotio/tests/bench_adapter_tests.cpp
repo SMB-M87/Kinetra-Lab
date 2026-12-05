@@ -106,9 +106,10 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::fillet);
     CHECK(paths.variants()[0].paths.pursuit);
     CHECK(paths.variants()[1].paths == PathSettings{});
-    // #248: a player after the difficulty, the capture games, and the strength, 0 alone so far.
-    const auto game = adapter({"hard:mixed", "medium:evader", "easy:kiter", "capture-1", "capture-2"},
-                              {{"today", R"({"strength": 0})"}, {"plain", "{}"}});
+    // #248: a player after the difficulty, the capture games, and the strength.
+    const auto game =
+        adapter({"hard:mixed", "medium:evader", "easy:kiter", "capture-1", "capture-2"},
+                {{"today", R"({"strength": 0})"}, {"plain", "{}"}, {"level-2", R"({"strength": 2})"}});
     CHECK(game.settings() ==
           std::vector<BenchScenario>{{.difficulty = Difficulty::hard, .player = PlayerStrategy::mixed},
                                      {.difficulty = Difficulty::medium, .player = PlayerStrategy::evader},
@@ -117,6 +118,7 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
                                      {.capture_pursuers = 2}});
     CHECK(game.variants()[0].strength == 0);
     CHECK(game.variants()[1].strength == 0);
+    CHECK(game.variants()[2].strength == 2);
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
@@ -137,9 +139,10 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "Unknown player runner in scenario hard:runner; Dotio's players are mixed, evader and kiter");
     CHECK(fault({"hard:"}, {{"a", "{}"}}) ==
           "Unknown player  in scenario hard:; Dotio's players are mixed, evader and kiter");
-    // The strength (#248): a level from 0 to 4, and only 0 until the search comes.
-    CHECK(fault({"easy"}, {{"a", R"({"strength": 2})"}}) ==
-          "variants.a.strength 2: only 0 runs until #248's steps 8 and 9 add the levels 1 to 4");
+    // The strength (#248): a level from 0 to 4, and only 0 to 2 until step 9 adds MCTS.
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 1})"}}) == "");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 3})"}}) ==
+          "variants.a.strength 3: only 0 to 2 run until #248's step 9 adds the levels 3 and 4");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 5})"}}) ==
           "variants.a.strength must be a level from 0 to 4");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 0.5})"}}) ==
@@ -413,6 +416,37 @@ TEST_CASE("a game run times its slowest decision, and the variant at strength 0 
     CHECK(plain.slowest_decision <= plain.slowest_tick);
 }
 
+TEST_CASE("the strengths 1 and 2 play other games, the same on one and four threads (#248)") {
+    const auto bench = adapter({"hard", "hard:mixed"},
+                               {{"today", R"({"strength": 0})"},
+                                {"level-1", R"({"strength": 1})"},
+                                {"level-2", R"({"strength": 2})"}},
+                               20);
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    const auto play = [&](const kinetra::ExperimentRun &run) { return bench.run(run, std::nullopt); };
+    const auto alone = kinetra::run_experiment(runs, 1, play);
+    const auto together = kinetra::run_experiment(runs, 4, play);
+    REQUIRE(alone.size() == runs.size());
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        CAPTURE(i);
+        CHECK(values(bench, alone[i]) == values(bench, together[i]));
+    }
+    // Each level plays another game than level 0 on some seed.
+    for (std::size_t level = 1; level <= 2; ++level) {
+        CAPTURE(level);
+        bool differs = false;
+        for (std::size_t i = 0; i < runs.size(); ++i)
+            for (std::size_t j = 0; j < runs.size(); ++j)
+                differs = differs || (runs[i].variant == 0 && runs[j].variant == level &&
+                                      runs[i].scenario == runs[j].scenario && runs[i].seed == runs[j].seed &&
+                                      alone[i].fingerprint != alone[j].fingerprint);
+        CHECK(differs);
+    }
+    CHECK_THROWS_AS(
+        play_behavior(1, Difficulty::hard, 60, WanderMode::steering, {}, nullptr, PlayerStrategy::walker, 3),
+        std::invalid_argument);
+}
+
 TEST_CASE("the mixed player draws each strategy, and plays the one it drew (#248)") {
     std::vector<std::uint32_t> seeds(3);
     std::vector<bool> drawn(3, false);
@@ -516,7 +550,7 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
               std::tuple(run.capture_gap, run.capture_optimal, run.uncaptured, run.ticks));
     }
     CHECK_THROWS_AS(play_capture(1, 3), std::invalid_argument);
-    CHECK_THROWS_AS(play_capture(1, 1, 2), std::invalid_argument);
+    CHECK_THROWS_AS(play_capture(1, 1, 3), std::invalid_argument);
     // Two pursuers, through the adapter, which writes a log without events.
     const auto bench = adapter({"capture-2"}, {{"today", R"({"strength": 0})"}});
     const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_capture";
@@ -529,4 +563,37 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
     CHECK(run.ticks <= 3 * (run.capture_optimal + run.capture_gap));
     CHECK(run.fingerprint == BehaviorRun{}.fingerprint);
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("the searching levels never beat the exact value, are the same per seed, and level 2 captures "
+          "sooner (#248)") {
+    // Two pursuers' tables take a second each in Release, so they play two seeds: 1, and 3, on
+    // which the original game's two pursuers queue on one route and do not capture before the cap.
+    std::uint64_t today = 0, searched = 0;
+    const std::vector<std::pair<std::size_t, std::uint32_t>> games{{1, 1}, {1, 2}, {1, 3}, {1, 4},
+                                                                   {1, 5}, {1, 6}, {2, 1}, {2, 3}};
+    for (const auto &[pursuers, seed] : games) {
+        CAPTURE(pursuers);
+        CAPTURE(seed);
+        const auto base = play_capture(seed, pursuers, 0);
+        today += base.capture_gap;
+        for (const int strength : {1, 2}) {
+            CAPTURE(strength);
+            const auto run = play_capture(seed, pursuers, strength);
+            CHECK(run.capture_optimal == base.capture_optimal);
+            CHECK(run.capture_gap <= 3 * run.capture_optimal + 20);
+            CHECK(run.ticks <= (pursuers + 1) * (run.capture_optimal + run.capture_gap));
+            if (strength == 2)
+                searched += run.capture_gap;
+            if (pursuers == 1) {
+                const auto again = play_capture(seed, pursuers, strength);
+                CHECK(std::tuple(again.capture_gap, again.uncaptured, again.ticks) ==
+                      std::tuple(run.capture_gap, run.uncaptured, run.ticks));
+            }
+        }
+    }
+    // Over these games, level 2's search takes fewer rounds beyond the best than the original
+    // game's step along the shortest route.
+    CAPTURE(today);
+    CHECK(searched < today);
 }

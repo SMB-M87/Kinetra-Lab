@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Game search on Easy and Medium (#248): today's pursuit (strength 0) against the default level 2, with today's walker and with the mixed player, thirty seeds of three minutes; it passes when pursuit success and pursuit duration stay equivalent within 10 % of today's (D10's band), wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than 10 %. Until #248's step 8 gives level 2 its search, the candidate plays strength 0 too",
+  "description": "Game search on Easy and Medium (#248): today's pursuit (strength 0) against the default level 2, with today's walker and with the mixed player, thirty seeds of three minutes; it passes when pursuit success and pursuit duration stay equivalent within 10 % of today's (D10's band), wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than 10 %. Level 2 is the group search of #248's step 8",
   "seconds": 180,
   "budgetSeconds": 120,
   "scenarios": ["easy", "medium", "easy:mixed", "medium:mixed"],
@@ -14,6 +14,6 @@
   ],
   "variants": {
     "today": {"strength": 0},
-    "level-2": {"strength": 0}
+    "level-2": {"strength": 2}
   }
 }

@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Capture value (#248): the pursuers' policy in the abstract pursuit game on bounded 16x16-cell arenas, with one and with two pursuers, against the best evader by retrograde analysis, two hundred seeds; today's step along the shortest route (strength 0) against the default level 2. It passes when the capture gap is better beyond 25 % and the uncaptured starts not worse than one in a hundred. Until #248's step 8 gives level 2 its search, the candidate plays strength 0 too, so the gate toward a gain fails by design; step 9 adds level 4, reported",
+  "description": "Capture value (#248): the pursuers' policy in the abstract pursuit game on bounded 16x16-cell arenas, with one and with two pursuers, against the best evader by retrograde analysis, two hundred seeds; today's step along the shortest route (strength 0) against the default level 2. It passes when the capture gap is better beyond 25 % and the uncaptured starts not worse than one in a hundred. Level 2 is the group search of #248's step 8; step 9 adds level 4, reported",
   "seconds": 1,
   "budgetSeconds": 600,
   "scenarios": ["capture-1", "capture-2"],
@@ -12,6 +12,6 @@
   ],
   "variants": {
     "today": {"strength": 0},
-    "level-2": {"strength": 0}
+    "level-2": {"strength": 2}
   }
 }
