@@ -3,7 +3,7 @@
 # applications, ffmpeg encodes its frames as H.264, and tour_voice.py speaks the tour's lines
 # with a generated voice, at the frames the tour kept free for them. Next to the video it writes
 # the title and the description for the upload, with the chapter list (tour_text.py), and the
-# tour's script they come from. Then tour_thumbnail.sh makes the README thumbnail in docs/media,
+# tour's transcript they come from. Then tour_thumbnail.sh makes the README thumbnail in docs/media,
 # or next to a video written elsewhere. The video itself goes to YouTube, not into the
 # repository: its default place is the ignored .docs/ directory, and .gitignore keeps *.mp4 out
 # of Git.
@@ -16,7 +16,7 @@
 #   build-directory  a configured build with the runtime, relative to the current directory
 #                    (default: build-graphics in the repository)
 #   output-file      the video to write (default: .docs/kinetra-lab-tour.mp4); the texts go next
-#                    to it under its name: -title.txt, -description.txt and -script.json
+#                    to it under its name: -title.txt, -description.txt and -transcript.json
 # Needs bash, python3, ffmpeg with libx264 and a kinetra_capture binary in the build directory,
 # and for the voice one run of tools/capture/setup_voice.sh. The tool renders offscreen with
 # software Mesa, so it needs no display. Two renders give the same frames, Dotio's part
@@ -85,19 +85,19 @@ read -r size rate < <("$tool" --tour-format)
 
 # Raw RGB frames through a pipe: some forty thousand of them, 6 MB each. yuv420p and fast
 # start make the file play in browsers; flat colors compress well at this quality.
-"$tool" --tour - --script "$work/script.json" 2> >(grep -v '^MESA' >&2) |
+"$tool" --tour - --transcript "$work/transcript.json" 2> >(grep -v '^MESA' >&2) |
     ffmpeg -loglevel error -y -f rawvideo -pixel_format rgb24 -video_size "$size" -framerate "$rate" -i - \
         -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p -movflags +faststart "$work/picture.mp4"
 
 # The texts first: a chapter list the platform would not show stops the run before the voice.
-python3 "$tools/tour_text.py" title "$work/script.json" ${version:+--version "$version"} > "$work/title.txt"
-python3 "$tools/tour_text.py" description "$work/script.json" ${version:+--version "$version"} \
+python3 "$tools/tour_text.py" title "$work/transcript.json" ${version:+--version "$version"} > "$work/title.txt"
+python3 "$tools/tour_text.py" description "$work/transcript.json" ${version:+--version "$version"} \
     > "$work/description.txt"
 
 if $silent; then
     mv "$work/picture.mp4" "$work/tour.mp4"
 else
-    "$voice/venv/bin/python" "$tools/tour_voice.py" "$work/script.json" "$work/voice.wav" \
+    "$voice/venv/bin/python" "$tools/tour_voice.py" "$work/transcript.json" "$work/voice.wav" \
         --model "$voice/kokoro-v1.0.onnx" --voices "$voice/voices-v1.0.bin"
     # The picture is copied, not encoded again. The voice comes out some 8 dB quieter than
     # videos usually are, so it is brought to -16 LUFS, and becomes AAC at the 48 kHz players
@@ -111,7 +111,7 @@ name=${output%.*}
 mv "$work/tour.mp4" "$output"
 mv "$work/title.txt" "$name-title.txt"
 mv "$work/description.txt" "$name-description.txt"
-mv "$work/script.json" "$name-script.json"
+mv "$work/transcript.json" "$name-transcript.json"
 echo "$output $(du -h "$output" | cut -f1)"
 echo "$name-title.txt: $(cat "$name-title.txt")"
 echo "$name-description.txt: $(wc -m < "$name-description.txt") characters"

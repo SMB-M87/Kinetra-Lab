@@ -29,8 +29,8 @@ struct SpokenLine {
     std::string text;
 };
 
-/// The chapters and spoken lines of a played tour.
-struct TourScript {
+/// The transcript of a played tour: its chapters and spoken lines.
+struct Transcript {
     int frames_per_second{};
     /// Frames of the whole video.
     long frames{};
@@ -70,13 +70,13 @@ class Narration {
     /// Throws std::invalid_argument for text that is empty or not printable ASCII, and
     /// std::logic_error when the voice is still speaking at `frame`.
     long speak(long frame, std::string text);
-    /// The script of a tour of `frames` frames. Throws std::runtime_error when its chapters
+    /// The transcript of a tour of `frames` frames. Throws std::runtime_error when its chapters
     /// would not show as a chapter list: fewer than fewest_chapters, a first one that does not
     /// start at frame 0, or one shorter than shortest_chapter_seconds; and when a line ends
     /// after the video.
-    TourScript finish(long frames) const;
+    Transcript finish(long frames) const;
     /// What was collected so far, unchecked: for a tour cut short on purpose.
-    TourScript partial(long frames) const;
+    Transcript partial(long frames) const;
 
   private:
     int frames_per_second_;
@@ -85,9 +85,9 @@ class Narration {
     std::vector<SpokenLine> lines_;
 };
 
-/// `script` as JSON for the tools that write the description and the voice track: an object
+/// `transcript` as JSON for the tools that write the description and the voice track: an object
 /// with `frames_per_second`, `frames`, `chapters` (each `frame`, `seconds`, `title`,
 /// `audience` "everyone" or "programmers", `summary`) and `lines` (each `frame`, `seconds`,
 /// `slot_seconds`, `text`), in the order of the video.
-std::string to_json(const TourScript &script);
+std::string to_json(const Transcript &transcript);
 } // namespace capture

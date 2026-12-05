@@ -852,12 +852,12 @@ TEST_CASE("a narration keeps a line's frames free for the voice and knows when i
     CHECK_THROWS_AS(narration.speak(30 + frames - 1, "Too early."), std::logic_error);
     CHECK_NOTHROW(narration.speak(30 + frames, "On time."));
 
-    const auto script = narration.partial(2000);
-    REQUIRE(script.lines.size() == 2);
-    CHECK(script.lines[0].frame == 30);
-    CHECK(script.lines[0].frames == frames);
-    CHECK(script.lines[0].text == text);
-    CHECK(script.lines[1].frame == 30 + frames);
+    const auto transcript = narration.partial(2000);
+    REQUIRE(transcript.lines.size() == 2);
+    CHECK(transcript.lines[0].frame == 30);
+    CHECK(transcript.lines[0].frames == frames);
+    CHECK(transcript.lines[0].text == text);
+    CHECK(transcript.lines[1].frame == 30 + frames);
 }
 
 TEST_CASE("a narration rejects text a voice or the font cannot handle, and chapters out of order") {
@@ -878,13 +878,13 @@ TEST_CASE("a narration rejects text a voice or the font cannot handle, and chapt
     narration.begin_chapter(600, "Opening", "What the video shows.", Audience::everyone);
     CHECK_THROWS_AS(narration.begin_chapter(599, "Earlier", "", Audience::everyone), std::logic_error);
     narration.begin_chapter(1200, "Deeper", "", Audience::programmers);
-    const auto script = narration.partial(1800);
-    REQUIRE(script.chapters.size() == 2);
-    CHECK(script.chapters[0].title == "Opening");
-    CHECK(script.chapters[0].summary == "What the video shows.");
-    CHECK(script.chapters[0].audience == Audience::everyone);
-    CHECK(script.chapters[1].frame == 1200);
-    CHECK(script.chapters[1].audience == Audience::programmers);
+    const auto transcript = narration.partial(1800);
+    REQUIRE(transcript.chapters.size() == 2);
+    CHECK(transcript.chapters[0].title == "Opening");
+    CHECK(transcript.chapters[0].summary == "What the video shows.");
+    CHECK(transcript.chapters[0].audience == Audience::everyone);
+    CHECK(transcript.chapters[1].frame == 1200);
+    CHECK(transcript.chapters[1].audience == Audience::programmers);
 }
 
 /// A narration at 60 frames a second with a chapter at each of `starts`.
@@ -896,10 +896,10 @@ static capture::Narration narration_with_chapters(std::initializer_list<long> st
 }
 
 TEST_CASE("a finished narration makes a chapter list: three chapters from frame 0 of ten seconds each") {
-    const auto script = narration_with_chapters({0, 600, 1200}).finish(1800);
-    CHECK(script.frames_per_second == 60);
-    CHECK(script.frames == 1800);
-    CHECK(script.chapters.size() == 3);
+    const auto transcript = narration_with_chapters({0, 600, 1200}).finish(1800);
+    CHECK(transcript.frames_per_second == 60);
+    CHECK(transcript.frames == 1800);
+    CHECK(transcript.chapters.size() == 3);
 
     CHECK_THROWS_AS(narration_with_chapters({}).finish(1800), std::runtime_error);
     CHECK_THROWS_AS(narration_with_chapters({0, 600}).finish(1800), std::runtime_error);

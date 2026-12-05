@@ -37,14 +37,14 @@ def line(seconds: float, text: str, slot_seconds: float = 3.0) -> dict:
     return {"frame": round(seconds * 60), "seconds": seconds, "slot_seconds": slot_seconds, "text": text}
 
 
-def script(chapters: list[dict] | None = None, lines: list[dict] | None = None, seconds: float = 60) -> dict:
-    """A tour script of `seconds` at 60 frames a second; three chapters unless given."""
+def transcript(chapters: list[dict] | None = None, lines: list[dict] | None = None, seconds: float = 60) -> dict:
+    """A tour transcript of `seconds` at 60 frames a second; three chapters unless given."""
     if chapters is None:
         chapters = [chapter(0, "Opening"), chapter(20, "Demo: steering", "programmers"), chapter(40, "Where to find it")]
     return {"frames_per_second": 60, "frames": round(seconds * 60), "chapters": chapters, "lines": lines or []}
 
 
-def write_script(directory: str, content: dict | str) -> Path:
+def write_transcript(directory: str, content: dict | str) -> Path:
     path = Path(directory) / "tour.json"
     path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
     return path
@@ -83,88 +83,88 @@ class TimestampTests(unittest.TestCase):
 class LoadTests(unittest.TestCase):
     def load(self, content: dict | str) -> dict:
         with tempfile.TemporaryDirectory() as directory:
-            return tour_text.load_script(write_script(directory, content))
+            return tour_text.load_transcript(write_transcript(directory, content))
 
-    def test_a_script_loads_as_written(self):
-        content = script(lines=[line(1, "Hello.")])
+    def test_a_transcript_loads_as_written(self):
+        content = transcript(lines=[line(1, "Hello.")])
         self.assertEqual(self.load(content), content)
 
     def test_a_missing_file_and_text_that_is_no_json_are_rejected(self):
-        with self.assertRaisesRegex(tour_text.ScriptError, "cannot read the tour script"):
-            tour_text.load_script(Path("/nonexistent/tour.json"))
-        with self.assertRaisesRegex(tour_text.ScriptError, "cannot read the tour script"):
+        with self.assertRaisesRegex(tour_text.TranscriptError, "cannot read the tour transcript"):
+            tour_text.load_transcript(Path("/nonexistent/tour.json"))
+        with self.assertRaisesRegex(tour_text.TranscriptError, "cannot read the tour transcript"):
             self.load("frames: 12")
 
     def test_missing_and_wrong_fields_are_rejected(self):
         for broken in (
             {"frames": 60, "chapters": [], "lines": []},
-            dict(script(), frames=0),
-            dict(script(), frames_per_second=59.94),
-            script(chapters=[chapter(0, "")]),
-            script(chapters=[chapter(0, "Opening", audience="children")]),
-            script(chapters=[{"title": "Opening", "audience": "everyone", "summary": ""}]),
-            script(lines=[line(1, "")]),
-            script(lines=[line(1, "Hello.", slot_seconds=0)]),
-            script(lines=[{"text": "Hello.", "slot_seconds": 2}]),
+            dict(transcript(), frames=0),
+            dict(transcript(), frames_per_second=59.94),
+            transcript(chapters=[chapter(0, "")]),
+            transcript(chapters=[chapter(0, "Opening", audience="children")]),
+            transcript(chapters=[{"title": "Opening", "audience": "everyone", "summary": ""}]),
+            transcript(lines=[line(1, "")]),
+            transcript(lines=[line(1, "Hello.", slot_seconds=0)]),
+            transcript(lines=[{"text": "Hello.", "slot_seconds": 2}]),
             [1, 2, 3],
         ):
-            with self.subTest(broken=broken), self.assertRaises(tour_text.ScriptError):
+            with self.subTest(broken=broken), self.assertRaises(tour_text.TranscriptError):
                 self.load(json.dumps(broken))
 
 
 class DescriptionTests(unittest.TestCase):
-    def test_the_chapter_list_has_the_times_of_the_script_and_marks_chapters_for_programmers(self):
-        text = tour_text.description(script(), None)
+    def test_the_chapter_list_has_the_times_of_the_transcript_and_marks_chapters_for_programmers(self):
+        text = tour_text.description(transcript(), None)
         self.assertIn("CHAPTERS\n0:00 Opening\n0:20 Demo: steering (for programmers)\n0:40 Where to find it\n", text)
         self.assertIn("Demo: steering (for programmers). What it shows.\n", text)
         self.assertIn("https://github.com/SMB-M87/Kinetra-Lab/releases", text)
         self.assertTrue(text.endswith("\n"))
 
     def test_the_version_is_named_when_given(self):
-        self.assertIn("A full tour of Kinetra-Lab v0.1.0:", tour_text.description(script(), "v0.1.0"))
-        self.assertIn("A full tour of Kinetra-Lab:", tour_text.description(script(), None))
+        self.assertIn("A full tour of Kinetra-Lab v0.1.0:", tour_text.description(transcript(), "v0.1.0"))
+        self.assertIn("A full tour of Kinetra-Lab:", tour_text.description(transcript(), None))
         self.assertEqual(tour_text.title("v0.1.0"), "Kinetra-Lab v0.1.0: the full tour (Demo, Dotio, i4sim)")
         self.assertEqual(tour_text.title(None), "Kinetra-Lab: the full tour (Demo, Dotio, i4sim)")
 
     def test_chapters_that_would_not_show_as_a_list_are_rejected(self):
         cases = {
-            "at least 3 chapters": script(chapters=[chapter(0, "Opening"), chapter(30, "Demo")]),
-            "does not start at 0:00": script(chapters=[chapter(1, "Opening"), chapter(20, "Demo"), chapter(40, "End")]),
-            '"Demo" is shorter than 10 seconds': script(
+            "at least 3 chapters": transcript(chapters=[chapter(0, "Opening"), chapter(30, "Demo")]),
+            "does not start at 0:00": transcript(chapters=[chapter(1, "Opening"), chapter(20, "Demo"), chapter(40, "End")]),
+            '"Demo" is shorter than 10 seconds': transcript(
                 chapters=[chapter(0, "Opening"), chapter(20, "Demo"), chapter(29.9, "End")]
             ),
-            '"Where to find it" is shorter than 10 seconds': script(seconds=49),
+            '"Where to find it" is shorter than 10 seconds': transcript(seconds=49),
         }
         for message, broken in cases.items():
-            with self.subTest(message=message), self.assertRaisesRegex(tour_text.ScriptError, message):
+            with self.subTest(message=message), self.assertRaisesRegex(tour_text.TranscriptError, message):
                 tour_text.description(broken, None)
 
     def test_text_the_platform_refuses_is_rejected(self):
-        bracket = script(chapters=[chapter(0, "Opening", summary="A -> B"), chapter(20, "Demo"), chapter(40, "End")])
-        with self.assertRaisesRegex(tour_text.ScriptError, "angle bracket"):
+        bracket = transcript(chapters=[chapter(0, "Opening", summary="A -> B"), chapter(20, "Demo"), chapter(40, "End")])
+        with self.assertRaisesRegex(tour_text.TranscriptError, "angle bracket"):
             tour_text.description(bracket, None)
-        long = script(chapters=[chapter(0, "Opening", summary="x" * 5000), chapter(20, "Demo"), chapter(40, "End")])
-        with self.assertRaisesRegex(tour_text.ScriptError, "over the limit of 5000"):
+        long = transcript(chapters=[chapter(0, "Opening", summary="x" * 5000), chapter(20, "Demo"), chapter(40, "End")])
+        with self.assertRaisesRegex(tour_text.TranscriptError, "over the limit of 5000"):
             tour_text.description(long, None)
-        with self.assertRaisesRegex(tour_text.ScriptError, "over the limit of 100"):
+        with self.assertRaisesRegex(tour_text.TranscriptError, "over the limit of 100"):
             tour_text.title("v" + "1" * 80)
 
 
 class TextToolTests(unittest.TestCase):
     def test_the_tool_prints_the_title_and_the_description(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = str(write_script(directory, script()))
+            path = str(write_transcript(directory, transcript()))
             self.assertEqual(
                 run(tour_text, ["title", path, "--version", "v0.1.0"]),
                 (0, "Kinetra-Lab v0.1.0: the full tour (Demo, Dotio, i4sim)\n", ""),
             )
             status, out, err = run(tour_text, ["description", path])
             self.assertEqual((status, err), (0, ""))
-            self.assertEqual(out, tour_text.description(script(), None))
+            self.assertEqual(out, tour_text.description(transcript(), None))
 
-    def test_the_tool_exits_1_with_the_reason_for_a_script_it_cannot_use(self):
+    def test_the_tool_exits_1_with_the_reason_for_a_transcript_it_cannot_use(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = str(write_script(directory, script(seconds=45)))
+            path = str(write_transcript(directory, transcript(seconds=45)))
             status, out, err = run(tour_text, ["description", path])
         self.assertEqual((status, out), (1, ""))
         self.assertRegex(err, r'^tour_text: chapter "Where to find it" is shorter than 10 seconds')
@@ -173,7 +173,7 @@ class TextToolTests(unittest.TestCase):
 class PlacementTests(unittest.TestCase):
     def test_every_line_is_spoken_once_at_its_own_pace_when_it_fits(self):
         voice = Voice()
-        tour = script(lines=[line(1, "Ten chars."), line(5, "Twenty characters..."), line(50, "The end.")])
+        tour = transcript(lines=[line(1, "Ten chars."), line(5, "Twenty characters..."), line(50, "The end.")])
         placements, rate = tour_voice.place_lines(tour, voice)
         self.assertEqual(rate, RATE)
         self.assertEqual(voice.calls, [("Ten chars.", 1.0), ("Twenty characters...", 1.0), ("The end.", 1.0)])
@@ -188,7 +188,7 @@ class PlacementTests(unittest.TestCase):
     def test_a_line_that_runs_over_is_spoken_again_just_fast_enough(self):
         voice = Voice()
         # 21 characters take 2.1 s; the next line leaves 2 s less the breath.
-        tour = script(lines=[line(1, "Twenty-one characters"), line(3, "Next.")])
+        tour = transcript(lines=[line(1, "Twenty-one characters"), line(3, "Next.")])
         placements, _ = tour_voice.place_lines(tour, voice)
         self.assertEqual(voice.calls[0], ("Twenty-one characters", 1.0))
         text, speed = voice.calls[1]
@@ -199,8 +199,8 @@ class PlacementTests(unittest.TestCase):
         self.assertLessEqual(placements[0].seconds, placements[0].available_seconds)
 
     def test_a_line_that_cannot_fit_is_named(self):
-        tour = script(lines=[line(1, "Far too many characters for one second."), line(2, "Next.")])
-        with self.assertRaisesRegex(tour_voice.ScriptError, r'the line at 1\.0 s takes .* "Far too many characters'):
+        tour = transcript(lines=[line(1, "Far too many characters for one second."), line(2, "Next.")])
+        with self.assertRaisesRegex(tour_voice.TranscriptError, r'the line at 1\.0 s takes .* "Far too many characters'):
             tour_voice.place_lines(tour, Voice())
 
     def test_a_voice_that_changes_its_sample_rate_is_rejected(self):
@@ -210,13 +210,13 @@ class PlacementTests(unittest.TestCase):
             rate = next(rates)
             return array("h", [1] * rate), rate
 
-        with self.assertRaisesRegex(tour_voice.ScriptError, "changed its sample rate from 1000 to 2000"):
-            tour_voice.place_lines(script(lines=[line(1, "One."), line(5, "Two.")]), voice)
+        with self.assertRaisesRegex(tour_voice.TranscriptError, "changed its sample rate from 1000 to 2000"):
+            tour_voice.place_lines(transcript(lines=[line(1, "One."), line(5, "Two.")]), voice)
 
 
 class TrackTests(unittest.TestCase):
     def test_the_track_is_as_long_as_the_video_with_each_line_at_its_second_and_silence_between(self):
-        tour = script(lines=[line(1, "Ten chars."), line(5, "Twenty characters...")], seconds=10)
+        tour = transcript(lines=[line(1, "Ten chars."), line(5, "Twenty characters...")], seconds=10)
         placements, rate = tour_voice.place_lines(tour, Voice())
         track = tour_voice.mix(placements, rate, tour_text.duration_seconds(tour))
         self.assertEqual(len(track), 10 * RATE)
@@ -253,9 +253,9 @@ class VoiceToolTests(unittest.TestCase):
             made.append((model, voices, voice))
             return Voice()
 
-        tour = script(lines=[line(1, "Ten chars."), line(5, "Twenty characters...")], seconds=60)
+        tour = transcript(lines=[line(1, "Ten chars."), line(5, "Twenty characters...")], seconds=60)
         with tempfile.TemporaryDirectory() as directory:
-            path, output = write_script(directory, tour), Path(directory) / "voice.wav"
+            path, output = write_transcript(directory, tour), Path(directory) / "voice.wav"
             status, out, err = run(
                 tour_voice,
                 [str(path), str(output), "--model", "model.onnx", "--voices", "voices.bin"],
@@ -274,13 +274,13 @@ class VoiceToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "voice.wav"
             arguments = [str(output), "--model", str(Path(directory) / "no-model.onnx"), "--voices", "voices.bin"]
-            silent = str(write_script(directory, script()))
+            silent = str(write_transcript(directory, transcript()))
             status, out, err = run(tour_voice, [silent, *arguments], voice_synthesizer=lambda *_: Voice())
             self.assertEqual((status, out), (1, ""))
             self.assertRegex(err, r"^tour_voice: .*holds no spoken lines")
             # Without a stand-in the tool needs the voice package and the model; neither is
             # there, and which one it misses first depends on the machine.
-            spoken = str(write_script(directory, script(lines=[line(1, "Hello.")])))
+            spoken = str(write_transcript(directory, transcript(lines=[line(1, "Hello.")])))
             status, out, err = run(tour_voice, [spoken, *arguments])
             self.assertEqual((status, out), (1, ""))
             self.assertRegex(err, r"^tour_voice: .*(kokoro-onnx package|no-model\.onnx not found)")

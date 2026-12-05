@@ -77,11 +77,11 @@ long Narration::speak(long frame, std::string text) {
     return frames;
 }
 
-TourScript Narration::partial(long frames) const {
+Transcript Narration::partial(long frames) const {
     return {frames_per_second_, frames, chapters_, lines_};
 }
 
-TourScript Narration::finish(long frames) const {
+Transcript Narration::finish(long frames) const {
     if (static_cast<int>(chapters_.size()) < fewest_chapters)
         throw std::runtime_error("A chapter list needs at least " + std::to_string(fewest_chapters) +
                                  " chapters; the tour has " + std::to_string(chapters_.size()));
@@ -101,13 +101,13 @@ TourScript Narration::finish(long frames) const {
     return partial(frames);
 }
 
-std::string to_json(const TourScript &script) {
-    const int rate = script.frames_per_second;
+std::string to_json(const Transcript &transcript) {
+    const int rate = transcript.frames_per_second;
     std::ostringstream out;
-    out << "{\n  \"frames_per_second\": " << rate << ",\n  \"frames\": " << script.frames
+    out << "{\n  \"frames_per_second\": " << rate << ",\n  \"frames\": " << transcript.frames
         << ",\n  \"chapters\": [";
-    for (std::size_t i = 0; i < script.chapters.size(); ++i) {
-        const auto &chapter = script.chapters[i];
+    for (std::size_t i = 0; i < transcript.chapters.size(); ++i) {
+        const auto &chapter = transcript.chapters[i];
         out << (i ? ",\n" : "\n") << "    {\"frame\": " << chapter.frame
             << ", \"seconds\": " << seconds(chapter.frame, rate)
             << ", \"title\": " << json_string(chapter.title) << ", \"audience\": "
@@ -115,8 +115,8 @@ std::string to_json(const TourScript &script) {
             << ", \"summary\": " << json_string(chapter.summary) << '}';
     }
     out << "\n  ],\n  \"lines\": [";
-    for (std::size_t i = 0; i < script.lines.size(); ++i) {
-        const auto &line = script.lines[i];
+    for (std::size_t i = 0; i < transcript.lines.size(); ++i) {
+        const auto &line = transcript.lines[i];
         out << (i ? ",\n" : "\n") << "    {\"frame\": " << line.frame
             << ", \"seconds\": " << seconds(line.frame, rate)
             << ", \"slot_seconds\": " << seconds(line.frames, rate)

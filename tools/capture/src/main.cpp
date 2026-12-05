@@ -25,7 +25,7 @@ struct TourRequest {
     /// The file the frames go to, or "-" for standard output.
     std::string target;
     /// The file the chapters and spoken lines go to as JSON; empty for none.
-    std::string script;
+    std::string transcript;
     /// Stop after this many frames; 0 plays the tour to its end.
     long frame_limit{};
     /// The parts to play, in the tour's order; empty for all of them.
@@ -41,14 +41,14 @@ TourRequest parse_tour_request(const std::vector<std::string> &arguments) {
     TourRequest request{arguments.front(), {}, 0, {}};
     for (std::size_t i = 1; i < arguments.size(); ++i) {
         const auto &argument = arguments[i];
-        if (argument != "--script" && argument != "--frames") {
+        if (argument != "--transcript" && argument != "--frames") {
             request.parts.push_back(argument);
             continue;
         }
         if (++i == arguments.size())
             throw std::invalid_argument(argument + " needs a value");
-        if (argument == "--script")
-            request.script = arguments[i];
+        if (argument == "--transcript")
+            request.transcript = arguments[i];
         else if ((request.frame_limit = std::stol(arguments[i])) <= 0)
             throw std::invalid_argument("The frame limit must be positive");
     }
@@ -57,7 +57,7 @@ TourRequest parse_tour_request(const std::vector<std::string> &arguments) {
 }
 
 /// Plays the tour and writes its frames as raw RGB, eight bits per channel, rows top-down,
-/// to the request's target, and its chapters and spoken lines to the request's script file. A
+/// to the request's target, and its chapters and spoken lines to the request's transcript file. A
 /// whole tour has to make a chapter list (capture::Narration::finish()); a tour of some parts
 /// or of limited frames writes what it has. Returns the number of frames played.
 long write_tour(const TourRequest &request) {
@@ -85,11 +85,11 @@ long write_tour(const TourRequest &request) {
         } catch (const FrameLimitReached &) {
             whole = false;
         }
-        if (!request.script.empty()) {
-            std::ofstream script(request.script);
-            script << capture::to_json(whole ? tour.script() : tour.partial_script());
-            if (!script)
-                throw std::runtime_error("Cannot write " + request.script);
+        if (!request.transcript.empty()) {
+            std::ofstream file(request.transcript);
+            file << capture::to_json(whole ? tour.transcript() : tour.partial_transcript());
+            if (!file)
+                throw std::runtime_error("Cannot write " + request.transcript);
         }
     } catch (...) {
         if (out != stdout)
@@ -104,9 +104,10 @@ long write_tour(const TourRequest &request) {
 
 int main(int argc, char **argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") {
-        std::cerr << "Usage: kinetra_capture <output-directory> [scene...]\n"
-                     "       kinetra_capture --tour <file | -> [--script <file>] [--frames <n>] [part...]\n"
-                     "       kinetra_capture --tour-format\nScenes:";
+        std::cerr
+            << "Usage: kinetra_capture <output-directory> [scene...]\n"
+               "       kinetra_capture --tour <file | -> [--transcript <file>] [--frames <n>] [part...]\n"
+               "       kinetra_capture --tour-format\nScenes:";
         for (const auto &scene : capture::scenes())
             std::cerr << ' ' << scene.name;
         std::cerr << "\nTour parts:";

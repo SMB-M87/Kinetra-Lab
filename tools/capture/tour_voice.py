@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Makes the voice track of the tour video from the tour's script.
+"""Makes the voice track of the tour video from the tour's transcript.
 
-The script (`kinetra_capture --tour ... --script FILE`) holds every spoken line with the second
-it starts at in the picture. This tool lets a text-to-speech model speak each line and places
-the recordings at those seconds in one WAV file as long as the video, which capture_tour.sh
-joins with the picture. See tools/capture/README.md#the-tour-video.
+The transcript (`kinetra_capture --tour ... --transcript FILE`) holds every spoken line with
+the second it starts at in the picture. This tool lets a text-to-speech model speak each line
+and places the recordings at those seconds in one WAV file as long as the video, which
+capture_tour.sh joins with the picture. See tools/capture/README.md#the-tour-video.
 
-Usage: tour_voice.py SCRIPT OUTPUT.wav --model FILE --voices FILE [--voice NAME]
-  SCRIPT    the tour's script
-  OUTPUT    the WAV file to write: mono, 16 bits, at the model's sample rate
-  --model   the Kokoro ONNX model (kokoro-v1.0.onnx); fetch_voice.sh downloads it
-  --voices  the Kokoro voices (voices-v1.0.bin)
-  --voice   the voice that speaks (default af_heart)
+Usage: tour_voice.py TRANSCRIPT OUTPUT.wav --model FILE --voices FILE [--voice NAME]
+  TRANSCRIPT  the tour's transcript
+  OUTPUT      the WAV file to write: mono, 16 bits, at the model's sample rate
+  --model     the Kokoro ONNX model (kokoro-v1.0.onnx); setup_voice.sh downloads it
+  --voices    the Kokoro voices (voices-v1.0.bin)
+  --voice     the voice that speaks (default af_heart)
 Needs the kokoro-onnx package (voice-requirements.txt). Prints one line per spoken line with
 its length and the time that was free for it. Exits 1 when a line cannot fit its time even
-when spoken faster; the message names the line, whose text or place the tour script changes.
+when spoken faster; the message names the line, whose text or place tour_script.cpp changes.
 """
 
 from __future__ import annotations
@@ -30,11 +30,11 @@ from typing import Callable
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from tour_text import ScriptError, duration_seconds, load_script  # noqa: E402
+from tour_text import TranscriptError, duration_seconds, load_transcript  # noqa: E402
 
 DEFAULT_VOICE = "af_heart"
 # A line that runs over its time is spoken again faster, up to this factor; beyond it the
-# voice would sound hurried, and the script has to give the line more time.
+# voice would sound hurried, and tour_script.cpp has to give the line more time.
 FASTEST_SPEED = 1.15
 # Silence kept between the end of a line and the start of the next, in seconds.
 BREATH_SECONDS = 0.15
@@ -55,23 +55,23 @@ class Placement:
     samples: array
 
 
-def available_seconds(script: dict) -> list[float]:
+def available_seconds(transcript: dict) -> list[float]:
     """The seconds each line may take: until the next line starts, or the video ends."""
-    lines = script["lines"]
-    ends = [line["seconds"] for line in lines[1:]] + [duration_seconds(script)]
+    lines = transcript["lines"]
+    ends = [line["seconds"] for line in lines[1:]] + [duration_seconds(transcript)]
     return [end - line["seconds"] - BREATH_SECONDS for line, end in zip(lines, ends)]
 
 
-def place_lines(script: dict, synthesize: Synthesizer) -> tuple[list[Placement], int]:
-    """Speaks every line of `script` and returns the placements with the sample rate.
+def place_lines(transcript: dict, synthesize: Synthesizer) -> tuple[list[Placement], int]:
+    """Speaks every line of `transcript` and returns the placements with the sample rate.
 
     A line longer than its time is spoken once more, faster by what it lacks. Raises
-    ScriptError naming the first line that still does not fit, or when the model changes its
+    TranscriptError naming the first line that still does not fit, or when the model changes its
     sample rate between lines.
     """
     placements: list[Placement] = []
     track_rate = 0
-    for line, available in zip(script["lines"], available_seconds(script)):
+    for line, available in zip(transcript["lines"], available_seconds(transcript)):
         speed = 1.0
         samples, rate = synthesize(line["text"], speed)
         seconds = len(samples) / rate
@@ -80,12 +80,12 @@ def place_lines(script: dict, synthesize: Synthesizer) -> tuple[list[Placement],
             samples, rate = synthesize(line["text"], speed)
             seconds = len(samples) / rate
         if seconds > available:
-            raise ScriptError(
+            raise TranscriptError(
                 f"the line at {line['seconds']:.1f} s takes {seconds:.1f} s, spoken {speed:.2f} times as "
                 f"fast, and has {available:.1f} s: \"{line['text']}\""
             )
         if track_rate and rate != track_rate:
-            raise ScriptError(f"the voice changed its sample rate from {track_rate} to {rate}")
+            raise TranscriptError(f"the voice changed its sample rate from {track_rate} to {rate}")
         track_rate = rate
         placements.append(Placement(line["text"], line["seconds"], available, seconds, speed, samples))
     return placements, track_rate
@@ -121,16 +121,16 @@ def kokoro_synthesizer(model: Path, voices: Path, voice: str) -> Synthesizer:
         import numpy
         from kokoro_onnx import Kokoro
     except ImportError as error:
-        raise ScriptError(
+        raise TranscriptError(
             f"the voice needs the kokoro-onnx package ({error}); install it with "
             "python3 -m pip install -r tools/capture/voice-requirements.txt"
         ) from error
     for file in (model, voices):
         if not file.is_file():
-            raise ScriptError(f"{file} not found; tools/capture/fetch_voice.sh downloads the voice model")
+            raise TranscriptError(f"{file} not found; tools/capture/setup_voice.sh downloads the voice model")
     kokoro = Kokoro(str(model), str(voices))
     if voice not in kokoro.get_voices():
-        raise ScriptError(f"the model has no voice {voice}")
+        raise TranscriptError(f"the model has no voice {voice}")
 
     def synthesize(text: str, speed: float) -> tuple[array, int]:
         samples, rate = kokoro.create(text, voice=voice, speed=speed, lang="en-us")
@@ -143,19 +143,19 @@ def kokoro_synthesizer(model: Path, voices: Path, voice: str) -> Synthesizer:
 def main(arguments: list[str], voice_synthesizer: Callable[[Path, Path, str], Synthesizer] = kokoro_synthesizer) -> int:
     """Runs the tool; `voice_synthesizer` makes the synthesizer from --model, --voices, --voice."""
     parser = argparse.ArgumentParser(description="Voice track of the tour video.")
-    parser.add_argument("script", type=Path)
+    parser.add_argument("transcript", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--voices", type=Path, required=True)
     parser.add_argument("--voice", default=DEFAULT_VOICE)
     options = parser.parse_args(arguments)
     try:
-        script = load_script(options.script)
-        if not script["lines"]:
-            raise ScriptError(f"{options.script} holds no spoken lines")
-        placements, rate = place_lines(script, voice_synthesizer(options.model, options.voices, options.voice))
-        write_wav(options.output, mix(placements, rate, duration_seconds(script)), rate)
-    except (ScriptError, OSError) as error:
+        transcript = load_transcript(options.transcript)
+        if not transcript["lines"]:
+            raise TranscriptError(f"{options.transcript} holds no spoken lines")
+        placements, rate = place_lines(transcript, voice_synthesizer(options.model, options.voices, options.voice))
+        write_wav(options.output, mix(placements, rate, duration_seconds(transcript)), rate)
+    except (TranscriptError, OSError) as error:
         print(f"tour_voice: {error}", file=sys.stderr)
         return 1
     for placement in placements:
@@ -165,7 +165,7 @@ def main(arguments: list[str], voice_synthesizer: Callable[[Path, Path, str], Sy
             f"{faster}  {placement.text[:60]}"
         )
     spoken = sum(placement.seconds for placement in placements)
-    print(f"{options.output}: {len(placements)} lines, {spoken:.0f} s of voice in {duration_seconds(script):.0f} s")
+    print(f"{options.output}: {len(placements)} lines, {spoken:.0f} s of voice in {duration_seconds(transcript):.0f} s")
     return 0
 
 

@@ -44,7 +44,7 @@ inline constexpr int tour_width = 1920, tour_height = 1080, tour_frames_per_seco
 /// that are down and the caption on it, and hands it to the sink.
 ///
 /// Besides the picture it keeps the video's chapters and the lines a voice speaks, each with
-/// the frame it starts at (Narration): chapter() and say() record them, and script() returns
+/// the frame it starts at (Narration): chapter() and say() record them, and transcript() returns
 /// them for the description and the voice track.
 ///
 /// Positions are logical window pixels. Every verb returns when it is done and has emitted
@@ -139,9 +139,9 @@ class Tour {
     long frames() const { return frames_; }
     /// The chapters and spoken lines of the tour that was played. Throws as Narration::finish()
     /// does when they do not make a chapter list.
-    TourScript script() const { return narration_.finish(frames_); }
+    Transcript transcript() const { return narration_.finish(frames_); }
     /// The same of a tour played in part or cut short, which need not make a chapter list.
-    TourScript partial_script() const { return narration_.partial(frames_); }
+    Transcript partial_transcript() const { return narration_.partial(frames_); }
 
     // The launcher and its sessions.
 
