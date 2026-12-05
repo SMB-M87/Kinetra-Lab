@@ -186,6 +186,21 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
     CHECK((!read[2].geometry.exact_predicates && !read[2].geometry.rotational_sweep &&
            read[2].geometry.guaranteed_avoidance));
     CHECK_FALSE(read[3].geometry.guaranteed_avoidance);
+    for (const auto &variant : read)
+        CHECK(variant.geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
+    // Step 9's faults in the guarantee, by name, for the mutation check; "none" is the guarantee.
+    const auto mutated = adapter(
+        {"maze"},
+        {{"drop",
+          R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}})"},
+         {"minimax",
+          R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}})"},
+         {"none", R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "none"}})"}});
+    CHECK(mutated.variants()[0].geometry.guarantee_mutation ==
+          kinetra::GuaranteeMutation::drop_hard_constraint);
+    CHECK(mutated.variants()[1].geometry.guarantee_mutation ==
+          kinetra::GuaranteeMutation::minimax_relaxation);
+    CHECK(mutated.variants()[2].geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
     // The path switches of #247 are off unless a variant sets them: a method by its name, and
     // pure pursuit.
     for (const auto &variant : bench.variants()) {
@@ -255,6 +270,13 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "Unknown property in variants.a.geometry: exact");
     CHECK(fault({"maze"}, {{"a", R"({"geometry": {"rotationalSweep": 1}})"}}) ==
           "variants.a.geometry.rotationalSweep must be true or false");
+    // Step 9's mutation by name, and only with the guarantee it breaks.
+    CHECK(fault({"maze"},
+                {{"a", R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop"}})"}}) ==
+          R"(variants.a.geometry.guaranteeMutation must be one of "none", "drop_hard_constraint" or )"
+          R"("minimax_relaxation")");
+    CHECK(fault({"maze"}, {{"a", R"({"geometry": {"guaranteeMutation": "minimax_relaxation"}})"}}) ==
+          "variants.a.geometry.guaranteeMutation needs guaranteedAvoidance");
     // The path switches (#247): a method by its name, a following policy by its name.
     CHECK(fault({"maze"}, {{"a", R"({"paths": "funnel"})"}}) == "variants.a.paths must be a JSON object");
     CHECK(fault({"maze"}, {{"a", R"({"paths": {"smoothing": "funnel"}})"}}) ==
@@ -836,7 +858,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 12);
+    CHECK(files == 14);
     // The convergence check gates D9's tiers (#244): no deep overlap or exhausted sweep, contact
     // within 20 % and legs per minute within 1 %, at 60, 120 and 240 ticks per second against
     // 480; its smoke experiment is an A/A under the same gates.
@@ -875,6 +897,39 @@ TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
     CHECK(json.at("gates") == nlohmann::json::parse(R"([
         {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0},
         {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}])"));
+}
+
+TEST_CASE("the mutation check runs the guarantee's contact gate beside two faults in the guarantee") {
+    // #245, step 9: the guarantee's contact gate over its scenarios but Swarm, whose authored
+    // start overlaps, outside the guarantee; the guarantee beside each fault in it.
+    const auto read = [](const char *name) {
+        std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
+        return nlohmann::json::parse(in);
+    };
+    const auto guarantee = read("guarantee.json");
+    auto scenarios = guarantee.at("scenarios").get<std::vector<std::string>>();
+    std::erase(scenarios, "swarm");
+    for (const char *name : {"guarantee-mutation.json", "guarantee-mutation-smoke.json"}) {
+        CAPTURE(name);
+        const auto json = read(name);
+        CHECK(json.at("gates") == nlohmann::json::array({guarantee.at("gates").at(0)}));
+        CHECK(json.at("baseline") == "reciprocal");
+        CHECK(json.at("variants").at("reciprocal") == guarantee.at("variants").at("reciprocal"));
+        CHECK(json.at("variants").at("guaranteed") == guarantee.at("variants").at("guaranteed"));
+        for (const auto *mutation : {"drop_hard_constraint", "minimax_relaxation"}) {
+            auto variant = guarantee.at("variants").at("guaranteed");
+            variant["geometry"]["guaranteeMutation"] = mutation;
+            std::string variant_name = mutation;
+            std::replace(variant_name.begin(), variant_name.end(), '_', '-');
+            CHECK(json.at("variants").at(variant_name) == variant);
+        }
+        CHECK(json.at("variants").size() == 4);
+        if (std::string_view(name) == "guarantee-mutation.json") {
+            CHECK(json.at("scenarios").get<std::vector<std::string>>() == scenarios);
+            CHECK(json.at("seeds") == guarantee.at("seeds"));
+            CHECK(json.at("seconds") == guarantee.at("seconds"));
+        }
+    }
 }
 
 TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480") {

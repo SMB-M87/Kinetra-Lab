@@ -276,12 +276,26 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         return std::tuple(file, i4sim::test::BenchAdapter(file.matrix, file.variant_settings, file.seconds,
                                                           experiments, file.warmup_seconds));
     };
-    for (const char *name :
-         {"smoke.json", "comparison-smoke.json", "original-reciprocal.json", "departure-check.json",
-          "departure-check-improved.json", "standard.json", "head-on.json", "make-way.json",
-          "convergence.json", "convergence-reciprocal.json", "convergence-200.json",
-          "convergence-reciprocal-200.json", "convergence-smoke.json", "convergence-profiles.json",
-          "metamorphic.json", "metamorphic-quarter.json", "guarantee.json", "guarantee-1600.json"}) {
+    for (const char *name : {"smoke.json",
+                             "comparison-smoke.json",
+                             "original-reciprocal.json",
+                             "departure-check.json",
+                             "departure-check-improved.json",
+                             "standard.json",
+                             "head-on.json",
+                             "make-way.json",
+                             "convergence.json",
+                             "convergence-reciprocal.json",
+                             "convergence-200.json",
+                             "convergence-reciprocal-200.json",
+                             "convergence-smoke.json",
+                             "convergence-profiles.json",
+                             "metamorphic.json",
+                             "metamorphic-quarter.json",
+                             "guarantee.json",
+                             "guarantee-1600.json",
+                             "guarantee-mutation.json",
+                             "guarantee-mutation-smoke.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -354,6 +368,46 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(i4sim::guaranteed_avoidance(variants[v].settings));
             CHECK_FALSE(i4sim::safety_stop_on(variants[v].settings));
             CHECK(variants[v].settings.steps_per_second == steps[v - 1]);
+        }
+    }
+    // #245's mutation check (step 9): guarantee.json's floors, seeds, run and gates, or for the
+    // smoke its contact gate alone, with each step's guarantee beside its two faults, under the
+    // guarantee and so without SAFETY STOP.
+    {
+        const auto guarantee = bench::load_experiment_file(experiments / "guarantee.json");
+        for (const char *name : {"guarantee-mutation.json", "guarantee-mutation-smoke.json"}) {
+            CAPTURE(name);
+            const auto [mutation, mutation_adapter] = load(name);
+            const bool smoke = std::string_view(name) == "guarantee-mutation-smoke.json";
+            REQUIRE(mutation.gates.size() == (smoke ? 1 : guarantee.gates.size()));
+            for (std::size_t g = 0; g < mutation.gates.size(); ++g)
+                CHECK(std::tuple(mutation.gates[g].metric, mutation.gates[g].rule, mutation.gates[g].limit,
+                                 mutation.gates[g].floor, mutation.gates[g].margin) ==
+                      std::tuple(guarantee.gates[g].metric, guarantee.gates[g].rule, guarantee.gates[g].limit,
+                                 guarantee.gates[g].floor, guarantee.gates[g].margin));
+            if (!smoke) {
+                CHECK(mutation.matrix.scenarios == guarantee.matrix.scenarios);
+                CHECK(mutation.matrix.seeds == guarantee.matrix.seeds);
+                CHECK(std::tuple(mutation.seconds, mutation.warmup_seconds) ==
+                      std::tuple(guarantee.seconds, guarantee.warmup_seconds));
+            }
+            REQUIRE(mutation.baseline);
+            CHECK(mutation.matrix.variants[*mutation.baseline] == "reciprocal");
+            std::size_t faults = 0;
+            for (const auto &variant : mutation_adapter.variants()) {
+                CAPTURE(variant.name);
+                if (variant.name == "reciprocal")
+                    continue;
+                CHECK(i4sim::guaranteed_avoidance(variant.settings));
+                CHECK_FALSE(i4sim::safety_stop_on(variant.settings));
+                const auto fault = variant.settings.geometry.guarantee_mutation;
+                faults += fault != kinetra::GuaranteeMutation::none ? 1 : 0;
+                CHECK(
+                    (variant.name.starts_with("guaranteed") == (fault == kinetra::GuaranteeMutation::none)));
+                CHECK((variant.name.starts_with("drop-hard-constraint") ==
+                       (fault == kinetra::GuaranteeMutation::drop_hard_constraint)));
+            }
+            CHECK(faults == (smoke ? 2 : 6));
         }
     }
     const auto [standard, standard_adapter] = load("standard.json");

@@ -1,0 +1,26 @@
+{
+  "lab": "i4sim",
+  "description": "Mutation check of i4sim's guarantee gate (#245, step 9): guarantee.json's floors, seeds, run and gates, with Reciprocal under the guarantee at 200, 400 and 800 steps per second beside two deliberate faults in it at each step (kinetra::GuaranteeMutation): the tightest hard constraint dropped, and the minimax relaxation over the hard and ORCA planes alike. The guaranteed variants pass both gates; each mutation makes tier 1 nonzero and fails the contact gate, so the run exits 1. Run by hand; CI runs guarantee-mutation-smoke.json.",
+  "seconds": 600,
+  "warmupSeconds": 60,
+  "budgetSeconds": 9600,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "steering_contact_s", "rule": "at_most", "limit": 0},
+    {"metric": "products_per_hour", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "reciprocal": {"profile": "reciprocal"},
+    "guaranteed-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}},
+    "drop-hard-constraint-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}},
+    "minimax-relaxation-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}},
+    "guaranteed-400": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "stepsPerSecond": 400},
+    "drop-hard-constraint-400": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}, "stepsPerSecond": 400},
+    "minimax-relaxation-400": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}, "stepsPerSecond": 400},
+    "guaranteed-800": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "stepsPerSecond": 800},
+    "drop-hard-constraint-800": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}, "stepsPerSecond": 800},
+    "minimax-relaxation-800": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}, "stepsPerSecond": 800}
+  }
+}
