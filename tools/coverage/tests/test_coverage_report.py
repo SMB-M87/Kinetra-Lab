@@ -79,6 +79,9 @@ class GcovrCommandTest(unittest.TestCase):
         self.assertIsNone(re.fullmatch(excluded, "/src/build-coverage/CMakeFiles/t.dir"))
         self.assertEqual(command[command.index("--exclude") + 1], r".*/tests/.*")
         self.assertEqual(command[command.index("--gcov-ignore-parse-errors") + 1], "negative_hits.warn_once_per_file")
+        threshold = int(command[command.index("--gcov-suspicious-hits-threshold") + 1])
+        self.assertGreater(threshold, 4_341_788_234)  # a real count of CI's run on 2026-12-05
+        self.assertLess(threshold, 2**63)  # still stops at a negative count read as unsigned
         self.assertIn("/src/labs/i4sim", command)
         self.assertEqual(command[-1], str(build))
 

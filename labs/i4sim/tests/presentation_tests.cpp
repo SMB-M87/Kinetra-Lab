@@ -115,6 +115,58 @@ Input shift_click_at(SyntheticInput &input, Vec2 point) {
     return frame;
 }
 
+/// What the window reports while the right button goes down, stays down one frame without
+/// events and comes up: SDL events pushed into the real window, read back through
+/// Runtime::poll.
+struct RightButtonFrames {
+    bool delivered{true};            ///< SDL took every event, and every poll kept the window open.
+    bool unfocused{};                ///< A poll after the press reported a focus loss (Input::focus_lost).
+    bool press_edge{}, press_down{}; ///< right_clicked and right_mouse_down in the press frame.
+    bool hold_edge{}, hold_down{};   ///< The same in the frame after it.
+    bool release_down{true};         ///< right_mouse_down after the release.
+};
+
+RightButtonFrames right_button_frames(Runtime &runtime) {
+    RightButtonFrames frames;
+    const auto poll = [&]() -> const Input & {
+        frames.delivered = runtime.poll(false) && frames.delivered;
+        frames.unfocused = runtime.input().focus_lost || frames.unfocused;
+        return runtime.input();
+    };
+    const auto push = [&](Uint32 type) {
+        SDL_Event event{};
+        event.type = type;
+        event.button.button = SDL_BUTTON_RIGHT;
+        frames.delivered = SDL_PushEvent(&event) == 1 && frames.delivered;
+    };
+    // Events already queued, a focus change among them, go before the press and count for
+    // nothing.
+    poll();
+    frames.unfocused = false;
+    push(SDL_MOUSEBUTTONDOWN);
+    const Input &press = poll();
+    frames.press_edge = press.right_clicked;
+    frames.press_down = press.right_mouse_down;
+    const Input &hold = poll();
+    frames.hold_edge = hold.right_clicked;
+    frames.hold_down = hold.right_mouse_down;
+    push(SDL_MOUSEBUTTONUP);
+    frames.release_down = poll().right_mouse_down;
+    return frames;
+}
+
+/// The right button through the real window, in a sequence the window kept its focus in.
+/// The Windows job opens real windows (no offscreen video driver) and runs the graphics tests
+/// in parallel, so another test's window can take the focus at any moment; the window then
+/// lets go of every button, as it should (Window::poll), and that sequence says nothing about
+/// the right button. Such a sequence is run again, at most `attempts` times in all.
+RightButtonFrames focused_right_button_frames(Runtime &runtime, int attempts = 5) {
+    auto frames = right_button_frames(runtime);
+    for (int attempt = 1; frames.unfocused && attempt < attempts; ++attempt)
+        frames = right_button_frames(runtime);
+    return frames;
+}
+
 /// Opens the settings panel with Ctrl and clicks `point` in it.
 void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 point) {
     session.advance(0, input.tap(Key::control).next_frame(), camera);
@@ -504,17 +556,14 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                   "Motion edit resumed a paused simulation");
     session->advance(0, run(), runtime.camera);
     session->advance(0, debug_menu(), runtime.camera);
-    SDL_Event event{};
-    event.type = SDL_MOUSEBUTTONDOWN;
-    event.button.button = SDL_BUTTON_RIGHT;
-    CHECK_MESSAGE((SDL_PushEvent(&event) == 1 && runtime.poll(false) && runtime.input().right_clicked &&
-                   runtime.input().right_mouse_down),
-                  "Right button was not exposed");
-    CHECK_MESSAGE((runtime.poll(false) && !runtime.input().right_clicked && runtime.input().right_mouse_down),
-                  "Right click was not frame-scoped");
-    event.type = SDL_MOUSEBUTTONUP;
-    CHECK_MESSAGE((SDL_PushEvent(&event) == 1 && runtime.poll(false) && !runtime.input().right_mouse_down),
-                  "Right button did not release");
+    const auto right = focused_right_button_frames(runtime);
+    CHECK_MESSAGE(!right.unfocused, "The window lost the focus in every right-button sequence");
+    CHECK_MESSAGE(right.delivered, "The right-button events did not reach an open window");
+    CHECK_MESSAGE(right.press_edge, "Right click was not exposed");
+    CHECK_MESSAGE(right.press_down, "Right button was not held");
+    CHECK_MESSAGE(!right.hold_edge, "Right click was not frame-scoped");
+    CHECK_MESSAGE(right.hold_down, "Right button was not held in the next frame");
+    CHECK_MESSAGE(!right.release_down, "Right button did not release");
     if (const char *capture = std::getenv("I4SIM_CAPTURE")) {
         const auto &frame = runtime.reader().frame();
         std::ofstream file(capture, std::ios::binary);

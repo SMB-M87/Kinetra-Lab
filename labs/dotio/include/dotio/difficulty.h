@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kinetra/simulation/path_smoothing.h>
+
 #include <array>
 #include <cstddef>
 #include <stdexcept>
@@ -90,6 +92,21 @@ inline constexpr float max_movement_multiplier = 4.f;
 /// Largest state force validate() accepts; see max_movement_multiplier for the reason.
 inline constexpr float max_state_force = 3.f;
 
+/// The switches of paths and path smoothing (#247): how the routes enemies follow (pursuit,
+/// recovery to a shelter, path wander and a passing plan's replan) are smoothed and followed.
+/// Off by default, so that a game keeps today's results bit for bit, until the plan's last
+/// step turns smoothing on, removes the switch and records once. Set only by a bench variant's
+/// `paths` object; no debug row shows it.
+struct PathSettings {
+    /// Step 6: how a planned route is smoothed (kinetra::smooth_path()). Off:
+    /// kinetra::PathSmoothing::none, the planner's cell centers.
+    kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
+    /// Step 6: an enemy steers by pure pursuit along its route (kinetra::pursuit_target()) up
+    /// to its last waypoint, which it passes as before (PassWithin). Off by default.
+    bool pursuit{};
+    friend bool operator==(const PathSettings &, const PathSettings &) = default;
+};
+
 /// Enemy behavior a session can change while it runs, next to its DifficultySettings.
 /// The defaults are the values of the original game.
 ///
@@ -109,6 +126,8 @@ struct EnemyTuning {
     float recover_force{1.1f};
     /// KAMIKAZE: straight at a visible player, otherwise along the path to it.
     float kamikaze_force{1.3f};
+    /// Paths and their smoothing (#247), every switch off by default.
+    PathSettings paths;
     /// Whether the mode and every force match, for example a tuned copy and the defaults.
     friend bool operator==(const EnemyTuning &, const EnemyTuning &) = default;
 };
@@ -133,7 +152,8 @@ struct EnemyTuning {
 void validate(const DifficultySettings &settings);
 /// Throws std::invalid_argument, naming the value, unless enemies can run with `tuning`:
 /// `wander` must be a WanderMode enumerator and every force finite and in
-/// [0, max_state_force]. A force of zero makes the state stand still.
+/// [0, max_state_force]. A force of zero makes the state stand still. The path smoothing must be
+/// a kinetra::PathSmoothing enumerator.
 void validate(const EnemyTuning &tuning);
 /// The balance a simulation runs with: its difficulty, the settings that the difficulty's
 /// preset starts and the debug menu may change, and the enemy tuning.

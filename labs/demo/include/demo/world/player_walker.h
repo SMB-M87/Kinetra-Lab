@@ -38,6 +38,8 @@ class PlayerWalker {
     /// reachable point when it is occupied. Returns false, ending the walk, when no route
     /// exists or `destination` is not finite.
     bool walk_to(kinetra::Vec2 from, kinetra::Vec2 destination, const kinetra::Navigation &navigation);
+    /// walk_to() whose route is planned as `planning` asks (#247).
+    bool walk_to(kinetra::Vec2 from, kinetra::Vec2 destination, const RoutePlanning &planning);
     /// Ends the walk.
     void stop() { walk_.stop(); }
     /// Plans the route again at the next advance(), for a navigation that changed.
@@ -50,6 +52,8 @@ class PlayerWalker {
     /// Counts `dt` seconds down, plans again when due, and returns the point to steer the
     /// player at `position` toward. Call it only while walking().
     kinetra::Vec2 advance(kinetra::Vec2 position, float dt, const kinetra::Navigation &navigation);
+    /// advance() whose route is planned and followed as `planning` asks (#247).
+    kinetra::Vec2 advance(kinetra::Vec2 position, float dt, const RoutePlanning &planning);
     /// Ends the walk when the player at `position` reached the goal; called after the
     /// player steered in the tick.
     void arrive(kinetra::Vec2 position) { walk_.arrive(position); }

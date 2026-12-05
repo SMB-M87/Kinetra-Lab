@@ -20,6 +20,9 @@ constexpr float waypoint_reach_cells = 0.666f;
 /// Distance at which a recovering enemy passes the last waypoint of its shelter route, in
 /// grid cells: it hides at the shelter's center.
 constexpr float shelter_reach_cells = 0.1f;
+/// Look-ahead of pure pursuit along a route, in grid cells, when EnemyTuning::paths asks for
+/// it (#247).
+constexpr float pursuit_lookahead_cells = 1;
 
 /// The point `enemy` steers toward on its route `delta` updates after the last one, or
 /// nothing while it follows no trip. A waypoint closer than `reach` legacy pixels is passed
@@ -30,7 +33,9 @@ std::optional<kinetra::Vec2> steering_point(Enemy &enemy, float reach, float del
     auto &route = enemy.route;
     if (!route.following() || !kinetra::finite(enemy.body.position))
         return std::nullopt;
-    const auto point = route.advance(enemy.body.position, delta, PassWithin{reach});
+    const bool pursuit = enemy.simulation().enemy_tuning().paths.pursuit;
+    const auto point = route.advance(enemy.body.position, delta,
+                                     FollowRoute{reach, pursuit, pursuit_lookahead_cells * Grid::cell_size});
     if (route.route().empty())
         route.stop();
     return point;
@@ -64,7 +69,7 @@ void follow_target(Enemy &enemy) {
     if (enemy.route.following() && Grid::cell_of(*enemy.route.goal()) == Grid::cell_of(enemy.target))
         return;
     if (auto route = plan_route(enemy.simulation().grid(), enemy.body.position, enemy.target); !route.empty())
-        enemy.route.follow(std::move(route));
+        enemy.route.follow(enemy.smoothed(std::move(route)));
 }
 } // namespace
 
@@ -104,7 +109,8 @@ void Wander::decide(Enemy &enemy) {
         if (const auto cell = Grid::cell_of(enemy.body.position); cell.row >= 0) {
             auto &world = enemy.simulation();
             const auto goal = world.grid().generate_grid_entry(cell, world.behavior_random());
-            enemy.route.follow(plan_route(world.grid(), enemy.body.position, Grid::center_of(goal)));
+            enemy.route.follow(
+                enemy.smoothed(plan_route(world.grid(), enemy.body.position, Grid::center_of(goal))));
         }
     }
 }
@@ -217,7 +223,7 @@ void Recover::decide(Enemy &enemy) {
     if (memory.failed_shelter != search) {
         if (auto shelter = plan_shelter(grid, enemy.body.position, enemy.target, enemy.fear);
             !shelter.empty()) {
-            enemy.route.follow(std::move(shelter));
+            enemy.route.follow(enemy.smoothed(std::move(shelter)));
             memory.failed_shelter.reset();
             return;
         }

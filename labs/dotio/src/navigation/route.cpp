@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace dotio {
@@ -34,6 +36,34 @@ kinetra::Vec2 PassWithin::operator()(kinetra::Vec2 position, std::vector<kinetra
             point = route.front();
     }
     return point;
+}
+
+kinetra::Vec2 FollowRoute::operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
+    if (pursuit && route.size() > 1)
+        return kinetra::pursuit_target(position, route, lookahead);
+    return PassWithin{reach}(position, route);
+}
+
+SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kinetra::Vec2> route,
+                           const PathSettings &paths, float radius, float fillet_radius) {
+    if (paths.smoothing == kinetra::PathSmoothing::none || route.empty())
+        return {std::move(route), 0};
+    const kinetra::Vec2 footprint{radius, radius};
+    const auto &navigation = grid.navigation();
+    const auto clear = [&navigation, footprint](kinetra::Vec2 a, kinetra::Vec2 b) {
+        return navigation.clear(a, b, footprint);
+    };
+    // A start in or against a wall keeps its first leg: smoothing starts where it ends.
+    const bool departs = route.size() > 1 && !clear(from, from);
+    const kinetra::PathSmoothingSettings settings{.method = paths.smoothing,
+                                                  .spacing = 0.5f * Grid::cell_size,
+                                                  .grid = {Grid::origin, {Grid::cell_size, Grid::cell_size}},
+                                                  .fillet_radius = fillet_radius};
+    auto path = kinetra::smooth_path(departs ? route.front() : from,
+                                     std::span(route).subspan(departs ? 1 : 0), clear, settings);
+    if (departs)
+        path.waypoints.insert(path.waypoints.begin(), route.front());
+    return {std::move(path.waypoints), path.fallbacks};
 }
 
 std::vector<kinetra::Vec2> plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to) {
