@@ -386,10 +386,11 @@ void draw_statistics(Runtime &runtime, const Application &application) {
         kinetra::hud::draw_line(runtime, line, 4, flame_color);
         constexpr std::array<std::string_view, craft_count> crafts{"FIRE", "BUILDING", "FARMING",
                                                                    "THE WHEEL"};
-        std::snprintf(line, sizeof line, "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  TRIES %llu",
+        std::snprintf(line, sizeof line,
+                      "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  DILIGENCE %.2f",
                       static_cast<unsigned>(count.knowing[0]), static_cast<unsigned>(count.knowing[1]),
                       static_cast<unsigned>(count.knowing[2]), static_cast<unsigned>(count.knowing[3]),
-                      static_cast<unsigned long long>(tally.tries));
+                      static_cast<double>(count.diligence));
         kinetra::hud::draw_line(runtime, line, 5, flame_color);
         if (!world.chronicle().empty()) {
             const auto &event = world.chronicle().back();

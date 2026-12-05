@@ -109,7 +109,13 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-alone kinetra_evo
-    "^--crafts is for --settle" --unschooled --crafts 2 --seconds 5)
+    "^--crafts, --diligence and --drift are for --settle" --unschooled --crafts 2 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:drift-alone kinetra_evo
+    "^--crafts, --diligence and --drift are for --settle" --unschooled --drift 0 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:diligence-high kinetra_evo
+    "^Invalid diligence" --unschooled --settle --diligence 1.5 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:drift-negative kinetra_evo
+    "^Invalid drift" --unschooled --settle --drift -0.1 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-none kinetra_evo
     "^Invalid number of crafts" --unschooled --settle --crafts 0 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
@@ -131,4 +137,9 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:crafts COMMAND kinetra_evo --unschooled --settle --crafts 1 --seconds 5)
     set_tests_properties(kinetra_evo_arguments:crafts PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Know-how: of [0-9]+ grazers [0-9]+ know fire\nWork: ")
+    # A run with fixed diligence says so: every grazer has the founders' value.
+    add_test(NAME kinetra_evo_arguments:diligence
+        COMMAND kinetra_evo --unschooled --settle --diligence 0.4 --drift 0 --seconds 5)
+    set_tests_properties(kinetra_evo_arguments:diligence PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Diligence: 0.40 on average, from 0.40 to 0.40; founders have 0.40, and a child's differs by a step of 0.00")
 endif()

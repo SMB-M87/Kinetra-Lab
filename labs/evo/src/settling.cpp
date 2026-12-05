@@ -60,7 +60,7 @@ bool World::sheltered(kinetra::Vec2 point) const {
 
 bool World::can_settle(const Creature &creature) const {
     return settings_.settling && creature.role == Role::grazer &&
-           creature.energy >= settings_.birth_energy * work_energy_share;
+           creature.energy >= settings_.breed_energy * (1 - creature.diligence);
 }
 
 int World::load_limit(const Creature &creature) const {

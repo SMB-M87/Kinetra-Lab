@@ -134,6 +134,15 @@ std::uint64_t village_fingerprint(const evo::World &world) {
         hash.add(count);
     return hash.value();
 }
+
+/// village_fingerprint() and how much each creature works.
+std::uint64_t drifting_fingerprint(const evo::World &world) {
+    kinetra_lab::testing::Fingerprint hash;
+    hash.add(village_fingerprint(world));
+    for (const auto &creature : world.creatures())
+        hash.add(creature.diligence);
+    return hash.value();
+}
 } // namespace
 
 TEST_CASE("wood and stone appear in turn up to their limit, and only in a settling world") {
@@ -829,11 +838,75 @@ TEST_CASE("in the light of its tribe's fire a grazer learns the crafts that made
     }
 }
 
+TEST_CASE("a grazer works from the energy its diligence sets") {
+    // A grazer of this meadow holds its two units of energy: it works when its diligence
+    // puts the energy to work from at or below them, which is from a diligence of one half.
+    for (const float diligence : {0.f, 0.45f, 0.5f, 0.9f}) {
+        CAPTURE(diligence);
+        auto settings = settlers(1);
+        settings.diligence = diligence;
+        const std::vector<evo::Founder> founders{{chaser(), 0}};
+        evo::World world(settings, 3, founders);
+        run(world, 1200);
+        REQUIRE(world.creatures().size() == 1);
+        CHECK(world.creatures()[0].diligence == diligence);
+        CHECK(world.creatures()[0].energy == settings.birth_energy);
+        CHECK((world.tally().gathered > 0) == (diligence >= 0.5f));
+    }
+}
+
+TEST_CASE("a child has its parent's diligence changed by a step, and with no drift every line keeps it") {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    const std::vector<evo::Founder> founders{{chaser(), 0}};
+    const auto parent_of = [](const evo::World &world, const evo::Creature &child) {
+        return std::ranges::find_if(world.creatures(),
+                                    [&](const evo::Creature &other) { return other.id == child.parent; });
+    };
+    for (const float drift : {0.f, 0.05f, 0.6f}) {
+        CAPTURE(drift);
+        settings.diligence_drift = drift;
+        evo::World world(settings, 5, founders);
+        run(world, 3600);
+        REQUIRE(world.tally().births > 0);
+        std::size_t children = 0, changed = 0, at_bound = 0;
+        double sum = 0;
+        float least = 1, most = 0;
+        for (const auto &creature : world.creatures()) {
+            CHECK(creature.diligence >= 0);
+            CHECK(creature.diligence <= 1);
+            sum += creature.diligence;
+            least = std::min(least, creature.diligence);
+            most = std::max(most, creature.diligence);
+            at_bound += creature.diligence == 0 || creature.diligence == 1 ? 1u : 0u;
+            const auto parent = parent_of(world, creature);
+            if (creature.generation == 0 || parent == world.creatures().end())
+                continue;
+            ++children;
+            changed += creature.diligence != parent->diligence ? 1u : 0u;
+            // A step is a normal value: beyond six standard deviations it is not one.
+            CHECK(std::abs(creature.diligence - parent->diligence) <= 6 * drift);
+        }
+        REQUIRE(children > 0);
+        // With no drift nobody differs; with one, nearly every child does, and a wide one
+        // leaves some at a bound.
+        CHECK((changed == 0) == (drift == 0));
+        CHECK((changed > children / 2) == (drift > 0));
+        CHECK((at_bound > 0) == (drift > 0.5f));
+        const auto count = evo::census(world);
+        CHECK(count.diligence == doctest::Approx(sum / static_cast<double>(world.creatures().size())));
+        CHECK(count.least_diligence == least);
+        CHECK(count.most_diligence == most);
+    }
+}
+
 TEST_CASE("a settling world is the same from the same seed, and the recorded one on every platform") {
     evo::WorldSettings settings;
     settings.settling = true;
     settings.crafts = 1;
     settings.discovery_chance = 0.2f;
+    // Without drift, lines work as much as each other: the worlds recorded before lines differed.
+    settings.diligence_drift = 0;
     const std::vector<evo::Founder> founders{{chaser(), 0}};
     evo::World first(settings, 11, founders), second(settings, 11, founders), other(settings, 12, founders);
     run(first, 5400);
@@ -858,6 +931,18 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
     CHECK(village.tally().ripened > 0);
     CHECK(village.tally().carts > 0);
     CHECK(village_fingerprint(village) == 4851001302110209081u);
+
+    // And with lines that come to differ in how much they work.
+    settings.diligence_drift = 0.05f;
+    evo::World drifting(settings, 11, founders), once_more(settings, 11, founders);
+    run(drifting, 10800);
+    run(once_more, 10800);
+    CHECK(drifting_fingerprint(drifting) == drifting_fingerprint(once_more));
+    CHECK(village_fingerprint(drifting) != village_fingerprint(village));
+    const auto count = evo::census(drifting);
+    CHECK(count.least_diligence < count.most_diligence);
+    // Recorded on Linux with GCC; the same on every platform CI builds.
+    CHECK(drifting_fingerprint(drifting) == 12286923597376539792u);
 }
 
 TEST_CASE("invalid settling settings are refused") {
@@ -898,6 +983,10 @@ TEST_CASE("invalid settling settings are refused") {
     refused([](evo::WorldSettings &s) { s.ripen_seconds = 0; });
     refused([](evo::WorldSettings &s) { s.cart_limit = 0; });
     refused([](evo::WorldSettings &s) { s.cart_load = evo::carry_limit - 1; });
+    refused([](evo::WorldSettings &s) { s.diligence = -0.1f; });
+    refused([](evo::WorldSettings &s) { s.diligence = 1.1f; });
+    refused([](evo::WorldSettings &s) { s.diligence_drift = -0.01f; });
+    refused([](evo::WorldSettings &s) { s.diligence_drift = std::nanf(""); });
     // What a later craft makes must fit the half of a pile it may spend, unless fire is all.
     refused([](evo::WorldSettings &s) { s.cart_wood = s.pile_limit - s.pile_limit / 2 + 1; });
     evo::WorldSettings fire_only = valid;
