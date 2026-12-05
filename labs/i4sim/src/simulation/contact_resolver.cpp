@@ -71,6 +71,8 @@ void ContactResolver::run(MotionTick &tick) {
             movers[b].contacting = true;
         touching.push_back({a, b});
         ++contact_ticks_;
+        if (b >= movers.size())
+            ++border_contact_ticks_;
         ++movers[a].collision_ticks;
     };
     auto border_contact = [&](std::size_t i, std::size_t j) {

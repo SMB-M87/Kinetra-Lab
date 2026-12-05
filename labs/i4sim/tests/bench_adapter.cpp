@@ -183,6 +183,8 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
     out << ',';
     if (result.first_violation_tick)
         out << *result.first_violation_tick;
+    out << ',' << result.border_stop_ticks << ',' << result.infeasible_stop_ticks << ','
+        << result.border_contact_ticks << ',' << result.infeasible_solves;
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
@@ -259,6 +261,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("stuck_at_end"),
         field("acceleration_change"),
         field("ticks_per_second"),
+        (field("safety_stop_ticks") - field("border_stop_ticks")) / rate,
+        field("border_stop_ticks") / rate,
+        field("infeasible_stop_ticks") / rate,
+        (field("contact_ticks") - field("border_contact_ticks")) / rate,
+        field("border_contact_ticks") / rate,
+        field("infeasible_solves") / rate,
     };
     return {values.begin(), values.end()};
 }

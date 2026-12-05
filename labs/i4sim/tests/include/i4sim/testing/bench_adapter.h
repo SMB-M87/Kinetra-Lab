@@ -63,13 +63,16 @@ class BenchAdapter {
     /// and its negligible ones (mover-ticks); over the time after the warm-up, products per
     /// simulated hour, mover-seconds waiting by displacement and mover-seconds with an active
     /// goal; the violations of each invariant (see Invariant) and the first one's tick, empty
-    /// without one.
+    /// without one. Last, the causes of #245's baseline (step 2), in ticks: of `safety_stop_ticks`
+    /// those a border cut and those after an infeasible solve of reciprocal avoidance, of
+    /// `contact_ticks` those with a border, and the mover-ticks with an infeasible solve.
     static constexpr std::string_view columns =
         "mode,blueprint,seed,completed,contacts,contact_ticks,acceleration_change,stuck_movers,"
         "stuck_at_end,passing_plans,passing_cancelled,passing_contacts,contact_episodes,safety_stops,"
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
-        "first_violation_tick";
+        "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
+        "infeasible_solves";
 
     /// Loads the floor of every scenario of `experiment` and reads the motion settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
@@ -182,6 +185,16 @@ class BenchMetrics {
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
                false},
         Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
+        // The causes of tier 1 (#245, step 2), in mover- and pair-seconds at the variant's step.
+        Metric{"pair_stop_mover_s", "mover-seconds in SAFETY STOP that a neighbor cut", true, false, false},
+        Metric{"border_stop_mover_s", "mover-seconds in SAFETY STOP that a border cut", true, false, false},
+        Metric{"infeasible_stop_mover_s",
+               "mover-seconds in SAFETY STOP after an infeasible solve of reciprocal avoidance", true, false,
+               false},
+        Metric{"pair_contact_s", "pair-seconds in contact between two movers", true, false, true},
+        Metric{"border_contact_s", "pair-seconds in contact between a mover and a border", true, false, true},
+        Metric{"infeasible_solve_mover_s", "mover-seconds with an infeasible solve of reciprocal avoidance",
+               true, false, false},
     };
     /// Lexicographic, with the design's margins (D4): none on contacts, 1 % on throughput and
     /// 5 % on waiting.

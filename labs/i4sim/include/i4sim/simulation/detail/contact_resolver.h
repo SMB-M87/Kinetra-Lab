@@ -33,12 +33,14 @@ class ContactResolver {
     std::uint64_t collisions() const { return collisions_; }
     /// Ticks summed over all touching mover and mover-border pairs.
     std::uint64_t contact_ticks() const { return contact_ticks_; }
+    /// Of contact_ticks(), those of mover-border pairs.
+    std::uint64_t border_contact_ticks() const { return border_contact_ticks_; }
 
   private:
     /// Which pairs touch, from tick to tick, by id: a mover's index, or `movers + border
     /// index` for a border. It tells which contacts started in a tick.
     kinetra::ContactTracker tracker_;
-    std::uint64_t contact_ticks_{}, collisions_{};
+    std::uint64_t contact_ticks_{}, border_contact_ticks_{}, collisions_{};
     /// Storage that run() refills every tick, so a tick allocates no bounds or contact list:
     /// the movers' bounds and touching pairs after they moved, and the bodies as they moved
     /// once the tick resolves a contact.

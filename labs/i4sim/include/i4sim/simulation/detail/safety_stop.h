@@ -60,9 +60,16 @@ class SafetyStop {
     /// The cuts of at most `PerTickSettings::negligible_cut`: a mover flush with its neighbor
     /// or a border, which rounding puts a hair inside the gap.
     std::uint64_t negligible_cuts() const { return negligible_cuts_; }
+    /// Of the stop ticks, those that a border cut, where the move lost the most to a border
+    /// (the rest a neighbor cut, or the last rounds stood still: a pair), and those that
+    /// followed a solve of the mover's reciprocal avoidance that was infeasible in the same tick
+    /// (`MoverStep::infeasible`), whatever cut them: the causes of #245's baseline.
+    std::uint64_t border_stop_ticks() const { return border_stop_ticks_; }
+    std::uint64_t infeasible_stop_ticks() const { return infeasible_stop_ticks_; }
 
   private:
     std::uint64_t stops_{}, stop_ticks_{}, cuts_{}, negligible_cuts_{};
+    std::uint64_t border_stop_ticks_{}, infeasible_stop_ticks_{};
     /// Per mover, the last tick in which the safety stop shortened its move, plus one; zero
     /// before the first.
     std::vector<std::uint64_t> stopped_until_;
