@@ -146,6 +146,10 @@ class FollowScript {
     std::vector<Lure> lures_;
     std::vector<Slot> slots_;
     bool rotate_;
+    /// Per lure, the length of its loop and of each of its segments, the one from corner i to
+    /// the next: kept, as each command reads them for every slot.
+    std::vector<float> loop_lengths_;
+    std::vector<std::vector<float>> segment_lengths_;
     /// How far along its loop each lure is, kept within one lap, so a long run keeps its
     /// precision.
     std::vector<float> travelled_;
@@ -156,7 +160,7 @@ class FollowScript {
     /// Whether a command is due after `dt` more seconds, as update() describes.
     bool command_due(float dt);
 
-    /// Position and unit direction of `lure` after `distance` units along its loop.
-    static std::pair<kinetra::Vec2, kinetra::Vec2> along(const Lure &lure, float distance);
+    /// Position and unit direction of lure `lure` after `distance` units along its loop.
+    std::pair<kinetra::Vec2, kinetra::Vec2> along(std::size_t lure, float distance) const;
 };
 } // namespace demo

@@ -99,36 +99,46 @@ FollowScript::FollowScript(std::vector<Lure> lures, std::vector<Slot> slots, boo
     for (const auto &slot : slots)
         if (slot.lure >= lures.size() || !kinetra::finite(slot.offset))
             throw std::invalid_argument("Every slot needs one of the lures and a finite offset");
-    for (const auto &lure : lures)
-        travelled_.push_back(std::fmod(lure.start, kinetra::loop_length(lure.loop)));
+    for (const auto &lure : lures) {
+        loop_lengths_.push_back(kinetra::loop_length(lure.loop));
+        auto &segments = segment_lengths_.emplace_back();
+        for (std::size_t i = 0; i < lure.loop.size(); ++i)
+            segments.push_back(kinetra::length(lure.loop[(i + 1) % lure.loop.size()] - lure.loop[i]));
+        travelled_.push_back(std::fmod(lure.start, loop_lengths_.back()));
+    }
     lures_ = std::move(lures);
     slots_ = std::move(slots);
 }
 
 Vec2 FollowScript::lure_position(std::size_t index) const {
-    return along(lures_.at(index), travelled_.at(index)).first;
+    return along(index, travelled_.at(index)).first;
 }
 
-std::pair<Vec2, Vec2> FollowScript::along(const Lure &lure, float distance) {
-    const float total = kinetra::loop_length(lure.loop);
+std::pair<Vec2, Vec2> FollowScript::along(std::size_t index, float distance) const {
+    const Lure &lure = lures_[index];
+    const std::vector<float> &segments = segment_lengths_[index];
+    const float total = loop_lengths_[index];
     float rest = std::fmod(distance, total);
     if (rest < 0)
         rest += total;
-    for (std::size_t i = 0;; i = (i + 1) % lure.loop.size()) {
-        const Vec2 from = lure.loop[i], to = lure.loop[(i + 1) % lure.loop.size()];
-        const float segment = kinetra::length(to - from);
+    // The next corner by a comparison, not a remainder: along() runs for every slot each tick.
+    for (std::size_t i = 0;;) {
+        const std::size_t next = i + 1 == lure.loop.size() ? 0 : i + 1;
+        const Vec2 from = lure.loop[i], to = lure.loop[next];
+        const float segment = segments[i];
         if (segment > 0 && rest <= segment) {
             const Vec2 direction = (to - from) / segment;
             return {from + direction * rest, direction};
         }
         rest -= segment;
+        i = next;
     }
 }
 
 Vec2 FollowScript::slot_target(std::size_t index) const {
     const Slot &slot = slots_.at(index);
     const Lure &lure = lures_[slot.lure];
-    const auto [position, direction] = along(lure, travelled_[slot.lure] + follow_lead * lure.speed);
+    const auto [position, direction] = along(slot.lure, travelled_[slot.lure] + follow_lead * lure.speed);
     const Vec2 offset = rotate_ ? Vec2{slot.offset.x * direction.x - slot.offset.y * direction.y,
                                        slot.offset.x * direction.y + slot.offset.y * direction.x}
                                 : slot.offset;
@@ -148,7 +158,7 @@ bool FollowScript::command_due(float dt) {
 
 void FollowScript::update(float dt, std::span<Agent> agents, ShowcaseLegs &legs) {
     for (std::size_t i = 0; i < lures_.size(); ++i)
-        travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, kinetra::loop_length(lures_[i].loop));
+        travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, loop_lengths_[i]);
     if (!command_due(dt))
         return;
     for (std::size_t i = 0; i < agents.size(); ++i)
