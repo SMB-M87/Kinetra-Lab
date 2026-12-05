@@ -298,6 +298,8 @@ The baseline, measured on 2026-12-05 in one build (Kinetra `d03eb7d`), per run p
 
 Against the baseline, without SAFETY STOP: at 200 tier 1 fails (10 of 150 runs with a contact), products −0.5 % [−3.2, +0.8], *inconclusive*; at 400 tier 1 passes, products −0.4 % [−1.2, +0.3], *inconclusive*; at 800 tier 1 passes, products −1.0 % [−1.8, −0.3], *worse*; at 1600 both gates pass, products 0.0 % [−0.7, +0.8]. Waiting +8.7 %, +20.9 %, +27.5 % and +13.3 % of 94.9 s per mover-hour with a goal, the last three *inconclusive* or *worse* as reported. The file exits 1.
 
+**Exact predicates** (`"geometry": {"exactPredicates": true}`, step 3), Reciprocal with SAFETY STOP at the default step, change nothing on the same 150 runs: every metric equals the baseline's run for run. The filtered predicates decide every sign as the exact ones do on these floors, so step 3 explains none of tier 1.
+
 What it shows: every cut of tier 1 with SAFETY STOP is a neighbor's, 62 % of them in a tick whose reciprocal avoidance was infeasible; no border cut one. Infeasible solves are common, about 85 mover-seconds per run at every step, and let a pair close by the minimax relaxation: SAFETY STOP turns that into a cut, and without it into a contact at the default step. The causes are the columns `border_stop_ticks`, `infeasible_stop_ticks`, `border_contact_ticks` and `infeasible_solves` of `runs.csv`, and the descriptive metrics `pair_stop_mover_s`, `border_stop_mover_s`, `infeasible_stop_mover_s`, `pair_contact_s`, `border_contact_s` and `infeasible_solve_mover_s`.
 
 ## Blueprint fuzzing
