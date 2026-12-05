@@ -11,8 +11,8 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-snapshot", layout = "senses";
-/// Version 2 added the role after the tribe.
-constexpr int version = 2;
+/// Version 2 added the role after the tribe, version 3 the number of outputs to the layout.
+constexpr int version = 3;
 /// More creatures than any meadow holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_creatures = 1'000'000;
 
@@ -68,7 +68,7 @@ Snapshot snapshot(const World &world, std::uint32_t seed) {
 
 void write(std::ostream &out, const Snapshot &snapshot) {
     out << magic << ' ' << version << '\n'
-        << layout << ' ' << senses::count << ' ' << hidden_count << '\n'
+        << layout << ' ' << senses::count << ' ' << hidden_count << ' ' << output_count << '\n'
         << "seed " << snapshot.seed << '\n'
         << "tick " << snapshot.tick << '\n'
         << "creatures " << snapshot.creatures.size() << '\n';
@@ -93,9 +93,11 @@ Snapshot read(std::istream &in) {
         refuse("this program reads version " + std::to_string(version));
     auto brain = keyed_line(in, layout);
     if (number(brain, "the number of senses", most32) != senses::count ||
-        number(brain, "the number of hidden units", most32) != hidden_count)
+        number(brain, "the number of hidden units", most32) != hidden_count ||
+        number(brain, "the number of outputs", most32) != output_count)
         refuse("its brains have another layout than this program's " + std::to_string(senses::count) +
-               " senses and " + std::to_string(hidden_count) + " hidden units");
+               " senses, " + std::to_string(hidden_count) + " hidden units and " +
+               std::to_string(output_count) + " outputs");
     Snapshot snapshot;
     auto seed = keyed_line(in, "seed");
     snapshot.seed = static_cast<std::uint32_t>(number(seed, "the seed", most32));

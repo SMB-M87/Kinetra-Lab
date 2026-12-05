@@ -37,7 +37,7 @@ struct WorldSettings {
 
     /// Body radius, top speed and largest acceleration of every creature.
     float creature_radius{0.5f}, max_speed{4}, max_acceleration{12};
-    /// Reach of the neighbor and obstacle senses, in body radii.
+    /// Reach of the neighbor and obstacle senses, and of hearing, in body radii.
     SenseRange sense{};
     /// A creature smells food, as its attractor, up to this many sense ranges away.
     float smell_ranges{3};
@@ -64,9 +64,9 @@ struct WorldSettings {
     /// A creature starts with `birth_energy`, which its parent pays, and has a child as soon
     /// as it holds `breed_energy`. It stores at most `energy_limit` and eats nothing beyond.
     float birth_energy{2}, breed_energy{4}, energy_limit{5};
-    /// Energy a creature uses per second: always, and on top of it at top speed (the cost
-    /// grows with the square of the speed).
-    float rest_cost{0.06f}, speed_cost{0.1f};
+    /// Energy a creature uses per second: always, on top of it at top speed (the cost grows
+    /// with the square of the speed), and while it calls at full loudness (in proportion).
+    float rest_cost{0.06f}, speed_cost{0.1f}, call_cost{0.03f};
     /// Energy a hunter gains for a grazer it catches; the grazer dies. Little of what the
     /// grazer ate reaches its hunter: at 0.6, hunters and grazers lived side by side for
     /// twenty minutes on seeds 1 to 3, where at 2 the hunters ate the meadow empty.
@@ -215,6 +215,8 @@ struct Census {
     /// needs. Hunters are counted apart, all tribes together.
     std::vector<std::size_t> tribes;
     std::size_t hunters{};
+    /// The living that call (Action::call above zero), hunters included.
+    std::size_t calling{};
 };
 
 /// Counts `world` as it stands.
