@@ -248,7 +248,7 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | [game-hard.json](experiments/game-hard.json) | 30 seeds of 180 s on `hard` and `hard:mixed`, today's pursuit (`today`, `{"strength": 0}`, the `baseline`) against `level-2`, under four `gates` | #248's acceptance on Hard ([game search baseline](#game-search-baseline)) |
 | [game-band.json](experiments/game-band.json) | 30 seeds of 180 s on `easy`, `medium`, `easy:mixed` and `medium:mixed`, the same variants, under four `gates` | #248's band on Easy and Medium |
 | [capture.json](experiments/capture.json) | 200 seeds of `capture-1` and `capture-2`, the same variants, under two `gates` | #248's capture gap |
-| [strength-hard.json](experiments/strength-hard.json) | 30 seeds of 180 s on `hard` and `hard:mixed`, `level-2` (the `baseline`) against `level-3` and `level-4`, and both by alpha-beta alone, under `game-hard.json`'s four `gates` | #248's step 9 in play ([levels 3 and 4](#levels-3-and-4)) |
+| [strength-hard.json](experiments/strength-hard.json) | 30 seeds of 180 s on `hard` and `hard:mixed`, `level-2` (the `baseline`) against `level-3` and `level-4`, and both by alpha-beta alone, under three of `game-hard.json`'s `gates`; pursuit duration reported | #248's step 9 in play ([levels 3 and 4](#levels-3-and-4)) |
 | [strength-capture.json](experiments/strength-capture.json) | 200 seeds of `capture-1`, `capture-2` and `capture-3`, the same variants, the capture gap and uncaptured starts *not worse* | #248's step 9 in the capture game |
 | [search-methods.json](experiments/search-methods.json) | 500 seeds of `capture-3` from 501, alpha-beta (the `baseline`) against tree search at level 3's budget, the capture gap *better* | D1's threshold: the tree search keeps it only if it wins |
 
@@ -359,11 +359,12 @@ Step 9 of #248 adds the levels 3 and 4: the three and the four nearest pursuers 
 
 | Experiment | Candidate | Gate | Change | Interval | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `strength-hard.json` (seeds 1–30) | `level-3` | `pursuit_s`, not worse within 10 % | +6.9 % | [+0.8 %, +13.2 %] | worse |
+| `strength-hard.json` (seeds 1–30) | `level-3` | `pursuit_s`, reported (10 % bound) | +6.9 % | [+0.8 %, +13.2 %] | worse |
 | | `level-4` | | +6.0 % | [+0.4 %, +12.1 %] | worse |
 | | `level-3-alpha-beta` | | +4.1 % | [−1.0 %, +9.5 %] | not worse |
 | | `level-4-alpha-beta` | | +7.0 % | [+0.5 %, +14.1 %] | worse |
-| The same, seeds 1–120 | `level-3` | | +2.9 % | [−0.7 %, +6.5 %] | not worse |
+| | all four | `pursuit_success`, `overlap_ticks`, `stuck` (gates) | | | not worse |
+| The same, seeds 1–120 | `level-3` | `pursuit_s`, reported | +2.9 % | [−0.7 %, +6.5 %] | not worse |
 | | `level-4` | | +2.0 % | [−1.6 %, +5.6 %] | not worse |
 | | `level-3-alpha-beta` | | +2.6 % | [−1.2 %, +6.5 %] | not worse |
 | | `level-4-alpha-beta` | | +3.4 % | [−0.3 %, +7.4 %] | not worse |
@@ -371,7 +372,7 @@ Step 9 of #248 adds the levels 3 and 4: the three and the four nearest pursuers 
 | | `level-4` | | −8.9 % | [−19.6 %, +0.8 %] | not worse |
 | `search-methods.json` | `monte-carlo` | `capture_gap`, better | −3.8 % | [−6.9 %, −1.4 %] | better |
 
-- **In play** pursuit success, wall overlaps and stuck episodes pass at both levels; the pursuit duration does not gain from a larger group. Over 120 seeds every candidate lies within +2 to +3.4 % of level 2; on the experiment's 30 seeds the paired spread, ±6 %, puts the same small loss past the 10 % bound for three of the four.
+- **In play** pursuit success, wall overlaps and stuck episodes pass at both levels; the pursuit duration does not gain from a larger group. Over 120 seeds every candidate lies within +2 to +3.4 % of level 2; on the experiment's 30 seeds the paired spread, ±6 %, puts the same small loss past the 10 % bound for three of the four. Settled with the user on 2026-12-05 in #248: `strength-hard.json` reports the pursuit duration and gates the rest; step 11's tuning of the weights must bring the levels 3 and 4 to *not worse* than level 2 within 10 % on the seeds 1 to 30.
 - **In the capture game** the gap in rounds per start is 1.25 and 1.69 against 2.24 with one pursuer, 1.29 and 1.21 against 1.42 with two (both by alpha-beta at the larger budget) and 8.53 and 8.47 against 8.81 with three; the uncaptured starts fall from 1.5 % to 0.5 % and 0.8 %.
 - **The methods.** With three pursuers at equal budgets, tree search captures 3.8 % sooner than alpha-beta over 500 seeds no setting was chosen on (8.59 against 8.93 rounds), and 3.6 % at level 4's budget; over the seeds 1 to 200 both are within 1 %. So the threshold stays at three. In play the two are alike (above). Tree search's settings were measured on the seeds 201 to 500: exploration 0.05 to 0.25 capture alike; the design's two greedy playout rounds captured later than none (at 0.25, 9.6 against 8.1 rounds over 100 seeds), since a greedy playout sends every pursuer down the same route; rewards scaled to the root's evaluation alone captured later than to twice it.
 - **Speed** (`kinetra_dotio_strength_speed`, alone): level 2 keeps 75 %, level 3 63 to 72 % and level 4 57 to 64 % of level 0's updates per second on Hard. Level 4's budget of 3,000 is the one that keeps a margin: at 4,000 it kept 51 to 52 %. Per update over the experiment's games, 59 and 65 µs at the levels 3 and 4 against 54 at level 2 and 44 at level 0 (four threads); the slowest decision is 2 to 8 ms against 3 to 6 ms at level 2, a wall time on a shared machine. Kinetra's distance table (`pursuit_table_vertices`) made this possible: before it, level 2 alone kept 54 %.
