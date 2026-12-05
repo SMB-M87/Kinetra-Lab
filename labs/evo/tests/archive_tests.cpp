@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <iterator>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -9,14 +11,19 @@
 #include <vector>
 
 namespace {
+/// A grazer founder of tribe 4 and a hunter founder of tribe 5.
 std::vector<evo::Founder> wanderers() {
     std::mt19937 random(2);
-    return {{evo::Brain::random(random, 0.6f), 4}};
+    auto grazer = evo::Brain::random(random, 0.6f);
+    return {{grazer, 4}, {evo::Brain::random(random, 0.6f), 5, evo::Role::hunter}};
 }
 
+/// A meadow of 48 grazers and 6 hunters after `ticks`.
 evo::World grown(int ticks) {
     const auto founders = wanderers();
-    evo::World world({}, 11, founders);
+    evo::WorldSettings settings;
+    settings.hunters = 6;
+    evo::World world(settings, 11, founders);
     for (int tick = 0; tick < ticks; ++tick)
         world.tick();
     return world;
@@ -53,6 +60,7 @@ TEST_CASE("a stored generation reads back bit for bit") {
         CHECK(stored.parent == lived.parent);
         CHECK(stored.generation == lived.generation);
         CHECK(stored.tribe == lived.tribe);
+        CHECK(stored.role == lived.role);
         CHECK(stored.eaten == lived.eaten);
         CHECK(stored.children == lived.children);
         CHECK(stored.energy == lived.energy);
@@ -69,15 +77,25 @@ TEST_CASE("a stored generation founds a meadow of exactly its brains") {
     const auto taken = evo::snapshot(grown(600), 11);
     const auto founders = evo::founders(taken);
     REQUIRE(founders.size() == taken.creatures.size());
+    // The meadow makes its grazers first and its hunters after, each in the stored order.
+    std::vector<evo::Creature> expected;
+    for (const auto role : {evo::Role::grazer, evo::Role::hunter})
+        std::copy_if(taken.creatures.begin(), taken.creatures.end(), std::back_inserter(expected),
+                     [role](const evo::Creature &creature) { return creature.role == role; });
     evo::WorldSettings settings;
-    settings.founders = static_cast<int>(founders.size());
+    settings.hunters = static_cast<int>(std::count_if(
+        founders.begin(), founders.end(), [](const evo::Founder &f) { return f.role == evo::Role::hunter; }));
+    settings.founders = static_cast<int>(founders.size()) - settings.hunters;
+    REQUIRE(settings.hunters > 0);
     settings.mutate_founders = false;
     const evo::World world(settings, 3, founders);
-    REQUIRE(world.creatures().size() == founders.size());
-    for (std::size_t index = 0; index < founders.size(); ++index) {
-        CHECK(world.creatures()[index].brain.genome() == taken.creatures[index].brain.genome());
-        CHECK(world.creatures()[index].tribe == 4);
-        CHECK(world.creatures()[index].generation == 0);
+    REQUIRE(world.creatures().size() == expected.size());
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        const auto &creature = world.creatures()[index];
+        CHECK(creature.brain.genome() == expected[index].brain.genome());
+        CHECK(creature.role == expected[index].role);
+        CHECK(creature.tribe == (creature.role == evo::Role::hunter ? 5 : 4));
+        CHECK(creature.generation == 0);
     }
 }
 
@@ -97,15 +115,16 @@ TEST_CASE("a file that is no stored generation is refused with what is wrong") {
     const auto good = out.str();
     check_refused("", "'evo-snapshot' is missing");
     check_refused("GIF89a", "expected 'evo-snapshot'");
-    check_refused(changed(good, "evo-snapshot 1", "evo-snapshot 2"), "reads version 1");
-    check_refused(changed(good, "senses 21 12", "senses 21 16"), "another layout");
+    check_refused(changed(good, "evo-snapshot 2", "evo-snapshot 1"), "reads version 2");
+    check_refused(changed(good, "senses 29 12", "senses 21 12"), "another layout");
     check_refused(changed(good, "seed 11", "seed eleven"), "the seed is missing or out of range");
     check_refused(changed(good, "seed 11", "seed 99999999999"), "the seed is missing or out of range");
-    check_refused(changed(good, "creatures 48", "creatures 49"), "the line 'c' is missing");
-    check_refused(changed(good, "creatures 48", "creatures 9999999999"), "the number of creatures");
+    check_refused(changed(good, "creatures 54", "creatures 55"), "the line 'c' is missing");
+    check_refused(changed(good, "creatures 54", "creatures 9999999999"), "the number of creatures");
     check_refused(changed(good, "\nc 1 1 0 4 ", "\nc 1 1 0 400 "), "creature 1's tribe");
+    check_refused(changed(good, "\nc 1 1 0 4 0 ", "\nc 1 1 0 4 2 "), "creature 1's role");
     // A founder's energy of two is 40000000; infinity is 7f800000.
     check_refused(changed(good, " 40000000 ", " 7f800000 "), "creature 1's energy is not finite");
     check_refused(changed(good, " 40000000 ", " 4000000g "), "creature 1's energy is not eight");
-    check_refused(good.substr(0, good.size() - 9) + "\n", "genome does not hold 290 genes");
+    check_refused(good.substr(0, good.size() - 9) + "\n", "genome does not hold 386 genes");
 }

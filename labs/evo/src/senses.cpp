@@ -56,8 +56,14 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
         const float gap = kinetra::length(offset) - neighbor.radius - sensor.radius;
         if (gap >= reach)
             continue;
-        auto &slot = out[senses::neighbors + sector_of(to_body(offset, sensor.facing))];
-        slot = std::max(slot, nearness(gap, reach));
+        const auto sector = sector_of(to_body(offset, sensor.facing));
+        const float near = nearness(gap, reach);
+        auto &slot = out[senses::neighbors + sector];
+        slot = std::max(slot, near);
+        if (neighbor.hunter) {
+            auto &danger = out[senses::hunters + sector];
+            danger = std::max(danger, near);
+        }
     }
     kinetra::ConvexShape self;
     self.points[0] = sensor.position;

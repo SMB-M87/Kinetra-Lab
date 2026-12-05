@@ -174,6 +174,21 @@ TEST_CASE("a neighbor counts in its sector by the gap between the surfaces") {
     // The nearer of two neighbors in one sector decides.
     const std::vector<evo::Neighbor> two{{{4, 0.5f}, 0.5f}, {{2, 0.5f}, 0.5f}};
     CHECK(evo::sense(sensor, two, {})[evo::senses::neighbors] > senses[evo::senses::neighbors]);
+    // Without hunters, the hunter senses stay empty.
+    for (std::size_t sector = 0; sector < evo::senses::sectors; ++sector)
+        CHECK(senses[evo::senses::hunters + sector] == 0);
+}
+
+TEST_CASE("a hunter counts as a neighbor and as a hunter, in the same sector") {
+    evo::Sensor sensor;
+    // A grazer ahead to the left and a hunter behind to the right, both 2 units away.
+    const std::vector<evo::Neighbor> neighbors{{{3, 0.5f}, 0.5f}, {{-3, -0.5f}, 0.5f, true}};
+    const auto senses = evo::sense(sensor, neighbors, {});
+    CHECK(senses[evo::senses::neighbors + 0] > 0);
+    CHECK(senses[evo::senses::neighbors + 4] > 0);
+    CHECK(senses[evo::senses::hunters + 4] == senses[evo::senses::neighbors + 4]);
+    for (const std::size_t sector : {0u, 1u, 2u, 3u, 5u, 6u, 7u})
+        CHECK(senses[evo::senses::hunters + sector] == 0);
 }
 
 TEST_CASE("an obstacle counts in the sector of its nearest point") {

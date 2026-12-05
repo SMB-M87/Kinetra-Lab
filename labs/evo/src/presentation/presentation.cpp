@@ -22,7 +22,11 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
     eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
     attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
-    negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f};
+    negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
+    hunter_core{0.06f, 0.02f, 0.03f};
+/// A hunter is a ring in its tribe's color around a dark core, a grazer a full disc: the
+/// ring's outer and the core's radius, in body radii.
+constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
 
 constexpr std::array<Color, 8> tribe_colors{{{0.95f, 0.45f, 0.30f},
                                              {0.35f, 0.70f, 0.95f},
@@ -65,8 +69,13 @@ void draw_meadow(Runtime &runtime, const World &world) {
     for (const auto &creature : world.creatures()) {
         // Brighter with more energy, full at the energy that breeds.
         const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
-        renderer.circle(creature.position, settings.creature_radius,
-                        scaled(tribe_color(creature.tribe), 0.4f + 0.6f * share));
+        const auto body = scaled(tribe_color(creature.tribe), 0.4f + 0.6f * share);
+        if (creature.role == Role::hunter) {
+            renderer.circle(creature.position, settings.creature_radius * hunter_ring, body);
+            renderer.circle(creature.position, settings.creature_radius * hunter_hollow, hunter_core);
+        } else {
+            renderer.circle(creature.position, settings.creature_radius, body);
+        }
         renderer.circle(creature.position + creature.facing * (settings.creature_radius * 0.55f),
                         settings.creature_radius * 0.28f, eye_color);
     }
@@ -78,9 +87,9 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
     constexpr float width = 250, row = 13, node = 9, top = 150, pad = 12;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
-        "FOOD F", "FOOD L", "FOOD N", "SPEED",  "HUNGER", "NB 0",   "NB 1",
-        "NB 2",   "NB 3",   "NB 4",   "NB 5",   "NB 6",   "NB 7",   "ROCK 0",
-        "ROCK 1", "ROCK 2", "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6", "ROCK 7"};
+        "FOOD F", "FOOD L", "FOOD N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",   "NB 3",   "NB 4",
+        "NB 5",   "NB 6",   "NB 7",   "ROCK 0", "ROCK 1", "ROCK 2", "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6",
+        "ROCK 7", "HUNT 0", "HUNT 1", "HUNT 2", "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7"};
     const auto viewport = runtime.camera.viewport;
     const Vec2 corner{viewport.x - width - pad, top};
     const float height = row * static_cast<float>(senses::count) + 2 * pad + 24;
@@ -88,7 +97,8 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
                                      scaled(kinetra::overlay::panel_color, 0.9f));
     kinetra::overlay::draw_outline(runtime, corner, {width, height}, 1, kinetra::overlay::border_color);
     char title[64];
-    std::snprintf(title, sizeof title, "BRAIN %u  GEN %u  E %.1f", creature.id, creature.generation,
+    std::snprintf(title, sizeof title, "%s %u  GEN %u  E %.1f",
+                  creature.role == Role::hunter ? "HUNTER" : "BRAIN", creature.id, creature.generation,
                   static_cast<double>(creature.energy));
     kinetra::draw_text(runtime, title, corner + Vec2{pad, 8}, 1, kinetra::overlay::text_color);
 
@@ -103,7 +113,9 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
     const auto hidden_at = [&](std::size_t h) {
         return Vec2{hidden_x, first + hidden_step * static_cast<float>(h)};
     };
-    const std::array<Vec2, 2> action_at{Vec2{action_x, first + row * 7}, Vec2{action_x, first + row * 13}};
+    // The two actions sit above and below the middle of the senses.
+    const float middle = first + row * static_cast<float>(senses::count - 1) / 2;
+    const std::array<Vec2, 2> action_at{Vec2{action_x, middle - row * 3}, Vec2{action_x, middle + row * 3}};
     // The weights that carry most of a decision: sense to hidden, then hidden to action.
     for (std::size_t h = 0; h < hidden_count; ++h) {
         for (std::size_t s = 0; s < senses::count; ++s) {
@@ -159,6 +171,11 @@ void draw_history(Runtime &runtime, const Application &application) {
         const float x = corner.x + width - bar * static_cast<float>(history.size() - index);
         kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - tall}, {std::max(1.f, bar), tall},
                                          graph_color);
+        // The hunters among them, at the foot of the bar.
+        const float hunters = height * std::min(1.f, static_cast<float>(history[index].hunters) / most);
+        if (hunters > 0)
+            kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - hunters},
+                                             {std::max(1.f, bar), hunters}, hunter_color);
     }
     kinetra::draw_text(runtime, "CREATURES, LAST 10 MIN", corner + Vec2{4, 4}, 1,
                        kinetra::overlay::dim_color);
@@ -174,6 +191,8 @@ void draw_statistics(Runtime &runtime, const Application &application) {
     for (std::size_t tribe = 0; tribe < count.tribes.size(); ++tribe)
         if (count.tribes[tribe] > 0)
             tribes += " T" + std::to_string(tribe) + " " + std::to_string(count.tribes[tribe]);
+    if (count.hunters > 0 || tally.caught > 0)
+        tribes += " HUNTERS " + std::to_string(count.hunters) + " CAUGHT " + std::to_string(tally.caught);
     std::snprintf(line, sizeof line, "CREATURES %u %s  FOOD %u  GENERATION %.1f / %u  ENERGY %.2f",
                   static_cast<unsigned>(count.population), tribes.c_str(), static_cast<unsigned>(count.food),
                   static_cast<double>(count.mean_generation), count.max_generation,

@@ -18,13 +18,14 @@ namespace evo {
 /// | `hunger` | 0 with a full store of energy, 1 with an empty one |
 /// | `neighbors` + s | Nearness of the nearest moving body in sector s, 1 touching, 0 none |
 /// | `obstacles` + s | Nearness of the nearest fixed surface in sector s |
+/// | `hunters` + s | Nearness of the nearest hunter in sector s (evo::Role); a teacher has none |
 ///
 /// The eight sectors are the octants around the creature, counted counterclockwise from
 /// straight ahead: sector 0 is ahead to the left, sector 7 ahead to the right.
 namespace senses {
 inline constexpr std::size_t attractor_forward = 0, attractor_left = 1, attractor_near = 2, speed = 3,
                              hunger = 4, neighbors = 5, sectors = 8, obstacles = neighbors + sectors,
-                             count = obstacles + sectors;
+                             hunters = obstacles + sectors, count = hunters + sectors;
 } // namespace senses
 
 /// The senses of one decision (see evo::senses for the layout).

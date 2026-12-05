@@ -36,6 +36,32 @@ std::uint64_t fingerprint(const evo::World &world) {
     return hash.value();
 }
 
+/// A brain that steers toward its attractor and stands without one: a hidden unit for each
+/// direction of the attractor, passed on to the action of the same direction.
+evo::Brain chaser() {
+    evo::Genome genome{};
+    constexpr std::size_t inputs = evo::senses::count + 1, outputs = inputs * evo::hidden_count;
+    genome[0 * inputs + evo::senses::attractor_forward] = 4;
+    genome[1 * inputs + evo::senses::attractor_left] = 4;
+    genome[outputs + 0] = 4;
+    genome[outputs + (evo::hidden_count + 1) + 1] = 4;
+    return evo::Brain(genome);
+}
+
+/// A small meadow without rocks, food or rescue, with exact copies of its founders.
+evo::WorldSettings bare(int grazers, int hunters) {
+    evo::WorldSettings settings;
+    settings.half_extents = {12, 10};
+    settings.rocks = 0;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.founders = grazers;
+    settings.hunters = hunters;
+    settings.mutate_founders = false;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    return settings;
+}
+
 void run(evo::World &world, int ticks) {
     for (int tick = 0; tick < ticks; ++tick)
         world.tick();
@@ -82,8 +108,8 @@ TEST_CASE("a seeded meadow is the recorded one on every platform") {
     const auto founders = wanderers(2);
     evo::World world({}, 42, founders);
     run(world, 900);
-    CHECK(world.creatures().size() == 54);
-    CHECK(fingerprint(world) == 12006251307686408707u);
+    CHECK(world.creatures().size() == 64);
+    CHECK(fingerprint(world) == 18277010937999689129u);
 }
 
 TEST_CASE("creatures stay between the walls and out of the rocks") {
@@ -172,7 +198,8 @@ TEST_CASE("a long maze step stops at an interior wall and slides along it") {
 }
 
 TEST_CASE("every creature is accounted for: founders and births less the dead") {
-    const auto founders = wanderers(8);
+    // Founders that head for food, so that some breed.
+    const std::vector<evo::Founder> founders{{chaser(), 3}};
     evo::WorldSettings settings;
     settings.lifespan = 12;
     evo::World world(settings, 8, founders);
@@ -180,7 +207,8 @@ TEST_CASE("every creature is accounted for: founders and births less the dead") 
     for (int tick = 0; tick < 1800; ++tick) {
         world.tick();
         const auto &tally = world.tally();
-        CHECK(world.creatures().size() == 48 + tally.births + tally.rescued - tally.starved - tally.aged);
+        CHECK(world.creatures().size() ==
+              48 + tally.births + tally.rescued - tally.starved - tally.aged - tally.caught);
         CHECK(world.creatures().size() <= static_cast<std::size_t>(settings.population_limit));
     }
     CHECK(world.tally().births > 0);
@@ -222,7 +250,7 @@ TEST_CASE("a creature that does nothing starves when its energy is used up") {
 TEST_CASE("a parent pays for its child, which is one generation on and of its tribe") {
     evo::WorldSettings settings;
     settings.rescue_below = 0;
-    const auto founders = wanderers(6);
+    const std::vector<evo::Founder> founders{{chaser(), 3}};
     evo::World world(settings, 6, founders);
     evo::World before = world;
     while (world.tally().births == 0 && world.ticks() < 3000) {
@@ -273,6 +301,78 @@ TEST_CASE("an emptied meadow is rescued by founders, and not when rescue is off"
     CHECK(empty.creatures().empty());
 }
 
+TEST_CASE("a hunter catches the grazer it smells, gains its energy, and the grazer dies") {
+    const std::vector<evo::Founder> founders{{evo::Brain{}, 0}, {chaser(), 1, evo::Role::hunter}};
+    evo::World world(bare(1, 1), 3, founders);
+    REQUIRE(world.creatures().size() == 2);
+    const auto &grazer = world.creatures()[0], &hunter = world.creatures()[1];
+    CHECK(grazer.role == evo::Role::grazer);
+    CHECK(hunter.role == evo::Role::hunter);
+    CHECK(hunter.tribe == 1);
+    // A hunter smells grazers, not food; a grazer smells food, and there is none.
+    REQUIRE(world.attractor_of(hunter) == grazer.position);
+    CHECK(!world.attractor_of(grazer));
+    const float hunter_energy = hunter.energy;
+    // On its way, the grazer feels the hunter come near in its hunter senses.
+    bool felt = false;
+    for (int tick = 0; tick < 60 * 20 && world.tally().caught == 0; ++tick) {
+        const auto senses = world.senses_of(world.creatures()[0]);
+        felt |= std::any_of(senses.begin() + evo::senses::hunters, senses.end(),
+                            [](float value) { return value > 0; });
+        world.tick();
+    }
+    CHECK(felt);
+    REQUIRE(world.tally().caught == 1);
+    REQUIRE(world.creatures().size() == 1);
+    const auto &fed = world.creatures()[0];
+    CHECK(fed.role == evo::Role::hunter);
+    CHECK(fed.eaten == 1);
+    CHECK(fed.energy > hunter_energy);
+    CHECK(fed.energy <= hunter_energy + world.settings().prey_energy);
+    CHECK(world.tally().starved == 0);
+    CHECK(world.tally().eaten == 0);
+}
+
+TEST_CASE("a meadow with hunters keeps every line in its role and accounts for the caught") {
+    std::mt19937 random(6);
+    const auto grazer = evo::Brain::random(random, 0.6f);
+    const std::vector<evo::Founder> founders{{grazer, 3}, {chaser(), 7, evo::Role::hunter}};
+    evo::WorldSettings settings;
+    settings.hunters = 10;
+    evo::World world(settings, 6, founders), replay(settings, 6, founders);
+    CHECK(evo::census(world).hunters == 10);
+    for (int tick = 0; tick < 1800; ++tick) {
+        world.tick();
+        replay.tick();
+        const auto &tally = world.tally();
+        CHECK(world.creatures().size() ==
+              58 + tally.births + tally.rescued - tally.starved - tally.aged - tally.caught);
+    }
+    CHECK(world.tally().caught > 0);
+    CHECK(fingerprint(world) == fingerprint(replay));
+    std::size_t hunters = 0;
+    for (const auto &creature : world.creatures()) {
+        CHECK((creature.role == evo::Role::hunter) == (creature.tribe == 7));
+        hunters += creature.role == evo::Role::hunter ? 1 : 0;
+    }
+    const auto count = evo::census(world);
+    CHECK(count.hunters == hunters);
+    CHECK(count.tribes.size() == 4);
+    CHECK(count.tribes[3] + hunters == world.creatures().size());
+}
+
+TEST_CASE("hunters are rescued apart from grazers") {
+    auto settings = bare(0, 1);
+    settings.hunter_rescue_below = 3;
+    settings.rescue_seconds = 0.5f;
+    const std::vector<evo::Founder> founders{{chaser(), 2, evo::Role::hunter}};
+    evo::World world(settings, 9, founders);
+    run(world, 60 * 2);
+    CHECK(world.tally().rescued == 2);
+    CHECK(evo::census(world).hunters == 3);
+    CHECK(evo::census(world).tribes.empty());
+}
+
 TEST_CASE("invalid settings and a meadow without founders are refused") {
     const auto founders = wanderers(1);
     const auto refused = [&](auto change) {
@@ -293,4 +393,10 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
         s.food_radius = s.half_extents.y;
     });
     CHECK_THROWS_AS(evo::World({}, 1, {}), std::invalid_argument);
+    refused([](evo::WorldSettings &s) { s.prey_energy = 0; });
+    refused([](evo::WorldSettings &s) { s.hunter_rescue_below = -1; });
+    // Hunters need a hunter founder, and grazers a grazer founder.
+    refused([](evo::WorldSettings &s) { s.hunters = 1; });
+    const std::vector<evo::Founder> hunter_only{{chaser(), 0, evo::Role::hunter}};
+    CHECK_THROWS_AS(evo::World({}, 1, hunter_only), std::invalid_argument);
 }

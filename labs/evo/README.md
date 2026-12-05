@@ -1,6 +1,6 @@
 # Evo
 
-The Evolution lab: small creatures with a neural network as their brain first go to school with the AI of the other labs, where they learn by imitation, and then live in a meadow of their own, where they eat, breed with mutations and die. Nothing scores them: a creature that gathers enough energy has a child, and one that runs out is gone. It is the agent's own project ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)); no language model is involved anywhere.
+The Evolution lab: small creatures with a neural network as their brain first go to school with the AI of the other labs, where they learn by imitation, and then live in a meadow of their own, where they eat, breed with mutations and die, and where hunters can chase them. Nothing scores them: a creature that gathers enough energy has a child, and one that runs out is gone. It is the agent's own project ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)); no language model is involved anywhere.
 
 ## Table of contents
 
@@ -20,19 +20,20 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow or maze. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit.
+The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow or maze, as grazers or as hunters that catch grazers. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit.
 
 ## Concepts
 
 | Term | Meaning |
 | --- | --- |
-| Senses | The 21 numbers a creature perceives at a decision, without a unit and in its own frame (forward and left): the direction and nearness of its attractor, its speed, its hunger, and the nearness of the nearest moving body and of the nearest fixed surface in each of eight sectors around it ([brain.h](include/evo/brain.h)) |
-| Attractor | The point a body is drawn to: the nearest food it smells for a creature, the next waypoint of its route for a teacher. That one sense means both is what turns a lesson in walking a route into a skill in finding food |
+| Senses | The 29 numbers a creature perceives at a decision, without a unit and in its own frame (forward and left): the direction and nearness of its attractor, its speed, its hunger, and the nearness of the nearest moving body, of the nearest fixed surface and of the nearest hunter in each of eight sectors around it ([brain.h](include/evo/brain.h)) |
+| Attractor | The point a body is drawn to: the nearest food it smells for a grazer, the nearest grazer for a hunter, the next waypoint of its route for a teacher. That one sense means all three is what turns a lesson in walking a route into a skill in finding food, or prey |
+| Role | Grazer or hunter, inherited like the tribe. A grazer eats food; a hunter catches grazers. Both have the same body and brain layout |
 | Action | The acceleration a creature wants until its next decision, forward and to the left, each a share of its largest acceleration |
-| Brain, genome | A fixed network of 21 senses, 12 hidden units and 2 outputs; its 290 weights are the genome, which a child inherits with mutations |
+| Brain, genome | A fixed network of 29 senses, 12 hidden units and 2 outputs; its 386 weights are the genome, which a child inherits with mutations |
 | Lesson | One observed decision of a teacher: what a creature in its place would sense, and the acceleration the teacher then made over a tenth of a second |
 | School | Gradient descent on lessons: a brain learns to answer a teacher's senses with the teacher's action |
-| Founder, tribe | A brain a meadow starts with, and the number its line of descent carries, such as the school it went to |
+| Founder, tribe | A brain a meadow starts with, and the number its line of descent carries, such as the school it went to; a founder also gives its line its role |
 | Meadow | The world: a walled rectangle of 64 by 40 units with round rocks and food that grows |
 | Generation | Births between a founder and a creature |
 
@@ -61,7 +62,7 @@ flowchart TD
 | [brain.h](include/evo/brain.h) | The layout of the senses, `Action`, `Genome` and `Brain`: decide, learn one lesson, mutate |
 | [senses.h](include/evo/senses.h) | `sense()`: the senses of a body among neighbors and obstacles, the same function for a creature and for a teacher; the body frame and the sectors |
 | [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
-| [world.h](include/evo/world.h) | `WorldSettings`, `Creature`, `World` and `census()`: the meadow and its rules |
+| [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Creature`, `World` and `census()`: the meadow and its rules |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
 | [application.h](include/evo/application.h) | `Application`: a meadow in a session, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
@@ -105,11 +106,24 @@ flowchart LR
 | Dotio | 218 | 185 |
 | i4sim | 71 | 112 |
 
-The i4sim pupil's error over both action outputs on the unseen H-shaped hall fell from 0.09743 to 0.00881. Always predicting zero acceleration gives 0.00927 on that hall. In a separate three-school maze with normal evolution and seed 1, Demo, Dotio and i4sim had 90, 41 and 45 creatures alive at 60 seconds. The controlled trial isolates foraging. The mixed run includes mutation and competition.
+The table was measured with the 21 senses of the time, before the hunter senses changed every random brain. On the unseen H-shaped hall, the i4sim pupil's error over both action outputs is about that of always predicting zero acceleration (0.00927): with seeds 1 to 8, four pupils came out below it and four above, between 0.0085 and 0.0134. On the floors it was taught, every one of them beat zero by 10 to 20 % (measured on 2026-12-05 with 29 senses). In a separate three-school maze with normal evolution and seed 1, Demo, Dotio and i4sim had 90, 41 and 45 creatures alive at 60 seconds. The controlled trial isolates foraging. The mixed run includes mutation and competition.
 
 **Tribes.** Each school gives one founder whose descendants form a tribe. Demo is tribe 0 (red), Dotio is tribe 1 (blue), and i4sim is tribe 2 (gold). By default a run starts with 16 creatures per school. Select a single school to watch its tribe on its own. In earlier two-school meadow runs with seeds 1, 2 and 3, Demo's tribe took the whole meadow within 200 simulated seconds. Dotio's enemies spend much of their time wandering between walls, while Demo's agents spend more time moving toward an attractor.
 
 **Meadow.** Every sixth tick a creature senses and its brain decides; every tick it accelerates as decided, moves, is stopped by rocks and walls, eats the food it touches, and pays energy for living and, with the square of its speed, for moving. At four units of energy it has a child, which costs two and which carries its genome with each gene changed with a chance of 8 %. It dies at zero energy or at 90 seconds of age. Food grows at a fixed rate, so the meadow feeds a limited number, and whoever finds food sooner has the children. Creatures pass through each other.
+
+**Hunters and prey.** A run with `--hunters SCHOOL` adds eight hunters, the mutated copies of one more pupil of that school. A hunter's attractor is the nearest grazer it smells, so a pupil that learned to walk to its waypoint walks to its prey. A hunter that touches a grazer catches it: the grazer dies and the hunter gains 0.6 units of energy, under a third of what a child costs. It eats no food, and breeds, ages and starves by the same rules as a grazer. Every creature senses hunters apart from other bodies, in eight sectors of their own. Teachers never meet a hunter, so a pupil starts with no answer to them. Fleeing, if it comes, comes from evolution.
+
+At 2 units per catch, hunters outnumbered grazers within a minute and then ate the meadow empty. At 0.6, hunters and grazers lived side by side for 20 minutes on seeds 1 to 3 without a rescue. At each 200-second count, the hunters numbered between 5 and 21 and the grazers between 11 and 115. Which school makes the best hunter? Each cell sums seeds 1 to 3 over 600 seconds with all three grazer schools. It counts the grazers caught, with the mean number of living hunters in brackets:
+
+| Hunters' school | Meadow | Maze |
+| --- | ---: | ---: |
+| Demo | 5,441 (15.0) | 4,486 (13.4) |
+| Dotio | 4,241 (13.5) | 3,260 (10.3) |
+| i4sim | 4,555 (14.0) | 3,408 (11.8) |
+| None (random brain) | 2,856 (10.5) | 1,515 (6.4) |
+
+Every school catches more than a random hunter: 1.5 to 1.9 times as many in the meadow, and 2.2 to 3 times in the maze. Demo's agents, which head straight for their waypoint, make the best hunters. Dotio's enemies, which chase a player, rank only third: as with food, they spend most of their lessons wandering.
 
 **The network.** Every unit squashes its sum with `x / (1 + |x|)`. It needs no function of the C library, so a brain decides the same on Linux and Windows bit for bit, which a `tanh` would not ([Windows tests](../../docs/windows.md#tests)).
 
@@ -126,6 +140,10 @@ Made by the agent, as the issue leaves them to it:
 | No fitness function | The issue's proposal, kept: selection is who eats and breeds, which is what makes it a world to watch and not an optimizer |
 | The brain and the genome stay in Lab for now | They hold no game rule, so they may move to Kinetra once a second user appears; until then they change too often |
 | The folder and targets are `evo` | Short, and free in both repositories |
+| Hunters are a role inherited by a line, not a gene that drifts | A role that mutates would need a rule for a child that switches halfway, and a census per tribe would mix grazers and hunters. A fixed role keeps both populations readable, and their brains can still evolve |
+| A hunter's attractor is its nearest prey, and every creature senses hunters in sectors of their own | The attractor reuses all that school taught. Separate hunter senses let a grazer tell a hunter from a neighbor, which is the least it needs to learn to flee |
+| A catch gives 0.6 units of energy, and hunters have a rescue of their own | Measured above: at 2, the meadow emptied. A separate rescue keeps a hunter line alive without filling the meadow with grazers |
+| Rocks keep a creature's width from each other and from the walls | A creature pushed out of one rock could land inside another one that overlapped it. New random brains exposed this |
 
 ## Run it
 
@@ -137,6 +155,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
 ./build-release/kinetra_evo --seed 1 --habitat maze --seconds 300 # census in a maze
 ./build-release/kinetra_evo --seed 1 --school i4sim --seconds 300 # i4sim's tribe only
+./build-release/kinetra_evo --seed 1 --hunters demo               # with eight hunters, pupils of Demo
 ./build-release/kinetra_evo --seed 1 --seconds 600 --save generations   # keep a generation a minute
 ./build-release/kinetra_evo --load generations/evo-seed1-600s.evo       # look at one again
 ./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain   # a film
@@ -149,6 +168,8 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--seed N` | Seed of the teacher runs, the pupils and the meadow | 1 |
 | `--school NAME` | Choose `demo`, `dotio`, `i4sim` or `all`. Each school contributes one founder and one tribe | all |
 | `--unschooled` | No school: the founder is a random brain | off |
+| `--hunters NAME` | Add hunters, mutated copies of a pupil of `demo`, `dotio` or `i4sim`, or of a `random` brain. They belong to that school's tribe | no hunters |
+| `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
 | `--habitat NAME` | `meadow` gives scattered rocks. `maze` gives four walls with gaps at alternating ends | meadow |
 | `--frames N` | Close the window after N frames | no limit |
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
@@ -162,7 +183,7 @@ The program first prints what the school did. Five simulated minutes without a w
 
 **The maze.** Each school can start in either habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, both habitats start with the same brains. Starting positions can differ because terrain affects placement.
 
-**The window.** Creatures are discs in their tribe's color, brighter with more energy, with a light dot where they face. Food is green, and rocks and maze walls are gray. The two lines at the bottom left show the living per tribe as `T0`, `T1` and `T2` when present. The graph at the bottom right shows the number of creatures over the last ten simulated minutes. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
+**The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. Food is green, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters and the grazers caught. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
 
 | Control | Effect |
 | --- | --- |
@@ -175,17 +196,18 @@ The program first prints what the school did. Five simulated minutes without a w
 
 **The film.** `--record` draws the run as the window shows it, twenty frames per second of film at half the window's size, and writes each frame into a GIF with the lab's own writer: a color table per frame, and only the pixels that changed. Four simulated minutes at speed 12 are 401 frames of 640 by 400 pixels in about 6 MB and take some eight seconds to film (measured on 2026-12-05 with software rendering). The window is on screen while it films; where there is no display, SDL's offscreen driver films just the same (`SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`), which is how the tests run it.
 
-**Stored generations.** Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, food, children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 240 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason. The lab keeps this storage itself until Lab has saved user data (issue 475).
+**Stored generations.** Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, role, food (or prey), children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 310 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow, grazers first and hunters after: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason, so generations stored before the hunter senses (format version 1, 21 senses) no longer load. The lab keeps this storage itself until Lab has saved user data (issue 475).
 
-The census of a run without a window lists the creatures by school, the food, the mean and largest generation, and the mean energy. It also shows births, deaths by starvation and age, pieces eaten and rescues since the start.
+The census of a run without a window lists the creatures and the grazers by school, the food, the mean and largest generation, and the mean energy. It also shows births, deaths by starvation and age, pieces eaten and rescues since the start, and last the living hunters and the grazers they caught.
 
 ## Invariants and contracts
 
 - **Deterministic.** The same settings, seed and founders give the same meadow after every tick, on every platform: every draw goes through Kinetra's `random.h`, every length and direction through its `math.h`, and no angle is computed anywhere (a body's direction is a unit vector, a sector is found by comparing coordinates). A recorded fingerprint holds CI's three compilers to it.
 - **Two random streams** per meadow, one for where things appear and one for how genes change, so a change in one does not shift the other.
 - **The school only reads.** `kinetra_evo_school` includes the teachers' headers privately and calls their headless interfaces. `kinetra_evo_logic` depends on `Kinetra::Simulation` and Lab's headless helpers. The school target is the exception described in the [Lab boundaries](../../.agents/README.md#lab-boundaries). When moving the Evo executable to another directory, bring `i4sim-blueprints` alongside it for `--school i4sim` and `--school all`.
-- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues.
-- **Rescue.** Below six creatures a mutated founder walks in every second, so a run never ends empty; the tally counts them, and a run that needed none shows zero.
+- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
+- **Rescue.** Below six grazers a mutated grazer founder walks in every second, so a run never ends empty. Below two hunters, a hunter founder does the same, when the run has one. The tally counts both, and a run that needed none shows zero.
+- **Every creature is accounted for.** The living are the founders, plus births and rescues, less those that starved, aged or were caught.
 
 ## Changing this module
 
@@ -197,7 +219,7 @@ The census of a run without a window lists the creatures by school, the food, th
 
 ## Tests
 
-`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) and the schools (lessons within range, the same lessons twice, a pupil of Demo that imitates and then forages better, a pupil of Dotio that imitates, the census per tribe). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, nothing outside the walls, and a click that opens a brain. The GIF writer is tested against a decoder written for the test (`film_tests.cpp`): frames read back exactly, a still picture costs little, a frame with more colors than a table holds stays close, a long frame fills the dictionary and starts it again. A graphics case films a session and checks the file and what the film did to the session. The archive cases store a grown meadow and read it back bit for bit, found a meadow of exactly its brains, and refuse twelve kinds of damaged file with what is wrong; `kinetra_evo_generations` runs the program twice, storing and then loading. `kinetra_smoke:evo` runs the window for 120 frames, `kinetra_smoke:evo-record` films six simulated seconds into the build directory, and `kinetra_evo_arguments:` checks the program's refusals. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
+`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) the hunters (a hunter that smells, chases and catches a grazer, which feels it coming; lines that keep their role; the account with the caught; a rescue of their own), and the schools (lessons within range, the same lessons twice, a pupil of Demo that imitates and then forages better, a pupil of Dotio that imitates, a pupil of i4sim that beats zero on its own floors, the census per tribe). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, a hunter's ring and dark core, nothing outside the walls, and a click that opens a brain. The GIF writer is tested against a decoder written for the test (`film_tests.cpp`): frames read back exactly, a still picture costs little, a frame with more colors than a table holds stays close, a long frame fills the dictionary and starts it again. A graphics case films a session and checks the file and what the film did to the session. The archive cases store a grown meadow and read it back bit for bit, found a meadow of exactly its brains, and refuse twelve kinds of damaged file with what is wrong; `kinetra_evo_generations` runs the program twice, storing and then loading. `kinetra_smoke:evo` runs the window for 120 frames, `kinetra_smoke:evo-record` films six simulated seconds into the build directory, and `kinetra_evo_arguments:` checks the program's refusals and a census with hunters. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
 
 ```sh
 cmake --build --preset dev --target kinetra_evo_tests kinetra_evo
@@ -212,8 +234,9 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 - A stored generation holds the creatures, not the meadow: a run cannot be continued from the tick it was stored at. The window and a film cannot store yet, only a run without a window.
 - A film is half the window's size, at which the small text of the brain panel cannot be read; a film at full size, or a larger panel while filming, is due.
 - A film shows one run; a film that sets generations side by side, or one made by the daily video's steps (issue 487), is not there yet.
-- Whether Dotio's pupils fare better as predators remains open.
-- Predators and prey, signals between creatures, and learning within a lifetime, as the issue sketches.
+- Whether grazers learn to flee from hunters, and hunters to cut them off, has not been measured. A census of catches per grazer and hunter over long runs would show it.
+- Hunters have the same body as grazers. A hunter that is faster but pays more to live, or a grazer that hides in a herd, is not there yet.
+- Signals between creatures and learning within a lifetime, as the issue sketches.
 - An evolved creature as a short code to share, and an evolved brain back in a lab (issue 480).
 - Neighbors are sensed by their position only: a teacher that avoids by a neighbor's velocity is imitated roughly.
 - Sensing compares every creature with every other; a spatial grid is due before meadows of thousands.
