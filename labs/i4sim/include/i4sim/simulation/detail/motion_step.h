@@ -168,6 +168,9 @@ class MotionStep {
     /// Mover-ticks, over the whole run, in which reciprocal avoidance was infeasible
     /// (`MoverSteering::infeasible_solves()`).
     std::uint64_t infeasible_solves() const { return steering().infeasible_solves(); }
+    /// Mover-ticks, over the whole run, in which guaranteed avoidance had a pair outside the
+    /// guarantee (`MoverSteering::unguarded_solves()`).
+    std::uint64_t unguarded_solves() const { return steering().unguarded_solves(); }
     /// SAFETY STOP: stops that started, over the whole run, and ticks summed over every
     /// mover that the safety stop shortened. A mover stopped in consecutive ticks counts once;
     /// each stop is a tick in which steering would have let it touch.

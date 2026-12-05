@@ -64,6 +64,17 @@ struct GeometrySettings {
     /// takes, and which way two segments cross in the Navigation route of route recovery. Off:
     /// as they round (kinetra::Predicates::filtered).
     bool exact_predicates{};
+    /// Step 6 (D1 A, D2 A, D6): Reciprocal's avoidance keeps movers apart by construction
+    /// (kinetra::AvoidanceGuarantee::hard), and SAFETY STOP is off whatever
+    /// `MotionSettings::safety_stop` says: a contact it misses is counted, not cut. Moving movers
+    /// cooperate; parked, held, junction- and corridor-waiting movers and a right-of-way holder
+    /// are noncooperative, as for the ORCA planes; the borders are fixed boxes with hard
+    /// constraints only, which keep a mover the clearance from a border as from another mover,
+    /// where SAFETY STOP let it come within its border gap; the border step and the stop lines
+    /// shape the velocity avoidance prefers, no longer its result. Only under
+    /// SteeringProfile::reciprocal; the other profiles ignore it. Off: ORCA planes with the minimax
+    /// relaxation, and SAFETY STOP as its setting says.
+    bool guaranteed_avoidance{};
 };
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
@@ -121,13 +132,24 @@ struct MotionSettings {
     /// within 0.05 mm of another mover, where that one stands now, or of a border, whatever
     /// steering chose; the mover brakes at once. Movers then never touch, under every
     /// profile, unless they start touching. On by default; `Simulation::motion().safety_stops()`
-    /// counts how often steering needed it.
+    /// counts how often steering needed it. Guaranteed avoidance turns it off
+    /// (`safety_stop_on()`).
     bool safety_stop{true};
     /// The numerical foundation's switches, every one off by default.
     NumericsSettings numerics;
     /// The switches of geometry and avoidance with a guarantee, every one off by default.
     GeometrySettings geometry;
 };
+/// Whether `settings` steer under guaranteed avoidance: Reciprocal with
+/// `GeometrySettings::guaranteed_avoidance` on.
+constexpr bool guaranteed_avoidance(const MotionSettings &settings) {
+    return settings.profile == SteeringProfile::reciprocal && settings.geometry.guaranteed_avoidance;
+}
+/// Whether SAFETY STOP cuts the moves under `settings`: its setting, unless guaranteed avoidance
+/// takes its place (#245, D6).
+constexpr bool safety_stop_on(const MotionSettings &settings) {
+    return settings.safety_stop && !guaranteed_avoidance(settings);
+}
 /// Top speed of `settings` in millimeters per step, the unit of a mover's `body.velocity`.
 float speed_per_step(const MotionSettings &settings);
 /// Acceleration limit of `settings` in millimeters per step squared, the unit of a mover's
