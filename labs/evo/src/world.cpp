@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 
 namespace evo {
@@ -34,6 +35,16 @@ constexpr float maze_radius_share = .125f;
 constexpr float gate_height_share = .60f;
 /// A quarter of the starting food appears beyond the open gate.
 constexpr int rift_food_share = 4;
+/// A patch fits a maze's narrowest lane, .30 of the half width between the outer wall and the
+/// first maze wall, and the gap at a maze wall's end, .65 of the half height: half of each.
+constexpr float maze_patch_width_share = .15f, maze_patch_height_share = .325f;
+/// The patch regime (with_patches): smell as far as sight, and hearing over 40 units of a
+/// default meadow 64 wide. Measured on 2026-12-05 over seeds 1 to 8 and 30 minutes: with these
+/// values nearly every piece is eaten and founders walk in rarely; with two patches and smell
+/// at half a sense range, three of every fourteen pieces stayed and founders walked in some
+/// 350 times, and hearing gained no more there.
+constexpr int regime_patches = 3;
+constexpr float regime_smell_ranges = 1, regime_hearing_radii = 80;
 
 kinetra::ConvexShape round_shape(kinetra::Vec2 center, float radius) {
     kinetra::ConvexShape shape;
@@ -71,7 +82,7 @@ void validate(const WorldSettings &s) {
     const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
                           std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
                           std::isfinite(s.imitation_rate) && share(s.experience_rate);
-    if (!sizes || !motion || !counts || !energy || !mutation)
+    if (!sizes || !motion || !counts || !energy || !mutation || s.food_patches < 0)
         throw std::invalid_argument("Invalid world settings");
     if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift)
         throw std::invalid_argument("Unknown habitat");
@@ -85,6 +96,23 @@ void validate(const WorldSettings &s) {
     if (s.habitat == Habitat::maze && std::max(s.creature_radius, s.food_radius) >=
                                           std::min(s.half_extents.x, s.half_extents.y) * maze_radius_share)
         throw std::invalid_argument("The maze needs more room for its creatures and food");
+    if (s.food_patches == 0)
+        return;
+    if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
+        throw std::invalid_argument("A patch needs a radius larger than a piece of food and a piece to grow");
+    const bool fits = s.habitat == Habitat::maze
+                          ? s.patch_radius < std::min(s.half_extents.x * maze_patch_width_share,
+                                                      s.half_extents.y * maze_patch_height_share)
+                          : 2 * s.patch_radius < std::min(s.half_extents.x, s.half_extents.y);
+    if (!fits)
+        throw std::invalid_argument("The patches need more room");
+}
+
+WorldSettings with_patches(WorldSettings settings) {
+    settings.food_patches = regime_patches;
+    settings.smell_ranges = regime_smell_ranges;
+    settings.sense.hearing_radii = regime_hearing_radii;
+    return settings;
 }
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
@@ -132,8 +160,14 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         }
     }
     add_boundary_obstacles();
+    // Each patch starts a share of its life further on than the one before, so they wilt in
+    // turn and not all at once. In 64 bits, because the product can pass an int.
+    for (int patch = 0; patch < settings_.food_patches; ++patch) {
+        const auto grown = std::int64_t{patch} * settings_.patch_pieces / settings_.food_patches;
+        patches_.push_back({free_point(settings_.patch_radius), static_cast<int>(grown)});
+    }
     for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
-        food_.push_back(free_point(settings_.food_radius));
+        grow_piece();
     for (int creature = 0; creature < settings_.founders; ++creature)
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
     for (int creature = 0; creature < settings_.hunters; ++creature)
@@ -227,6 +261,7 @@ Creature World::founder_creature(bool mutate, Role role) {
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
     creature.role = role;
+    creature.handicap = founder.handicap;
     return creature;
 }
 
@@ -273,7 +308,10 @@ Senses World::senses_of(const Creature &creature) const {
     sensor.max_speed = settings_.max_speed;
     sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
     sensor.attractor = attractor_of(creature);
-    return sense(sensor, near, obstacles_, settings_.sense);
+    auto felt = sense(sensor, near, obstacles_, settings_.sense);
+    if (creature.handicap == Handicap::deaf)
+        felt[senses::heard_forward] = felt[senses::heard_left] = felt[senses::heard_loud] = 0;
+    return felt;
 }
 
 void World::decide() {
@@ -283,6 +321,8 @@ void World::decide() {
     for (auto &creature : creatures_) {
         creature.felt = senses_of(creature);
         creature.action = creature.learned.decide(creature.felt);
+        if (creature.handicap == Handicap::mute)
+            creature.action.call = 0;
     }
     if (settings_.imitation_rate > 0)
         imitate();
@@ -432,6 +472,7 @@ void World::breed_and_die() {
         child.generation = parent.generation + 1;
         child.tribe = parent.tribe;
         child.role = parent.role;
+        child.handicap = parent.handicap;
         ++tally_.births;
         creatures_.push_back(child);
     }
@@ -470,8 +511,35 @@ void World::grow_food() {
     while (food_due_ >= 1) {
         food_due_ -= 1;
         if (food_.size() < static_cast<std::size_t>(settings_.food_limit))
-            food_.push_back(free_point(settings_.food_radius));
+            grow_piece();
     }
+}
+
+void World::grow_piece() {
+    if (patches_.empty()) {
+        food_.push_back(free_point(settings_.food_radius));
+        return;
+    }
+    auto &patch = patches_[next_patch_];
+    next_patch_ = (next_patch_ + 1) % patches_.size();
+    food_.push_back(patch_point(patch));
+    // A wilted patch leaves its pieces behind and sprouts somewhere else.
+    if (++patch.grown >= settings_.patch_pieces)
+        patch = {free_point(settings_.patch_radius)};
+}
+
+kinetra::Vec2 World::patch_point(const Patch &patch) {
+    // Drawn in the square around the patch until a point falls inside its disc, which about
+    // four of five do; free_point() keeps it out of a rock or wall the patch touches.
+    const kinetra::Vec2 reach{settings_.patch_radius, settings_.patch_radius};
+    const kinetra::Aabb square{patch.center - reach, patch.center + reach};
+    auto point = patch.center;
+    for (int attempt = 0; attempt < placement_tries; ++attempt) {
+        point = free_point(settings_.food_radius, square);
+        if (kinetra::distance(point, patch.center) <= settings_.patch_radius - settings_.food_radius)
+            break;
+    }
+    return point;
 }
 
 void World::rescue() {

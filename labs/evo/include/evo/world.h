@@ -32,6 +32,12 @@ inline constexpr float experience_learning_rate = 0.1f;
 /// other bodies (evo::senses::hunters).
 enum class Role : std::uint8_t { grazer, hunter };
 
+/// What a line of descent lacks, inherited like its tribe and its role: a control for
+/// measuring what calls are worth. A deaf creature hears no call: its three hearing senses
+/// stay zero. A mute one never calls: its Action::call is zero, so it pays nothing for it.
+/// Both keep the brain layout of every other creature.
+enum class Handicap : std::uint8_t { none, deaf, mute };
+
 /// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
 /// `food_energy`. Defaults are the lab's own game.
 struct WorldSettings {
@@ -62,6 +68,15 @@ struct WorldSettings {
     float food_per_second{14};
     int food_limit{260}, food_at_start{160};
     float food_radius{0.25f}, food_energy{1};
+    /// Food in patches. Zero lets food grow at any free point. Otherwise it grows only inside
+    /// this many round patches of `patch_radius`, a piece for each patch in turn, at the same
+    /// `food_per_second` and up to the same `food_limit` for the whole world. A patch that has
+    /// grown `patch_pieces` pieces wilts: it grows nothing more where it stood, the pieces it
+    /// left stay until they are eaten, and it sprouts again at a random free point, clear of
+    /// rocks and walls. The food at the start is grown the same way.
+    int food_patches{0};
+    float patch_radius{3};
+    int patch_pieces{160};
 
     /// Grazers and hunters at the start, each made in turn from the founders of its role
     /// given to the World: mutated copies, or exact ones with `mutate_founders` off, as for a
@@ -105,8 +120,16 @@ struct WorldSettings {
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
 /// values, positive sizes, times, speeds and energies, counts of zero or more, at least one
 /// decision tick, a meadow larger than its largest rock and chances within [0, 1]. A maze
-/// also needs room for its creatures and food in every passage.
+/// also needs room for its creatures and food in every passage. Patches need a radius larger
+/// than a piece of food, at least one piece each, and room: a diameter below the meadow's
+/// smaller half extent, and in a maze a patch that fits its narrowest lane.
 void validate(const WorldSettings &settings);
+
+/// `settings` with the lab's patch regime, where a call could carry news: three patches, a
+/// sense of smell that reaches as far as sight and no farther, and hearing across most of
+/// the default meadow, so a creature that has lost its patch hears others long before it
+/// smells food. Everything else stays as given.
+WorldSettings with_patches(WorldSettings settings);
 
 /// A brain to start a meadow with, the tribe its descendants belong to, and their role.
 struct Founder {
@@ -114,6 +137,16 @@ struct Founder {
     /// A number the caller gives a line of descent, such as the school a founder went to.
     std::uint8_t tribe{};
     Role role{Role::grazer};
+    /// What its whole line lacks; none outside an experiment.
+    Handicap handicap{Handicap::none};
+};
+
+/// A place where food grows while WorldSettings::food_patches is above zero.
+struct Patch {
+    /// Its center in world coordinates; food grows within WorldSettings::patch_radius of it.
+    kinetra::Vec2 center;
+    /// Pieces it has grown since it sprouted here, below WorldSettings::patch_pieces.
+    int grown{};
 };
 
 /// One creature. Positions in world units, velocity in units per second.
@@ -142,6 +175,8 @@ struct Creature {
     std::uint32_t generation{};
     std::uint8_t tribe{};
     Role role{Role::grazer};
+    /// What its line lacks (Founder::handicap).
+    Handicap handicap{Handicap::none};
     /// Pieces of food it ate, or for a hunter grazers it caught, and children it had.
     std::uint32_t eaten{}, children{};
 };
@@ -181,6 +216,8 @@ class World {
     std::span<const Creature> creatures() const { return creatures_; }
     /// The centers of the pieces of food.
     std::span<const kinetra::Vec2> food() const { return food_; }
+    /// The patches food grows in, in the order they take their turn; empty without patches.
+    std::span<const Patch> patches() const { return patches_; }
     /// The rocks: centers and radii.
     std::span<const Neighbor> rocks() const { return rocks_; }
     /// Interior walls in world coordinates.
@@ -201,7 +238,7 @@ class World {
     std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
-    /// given at a decision.
+    /// given at a decision. A deaf creature's hearing senses are zero.
     Senses senses_of(const Creature &creature) const;
     /// The current work target of a grazer, or the nearest food within smell range.
     /// A hunter tracks the nearest grazer within its smell range.
@@ -215,6 +252,9 @@ class World {
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;
+    std::vector<Patch> patches_;
+    /// The patch that grows the next piece.
+    std::size_t next_patch_{};
     std::vector<kinetra::Vec2> stones_;
     std::vector<Neighbor> rocks_;
     std::vector<kinetra::Aabb> walls_;
@@ -253,6 +293,10 @@ class World {
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const;
     void grow_food();
+    /// Adds one piece of food: at a free point, or in the patch whose turn it is.
+    void grow_piece();
+    /// A point for a piece of food inside `patch`.
+    kinetra::Vec2 patch_point(const Patch &patch);
     void rescue();
     void decide();
     /// Each creature's step toward its model, after every creature has decided.

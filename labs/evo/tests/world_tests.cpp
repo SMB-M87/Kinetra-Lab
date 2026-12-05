@@ -9,6 +9,7 @@
 #include <limits>
 #include <random>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -116,6 +117,11 @@ TEST_CASE("a seeded meadow is the recorded one on every platform") {
     run(world, 900);
     CHECK(world.creatures().size() == 106);
     CHECK(fingerprint(world) == 16449226659808426467u);
+    // And among patches, which draw their own places and their pieces'.
+    evo::World patched(evo::with_patches({}), 42, founders);
+    run(patched, 900);
+    CHECK(patched.creatures().size() == 129);
+    CHECK(fingerprint(patched) == 2045233464132327849u);
 }
 
 TEST_CASE("creatures stay between the walls and out of the rocks") {
@@ -172,6 +178,106 @@ TEST_CASE("the maze keeps creatures and food on free floor and its walls enter t
         replay.tick();
     }
     CHECK(fingerprint(world) == fingerprint(replay));
+}
+
+TEST_CASE("food in patches grows inside them, and a patch that has grown its pieces sprouts elsewhere") {
+    evo::WorldSettings settings;
+    settings.founders = 0;
+    settings.rescue_below = 0;
+    settings.food_patches = 2;
+    settings.patch_radius = 2;
+    settings.patch_pieces = 20;
+    settings.food_at_start = 10;
+    settings.food_per_second = 10;
+    settings.food_limit = 1000;
+    evo::World world(settings, 3, {}), replay(settings, 3, {});
+    REQUIRE(world.patches().size() == 2);
+    // The second patch starts half a life on, and the food at the start is grown in turn.
+    CHECK(world.patches()[0].grown == 5);
+    CHECK(world.patches()[1].grown == 15);
+    CHECK(world.food().size() == 10);
+    const auto inside = [&](kinetra::Vec2 piece, std::span<const evo::Patch> patches) {
+        return std::ranges::any_of(patches, [&](const evo::Patch &patch) {
+            return kinetra::distance(piece, patch.center) <= settings.patch_radius - settings.food_radius;
+        });
+    };
+    for (const auto piece : world.food())
+        CHECK(inside(piece, world.patches()));
+    const auto clear = [&](const evo::Patch &patch) {
+        const auto reach =
+            world.settings().half_extents - kinetra::Vec2{settings.patch_radius, settings.patch_radius};
+        const bool between_walls = std::abs(patch.center.x) <= reach.x && std::abs(patch.center.y) <= reach.y;
+        return between_walls && std::ranges::none_of(world.rocks(), [&](const evo::Neighbor &rock) {
+                   return kinetra::distance(patch.center, rock.position) <
+                          rock.radius + settings.patch_radius;
+               });
+    };
+    int moves = 0;
+    for (int tick = 0; tick < 60 * 12; ++tick) {
+        const std::vector<evo::Patch> before(world.patches().begin(), world.patches().end());
+        const auto pieces = world.food().size();
+        world.tick();
+        replay.tick();
+        // Nothing eats here: a new piece is the last one, grown where a patch stood.
+        REQUIRE(world.food().size() <= pieces + 1);
+        if (world.food().size() > pieces)
+            CHECK(inside(world.food().back(), before));
+        for (std::size_t patch = 0; patch < before.size(); ++patch) {
+            const auto &now = world.patches()[patch];
+            CHECK(now.grown < settings.patch_pieces);
+            CHECK(clear(now));
+            if (now.center != before[patch].center) {
+                // It moved because it had grown its last piece, and starts again from none.
+                CHECK(before[patch].grown == settings.patch_pieces - 1);
+                CHECK(now.grown == 0);
+                ++moves;
+            }
+        }
+    }
+    // 130 pieces in turn, 65 and 75 with where the patches began: each grew its twentieth
+    // piece three times.
+    CHECK(world.food().size() == 130);
+    CHECK(moves == 6);
+    // The pieces of a wilted patch stay, so not every piece lies in a patch of now.
+    CHECK(std::ranges::any_of(world.food(),
+                              [&](kinetra::Vec2 piece) { return !inside(piece, world.patches()); }));
+    CHECK(fingerprint(world) == fingerprint(replay));
+    CHECK(evo::World({}, 3, wanderers(3)).patches().empty());
+}
+
+TEST_CASE("patches in a maze keep their food off its walls") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::maze;
+    settings.founders = 0;
+    settings.rescue_below = 0;
+    settings.food_patches = 3;
+    settings.patch_pieces = 12;
+    settings.food_limit = 2000;
+    evo::World world(settings, 8, {});
+    for (int tick = 0; tick < 60 * 20; ++tick)
+        world.tick();
+    CHECK(world.food().size() == 160 + 14 * 20);
+    for (const auto piece : world.food())
+        CHECK(std::ranges::none_of(world.walls(), [&](kinetra::Aabb bounds) {
+            return bounds.expanded({settings.food_radius, settings.food_radius}).overlaps({piece, piece});
+        }));
+}
+
+TEST_CASE("the patch regime changes where food grows and how far a creature smells and hears") {
+    const evo::WorldSettings plain;
+    const auto regime = evo::with_patches(plain);
+    CHECK(regime.food_patches == 3);
+    // A creature smells food as far as it sees, and hears across most of the meadow.
+    CHECK(regime.smell_ranges == 1);
+    CHECK(regime.sense.hearing_radii * regime.creature_radius > regime.half_extents.x);
+    CHECK(regime.sense.radii == plain.sense.radii);
+    CHECK(regime.food_per_second == plain.food_per_second);
+    CHECK(regime.food_limit == plain.food_limit);
+    for (const auto habitat : {evo::Habitat::meadow, evo::Habitat::maze, evo::Habitat::rift}) {
+        auto settings = regime;
+        settings.habitat = habitat;
+        CHECK_NOTHROW(evo::validate(settings));
+    }
 }
 
 TEST_CASE("a long maze step stops at an interior wall and slides along it") {
@@ -517,6 +623,60 @@ TEST_CASE("a creature that calls pays for it, and the census counts it") {
     CHECK(silent.energy - caller.energy == doctest::Approx(0.8f * world.settings().call_cost).epsilon(0.01));
 }
 
+TEST_CASE("a deaf creature hears no call and a mute one makes none") {
+    evo::Genome loud{};
+    // The call's bias alone, as above: it calls at 0.8 and stands still.
+    loud[evo::gene_count - 1] = 4;
+    using evo::Handicap;
+    const std::vector<evo::Founder> founders{{evo::Brain(loud), 0},
+                                             {evo::Brain(loud), 0, evo::Role::grazer, Handicap::mute},
+                                             {evo::Brain{}, 0, evo::Role::grazer, Handicap::deaf},
+                                             {evo::Brain{}, 0}};
+    auto settings = bare(4, 0);
+    // Every creature of this small meadow is within hearing of every other.
+    settings.sense.hearing_radii = 100;
+    evo::World world(settings, 4, founders);
+    run(world, 60);
+    REQUIRE(world.creatures().size() == 4);
+    const auto &caller = world.creatures()[0], &mute = world.creatures()[1], &deaf = world.creatures()[2],
+               &listener = world.creatures()[3];
+    CHECK(caller.action.call == doctest::Approx(0.8f));
+    CHECK(mute.action.call == 0);
+    CHECK(evo::census(world).calling == 1);
+    // The mute one pays as the silent listener does, and hears the caller as it does.
+    CHECK(mute.energy == listener.energy);
+    CHECK(caller.energy < listener.energy);
+    CHECK(listener.felt[evo::senses::heard_loud] > 0);
+    CHECK(mute.felt[evo::senses::heard_loud] > 0);
+    for (const auto &felt : {deaf.felt, world.senses_of(deaf)}) {
+        CHECK(felt[evo::senses::heard_forward] == 0);
+        CHECK(felt[evo::senses::heard_left] == 0);
+        CHECK(felt[evo::senses::heard_loud] == 0);
+    }
+}
+
+TEST_CASE("a line keeps its handicap through births and rescues") {
+    for (const auto handicap : {evo::Handicap::deaf, evo::Handicap::mute}) {
+        auto founders = wanderers(6);
+        founders[0].handicap = handicap;
+        evo::WorldSettings settings;
+        // A meadow that starts this small is below its rescue at once, so founders walk in too.
+        settings.founders = 4;
+        settings.rescue_below = 12;
+        evo::World world(settings, 6, founders);
+        run(world, 60 * 20);
+        CHECK(world.tally().births > 0);
+        CHECK(world.tally().rescued > 0);
+        const bool deaf = handicap == evo::Handicap::deaf;
+        // Random brains call, so a deaf line has callers; a mute line has none to hear.
+        CHECK((evo::census(world).calling > 0) == deaf);
+        for (const auto &creature : world.creatures()) {
+            CHECK(creature.handicap == handicap);
+            CHECK(creature.felt[evo::senses::heard_loud] == 0);
+        }
+    }
+}
+
 TEST_CASE("hunters are rescued apart from grazers") {
     auto settings = bare(0, 1);
     settings.hunter_rescue_below = 3;
@@ -560,6 +720,27 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
     refused([](evo::WorldSettings &s) { s.hunters = 1; });
     const std::vector<evo::Founder> hunter_only{{chaser(), 0, evo::Role::hunter}};
     CHECK_THROWS_AS(evo::World({}, 1, hunter_only), std::invalid_argument);
+    // Patches: a count of zero or more, a piece to grow, a radius beyond a piece's and room.
+    refused([](evo::WorldSettings &s) { s.food_patches = -1; });
+    const auto refused_patch = [&](auto change) {
+        refused([&](evo::WorldSettings &s) {
+            s.food_patches = 2;
+            change(s);
+        });
+    };
+    refused_patch([](evo::WorldSettings &s) { s.patch_pieces = 0; });
+    refused_patch([](evo::WorldSettings &s) { s.patch_radius = s.food_radius; });
+    refused_patch([](evo::WorldSettings &s) { s.patch_radius = std::numeric_limits<float>::quiet_NaN(); });
+    refused_patch([](evo::WorldSettings &s) { s.patch_radius = s.half_extents.y / 2; });
+    refused_patch([](evo::WorldSettings &s) {
+        // Wider than a maze's narrowest lane, which is 9.6 units across.
+        s.habitat = evo::Habitat::maze;
+        s.patch_radius = 5;
+    });
+    // Without patches their other settings are not read.
+    evo::WorldSettings unused;
+    unused.patch_pieces = 0;
+    CHECK_NOTHROW(evo::validate(unused));
 }
 
 TEST_CASE("imitating a better fed neighbor spreads foraging, and is not inherited") {
