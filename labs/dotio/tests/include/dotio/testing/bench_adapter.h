@@ -91,6 +91,11 @@ struct BenchVariant {
     /// object sets it, as Demo's: `pathSmoothing`, a method by kinetra::PathSmoothing's name,
     /// and `pathFollowing`, `"visible"` (PassWithin) or `"pursuit"` (step 6).
     PathSettings paths;
+    /// `"forces": {...}`, the state forces a variant sets, for `kinetra_bench tune` (#248, step 7):
+    /// `wander`, `attack`, `pursue`, `recover` and `kamikaze`, each a number in [0,
+    /// max_state_force]; a force the object leaves out keeps EnemyTuning's default. Only the five
+    /// forces of this tuning are read; its wander mode and paths are the members above.
+    EnemyTuning forces;
 };
 
 /// Dotio's side of one experiment, built from its file's matrix. Every member function is safe
@@ -218,9 +223,11 @@ class BenchMetrics {
 /// Plays `ticks` updates of a game at `difficulty` with `seed`, enemies wandering by
 /// `wander` and their routes smoothed and followed as `paths` asks, against the scripted
 /// player, and counts what happens. With `events`, writes a line per counted event to it:
-/// `tick,slot,event,detail` (see the module README).
+/// `tick,slot,event,detail` (see the module README). The enemies push with the five state forces
+/// of `forces`, by default EnemyTuning's.
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
-                          const PathSettings &paths = {}, std::ostream *events = nullptr);
+                          const PathSettings &paths = {}, std::ostream *events = nullptr,
+                          const EnemyTuning &forces = {});
 
 /// The runs of one variant and difficulty together: sums over their seeds in run order, and
 /// their fingerprints combined in that order, as the behavior benchmark combined them.

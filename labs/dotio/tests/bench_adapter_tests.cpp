@@ -100,6 +100,14 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::fillet);
     CHECK(paths.variants()[0].paths.pursuit);
     CHECK(paths.variants()[1].paths == PathSettings{});
+    // The state forces, for kinetra_bench tune (#248): those the object leaves out keep their
+    // defaults, and a variant without the object has EnemyTuning's.
+    const auto forces = adapter({"easy"}, {{"tuned", R"({"forces": {"pursue": 1.25, "wander": 0}})"}});
+    EnemyTuning expected;
+    expected.pursue_force = 1.25f;
+    expected.wander_force = 0;
+    CHECK(forces.variants()[0].forces == expected);
+    CHECK(bench.variants()[0].forces == EnemyTuning{});
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
@@ -128,6 +136,17 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
               .starts_with("variants.a.paths.pathSmoothing must be one of"));
     CHECK(fault({"easy"}, {{"a", R"({"paths": {"pathFollowing": true}})"}}) ==
           R"(variants.a.paths.pathFollowing must be "visible" or "pursuit")");
+    // The state forces (#248): by their state's name, each from 0 to max_state_force.
+    CHECK(fault({"easy"}, {{"a", R"({"forces": 1})"}}) == "variants.a.forces must be a JSON object");
+    CHECK(fault({"easy"}, {{"a", R"({"forces": {"flee": 1}})"}}) ==
+          "Unknown property in variants.a.forces: flee");
+    CHECK(fault({"easy"}, {{"a", R"({"forces": {"pursue": "fast"}})"}}) ==
+          "variants.a.forces.pursue must be a number from 0 to 3");
+    CHECK(fault({"easy"}, {{"a", R"({"forces": {"attack": -0.5}})"}}) ==
+          "variants.a.forces.attack must be a number from 0 to 3");
+    CHECK(fault({"easy"}, {{"a", R"({"forces": {"kamikaze": 3.5}})"}}) ==
+          "variants.a.forces.kamikaze must be a number from 0 to 3");
+    CHECK(fault({"easy"}, {{"a", R"({"forces": {"recover": 3}})"}}) == "");
     CHECK(fault({"easy"}, {{"a", "{}"}}, 2000000) == "seconds must give 1 to 100000000 ticks");
     CHECK(fault({"easy"}, {{"a", "{}"}}, 0) == "seconds must give 1 to 100000000 ticks");
     CHECK(fault({"easy"}, {{"a", "{}"}}, 180) == "");
@@ -145,9 +164,9 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a gam
         CAPTURE(i);
         CHECK(values(bench, alone[i]) == values(bench, together[i]));
         const auto &run = runs[i];
-        const auto direct =
-            play_behavior(run.seed, bench.difficulties()[run.scenario], bench.ticks(),
-                          bench.variants()[run.variant].wander, bench.variants()[run.variant].paths);
+        const auto &variant = bench.variants()[run.variant];
+        const auto direct = play_behavior(run.seed, bench.difficulties()[run.scenario], bench.ticks(),
+                                          variant.wander, variant.paths, nullptr, variant.forces);
         CHECK(values(bench, direct) == values(bench, alone[i]));
         CHECK(alone[i].ticks == 180);
     }
@@ -234,6 +253,20 @@ TEST_CASE("a run measures how its enemies' paths look (#247)") {
     CHECK(result.measured_legs <= result.pursuit_found + result.pursuit_gave_up);
     if (result.measured_legs > 0)
         CHECK(result.path_length_ratio >= 1);
+}
+
+TEST_CASE("a variant's state forces take effect, and the defaults written out play as none (#248)") {
+    const auto bench =
+        adapter({"hard"},
+                {{"plain", "{}"},
+                 {"defaults", R"({"forces": {"pursue": 0.85, "attack": 0.85, "kamikaze": 1.3}})"},
+                 {"eager", R"({"forces": {"pursue": 1.6}})"}},
+                20);
+    const auto play = [&](std::size_t variant) {
+        return bench.run({.variant = variant, .scenario = 0, .seed = 1}, std::nullopt).fingerprint;
+    };
+    CHECK(play(1) == play(0));
+    CHECK(play(2) != play(0));
 }
 
 TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)") {
