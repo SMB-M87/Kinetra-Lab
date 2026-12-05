@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Game search on Hard (#248): today's pursuit (strength 0) against the default level 2, with today's walker and with the mixed player, thirty seeds of three minutes; it passes when the pursuit duration is not worse than 10 % (the user's decision of 2026-12-05 in #248: the gain of 10 % moves to step 11's tuning and is required at the defaults in step 14), pursuit success not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. Level 2 is the group search of #248's step 8; step 9 adds level 4, reported",
+  "description": "Game search on Hard (#248): today's pursuit (strength 0) against the default level 2, with today's walker and with the mixed player, thirty seeds of three minutes; it passes when the pursuit duration is not worse than 10 % (the user's decision of 2026-12-05 in #248: the gain of 10 % moves to step 11's tuning and is required at the defaults in step 14), pursuit success not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. Level 2 is the group search of #248's step 8; the levels 3 and 4 of step 9 are reported against it in strength-hard.json, since a second candidate here would widen level 2's intervals (Holm)",
   "seconds": 180,
   "budgetSeconds": 60,
   "scenarios": ["hard", "hard:mixed"],

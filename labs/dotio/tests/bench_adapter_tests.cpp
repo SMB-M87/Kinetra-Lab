@@ -116,17 +116,32 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(bench.variants()[0].forces == EnemyTuning{});
     // #248: a player after the difficulty, the capture games, and the strength.
     const auto game =
-        adapter({"hard:mixed", "medium:evader", "easy:kiter", "capture-1", "capture-2"},
-                {{"today", R"({"strength": 0})"}, {"plain", "{}"}, {"level-2", R"({"strength": 2})"}});
+        adapter({"hard:mixed", "medium:evader", "easy:kiter", "capture-1", "capture-2", "capture-3"},
+                {{"today", R"({"strength": 0})"},
+                 {"plain", "{}"},
+                 {"level-2", R"({"strength": 2})"},
+                 {"methods", R"({"budget": 500, "search": "alpha-beta", "strength": 3})"},
+                 {"tree", R"({"strength": 4, "search": "monte-carlo"})"}});
     CHECK(game.settings() ==
           std::vector<BenchScenario>{{.difficulty = Difficulty::hard, .player = PlayerStrategy::mixed},
                                      {.difficulty = Difficulty::medium, .player = PlayerStrategy::evader},
                                      {.difficulty = Difficulty::easy, .player = PlayerStrategy::kiter},
                                      {.capture_pursuers = 1},
-                                     {.capture_pursuers = 2}});
+                                     {.capture_pursuers = 2},
+                                     {.capture_pursuers = 3}});
     CHECK(game.variants()[0].strength == 0);
     CHECK(game.variants()[1].strength == 0);
     CHECK(game.variants()[2].strength == 2);
+    CHECK_FALSE(game.variants()[2].level);
+    // Step 9: a level's method and budget, whatever the keys' order, on the strength's level.
+    auto methods = strength_levels[3];
+    methods.budget = 500;
+    methods.monte_carlo_from = 0;
+    CHECK(game.variants()[3].strength == 3);
+    CHECK(game.variants()[3].level == methods);
+    auto tree = strength_levels[4];
+    tree.monte_carlo_from = 1;
+    CHECK(game.variants()[4].level == tree);
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
@@ -139,18 +154,29 @@ TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, r
 
 TEST_CASE("an adapter names what is wrong with its experiment") {
     const std::string known = "; Dotio knows easy, medium and hard, each with :mixed, :evader or :kiter, and "
-                              "capture-1 and capture-2";
+                              "capture-1, capture-2 and capture-3";
     CHECK(fault({"nightmare"}, {{"a", "{}"}}) == "Unknown scenario nightmare" + known);
     CHECK(fault({"Easy"}, {{"a", "{}"}}) == "Unknown scenario Easy" + known);
-    CHECK(fault({"capture-3"}, {{"a", "{}"}}) == "Unknown scenario capture-3" + known);
+    CHECK(fault({"capture-4"}, {{"a", "{}"}}) == "Unknown scenario capture-4" + known);
     CHECK(fault({"hard:runner"}, {{"a", "{}"}}) ==
           "Unknown player runner in scenario hard:runner; Dotio's players are mixed, evader and kiter");
     CHECK(fault({"hard:"}, {{"a", "{}"}}) ==
           "Unknown player  in scenario hard:; Dotio's players are mixed, evader and kiter");
-    // The strength (#248): a level from 0 to 4, and only 0 to 2 until step 9 adds MCTS.
+    // The strength (#248): a level from 0 to 4; the search and budget of step 9 on a level above 0.
     CHECK(fault({"easy"}, {{"a", R"({"strength": 1})"}}) == "");
-    CHECK(fault({"easy"}, {{"a", R"({"strength": 3})"}}) ==
-          "variants.a.strength 3: only 0 to 2 run until #248's step 9 adds the levels 3 and 4");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 4})"}}) == "");
+    CHECK(fault({"easy"}, {{"a", R"({"search": "alpha-beta"})"}}) ==
+          "variants.a: search and budget need a strength of 1 or more");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 0, "budget": 10})"}}) ==
+          "variants.a: search and budget need a strength of 1 or more");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "search": "minimax"})"}}) ==
+          R"(variants.a.search must be "alpha-beta" or "monte-carlo")");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "budget": 0})"}}) ==
+          "variants.a.budget must be a whole number from 1 to 1000000");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "budget": 2.5})"}}) ==
+          "variants.a.budget must be a whole number from 1 to 1000000");
+    CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "budget": 1000001})"}}) ==
+          "variants.a.budget must be a whole number from 1 to 1000000");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 5})"}}) ==
           "variants.a.strength must be a level from 0 to 4");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 0.5})"}}) ==
@@ -438,7 +464,7 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 9);
+    CHECK(files == 12);
 }
 
 TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)") {
@@ -450,11 +476,13 @@ TEST_CASE("a game run times its slowest decision, and the variant at strength 0 
     CHECK(plain.slowest_decision <= plain.slowest_tick);
 }
 
-TEST_CASE("the strengths 1 and 2 play other games, the same on one and four threads (#248)") {
+TEST_CASE("the strengths 1 to 4 play other games, the same on one and four threads (#248)") {
     const auto bench = adapter({"hard", "hard:mixed"},
                                {{"today", R"({"strength": 0})"},
                                 {"level-1", R"({"strength": 1})"},
-                                {"level-2", R"({"strength": 2})"}},
+                                {"level-2", R"({"strength": 2})"},
+                                {"level-3", R"({"strength": 3})"},
+                                {"level-4", R"({"strength": 4})"}},
                                20);
     const auto runs = kinetra::experiment_runs(matrix(bench));
     const auto play = [&](const kinetra::ExperimentRun &run) { return bench.run(run, std::nullopt); };
@@ -466,7 +494,7 @@ TEST_CASE("the strengths 1 and 2 play other games, the same on one and four thre
         CHECK(values(bench, alone[i]) == values(bench, together[i]));
     }
     // Each level plays another game than level 0 on some seed.
-    for (std::size_t level = 1; level <= 2; ++level) {
+    for (std::size_t level = 1; level <= 4; ++level) {
         CAPTURE(level);
         bool differs = false;
         for (std::size_t i = 0; i < runs.size(); ++i)
@@ -477,7 +505,7 @@ TEST_CASE("the strengths 1 and 2 play other games, the same on one and four thre
         CHECK(differs);
     }
     CHECK_THROWS_AS(play_behavior(1, Difficulty::hard, 60, WanderMode::steering, {}, nullptr,
-                                  PlayerStrategy::walker, {}, 3),
+                                  PlayerStrategy::walker, {}, 5),
                     std::invalid_argument);
 }
 
@@ -583,8 +611,8 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
         CHECK(std::tuple(again.capture_gap, again.capture_optimal, again.uncaptured, again.ticks) ==
               std::tuple(run.capture_gap, run.capture_optimal, run.uncaptured, run.ticks));
     }
-    CHECK_THROWS_AS(play_capture(1, 3), std::invalid_argument);
-    CHECK_THROWS_AS(play_capture(1, 1, 3), std::invalid_argument);
+    CHECK_THROWS_AS(play_capture(1, 0), std::invalid_argument);
+    CHECK_THROWS_AS(play_capture(1, 1, 5), std::invalid_argument);
     // Two pursuers, through the adapter, which writes a log without events.
     const auto bench = adapter({"capture-2"}, {{"today", R"({"strength": 0})"}});
     const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_capture";
@@ -597,6 +625,34 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
     CHECK(run.ticks <= 3 * (run.capture_optimal + run.capture_gap));
     CHECK(run.fingerprint == BehaviorRun{}.fingerprint);
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE(
+    "three pursuers chase an evader that searches, the same per seed, and the tree search plays (#248)") {
+    for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+        CAPTURE(seed);
+        for (const int strength : {0, 2, 3}) {
+            CAPTURE(strength);
+            const auto run = play_capture(seed, 3, strength);
+            CHECK(run.capture_starts == 1);
+            CHECK(run.capture_optimal == 0);
+            // The gap is the rounds to capture, at most the cap, which an uncaptured game takes.
+            CHECK(run.capture_gap >= 1);
+            CHECK(run.capture_gap <= 60);
+            CHECK((run.uncaptured == 1) == (run.capture_gap == 60));
+            const auto again = play_capture(seed, 3, strength);
+            CHECK(std::tuple(again.capture_gap, again.uncaptured, again.ticks) ==
+                  std::tuple(run.capture_gap, run.uncaptured, run.ticks));
+        }
+    }
+    // Level 3's tree search and its alpha-beta play other games on some seed.
+    auto alpha_beta = strength_levels[3];
+    alpha_beta.monte_carlo_from = 0;
+    bool differs = false;
+    for (std::uint32_t seed = 1; seed <= 6 && !differs; ++seed)
+        differs = play_capture(seed, 3, 3).ticks != play_capture(seed, 3, 3, alpha_beta).ticks;
+    CHECK(differs);
+    CHECK_THROWS_AS(play_capture(1, 4, 3), std::invalid_argument);
 }
 
 TEST_CASE("the searching levels never beat the exact value, are the same per seed, and level 2 captures "

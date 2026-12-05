@@ -62,9 +62,5 @@ void validate(const EnemyTuning &tuning) {
     if (tuning.strength < 0 || tuning.strength > max_strength)
         throw std::invalid_argument("Dotio strength must be a level from 0 to " +
                                     std::to_string(max_strength));
-    if (tuning.strength > searched_strength)
-        throw std::invalid_argument("Dotio strength " + std::to_string(tuning.strength) + ": only 0 to " +
-                                    std::to_string(searched_strength) +
-                                    " run until #248's step 9 adds the levels 3 and 4");
 }
 } // namespace dotio

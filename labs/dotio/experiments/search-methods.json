@@ -1,0 +1,16 @@
+{
+  "lab": "dotio",
+  "description": "Alpha-beta against Monte Carlo tree search for three pursuers at equal budgets (#248, step 9, D1): the capture game with three pursuers against an evader that searches by alpha-beta (20,000 nodes), five hundred seeds from 501, which no setting was chosen on (the seeds 201 to 500 chose the tree search's exploration and playout), both methods at level 3's budget, 2,000 nodes against 2,000 iterations. Tree search keeps the threshold only if it wins: it passes when its capture gap, the rounds to capture, is better than alpha-beta's",
+  "seconds": 1,
+  "budgetSeconds": 300,
+  "scenarios": ["capture-3"],
+  "seeds": {"from": 501, "count": 500},
+  "baseline": "alpha-beta",
+  "gates": [
+    {"metric": "capture_gap", "rule": "better", "margin": 0}
+  ],
+  "variants": {
+    "alpha-beta": {"strength": 3, "search": "alpha-beta"},
+    "monte-carlo": {"strength": 3, "search": "monte-carlo"}
+  }
+}

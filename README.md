@@ -93,6 +93,7 @@ Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before compet
 | --- | --- |
 | **Meadow**. The three tribes fan out around the rocks. The graph shows the population climbing and then falling. | ![Evo meadow with red, blue and gold creatures foraging between rocks](docs/media/evo-meadow-clip.gif) |
 | **Maze**. The same three tribes find food along the walls and through gaps at alternating ends. | ![Evo maze with all three tribes moving through gaps between the corridors](docs/media/evo-maze-clip.gif) |
+| **Hunters and calls**. Red rings are hunters schooled at Demo, chasing the grazers they smell. Pale circles mark creatures that call: a signal whose meaning is left to evolution. The graph shows the hunters in red at the foot of each bar. | ![Evo meadow with ringed hunters chasing grazers and pale circles around calling creatures](docs/media/evo-hunters-clip.gif) |
 | **Brain inspector**. A circle marks a gold creature's sensing range. The orange and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected gold creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
 The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)

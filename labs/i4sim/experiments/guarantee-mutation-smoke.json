@@ -1,0 +1,18 @@
+{
+  "lab": "i4sim",
+  "description": "Smoke of the mutation check of i4sim's guarantee gate (#245, step 9), for CI: guarantee.json's contact gate (tier 1 at most 0 in every run) on two floors, two seeds of 120 s, at the default step: Reciprocal with the guarantee passes it, each deliberate fault in the guarantee fails it. The throughput gate needs more pairs and is left to guarantee-mutation.json.",
+  "seconds": 120,
+  "warmupSeconds": 10,
+  "scenarios": ["4320x2400", "8640x4800"],
+  "seeds": [1, 2],
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "steering_contact_s", "rule": "at_most", "limit": 0}
+  ],
+  "variants": {
+    "reciprocal": {"profile": "reciprocal"},
+    "guaranteed": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}},
+    "drop-hard-constraint": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}},
+    "minimax-relaxation": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}}
+  }
+}

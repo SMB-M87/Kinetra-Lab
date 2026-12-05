@@ -1,0 +1,20 @@
+{
+  "lab": "dotio",
+  "description": "Strength levels in the capture game (#248, step 9): the levels 3 and 4 against level 2 on the bounded 16x16-cell arenas, with one and two pursuers against the best evader by retrograde analysis and with three against an evader that searches by alpha-beta (20,000 nodes; no exact value, so the gap is the rounds to capture), two hundred seeds; it passes when the capture gap is not worse than 10 % and the uncaptured starts not worse than one in a hundred. With one or two pursuers every level searches by alpha-beta; the alpha-beta variants search three by alpha-beta too",
+  "seconds": 1,
+  "budgetSeconds": 300,
+  "scenarios": ["capture-1", "capture-2", "capture-3"],
+  "seeds": {"from": 1, "count": 200},
+  "baseline": "level-2",
+  "gates": [
+    {"metric": "capture_gap", "rule": "not_worse", "floor": 0, "relative": 0.1},
+    {"metric": "uncaptured", "rule": "not_worse", "floor": 0.01, "relative": 0}
+  ],
+  "variants": {
+    "level-2": {"strength": 2},
+    "level-3": {"strength": 3},
+    "level-4": {"strength": 4},
+    "level-3-alpha-beta": {"strength": 3, "search": "alpha-beta"},
+    "level-4-alpha-beta": {"strength": 4, "search": "alpha-beta"}
+  }
+}

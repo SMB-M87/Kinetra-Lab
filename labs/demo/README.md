@@ -288,6 +288,7 @@ Waiting is Kinetra's `ProgressWindows` with windows of 0.1 simulated seconds and
 | [smoke.json](experiments/smoke.json) | Corridor, Chaos, Fleet and `terrain-24`, 2 seeds of 2 s, both models | `kinetra_demo_bench_smoke`: run on two threads and on one, equal |
 | [comparison-smoke.json](experiments/comparison-smoke.json) | Bottleneck, 10 seeds of 10 s: reciprocal avoidance as the `baseline`, a copy of it and legacy steering | `kinetra_demo_bench_smoke`: the copy *equivalent*, legacy steering *worse* on tier 2, and two outputs of it equivalent by `compare` |
 | [convergence.json](experiments/convergence.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance at 60, 120 and 240 ticks per second against 480 as the `baseline`, under three `gates` | Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244), D9; [convergence](#convergence)) |
+| [guarantee-mutation.json](experiments/guarantee-mutation.json), [guarantee-mutation-smoke.json](experiments/guarantee-mutation-smoke.json) | Every scenario of `guarantee.json` but Swarm, 30 seeds of 60 s, and Bottleneck with two seeds: reciprocal avoidance as the `baseline`, with the guarantee, and with each of two faults in it, under its contact gate | #245's mutation check ([the guarantee](#the-guarantee)): the guarantee passes, each fault fails; the smoke is `kinetra_bench_guarantee_mutation:demo` |
 | [guarantee.json](experiments/guarantee.json) | Every showcase and `terrain-48`, 30 seeds of 60 s, reciprocal avoidance with the guarantee against without as the `baseline`, under two `gates` | #245's acceptance for Demo ([the guarantee](#the-guarantee)): no contact episode between two agents in any run, legs per minute *not worse* within 1 % |
 | [paths.json](experiments/paths.json) | Every showcase and `terrain-24`, 30 seeds of 60 s, today's routes (`grid`, the `baseline`) against `smoothed`, Demo's choice (`funnel_catmull_rom` with pursuit), under six `gates` | #247's acceptance for Demo ([paths](#paths)) |
 | [flow-fields-rally.json](experiments/flow-fields-rally.json), [flow-fields-bottleneck.json](experiments/flow-fields-bottleneck.json) | Rally or Bottleneck, 30 seeds of 60 s, each agent's own route (`routes`, the `baseline`) against `fields`, under three `gates` each | #247's acceptance of flow fields ([flow fields](#flow-fields)) |
@@ -501,6 +502,17 @@ Why the guarantee falls short, found with a trace of each tick's `kinetra::Avoid
 - Legs per minute −6.7 % [−7.3, −6.0], against −29.7 % before; waiting +844 %, most of it in Bottleneck (1.3 against 44.8 agent-seconds) and Chaos (3.2 against 31.2), where agents now wait their turn instead of touching.
 
 The switch stays off; [Open points](#open-points) has what remains.
+
+**The mutation check** (#245, step 9): [guarantee-mutation.json](experiments/guarantee-mutation.json) breaks the guarantee on purpose and requires the contact gate to fail. A variant turns a fault on with `"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "<name>"}` (`GeometrySettings::guarantee_mutation`, `kinetra::GuaranteeMutation`): `drop_hard_constraint` leaves out each solve's tightest hard constraint, `minimax_relaxation` relaxes the hard and ORCA planes alike, as before the guarantee. It runs `guarantee.json`'s contact gate alone over every scenario but Swarm, 30 seeds of 60 s: Swarm's authored start overlaps, outside the guarantee, and legs per minute fail on `main` already, so a check that needs the guarantee to pass can only use the gate that guards it, where it holds. Measured on 2026-12-05 (Kinetra `da55585`, Linux, GCC, Release), agent-pair contact episodes per run:
+
+| Variant | Maze | Bottleneck | Every other scenario | Gate |
+| --- | --- | --- | --- | --- |
+| Reciprocal avoidance, the `baseline` | 0.9 | 8.07 | Chaos 1.43, the rest 0 | |
+| With the guarantee | 0 | 0 | 0 | passes, 0 in all 270 runs |
+| `drop_hard_constraint` | 0.033 (1 run) | 0.13 (4 runs) | 0 | fails |
+| `minimax_relaxation` | 0 | 1.47 (29 runs) | 0 | fails |
+
+The run exits 1. The dropped constraint touches seldom, as the other hard constraints and the ORCA planes still hold most pairs apart, but the gate asks zero in every run. CTest runs the smoke, [guarantee-mutation-smoke.json](experiments/guarantee-mutation-smoke.json) (Bottleneck, seeds 24 and 27, where both faults touch; about 2 s in Release), as `kinetra_bench_guarantee_mutation:demo`.
 
 #### Tuning
 

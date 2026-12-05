@@ -51,13 +51,31 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
     }
     out[senses::speed] = kinetra::length(sensor.velocity) / sensor.max_speed;
     out[senses::hunger] = sensor.hunger;
+    const float hearing = range.hearing_radii * sensor.radius;
+    float loudest = 0;
     for (const auto &neighbor : neighbors) {
         const auto offset = neighbor.position - sensor.position;
         const float gap = kinetra::length(offset) - neighbor.radius - sensor.radius;
+        if (neighbor.call > 0 && gap < hearing) {
+            const float loud = neighbor.call * nearness(gap, hearing);
+            if (loud > loudest) {
+                loudest = loud;
+                const auto direction = to_body(kinetra::normalized(offset), sensor.facing);
+                out[senses::heard_forward] = direction.x;
+                out[senses::heard_left] = direction.y;
+                out[senses::heard_loud] = loud;
+            }
+        }
         if (gap >= reach)
             continue;
-        auto &slot = out[senses::neighbors + sector_of(to_body(offset, sensor.facing))];
-        slot = std::max(slot, nearness(gap, reach));
+        const auto sector = sector_of(to_body(offset, sensor.facing));
+        const float near = nearness(gap, reach);
+        auto &slot = out[senses::neighbors + sector];
+        slot = std::max(slot, near);
+        if (neighbor.hunter) {
+            auto &danger = out[senses::hunters + sector];
+            danger = std::max(danger, near);
+        }
     }
     kinetra::ConvexShape self;
     self.points[0] = sensor.position;

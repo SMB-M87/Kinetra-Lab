@@ -219,6 +219,17 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.geometry.guaranteedAvoidance must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
+    // Step 9's mutation by name, and only with the guarantee it breaks.
+    const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
+    for (const auto *mutation : {R"("drop")", "true"})
+        expect(
+            fault({"test-environment"},
+                  {{"a", std::string(R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": )") +
+                             mutation + "}}"}}),
+            std::string("variants.a.geometry.guaranteeMutation") + known);
+    expect(
+        fault({"test-environment"}, {{"a", R"({"geometry": {"guaranteeMutation": "minimax_relaxation"}})"}}),
+        "variants.a.geometry.guaranteeMutation needs guaranteedAvoidance");
 }
 
 TEST_CASE("a variant's geometry object turns #245's switches on apart from its motion settings") {
@@ -232,6 +243,22 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
     CHECK(bench.variants()[0].settings.profile == SteeringProfile::reciprocal);
     CHECK_FALSE(bench.variants()[1].settings.geometry.exact_predicates);
     CHECK_FALSE(bench.variants()[2].settings.geometry.exact_predicates);
+    for (const auto &variant : bench.variants())
+        CHECK(variant.settings.geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
+    // Step 9's faults in the guarantee, by name, for the mutation check; "none" is the guarantee.
+    const auto mutated = adapter(
+        {"test-environment"},
+        {{"drop",
+          R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}})"},
+         {"minimax",
+          R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}})"},
+         {"none", R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "none"}})"}});
+    CHECK(mutated.variants()[0].settings.geometry.guarantee_mutation ==
+          kinetra::GuaranteeMutation::drop_hard_constraint);
+    CHECK(mutated.variants()[1].settings.geometry.guarantee_mutation ==
+          kinetra::GuaranteeMutation::minimax_relaxation);
+    CHECK(mutated.variants()[2].settings.geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
+    CHECK(mutated.variants()[0].settings.geometry.guaranteed_avoidance);
     const auto parts = split_variant(R"({"geometry": {"exactPredicates": false}, "speed": 300})");
     CHECK(parts.geometry == R"({"exactPredicates":false})");
     CHECK(parts.motion == R"({"speed":300})");

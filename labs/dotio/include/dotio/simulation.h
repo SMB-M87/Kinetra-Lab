@@ -213,6 +213,10 @@ class Simulation {
     void plan_pursuits() { pursuit_.plan(*this); }
     /// The pursuit group of the last decision tick, none at strength 0 or without one.
     const std::optional<PursuitGroup> &pursuit_group() const { return pursuit_.group(); }
+    /// For experiments that compare a level's settings (#248, step 9): the strength level the
+    /// pursuit group plays instead of strength_levels[enemy_tuning().strength], or none for that
+    /// one again. Kept until changed, across initialize() and reset().
+    void override_strength_level(std::optional<StrengthLevel> level) { pursuit_.override_level(level); }
 
     /// Whether enemies that follow a route (pursue, recover, path wander) pass each other
     /// head-on in agreed side lanes (kinetra::PassingCoordinator). Off in a new world;

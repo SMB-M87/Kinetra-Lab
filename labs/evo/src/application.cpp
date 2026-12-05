@@ -53,8 +53,9 @@ void Application::sample() {
     const auto count = census(world_);
     if (history_.size() == history_limit)
         history_.erase(history_.begin());
-    history_.push_back(
-        {static_cast<std::uint16_t>(std::min<std::size_t>(count.population, 0xffff)), count.mean_generation});
+    history_.push_back({static_cast<std::uint16_t>(std::min<std::size_t>(count.population, 0xffff)),
+                        count.mean_generation,
+                        static_cast<std::uint16_t>(std::min<std::size_t>(count.hunters, 0xffff))});
     next_sample_tick_ = world_.ticks() + real_time_ups;
 }
 

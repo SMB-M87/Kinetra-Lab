@@ -239,6 +239,8 @@ kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion) {
     // assumes by default, and brakes at the acceleration limit, its default deceleration.
     avoidance.guarantee =
         guaranteed_avoidance(motion.settings) ? AvoidanceGuarantee::hard : AvoidanceGuarantee::off;
+    // A bench variant's fault for the guarantee gate's mutation check; none by default.
+    avoidance.mutation = motion.settings.geometry.guarantee_mutation;
     return avoidance;
 }
 

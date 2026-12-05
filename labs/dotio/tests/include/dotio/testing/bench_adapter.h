@@ -11,6 +11,7 @@
 // It took over the statistics of kinetra_dotio_behavior_benchmark: the same scripted player,
 // the same observation and the same fingerprint per seed, so the benchmark's tables follow from
 // runs.csv.
+#include "dotio/ai/pursuit_search.h"
 #include "dotio/difficulty.h"
 
 #include <kinetra/experiment/runner.h>
@@ -127,13 +128,19 @@ struct BenchVariant {
     /// and `pathFollowing`, `"visible"` (PassWithin) or `"pursuit"` (step 6).
     PathSettings paths;
     /// `"strength": 0`, how well the enemies think (#248, D5, EnemyTuning::strength): 0 is
-    /// today's pursuit, 1 and 2 the group search; 3 and 4 fail until #248's step 9 adds them.
+    /// today's pursuit, 1 to 4 the group search.
     int strength{};
     /// `"forces": {...}`, the state forces a variant sets, for `kinetra_bench tune` (#248, step 7):
     /// `wander`, `attack`, `pursue`, `recover` and `kamikaze`, each a number in [0,
     /// max_state_force]; a force the object leaves out keeps EnemyTuning's default. Only the five
     /// forces of this tuning are read; its wander mode and paths are the members above.
     EnemyTuning forces;
+    /// The strength level played instead of strength_levels[strength], when the variant sets
+    /// one of its settings (#248, step 9, Simulation::override_strength_level()):
+    /// `"search": "alpha-beta"` searches every group by alpha-beta, `"search": "monte-carlo"`
+    /// every group by Monte Carlo tree search, and `"budget": N` (1 to 1,000,000) sets the nodes
+    /// or iterations of each search. Both need a strength of 1 or more.
+    std::optional<StrengthLevel> level;
 };
 
 /// Dotio's side of one experiment, built from its file's matrix. Every member function is safe
@@ -269,11 +276,13 @@ class BenchMetrics {
 /// (EnemyTuning::strength, #248), against the scripted `player`, and counts what happens. With
 /// `events`, writes a line per counted event to it: `tick,slot,event,detail` (see the module
 /// README). The enemies push with the five state forces of `forces`, by default EnemyTuning's.
-/// Throws std::invalid_argument for a strength that does not run.
+/// With `level`, the pursuit group plays it instead of the strength's level
+/// (Simulation::override_strength_level()). Throws std::invalid_argument for a strength out of
+/// range.
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths = {}, std::ostream *events = nullptr,
                           PlayerStrategy player = PlayerStrategy::walker, const EnemyTuning &forces = {},
-                          int strength = 0);
+                          int strength = 0, const std::optional<StrengthLevel> &level = std::nullopt);
 
 /// A bounded arena of the capture game (#248): the largest connected part of the free cells of
 /// a 16×16-cell cut from Dotio's terrain, as a graph whose vertices are those cells, linked as
@@ -294,15 +303,17 @@ CaptureArena capture_arena(std::uint32_t seed);
 
 /// Plays the capture game on the arena of `seed` with `pursuers` (1 or 2) of the evader's speed,
 /// captured when a pursuer's cell sees the evader's, at `strength`: at 0 each pursuer steps
-/// along a shortest route to the evader, ties by vertex; at 1 and 2 the pursuers play the line
-/// of best play of the level's search (dotio::PursuitSearch), together as one group when the
+/// along a shortest route to the evader, ties by vertex; above, the pursuers play the line of
+/// best play of the level's search (dotio::PursuitSearch), together as one group when the
 /// level's group holds them all, else each alone, with the noise from a stream of the seed's
-/// own and no reaction time. retrograde_analysis() gives every
+/// own and no reaction time; `level`, when set, instead of the strength's. With one or two
+/// pursuers, the levels 3 and 4 search by alpha-beta. retrograde_analysis() gives every
 /// start's exact value; the start is drawn among those captured in four rounds or more under
 /// best play, the evader plays the table's best move (ties by PursuitGame's order), and the
 /// game ends at a capture or after the cap, four times the value plus 20 rounds. Counts the
 /// gap, the value and whether it ended uncaptured; `ticks` are the moves played.
-BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength = 0);
+BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength = 0,
+                         const std::optional<StrengthLevel> &level = std::nullopt);
 
 /// The runs of one variant and difficulty together: sums over their seeds in run order, and
 /// their fingerprints combined in that order, as the behavior benchmark combined them.
