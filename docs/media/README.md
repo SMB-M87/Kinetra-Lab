@@ -1,6 +1,6 @@
 # Screenshots, clips and demo video
 
-Real application captures behind the project's README, what each one shows, and how to refresh them. The README's [section per lab](../../README.md#the-labs) opens with the tour's thumbnail and shows the clips; the launcher pages and the full-size application screenshots are listed here, and the module READMEs link them. Every screenshot, clip and the tour video come from [`kinetra_capture`](../../tools/capture/README.md), which renders the real sessions offscreen with a fixed seed and scripted input. The same tool renders the shared-UI GIFs of Kinetra's README into Kinetra's [media guide](../../external/Kinetra/docs/media/README.md).
+The project's README shows real application captures. `kinetra_capture` renders the Demo, Dotio, i4sim, launcher and shared UI captures, plus the tour video, from offscreen sessions with a fixed seed and scripted input. Evo records its own clip. [Lab gallery](../../README.md#the-labs) · [Capture tool](../../tools/capture/README.md) · [Kinetra media guide](../../external/Kinetra/docs/media/README.md)
 
 ## Table of contents
 
@@ -35,6 +35,7 @@ Real application captures behind the project's README, what each one shows, and 
 | [i4sim-preview.png](i4sim-preview.png) | The launcher's i4sim still before it is scaled down: the small floor `1680x960+` (4 producers) whole, two wheel notches closer than the session frames it, with the same settings and Debug Mode off, at the first moment of its first minute in which most movers drive, without the statistics lines |
 | [i4sim-clip.gif](i4sim-clip.gif), [i4sim-debug-clip.gif](i4sim-debug-clip.gif) | The same floor and settings for twelve seconds at the session's 200 ticks per second, in both views; the debug clip has the menu closed |
 | [i4sim-showcase-junction-crossing-clip.gif](i4sim-showcase-junction-crossing-clip.gif), [i4sim-showcase-corridor-passing-clip.gif](i4sim-showcase-corridor-passing-clip.gif), [i4sim-showcase-corridor-recovery-clip.gif](i4sim-showcase-corridor-recovery-clip.gif), [i4sim-showcase-predictive-passing-clip.gif](i4sim-showcase-predictive-passing-clip.gif), [i4sim-showcase-h-crossing-clip.gif](i4sim-showcase-h-crossing-clip.gif), [i4sim-showcase-make-way-clip.gif](i4sim-showcase-make-way-clip.gif) | The six i4sim [showcase scenes](../../labs/i4sim/blueprints/README.md#showcase-scenes), each one full cycle in Debug Mode at 200 ticks per second, so each lasts as long as its scene's cycle |
+| [evo-maze-clip.gif](evo-maze-clip.gif) | Evo with seed 1 and both schools. Red Demo and blue Dotio creatures forage and reproduce around the maze walls. The 640 × 400 clip plays 96 simulated seconds in eight seconds. |
 | [kinetra-lab-tour-thumbnail.png](kinetra-lab-tour-thumbnail.png) | The README's picture of the tour, linked to the [YouTube video](https://youtu.be/jkPwx831MOU): four moments of the video (the launcher, Demo, Dotio and i4sim) in a 2 × 2 mosaic at 1280 × 720, with a play button. A picture and not the video, because GitHub plays a video in a README only as an uploaded attachment of at most 10 MB on a free plan |
 | [2026-11-26-i4sim-stall-inspector.png](2026-11-26-i4sim-stall-inspector.png), [2026-11-27-hud-error-style-hud.png](2026-11-27-hud-error-style-hud.png), [2026-11-27-hud-error-style-menu.png](2026-11-27-hud-error-style-menu.png), [2026-11-27-hud-error-style-no-catalog.png](2026-11-27-hud-error-style-no-catalog.png), [2026-11-27-i4sim-make-way.png](2026-11-27-i4sim-make-way.png), [2026-12-02-dotio-maze-shuffle.png](2026-12-02-dotio-maze-shuffle.png), [demo-agent-inspector.png](demo-agent-inspector.png), [dotio-agent-inspector.png](dotio-agent-inspector.png), [i4sim-agent-inspector.png](i4sim-agent-inspector.png) | Screenshots that design documents in the [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents) show, taken by hand for their pull requests and named by date or by what they show. They record that moment and are never refreshed; a new one goes here too, not next to its design document |
 
@@ -60,6 +61,7 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 | Demo (`labs/demo/`): its scene, drawing, rows or tuning | `demo`, `demo-debug`, `demo-aids`, `demo-preview` with `launcher`, `demo-clip`, `demo-debug-clip`, and the `demo-<scenario>-clip` of each scenario it changes (Gravity to Swarm); its scenario list also `launcher-demo-scenarios` |
 | Dotio (`labs/dotio/`) | `dotio`, `dotio-preview` with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`; its difficulties also `launcher-difficulty` |
 | i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, `i4sim-preview` with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
+| Evo's maze, schools, world or drawing | `evo-maze-clip` |
 | The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty` |
 | The shared Lab policy (`labs/shared/`): settings rows, debug rows, inspector layout | The captures that show the changed panel: `dotio-settings` for the settings rows, the `*-debug` screenshots for the debug menu |
 | A capture script (`tools/capture/`) | The scenes whose script changed; a change to `Stage` or the GIF step all captures |
@@ -73,7 +75,15 @@ cmake --build --preset graphics --target kinetra_capture
 tools/capture/capture_media.sh
 ```
 
-The script needs ffmpeg for the GIFs. It writes every PNG and GIF into this directory, and the shared-UI GIFs into `external/Kinetra/docs/media`; `tools/capture/capture_media.sh build-graphics <scene>...` refreshes only some, as the table above names them. Look at every refreshed file before committing it: a script that clicks a menu row by number shows the wrong row when the menu changes. Keep the filenames synchronized with this guide and, for the clips, with the [README's sections per lab](../../README.md#the-labs), and the shared-UI GIFs with Kinetra's media guide and README; `kinetra_capture_tests` checks all of them.
+The script needs ffmpeg for the GIFs. It writes its Lab captures into this directory and the shared UI GIFs into `external/Kinetra/docs/media`. To refresh specific scenes, run `tools/capture/capture_media.sh build-graphics <scene>...` with their names from the table. Look at every refreshed file before committing it: a script that clicks a menu row by number shows the wrong row when the menu changes. Keep the filenames synchronized with this guide and the [README's sections per lab](../../README.md#the-labs). `kinetra_capture_tests` checks the capture tool's scenes in both galleries.
+
+Evo's own recorder writes the maze clip:
+
+```sh
+cmake --build --preset graphics --target kinetra_evo
+SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 ./build-graphics/kinetra_evo \
+  --seed 1 --school all --habitat maze --seconds 96 --speed 12 --record docs/media/evo-maze-clip.gif
+```
 
 The tour video has its own script, because it renders for minutes:
 

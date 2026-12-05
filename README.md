@@ -4,7 +4,7 @@
 
 # Kinetra-Lab
 
-Three labs built on the reusable [Kinetra](https://github.com/SMB-M87/Kinetra) core library: Demo, a reference for its physics, navigation and steering; Dotio, a survival game with an AI experiment; and i4sim, a factory simulation. The bundled launcher `kinetra` starts each of them. Engine implementation stays in Kinetra.
+Four labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, and Evo simulates evolution. The bundled launcher `kinetra` starts Demo, Dotio and i4sim. Engine implementation stays in Kinetra. [Kinetra](https://github.com/SMB-M87/Kinetra)
 
 ## Table of contents
 
@@ -12,6 +12,7 @@ Three labs built on the reusable [Kinetra](https://github.com/SMB-M87/Kinetra) c
   - [Demo](#demo)
   - [Dotio](#dotio)
   - [i4sim](#i4sim)
+  - [Evo](#evo)
 - [Quick start](#quick-start)
 - [Applications](#applications)
 - [Visual overview](#visual-overview)
@@ -84,7 +85,13 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 | **H crossing**: four movers swap diagonal corners without path planning, straight through the middle bar | ![i4sim H crossing: four movers swap diagonal corners without path planning](docs/media/i4sim-showcase-h-crossing-clip.gif) |
 | **Make way**: a parked mover yields into a side bay to clear the lane, then parks again | ![i4sim make way: a parked mover yields into a side bay and parks again](docs/media/i4sim-showcase-make-way-clip.gif) |
 
-The [capture tool](tools/capture/README.md) renders every clip and screenshot, the tour and its thumbnail, and the GIFs of the launcher and the overlays in Kinetra's README.
+### Evo
+
+Creatures learn from Demo's agents and Dotio's enemies before competing for food and passing on their brains with mutations. This run follows the red Demo tribe and the blue Dotio tribe through the maze for 96 simulated seconds. [Evo guide](labs/evo/README.md)
+
+![Evo maze: red and blue creatures forage and reproduce in corridors between four walls](docs/media/evo-maze-clip.gif)
+
+The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its maze clip directly. [Media guide](docs/media/README.md)
 
 ## Quick start
 
@@ -109,6 +116,7 @@ Kinetra-Lab/
 ├── labs/
 │   ├── demo/            # each module: include/<name>/, src/, tests/
 │   ├── dotio/
+│   ├── evo/
 │   ├── i4sim/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
 ├── tools/bench/         # kinetra_bench: experiments over seeds, the optimization harness
