@@ -1,6 +1,6 @@
 # Media capture
 
-`kinetra_capture` renders the Demo, Dotio and i4sim screenshots and clips from real sessions offscreen with a fixed seed and scripted input. It also renders the shared UI GIFs in Kinetra's README and the tour video of the launcher, those three labs and Evo. Evo records its own clips. The media guides list which captures to refresh on request. [Lab media guide](../../docs/media/README.md) · [Kinetra media guide](../../external/Kinetra/docs/media/README.md)
+`kinetra_capture` renders the Demo, Dotio and i4sim screenshots and clips from real sessions offscreen with a fixed seed and scripted input. It also renders the launcher's pages and stills, Evo's among them, the shared UI GIFs in Kinetra's README and the tour video of the launcher and its four labs. Evo records its own clips. The media guides list which captures to refresh on request. [Lab media guide](../../docs/media/README.md) · [Kinetra media guide](../../external/Kinetra/docs/media/README.md)
 
 ## Table of contents
 
@@ -45,7 +45,7 @@ It changes nothing an application or the launcher does: it calls the same `Sessi
 | Scripted player | Dotio's player in the captures: it reads the running world between frames and answers with a pointer and the fire button |
 | Menu click | A debug-menu or settings row a script clicks by its label, found among the rows the session lists at that moment (`kinetra_lab::debug_row_point`, `kinetra_lab::settings_row`) |
 | Tour, tour clip | The launcher and its sessions played by a scripted user, with pointer, keycaps and captions; a tour clip is part of it recorded by a `ClipRecorder`, as Kinetra's `ui-*` clips are |
-| Part | A stretch of the tour that starts on the launcher's menu and returns to it (`opening`, `demo`, `scenarios`, `dotio`, `i4sim`, `closing`), so it plays on its own |
+| Part | A stretch of the tour that starts on the launcher's menu and returns to it (`opening`, `demo`, `scenarios`, `dotio`, `i4sim`, `evo`, `closing`), so it plays on its own |
 | Chapter | A named stretch of the video with a summary, for everyone or for programmers; a chapter for programmers is marked in the picture and in the chapter list |
 | Spoken line, slot | A sentence or two for the voice, and the frames the tour keeps free for it: its characters at fifteen a second plus a breath |
 | Term | A word explained on first use: the voice says it and an amber line under the caption repeats it |
@@ -65,7 +65,7 @@ flowchart LR
     Showcase -->|headless| Controller[i4sim FactoryController]
     Busy -->|headless| Controller
     Player -->|reads| World[Dotio Application and World]
-    Stage -->|launcher::applications, create_session| Sessions[kinetra_sessions: Demo, Dotio, i4sim]
+    Stage -->|launcher::applications, create_session| Sessions[kinetra_sessions: Demo, Dotio, i4sim, Evo]
     Stage -->|Runtime::reader| Png[png.cpp: write_png]
     Png --> Zlib[zlib]
 ```
@@ -104,7 +104,7 @@ flowchart LR
 
 ### The tour video
 
-`Tour` owns the engine's `SessionHost` and `LaunchMenu` with Lab's registrations and drives them as `kinetra::run_launcher` does; `tour_script.cpp` (`play_tour`) is one function per part: `opening`, `demo`, `scenarios`, `dotio`, `i4sim`, `evo` and `closing`. It shows every application, Demo's twelve scenarios, two of i4sim's showcase scenes, the settings panel's SCENARIOS, DIFFICULTY and BLUEPRINTS, two of Evo's meadows, how the project is made, and EXIT. `kinetra_capture --tour - demo` plays one part for a trial.
+`Tour` owns the engine's `SessionHost` and `LaunchMenu` with Lab's registrations and drives them as `kinetra::run_launcher` does; `tour_script.cpp` (`play_tour`) is one function per part: `opening`, `demo`, `scenarios`, `dotio`, `i4sim`, `evo` and `closing`. It shows every application, Demo's twelve scenarios, two of i4sim's showcase scenes, the settings panel's SCENARIOS, DIFFICULTY, BLUEPRINTS and HABITATS, two of Evo's habitats, how the project is made, and EXIT. `kinetra_capture --tour - demo` plays one part for a trial.
 
 - **One video for two audiences.** Every part starts in plain language. What names the algorithm, the choice and the measurement is a chapter of its own for programmers (`Audience::programmers`): the lower right corner shows the chapter's name with `FOR PROGRAMMERS` over it, and the description's chapter list marks it, so a viewer can skip it ([decisions](https://github.com/SMB-M87/Kinetra-Lab/issues/259)).
 - **Narration.** `tour.chapter(title, summary)` starts a chapter and shows its card; `tour.say(text)` gives the voice a line and returns at once, so the clicks that follow play while it speaks; `tour.listen()` waits for the voice, and `say` and `chapter` wait for it too, so two lines never overlap. `tour.term(text)` explains a term. A `Narration` collects chapters and lines with the frame each starts at; the text spells names and numbers as they are spoken ("i four sim", "A star"), because the slot counts characters.
@@ -112,7 +112,7 @@ flowchart LR
 - **The transcript.** `--transcript FILE` writes the chapters and lines as JSON. A whole tour has to make a chapter list a video platform shows: a first chapter at frame 0, at least three chapters, none under ten seconds (`Narration::finish`); a tour of some parts or of `--frames` writes what it has.
 - **Title and description.** `tour_text.py` writes them from the transcript: the chapter list with the times of the picture, a paragraph per chapter from its summary, how the project is made, and the links. It refuses what the platform would: a description over 5000 characters or with an angle bracket, a title over 100.
 - **The voice.** `tour_voice.py` lets Kokoro (voice `af_heart`) speak each line and places the recordings at their seconds in one WAV as long as the video. `capture_tour.sh` brings it to -16 LUFS, because the model's output is some 8 dB quieter than videos usually are, and joins it with the picture, which is copied, not encoded again. The model files stay out of Git: `setup_voice.sh` downloads them into `.docs/voice` and checks their SHA-256.
-- **Evo is a guest.** The launcher does not start Evo, which is a program of its own, so the tour's menu has no row for it. A `Tour` takes guests: registrations that its host holds after the launcher's and its menu leaves out. `start_guest` shows one in place of the menu and `end_session` closes it, each behind a fade, as a window that opens and closes. `tour_guests()` registers Evo with a meadow and a maze with hunters; a start sends the founders to the three schools, as `kinetra_evo` does, which takes seconds and no frame.
+- **Evo starts from its row.** The tour clicks EVO and a habitat as it clicks the other applications: the meadow, then through HABITATS the maze with hunters. A start sends the founders to school in the launcher's factory, which takes seconds and no frame, so the meadow shows on the frame after the click.
 - **What the voice claims, the script checks** where it can: the Evo part says which tribe takes over the meadow, and stops the render when the meadow went otherwise.
 - **The pointer** is the tool's: sessions only get a position. `plan_pointer_path` bends each move by a seeded amount and times it by Fitts' law along a minimum-jerk profile, so a move starts and ends at rest. `click_on` follows a moving target; in Dotio the pointer tracks the scripted player's aim as a hand does, and holds its fire over the open debug menu, where a press would click a row.
 - **Rows by label.** `click_row("WANDER")` and `step_row` find the label in the session's `debug_rows()`, as the stage does; a missing label stops the tour and names the rows that were there.
@@ -132,7 +132,7 @@ flowchart LR
 
 ## Changing this module
 
-The script converts the three `*-preview.png` screenshots to the 480 × 270 stills in [launcher/previews](../../launcher/previews/); with `launcher` or `ui-launcher` requested, it rebuilds the tool after refreshing the stills, so `capture_media.sh build-graphics demo-preview launcher ui-launcher` updates a still and both launcher captures together. A new still size changes `EmbedPreviews.cmake`, `capture_media.sh` and the size checks of `kinetra_capture_tests` and `kinetra_menu_tests`.
+The script converts the four `*-preview.png` screenshots to the 480 × 270 stills in [launcher/previews](../../launcher/previews/); with `launcher` or `ui-launcher` requested, it rebuilds the tool after refreshing the stills, so `capture_media.sh build-graphics demo-preview launcher ui-launcher` updates a still and both launcher captures together. A new still size changes `EmbedPreviews.cmake`, `capture_media.sh` and the size checks of `kinetra_capture_tests` and `kinetra_menu_tests`.
 
 | To | Change | Test with |
 | --- | --- | --- |
@@ -167,4 +167,3 @@ cmake --build --preset graphics --target kinetra_capture && ctest --preset graph
 - A part played alone is not frame for frame what it is in the whole tour: the pointer starts elsewhere and the seeded pauses differ, so Dotio's game takes another course. A trial of one part shows its scenes and its timing; only the whole tour proves a click that depends on the game.
 - The tour cannot close an inspector: the engine's `InspectorView` gives a tool no point for its close button, as the debug menu does for its rows, so i4sim's view with Debug Mode off keeps the panel of the mover that was picked.
 - Whether voice and picture agree is checked by ear and eye: the tools prove that a line fits its time, not that it describes what shows.
-- Evo's meadows in the tour are the tool's own: it sends the founders to school as `kinetra_evo`'s `main.cpp` does, in a second place. A change of Evo's schools there does not reach the tour until the two share one function.

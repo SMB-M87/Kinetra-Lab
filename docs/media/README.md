@@ -17,6 +17,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | --- | --- |
 | [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | Application menu with DEMO highlighted and its preview visible ([launcher](../../launcher/README.md)), and the Dotio difficulty page with Medium ([Dotio](../../labs/dotio/README.md#launch-and-controls)) |
 | [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo configuration page with Terrain highlighted ([Demo](../../labs/demo/README.md#scenarios)) |
+| [launcher-evo-habitats.png](launcher-evo-habitats.png) | Evo configuration page with its four habitats, MEADOW highlighted ([Evo](../../labs/evo/README.md#run-it)) |
 | [demo.png](demo.png), [demo-debug.png](demo-debug.png) | Demo with Debug Mode off, and on with its default layers and the debug menu open on the MOTION section: the steering values that can be tuned while the scene runs |
 | [demo-aids.png](demo-aids.png) | Demo's AIDS for the agent nearest the middle of the view, six wheel notches closer than Demo starts (30 pixels per unit instead of 17), at the first moment after a whole trail that its avoidance answers a neighbor: the line to that neighbor, both outlined where they are predicted to touch and the seconds until then, the velocity it wants, its trail and the squares in which it takes neighbors and terrain with a ring on each one taken; the inspector shows LOCKED |
 | [demo-preview.png](demo-preview.png) | The launcher's Demo still before it is scaled down: Doorway 2.3 s after its start, as its two groups squeeze past each other in the opening, seven wheel notches closer than Demo starts (33 pixels per unit instead of 17), in Debug Mode with its default layers, routes and velocity arrows, without the statistics line |
@@ -35,6 +36,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | [i4sim-preview.png](i4sim-preview.png) | The launcher's i4sim still before it is scaled down: the small floor `1680x960+` (4 producers) whole, two wheel notches closer than the session frames it, with the same settings and Debug Mode off, at the first moment of its first minute in which most movers drive, without the statistics lines |
 | [i4sim-clip.gif](i4sim-clip.gif), [i4sim-debug-clip.gif](i4sim-debug-clip.gif) | The same floor and settings for twelve seconds at the session's 200 ticks per second, in both views; the debug clip has the menu closed |
 | [i4sim-showcase-junction-crossing-clip.gif](i4sim-showcase-junction-crossing-clip.gif), [i4sim-showcase-corridor-passing-clip.gif](i4sim-showcase-corridor-passing-clip.gif), [i4sim-showcase-corridor-recovery-clip.gif](i4sim-showcase-corridor-recovery-clip.gif), [i4sim-showcase-predictive-passing-clip.gif](i4sim-showcase-predictive-passing-clip.gif), [i4sim-showcase-h-crossing-clip.gif](i4sim-showcase-h-crossing-clip.gif), [i4sim-showcase-make-way-clip.gif](i4sim-showcase-make-way-clip.gif) | The six i4sim [showcase scenes](../../labs/i4sim/blueprints/README.md#showcase-scenes), each one full cycle in Debug Mode at 200 ticks per second, so each lasts as long as its scene's cycle |
+| [evo-preview.png](evo-preview.png) | The launcher's Evo still before it is scaled down: the launcher's meadow (seed 42, a tribe per school) 20 seconds after its start, five wheel notches closer than the session frames it, so the red, blue and gold creatures, the green food and the rocks can be told apart in the still, without the statistics lines |
 | [evo-meadow-clip.gif](evo-meadow-clip.gif), [evo-maze-clip.gif](evo-maze-clip.gif) | Red Demo, blue Dotio and gold i4sim descendants forage and reproduce in two habitats; a pale circle marks a creature that calls. Both runs use seed 1 and show 96 simulated seconds in about 12 seconds. |
 | [evo-hunters-clip.gif](evo-hunters-clip.gif) | A meadow run with seed 1, all three schools and eight hunters schooled at Demo: hunters are rings around a dark core, and a pale circle marks a creature that calls. It shows 120 simulated seconds in about 12 seconds. |
 | [evo-brain-clip.gif](evo-brain-clip.gif) | A maze run with seed 1 and the i4sim school, with the senses and neural activations of the selected creature visible. It shows 40 simulated seconds in about 10 seconds. |
@@ -55,7 +57,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 
 ## Which captures a change makes stale
 
-The capture script scales `demo-preview`, `dotio-preview` and `i4sim-preview` down to the launcher's stills. If the requested scenes include `launcher` or `ui-launcher`, it rebuilds the capture tool after updating the stills and records those scenes with the new images.
+The capture script scales `demo-preview`, `dotio-preview`, `i4sim-preview` and `evo-preview` down to the launcher's stills. If the requested scenes include `launcher` or `ui-launcher`, it rebuilds the capture tool after updating the stills and records those scenes with the new images.
 
 Captures are refreshed only when the user asks ([Lab's rule](../../.agents/README.md#documentation-in-lab)), not by every change that alters what they show. A [version](../../tools/release/README.md#making-a-version) is such a moment: its second step refreshes what the changes since the version before made stale. Then refresh the captures of every row the change touches and commit no other: a refresh on another machine can change a few pixels of a GIF without a reason, through another Mesa or ffmpeg. The shared-UI GIFs of Kinetra's README have their own [table](../../external/Kinetra/docs/media/README.md#which-gifs-a-change-makes-stale).
 
@@ -66,9 +68,9 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 | i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, `i4sim-preview` with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
 | Evo's maze | `evo-maze-clip`, `evo-brain-clip` |
 | Evo's brain inspector | `evo-brain-clip` |
-| Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip` when they show the change |
+| Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip` when they show the change; `evo-preview` with `launcher` |
 | Evo's hunters or calls | `evo-hunters-clip` |
-| The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty` |
+| The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty`, `launcher-evo-habitats` |
 | The shared Lab policy (`labs/shared/`): settings rows, debug rows, inspector layout | The captures that show the changed panel: `dotio-settings` for the settings rows, the `*-debug` screenshots for the debug menu |
 | A capture script (`tools/capture/`) | The scenes whose script changed; a change to `Stage` or the GIF step all captures |
 | Kinetra's overlays or drawing (`external/Kinetra`) | The captures that show the changed part, as in Kinetra's table, here and there |

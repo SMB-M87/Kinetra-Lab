@@ -1,6 +1,7 @@
 // Window-free tests of the bundled launcher's registrations (launcher/include/applications.h)
-// through kinetra::LaunchMenu: names and order, Dotio's difficulties and default, hover and
-// keyboard selection, and picking at resized viewports. No session is created.
+// through kinetra::LaunchMenu: names and order, Dotio's difficulties and default, Evo's
+// habitats, hover and keyboard selection, and picking at resized viewports. Only Demo's
+// sessions are created; Evo's, whose founders go to school first, start in runtime_tests.cpp.
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "launcher/applications.h"
@@ -11,6 +12,8 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace {
 using launcher::Variant;
@@ -27,14 +30,16 @@ kinetra::Input click_at(kinetra::SyntheticInput &input, kinetra::Vec2 point) {
 }
 constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
+constexpr std::size_t evo_row = static_cast<std::size_t>(Variant::evo);
 } // namespace
 
 TEST_CASE("the registrations follow the variant order") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    REQUIRE(registrations.size() == 3);
+    REQUIRE(registrations.size() == 4);
     CHECK(registrations[std::size_t(Variant::demo)].choice.name == "DEMO");
     CHECK(registrations[std::size_t(Variant::dotio)].choice.name == "DOTIO");
     CHECK(registrations[std::size_t(Variant::i4sim)].choice.name == "I4SIM");
+    CHECK(registrations[std::size_t(Variant::evo)].choice.name == "EVO");
 }
 
 TEST_CASE("every bundled application has its own still and description") {
@@ -47,9 +52,11 @@ TEST_CASE("every bundled application has its own still and description") {
         CHECK(choice.preview->width() == 480);
         CHECK(choice.preview->height() == 270);
     }
-    CHECK(registrations[0].choice.preview != registrations[1].choice.preview);
-    CHECK(registrations[1].choice.preview != registrations[2].choice.preview);
-    CHECK(registrations[0].choice.preview != registrations[2].choice.preview);
+    for (std::size_t first = 0; first < registrations.size(); ++first)
+        for (std::size_t second = first + 1; second < registrations.size(); ++second)
+            CHECK_MESSAGE(registrations[first].choice.preview != registrations[second].choice.preview,
+                          registrations[first].choice.name << " and " << registrations[second].choice.name
+                                                           << " show the same still");
 }
 
 TEST_CASE("dotio offers its difficulties with the configured default") {
@@ -59,6 +66,23 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(dotio_choice.default_configuration == 2);
     CHECK(launcher::selection(Variant::dotio, {0, 42, 2}).configuration == 2);
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
+}
+
+TEST_CASE("Evo offers its four habitats, in the order of EvoHabitat, and starts with the meadow") {
+    using launcher::EvoHabitat;
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &choice = registrations[evo_row].choice;
+    REQUIRE(choice.configurations ==
+            std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE", "MAZE WITH HUNTERS"});
+    CHECK(choice.configurations[std::size_t(EvoHabitat::meadow)] == "MEADOW");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_hunters)] == "MEADOW WITH HUNTERS");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::maze_with_hunters)] == "MAZE WITH HUNTERS");
+    CHECK(choice.default_configuration == std::size_t(EvoHabitat::meadow));
+    const auto selection = launcher::selection(Variant::evo, options);
+    CHECK(selection.application == evo_row);
+    CHECK(selection.configuration == std::size_t(EvoHabitat::meadow));
 }
 
 TEST_CASE("difficulty names parse and unknown names are rejected") {
@@ -164,6 +188,19 @@ TEST_CASE("picking works at resized viewports") {
             const auto picked = menu.update(
                 click_at(input, menu.layout(viewport).row_center(std::size_t(Variant::i4sim))), viewport);
             CHECK((picked && picked->application == std::size_t(Variant::i4sim)));
+        }
+        for (std::size_t habitat = 0; habitat < 4; ++habitat) {
+            CAPTURE(habitat);
+            auto menu = lab_menu();
+            kinetra::SyntheticInput input;
+            CHECK_MESSAGE(
+                (!menu.update(click_at(input, menu.layout(viewport).row_center(evo_row)), viewport) &&
+                 menu.configuring()),
+                "a click on Evo skipped its habitats");
+            const auto picked =
+                menu.update(click_at(input, menu.layout(viewport).row_center(habitat)), viewport);
+            CHECK_MESSAGE((picked && picked->application == evo_row && picked->configuration == habitat),
+                          "resized habitat picking missed");
         }
         for (std::size_t difficulty = 0; difficulty < 3; ++difficulty) {
             CAPTURE(difficulty);

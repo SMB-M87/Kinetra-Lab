@@ -21,7 +21,8 @@ class EvoSession final : public Session {
     kinetra::SettingsOverlay settings_{
         kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
                                    {"CLICK  SHOW A BRAIN", "SPACE  PAUSE", "WASD / ARROWS  PAN"}, {}),
-        &application_.debug};
+        &application_.debug,
+        {"HABITATS", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
 

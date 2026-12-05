@@ -10,7 +10,12 @@
 namespace launcher {
 
 /// The bundled applications in menu order; the value is the registration index.
-enum class Variant { demo, dotio, i4sim };
+enum class Variant { demo, dotio, i4sim, evo };
+
+/// What Evo's row offers, in the order of its configuration page; the value is the
+/// configuration index. Evo's meadow or maze (evo::Habitat), without hunters or with
+/// evo::school::default_hunters of them; its rift is not among the rows.
+enum class EvoHabitat { meadow, meadow_with_hunters, maze, maze_with_hunters };
 
 /// Choices that apply to every launch of one program run.
 struct Options {
@@ -31,9 +36,16 @@ inline const kinetra::LauncherBindings bindings{std::nullopt, false};
 
 /// Registrations of the bundled applications, indexed by Variant. Each factory resets the
 /// camera to the application's initial view before creating the session.
+///
+/// Evo's founders go to school before its first meadow shows: a pupil of Demo's, of Dotio's
+/// and of i4sim's AI (evo::school::grazer_founders with every school), and for a habitat with
+/// hunters a pupil of Demo as their founder. That takes about two seconds in a Release build,
+/// in which the window stands still. The registrations keep the founders, which follow from
+/// the seed alone, so a later start of Evo from the same registrations is immediate.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
-/// The selection that starts `variant` directly with its configured scenario or difficulty.
+/// The selection that starts `variant` directly with its configured scenario or difficulty;
+/// Evo with its first habitat, the meadow without hunters.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 
 } // namespace launcher

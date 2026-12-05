@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packages a Windows cross build (the "windows" CMake preset) into a zip that runs
-# without installing anything: the launcher and the three applications, SDL2.dll,
+# without installing anything: the launcher and the four applications, SDL2.dll,
 # the i4sim blueprints and the licenses. See tools/release/README.md.
 #
 # Usage: tools/release/package_windows.sh <build-dir> <output.zip>
@@ -15,7 +15,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 build="$(cd "$1" && pwd)"
 output="$(mkdir -p "$(dirname "$2")" && cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 name="$(basename "$output" .zip)"
-executables=(kinetra.exe kinetra_demo.exe kinetra_dotio.exe kinetra_i4sim.exe)
+executables=(kinetra.exe kinetra_demo.exe kinetra_dotio.exe kinetra_i4sim.exe kinetra_evo.exe)
 
 for file in "${executables[@]}" SDL2.dll i4sim-blueprints; do
     if [[ ! -e "$build/$file" ]]; then

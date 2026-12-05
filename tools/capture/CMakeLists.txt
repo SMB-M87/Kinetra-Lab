@@ -23,9 +23,8 @@ add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/sta
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-# Evo is not in the launcher: the tour starts it as its guest, and sends its founders to school.
-target_link_libraries(kinetra_capture_core PUBLIC ZLIB::ZLIB kinetra_sessions
-    PRIVATE kinetra_evo_presentation kinetra_evo_school)
+# The tour points at Evo's tribes, which its school names.
+target_link_libraries(kinetra_capture_core PUBLIC ZLIB::ZLIB kinetra_sessions PRIVATE kinetra_evo_school)
 
 add_executable(kinetra_capture src/main.cpp)
 target_link_libraries(kinetra_capture PRIVATE kinetra_capture_core)

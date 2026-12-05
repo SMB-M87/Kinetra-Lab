@@ -3,7 +3,8 @@
 # clips into looping GIFs with ffmpeg and copies the results into docs/media, and the
 # shared-UI clips of Kinetra's README into external/Kinetra/docs/media.
 # Refreshes the launcher's embedded stills from the lab scenes they come from (demo-preview,
-# dotio-preview, i4sim-preview) and rebuilds the capture tool before recording the launcher.
+# dotio-preview, i4sim-preview, evo-preview) and rebuilds the capture tool before recording the
+# launcher.
 #
 # Usage: tools/capture/capture_media.sh [build-directory] [scene...]
 #   build-directory  a configured build with the runtime, relative to the current directory
@@ -54,7 +55,7 @@ else
 fi
 
 # Each lab's launcher still and the preview scene it is scaled down from.
-for still_scene in demo:demo-preview dotio:dotio-preview i4sim:i4sim-preview; do
+for still_scene in demo:demo-preview dotio:dotio-preview i4sim:i4sim-preview evo:evo-preview; do
     lab=${still_scene%%:*}
     scene=${still_scene#*:}
     [[ -f $work/$scene.png ]] || continue

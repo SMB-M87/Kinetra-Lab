@@ -9,12 +9,15 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     add_custom_command(OUTPUT "${preview_header}"
         COMMAND "${CMAKE_COMMAND}" "-Dinput_dir=${preview_dir}" "-Doutput=${preview_header}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
-        DEPENDS EmbedPreviews.cmake previews/demo.rgba previews/dotio.rgba previews/i4sim.rgba
+        DEPENDS EmbedPreviews.cmake previews/demo.rgba previews/dotio.rgba previews/i4sim.rgba previews/evo.rgba
         VERBATIM)
     add_library(kinetra_sessions src/applications.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(kinetra_sessions PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation Kinetra::Launcher)
+    target_link_libraries(kinetra_sessions
+        PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation
+            kinetra_evo_presentation Kinetra::Launcher
+        PRIVATE kinetra_evo_school)
     add_executable(kinetra src/main.cpp)
     target_link_libraries(kinetra PRIVATE kinetra_sessions)
     kinetra_i4sim_bundle_blueprints(kinetra)
@@ -24,6 +27,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-demo kinetra --variant demo --agents 12 --seed 42)
     kinetra_lab_add_smoke(launcher-dotio kinetra --variant dotio --difficulty medium --seed 42)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
+    # Evo's founders go to school first, which a Release build does in about two seconds.
+    kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
     # A given --seed is the world seed of the run: printed, then 120 frames drawn.
     kinetra_lab_add_smoke(launcher-seed kinetra --variant dotio --seed 4294967295)
     if(TEST kinetra_smoke:launcher-seed)

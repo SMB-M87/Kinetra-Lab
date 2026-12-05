@@ -104,10 +104,12 @@ void launcher_menu(Stage &stage, std::optional<Variant> configuration_page = std
     kinetra::SyntheticInput input;
     input.move_to(stage.viewport() - Vec2{2, 2});
     menu.update(input.next_frame(), stage.viewport());
-    if (configuration_page == Variant::dotio)
-        menu.update(input.tap(Key::down).next_frame(), stage.viewport());
-    if (configuration_page)
+    if (configuration_page) {
+        // A variant's value is its row.
+        for (int row = 0; row < static_cast<int>(*configuration_page); ++row)
+            menu.update(input.tap(Key::down).next_frame(), stage.viewport());
         menu.update(input.tap(Key::enter).next_frame(), stage.viewport());
+    }
     menu.draw(stage.runtime());
     stage.write_frame();
 }
@@ -122,6 +124,10 @@ void launcher_demo_scenarios(Stage &stage) {
 
 void launcher_difficulty(Stage &stage) {
     launcher_menu(stage, Variant::dotio);
+}
+
+void launcher_evo_habitats(Stage &stage) {
+    launcher_menu(stage, Variant::evo);
 }
 
 // Demo: starts in Debug Mode with its default layers on; the normal view turns it off.
@@ -528,6 +534,22 @@ void i4sim_preview(Stage &stage) {
     stage.shot();
 }
 
+/// Seconds Evo's meadow lives before the launcher's still, so its three tribes have spread
+/// over it and the first children are born.
+constexpr double evo_preview_seconds = 20;
+/// Wheel notches the still zooms in, so a creature is as large as in the other stills.
+constexpr float evo_preview_zoom_in = 5;
+
+/// The launcher's Evo still: the meadow after evo_preview_seconds, with its three tribes, its
+/// food and the graph of the population, without the statistics line.
+void evo_preview(Stage &stage) {
+    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow));
+    stage.toggle_setting("STATISTICS");
+    stage.scroll(evo_preview_zoom_in);
+    stage.wait(evo_preview_seconds);
+    stage.shot();
+}
+
 /// A frame script with nothing down.
 void no_input(int) {
 }
@@ -585,6 +607,7 @@ const std::vector<Scene> &scenes() {
         shot("launcher", launcher_page),
         shot("launcher-demo-scenarios", launcher_demo_scenarios),
         shot("launcher-difficulty", launcher_difficulty),
+        shot("launcher-evo-habitats", launcher_evo_habitats),
         shot("demo", demo),
         shot("demo-debug", demo_debug),
         shot("demo-aids", demo_aids),
@@ -636,6 +659,7 @@ const std::vector<Scene> &scenes() {
              [](Stage &stage) { i4sim_showcase(stage, "predictive-passing"); }),
         clip("i4sim-showcase-h-crossing-clip", [](Stage &stage) { i4sim_showcase(stage, "h-crossing"); }),
         clip("i4sim-showcase-make-way-clip", [](Stage &stage) { i4sim_showcase(stage, "make-way"); }),
+        preview("evo-preview", evo_preview),
         ui_clip("ui-launcher", ui_launcher),
         ui_clip("ui-settings", ui_settings),
         ui_clip("ui-debug-menu", ui_debug_menu),

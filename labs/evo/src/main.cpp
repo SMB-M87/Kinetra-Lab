@@ -1,8 +1,8 @@
 #include "evo/archive.h"
 #include "evo/code.h"
 #include "evo/lessons.h"
-#include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
+#include "evo/school/founders.h"
 #include "evo/school/i4sim_teacher.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
@@ -46,8 +46,6 @@ constexpr std::array<std::string_view, 17> columns{
 constexpr int column_width = 10;
 /// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
-/// Simulated seconds of Dotio a pupil watches.
-constexpr double dotio_seconds = 120;
 /// Simulated seconds between two stored generations unless --save-every says otherwise.
 constexpr std::uint64_t default_keep = 60;
 
@@ -83,13 +81,8 @@ void print_census(const evo::World &world) {
     cell(count.calling);
     std::cout << '\n';
 }
-/// Which schools the founders of a run go to.
-enum class Schools { none, demo, dotio, i4sim, all };
-/// Hunters at the start of a run with hunters, unless --hunter-count says otherwise.
-constexpr int default_hunters = 8;
-
-/// The school a run's hunter founder goes to, or a random brain without school.
-enum class HunterSchool { random, demo, dotio, i4sim };
+using evo::school::HunterSchool;
+using evo::school::Schools;
 
 HunterSchool hunter_school_of(const std::string &name) {
     if (name == "random")
@@ -136,59 +129,25 @@ std::string_view habitat_name(evo::Habitat habitat) {
     }
     throw std::invalid_argument("Unknown habitat");
 }
-/// A random brain from `random`, taught `lessons`; prints what the school did.
-evo::Brain pupil(std::mt19937 &random, const evo::Lessons &lessons, std::string_view school) {
-    const evo::Schooling schooling;
-    auto brain = evo::Brain::random(random, schooling.initial_scale);
-    const auto taught = evo::teach(brain, lessons, schooling, random);
-    std::cout << "School: " << lessons.size() << " lessons from " << school << ", error " << std::fixed
-              << std::setprecision(4) << taught.before << " before and " << taught.after << " after\n";
-    return brain;
-}
 
-/// The founders of a run for `seed`: a pupil per school of `schools`, each of its own tribe,
-/// or one random brain without school; with `hunters`, then a hunter founder, a pupil of that
-/// school in the school's tribe.
+/// The founders of a run for `seed` (evo::school::founders); prints what each school did, and
+/// which founders went to none.
 std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
                                        std::optional<HunterSchool> hunters) {
-    std::mt19937 random(seed);
-    std::vector<evo::Founder> founders;
-    if (schools == Schools::demo || schools == Schools::all)
-        founders.push_back(
-            {pupil(random, evo::school::watch_demo_showcases(seed), "Demo"), evo::school::demo_tribe});
-    if (schools == Schools::dotio || schools == Schools::all)
-        founders.push_back({pupil(random, evo::school::watch_dotio({seed, dotio_seconds}), "Dotio"),
-                            evo::school::dotio_tribe});
-    if (schools == Schools::i4sim || schools == Schools::all)
-        founders.push_back(
-            {pupil(random, evo::school::watch_i4sim_showcases(seed), "i4sim"), evo::school::i4sim_tribe});
-    if (founders.empty()) {
+    const auto print = [](const evo::school::Graduation &pupil) {
+        std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
+                  << (pupil.hunter ? " for the hunters" : "") << ", error " << std::fixed
+                  << std::setprecision(4) << pupil.report.before << " before and " << pupil.report.after
+                  << " after\n";
+    };
+    auto founders = evo::school::grazer_founders(seed, schools, print);
+    if (schools == Schools::none)
         std::cout << "School: none, the founders start with random brains\n";
-        founders.push_back({evo::Brain::random(random, evo::Schooling{}.initial_scale), 0});
-    }
     if (!hunters)
         return founders;
-    // A stream of its own, so adding hunters changes no grazer founder.
-    std::mt19937 hunter_random(seed + 1);
-    const auto hunter = [&]() -> evo::Founder {
-        switch (*hunters) {
-        case HunterSchool::demo:
-            return {pupil(hunter_random, evo::school::watch_demo_showcases(seed), "Demo for the hunters"),
-                    evo::school::demo_tribe, evo::Role::hunter};
-        case HunterSchool::dotio:
-            return {pupil(hunter_random, evo::school::watch_dotio({seed, dotio_seconds}),
-                          "Dotio for the hunters"),
-                    evo::school::dotio_tribe, evo::Role::hunter};
-        case HunterSchool::i4sim:
-            return {pupil(hunter_random, evo::school::watch_i4sim_showcases(seed), "i4sim for the hunters"),
-                    evo::school::i4sim_tribe, evo::Role::hunter};
-        case HunterSchool::random:
-            break;
-        }
+    if (*hunters == HunterSchool::random)
         std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
-        return {evo::Brain::random(hunter_random, evo::Schooling{}.initial_scale), 0, evo::Role::hunter};
-    }();
-    founders.push_back(hunter);
+    founders.push_back(evo::school::hunter_founder(seed, *hunters, print));
     return founders;
 }
 
@@ -615,7 +574,7 @@ int main(int argc, char **argv) {
                      : load ? loaded(*load)
                             : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
         if (hunters)
-            start.settings.hunters = hunter_count.value_or(default_hunters);
+            start.settings.hunters = hunter_count.value_or(evo::school::default_hunters);
         start.settings.habitat = habitat;
         if (imitation)
             start.settings.imitation_rate = imitation_rate;

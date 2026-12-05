@@ -30,6 +30,8 @@ flowchart TD
     Sessions --> Demo[kinetra_demo_presentation]
     Sessions --> Dotio[kinetra_dotio_presentation]
     Sessions --> Factory[kinetra_i4sim_presentation]
+    Sessions --> Evo
+    Sessions -->|founders of Evo's row| EvoSchool
     FactoryExe[kinetra_i4sim] --> Factory
     Factory --> FactoryLogic[kinetra_i4sim_logic]
     Factory -->|blueprint screen| Launcher
@@ -49,6 +51,7 @@ flowchart TD
     EvoSchool --> EvoLogic[kinetra_evo_logic]
     EvoSchool -->|reads| DemoLogic
     EvoSchool -->|reads| Logic
+    EvoSchool -->|reads| FactoryLogic
     EvoLogic --> Sim
     Logic --> Sim
     Launcher --> Runtime[Kinetra::Runtime]

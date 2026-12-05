@@ -2,6 +2,9 @@
 // through launcher::applications(), with an OpenGL context. They need
 // KINETRA_TEST_GRAPHICS; only one Runtime exists at a time, so every case owns its own.
 #include "dotio/presentation/session.h"
+#include "evo/application.h"
+#include "evo/presentation/session.h"
+#include "evo/school/founders.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "launcher/applications.h"
@@ -20,6 +23,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -365,6 +369,74 @@ TEST_CASE("every launch creates a clean session with its own camera") {
                   "factory state leaked into Demo");
 }
 
+namespace {
+/// The status of Evo's `session` once it lived `seconds`.
+std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Camera2D &camera) {
+    // Every tick a second owes, whatever the machine's pace.
+    dynamic_cast<kinetra_lab::Session &>(*session).run_every_due_tick();
+    SyntheticInput input;
+    for (int second = 0; second < seconds; ++second)
+        session->advance(1, input.next_frame(), camera);
+    return status(*session);
+}
+} // namespace
+
+TEST_CASE("Evo starts each of its habitats with three schooled tribes, and hunters where its row says") {
+    using launcher::EvoHabitat;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    // One list of registrations, as one run of the launcher holds: the founders go to school
+    // at the first start, and every later start takes them from the registration.
+    constexpr std::uint32_t seed = 42;
+    const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    struct Row {
+        EvoHabitat row;
+        evo::Habitat habitat;
+        bool hunters;
+    };
+    for (const auto &[row, habitat, hunters] :
+         {Row{EvoHabitat::meadow, evo::Habitat::meadow, false},
+          Row{EvoHabitat::meadow_with_hunters, evo::Habitat::meadow, true},
+          Row{EvoHabitat::maze, evo::Habitat::maze, false},
+          Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true}}) {
+        CAPTURE(static_cast<int>(row));
+        runtime.camera.position = {40, -7};
+        auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
+        CHECK(session->title() == "Evo");
+        CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
+                      "the start kept the camera of what ran before");
+        const auto &application = dynamic_cast<evo::Session &>(*session).application();
+        CHECK(application.seed() == seed);
+        CHECK(application.world().settings().habitat == habitat);
+        const auto count = evo::census(application.world());
+        // A pupil of Demo's, of Dotio's and of i4sim's AI each founded a tribe.
+        REQUIRE(count.tribes.size() == 3);
+        CHECK((count.tribes[0] > 0 && count.tribes[1] > 0 && count.tribes[2] > 0));
+        CHECK(count.hunters == (hunters ? static_cast<std::size_t>(evo::school::default_hunters) : 0));
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    }
+    CHECK_THROWS_AS(registration.create(runtime.camera, 4), std::out_of_range);
+
+    // The row's meadow is the one of the same seed with every school and Demo's pupil as the
+    // hunters' founder, also when the founders come from an earlier start.
+    const auto hunted_maze = static_cast<std::size_t>(EvoHabitat::maze_with_hunters);
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::maze;
+    settings.hunters = evo::school::default_hunters;
+    const auto by_hand = evo_status_after(
+        evo::create_session(
+            seed, evo::school::founders(seed, evo::school::Schools::all, evo::school::HunterSchool::demo),
+            settings),
+        5, runtime.camera);
+    CHECK(by_hand.find("tick 0 ") == std::string::npos);
+    for (int start = 0; start < 2; ++start)
+        CHECK(evo_status_after(registration.create(runtime.camera, hunted_maze), 5, runtime.camera) ==
+              by_hand);
+}
+
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
@@ -460,12 +532,25 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
     CHECK(glGetError() == GL_NO_ERROR);
 }
 
-TEST_CASE("SCENARIOS in demo and DIFFICULTY in dotio ask for the launcher's configuration page") {
+TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for the launcher's configuration "
+          "page") {
     Runtime runtime("Configuration buttons", 640, 480);
     runtime.reader().read_back(true);
     runtime.poll(false);
-    for (const auto &[variant, label] :
-         {std::pair{Variant::demo, "SCENARIOS"}, std::pair{Variant::dotio, "DIFFICULTY"}}) {
+    struct Button {
+        Variant variant;
+        std::string_view label;
+        /// Help lines of the application's SIM CONTROLS section.
+        std::size_t sim_lines;
+        /// A pixel column of the label's first letter that is lit in its second row, where
+        /// LAUNCHER would leave the button dark.
+        float lit_column;
+    };
+    // SCENARIOS and DIFFICULTY are longer than LAUNCHER, so their first letter starts left of
+    // its L. HABITATS is as long: the right column of its H is lit where an L is not.
+    for (const auto &[variant, label, sim_lines, lit_column] :
+         {Button{Variant::demo, "SCENARIOS", 4, 0}, Button{Variant::dotio, "DIFFICULTY", 3, 0},
+          Button{Variant::evo, "HABITATS", 3, 4}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
@@ -476,17 +561,15 @@ TEST_CASE("SCENARIOS in demo and DIFFICULTY in dotio ask for the launcher's conf
         // The button is the settings panel's, so it works with the debug mode off; Demo
         // starts with it on.
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout layout(variant == Variant::dotio ? 3 : 4, runtime.camera.viewport);
+        PanelLayout layout(sim_lines, runtime.camera.viewport);
         if (variant == Variant::demo)
             session->advance(0, layout.click_row(input, "DEBUG MODE"), runtime.camera);
         session->render(runtime);
-        // The label is drawn on the button: the second row of its first letter's left column
-        // is lit in S and D, where the shorter LAUNCHER would leave the button dark.
-        const float label_left =
-            SettingsOverlay::leave_x - (static_cast<float>(std::string_view(label).size()) * 6 - 1) / 2;
-        const auto lit = pixel(
-            runtime, layout.overlay.screen_point(runtime.camera.viewport,
-                                                 {label_left + 0.5f, layout.overlay.actions_y() + 1.5f}));
+        // The label is drawn on the button.
+        const float label_left = SettingsOverlay::leave_x - (static_cast<float>(label.size()) * 6 - 1) / 2;
+        const auto lit = pixel(runtime, layout.overlay.screen_point(runtime.camera.viewport,
+                                                                    {label_left + lit_column + 0.5f,
+                                                                     layout.overlay.actions_y() + 1.5f}));
         CHECK_MESSAGE(lit[0] > 150, "the button does not show its label");
         CHECK(session->request() == SessionRequest::none);
         session->advance(0, layout.click_action(input, SettingsOverlay::leave_x), runtime.camera);
