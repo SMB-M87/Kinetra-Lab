@@ -1,0 +1,224 @@
+#include "evo/world.h"
+
+#include "kinetra_lab/testing/test_support.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <limits>
+#include <random>
+#include <set>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+/// A founder with random weights from `seed`: it moves, which a brain of zeros does not.
+std::vector<evo::Founder> wanderers(std::uint32_t seed) {
+    std::mt19937 random(seed);
+    return {{evo::Brain::random(random, 0.6f), 3}};
+}
+
+std::uint64_t fingerprint(const evo::World &world) {
+    kinetra_lab::testing::Fingerprint hash;
+    for (const auto &creature : world.creatures()) {
+        hash.add(creature.position);
+        hash.add(creature.velocity);
+        hash.add(creature.energy);
+        hash.add(std::uint64_t{creature.id});
+        for (const float gene : creature.brain.genome())
+            hash.add(gene);
+    }
+    for (const auto piece : world.food())
+        hash.add(piece);
+    hash.add(world.tally().births);
+    hash.add(world.tally().eaten);
+    return hash.value();
+}
+
+void run(evo::World &world, int ticks) {
+    for (int tick = 0; tick < ticks; ++tick)
+        world.tick();
+}
+} // namespace
+
+TEST_CASE("a meadow starts with its founders, food and rocks") {
+    const evo::WorldSettings settings;
+    const auto founders = wanderers(1);
+    const evo::World world(settings, 1, founders);
+    CHECK(world.creatures().size() == 48);
+    CHECK(world.food().size() == 160);
+    CHECK(world.rocks().size() == 7);
+    CHECK(world.ticks() == 0);
+    std::set<std::uint32_t> ids;
+    for (const auto &creature : world.creatures()) {
+        ids.insert(creature.id);
+        CHECK(creature.parent == creature.id);
+        CHECK(creature.generation == 0);
+        CHECK(creature.tribe == 3);
+        CHECK(creature.energy == settings.birth_energy);
+        // A founder is a mutated copy: no two alike.
+        CHECK(creature.brain.genome() != founders[0].brain.genome());
+    }
+    CHECK(ids.size() == 48);
+}
+
+TEST_CASE("the same seed gives the same meadow, another seed another") {
+    const auto founders = wanderers(2);
+    evo::World first({}, 42, founders), second({}, 42, founders), other({}, 43, founders);
+    run(first, 600);
+    run(second, 600);
+    run(other, 600);
+    CHECK(fingerprint(first) == fingerprint(second));
+    CHECK(fingerprint(first) != fingerprint(other));
+    // A copy runs on as its original does.
+    evo::World copy = first;
+    run(first, 120);
+    run(copy, 120);
+    CHECK(fingerprint(first) == fingerprint(copy));
+}
+
+TEST_CASE("a seeded meadow is the recorded one on every platform") {
+    const auto founders = wanderers(2);
+    evo::World world({}, 42, founders);
+    run(world, 900);
+    CHECK(world.creatures().size() == 54);
+    CHECK(fingerprint(world) == 12006251307686408707u);
+}
+
+TEST_CASE("creatures stay between the walls and out of the rocks") {
+    const auto founders = wanderers(5);
+    evo::World world({}, 5, founders);
+    const auto &settings = world.settings();
+    for (int tick = 0; tick < 1200; ++tick) {
+        world.tick();
+        for (const auto &creature : world.creatures()) {
+            CHECK(std::abs(creature.position.x) <= settings.half_extents.x - settings.creature_radius);
+            CHECK(std::abs(creature.position.y) <= settings.half_extents.y - settings.creature_radius);
+            CHECK(kinetra::length(creature.velocity) <= settings.max_speed * 1.0001f);
+            for (const auto &rock : world.rocks())
+                CHECK(kinetra::distance(creature.position, rock.position) >=
+                      (rock.radius + settings.creature_radius) * 0.9999f);
+        }
+        CHECK(world.food().size() <= static_cast<std::size_t>(settings.food_limit));
+    }
+}
+
+TEST_CASE("every creature is accounted for: founders and births less the dead") {
+    const auto founders = wanderers(8);
+    evo::WorldSettings settings;
+    settings.lifespan = 12;
+    evo::World world(settings, 8, founders);
+    std::set<std::uint32_t> seen;
+    for (int tick = 0; tick < 1800; ++tick) {
+        world.tick();
+        const auto &tally = world.tally();
+        CHECK(world.creatures().size() == 48 + tally.births + tally.rescued - tally.starved - tally.aged);
+        CHECK(world.creatures().size() <= static_cast<std::size_t>(settings.population_limit));
+    }
+    CHECK(world.tally().births > 0);
+    CHECK(world.tally().aged > 0);
+    std::set<std::uint32_t> ids;
+    for (const auto &creature : world.creatures()) {
+        ids.insert(creature.id);
+        CHECK(creature.age < settings.lifespan);
+        CHECK(creature.energy > 0);
+        CHECK(creature.energy <= settings.energy_limit);
+    }
+    CHECK(ids.size() == world.creatures().size());
+    const auto count = evo::census(world);
+    CHECK(count.population == world.creatures().size());
+    CHECK(count.max_generation > 0);
+    CHECK(count.mean_generation <= static_cast<float>(count.max_generation));
+}
+
+TEST_CASE("a creature that does nothing starves when its energy is used up") {
+    evo::WorldSettings settings;
+    settings.founders = 5;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.mutation_chance = 0;
+    settings.rescue_below = 0;
+    settings.rest_cost = 0.5f;
+    const std::vector<evo::Founder> founders{{evo::Brain{}, 0}};
+    evo::World world(settings, 1, founders);
+    // Two units of energy at half a unit per second last four seconds: 240 ticks.
+    run(world, 236);
+    CHECK(world.creatures().size() == 5);
+    for (const auto &creature : world.creatures())
+        CHECK(creature.velocity == kinetra::Vec2{});
+    run(world, 8);
+    CHECK(world.creatures().empty());
+    CHECK(world.tally().starved == 5);
+}
+
+TEST_CASE("a parent pays for its child, which is one generation on and of its tribe") {
+    evo::WorldSettings settings;
+    settings.rescue_below = 0;
+    const auto founders = wanderers(6);
+    evo::World world(settings, 6, founders);
+    evo::World before = world;
+    while (world.tally().births == 0 && world.ticks() < 3000) {
+        before = world;
+        world.tick();
+    }
+    REQUIRE(world.tally().births > 0);
+    // The newest creature is the child; its parent is found by its number.
+    const auto &child = world.creatures().back();
+    const evo::Creature *parent = nullptr, *parent_before = nullptr;
+    for (const auto &creature : world.creatures())
+        if (creature.id == child.parent)
+            parent = &creature;
+    for (const auto &creature : before.creatures())
+        if (creature.id == child.parent)
+            parent_before = &creature;
+    REQUIRE(parent != nullptr);
+    REQUIRE(parent_before != nullptr);
+    CHECK(child.id > parent->id);
+    CHECK(child.generation == parent->generation + 1);
+    CHECK(child.tribe == parent->tribe);
+    CHECK(child.energy == settings.birth_energy);
+    CHECK(child.age == 0);
+    CHECK(child.position == parent->position);
+    CHECK(child.velocity == -parent->velocity);
+    CHECK(child.brain.genome() != parent->brain.genome());
+    CHECK(parent->children == parent_before->children + 1);
+    // The parent held enough to breed and paid the child's energy.
+    CHECK(parent->energy >= settings.breed_energy - settings.birth_energy);
+    CHECK(parent->energy < parent_before->energy + settings.food_energy * 3 - settings.birth_energy + 0.001f);
+    CHECK(parent->energy < settings.breed_energy);
+}
+
+TEST_CASE("an emptied meadow is rescued by founders, and not when rescue is off") {
+    evo::WorldSettings settings;
+    settings.founders = 0;
+    settings.rescue_below = 4;
+    settings.rescue_seconds = 0.5f;
+    const auto founders = wanderers(4);
+    evo::World world(settings, 4, founders);
+    CHECK(world.creatures().empty());
+    run(world, 60 * 3);
+    CHECK(world.tally().rescued >= 4);
+    CHECK(world.creatures().size() >= 4);
+    settings.rescue_below = 0;
+    evo::World empty(settings, 4, {});
+    run(empty, 120);
+    CHECK(empty.creatures().empty());
+}
+
+TEST_CASE("invalid settings and a meadow without founders are refused") {
+    const auto founders = wanderers(1);
+    const auto refused = [&](auto change) {
+        evo::WorldSettings settings;
+        change(settings);
+        CHECK_THROWS_AS(evo::World(settings, 1, founders), std::invalid_argument);
+    };
+    refused([](evo::WorldSettings &s) { s.tick_seconds = 0; });
+    refused([](evo::WorldSettings &s) { s.decision_ticks = 0; });
+    refused([](evo::WorldSettings &s) { s.half_extents = {2, 2}; });
+    refused([](evo::WorldSettings &s) { s.breed_energy = s.birth_energy; });
+    refused([](evo::WorldSettings &s) { s.energy_limit = 1; });
+    refused([](evo::WorldSettings &s) { s.mutation_chance = 1.5f; });
+    refused([](evo::WorldSettings &s) { s.founders = -1; });
+    refused([](evo::WorldSettings &s) { s.max_speed = std::numeric_limits<float>::infinity(); });
+    CHECK_THROWS_AS(evo::World({}, 1, {}), std::invalid_argument);
+}
