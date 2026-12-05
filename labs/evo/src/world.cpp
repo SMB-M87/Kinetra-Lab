@@ -18,6 +18,7 @@ constexpr int placement_tries = 64;
 constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
 /// Exploration has its own stream so learning draws do not shift placement or mutation.
 constexpr std::uint32_t exploration_stream = 0x45564f58u;
+constexpr std::uint32_t tool_stream = 0x544f4f4cu;
 constexpr float exploration_chance = .25f, exploration_size = .30f;
 /// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
 /// is expressed as a share of the habitat's half extents.
@@ -74,6 +75,8 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Invalid world settings");
     if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift)
         throw std::invalid_argument("Unknown habitat");
+    if (s.tools && s.habitat != Habitat::rift)
+        throw std::invalid_argument("--tools requires --habitat rift");
     if (s.habitat == Habitat::rift &&
         (!std::isfinite(s.half_extents.x * 2) ||
          std::max(s.creature_radius, s.food_radius) >=
@@ -87,7 +90,8 @@ void validate(const WorldSettings &s) {
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
     : settings_(settings), founders_(founders.begin(), founders.end()),
       bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
-      mutation_(seed + mutation_stream), exploration_(seed + exploration_stream) {
+      mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
+      tool_choice_(seed + tool_stream) {
     validate(settings_);
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
@@ -134,6 +138,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
     for (int creature = 0; creature < settings_.hunters; ++creature)
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::hunter));
+    if (settings_.tools)
+        set_up_crafting();
 }
 
 void World::add_wall(kinetra::Aabb bounds) {
@@ -152,6 +158,7 @@ void World::add_boundary_obstacles() {
 
 void World::open_rift(kinetra::Aabb gate) {
     rift_gate_.reset();
+    work_sites_.reset();
     // Replace the former eastern boundary with the portions on either side of the opening.
     constexpr std::size_t boundary_sides = 4;
     obstacles_.resize(obstacles_.size() - boundary_sides);
@@ -226,6 +233,8 @@ Creature World::founder_creature(bool mutate, Role role) {
 std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const {
     std::optional<kinetra::Vec2> attractor;
     float nearest = settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
+    if (const auto work = work_target(creature, nearest))
+        return work;
     if (creature.role == Role::hunter) {
         for (const auto &prey : creatures_) {
             const float away = kinetra::distance(prey.position, creature.position);
@@ -268,6 +277,9 @@ Senses World::senses_of(const Creature &creature) const {
 }
 
 void World::decide() {
+    if (work_sites_)
+        for (auto &creature : creatures_)
+            work(creature);
     for (auto &creature : creatures_) {
         creature.felt = senses_of(creature);
         creature.action = creature.learned.decide(creature.felt);
@@ -352,7 +364,7 @@ void World::move(Creature &creature) {
             creature.at_rift_gate = false;
         if (creature.position.x > high.x && !creature.at_rift_gate &&
             creature.position.y >= rift_gate_->min.y + radius &&
-            creature.position.y <= rift_gate_->max.y - radius && rift_hits_ < rift_hits_to_open) {
+            creature.position.y <= rift_gate_->max.y - radius && rift_damage() < rift_hits_to_open) {
             ++rift_hits_;
             creature.at_rift_gate = true;
         }
@@ -426,20 +438,27 @@ void World::breed_and_die() {
     // The caught leave first, in place and in order; children, appended last, are never
     // among them.
     std::size_t kept = 0;
-    for (std::size_t index = 0; index < creatures_.size(); ++index)
+    for (std::size_t index = 0; index < creatures_.size(); ++index) {
         if (index >= parents || !caught_[index]) {
             if (kept != index)
                 creatures_[kept] = creatures_[index];
             ++kept;
+        } else if (settings_.tools) {
+            drop_materials(creatures_[index]);
         }
+    }
     creatures_.resize(kept);
     std::erase_if(creatures_, [&](const Creature &creature) {
         if (creature.energy <= 0) {
             ++tally_.starved;
+            if (settings_.tools)
+                drop_materials(creature);
             return true;
         }
         if (creature.age >= settings_.lifespan) {
             ++tally_.aged;
+            if (settings_.tools)
+                drop_materials(creature);
             return true;
         }
         return false;
@@ -503,7 +522,7 @@ void World::tick() {
             (settings_.rest_cost + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
         creature.age += dt;
     }
-    if (rift_gate_ && rift_hits_ == rift_hits_to_open)
+    if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();
     grow_food();

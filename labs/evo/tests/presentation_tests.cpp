@@ -155,6 +155,35 @@ TEST_CASE("the rift draws its gate, then fits and paints the new biome") {
     CHECK(is_color(pixel_at(runtime, sample), {.19f, .10f, .25f}));
 }
 
+TEST_CASE("tool mode draws loose stones and marks both work sites") {
+    kinetra::Runtime runtime("Evo tools", 1280, 800);
+    runtime.reader().read_back(true);
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::rift;
+    settings.tools = true;
+    settings.founders = settings.food_at_start = settings.rescue_below = settings.rocks = 0;
+    auto session = evo::create_session(7, {}, settings);
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+
+    const auto &world = application.world();
+    REQUIRE(!world.stones().empty());
+    CHECK(is_color(pixel_at(runtime, world.stones().front()), {.94f, .71f, .36f}));
+    const auto sites = world.work_sites();
+    REQUIRE(sites);
+    for (const auto site : *sites) {
+        const auto center = runtime.camera.world_to_screen(site);
+        const auto reach = settings.creature_radius * runtime.camera.pixels_per_unit * 1.4f;
+        const Vec2 extent{reach, reach};
+        CHECK(lit_pixels(runtime, center - extent, center + extent) > 20);
+    }
+}
+
 TEST_CASE("the maze draws an interior wall and leaves its passage open") {
     kinetra::Runtime runtime("Evo maze", 1280, 800);
     runtime.reader().read_back(true);

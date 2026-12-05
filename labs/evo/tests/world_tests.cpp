@@ -273,6 +273,70 @@ TEST_CASE("exploration learns from a meal and keeps the birth genome") {
         CHECK(creature.brain.genome() == founders[0].brain.genome());
 }
 
+TEST_CASE("wedge feedback favors the useful site across seeds") {
+    constexpr int opportunities = 64;
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 exploring(seed), learning(seed);
+        evo::WedgeMemory baseline, learned;
+        int choices_without = 0, choices_with = 0;
+        for (int attempt = 0; attempt < opportunities; ++attempt) {
+            const auto guessed = baseline.choose(exploring);
+            choices_without += guessed == evo::WedgeSite::gate ? 1 : 0;
+            const auto tried = learned.choose(learning);
+            const bool made_progress = tried == evo::WedgeSite::gate;
+            choices_with += made_progress ? 1 : 0;
+            learned.observe(tried, made_progress, .1f);
+        }
+        CHECK(choices_without > 0);
+        CHECK(choices_without < opportunities);
+        CHECK(choices_with > choices_without);
+        CHECK(choices_with < opportunities);
+    }
+}
+
+TEST_CASE("grazers gather stones, make wedges and open the rift by using them") {
+    auto settings = bare(12, 0);
+    settings.habitat = evo::Habitat::rift;
+    settings.tools = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 40;
+    const std::vector<evo::Founder> founders{{chaser(), 0}};
+    evo::World world(settings, 7, founders);
+    const auto starting_stones = world.stones().size();
+    REQUIRE(starting_stones > 0);
+    REQUIRE(world.work_sites());
+
+    bool saw_useless_placement = false;
+    for (int tick = 0; tick < 1800 && world.rift_gate(); ++tick) {
+        const auto tally = world.tally();
+        const auto damage = world.rift_damage();
+        const auto impacts = world.rift_hits();
+        world.tick();
+        if (world.tally().wedges_used > tally.wedges_used &&
+            world.tally().useful_wedges == tally.useful_wedges) {
+            CHECK(world.rift_damage() == damage + world.rift_hits() - impacts);
+            CHECK(std::ranges::any_of(world.creatures(), [&](const auto &creature) {
+                return creature.crafting.materials == evo::Materials::wedge &&
+                       creature.crafting.ready_at > world.seconds();
+            }));
+            saw_useless_placement = true;
+        }
+    }
+    REQUIRE(world.beyond_rift());
+    CHECK_FALSE(world.work_sites());
+    CHECK(saw_useless_placement);
+    CHECK(world.tally().useful_wedges > 0);
+    CHECK(world.tally().wedges_crafted >= world.tally().useful_wedges);
+    CHECK(world.tally().stones_collected >= 2 * world.tally().wedges_crafted);
+    CHECK(world.rift_damage() == evo::rift_hits_to_open);
+    CHECK(world.rift_hits() < evo::rift_hits_to_open);
+
+    run(world, 2400);
+    CHECK(world.creatures().empty());
+    CHECK(world.stones().size() == starting_stones);
+}
+
 TEST_CASE("every creature is accounted for: founders and births less the dead") {
     // Founders that head for food, so that some breed.
     const std::vector<evo::Founder> founders{{chaser(), 3}};
