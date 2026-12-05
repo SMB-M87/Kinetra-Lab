@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Tuning acceptance of Demo's motion (#248, step 12): today's MotionTuning against the values tuning/motion.json found, every showcase and Terrain with the default 48 agents, on the held-out seeds 101 to 130, which the search never saw; it passes when no run has a deep overlap or an exhausted sweep, contact episodes are better beyond tier 2's 5 % and legs per minute are not worse than 1 %",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally", "terrain-48"],
+  "seeds": {"from": 101, "count": 30},
+  "baseline": "reciprocal",
+  "gates": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "at_most", "limit": 0},
+    {"metric": "contact_episodes", "rule": "better", "margin": 0.05},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "reciprocal": {},
+    "tuned": {"motion": {"responseTime": 0.6960717018099799, "horizon": 0.5167353346227941, "clearance": 0.19416704548275376, "passingBias": 0.05924944415594714}}
+  }
+}

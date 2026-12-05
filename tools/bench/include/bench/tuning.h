@@ -128,24 +128,28 @@ struct WorstSeed {
     std::string scenario;
     std::uint32_t seed{};
     double value{}, share{};
+    /// False when the baseline's mean on the scenario is zero: no share can be taken of it
+    /// (`share` stays zero), so the scenario stays out of the score; its runs still judge the
+    /// constraints, and in the validation its worst seed may not get worse (worst_seeds_better()).
+    bool scored{true};
 };
 
 /// A candidate's score by the best worst seed (D10 of #248): per scenario its worst training
 /// seed in the tuned metric as a share of the baseline's mean there, and the worst of these
-/// shares over the scenarios. Lower is better for a metric whose direction is
-/// Direction::lower_is_better, higher otherwise.
+/// shares over the scored scenarios, those whose baseline mean is not zero. Lower is better for
+/// a metric whose direction is Direction::lower_is_better, higher otherwise.
 struct Score {
     double score{};
     /// The worst seed of every scenario, in the order of the runs, and the index of the worst
-    /// scenario among them.
+    /// scored scenario among them.
     std::vector<WorstSeed> scenarios;
     std::size_t worst{};
 };
 
 /// The score of `candidate`'s runs in metric `metric` (an index into each run's values) against
-/// `baseline`'s runs of the same scenarios. Throws std::runtime_error when the candidate has no
-/// run, or a scenario has no baseline run or a baseline mean of zero, which no share can be
-/// taken of.
+/// `baseline`'s runs of the same scenarios. A scenario whose baseline mean is zero is not scored
+/// (WorstSeed::scored). Throws std::runtime_error when the candidate has no run, a scenario has
+/// no baseline run, or the baseline's mean is zero on every scenario, so that nothing is scored.
 Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                  std::size_t metric, Direction direction);
 
@@ -205,11 +209,12 @@ struct TuningReport {
     std::string validation_report;
 };
 
-/// Whether the tuned variant's worst held-out seed beats the baseline's in every scenario.
+/// Whether the tuned variant's worst held-out seed beats the baseline's in every scored scenario
+/// and is not worse in every other one.
 bool worst_seeds_better(const Score &baseline, const Score &tuned, Direction direction);
 
 /// The tuning's exit status: 0 when the best candidate passes every constraint, its worst
-/// held-out seed beats the baseline's in every scenario and the validation's comparison passes;
+/// held-out seeds pass worst_seeds_better() and the validation's comparison passes;
 /// otherwise 1, or 3 when only the comparison is inconclusive.
 int tuning_status(const TuningReport &report);
 

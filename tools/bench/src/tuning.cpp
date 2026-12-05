@@ -399,20 +399,27 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
             match->value = value;
         }
     }
+    std::optional<std::size_t> worst_scored;
     for (std::size_t s = 0; s < score.scenarios.size(); ++s) {
         auto &worst = score.scenarios[s];
         const auto sum = sums.find(worst.scenario);
         if (sum == sums.end())
             throw std::runtime_error("The baseline has no run on " + worst.scenario);
         const double mean = sum->second.first / double(sum->second.second);
-        if (mean == 0)
-            throw std::runtime_error("The baseline's mean of the tuned metric is zero on " + worst.scenario +
-                                     ", so no share of it can be taken; leave the scenario out with "
-                                     "\"scenarios\"");
+        if (mean == 0) {
+            // No share of nothing: the scenario keeps its worst seed for the validation and its
+            // runs for the constraints, which guard a lab's scenarios without the tuned metric.
+            worst.scored = false;
+            continue;
+        }
         worst.share = worst.value / mean;
-        if (s == 0 || better_value(score.scenarios[score.worst].share, worst.share, direction))
-            score.worst = s;
+        if (!worst_scored || better_value(score.scenarios[*worst_scored].share, worst.share, direction))
+            worst_scored = s;
     }
+    if (!worst_scored)
+        throw std::runtime_error("The baseline's mean of the tuned metric is zero on every scenario, so no "
+                                 "share of it can be taken");
+    score.worst = *worst_scored;
     score.score = score.scenarios[score.worst].share;
     return score;
 }
@@ -458,9 +465,12 @@ std::string tuning_csv(std::span<const Parameter> parameters, std::span<const Tu
 bool worst_seeds_better(const Score &baseline, const Score &tuned, Direction direction) {
     if (baseline.scenarios.size() != tuned.scenarios.size() || tuned.scenarios.empty())
         return false;
-    for (std::size_t s = 0; s < tuned.scenarios.size(); ++s)
-        if (!better_value(tuned.scenarios[s].value, baseline.scenarios[s].value, direction))
+    for (std::size_t s = 0; s < tuned.scenarios.size(); ++s) {
+        const double tuned_value = tuned.scenarios[s].value, baseline_value = baseline.scenarios[s].value;
+        if (baseline.scenarios[s].scored ? !better_value(tuned_value, baseline_value, direction)
+                                         : better_value(baseline_value, tuned_value, direction))
             return false;
+    }
     return true;
 }
 
@@ -511,10 +521,21 @@ std::string tuning_markdown(const TuningReport &report) {
     for (std::size_t s = 0; s < report.best->score.scenarios.size(); ++s) {
         const auto &tuned = report.best->score.scenarios[s];
         const auto &baseline = report.baseline_row->score.scenarios.at(s);
+        const auto share = [](const WorstSeed &worst) {
+            return worst.scored ? readable(worst.share) : std::string("none");
+        };
         out << "| " << tuned.scenario << " | " << baseline.seed << " | " << readable(baseline.value) << " | "
-            << readable(baseline.share) << " | " << tuned.seed << " | " << readable(tuned.value) << " | "
-            << readable(tuned.share) << " |\n";
+            << share(baseline) << " | " << tuned.seed << " | " << readable(tuned.value) << " | "
+            << share(tuned) << " |\n";
     }
+    std::string unscored;
+    for (const auto &worst : report.best->score.scenarios)
+        if (!worst.scored)
+            unscored += (unscored.empty() ? "" : ", ") + worst.scenario;
+    if (!unscored.empty())
+        out << "\nThe baseline's mean is zero on " << unscored
+            << ": no share is taken there, so these scenarios stay out of the score, their runs judge the "
+               "constraints, and their worst held-out seed may not get worse.\n";
 
     out << "\n## Validation on held-out seeds\n\nSeeds " << seeds_text(report.validation_seeds) << " ("
         << report.validation_seeds.size() << "), which the search never saw.\n\n";
@@ -525,7 +546,11 @@ std::string tuning_markdown(const TuningReport &report) {
         const auto &baseline = report.validation_baseline.scenarios.at(s);
         out << "| " << tuned.scenario << " | " << baseline.seed << " | " << readable(baseline.value) << " | "
             << tuned.seed << " | " << readable(tuned.value) << " | "
-            << (better_value(tuned.value, baseline.value, direction) ? "yes" : "no") << " |\n";
+            << (better_value(tuned.value, baseline.value, direction)   ? "yes"
+                : baseline.scored                                      ? "no"
+                : better_value(baseline.value, tuned.value, direction) ? "no, worse"
+                                                                       : "not worse, unscored")
+            << " |\n";
     }
     out << '\n';
     if (report.gate_status)
@@ -544,13 +569,13 @@ std::string tuning_markdown(const TuningReport &report) {
         << (status != 0 ? "the tuned variant does not pass"
             : report.gate_status
                 ? "the tuned variant passes: every constraint in training, a better worst "
-                  "held-out seed in every scenario and the comparison on held-out seeds."
+                  "held-out seed in every scored scenario and the comparison on held-out seeds."
                 : "the tuned variant passes: every constraint in training and a better worst "
-                  "held-out seed in every scenario.")
+                  "held-out seed in every scored scenario.")
         << (status == 0                    ? ""
             : !report.best->failed.empty() ? ": it fails a constraint in training."
             : !worst_seeds_better(report.validation_baseline, report.validation_tuned, direction)
-                ? ": its worst held-out seed is not better in every scenario."
+                ? ": its worst held-out seed is not better in every scored scenario, or worse in another."
             : status == 3 ? ": the comparison on held-out seeds is inconclusive."
                           : ": the comparison on held-out seeds fails.")
         << "\n\n## The tuned variant\n\n```json\n"
