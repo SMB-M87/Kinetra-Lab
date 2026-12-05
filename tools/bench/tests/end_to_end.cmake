@@ -126,7 +126,8 @@ if(NOT output MATCHES "Invariant violated: improved/[^\n]*touching-start\\.json/
     message(FATAL_ERROR "The seeded violation was not reported with its replay command:\n${output}")
 endif()
 file(STRINGS "${TEST_DIR}/violation/runs.csv" violated REGEX "^improved,")
-if(NOT violated MATCHES ",[1-9][0-9]*,0,0,1,[0-9]+,[0-9]+,kinetra_bench run ")
+# The violations and the first one's tick, then #245's causes, none under Improved here.
+if(NOT violated MATCHES ",[1-9][0-9]*,0,0,1,0,0,0,0,[0-9]+,[0-9]+,kinetra_bench run ")
     message(FATAL_ERROR "runs.csv holds no overlap count and first tick for the violation:\n${violated}")
 endif()
 string(REGEX MATCH "replay: ([^\n]*)" replay_line "${output}")

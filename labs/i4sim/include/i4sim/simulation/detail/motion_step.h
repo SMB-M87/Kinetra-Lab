@@ -161,8 +161,13 @@ class MotionStep {
     std::uint64_t collisions() const { return contacts().collisions(); }
     /// Ticks summed over all touching mover and mover-border pairs.
     std::uint64_t contact_ticks() const { return contacts().contact_ticks(); }
+    /// Of contact_ticks(), those of mover-border pairs.
+    std::uint64_t border_contact_ticks() const { return contacts().border_contact_ticks(); }
     /// Movers whose reciprocal avoidance was infeasible or overridden in the last tick.
     std::size_t avoidance_limited() const { return steering().avoidance_limited(); }
+    /// Mover-ticks, over the whole run, in which reciprocal avoidance was infeasible
+    /// (`MoverSteering::infeasible_solves()`).
+    std::uint64_t infeasible_solves() const { return steering().infeasible_solves(); }
     /// SAFETY STOP: stops that started, over the whole run, and ticks summed over every
     /// mover that the safety stop shortened. A mover stopped in consecutive ticks counts once;
     /// each stop is a tick in which steering would have let it touch.
@@ -172,6 +177,10 @@ class MotionStep {
     /// by any amount, and those of them by a negligible amount (`SafetyStop::cuts()`).
     std::uint64_t safety_cuts() const { return safety_stop().cuts(); }
     std::uint64_t negligible_safety_cuts() const { return safety_stop().negligible_cuts(); }
+    /// Of safety_stop_ticks(), those a border cut and those after an infeasible solve of the
+    /// mover's reciprocal avoidance (`SafetyStop::border_stop_ticks()`).
+    std::uint64_t border_safety_stop_ticks() const { return safety_stop().border_stop_ticks(); }
+    std::uint64_t infeasible_safety_stop_ticks() const { return safety_stop().infeasible_stop_ticks(); }
     /// Whether steering fills the diagnostic parts of each mover's forces
     /// (Simulation::diagnose_forces()).
     void diagnose_forces(bool enabled) { steering().diagnose_forces(enabled); }

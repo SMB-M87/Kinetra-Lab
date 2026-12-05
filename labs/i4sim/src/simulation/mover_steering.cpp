@@ -67,8 +67,13 @@ void MoverSteering::run(MoverStep &step) {
             .steered = true, .body = m.body, .start = start, .target = step.target, .arrival = step.arrival};
     // Validated once for the steering calls, as the neighbors are.
     assign_valid(valid_agents_[index], m.body);
-    if (steer(index, m, {m.body, start, step.target, step.arrival, *step.around, goals.motion}))
+    const auto steered =
+        steer(index, m, {m.body, start, step.target, step.arrival, *step.around, goals.motion});
+    if (steered.limited)
         ++avoidance_limited_;
+    if (steered.infeasible)
+        ++infeasible_solves_;
+    step.infeasible = steered.infeasible;
 }
 
 void MoverSteering::replay(std::vector<Mover> &movers, std::span<const Surroundings> around) {
@@ -111,9 +116,11 @@ struct MoverSteering::Call {
     const ValidBody &agent;
     /// Its aids, while it is aided; null otherwise.
     MoverAids *aids;
+    /// Set by Reciprocal's steering when its avoidance was infeasible.
+    bool infeasible{};
 };
 
-bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
+MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
     const auto &around = read.around;
     const auto &motion = read.motion;
     Call call{.index = index,
@@ -136,7 +143,8 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
                       .push_normal_distance = motion.scaled(PrioritySteering{}.push_normal_distance),
                   },
               .agent = valid_agents_[index],
-              .aids = nullptr};
+              .aids = nullptr,
+              .infeasible = false};
     if (record_.aided(index)) {
         call.aids = &record_.start_aids(index);
         call.aids->position = read.body.position;
@@ -145,8 +153,9 @@ bool MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read)
         call.aids->movers = around.neighbor_ids;
         call.aids->borders = around.border_ids;
     }
-    return std::visit([&](const auto &profile) { return steer_as(profile, call); },
-                      profile_steering(motion.settings.profile));
+    const bool limited = std::visit([&](const auto &profile) { return steer_as(profile, call); },
+                                    profile_steering(motion.settings.profile));
+    return {limited, call.infeasible};
 }
 
 bool MoverSteering::steer_as(const OriginalSteering &, Call &call) {
@@ -300,6 +309,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
             call.aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
     m.forces.acceleration = result.acceleration;
     m.forces.predictive = result.acceleration - m.forces.seek;
+    call.infeasible = !result.feasible;
     constrain(call);
     const float border_guard =
         rounding_guard(border_correction_epsilons, std::max(length(m.forces.acceleration),

@@ -83,6 +83,10 @@ struct MoverStep {
     /// Whether something other than its route chose the target: a traffic control or a
     /// make-way stop. Such a mover does not arrive at its destination in this tick.
     bool controlled{};
+    /// From `MoverSteering`: whether the mover's reciprocal avoidance found no velocity that
+    /// satisfies every constraint in this tick (`kinetra::AvoidanceResult::feasible` false), so
+    /// that `SafetyStop` can tell a cut that followed such a solve.
+    bool infeasible{};
     /// From `SafetyStop`: whether SAFETY STOP guarded the move of this step.
     bool safety_stopped{};
 };
