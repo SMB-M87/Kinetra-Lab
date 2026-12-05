@@ -1,0 +1,122 @@
+#include "evo/application.h"
+
+#include "kinetra_lab/debug.h"
+
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+namespace evo {
+namespace {
+/// Logical pixels kept free around the meadow, and below it for the statistics and the graph.
+constexpr float fit_margin = 24, fit_footer = 96;
+/// The camera zooms out to half the fit and in to this many pixels per unit.
+constexpr float closest_zoom = 120;
+/// A click selects the nearest creature within this many body radii.
+constexpr float select_radii = 3;
+} // namespace
+
+Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
+    : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
+    sample();
+}
+
+float Application::fit_zoom(kinetra::Vec2 viewport) const {
+    const auto size = settings_.half_extents * 2;
+    const float across = std::max(1.f, viewport.x - 2 * fit_margin) / size.x;
+    const float down = std::max(1.f, viewport.y - fit_margin - fit_footer) / size.y;
+    return std::min(across, down);
+}
+
+const Creature *Application::selected() const {
+    if (!selected_)
+        return nullptr;
+    for (const auto &creature : world_.creatures())
+        if (creature.id == *selected_)
+            return &creature;
+    return nullptr;
+}
+
+void Application::select(kinetra::Vec2 point) {
+    selected_.reset();
+    float nearest = settings_.creature_radius * select_radii;
+    for (const auto &creature : world_.creatures()) {
+        const float away = kinetra::distance(creature.position, point);
+        if (away < nearest) {
+            nearest = away;
+            selected_ = creature.id;
+        }
+    }
+}
+
+void Application::sample() {
+    const auto count = census(world_);
+    if (history_.size() == history_limit)
+        history_.erase(history_.begin());
+    history_.push_back(
+        {static_cast<std::uint16_t>(std::min<std::size_t>(count.population, 0xffff)), count.mean_generation});
+    next_sample_tick_ = world_.ticks() + real_time_ups;
+}
+
+void Application::restart() {
+    ++seed_;
+    world_ = World(settings_, seed_, founders_);
+    selected_.reset();
+    history_.clear();
+    fitted_ = false;
+    sample();
+}
+
+void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
+    if (ups == 0)
+        throw std::invalid_argument("UPS must be at least one");
+    const float fit = fit_zoom(camera.viewport);
+    if (!std::exchange(fitted_, true)) {
+        camera.position = {0, -(fit_footer - fit_margin) / (2 * fit)};
+        camera.pixels_per_unit = fit;
+    }
+    kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
+                  {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
+    zoom.observe(camera);
+    camera.position +=
+        kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
+    if (commands.toggle_pause)
+        paused = !paused;
+    if (commands.select)
+        select(*commands.select);
+    // A single tick runs in a paused meadow: exactly one, whatever time has passed.
+    const bool single_tick = paused && std::exchange(step_requested_, false);
+    const auto mode = !paused       ? kinetra::RunMode::running
+                      : single_tick ? kinetra::RunMode::single_tick
+                                    : kinetra::RunMode::paused;
+    run_.follow_rate(static_cast<double>(ups));
+    const auto ticks = run_.advance(elapsed, tick_limit, mode);
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        world_.tick();
+        if (world_.ticks() >= next_sample_tick_)
+            sample();
+    }
+    if (selected_ && !selected())
+        selected_.reset();
+}
+
+std::vector<kinetra::DebugEntry> Application::debug_entries() {
+    std::vector<kinetra::DebugEntry> entries;
+    kinetra_lab::add_run_rows(entries, {.running = [this] { return !paused; },
+                                        .toggle = [this] { paused = !paused; },
+                                        .single_tick = [this] { request_single_tick(); }});
+    entries.push_back(kinetra_lab::ups_entry(ups));
+    entries.push_back(frame_rate_setting.entry());
+    entries.push_back({.label = "RESTART", .action = [this] { restart(); }, .depth = 1});
+    entries.push_back(kinetra_lab::zoom_entry(zoom));
+    return entries;
+}
+
+std::string Application::status() const {
+    const auto count = census(world_);
+    return "evo seed " + std::to_string(seed_) + " tick " + std::to_string(world_.ticks()) + " creatures " +
+           std::to_string(count.population) + " food " + std::to_string(count.food) + " births " +
+           std::to_string(world_.tally().births) + (paused ? " paused" : "");
+}
+
+} // namespace evo

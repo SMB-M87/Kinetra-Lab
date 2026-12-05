@@ -55,8 +55,15 @@ Brain Brain::random(std::mt19937 &random, float scale) {
 }
 
 Action Brain::decide(const Senses &senses) const {
-    const auto out = outputs(genome_, hidden_values(genome_, senses));
-    return {out[0], out[1]};
+    return think(senses).action;
+}
+
+Brain::Thought Brain::think(const Senses &senses) const {
+    Thought thought;
+    thought.hidden = hidden_values(genome_, senses);
+    const auto out = outputs(genome_, thought.hidden);
+    thought.action = {out[0], out[1]};
+    return thought;
 }
 
 float Brain::learn(const Senses &senses, Action wanted, float rate) {

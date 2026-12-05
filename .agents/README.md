@@ -37,8 +37,8 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 
 | Layer | Targets | May depend on |
 | --- | --- | --- |
-| Logic: headless rules, state, window-free input mapping and debug-menu rows | `kinetra_demo_logic`, `kinetra_dotio_logic`, `kinetra_i4sim_logic` | `Kinetra::Simulation`, and `kinetra_lab/input.h` and `kinetra_lab/debug.h` |
-| Presentation: session, panels, drawing | `kinetra_demo_presentation`, `kinetra_dotio_presentation`, `kinetra_i4sim_presentation` | Its own logic, `Kinetra::Runtime`, shared Lab helpers, `Kinetra::Launcher` for its menu widgets |
+| Logic: headless rules, state, window-free input mapping and debug-menu rows | `kinetra_demo_logic`, `kinetra_dotio_logic`, `kinetra_i4sim_logic`, `kinetra_evo_logic` | `Kinetra::Simulation`, and `kinetra_lab/input.h` and `kinetra_lab/debug.h` |
+| Presentation: session, panels, drawing | `kinetra_demo_presentation`, `kinetra_dotio_presentation`, `kinetra_i4sim_presentation`, `kinetra_evo_presentation` | Its own logic, `Kinetra::Runtime`, shared Lab helpers, `Kinetra::Launcher` for its menu widgets |
 | Composition roots | `kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_sessions`, `kinetra_capture`, `kinetra_bench` | Presentation libraries, `Kinetra::Launcher`; `kinetra_capture` also `kinetra_sessions` and zlib; `kinetra_bench` only the labs' experiment adapters in their test helpers (`kinetra_i4sim_bench_adapter`, `kinetra_dotio_bench_adapter`, `kinetra_demo_bench_adapter`) and `Kinetra::Experiment` |
 
 - Input mapping that needs no window and the rows of a debug menu (`kinetra::DebugEntry` values) belong in logic, where they are tested headless. From `kinetra_lab`, logic includes only `input.h` and `debug.h`; `settings.h` and `session.h` need the runtime.

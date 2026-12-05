@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-This first slice is headless: the brain, the senses, the school at Demo, the meadow and a program that prints a census. The window, the recordings of a run and the storage of generations are [open points](#open-points), as are the schools at Dotio and i4sim.
+So far the lab has the brain, the senses, the school at Demo, the meadow, a window to watch it in and a run without a window that prints a census. Recordings of a run and the storage of generations are [open points](#open-points), as are the schools at Dotio and i4sim, and the lab is not in the bundled launcher yet.
 
 ## Concepts
 
@@ -42,13 +42,16 @@ Lengths are world units, times seconds, energy in pieces of food (one piece is o
 
 ```mermaid
 flowchart TD
-    Exe[kinetra_evo: schools founders, runs a meadow, prints its census] --> School
+    Exe[kinetra_evo: schools founders, then a window or a census] --> School
+    Exe --> Presentation[kinetra_evo_presentation: session and drawing]
+    Presentation --> Logic
+    Presentation --> Runtime[Kinetra::Runtime]
     School[kinetra_evo_school: watch_demo] --> Logic
     School -->|reads, never changes| Demo[kinetra_demo_logic]
-    Logic[kinetra_evo_logic: Brain, sense, teach, World] --> Sim[Kinetra::Simulation]
+    Logic[kinetra_evo_logic: Brain, sense, teach, World, Application] --> Sim[Kinetra::Simulation]
 ```
 
-*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees another lab.
+*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees another lab, and the presentation never sees the school.
 
 | File | Responsibility |
 | --- | --- |
@@ -57,7 +60,10 @@ flowchart TD
 | [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
 | [world.h](include/evo/world.h) | `WorldSettings`, `Creature`, `World` and `census()`: the meadow and its rules |
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
-| [main.cpp](src/main.cpp) | The headless program |
+| [application.h](include/evo/application.h) | `Application`: a meadow in a session, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
+| [presentation/session.h](include/evo/presentation/session.h) | `create_session()`: the session with Lab's settings panel and debug menu |
+| [presentation/presentation.h](include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph and a selected creature's brain |
+| [main.cpp](src/main.cpp) | The program: the window, or a run without one |
 
 ## How it works
 
@@ -101,18 +107,33 @@ Made by the agent, as the issue leaves them to it:
 ```sh
 cmake --preset release
 cmake --build --preset release --target kinetra_evo
-./build-release/kinetra_evo --seed 1 --seconds 300 --report 30
-./build-release/kinetra_evo --seed 1 --seconds 300 --unschooled
+./build-release/kinetra_evo --seed 1                              # the window
+./build-release/kinetra_evo --seed 1 --unschooled                 # the same meadow without school
+./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
 ```
 
-It prints what the school did and then a census per report interval: creatures, food, the mean and the largest generation, the mean energy, and the births, the starved, the dead of age, the pieces eaten and the rescues since the start. `--unschooled` starts the same meadow with a random brain as founder, to compare. Five simulated minutes, the school included, take about two seconds in a Release build.
+The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--seed N` | Seed of Demo's showcases, the pupil and the meadow | 1 |
-| `--seconds N` | Simulated seconds of meadow, 1 to 10,000,000 | 300 |
-| `--report N` | Simulated seconds between two lines of the census | 30 |
 | `--unschooled` | No school: the founder is a random brain | off |
+| `--frames N` | Close the window after N frames | no limit |
+| `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
+| `--report N` | Simulated seconds between two lines of the census | 30 |
+
+**The window.** Creatures are discs in their tribe's color, brighter with more energy, with a light dot where they face; food is green, rocks are gray. The two lines at the bottom left count the meadow, and the graph at the bottom right shows the number of creatures over the last ten simulated minutes. A click on a creature selects it: a ring, the reach of its senses, a line to the food it smells, and at the right its brain at work, with every sense, hidden unit and output as a square (orange positive, blue negative) and its heavier weights as lines. A build without the runtime has no window and needs `--seconds`.
+
+| Control | Effect |
+| --- | --- |
+| Click | Select the creature under the pointer, or none |
+| Space | Pause and resume |
+| WASD or arrows | Pan the camera |
+| Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
+| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, Exit |
+| Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed) and ZOOM |
+
+The census of a run without a window lists per interval the creatures, the food, the mean and the largest generation, the mean energy, and the births, the starved, the dead of age, the pieces eaten and the rescues since the start.
 
 ## Invariants and contracts
 
@@ -131,16 +152,18 @@ It prints what the school did and then a census per report interval: creatures, 
 
 ## Tests
 
-`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) and the school (lessons within range, the same lessons twice, a pupil that imitates and then forages better). `kinetra_evo_arguments:` checks the program's refusals. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
+`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) and the school (lessons within range, the same lessons twice, a pupil that imitates and then forages better). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, nothing outside the walls, and a click that opens a brain. `kinetra_smoke:evo` runs the window for 120 frames, and `kinetra_evo_arguments:` checks the program's refusals. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
 
 ```sh
 cmake --build --preset dev --target kinetra_evo_tests kinetra_evo
 ctest --preset dev -R '^kinetra_evo'
+cmake --build --preset graphics --target kinetra_evo_presentation_tests kinetra_evo
+ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 ```
 
 ## Open points
 
-- A window to watch the meadow in, with tribe colors and a creature's brain in the inspector.
+- The lab is not registered in the bundled launcher, the capture tool or the release zip: that changes shared code and recordings, and is a change of its own.
 - Recordings of a run as GIFs, rendered without a window, and storage that keeps generations to look at again (issue 475).
 - Schools at Dotio (its enemies) and at i4sim (its movers), each with a tribe, so that the three compete in one meadow.
 - Predators and prey, signals between creatures, and learning within a lifetime, as the issue sketches.

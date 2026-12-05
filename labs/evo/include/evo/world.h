@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 #include <vector>
@@ -124,6 +125,11 @@ class World {
     /// The rocks: centers and radii.
     std::span<const Neighbor> rocks() const { return rocks_; }
     const Tally &tally() const { return tally_; }
+    /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
+    /// given at a decision.
+    Senses senses_of(const Creature &creature) const;
+    /// The food `creature` smells, its attractor: the nearest piece within its smell range.
+    std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     /// Ticks so far, and the simulated seconds they make.
     std::uint64_t ticks() const { return ticks_; }
     double seconds() const { return static_cast<double>(ticks_) * settings_.tick_seconds; }
