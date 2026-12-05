@@ -29,7 +29,7 @@ Directory guides: [docs](docs/README.md), [external](external/README.md), [labs]
 
 [![Kinetra-Lab tour on YouTube: the launcher, Demo, Dotio and i4sim](docs/media/kinetra-lab-tour-thumbnail.png)](https://youtu.be/jkPwx831MOU)
 
-The video can be older than the code; the clips below are refreshed whenever what they show changes ([media guide](docs/media/README.md)). The launcher's menu and the overlays every lab shares, the settings panel, the debug menu and the agent inspector, are shown in [Kinetra's README](https://github.com/SMB-M87/Kinetra#shared-ui).
+The video is the tour of the newest version; [releases and videos](docs/releases/README.md) lists every version with the text that explains it and every video. The video can be older than the code; the clips below are refreshed with each version and when the user asks ([media guide](docs/media/README.md)). The launcher's menu and the overlays every lab shares, the settings panel, the debug menu and the agent inspector, are shown in [Kinetra's README](https://github.com/SMB-M87/Kinetra#shared-ui).
 
 Demo and i4sim start in Debug Mode with their default layers on: VELOCITY and PATHS in Demo, every layer but HEATMAP and CONTACT SHAPES in i4sim; Dotio keeps debug opt-in. Shift+Ctrl opens the debug menu in every lab and switches Debug Mode on: layers, zoom, pause, single tick and speed, and the values each simulation runs with change while it runs. The settings panel returns to the lab's own choice, in Debug Mode or not: SCENARIOS in Demo and DIFFICULTY in Dotio go back to the launcher's page for them, BLUEPRINTS in i4sim to its loadscreen, and each of those pages has a LAUNCHER button.
 
