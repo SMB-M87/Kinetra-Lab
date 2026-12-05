@@ -770,7 +770,8 @@ void i4sim_part(Tour &tour) {
     tour.chapter("i4sim: profiles, planners and traffic",
                  "A steering profile per fleet (here Kinetra's reciprocal avoidance), A* with or "
                  "without heatmap costs, rules in seconds so the update rate only sets the pace, and "
-                 "traffic policies on top. About 0.25 ms per tick with 106 movers.",
+                 "traffic policies on top. A tick with 106 movers took 0.25 ms in the baseline "
+                 "measurement, and less since.",
                  Audience::programmers);
     tour.caption("MOTION: THE STEERING PROFILE AND THE PLANNER");
     tour.say("For programmers. How a mover avoids the others is its steering profile. This one is "
@@ -811,7 +812,8 @@ void i4sim_part(Tour &tour) {
     tour.caption("TRAFFIC: JUNCTIONS AND CORRIDORS ADMIT ONE MOVER AT A TIME");
     tour.say("Traffic policies are rules on top of steering. Junction and corridor traffic admit "
              "one mover at a time, first come, first served. On the largest floor, with a hundred "
-             "and six movers, a tick takes a quarter of a millisecond.");
+             "and six movers, a tick took a quarter of a millisecond in the baseline measurement, "
+             "and less since.");
     tour.click_row("TRAFFIC");
     click_rows(tour, {"JUNCTION TRAFFIC", "CORRIDOR TRAFFIC"});
     tour.wait(5.0);

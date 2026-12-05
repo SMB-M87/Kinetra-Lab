@@ -164,4 +164,4 @@ cmake --build --preset graphics --target kinetra_capture && ctest --preset graph
 - The tour is checked only by looking at it, when the user asks for a video ([decisions](https://github.com/SMB-M87/Kinetra-Lab/pull/227)); a change can break it unnoticed, and the thumbnail's fixed moments can drift onto another scene.
 - A part played alone is not frame for frame what it is in the whole tour: the pointer starts elsewhere and the seeded pauses differ, so Dotio's game takes another course. A trial of one part shows its scenes and its timing; only the whole tour proves a click that depends on the game.
 - Whether voice and picture agree is checked by ear and eye: the tools prove that a line fits its time, not that it describes what shows.
-- Evo is not in the tour: the launcher does not start it.
+- Evo is not in the tour: the launcher does not start it ([issue 532](https://github.com/SMB-M87/Kinetra-Lab/issues/532)).
