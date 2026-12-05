@@ -102,6 +102,9 @@ class Simulation {
     const SteeringRecord &record() const { return record_; }
     /// Awake agents whose avoidance could not meet every constraint in the last tick.
     std::size_t avoidance_limited() const { return avoidance_limited_; }
+    /// Spans of every route planned since the simulation began that path smoothing sent back
+    /// to the unsmoothed path (#247, kinetra::SmoothedPath::fallbacks); zero with smoothing off.
+    std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
     /// Passing: whether it is on (off by default), the active plans and the events of the
     /// last tick; mover indices are indices into bodies().movers().
     const PassingAdapter &passing() const { return passing_adapter(); }
@@ -287,6 +290,7 @@ class Simulation {
     SteeringRecord record_;
     /// Awake agents whose avoidance met its limit in the last tick.
     std::size_t avoidance_limited_{};
+    std::uint64_t smoothing_fallbacks_{};
     /// What the steering of the last tick read, for refill_record(); empty after streaming or
     /// an arrangement changed the movers.
     SteeringInputs steering_inputs_;

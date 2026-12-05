@@ -59,7 +59,8 @@ void EnemyPassing::end(Tracker<Enemy> &enemies, const Grid &grid, bool replan) {
         if (replan)
             for (const auto &event : events)
                 if ((event.movers[0] == slot || event.movers[1] == slot) && enemy.route.following())
-                    enemy.route.follow(plan_route(grid, enemy.body.position, *enemy.route.goal()));
+                    enemy.route.follow(
+                        enemy.smoothed(plan_route(grid, enemy.body.position, *enemy.route.goal())));
         ++slot;
     }
 }
@@ -133,7 +134,8 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
         for (const auto &event : events)
             if (event.kind == kinetra::PassingEventKind::ended &&
                 (event.movers[0] == slot || event.movers[1] == slot) && enemy.route.following())
-                enemy.route.follow(plan_route(grid, enemy.body.position, *enemy.route.goal()));
+                enemy.route.follow(
+                    enemy.smoothed(plan_route(grid, enemy.body.position, *enemy.route.goal())));
         const auto target = coordinator_.target(slot);
         enemy.passing_target = target ? std::optional{target->point} : std::nullopt;
         ++slot;

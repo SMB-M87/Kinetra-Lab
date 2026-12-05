@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 namespace dotio {
 Enemy::Enemy() : PhysicsObject() {
@@ -162,6 +164,18 @@ std::vector<dotio::math::GridEntry> Enemy::sensed_cells() const {
 void Enemy::initialize() {
     hits_remaining = simulation_->difficulty_settings().enemy_hits;
     randomize_wander(*this);
+}
+
+std::vector<kinetra::Vec2> Enemy::smoothed(std::vector<kinetra::Vec2> planned) {
+    auto &world = simulation();
+    const auto &paths = world.enemy_tuning().paths;
+    if (paths.smoothing == kinetra::PathSmoothing::none)
+        return planned;
+    const float push = world.enemy_tuning().pursue_force * world.difficulty_settings().movement_multiplier;
+    const float fillet = push > 0 ? kinetra::turn_radius(settling_speed(push), push) : 0.5f * Grid::cell_size;
+    auto result = smooth_route(world.grid(), body.position, std::move(planned), paths, body.radius, fillet);
+    world.count_smoothing_fallbacks(result.fallbacks);
+    return std::move(result.waypoints);
 }
 
 Simulation &Enemy::simulation() {

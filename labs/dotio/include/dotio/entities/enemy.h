@@ -157,6 +157,13 @@ class Enemy final : public PhysicsObject {
 
     Simulation &simulation();
 
+    /// `planned`, a route planned from the enemy's position, smoothed as the simulation's
+    /// EnemyTuning::paths asks (smooth_route(), #247): with the enemy's radius as its
+    /// footprint and a fillet of the turn radius of the pursuit push, the pursue force times
+    /// the difficulty's movement multiplier, at the speed it settles at. Counts the smoothing's
+    /// fallbacks in the simulation. With smoothing off, `planned` unchanged.
+    std::vector<kinetra::Vec2> smoothed(std::vector<kinetra::Vec2> planned);
+
     /// Whether the current AI state is `State`.
     template <class State> bool is() const { return states_.template is<State>(); }
     /// Leaves the current AI state and enters a new `Next`, from the next update on: the data

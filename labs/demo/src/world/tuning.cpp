@@ -20,5 +20,8 @@ void validate(const Tuning &tuning) {
                                         "wander jitter must be finite and not negative");
     if (wander.mode != WanderMode::steering && wander.mode != WanderMode::route)
         throw std::invalid_argument("Demo tuning: unknown wander mode");
+    if (int(tuning.paths.smoothing) < int(kinetra::PathSmoothing::none) ||
+        int(tuning.paths.smoothing) > int(kinetra::PathSmoothing::fillet))
+        throw std::invalid_argument("Demo tuning: unknown path smoothing");
 }
 } // namespace demo

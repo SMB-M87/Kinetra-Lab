@@ -8,12 +8,16 @@ namespace demo {
 using namespace kinetra;
 
 bool PlayerWalker::walk_to(Vec2 from, Vec2 destination, const Navigation &navigation) {
+    return walk_to(from, destination, RoutePlanning{.navigation = navigation});
+}
+
+bool PlayerWalker::walk_to(Vec2 from, Vec2 destination, const RoutePlanning &planning) {
     // RouteFollower throws for a point that is not finite; a click there plans no walk.
     if (!finite(destination)) {
         walk_.stop();
         return false;
     }
-    return walk_.follow(from, destination, route_planner(navigation));
+    return walk_.follow(from, destination, route_planner(planning));
 }
 
 void PlayerWalker::yield_to(const PlayerControl &control) {
@@ -22,7 +26,10 @@ void PlayerWalker::yield_to(const PlayerControl &control) {
 }
 
 Vec2 PlayerWalker::advance(Vec2 position, float dt, const Navigation &navigation) {
-    return walk_.advance(position, dt, route_planner(navigation),
-                         visible_route_target(navigation, length_scale_));
+    return advance(position, dt, RoutePlanning{.navigation = navigation});
+}
+
+Vec2 PlayerWalker::advance(Vec2 position, float dt, const RoutePlanning &planning) {
+    return walk_.advance(position, dt, route_planner(planning), route_target(planning, length_scale_));
 }
 } // namespace demo

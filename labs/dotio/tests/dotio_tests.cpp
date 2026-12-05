@@ -239,6 +239,24 @@ TEST_CASE("projectile segments and line of sight stop at walls and routes and sh
                       "A route leg crosses a wall");
         from = waypoint;
     }
+    // Smoothed by every method (#247), the route still ends at its goal and no leg crosses a
+    // wall; with smoothing off it is the planner's route.
+    CHECK(dotio::smooth_route(world->grid(), cell_center(5, 5), route, {}, 20, 50).waypoints == route);
+    for (const auto method : {kinetra::PathSmoothing::shortcut, kinetra::PathSmoothing::funnel,
+                              kinetra::PathSmoothing::catmull_rom, kinetra::PathSmoothing::funnel_catmull_rom,
+                              kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
+        CAPTURE(int(method));
+        const auto smoothed =
+            dotio::smooth_route(world->grid(), cell_center(5, 5), route, {.smoothing = method}, 20, 50);
+        REQUIRE_FALSE(smoothed.waypoints.empty());
+        CHECK(smoothed.waypoints.back() == route.back());
+        auto previous = cell_center(5, 5);
+        for (const auto point : smoothed.waypoints) {
+            CHECK_MESSAGE(!world->grid().is_intersecting_any_cell({previous, point}, hit),
+                          "A smoothed leg crosses a wall");
+            previous = point;
+        }
+    }
     const auto shelter = dotio::plan_shelter(world->grid(), cell_center(5, 5), {550, 950}, 2);
     REQUIRE_MESSAGE(!shelter.empty(), "No shelter behind the wall");
     CHECK_MESSAGE(world->grid().is_intersecting_any_cell({shelter.back(), {550, 950}}, hit),
@@ -810,6 +828,18 @@ TEST_CASE("an enemy passes each waypoint within its reach and its trip ends with
     // The last one passed still gives the point to steer toward, and leaves no waypoint.
     CHECK(pass({195, 0}, waypoints) == kinetra::Vec2{200, 0});
     CHECK(waypoints.empty());
+    // With pure pursuit (#247) the enemy looks ahead along its route while more than one
+    // waypoint is left, and passes the last one within its reach as before.
+    const dotio::FollowRoute pursue{10, true, 50};
+    std::vector<kinetra::Vec2> curve{{100, 0}, {200, 0}};
+    CHECK(pursue({0, 0}, curve) == kinetra::Vec2{50, 0});
+    CHECK(pursue({120, 0}, curve) == kinetra::Vec2{170, 0});
+    REQUIRE(curve.size() == 1);
+    CHECK(pursue({195, 0}, curve) == kinetra::Vec2{200, 0});
+    CHECK(curve.empty());
+    // Without it, PassWithin.
+    std::vector<kinetra::Vec2> cells{{100, 0}, {200, 0}};
+    CHECK(dotio::FollowRoute{10}({0, 0}, cells) == kinetra::Vec2{100, 0});
 
     // In a state: the pursuer keeps its trip while a waypoint is left and ends it with the
     // last one, steering toward that one in the update it passes it.

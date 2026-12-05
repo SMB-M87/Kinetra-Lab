@@ -52,6 +52,7 @@ class Simulation {
     float spawn_credit_{};
     double survival_seconds_{};
     std::uint64_t resets_{};
+    std::uint64_t smoothing_fallbacks_{};
     /// The balance in use: the preset of its difficulty until settings() changes it.
     Balance balance_;
     std::uint32_t seed_{};
@@ -113,6 +114,11 @@ class Simulation {
     /// Number of reset() calls so far. A reset moves the player to a new spawn point, so
     /// drawing must not blend across one.
     std::uint64_t reset_count() const { return resets_; }
+    /// Spans of the enemies' routes that path smoothing sent back to the unsmoothed route since
+    /// the simulation was made (#247, kinetra::SmoothedPath::fallbacks); zero with smoothing off.
+    std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
+    /// Adds `fallbacks`, zero or more, to smoothing_fallbacks(); Enemy::smoothed() calls it.
+    void count_smoothing_fallbacks(int fallbacks) { smoothing_fallbacks_ += std::uint64_t(fallbacks); }
     /// Simulated seconds since the start or the last reset; pauses do not count.
     double survival_seconds() const { return survival_seconds_; }
     /// Half extents of the spawn rectangle around the player, in legacy pixels: 1.75 times
