@@ -1,13 +1,13 @@
 {
   "lab": "demo",
-  "description": "Paths check of Demo (#247, step 4): today's grid routes against Demo's smoothed paths (steps 5 and 13), every showcase and Terrain with 24 agents, thirty seeds of a minute; it passes when turning per unit and peak curvature on routes are better beyond 10 %, the path length per leg not worse than 1 %, deep overlaps, contact episodes and legs per minute not worse. The variant smoothed turns on Demo's choice: the taut path in the corridor rounded by a centripetal Catmull-Rom spline, followed by pure pursuit",
+  "description": "Paths check of Demo (#247, step 4): today's grid routes against Demo's smoothed paths (steps 5 and 13), every showcase and Terrain with 24 agents, thirty seeds of a minute; it passes when turning per unit on routes is better beyond 5 % and peak curvature on routes beyond 10 %, the path length per leg not worse than 1 %, deep overlaps, contact episodes and legs per minute not worse. The variant smoothed turns on Demo's choice: the taut path in the corridor rounded by a centripetal Catmull-Rom spline, followed by pure pursuit",
   "seconds": 60,
   "budgetSeconds": 300,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-24"],
   "seeds": {"from": 1, "count": 30},
   "baseline": "grid",
   "gates": [
-    {"metric": "turning_per_unit", "rule": "better", "margin": 0.1},
+    {"metric": "turning_per_unit", "rule": "better", "margin": 0.05},
     {"metric": "peak_curvature", "rule": "better", "margin": 0.1},
     {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01},
     {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},

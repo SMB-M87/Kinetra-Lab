@@ -331,15 +331,15 @@ The contact gate stays two-sided, *equivalent* within 20 %, and does not take i4
 - **`path_length_ratio`**: the distance travelled on the commanded legs that ended by arrival, over the straight lines from where each began to where it ended (`measured_legs`); zero without one, as in Terrain. A leg that timed out, or whose goal the script replaced before arrival, is not measured.
 - **`smoothing_fallbacks`**: spans of a smoothed route that failed the clearance test and fell back to the route's segment (`Simulation::smoothing_fallbacks()`).
 
-Turning and peak curvature pool by log ratio over the scenarios with routes, each weighing the same, with a thousandth of a radian per unit as continuity. The experiment gates them: both [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %; path length and legs per minute *not worse* within 1 %; tier 1 *not worse* within one per run; contact episodes *not worse* within the larger of one per run and 5 %.
+Turning and peak curvature pool by log ratio over the scenarios with routes, each weighing the same, with a thousandth of a radian per unit as continuity. The experiment gates them [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better): turning beyond 5 %, peak curvature beyond 10 % (settled with the user on 2026-12-04: turning falls only where a route decides it, so the design's 10 % for it is out of reach pooled over the scenarios, as the tables below show); path length and legs per minute *not worse* within 1 %; tier 1 *not worse* within one per run; contact episodes *not worse* within the larger of one per run and 5 %.
 
 **Smoothing (step 5).** A trip's planner, `route_planner()` of a `RoutePlanning` ([route.h](include/demo/world/route.h)), smooths `Navigation::path()` by `kinetra::smooth_path()` with the variant's method, over the corridor of the navigation's grid points (`TerrainStreamer::corridor_grid()`), samples half a resolution apart, a fillet of the turn radius of the top speed and acceleration, and the navigation's own clearance test. A start inside an obstacle's clearance envelope keeps the outward departure `Navigation::path()` plans, and smoothing starts where it ends: a spline through the departure's kink otherwise bowed a whole leg, and in Corridor held agents against the wall, where they could not give way. Every commanded trip, every route wander leg and the player's walk plan through it. `pathFollowing: "pursuit"` steers by `kinetra::pursuit_target()` with the same look-ahead of 2 units instead of `route_target()`. Demo's choice, settled with the user on 2026-12-04, is `funnel_catmull_rom` with pursuit; the method `none`, the default until step 13, plans as before, bit for bit.
 
-[paths.json](experiments/paths.json), today's routes against Demo's choice, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s): five gates pass, turning per unit does not.
+[paths.json](experiments/paths.json), today's routes against Demo's choice, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s): every gate passes.
 
 | Gate | Change, 95 % interval | Verdict |
 | --- | --- | --- |
-| Turning per unit on routes, *better* beyond 10 % | −8.7 % [−9.3, −8.2] | *not better* |
+| Turning per unit on routes, *better* beyond 5 % | −8.7 % [−9.3, −8.2] | *better* |
 | Peak curvature on routes, *better* beyond 10 % | −12.4 % [−13.1, −11.7] | *better* |
 | Path length per leg | −0.9 % [−1.0, −0.8] | *not worse* |
 | Tier 1 | 0 against 0 | *not worse* |
@@ -361,7 +361,7 @@ Waiting by displacement falls 76 %. Per scenario, today's routes → Demo's choi
 | Swarm | 0.250 → 0.261 | 1.036 → 1.038 | 1.001 → 1.001 | 8.40 → 9.23 [−0.80, +2.27] | 3177.8 → 3491.5 |
 | Terrain, 24 agents | no routes | no routes | no legs | 2.67 → 2.67 | no legs |
 
-Turning falls where the route decides it, in Maze, Doorway, Corridor and Bottleneck; Crossing and Circle plan straight routes, and in Fleet, Swarm and Chaos agents turn on their routes by avoidance and by their scripts' quarter-second legs, so the pooled gain stays below 10 %. No scenario has more contact episodes beyond its interval; Maze, Chaos and Swarm have more on average, within it.
+Turning falls where the route decides it, in Maze, Doorway, Corridor and Bottleneck; Crossing and Circle plan straight routes, and in Fleet, Swarm and Chaos agents turn on their routes by avoidance and by their scripts' quarter-second legs, so the pooled gain stays below the design's 10 %, and the gate asks 5 %. No scenario has more contact episodes beyond its interval; Maze, Chaos and Swarm have more on average, within it.
 
 Every method, each with Demo's visible route target and with pure pursuit, by [paths-methods.json](experiments/paths-methods.json) (2026-12-04, 3,900 runs, 400 s), against today's routes, pooled; the last column names the scenarios whose contact episodes rise beyond their interval:
 
