@@ -113,4 +113,9 @@ inline constexpr std::array<kinetra_lab::SystemSwitch, GameTick::size> game_syst
     {"MOVE ARROWS", 9},
     {"CLAMP PLAYER", 10},
 }};
+
+/// The index of the enemies' decisions (Decide, in its Every) in GameTick, for a timing hook.
+inline constexpr std::size_t decide_system = 4;
+static_assert(game_systems[decide_system].label == "DECIDE" &&
+              game_systems[decide_system].index == decide_system);
 } // namespace dotio
