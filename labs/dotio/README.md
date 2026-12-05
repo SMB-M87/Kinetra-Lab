@@ -56,7 +56,7 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE |
 | LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
-| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, PASSING |
+| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 2, the [pursuit search](#pursuit-search)'s level), PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
 | SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
 | Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
@@ -90,7 +90,7 @@ flowchart LR
 | --- | --- |
 | top level | `Application`, `Simulation`, difficulty presets and the zoom limits |
 | `entities/` | Player, enemies, arrows, bolts, crates and their physics; `Neighbors`, the broad phase of enemy separation |
-| `ai/` | The five state types and `EnemyStates`, steering wander, fuzzy rules, `EnemyPassing` and the pool `Tracker` |
+| `ai/` | The five state types and `EnemyStates`, steering wander, fuzzy rules, `EnemyPassing`, the pursuit search (`PursuitPlanner`) and the pool `Tracker` |
 | `navigation/` | The grid, `plan_route`, `plan_shelter`, `PassWithin` and grid cells |
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
@@ -120,7 +120,7 @@ An enemy holds one of five state types, `Wander`, `Attack`, `Pursue`, `Recover` 
 | --- | --- | --- |
 | Wander | By steering (default) or along routes to random nearby cells, as the original game did | Attack, on sight of the player |
 | Attack | Keeps fear × ammunition used (plus half a cell) from the player; shoots with a predictive lead | Pursue on lost sight; Recover when out of ammunition; Kamikaze by the fuzzy rule at one hit left |
-| Pursue | Follows a route to the player; every cooldown without sight uses a pursuit cycle | Attack on sight; Wander when the cycles are used up |
+| Pursue | Follows a route to the player, through its pursuit goal while in the [pursuit group](#pursuit-search); every cooldown without sight uses a pursuit cycle | Attack on sight; Wander when the cycles are used up |
 | Recover | Runs to a shelter and reloads two arrows per cooldown while unseen | Pursue when reloaded; Kamikaze without shelter at one hit left |
 | Kamikaze | Runs at the player, shoots what it has left, explodes on contact | – |
 
@@ -128,7 +128,7 @@ Every path out of wander starts with sight of the player, and kamikaze is reacha
 
 ### How the AI states use navigation
 
-All planning goes through the grid ([route.h](include/dotio/navigation/route.h)): its `OccupancyRaster` owns a `WeightedGrid` with one planning cell per raster cell, and `Grid::set_cell` writes both, so a route never disagrees with the walls an enemy collides with. Routes are planned for a point with eight neighbors and no corner cutting. Pursue plans to the player when its route is empty or the player left the route's last cell; path wander to a random free cell within five cells; Recover with `plan_shelter`; Attack and steering wander never plan.
+All planning goes through the grid ([route.h](include/dotio/navigation/route.h)): its `OccupancyRaster` owns a `WeightedGrid` with one planning cell per raster cell, and `Grid::set_cell` writes both, so a route never disagrees with the walls an enemy collides with. Routes are planned for a point with eight neighbors and no corner cutting. Pursue plans to the player when its route is empty or the player left the route's last cell, and in the pursuit group through its goal when that cell changed; path wander to a random free cell within five cells; Recover with `plan_shelter`; Attack and steering wander never plan.
 
 The AI starts a trip with `follow(route)` only for a route it found, so a failed plan keeps the old trip; the follower never plans by itself (`route_settings`). `PassWithin` passes a waypoint within 0.666 cells (0.1 for a shelter's last), so an enemy turns before a cell center instead of stopping on it.
 
@@ -146,9 +146,28 @@ With PASSING on (off by default), the tick's `PassEnemies` (`Simulation::pass_en
 
 Enemies carry ten arrows. The player's health and mana regenerate, shooting costs mana, and kills raise bolt speed up to the original 100-kill cap. Bolts sweep against each enemy's movement and their visible radius; the earliest hit among walls, crates and enemies takes the bolt.
 
+### Pursuit search
+
+`EnemyTuning::strength` ([#248](https://github.com/SMB-M87/Kinetra-Lab/issues/248), [pursuit_search.h](include/dotio/ai/pursuit_search.h)) sets how well the enemies think: 0, the default until #248's last step, is the original game's pursuit, every enemy along its own shortest route; at 1 and 2 the pursuers near the player search one game together and cut the player off. A bench variant sets it (`{"strength": 2}`), the debug menu's STRENGTH row changes it; 3 and 4 come with #248's step 9.
+
+Each decision tick, before the enemies decide, `Simulation::plan_pursuits` runs the `PursuitPlanner`:
+
+1. **The window.** The free cells within six cells of the player's cell (13 × 13), linked as `plan_route` links them, are the vertices of a `kinetra::PursuitGame` (`SearchWindow`). A pursuer captures the player when its cell center sees the player's by the grid's own sight test, the event that ends a pursuit; each pair is tested once per window. The player's cell is the one the level's reaction time ago, from a ring of a cell per decision tick in the unbounded world.
+2. **The group.** The enemies in Pursue, and in Kamikaze without sight, on a cell of the window, the nearest `group_size` by route distance in the window (`kinetra::PursuitEvaluation::distance`), ties by pool slot.
+3. **The search.** `PursuitSearch`: minimax with alpha-beta and iterative deepening by whole rounds (`kinetra::AlphaBetaSearch`) within the level's node budget, never a clock, against a player assumed to evade as well as it can. Each piece moves at its speed in quarters of the player's (`speed_quarters`), from where their pushes settle under friction. A position that goes on is worth the members' distances to the player (`pursuit_weights`); a capture sooner is worth more. Noise, where a level has some, moves each member's first move by the sum of two uniform integers from the world's `search` stream (`NoisyPursuitGame`). A group keeps its search while the window, the player's cell it sees and its members (slots, lifetimes, speeds) are the same and each member still stands on its way along the line; otherwise it searches again. Keeping the line spares most searches, and the goals stay steadier.
+4. **The goals.** Each member's `Enemy::pursuit_goal` is the center of its cell three rounds down the line of best play. Pursue and a hidden Kamikaze plan a route to the goal that goes on to the player (`follow_target` in [state.cpp](src/ai/state.cpp)), so the enemy keeps its pace through the goal; a member that leaves the group keeps that route while it still ends at the player. Every other enemy pursues as at level 0. A respawn and a shift of the window clear the goals.
+
+| Level | Group | Node budget | Noise (evaluation units) | Reaction |
+| --- | --- | --- | --- | --- |
+| 0 | — | — | — | — |
+| 1 | 1, the nearest alone | 200 | ±2 | 0.10 s |
+| 2 | 2 | 1,000 | 0 | 0 |
+
+At level 0 the planner does nothing and keeps no state, so a game plays bit for bit as before ([standard.recording.csv](experiments/standard.recording.csv)). Step 8 measured these values against the design's starting values; its pull request holds the figures, and step 11 tunes the weights. `kinetra_dotio_strength_speed` ([strength_speed.cpp](tests/strength_speed.cpp), label `soak`, alone) fails when level 2 keeps less than half of level 0's updates per second on Hard; in a build with assertions it skips. The inspector's SEARCH group shows an enemy's strength, the group's slots, whether it is a member, its pursuit goal and, for a member, the search's depth and nodes.
+
 ### Randomness and seeds
 
-`Simulation::initialize` seeds one stream per purpose from the world's seed and a tag (population, wander, behavior, placement), drawn as raw generator bits through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h). Separate streams keep one feature from shifting another's sequence.
+`Simulation::initialize` seeds one stream per purpose from the world's seed and a tag (population, wander, behavior, placement, and the pursuit search's noise), drawn as raw generator bits through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h). Separate streams keep one feature from shifting another's sequence.
 
 ### Difficulty
 
@@ -180,9 +199,10 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 | --- | --- | --- |
 | [dotio_tests.cpp](tests/dotio_tests.cpp) | `kinetra_dotio` | Routes and trips, shelters and the remembered failed search, pursuit cycles, determinism, the recorded terrain, fingerprint and a characterization of two Hard games with PASSING, separation order, streaming, combat, fuzzy AI, difficulty, steering wander, the game tick, the debug menu, layers, AIDS and LOCKED |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_dotio` | PASSING at the extreme speeds and forces, a refilled slot, its events, and passing under pressure (head-on, a column, a frozen enemy on an exit, a one-cell corridor); the FORCES record |
+| [pursuit_search_tests.cpp](tests/pursuit_search_tests.cpp) | `kinetra_dotio` | #248's [pursuit search](#pursuit-search): speeds in quarters, the window's cells, links and sight, a search without noise equal to plain alpha-beta and its fixed number of draws, the noise on a first move, level 0 doing nothing, the group by route distance and slot with its goals, the kept search and the reaction time, two pursuers that cut the player off around a loop where level 0 queues them, the strength's validation and the inspector's SEARCH group |
 | [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_dotio_metamorphic` | Metamorphic relations (#243, step 11): authored arenas of pursuers turned by quarter turns about the grid's center, moved by a 16-cell window step and by 64 and 80 cells, and with the enemies in reverse pool slots give each enemy's sighting within 3 updates, the same passing plans and contacts, and the closest approach within 2 legacy pixels ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (label `graphics`) | Drawing between ticks, rendering, statistics, labels, Ghost, the layering and length of arrows and paths, state colors, the aids |
-| [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: scenarios, variants and their faults, a variant's state forces taking effect, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments; #248's baseline: the mixed player draws each strategy and plays it, the evader never shoots, `strength` 0 plays as today, the slowest decision is timed, a capture arena is a connected maze with symmetric sight and the same per seed, and a capture run never beats the exact value and is the same per seed |
+| [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: scenarios, variants and their faults, a variant's state forces taking effect, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments; #248's baseline: the mixed player draws each strategy and plays it, the evader never shoots, `strength` 0 plays as today, the slowest decision is timed, a capture arena is a connected maze with symmetric sight and the same per seed, and a capture run never beats the exact value and is the same per seed; its step 8: the strengths 1 and 2 play other games, the same on one and four threads, and in the capture game never beat the exact value, are the same per seed, and level 2 captures sooner than level 0 |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` and `kinetra_dotio_bench_standard` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`, and the standard experiment against its recording; the cornered enemy |
 
 The suites share their worlds and the only access to an enemy's AI state through [dotio/testing/worlds.h](tests/include/dotio/testing/worlds.h), so a change of Dotio's classes changes the helpers, not the cases ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-dotio-classes)).
@@ -209,7 +229,7 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | In an experiment | For Dotio |
 | --- | --- |
 | Scenario | A difficulty, `easy`, `medium` or `hard`, played by today's walker, or with a player after a colon: `hard:mixed`, `hard:evader`, `hard:kiter`; or the capture game, `capture-1` or `capture-2` ([game search baseline](#game-search-baseline)) |
-| Variant | An enemy tuning: `{}`, or `{"wander": "path"}` for wandering by path instead of steering; `"strength": 0`, #248's level of how well enemies think, read but only 0 until its steps 8 and 9; `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` (`PassWithin`) or `"pursuit"` ([paths](#paths)); `"forces": {...}`, the state forces of `EnemyTuning` that `kinetra_bench tune` searches ([tuning](../../tools/bench/README.md#tuning)): `wander`, `attack`, `pursue`, `recover` and `kamikaze`, each from 0 to `max_state_force`, a force left out keeping its default |
+| Variant | An enemy tuning: `{}`, or `{"wander": "path"}` for wandering by path instead of steering; `"strength": 0`, #248's level of how well enemies think ([pursuit search](#pursuit-search)), 0 to 2 until its step 9; `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` (`PassWithin`) or `"pursuit"` ([paths](#paths)); `"forces": {...}`, the state forces of `EnemyTuning` that `kinetra_bench tune` searches ([tuning](../../tools/bench/README.md#tuning)): `wander`, `attack`, `pursue`, `recover` and `kamikaze`, each from 0 to `max_state_force`, a force left out keeping its default |
 | `seconds` | Simulated time at 60 updates per second, rounded up to a whole update |
 | `runs.csv` | Per run the sums the statistics form rates from: ticks, enemy-ticks in each state, spawns, kills, contacts with the player, damage, deaths, arrows, sightings, pursuits found and given up, recoveries, kamikazes, route-following ticks without a route, stuck episodes (two seconds within 25 legacy pixels outside attack), ticks more than 2 legacy pixels into a wall, the attack distance, `fingerprint`, the positions of the player and every enemy once per simulated second, and how the enemies' paths look ([paths](#paths)): `turning_per_cell`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks`; last a capture run's `capture_gap`, `capture_optimal` and `uncaptured`, zero in a game. `elapsed_ms` is the time of the simulation updates alone, without the scripted player; a capture run's `ticks` are its moves and its time the whole run's |
 | Output | The table of statistics per variant, one column per scenario, and the fingerprints of the scenarios, which combine their seeds as the benchmark did; `statistics.csv` with `--output`, whose `slowest_decision_ms` is the slowest decision of the enemies in any run (wall time, so it is a statistic, not a compared column of `runs.csv`) |
@@ -282,7 +302,7 @@ Not covered: balance and desktop feel (a playtest), recovery under real play, an
 
 #### Game search baseline
 
-[#248](https://github.com/SMB-M87/Kinetra-Lab/issues/248) lets the pursuers decide by game search; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-game-theory-tuning#acceptance) is measured by three experiments, each with today's AI (`{"strength": 0}`) as the baseline and the default level 2 as the candidate. Until step 8 gives level 2 its search, `level-2` plays strength 0 too, so the gates toward a gain fail on `main` by design (exit code 1), and the others pass.
+[#248](https://github.com/SMB-M87/Kinetra-Lab/issues/248) lets the pursuers decide by game search; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-game-theory-tuning#acceptance) is measured by three experiments, each with today's AI (`{"strength": 0}`) as the baseline and the default level 2 as the candidate, `{"strength": 2}`, the [pursuit search](#pursuit-search) since step 8. Its figures are [below](#the-pursuit-search-against-the-baseline).
 
 - **The mixed player** (D8). Per seed, from a stream of its own (`mixed_strategy()`), it plays one of three strategies, so a search is not tuned against one habit. The **walker** is today's player. The **evader** decides every third tick, as the enemies do: of its own cell and the linked ones (eight neighbors, a diagonal only past two free cells, as `plan_route` links them) in a 25 × 25-cell window around it, it moves to the one where it keeps the most territory, by one round of `kinetra::PursuitGame` at equal speeds without search, against the enemies it saw in the last two seconds (the nearest four), a cell in their sight last and a tie by the game's order, farthest from them first; it never shoots, and walks while it saw none. The **kiter** moves to the linked cell, or its own, whose distance to the nearest enemy in sight is nearest 0.9 of its shooting range, among those that keep it in sight, and shoots; it walks while it sees none. A scenario names its player, so baseline and candidate always play the same one; `standard.json` keeps today's walker, and a mixed seed that draws the walker plays the walker's game.
 - **The capture game** (D7). An arena is the largest connected part, at least 64 cells, of a 16 × 16-cell cut from the seed's terrain, the district and the cut drawn from a stream of their own; its cells are linked as above, and a pursuer captures when its cell's center sees the evader's by the grid's own sight test. `kinetra::retrograde_analysis` solves `kinetra::PursuitGame` on it at equal speeds: about 170 cells give some 60,000 states for one pursuer and 16 million for two, solved in 0.01 and 0.7 to 2.7 s. The start is drawn among those captured in four rounds or more under best play; the evader plays the table's best move, the pursuers the level's policy, level 0's a step along a shortest route (the game's first pursuer move: nearest the evader, ties by vertex). A run ends at a capture or after four times the value plus 20 rounds. `capture_optimal` is the value in rounds, `capture_gap` the rounds beyond it, `uncaptured` 1 for a run that hit the cap. Since the evader plays the table's best move, no policy captures sooner than the value, so the gap is never negative.
@@ -307,6 +327,26 @@ The baseline, measured on 2026-12-05 (Linux, GCC, Release, four threads; 22, 47 
 | `capture-2` | 11.07 | 3.67 | 3.0 % |
 
 Pursuit success and duration are the pooled sums of the statistics; the gates compare the mean of the runs' own shares, such as 0.709 on `easy`. The spread is the half-width of a 95 % interval of the relative paired difference of a scenario's mean, were the candidate's runs independent of the baseline's: 1.96 · √2 · SD / √30 over the mean, an upper bound, since pairing by seed narrows it as far as the two runs stay alike. Today's walker resolves D12's band of 10 % on its own; the mixed player does not, as its strategies differ by seed (the evader breaks sight often and is found within a second: 7.8 pursuits per enemy-minute of 0.91 s on Hard, against the walker's 3.6 of 2.05 s; the kiter keeps its enemy in sight, 1.8 of 1.22 s), so its pursuit duration varies by ±17 to ±22 % per scenario, pooled with the walker's to about ±9 % on Hard and ±8 % over the band's four scenarios. A gain of 10 % in pursuit duration on Hard therefore passes *better* only when the paired interval is narrower than this bound or the gain is near 20 %. Ticks per second on Hard are about 16,500 for both players. The slowest decision is a wall time, the largest of 30 runs, and varied between two runs of the same games from 0.2 to 1.4 ms on a shared machine; D12's 2 ms at level 2 has that margin.
+
+#### The pursuit search against the baseline
+
+Level 2 of the [pursuit search](#pursuit-search) against today's AI, measured on 2026-12-05 (Linux, GCC, Release, four threads), the experiments as bundled:
+
+| Experiment | Gate | Change | 95 % interval | Verdict |
+| --- | --- | --- | --- | --- |
+| `game-hard.json` | `pursuit_s`, not worse within 10 % | −2.9 % | [−7.8 %, +2.1 %] | not worse |
+| | `pursuit_success`, not worse within 1 % | +0.1 % | [−0.3 %, +0.5 %] | not worse |
+| | `overlap_ticks`, within one per run | 0 | [0, 0] | not worse |
+| | `stuck`, within one per run or 10 % | +40 % (0.17 to 0.23 per run) | [−40 %, +130 %] | not worse |
+| `game-band.json` | `pursuit_success`, equivalent within 10 % | +1.7 % | [+0.1 %, +3.4 %] | equivalent |
+| | `pursuit_s`, equivalent within 10 % | −7.6 % | [−11.4 %, −3.7 %] | inconclusive, shorter |
+| | `overlap_ticks` | 0 | [0, 0] | not worse |
+| | `stuck`, within one per run or 10 % | −27.8 % (0.15 to 0.11 per run) | [−88.9 %, +33.3 %] | not worse |
+| `capture.json` | `capture_gap`, better beyond 25 % | −48.9 % | [−75.7 %, −26.4 %] | better |
+| | `uncaptured`, not worse | −57.9 % | [−94.7 %, −26.3 %] | not worse |
+
+Per scenario, pursuit duration on `hard` −4.0 % [−10.1, +2.1] and on `hard:mixed` −1.6 % [−9.5, +6.9]; the capture gap in rounds per start 2.24 against 3.50 with one pursuer and 1.42 against 3.67 with two, the uncaptured starts 4.0 % against 6.5 % and none against 3.0 %. The paired spread of pursuit duration, same seed and strength alone differing, is ±6 to ±8 % per scenario on Hard, the walker's too, so pairing narrows it little: *better beyond 10 %* would need a gain near 18 %. The stuck episodes are a few per experiment, and their intervals are hundreds of per cent wide at a floor of zero; their gates therefore allow one episode per run. Settled with the user on 2026-12-05 in #248: pursuit duration on Hard is gated *not worse* here and reported, its gain of 10 % moves to step 11's tuning of the weights and is required at the defaults in step 14; the band's pursuit duration on Easy and Medium, shorter than D10's band allows, is step 11's presets' to bring back. The verdicts above under these gates follow from the same measurement's intervals. Speed: about 56 to 65 % of level 0's updates per second on Hard (125 against 70 µs per update over 180 s), and the slowest decision up to 20 ms, against 1 to 15 ms at level 0 on the same shared machine; both are reported, and `kinetra_dotio_strength_speed` holds the floor of 50 %.
+
 
 ## Open points
 

@@ -1,4 +1,5 @@
 #include "dotio/testing/bench_adapter.h"
+#include "dotio/ai/pursuit_search.h"
 #include "dotio/application.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/debug.h"
@@ -720,6 +721,7 @@ constexpr std::size_t capture_least_rounds = 4;
 constexpr std::uint32_t arena_stream = 0x41524E41;  // "ARNA"
 constexpr std::uint32_t start_stream = 0x53545254;  // "STRT"
 constexpr std::uint32_t player_stream = 0x504C5952; // "PLYR"
+constexpr std::uint32_t search_stream = 0x53524348; // "SRCH", the noise of the pursuers' search
 
 /// Rounds that `moves` moves of a cycle of `cycle` moves per round take, the last begun one
 /// counted.
@@ -763,12 +765,13 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                 }
             }
         } else if (key == "strength") {
-            // How well the enemies think (#248, D5); the levels above 0 come with the search.
-            if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 4)
+            // How well the enemies think (#248, D5); the levels 3 and 4 come with step 9.
+            if (!value.is_number_integer() || value.get<long long>() < 0 ||
+                value.get<long long>() > max_strength)
                 throw std::runtime_error(where + ".strength must be a level from 0 to 4");
-            if (value.get<long long>() != 0)
+            if (value.get<long long>() > searched_strength)
                 throw std::runtime_error(where + ".strength " + value.dump() +
-                                         ": only 0 runs until #248's steps 8 and 9 add the levels 1 to 4");
+                                         ": only 0 to 2 run until #248's step 9 adds the levels 3 and 4");
             variant.strength = value.get<int>();
         } else if (key == "forces") {
             // The state forces, the parameters kinetra_bench tune searches (#248, step 7).
@@ -975,19 +978,84 @@ CaptureArena capture_arena(std::uint32_t seed) {
                              " connected cells for seed " + std::to_string(seed));
 }
 
+namespace {
+/// The pursuers' policy in the capture game at a strength (#248). Level 0 steps along a shortest
+/// route to the evader, ties by vertex: the game's first move. Above, the pursuers play the line
+/// of best play of the level's PursuitSearch, as the game's group does but without a reaction
+/// time, which the abstract game has no clock for: a group as large as the level allows searches
+/// together from the first pursuer's move of each round and plays its line's moves to the
+/// round's end; a group of one, each pursuer alone in a game of its own. The noise draws from a
+/// stream of the seed's own.
+class CapturePolicy {
+  public:
+    CapturePolicy(const kinetra::PursuitGame &game, std::span<const kinetra::DirectedEdge> links,
+                  const kinetra::PursuitRules &rules, int strength, std::uint32_t seed)
+        : game_(&game), level_(strength_levels.at(std::size_t(strength))) {
+
+        std::seed_seq sequence{seed, search_stream};
+        noise_.seed(sequence);
+        if (level_.group_size == 0 || level_.group_size >= game.pursuer_count())
+            return;
+        auto alone = rules;
+        alone.pursuer_speeds.assign(1, rules.pursuer_speeds.front());
+        for (std::size_t i = 0; i < game.pursuer_count(); ++i)
+            alone_.emplace_back(game.vertex_count(), links, std::span<const std::size_t>{}, alone);
+    }
+
+    /// The move of the pursuer to move in `state`, one of `moves` in the game's order.
+    std::size_t move(const kinetra::PursuitState &state, const std::vector<std::size_t> &moves) {
+        if (level_.group_size == 0)
+            return moves.front();
+        const std::size_t who = game_->mover(state.step) - 1;
+        if (!alone_.empty()) {
+            // Its own game, the evader just moved: the evader to its vertex, then the pursuer.
+            const auto &own = alone_[who];
+            const std::array at{state.pursuers[who]};
+            const auto root = own.apply(own.start(state.evader, at), state.evader);
+            const auto plan = search_.search(own, root, level_, noise_);
+            return plan.line.empty() ? moves.front() : plan.line.front();
+        }
+        if (queued_.empty()) {
+            // The group's moves up to the evader's next move.
+            const auto plan = search_.search(*game_, state, level_, noise_);
+            auto at = state;
+            for (const auto move : plan.line) {
+                if (game_->maximizing(at))
+                    break;
+                queued_.push_back(move);
+                at = game_->apply(at, move);
+            }
+            if (queued_.empty())
+                return moves.front();
+        }
+        const std::size_t move = queued_.front();
+        queued_.erase(queued_.begin());
+        return move;
+    }
+
+  private:
+    const kinetra::PursuitGame *game_;
+    StrengthLevel level_;
+    std::vector<kinetra::PursuitGame> alone_;
+    PursuitSearch search_;
+    std::mt19937 noise_;
+    std::vector<std::size_t> queued_;
+};
+} // namespace
+
 BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength) {
     if (pursuers < 1 || pursuers > 2)
         throw std::invalid_argument("The capture game has one or two pursuers");
-    if (strength != 0)
-        throw std::invalid_argument("The capture game plays only strength 0 until #248's step 8");
+    if (strength < 0 || strength > searched_strength)
+        throw std::invalid_argument("The capture game plays the strengths 0 to 2 until #248's step 9");
     const auto started = std::chrono::steady_clock::now();
     const auto arena = capture_arena(seed);
     const std::size_t n = arena.cells.size();
-    kinetra::PursuitRules rules;
-    rules.pursuer_speeds.assign(pursuers, kinetra::pursuit_equal_speed);
-    rules.capture = [&](std::size_t pursuer, std::size_t evader) {
-        return arena.sight[pursuer * n + evader] != 0;
-    };
+    // The pursuers' evaluation of the game (pursuit_rules()); the table and level 0's moves do
+    // not depend on it.
+    const auto rules = pursuit_rules(
+        std::vector<std::uint32_t>(pursuers, kinetra::pursuit_equal_speed),
+        [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; });
     const kinetra::PursuitGame game(n, arena.links, {}, rules);
     const auto value = kinetra::retrograde_analysis(game);
     const std::size_t cycle = game.cycle_length();
@@ -1008,11 +1076,14 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength)
     const std::size_t cap = 4 * optimal + 20;
     auto state = game.state_at(start);
     std::vector<std::size_t> moves;
+    CapturePolicy policy(game, arena.links, rules, strength, seed);
     while (!game.captured(state) && state.moves < cap * cycle) {
         moves.clear();
         game.moves(state, moves);
-        std::size_t move = moves.front(); // Level 0: the step nearest the evader.
-        if (game.maximizing(state)) {
+        std::size_t move = 0;
+        if (!game.maximizing(state)) {
+            move = policy.move(state, moves);
+        } else {
             // The table's best move, the latest capture or none (retrograde_never, the largest
             // value); a tie keeps the first in the game's order.
             std::optional<std::uint16_t> best;
@@ -1043,7 +1114,7 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength)
 
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths, std::ostream *events, PlayerStrategy strategy,
-                          const EnemyTuning &forces) {
+                          const EnemyTuning &forces, int strength) {
     auto application = std::make_unique<Application>(seed, difficulty);
     application->ups = kinetra_lab::fastest_ups;
     const double elapsed_per_tick = 1.0 / static_cast<double>(application->ups);
@@ -1055,6 +1126,8 @@ BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64
     world.enemy_tuning().pursue_force = forces.pursue_force;
     world.enemy_tuning().recover_force = forces.recover_force;
     world.enemy_tuning().kamikaze_force = forces.kamikaze_force;
+    world.enemy_tuning().strength = strength;
+    validate(world.enemy_tuning());
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = initial_zoom;
@@ -1109,10 +1182,10 @@ BehaviorRun BenchAdapter::run(const kinetra::ExperimentRun &run,
     }
     if (!event_log)
         return play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, nullptr,
-                             scenario.player, variant.forces);
+                             scenario.player, variant.forces, variant.strength);
     std::ostringstream events;
     auto result = play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, &events,
-                                scenario.player, variant.forces);
+                                scenario.player, variant.forces, variant.strength);
     write_file(*event_log, events.str());
     return result;
 }

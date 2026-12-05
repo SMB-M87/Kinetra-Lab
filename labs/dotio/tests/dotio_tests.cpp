@@ -1352,16 +1352,17 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     menu_row(application, "ENEMIES").action();
     CHECK(menu_labels(application) ==
           std::vector<std::string>{
-              "SIMULATION",   "LAYERS",        "ENEMIES",         "WANDER",  "MOVE SPEED",   "FIRE INTERVAL",
-              "ARROW SPEED",  "PREDICTION",    "PURSUIT CYCLES",  "HITS",    "WANDER FORCE", "ATTACK FORCE",
-              "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE",  "PASSING", "SPAWNING",     "SYSTEMS",
-              "ZOOM",         "GHOST CAMERA",  "RESET PARAMETERS"});
+              "SIMULATION",    "LAYERS",          "ENEMIES",      "WANDER",         "MOVE SPEED",
+              "FIRE INTERVAL", "ARROW SPEED",     "PREDICTION",   "PURSUIT CYCLES", "HITS",
+              "WANDER FORCE",  "ATTACK FORCE",    "PURSUE FORCE", "RECOVER FORCE",  "KAMIKAZE FORCE",
+              "STRENGTH",      "PASSING",         "SPAWNING",     "SYSTEMS",        "ZOOM",
+              "GHOST CAMERA",  "RESET PARAMETERS"});
     CHECK(menu_row(application, "WANDER").value() == "STEERING");
     menu_row(application, "WANDER").action();
     menu_row(application, "PATH").action();
     CHECK(world.enemy_tuning().wander == dotio::WanderMode::path);
     CHECK(menu_row(application, "WANDER").value() == "PATH");
-    CHECK_MESSAGE(menu_labels(application).size() == 21, "choosing a value closes the list");
+    CHECK_MESSAGE(menu_labels(application).size() == 22, "choosing a value closes the list");
     const auto passing = menu_row(application, "PASSING");
     CHECK((passing.kind == kinetra::DebugEntryKind::check && passing.depth == 1 && !passing.active()));
     passing.action();
@@ -1374,10 +1375,14 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     CHECK(world.difficulty_settings().enemy_hits == preset.enemy_hits + 1);
     menu_row(application, "KAMIKAZE FORCE").decrease();
     CHECK(world.enemy_tuning().kamikaze_force == doctest::Approx(1.25f));
+    // STRENGTH (#248) steps through the levels that run, from the original game's 0.
+    CHECK(menu_row(application, "STRENGTH").value() == "0");
+    menu_row(application, "STRENGTH").increase();
+    CHECK(world.enemy_tuning().strength == 1);
     // Every row stops at a value the world can run with, however often it is clicked.
     for (const char *label :
          {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES", "HITS",
-          "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE"})
+          "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE", "STRENGTH"})
         for (const bool up : {true, false}) {
             for (int click = 0; click < 200; ++click)
                 up ? menu_row(application, label).increase() : menu_row(application, label).decrease();

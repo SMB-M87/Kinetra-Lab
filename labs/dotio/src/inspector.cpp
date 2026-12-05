@@ -1,7 +1,10 @@
 #include "dotio/application.h"
 
+#include <algorithm>
 #include <limits>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace dotio {
 void Application::select_enemy(kinetra::Vec2 point) {
@@ -68,6 +71,23 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     std::size_t i = 0;
     for (const auto point : enemy->route.route())
         route.rows.push_back({std::to_string(++i), location(point)});
+    // The pursuit group of the last decision tick (#248), and this enemy's goal in it.
+    const auto &group = simulation_->pursuit_group();
+    std::string members;
+    for (const auto member : group ? group->slots : std::vector<std::size_t>{})
+        members += (members.empty() ? "" : " ") + std::to_string(member);
+    const bool member =
+        group && std::find(group->slots.begin(), group->slots.end(), slot) != group->slots.end();
+    kinetra::InspectorGroup search{
+        "SEARCH",
+        {{"STRENGTH", std::to_string(tuning.strength)},
+         {"GROUP", members.empty() ? "NONE" : members},
+         {"MEMBER", member ? "YES" : "NO"},
+         {"PURSUIT GOAL", enemy->pursuit_goal ? location(*enemy->pursuit_goal) : "NONE"}}};
+    if (member) {
+        search.rows.push_back({"DEPTH", std::to_string(group->depth) + " ROUNDS"});
+        search.rows.push_back({"NODES", std::to_string(group->nodes)});
+    }
     return kinetra::InspectorSnapshot{
         "ENEMY " + std::to_string(slot) + "-" + std::to_string(generation),
         {{"STATE",
@@ -82,6 +102,7 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
            {"FRICTION", inspector_number(enemy->get_friction())},
            {"SPEED", inspector_number(kinetra::length(enemy->body.velocity)) + " PX/UPDATE"},
            {"STEERING", inspector_vector(steering, " PX/UPDATE")}}},
-         std::move(route)}};
+         std::move(route),
+         std::move(search)}};
 }
 } // namespace dotio

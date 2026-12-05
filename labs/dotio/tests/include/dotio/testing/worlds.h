@@ -164,8 +164,9 @@ inline Enemy &wake(Simulation &world, std::size_t slot, kinetra::Vec2 position) 
 }
 
 /// The 20 Hz decision tick of every active enemy that is not frozen, as the application
-/// runs it before every third update.
+/// runs it before every third update, after the pursuit group's search (#248).
 inline void decision_tick(Simulation &world) {
+    world.plan_pursuits();
     for (auto &enemy : world.get_enemies())
         if (enemy.is_active && !enemy.frozen)
             enemy.tick();

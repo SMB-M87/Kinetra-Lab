@@ -211,5 +211,7 @@ void Enemy::reset() {
     reset_cooldown();
     weapon_.refill();
     route.stop();
+    pursuit_goal.reset();
+    route_via.reset();
 }
 } // namespace dotio

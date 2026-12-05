@@ -27,6 +27,7 @@ void ShootBolt::run(TickContext &tick) {
 
 void Decide::run(TickContext &tick) {
     tick.decided = true;
+    tick.simulation.plan_pursuits();
     for (auto &enemy : tick.simulation.get_enemies())
         if (enemy.is_active && !enemy.frozen) {
             enemy.invulnerable = tick.input.invulnerable;

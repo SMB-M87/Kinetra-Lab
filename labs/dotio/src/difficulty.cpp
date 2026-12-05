@@ -4,6 +4,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace dotio {
@@ -58,5 +59,12 @@ void validate(const EnemyTuning &tuning) {
     if (int(tuning.paths.smoothing) < int(kinetra::PathSmoothing::none) ||
         int(tuning.paths.smoothing) > int(kinetra::PathSmoothing::fillet))
         throw std::invalid_argument("Dotio path smoothing must be a kinetra::PathSmoothing method");
+    if (tuning.strength < 0 || tuning.strength > max_strength)
+        throw std::invalid_argument("Dotio strength must be a level from 0 to " +
+                                    std::to_string(max_strength));
+    if (tuning.strength > searched_strength)
+        throw std::invalid_argument("Dotio strength " + std::to_string(tuning.strength) + ": only 0 to " +
+                                    std::to_string(searched_strength) +
+                                    " run until #248's step 9 adds the levels 3 and 4");
 }
 } // namespace dotio

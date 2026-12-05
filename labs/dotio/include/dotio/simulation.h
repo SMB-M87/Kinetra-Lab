@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dotio/ai/passing.h"
+#include "dotio/ai/pursuit_search.h"
 #include "dotio/ai/tracker.h"
 #include "dotio/difficulty.h"
 #include "dotio/entities/arrow.h"
@@ -37,6 +38,8 @@ struct RandomStreams {
     std::mt19937 behavior{0};
     /// Spawn points of the player and the ghost, and the dormant pool's first positions.
     std::mt19937 placement{0};
+    /// The noise of the pursuit group's search (#248, PursuitPlanner).
+    std::mt19937 search{0};
     /// Seeds every stream from `seed` and the stream's own tag.
     void seed(std::uint32_t seed);
 };
@@ -62,6 +65,7 @@ class Simulation {
     Crates crates_;
     Projectiles projectiles_;
     EnemyPassing passing_;
+    PursuitPlanner pursuit_;
 
     /// The simulated enemies, indexed for neighbor separation at the start of every
     /// update_enemies().
@@ -107,6 +111,9 @@ class Simulation {
     /// Generator behind enemy fear (on spawn, reset and reload) and the targets and jitter of
     /// path-mode wander. Seeded from the world's seed in initialize().
     std::mt19937 &behavior_random() { return random_.behavior; }
+    /// Generator behind the noise of the pursuit group's search (#248). Seeded from the world's
+    /// seed in initialize(); only the search draws from it.
+    std::mt19937 &search_random() { return random_.search; }
 
     /// Starts a new life after the player's death: respawns the player and retires every
     /// enemy and projectile. Difficulty, settings() and enemy_tuning() stay as they are.
@@ -134,6 +141,9 @@ class Simulation {
     /// the shift in legacy pixels (zero when none), which the caller subtracts from its own
     /// positions. Routes are dropped.
     kinetra::Vec2 stream_around_player();
+    /// The cell of the unbounded world at the window's cell (0, 0): adding it turns a window
+    /// cell into one that streaming does not change.
+    math::GridEntry window_corner() const { return {offset_row_, offset_column_}; }
     /// Legacy position of the window's corner in the unbounded world: adding it turns a
     /// window position into one that streaming does not change.
     kinetra::Vec2 world_offset() const {
@@ -196,6 +206,13 @@ class Simulation {
     /// overlaps, in pool order. `invulnerable` is the invulnerable debug mode. A game update
     /// runs pass_enemies() first (dotio::GameTick).
     void update_enemies(const float delta, const bool invulnerable);
+
+    /// The pursuit group's step of a decision tick, before the enemies decide (#248): at a
+    /// strength above 0 it forms the group and gives its members their pursuit goals
+    /// (PursuitPlanner); at 0 it does nothing. dotio::Decide runs it.
+    void plan_pursuits() { pursuit_.plan(*this); }
+    /// The pursuit group of the last decision tick, none at strength 0 or without one.
+    const std::optional<PursuitGroup> &pursuit_group() const { return pursuit_.group(); }
 
     /// Whether enemies that follow a route (pursue, recover, path wander) pass each other
     /// head-on in agreed side lanes (kinetra::PassingCoordinator). Off in a new world;

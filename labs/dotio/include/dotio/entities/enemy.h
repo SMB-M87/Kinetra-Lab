@@ -75,6 +75,16 @@ class Enemy final : public PhysicsObject {
     /// nothing while the state needs no route or found none; while it follows, its route has
     /// a waypoint left and its goal is the route's last waypoint.
     kinetra::RouteFollower route{route_settings};
+    /// Where the enemy pursues to instead of the player while it is a member of the pursuit
+    /// group (#248, PursuitPlanner): the center of its cell a few rounds down the group's line of
+    /// best play, in legacy pixels of the resident window. Set before every decision tick at a
+    /// strength above 0, cleared at 0, by a respawn and when the window streams; Pursue and a
+    /// Kamikaze without sight plan their routes to the player through it.
+    std::optional<kinetra::Vec2> pursuit_goal;
+    /// The cell of the pursuit goal the route last planned to the player leads through; none
+    /// when it led straight there. While the enemy has a pursuit goal, Pursue and Kamikaze plan
+    /// again when it is not the goal's cell.
+    std::optional<math::GridEntry> route_via;
     /// Where the enemy heads in a passing plan, in legacy pixels; set by the Simulation before
     /// every update, empty outside a plan. While set, it replaces the state's movement.
     std::optional<kinetra::Vec2> passing_target;
@@ -189,7 +199,7 @@ class Enemy final : public PhysicsObject {
     /// Starts a cooldown of max_cooldown_ times the difficulty's fire interval multiplier.
     void reset_cooldown();
     /// Prepares a spawn: full hits, a new fear and wander heading, wander state, full
-    /// ammunition, no route; activates the enemy.
+    /// ammunition, no route and no pursuit goal; activates the enemy.
     void reset();
 };
 } // namespace dotio

@@ -62,14 +62,30 @@ kinetra::Vec2 aimed_arrow(const Enemy &enemy, float arrow_speed, float predictio
                                          prediction * lead);
 }
 
-/// Plans a new route to the enemy's target when it has none or its route ends in another
-/// cell than the target's: the target moved since the route was planned. A failed plan keeps
-/// the old route, as the original game did.
+/// Plans a new route when the enemy follows none, its route ends in another cell than the
+/// player's (the player moved since the route was planned), or, in the pursuit group (#248), it
+/// leads through another cell than Enemy::pursuit_goal's: the route to the player, or in the
+/// group a route to the goal that goes on to the player, so the enemy keeps its pace through the
+/// goal instead of stopping there. An enemy that leaves the group keeps its route while it still
+/// ends at the player. A failed plan keeps the old route, as the original game did.
 void follow_target(Enemy &enemy) {
-    if (enemy.route.following() && Grid::cell_of(*enemy.route.goal()) == Grid::cell_of(enemy.target))
+    const auto via = enemy.pursuit_goal ? std::optional(Grid::cell_of(*enemy.pursuit_goal)) : std::nullopt;
+    if (enemy.route.following() && Grid::cell_of(*enemy.route.goal()) == Grid::cell_of(enemy.target) &&
+        (!via || enemy.route_via == via))
         return;
-    if (auto route = plan_route(enemy.simulation().grid(), enemy.body.position, enemy.target); !route.empty())
-        enemy.route.follow(enemy.smoothed(std::move(route)));
+    const auto &grid = enemy.simulation().grid();
+    auto route = plan_route(grid, enemy.body.position, enemy.pursuit_goal.value_or(enemy.target));
+    if (route.empty())
+        return;
+    if (via) {
+        // plan_route() gives the waypoints after its start, so the goal is not repeated.
+        const auto rest = plan_route(grid, *enemy.pursuit_goal, enemy.target);
+        if (rest.empty())
+            return;
+        route.insert(route.end(), rest.begin(), rest.end());
+    }
+    enemy.route_via = via;
+    enemy.route.follow(enemy.smoothed(std::move(route)));
 }
 } // namespace
 
