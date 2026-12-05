@@ -1,0 +1,99 @@
+#include "evo/brain.h"
+
+#include <kinetra/simulation/random.h>
+
+namespace evo {
+namespace {
+/// Where the genome keeps what: per hidden unit its sense weights then its bias, then per
+/// output its hidden weights then its bias.
+constexpr std::size_t hidden_stride = senses::count + 1, output_stride = hidden_count + 1,
+                      output_start = hidden_stride * hidden_count;
+
+/// x / (1 + |x|): between -1 and 1, the slope 1 at zero.
+float squash(float x) {
+    return x / (1 + (x < 0 ? -x : x));
+}
+
+/// The slope of squash() at `x`, from its value `y` there: (1 - |y|) squared.
+float squash_slope(float y) {
+    const float rest = 1 - (y < 0 ? -y : y);
+    return rest * rest;
+}
+
+using Hidden = std::array<float, hidden_count>;
+
+Hidden hidden_values(const Genome &genome, const Senses &senses) {
+    Hidden hidden;
+    for (std::size_t h = 0; h < hidden_count; ++h) {
+        const float *weights = &genome[h * hidden_stride];
+        float sum = weights[senses::count];
+        for (std::size_t s = 0; s < senses::count; ++s)
+            sum += weights[s] * senses[s];
+        hidden[h] = squash(sum);
+    }
+    return hidden;
+}
+
+std::array<float, 2> outputs(const Genome &genome, const Hidden &hidden) {
+    std::array<float, 2> out;
+    for (std::size_t o = 0; o < 2; ++o) {
+        const float *weights = &genome[output_start + o * output_stride];
+        float sum = weights[hidden_count];
+        for (std::size_t h = 0; h < hidden_count; ++h)
+            sum += weights[h] * hidden[h];
+        out[o] = squash(sum);
+    }
+    return out;
+}
+} // namespace
+
+Brain Brain::random(std::mt19937 &random, float scale) {
+    Brain brain;
+    for (auto &gene : brain.genome_)
+        gene = kinetra::uniform_signed_unit(random) * scale;
+    return brain;
+}
+
+Action Brain::decide(const Senses &senses) const {
+    const auto out = outputs(genome_, hidden_values(genome_, senses));
+    return {out[0], out[1]};
+}
+
+float Brain::learn(const Senses &senses, Action wanted, float rate) {
+    const auto hidden = hidden_values(genome_, senses);
+    const auto out = outputs(genome_, hidden);
+    const std::array<float, 2> error{out[0] - wanted.forward, out[1] - wanted.left};
+    // Backpropagation; the factor 2 of the squared error's gradient is left to `rate`.
+    std::array<float, 2> output_delta;
+    Hidden hidden_delta{};
+    for (std::size_t o = 0; o < 2; ++o) {
+        output_delta[o] = error[o] * squash_slope(out[o]);
+        const float *weights = &genome_[output_start + o * output_stride];
+        for (std::size_t h = 0; h < hidden_count; ++h)
+            hidden_delta[h] += output_delta[o] * weights[h];
+    }
+    for (std::size_t o = 0; o < 2; ++o) {
+        float *weights = &genome_[output_start + o * output_stride];
+        for (std::size_t h = 0; h < hidden_count; ++h)
+            weights[h] -= rate * output_delta[o] * hidden[h];
+        weights[hidden_count] -= rate * output_delta[o];
+    }
+    for (std::size_t h = 0; h < hidden_count; ++h) {
+        const float delta = hidden_delta[h] * squash_slope(hidden[h]);
+        float *weights = &genome_[h * hidden_stride];
+        for (std::size_t s = 0; s < senses::count; ++s)
+            weights[s] -= rate * delta * senses[s];
+        weights[senses::count] -= rate * delta;
+    }
+    return error[0] * error[0] + error[1] * error[1];
+}
+
+Brain Brain::mutated(std::mt19937 &random, float chance, float strength) const {
+    Brain child = *this;
+    for (auto &gene : child.genome_)
+        if (kinetra::uniform_unit(random) < chance)
+            gene += static_cast<float>(kinetra::standard_normal(random)) * strength;
+    return child;
+}
+
+} // namespace evo

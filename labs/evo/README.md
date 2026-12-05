@@ -1,0 +1,149 @@
+# Evo
+
+The Evolution lab: small creatures with a neural network as their brain first go to school with the AI of the other labs, where they learn by imitation, and then live in a meadow of their own, where they eat, breed with mutations and die. Nothing scores them: a creature that gathers enough energy has a child, and one that runs out is gone. It is the agent's own project ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)); no language model is involved anywhere.
+
+## Table of contents
+
+- [Purpose and scope](#purpose-and-scope)
+- [Concepts](#concepts)
+- [Structure](#structure)
+- [How it works](#how-it-works)
+- [Run it](#run-it)
+- [Invariants and contracts](#invariants-and-contracts)
+- [Changing this module](#changing-this-module)
+- [Tests](#tests)
+- [Open points](#open-points)
+
+[Parent guide](../README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
+
+## Purpose and scope
+
+Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
+
+This first slice is headless: the brain, the senses, the school at Demo, the meadow and a program that prints a census. The window, the recordings of a run and the storage of generations are [open points](#open-points), as are the schools at Dotio and i4sim.
+
+## Concepts
+
+| Term | Meaning |
+| --- | --- |
+| Senses | The 21 numbers a creature perceives at a decision, without a unit and in its own frame (forward and left): the direction and nearness of its attractor, its speed, its hunger, and the nearness of the nearest moving body and of the nearest fixed surface in each of eight sectors around it ([brain.h](include/evo/brain.h)) |
+| Attractor | The point a body is drawn to: the nearest food it smells for a creature, the next waypoint of its route for a teacher. That one sense means both is what turns a lesson in walking a route into a skill in finding food |
+| Action | The acceleration a creature wants until its next decision, forward and to the left, each a share of its largest acceleration |
+| Brain, genome | A fixed network of 21 senses, 12 hidden units and 2 outputs; its 290 weights are the genome, which a child inherits with mutations |
+| Lesson | One observed decision of a teacher: what a creature in its place would sense, and the acceleration the teacher then made over a tenth of a second |
+| School | Gradient descent on lessons: a brain learns to answer a teacher's senses with the teacher's action |
+| Founder, tribe | A brain a meadow starts with, and the number its line of descent carries, such as the school it went to |
+| Meadow | The world: a walled rectangle of 64 by 40 units with round rocks and food that grows |
+| Generation | Births between a founder and a creature |
+
+Lengths are world units, times seconds, energy in pieces of food (one piece is one unit).
+
+## Structure
+
+```mermaid
+flowchart TD
+    Exe[kinetra_evo: schools founders, runs a meadow, prints its census] --> School
+    School[kinetra_evo_school: watch_demo] --> Logic
+    School -->|reads, never changes| Demo[kinetra_demo_logic]
+    Logic[kinetra_evo_logic: Brain, sense, teach, World] --> Sim[Kinetra::Simulation]
+```
+
+*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees another lab.
+
+| File | Responsibility |
+| --- | --- |
+| [brain.h](include/evo/brain.h) | The layout of the senses, `Action`, `Genome` and `Brain`: decide, learn one lesson, mutate |
+| [senses.h](include/evo/senses.h) | `sense()`: the senses of a body among neighbors and obstacles, the same function for a creature and for a teacher; the body frame and the sectors |
+| [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
+| [world.h](include/evo/world.h) | `WorldSettings`, `Creature`, `World` and `census()`: the meadow and its rules |
+| [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
+| [main.cpp](src/main.cpp) | The headless program |
+
+## How it works
+
+```mermaid
+flowchart LR
+    Showcase[Demo showcase, run headless] -->|every tenth of a second, per agent| Lesson[Lesson: senses and the acceleration made]
+    Lesson --> Teach[teach: gradient descent]
+    Random[Random brain] --> Teach
+    Teach --> Founder[Founder]
+    Founder -->|mutated copies| Meadow[Meadow]
+    Meadow -->|enough energy: a mutated child| Meadow
+    Meadow -->|no energy, or old: dies| Gone[Gone]
+```
+
+*Takeaway:* imitation gives the first generation its skill, and from then on only birth and death change what the creatures can do.
+
+**School.** `watch_demo()` runs a Demo showcase as a session without input does and, ten times per simulated second, describes every awake agent as a `Sensor`: its body, the way it travels, the other moving bodies as neighbors, the fixed bodies as obstacles (their distance by Kinetra's GJK), and as its attractor the next waypoint of its route. A tenth of a second later the change of the agent's velocity, in its own frame and as a share of Demo's largest acceleration, is the lesson's action. `teach()` then shows a brain 60,000 lessons drawn at random and takes one step of gradient descent on each.
+
+**What a pupil is worth.** A pupil of Demo's Crossing showcase, put in a meadow without birth and death, eats about 390 of the 420 pieces of food that a minute offers thirty creatures; the same three random brains before school eat between 10 and 240 (measured on 2026-12-05; `kinetra_evo:a pupil of Demo's agents imitates them, and forages better than before school` keeps the relation). The agents never saw food: they learned to head for their waypoint past each other, and food takes the waypoint's place. The curriculum is Crossing, Doorway, Bottleneck, Swarm and Chaos; Circle and Corridor teach worse foragers (about 100 and 50 pieces) and are left out.
+
+**Meadow.** Every sixth tick a creature senses and its brain decides; every tick it accelerates as decided, moves, is stopped by rocks and walls, eats the food it touches, and pays energy for living and, with the square of its speed, for moving. At four units of energy it has a child, which costs two and which carries its genome with each gene changed with a chance of 8 %. It dies at zero energy or at 90 seconds of age. Food grows at a fixed rate, so the meadow feeds a limited number, and whoever finds food sooner has the children. Creatures pass through each other.
+
+**The network.** Every unit squashes its sum with `x / (1 + |x|)`. It needs no function of the C library, so a brain decides the same on Linux and Windows bit for bit, which a `tanh` would not ([Windows tests](../../docs/windows.md#tests)).
+
+### Decisions
+
+Made by the agent, as the issue leaves them to it:
+
+| Decision | Why |
+| --- | --- |
+| One description of a sensing body, `Sensor`, for creatures and teachers | Whatever a teacher does can be learned by a creature only if both perceive in the same terms; one function for both rules out a difference between school and meadow |
+| Senses without units, in the body's own frame | Demo, Dotio and i4sim use different lengths and speeds; shares of a radius, a top speed and a largest acceleration make their lessons comparable |
+| Teachers are watched from outside, live, in `kinetra_evo_school` | Recording changes no lab, and the lessons need no file that can go stale. The price: lessons follow the other labs' behavior, so no test pins them to exact values |
+| A fixed network, not one that grows (NEAT) | A fixed layout can be taught by gradient descent and compared gene by gene; growing networks stay an open point |
+| No fitness function | The issue's proposal, kept: selection is who eats and breeds, which is what makes it a world to watch and not an optimizer |
+| The brain and the genome stay in Lab for now | They hold no game rule, so they may move to Kinetra once a second user appears; until then they change too often |
+| The folder and targets are `evo` | Short, and free in both repositories |
+
+## Run it
+
+```sh
+cmake --preset release
+cmake --build --preset release --target kinetra_evo
+./build-release/kinetra_evo --seed 1 --seconds 300 --report 30
+./build-release/kinetra_evo --seed 1 --seconds 300 --unschooled
+```
+
+It prints what the school did and then a census per report interval: creatures, food, the mean and the largest generation, the mean energy, and the births, the starved, the dead of age, the pieces eaten and the rescues since the start. `--unschooled` starts the same meadow with a random brain as founder, to compare. Five simulated minutes, the school included, take about two seconds in a Release build.
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `--seed N` | Seed of Demo's showcases, the pupil and the meadow | 1 |
+| `--seconds N` | Simulated seconds of meadow, 1 to 10,000,000 | 300 |
+| `--report N` | Simulated seconds between two lines of the census | 30 |
+| `--unschooled` | No school: the founder is a random brain | off |
+
+## Invariants and contracts
+
+- **Deterministic.** The same settings, seed and founders give the same meadow after every tick, on every platform: every draw goes through Kinetra's `random.h`, every length and direction through its `math.h`, and no angle is computed anywhere (a body's direction is a unit vector, a sector is found by comparing coordinates). A recorded fingerprint holds CI's three compilers to it.
+- **Two random streams** per meadow, one for where things appear and one for how genes change, so a change in one does not shift the other.
+- **The school only reads.** `kinetra_evo_school` includes Demo's headers privately and calls only its public interface; `kinetra_evo_logic` depends on `Kinetra::Simulation` alone. This is the lab's exception to the rule that applications never include each other's headers ([Lab boundaries](../../.agents/README.md#lab-boundaries)), and it stays within that one target.
+- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues.
+- **Rescue.** Below six creatures a mutated founder walks in every second, so a run never ends empty; the tally counts them, and a run that needed none shows zero.
+
+## Changing this module
+
+- **A new sense** goes into `evo::senses` in `brain.h` and into `sense()`; every teacher then gives it through the same function. It changes the genome's length, so recorded fingerprints and any stored genome change with it.
+- **A new teacher** is a file in `src/school/` that turns its lab's agents into `Sensor`s and their acceleration into actions, as `demo_teacher.cpp` does, and links that lab's logic library privately. Give its founders a tribe of their own.
+- **A change of the meadow's rules** changes the recorded fingerprint in `world_tests.cpp`: run the case, check that the change is the one meant, and record the new value.
+- **Mathematics stays in Kinetra**: `python3 tools/math_check/check_math.py` reads this folder too.
+
+## Tests
+
+`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the same senses in a turned and moved scene), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) and the school (lessons within range, the same lessons twice, a pupil that imitates and then forages better). `kinetra_evo_arguments:` checks the program's refusals. Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
+
+```sh
+cmake --build --preset dev --target kinetra_evo_tests kinetra_evo
+ctest --preset dev -R '^kinetra_evo'
+```
+
+## Open points
+
+- A window to watch the meadow in, with tribe colors and a creature's brain in the inspector.
+- Recordings of a run as GIFs, rendered without a window, and storage that keeps generations to look at again (issue 475).
+- Schools at Dotio (its enemies) and at i4sim (its movers), each with a tribe, so that the three compete in one meadow.
+- Predators and prey, signals between creatures, and learning within a lifetime, as the issue sketches.
+- An evolved creature as a short code to share, and an evolved brain back in a lab (issue 480).
+- Neighbors are sensed by their position only: a teacher that avoids by a neighbor's velocity is imitated roughly.
+- Sensing compares every creature with every other; a spatial grid is due before meadows of thousands.

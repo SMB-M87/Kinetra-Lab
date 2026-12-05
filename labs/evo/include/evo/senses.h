@@ -1,0 +1,63 @@
+#pragma once
+
+#include "evo/brain.h"
+
+#include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/math.h>
+
+#include <optional>
+#include <span>
+
+namespace evo {
+
+/// A moving body near a sensing one: its center and radius in world units.
+struct Neighbor {
+    kinetra::Vec2 position;
+    float radius{};
+};
+
+/// The body that senses, in world units and seconds. A creature of this lab and an agent of
+/// another lab are described alike, which is what lets one learn from the other.
+struct Sensor {
+    kinetra::Vec2 position, velocity;
+    /// Unit vector of the way it faces (facing()).
+    kinetra::Vec2 facing{1, 0};
+    /// Body radius, positive.
+    float radius{0.5f};
+    /// Top speed, positive: the speed sense is a share of it.
+    float max_speed{1};
+    /// 0 with a full store of energy, 1 with an empty one.
+    float hunger{};
+    /// The point it is drawn to: food for a creature, where it is heading for a teacher.
+    std::optional<kinetra::Vec2> attractor;
+};
+
+/// How far the senses reach: `radii` body radii beyond the sensor's own surface.
+struct SenseRange {
+    float radii{12};
+};
+
+/// Which way a body faces: along `velocity` while it moves faster than a twentieth of
+/// `max_speed`, otherwise `previous`. A creature turns with its travel and keeps its last
+/// direction while it stands.
+kinetra::Vec2 facing(kinetra::Vec2 velocity, float max_speed, kinetra::Vec2 previous);
+
+/// `world`, a direction or velocity in world axes, in the frame of a body that faces along the
+/// unit vector `facing`: x forward, y to the left.
+kinetra::Vec2 to_body(kinetra::Vec2 world, kinetra::Vec2 facing);
+/// The inverse of to_body().
+kinetra::Vec2 to_world(kinetra::Vec2 body, kinetra::Vec2 facing);
+
+/// The sector of evo::senses that the body-frame direction `direction` lies in, 0 to 7;
+/// sector 0 for a zero direction.
+std::size_t sector_of(kinetra::Vec2 direction);
+
+/// What `sensor` perceives among `neighbors`, which must not hold the sensor itself, and the
+/// fixed `obstacles`. A neighbor or obstacle counts in the sector its nearest point lies in,
+/// with the gap between the two surfaces; one that the sensor overlaps counts as touching,
+/// in the sector of its center. Obstacle distances are Kinetra's (kinetra::distance, GJK).
+/// Throws std::invalid_argument for an invalid obstacle shape.
+Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
+             std::span<const kinetra::ConvexShape> obstacles, SenseRange range = {});
+
+} // namespace evo

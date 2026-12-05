@@ -1,0 +1,170 @@
+#pragma once
+
+#include "evo/brain.h"
+#include "evo/senses.h"
+
+#include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/math.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <random>
+#include <span>
+#include <vector>
+
+namespace evo {
+
+/// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
+/// `food_energy`. Defaults are the lab's own game.
+struct WorldSettings {
+    /// Half the meadow's width and height; its center is the origin.
+    kinetra::Vec2 half_extents{32, 20};
+    /// Seconds per tick, and ticks between two decisions of a creature: it holds an action
+    /// for that long, as its teachers were watched over that long.
+    float tick_seconds{1.f / 60};
+    int decision_ticks{6};
+
+    /// Body radius, top speed and largest acceleration of every creature.
+    float creature_radius{0.5f}, max_speed{4}, max_acceleration{12};
+    /// Reach of the neighbor and obstacle senses, in body radii.
+    SenseRange sense{};
+    /// A creature smells food, as its attractor, up to this many sense ranges away.
+    float smell_ranges{3};
+
+    /// Round rocks placed at random, and the range their radius is drawn from.
+    int rocks{7};
+    float rock_radius_min{1.2f}, rock_radius_max{3};
+
+    /// Food grows at `food_per_second` pieces, at random free points, up to `food_limit`
+    /// pieces; the meadow starts with `food_at_start`. A piece has radius `food_radius`.
+    float food_per_second{14};
+    int food_limit{260}, food_at_start{160};
+    float food_radius{0.25f}, food_energy{1};
+
+    /// Creatures at the start, made in turn from the founders given to the World.
+    int founders{48};
+    /// A creature starts with `birth_energy`, which its parent pays, and has a child as soon
+    /// as it holds `breed_energy`. It stores at most `energy_limit` and eats nothing beyond.
+    float birth_energy{2}, breed_energy{4}, energy_limit{5};
+    /// Energy a creature uses per second: always, and on top of it at top speed (the cost
+    /// grows with the square of the speed).
+    float rest_cost{0.06f}, speed_cost{0.1f};
+    /// Seconds after which a creature dies of age.
+    float lifespan{90};
+    /// No child is born while this many creatures live.
+    int population_limit{320};
+    /// Below this many creatures, a mutated founder walks in every `rescue_seconds`, so a
+    /// meadow never stays empty. Zero switches rescue off.
+    int rescue_below{6};
+    float rescue_seconds{1};
+
+    /// Per gene of a child: the chance it changes and the standard deviation of the change.
+    float mutation_chance{0.08f}, mutation_strength{0.12f};
+};
+
+/// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
+/// values, positive sizes, times, speeds and energies, counts of zero or more, at least one
+/// decision tick, a meadow larger than its largest rock and chances within [0, 1].
+void validate(const WorldSettings &settings);
+
+/// A brain to start a meadow with, and the tribe its descendants belong to.
+struct Founder {
+    Brain brain;
+    /// A number the caller gives a line of descent, such as the school a founder went to.
+    std::uint8_t tribe{};
+};
+
+/// One creature. Positions in world units, velocity in units per second.
+struct Creature {
+    kinetra::Vec2 position, velocity;
+    /// Unit vector of the way it faces.
+    kinetra::Vec2 facing{1, 0};
+    /// What it decided last, held until its next decision.
+    Action action;
+    float energy{}, age{};
+    Brain brain;
+    /// Its own number, unique in a world, and its parent's; a founder is its own parent.
+    std::uint32_t id{}, parent{};
+    /// Births between a founder and this creature; zero for a founder.
+    std::uint32_t generation{};
+    std::uint8_t tribe{};
+    /// Pieces of food it ate and children it had.
+    std::uint32_t eaten{}, children{};
+};
+
+/// What happened in a world since it began.
+struct Tally {
+    std::uint64_t births{}, starved{}, aged{}, eaten{}, rescued{};
+};
+
+/// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
+/// with their brain, move, eat, breed and die. No fitness is computed anywhere: a creature
+/// that gathers enough energy has a mutated child, and one that runs out dies.
+///
+/// Headless and deterministic: the same settings, seed and founders give the same world after
+/// every tick, on every platform (Kinetra's portable math and random draws, and a brain
+/// without C library functions). Creatures pass through each other; rocks and walls stop
+/// them. A value type: a copy runs on independently.
+class World {
+  public:
+    /// A meadow of `settings` for `seed`, with `settings.founders` creatures made in turn
+    /// from `founders`, each a mutated copy at a random free point. Throws
+    /// std::invalid_argument for invalid settings, and for no founders when the settings ask
+    /// for creatures or rescue.
+    World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
+
+    /// Advances the world by one tick of WorldSettings::tick_seconds.
+    void tick();
+
+    const WorldSettings &settings() const { return settings_; }
+    /// The living creatures, oldest first.
+    std::span<const Creature> creatures() const { return creatures_; }
+    /// The centers of the pieces of food.
+    std::span<const kinetra::Vec2> food() const { return food_; }
+    /// The rocks: centers and radii.
+    std::span<const Neighbor> rocks() const { return rocks_; }
+    const Tally &tally() const { return tally_; }
+    /// Ticks so far, and the simulated seconds they make.
+    std::uint64_t ticks() const { return ticks_; }
+    double seconds() const { return static_cast<double>(ticks_) * settings_.tick_seconds; }
+
+  private:
+    WorldSettings settings_;
+    std::vector<Founder> founders_;
+    std::vector<Creature> creatures_;
+    std::vector<kinetra::Vec2> food_;
+    std::vector<Neighbor> rocks_;
+    /// The rocks and the four walls as the shapes sense() takes.
+    std::vector<kinetra::ConvexShape> obstacles_;
+    Tally tally_;
+    std::uint64_t ticks_{};
+    std::uint32_t next_id_{1};
+    std::size_t next_founder_{};
+    float food_due_{}, rescue_due_{};
+    /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
+    /// and how genes change.
+    std::mt19937 placement_, mutation_;
+
+    /// A random point at least `margin` inside the walls and outside every rock grown by it.
+    kinetra::Vec2 free_point(float margin);
+    void grow_food();
+    void rescue();
+    void decide();
+    void move(Creature &creature) const;
+    void eat(Creature &creature);
+    void breed_and_die();
+    Creature founder_creature();
+};
+
+/// A count of a world at one moment.
+struct Census {
+    std::size_t population{}, food{};
+    /// Mean and largest generation, and mean energy, of the living; zero for none.
+    float mean_generation{}, mean_energy{};
+    std::uint32_t max_generation{};
+};
+
+/// Counts `world` as it stands.
+Census census(const World &world);
+
+} // namespace evo

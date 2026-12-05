@@ -1,0 +1,280 @@
+#include "evo/world.h"
+
+#include <kinetra/simulation/random.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <stdexcept>
+
+namespace evo {
+namespace {
+/// Thickness of the wall shapes outside the meadow; only their inner face is ever sensed.
+constexpr float wall_thickness = 1;
+/// Tries for a free point before the last draw is taken as it is.
+constexpr int placement_tries = 64;
+/// The mutation stream's seed is the world's plus this, so the two streams differ.
+constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
+
+kinetra::ConvexShape round_shape(kinetra::Vec2 center, float radius) {
+    kinetra::ConvexShape shape;
+    shape.points[0] = center;
+    shape.count = 1;
+    shape.radius = radius;
+    return shape;
+}
+
+kinetra::ConvexShape wall(kinetra::Vec2 low, kinetra::Vec2 high) {
+    const std::array corners{low, kinetra::Vec2{high.x, low.y}, high, kinetra::Vec2{low.x, high.y}};
+    return kinetra::convex_hull(corners);
+}
+} // namespace
+
+void validate(const WorldSettings &s) {
+    const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
+    const auto share = [](float value) { return value >= 0 && value <= 1; };
+    const bool sizes =
+        positive(s.half_extents.x) && positive(s.half_extents.y) && positive(s.creature_radius) &&
+        positive(s.rock_radius_min) && s.rock_radius_max >= s.rock_radius_min && positive(s.food_radius) &&
+        positive(s.sense.radii) && positive(s.smell_ranges) &&
+        std::min(s.half_extents.x, s.half_extents.y) > 2 * s.rock_radius_max + 4 * s.creature_radius;
+    const bool motion = positive(s.tick_seconds) && s.decision_ticks >= 1 && positive(s.max_speed) &&
+                        positive(s.max_acceleration);
+    const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
+                        s.population_limit >= 0 && s.rescue_below >= 0;
+    const bool energy = positive(s.food_energy) && positive(s.birth_energy) &&
+                        s.breed_energy > s.birth_energy && s.energy_limit >= s.breed_energy &&
+                        std::isfinite(s.energy_limit) && s.rest_cost >= 0 && s.speed_cost >= 0 &&
+                        std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && positive(s.lifespan) &&
+                        positive(s.rescue_seconds) && s.food_per_second >= 0 &&
+                        std::isfinite(s.food_per_second);
+    const bool mutation =
+        share(s.mutation_chance) && s.mutation_strength >= 0 && std::isfinite(s.mutation_strength);
+    if (!sizes || !motion || !counts || !energy || !mutation)
+        throw std::invalid_argument("Invalid world settings");
+}
+
+World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
+    : settings_(settings), founders_(founders.begin(), founders.end()), placement_(seed),
+      mutation_(seed + mutation_stream) {
+    validate(settings_);
+    if (founders_.empty() && (settings_.founders > 0 || settings_.rescue_below > 0))
+        throw std::invalid_argument("A world with creatures needs a founder");
+    const auto half = settings_.half_extents;
+    for (int rock = 0; rock < settings_.rocks; ++rock) {
+        const float radius =
+            kinetra::uniform_between(placement_, settings_.rock_radius_min, settings_.rock_radius_max);
+        const kinetra::Vec2 center{kinetra::uniform_between(placement_, radius - half.x, half.x - radius),
+                                   kinetra::uniform_between(placement_, radius - half.y, half.y - radius)};
+        rocks_.push_back({center, radius});
+        obstacles_.push_back(round_shape(center, radius));
+    }
+    const float t = wall_thickness;
+    obstacles_.push_back(wall({-half.x - t, -half.y - t}, {-half.x, half.y + t}));
+    obstacles_.push_back(wall({half.x, -half.y - t}, {half.x + t, half.y + t}));
+    obstacles_.push_back(wall({-half.x - t, -half.y - t}, {half.x + t, -half.y}));
+    obstacles_.push_back(wall({-half.x - t, half.y}, {half.x + t, half.y + t}));
+    for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
+        food_.push_back(free_point(settings_.food_radius));
+    for (int creature = 0; creature < settings_.founders; ++creature)
+        creatures_.push_back(founder_creature());
+}
+
+kinetra::Vec2 World::free_point(float margin) {
+    const auto half = settings_.half_extents;
+    kinetra::Vec2 point;
+    for (int attempt = 0; attempt < placement_tries; ++attempt) {
+        point = {kinetra::uniform_between(placement_, margin - half.x, half.x - margin),
+                 kinetra::uniform_between(placement_, margin - half.y, half.y - margin)};
+        const bool blocked = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
+            return kinetra::distance(point, rock.position) < rock.radius + margin;
+        });
+        if (!blocked)
+            break;
+    }
+    return point;
+}
+
+Creature World::founder_creature() {
+    const auto &founder = founders_[next_founder_++ % founders_.size()];
+    Creature creature;
+    creature.position = free_point(settings_.creature_radius);
+    // It faces the middle of the meadow; straight along +X when it stands there.
+    const auto inward = kinetra::normalized(-creature.position);
+    creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
+    creature.energy = settings_.birth_energy;
+    creature.brain = founder.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength);
+    creature.id = creature.parent = next_id_++;
+    creature.tribe = founder.tribe;
+    return creature;
+}
+
+void World::decide() {
+    const float reach = settings_.sense.radii * settings_.creature_radius;
+    const float smell = reach * settings_.smell_ranges;
+    std::vector<Neighbor> near;
+    for (auto &creature : creatures_) {
+        near.clear();
+        for (const auto &other : creatures_)
+            if (&other != &creature &&
+                kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
+                near.push_back({other.position, settings_.creature_radius});
+        Sensor sensor;
+        sensor.position = creature.position;
+        sensor.velocity = creature.velocity;
+        sensor.facing = creature.facing;
+        sensor.radius = settings_.creature_radius;
+        sensor.max_speed = settings_.max_speed;
+        sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
+        float nearest = smell;
+        for (const auto &piece : food_) {
+            const float away = kinetra::distance(piece, creature.position);
+            if (away < nearest) {
+                nearest = away;
+                sensor.attractor = piece;
+            }
+        }
+        creature.action = creature.brain.decide(sense(sensor, near, obstacles_, settings_.sense));
+    }
+}
+
+void World::move(Creature &creature) const {
+    const float dt = settings_.tick_seconds, radius = settings_.creature_radius;
+    const auto push = to_world({creature.action.forward, creature.action.left}, creature.facing);
+    creature.velocity =
+        kinetra::limited(creature.velocity + push * (settings_.max_acceleration * dt), settings_.max_speed);
+    creature.position += creature.velocity * dt;
+    // Rocks and walls stop a creature: it is put back at their surface and keeps only the
+    // part of its velocity along it.
+    for (const auto &rock : rocks_) {
+        const auto offset = creature.position - rock.position;
+        const float away = kinetra::length(offset), least = rock.radius + radius;
+        if (away >= least)
+            continue;
+        const auto normal = away > 0 ? offset / away : kinetra::Vec2{1, 0};
+        creature.position = rock.position + normal * least;
+        const float inward = kinetra::dot(creature.velocity, normal);
+        if (inward < 0)
+            creature.velocity -= normal * inward;
+    }
+    const auto limit = settings_.half_extents - kinetra::Vec2{radius, radius};
+    if (creature.position.x < -limit.x || creature.position.x > limit.x) {
+        creature.position.x = std::clamp(creature.position.x, -limit.x, limit.x);
+        creature.velocity.x = 0;
+    }
+    if (creature.position.y < -limit.y || creature.position.y > limit.y) {
+        creature.position.y = std::clamp(creature.position.y, -limit.y, limit.y);
+        creature.velocity.y = 0;
+    }
+    creature.facing = facing(creature.velocity, settings_.max_speed, creature.facing);
+}
+
+void World::eat(Creature &creature) {
+    const float touch = settings_.creature_radius + settings_.food_radius;
+    for (std::size_t piece = 0; piece < food_.size();) {
+        if (creature.energy >= settings_.energy_limit ||
+            kinetra::distance(food_[piece], creature.position) >= touch) {
+            ++piece;
+            continue;
+        }
+        creature.energy = std::min(settings_.energy_limit, creature.energy + settings_.food_energy);
+        ++creature.eaten;
+        ++tally_.eaten;
+        food_[piece] = food_.back();
+        food_.pop_back();
+    }
+}
+
+void World::breed_and_die() {
+    const std::size_t parents = creatures_.size();
+    for (std::size_t index = 0; index < parents; ++index) {
+        if (creatures_[index].energy < settings_.breed_energy ||
+            creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
+            continue;
+        auto &parent = creatures_[index];
+        parent.energy -= settings_.birth_energy;
+        ++parent.children;
+        // The child leaves the way its parent came from, so the two part at once.
+        Creature child;
+        child.position = parent.position;
+        child.velocity = -parent.velocity;
+        child.facing = -parent.facing;
+        child.energy = settings_.birth_energy;
+        child.brain = parent.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength);
+        child.id = next_id_++;
+        child.parent = parent.id;
+        child.generation = parent.generation + 1;
+        child.tribe = parent.tribe;
+        ++tally_.births;
+        creatures_.push_back(child);
+    }
+    std::erase_if(creatures_, [&](const Creature &creature) {
+        if (creature.energy <= 0) {
+            ++tally_.starved;
+            return true;
+        }
+        if (creature.age >= settings_.lifespan) {
+            ++tally_.aged;
+            return true;
+        }
+        return false;
+    });
+}
+
+void World::grow_food() {
+    food_due_ += settings_.food_per_second * settings_.tick_seconds;
+    while (food_due_ >= 1) {
+        food_due_ -= 1;
+        if (food_.size() < static_cast<std::size_t>(settings_.food_limit))
+            food_.push_back(free_point(settings_.food_radius));
+    }
+}
+
+void World::rescue() {
+    if (creatures_.size() >= static_cast<std::size_t>(settings_.rescue_below)) {
+        rescue_due_ = 0;
+        return;
+    }
+    rescue_due_ += settings_.tick_seconds;
+    if (rescue_due_ < settings_.rescue_seconds)
+        return;
+    rescue_due_ = 0;
+    creatures_.push_back(founder_creature());
+    ++tally_.rescued;
+}
+
+void World::tick() {
+    if (ticks_ % static_cast<std::uint64_t>(settings_.decision_ticks) == 0)
+        decide();
+    const float dt = settings_.tick_seconds;
+    for (auto &creature : creatures_) {
+        move(creature);
+        eat(creature);
+        const float share = kinetra::length(creature.velocity) / settings_.max_speed;
+        creature.energy -= (settings_.rest_cost + settings_.speed_cost * share * share) * dt;
+        creature.age += dt;
+    }
+    breed_and_die();
+    grow_food();
+    rescue();
+    ++ticks_;
+}
+
+Census census(const World &world) {
+    Census count;
+    count.population = world.creatures().size();
+    count.food = world.food().size();
+    double generations = 0, energy = 0;
+    for (const auto &creature : world.creatures()) {
+        generations += creature.generation;
+        energy += creature.energy;
+        count.max_generation = std::max(count.max_generation, creature.generation);
+    }
+    if (count.population > 0) {
+        count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));
+        count.mean_energy = static_cast<float>(energy / static_cast<double>(count.population));
+    }
+    return count;
+}
+
+} // namespace evo
