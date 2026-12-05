@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow or maze, as grazers or as hunters that catch grazers. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. Share an evolved creature as a code and enter it in a duel or a grazer tournament.
+The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow, a maze or an expanding rift habitat as grazers or as hunters that catch grazers. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. Share an evolved creature as a code and enter it in a duel or a grazer tournament.
 
 ## Concepts
 
@@ -35,7 +35,7 @@ The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow 
 | Lesson | One observed decision of a teacher: what a creature in its place would sense, and the acceleration the teacher then made over a tenth of a second |
 | School | Gradient descent on lessons: a brain learns to answer a teacher's senses with the teacher's action |
 | Founder, tribe | A brain a meadow starts with, and the number its line of descent carries, such as the school it went to; a founder also gives its line its role |
-| Meadow | The world: a walled rectangle of 64 by 40 units with round rocks and food that grows |
+| Meadow | The starting world, 64 by 40 units on the default settings, with food that grows |
 | Generation | Births between a founder and a creature |
 | Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
 
