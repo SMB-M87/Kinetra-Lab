@@ -152,9 +152,7 @@ void demo_to_scenarios(Tour &tour) {
 // The opening, on the launcher.
 
 void opening_part(Tour &tour) {
-    tour.chapter("Kinetra-Lab: four worlds on one engine",
-                 "What Kinetra-Lab is: four applications in one launcher, all on the Kinetra engine. What "
-                 "this tour shows, and for whom.");
+    tour.chapter("Kinetra-Lab: four worlds on one engine", "What this tour shows, and for whom.");
     tour.fade_in(0.7);
     tour.say("This is Kinetra Lab: four small worlds built on one engine, called Kinetra.");
     tour.wait(3.6);
@@ -866,9 +864,12 @@ void i4sim_part(Tour &tour) {
 
 /// The habitats of Evo that the tour starts, as rows of its page in the launcher.
 constexpr auto evo_meadow = static_cast<std::size_t>(launcher::EvoHabitat::meadow),
-               evo_hunted_maze = static_cast<std::size_t>(launcher::EvoHabitat::maze_with_hunters);
+               evo_hunted_maze = static_cast<std::size_t>(launcher::EvoHabitat::maze_with_hunters),
+               evo_camps = static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps);
 /// Clicks on UPS's [+] that make a meadow run eight times as fast, each doubling it.
 constexpr int evo_fast = 3;
+/// One click more, sixteen times as fast: seven minutes of a settling meadow in half a minute.
+constexpr int evo_faster = evo_fast + 1;
 /// Pixels at the window's right edge that Evo's population graph takes, below the meadow.
 constexpr float evo_graph_room = 320;
 /// A creature the tour selects is no older than this, in seconds, so it lives while its brain
@@ -921,6 +922,18 @@ Vec2 evo_subject_point(Tour &tour) {
     if (!point)
         throw std::runtime_error("Evo's meadow holds no young grazer in the middle of the window to select");
     return *point;
+}
+
+/// Screen position of what `pick` chooses at a camp of the settling meadow, taken from the
+/// first camp it returns a point for. Throws std::runtime_error with `what` when no camp has it.
+Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const evo::Camp &)> &pick,
+                    const char *what) {
+    for (const auto &camp : evo_application(tour).world().camps())
+        if (const auto point = pick(camp))
+            return tour.camera().world_to_screen(*point);
+    throw std::runtime_error(
+        std::string("The tour shows ") + what +
+        " in Evo's settling meadow, and no camp has one: " + evo_application(tour).status());
 }
 
 /// Leaves the running habitat through HABITATS in the settings panel, to Evo's page of the
@@ -1050,6 +1063,63 @@ void evo_part(Tour &tour) {
              "children outlive the other's. And with imitation on, a creature also learns from "
              "its best fed neighbor while it lives.");
     tour.listen();
+    tour.caption("HABITATS, THEN THE NEXT PAGE: A MEADOW WITH CAMPS");
+    evo_to_habitats(tour);
+    click_listed_row(tour, evo_camps, habitat_rows);
+
+    tour.chapter("Evo: camps, fire and a village",
+                 "Grazers carry wood and stone to camps and find fire, then huts, fields and carts. "
+                 "Know-how is taught; how much they work is inherited, and evolves.");
+    tour.caption("WOOD AND STONE LIE IN THE MEADOW, AND FED GRAZERS CARRY THEM TO A CAMP");
+    tour.say("This meadow has hunters too, and something new: wood and stone. A grazer that has eaten "
+             "enough picks them up and carries them to a camp of its tribe.");
+    tour.listen();
+    tour.caption("A CAMP TRIES TO LIGHT A FIRE: ONE TRY IN TWENTY CATCHES");
+    tour.toggle_debug_menu();
+    tour.pause(0.5, 0.8);
+    tour.step_row("UPS", true, evo_faster);
+    tour.say("At a camp they try to light a fire, and mostly fail. When a try catches, that creature "
+             "knows fire. Its children are taught it, and others of its tribe learn it in the fire's "
+             "light. No gene holds it: it is knowledge, and it can be lost.");
+    tour.term("KNOW-HOW: FOUND BY TRYING, TAUGHT TO CHILDREN, SEEN AT A FIRE, NOT INHERITED");
+    tour.listen();
+    tour.caption("IN A FIRE'S LIGHT NO HUNTER CATCHES A GRAZER");
+    tour.say("In the light of a fire no hunter smells or catches a grazer. Measured on eight seeds, "
+             "a meadow with fire held almost half as many grazers again as one without.");
+    tour.move_to(evo_camp_point(
+        tour, [](const evo::Camp &camp) { return camp.fire ? std::optional(camp.center) : std::nullopt; },
+        "a fire"));
+    tour.listen();
+    tour.caption("BY ITS FIRE A CAMP FINDS THE NEXT CRAFTS: HUTS, FIELDS, CARTS");
+    tour.say("By its fire a camp finds the next crafts, one after the other. Huts, where a grazer is "
+             "safe without a fire. Fields, which a grazer sows and which then grow food. And the "
+             "wheel: carts that carry more, from farther away.");
+    tour.listen();
+    tour.step_row("UPS", false, evo_faster);
+    tour.toggle_debug_menu();
+    // The voice named what stands in a camp; a tour whose meadow went otherwise stops here.
+    tour.caption("A HUT: SHELTER WITHOUT A FIRE");
+    tour.move_to(evo_camp_point(
+        tour,
+        [](const evo::Camp &camp) { return camp.hut_count > 0 ? std::optional(camp.huts[0]) : std::nullopt; },
+        "a hut"));
+    tour.wait(2.2);
+    tour.caption("A FIELD: SOWN SEEDS RIPEN INTO FOOD");
+    tour.move_to(evo_camp_point(
+        tour,
+        [](const evo::Camp &camp) { return camp.field ? std::optional(camp.field->center) : std::nullopt; },
+        "a field"));
+    tour.wait(2.2);
+    if (evo_application(tour).world().tally().carts == 0)
+        throw std::runtime_error(
+            "The tour says the camps make carts in Evo's settling meadow, and none did: " +
+            evo_application(tour).status());
+    tour.caption("LOWER LEFT: DILIGENCE, HOW MUCH A LINE WORKS, IS INHERITED AND EVOLVES");
+    tour.say("How much a creature works is inherited, as its brain is. Over many runs it falls. A "
+             "tribe does better when all work, but inside a tribe the one that works less has more "
+             "children. Nobody wrote that rule. Evolution found it.");
+    tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
+    tour.listen();
     tour.caption("HABITATS, THEN BACK TO THE LAUNCHER");
     evo_to_habitats(tour);
     tour.click_menu_footer(kinetra::FooterButton::launcher, habitat_rows);
@@ -1093,7 +1163,7 @@ void closing_part(Tour &tour) {
     tour.end_slide();
 
     tour.chapter("Where to find it", "Kinetra and Kinetra-Lab are open source under the MIT license. The "
-                                     "links and a Windows download that needs no installation are below.");
+                                     "links and a Windows download are below.");
     tour.caption("GITHUB.COM/SMB-M87/KINETRA-LAB");
     tour.say("Kinetra and Kinetra Lab are open source. The links are in the description, with a "
              "Windows download that needs no installation.");
