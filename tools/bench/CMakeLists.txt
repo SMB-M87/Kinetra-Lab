@@ -55,8 +55,8 @@ set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS unit TIMEOUT 300
 # The mutation check of the guarantee gates (#245, step 9): per lab, the smoke of its
 # guarantee-mutation.json, in which the guarantee passes the contact gate and each deliberate fault
 # in it (kinetra::GuaranteeMutation) fails it; a few seconds each in Release. The full check, thirty
-# seeds, runs by hand. i4sim's takes 23 s in CI's build, 165 s under the sanitizers and 296 s and
-# more with coverage counters, which a limit of 300 s failed on every other run of main.
+# seeds, runs by hand. On a runner i4sim's takes 23 s in CI's build, 165 s under the sanitizers
+# and some 300 s with coverage counters, hence the limit of 900 s.
 foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
     string(REPLACE "|" ";" parts "${check}")
     list(GET parts 0 lab)
