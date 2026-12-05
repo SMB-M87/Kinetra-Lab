@@ -1,10 +1,12 @@
 #pragma once
-// Dotio's adapter for kinetra_bench (tools/bench): an experiment's scenarios are difficulties,
-// its variants enemy tunings, and a run is a seeded game played headless for the experiment's
-// simulated seconds by a scripted player that walks the maze and shoots at visible enemies.
-// kinetra_bench reads the experiment file, runs the matrix on Kinetra's runner and writes the
-// tables; this adapter gives what only Dotio knows: the difficulties, the variants' settings,
-// one run, its columns, its event log and the statistics per variant and difficulty.
+// Dotio's adapter for kinetra_bench (tools/bench): an experiment's scenarios are difficulties
+// with a scripted player, or capture games, its variants enemy tunings. A game run is a seeded
+// game played headless for the experiment's simulated seconds by a scripted player: today's,
+// which walks the maze and shoots at visible enemies, or one that evades or kites (#248). A
+// capture run is the abstract pursuit game on a bounded arena, measured against its exact
+// value. kinetra_bench reads the experiment file, runs the matrix on Kinetra's runner and writes
+// the tables; this adapter gives what only Dotio knows: the scenarios, the variants' settings,
+// one run, its columns, its event log and the statistics per variant and scenario.
 //
 // It took over the statistics of kinetra_dotio_behavior_benchmark: the same scripted player,
 // the same observation and the same fingerprint per seed, so the benchmark's tables follow from
@@ -12,6 +14,7 @@
 #include "dotio/difficulty.h"
 
 #include <kinetra/experiment/runner.h>
+#include <kinetra/simulation/graph.h>
 
 #include <array>
 #include <cstddef>
@@ -22,6 +25,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace dotio::testing {
@@ -75,9 +79,40 @@ struct BehaviorRun {
     /// Spans of a smoothed route that failed the obstacle check and fell back to the route's own
     /// segment (#247, Simulation::smoothing_fallbacks()); zero with smoothing off.
     std::uint64_t smoothing_fallbacks{};
-    /// Wall time of the simulation updates alone, without the scripted player, and of the
-    /// slowest one, in seconds. Not compared: kinetra_bench reports the first as the run's time.
-    double seconds{}, slowest_tick{};
+    /// A capture run (#248, play_capture()): the rounds the pursuers took beyond the exact value
+    /// of the start (the gap), that value in rounds, and 1 when they did not capture within the
+    /// cap, else 0. Zero in a game run. `capture_starts` is 1 in a capture run, else 0; it is
+    /// the scenario's, so not a column.
+    std::uint64_t capture_gap{}, capture_optimal{}, uncaptured{}, capture_starts{};
+    /// Wall time of the simulation updates alone, without the scripted player, of the slowest
+    /// one, and of the enemies' slowest decision (Application::slowest_decision()), in seconds;
+    /// in a capture run the first is the run's. Not compared: kinetra_bench reports the first as
+    /// the run's time, the statistics the others.
+    double seconds{}, slowest_tick{}, slowest_decision{};
+};
+
+/// The scripted player of a game scenario (#248, D8). The walker is today's: it walks to random
+/// free cells and shoots at the nearest enemy in sight. The evader each decision moves to the
+/// linked cell where it keeps the most territory against the enemies it saw in the last two
+/// seconds, and walks when it saw none. The kiter keeps the nearest enemy in sight at the edge
+/// of its range and shoots, and walks when it sees none. The mixed player plays one of the
+/// three, drawn per seed (mixed_strategy()).
+enum class PlayerStrategy { walker, evader, kiter, mixed };
+
+/// The strategy the mixed player plays with `seed`: walker, evader or kiter, from a stream of
+/// its own, so the walker's walks are those of the walker alone.
+PlayerStrategy mixed_strategy(std::uint32_t seed);
+
+/// A scenario of an experiment: a game at a difficulty against a scripted player
+/// (`hard`, `hard:mixed`, `hard:evader`, `hard:kiter`), or the capture game with one or two
+/// pursuers (`capture-1`, `capture-2`).
+struct BenchScenario {
+    Difficulty difficulty{Difficulty::medium};
+    PlayerStrategy player{PlayerStrategy::walker};
+    /// The pursuers of a capture scenario, 1 or 2; 0 for a game.
+    std::size_t capture_pursuers{};
+
+    bool operator==(const BenchScenario &) const = default;
 };
 
 /// A variant of an experiment: a named enemy tuning.
@@ -91,6 +126,9 @@ struct BenchVariant {
     /// object sets it, as Demo's: `pathSmoothing`, a method by kinetra::PathSmoothing's name,
     /// and `pathFollowing`, `"visible"` (PassWithin) or `"pursuit"` (step 6).
     PathSettings paths;
+    /// `"strength": 0`, how well the enemies think (#248, D5): 0 is today's pursuit. Read, but
+    /// only 0 until #248's steps 8 and 9 add the levels 1 to 4.
+    int strength{};
 };
 
 /// Dotio's side of one experiment, built from its file's matrix. Every member function is safe
@@ -107,20 +145,22 @@ class BenchAdapter {
         "sightings,pursuits,pursuit_found,pursuit_gave_up,pursuit_ticks,recoveries,recover_to_pursue,"
         "recover_to_kamikaze,kamikazes,following_ticks,routeless_ticks,stuck,overlap_ticks,attack_distance,"
         "attack_distance_ticks,fingerprint,turning_per_cell,peak_curvature,path_length_ratio,measured_legs,"
-        "smoothing_fallbacks";
+        "smoothing_fallbacks,capture_gap,capture_optimal,uncaptured";
 
-    /// Reads every scenario of `experiment` as a difficulty (`easy`, `medium` or `hard`) and the
-    /// settings of every variant from `variant_settings`, the JSON object of each, parallel to
-    /// `experiment.variants`. Each run plays `seconds` at Dotio's 60 updates per second (see
-    /// ticks()). Throws std::runtime_error naming the problem: an unknown difficulty, a variant
+    /// Reads every scenario of `experiment` (BenchScenario: a difficulty, `easy`, `medium` or
+    /// `hard`, with an optional player after a colon, `mixed`, `evader` or `kiter`; or
+    /// `capture-1` or `capture-2`) and the settings of every variant from `variant_settings`,
+    /// the JSON object of each, parallel to `experiment.variants`. Each game run plays `seconds`
+    /// at Dotio's 60 updates per second (see ticks()); a capture run plays until it ends.
+    /// Throws std::runtime_error naming the problem: an unknown scenario or player, a variant
     /// that is not a JSON object, an unknown property or value in it, or seconds that would give
     /// more than 100,000,000 ticks.
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds);
 
     const std::vector<BenchVariant> &variants() const { return variants_; }
-    /// The difficulty of each scenario, in the experiment's order.
-    const std::vector<Difficulty> &difficulties() const { return difficulties_; }
+    /// What each scenario plays, in the experiment's order.
+    const std::vector<BenchScenario> &settings() const { return settings_; }
     /// The scenarios' names as the experiment file writes them.
     const std::vector<std::string> &scenarios() const { return scenarios_; }
 
@@ -149,7 +189,7 @@ class BenchAdapter {
 
   private:
     std::vector<BenchVariant> variants_;
-    std::vector<Difficulty> difficulties_;
+    std::vector<BenchScenario> settings_;
     std::vector<std::string> scenarios_;
     std::uint64_t ticks_{};
 };
@@ -159,8 +199,8 @@ class BenchAdapter {
 ///
 /// Dotio has no objective yet (its tiers by D10 hold Easy and Medium in a band, which no rule
 /// of the comparison states), so every metric is descriptive and only an experiment's gates
-/// decide, as paths.json's do (#247, step 4): validity, pursuit success and duration, and how
-/// the enemies' paths look.
+/// decide, as paths.json's and the game experiments do (#247, #248): validity, pursuit success
+/// and duration, how the enemies' paths look, and the capture gap.
 class BenchMetrics {
   public:
     /// How a metric pools over scenarios, as kinetra_bench's bench::Pooling, whose enumerators
@@ -205,6 +245,10 @@ class BenchMetrics {
         Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true,
                Pooling::difference, false},
         Metric{"ticks_per_second", "updates per wall-clock second", false, Pooling::log_ratio, false},
+        // The capture game (#248): rounds beyond the exact value, and starts not captured within
+        // the cap; zero in a game run.
+        Metric{"capture_gap", "rounds to capture beyond the exact value", true, Pooling::difference, false},
+        Metric{"uncaptured", "starts not captured within the cap", true, Pooling::difference, false},
     };
     static constexpr std::array<Tier, 0> objective{};
 
@@ -217,10 +261,37 @@ class BenchMetrics {
 
 /// Plays `ticks` updates of a game at `difficulty` with `seed`, enemies wandering by
 /// `wander` and their routes smoothed and followed as `paths` asks, against the scripted
-/// player, and counts what happens. With `events`, writes a line per counted event to it:
+/// `player`, and counts what happens. With `events`, writes a line per counted event to it:
 /// `tick,slot,event,detail` (see the module README).
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
-                          const PathSettings &paths = {}, std::ostream *events = nullptr);
+                          const PathSettings &paths = {}, std::ostream *events = nullptr,
+                          PlayerStrategy player = PlayerStrategy::walker);
+
+/// A bounded arena of the capture game (#248): the largest connected part of the free cells of
+/// a 16×16-cell cut from Dotio's terrain, as a graph whose vertices are those cells, linked as
+/// plan_route links them (eight neighbors, a diagonal only past two free cells), with the
+/// grid's own sight test between every two cell centers.
+struct CaptureArena {
+    /// Each vertex's cell, row and column in the cut.
+    std::vector<std::pair<int, int>> cells;
+    /// Every link once, from the lower vertex.
+    std::vector<kinetra::DirectedEdge> links;
+    /// `sight[a * cells.size() + b]`: 1 when the center of a's cell sees the center of b's.
+    std::vector<std::uint8_t> sight;
+};
+
+/// The arena of `seed`: the seed's terrain, a district and a cut in it drawn from a stream of its
+/// own, the first cut whose largest connected part has at least 64 cells.
+CaptureArena capture_arena(std::uint32_t seed);
+
+/// Plays the capture game on the arena of `seed` with `pursuers` (1 or 2) of the evader's speed,
+/// captured when a pursuer's cell sees the evader's, at `strength` (only 0: each pursuer steps
+/// along a shortest route to the evader, ties by vertex). retrograde_analysis() gives every
+/// start's exact value; the start is drawn among those captured in four rounds or more under
+/// best play, the evader plays the table's best move (ties by PursuitGame's order), and the
+/// game ends at a capture or after the cap, four times the value plus 20 rounds. Counts the
+/// gap, the value and whether it ended uncaptured; `ticks` are the moves played.
+BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength = 0);
 
 /// The runs of one variant and difficulty together: sums over their seeds in run order, and
 /// their fingerprints combined in that order, as the behavior benchmark combined them.

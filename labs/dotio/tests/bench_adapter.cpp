@@ -6,6 +6,9 @@
 #include "kinetra_lab/testing/path_smoothing_names.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/pursuit_game.h>
+#include <kinetra/simulation/random.h>
+#include <kinetra/simulation/retrograde.h>
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <nlohmann/json.hpp>
@@ -18,6 +21,7 @@
 #include <iomanip>
 #include <limits>
 #include <memory>
+#include <queue>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -42,6 +46,74 @@ bool route_empty(const Enemy &enemy) {
     return !enemy.route.following();
 }
 
+// --- The cells as a graph (#248). ------------------------------------------------------
+
+/// The free cells of a rectangle of `rows` × `columns` cells as a graph, linked as plan_route
+/// links them: eight neighbors, a diagonal only where both cells beside it are free. Vertices
+/// are numbered row by row, so every link runs from the lower vertex.
+struct CellGraph {
+    int rows{}, columns{};
+    /// The vertex of each cell, row by row; -1 for a blocked cell.
+    std::vector<int> vertex;
+    /// The cell of each vertex, row and column.
+    std::vector<std::pair<int, int>> cells;
+    std::vector<kinetra::DirectedEdge> links;
+
+    /// The place of cell (row, column) in `vertex`, which must lie in the rectangle.
+    std::size_t place(int row, int column) const {
+        return std::size_t(row) * std::size_t(columns) + std::size_t(column);
+    }
+    int at(int row, int column) const {
+        return row < 0 || column < 0 || row >= rows || column >= columns ? -1 : vertex[place(row, column)];
+    }
+};
+
+/// The graph of the cells of a `height` × `width` rectangle that `free(row, column)` takes.
+template <class Free> CellGraph cell_graph(int height, int width, Free free) {
+    CellGraph graph{.rows = height, .columns = width, .vertex = {}, .cells = {}, .links = {}};
+    graph.vertex.assign(std::size_t(height) * std::size_t(width), -1);
+    for (int row = 0; row < height; ++row)
+        for (int column = 0; column < width; ++column)
+            if (free(row, column)) {
+                graph.vertex[graph.place(row, column)] = int(graph.cells.size());
+                graph.cells.emplace_back(row, column);
+            }
+    // East, then the three neighbors of the next row: each link once, from the lower vertex.
+    constexpr std::array<std::pair<int, int>, 4> forward{{{0, 1}, {1, -1}, {1, 0}, {1, 1}}};
+    for (const auto &[row, column] : graph.cells)
+        for (const auto &[dr, dc] : forward) {
+            const int to = graph.at(row + dr, column + dc);
+            if (to < 0 ||
+                (dr != 0 && dc != 0 && (graph.at(row + dr, column) < 0 || graph.at(row, column + dc) < 0)))
+                continue;
+            graph.links.push_back({std::size_t(graph.at(row, column)), std::size_t(to)});
+        }
+    return graph;
+}
+
+/// The vertices of `graph` that `from` reaches over its links, `from` included.
+std::vector<std::uint8_t> reached(const CellGraph &graph, int from) {
+    std::vector<std::vector<int>> next(graph.cells.size());
+    for (const auto &link : graph.links) {
+        next[link.from].push_back(int(link.to));
+        next[link.to].push_back(int(link.from));
+    }
+    std::vector<std::uint8_t> seen(graph.cells.size(), 0);
+    std::queue<int> open;
+    seen[std::size_t(from)] = 1;
+    open.push(from);
+    while (!open.empty()) {
+        const int vertex = open.front();
+        open.pop();
+        for (const int to : next[std::size_t(vertex)])
+            if (!seen[std::size_t(to)]) {
+                seen[std::size_t(to)] = 1;
+                open.push(to);
+            }
+    }
+    return seen;
+}
+
 // --- Scripted player. -----------------------------------------------------------------
 
 /// Ticks per simulated second; Dotio's fixed update rate.
@@ -53,13 +125,31 @@ constexpr int player_patience_ticks = 90;
 /// Farthest enemy the player shoots at, in legacy pixels: about the normal view.
 constexpr float shooting_range = 900;
 
-/// Walks to random free cells 6 to 16 cells away and shoots at the nearest enemy in sight.
-/// Deterministic for a seed: its own generator, and the world's state. It only reads the world
-/// and answers with ordinary commands, and plans its walks with kinetra::WeightedGrid, so it
-/// does not depend on the enemy route planning it measures.
+/// Ticks between two decisions of the evader and the kiter: the enemies' 20 Hz.
+constexpr std::uint64_t player_decision_ticks = 3;
+/// Ticks the evader remembers an enemy it saw: two simulated seconds.
+constexpr std::uint64_t evader_memory_ticks = std::uint64_t{2} * ticks_per_second;
+/// Cells from the player's cell to the edge of the evader's and the kiter's window: 25 × 25
+/// cells, as the pursuers' search (#248).
+constexpr int window_reach = 12;
+/// Distance at which the kiter keeps its enemy, in legacy pixels: the edge of its range.
+constexpr float kite_distance = 0.9f * shooting_range;
+/// Distance to its goal's center within which the evader or the kiter stands still.
+constexpr float goal_reach = 5;
+
+/// The scripted player (#248, D8). Every strategy is deterministic for a seed: its own
+/// generator, and the world's state. It only reads the world and answers with ordinary
+/// commands, and plans with kinetra::WeightedGrid and kinetra::PursuitGame, so it does not
+/// depend on the enemy route planning it measures.
+///
+/// The walker walks to random free cells 6 to 16 cells away and shoots at the nearest enemy in
+/// sight. The evader and the kiter decide every third tick, as the enemies do, on the 25 × 25
+/// cells around the player's cell, and walk as the walker while they have nothing to do.
 class Player {
   public:
-    explicit Player(std::uint32_t seed) : random_(seed ^ 0x504C4159u) {}
+    Player(std::uint32_t seed, PlayerStrategy strategy)
+        : random_(seed ^ 0x504C4159u),
+          strategy_(strategy == PlayerStrategy::mixed ? mixed_strategy(seed) : strategy) {}
 
     Commands commands(Application &application) {
         auto &world = application.simulation();
@@ -67,12 +157,52 @@ class Player {
         const auto offset = world.world_offset();
         if (offset != offset_ || world.reset_count() != resets_) {
             route_.clear(); // The window moved or the player respawned: the route is stale.
+            // What the evader saw and the goal move with the window; a respawn forgets them.
+            const auto shift = offset - offset_;
+            for (auto &enemy : seen_)
+                if (enemy)
+                    enemy->position -= shift;
+            if (goal_)
+                *goal_ -= shift;
+            if (world.reset_count() != resets_) {
+                seen_.clear();
+                goal_.reset();
+            }
             offset_ = offset;
             resets_ = world.reset_count();
         }
+        const std::uint64_t tick = ticks_++;
+        if (strategy_ != PlayerStrategy::walker) {
+            remember(application, position, tick);
+            if (tick % player_decision_ticks == 0)
+                goal_ = strategy_ == PlayerStrategy::evader ? evade(application, position, tick)
+                                                            : kite(application, position);
+        }
+        Commands commands;
+        if (goal_) {
+            // Evading or kiting: toward the goal cell's center; a later walk plans anew.
+            route_.clear();
+            const auto to = *goal_ - position;
+            const float distance = kinetra::length(to);
+            if (distance > goal_reach)
+                commands.direction = {to.x / distance, -to.y / distance};
+        } else {
+            walk(application, position, commands);
+        }
+        if (strategy_ != PlayerStrategy::evader)
+            if (const auto *target = nearest_visible_enemy(application, position)) {
+                commands.aim = to_world(target->body.position);
+                commands.shoot = true;
+            }
+        return commands;
+    }
+
+  private:
+    /// The walker's step: toward the next waypoint of its walk, planning a new walk at the end
+    /// of one or when it stopped getting closer.
+    void walk(Application &application, kinetra::Vec2 position, Commands &commands) {
         if (next_ >= route_.size() || ++waiting_ > player_patience_ticks)
             plan(application, position);
-        Commands commands;
         if (next_ < route_.size()) {
             auto to = route_[next_] - position;
             const float distance = kinetra::length(to);
@@ -88,14 +218,8 @@ class Player {
                 commands.direction = {to.x, -to.y};
             }
         }
-        if (const auto *target = nearest_visible_enemy(application, position)) {
-            commands.aim = to_world(target->body.position);
-            commands.shoot = true;
-        }
-        return commands;
     }
 
-  private:
     void plan(Application &application, kinetra::Vec2 position) {
         route_.clear();
         next_ = 0;
@@ -123,9 +247,10 @@ class Player {
         }
     }
 
-    const Enemy *nearest_visible_enemy(Application &application, kinetra::Vec2 position) {
+    const Enemy *nearest_visible_enemy(Application &application, kinetra::Vec2 position,
+                                       float range = shooting_range) {
         const Enemy *nearest = nullptr;
-        float nearest_distance = shooting_range;
+        float nearest_distance = range;
         for (const auto &enemy : application.simulation().get_enemies()) {
             if (!enemy.is_active || enemy.frozen)
                 continue;
@@ -138,13 +263,147 @@ class Player {
         return nearest;
     }
 
+    /// The cells within window_reach of the player's cell as a graph, its border cells the exits
+    /// to the rest of the maze; the window's corner cell in `corner`.
+    static CellGraph window(Application &application, kinetra::Vec2 position, std::pair<int, int> &corner) {
+        const int row = int(position.y / cell), column = int(position.x / cell);
+        corner = {std::max(0, row - window_reach), std::max(0, column - window_reach)};
+        const int last_row = std::min(rows - 1, row + window_reach);
+        const int last_column = std::min(columns - 1, column + window_reach);
+        return cell_graph(last_row - corner.first + 1, last_column - corner.second + 1, [&](int r, int c) {
+            return !wall(application, corner.first + r, corner.second + c);
+        });
+    }
+
+    static kinetra::Vec2 center(std::pair<int, int> corner, std::pair<int, int> cell_in_window) {
+        return {(float(corner.second + cell_in_window.second) + 0.5f) * cell,
+                (float(corner.first + cell_in_window.first) + 0.5f) * cell};
+    }
+
+    /// Remembers where the evader saw each enemy in sight and when, by pool slot.
+    void remember(Application &application, kinetra::Vec2 position, std::uint64_t tick) {
+        auto &enemies = application.simulation().get_enemies();
+        seen_.resize(enemies.get_capacity());
+        std::size_t slot = 0;
+        for (const auto &enemy : enemies) {
+            if (enemy.is_active && !enemy.frozen &&
+                kinetra::length(enemy.body.position - position) <= float(window_reach) * cell &&
+                !sight_blocked(application, position, enemy.body.position))
+                seen_[slot] = Seen{enemy.body.position, tick};
+            ++slot;
+        }
+    }
+
+    /// The evader's goal: the center of the linked cell, or its own, where it keeps the most
+    /// territory against the enemies seen in the last two seconds, one round of #248's game
+    /// without search, a cell in their sight last; none when it saw no enemy in the window.
+    std::optional<kinetra::Vec2> evade(Application &application, kinetra::Vec2 position, std::uint64_t tick) {
+        std::pair<int, int> corner;
+        const auto graph = window(application, position, corner);
+        const int self =
+            graph.at(int(position.y / cell) - corner.first, int(position.x / cell) - corner.second);
+        if (self < 0)
+            return std::nullopt;
+        // The nearest four enemies seen recently, by slot on a tie, on a cell of the window.
+        std::vector<std::pair<float, std::size_t>> recent;
+        for (std::size_t slot = 0; slot < seen_.size(); ++slot)
+            if (seen_[slot] && tick - seen_[slot]->tick <= evader_memory_ticks)
+                recent.emplace_back(kinetra::length(seen_[slot]->position - position), slot);
+        std::sort(recent.begin(), recent.end());
+        std::vector<std::size_t> pursuers;
+        for (const auto &[distance, slot] : recent) {
+            const auto at = seen_[slot]->position;
+            const int vertex = graph.at(int(at.y / cell) - corner.first, int(at.x / cell) - corner.second);
+            if (vertex >= 0 && pursuers.size() < kinetra::pursuit_max_pursuers)
+                pursuers.push_back(std::size_t(vertex));
+        }
+        if (pursuers.empty())
+            return std::nullopt;
+        std::vector<std::size_t> exits;
+        for (std::size_t v = 0; v < graph.cells.size(); ++v) {
+            const auto [r, c] = graph.cells[v];
+            if (r == 0 || c == 0 || r == graph.rows - 1 || c == graph.columns - 1)
+                exits.push_back(v);
+        }
+        kinetra::PursuitRules rules;
+        rules.pursuer_speeds.assign(pursuers.size(), kinetra::pursuit_equal_speed);
+        rules.capture = [&](std::size_t pursuer, std::size_t evader) {
+            return !sight_blocked(application, center(corner, graph.cells[pursuer]),
+                                  center(corner, graph.cells[evader]));
+        };
+        const kinetra::PursuitGame game(graph.cells.size(), graph.links, exits, rules);
+        const auto start = game.start(std::size_t(self), pursuers);
+        std::vector<std::size_t> moves;
+        game.moves(start, moves);
+        // In the game's order, farthest from the nearest pursuer first, so a tie runs away.
+        std::size_t best = moves.front();
+        long long best_score = std::numeric_limits<long long>::min();
+        for (const auto move : moves) {
+            const auto next = game.apply(start, move);
+            const long long score =
+                game.captured(next) ? -1 : static_cast<long long>(game.evaluation(next).territory);
+            if (score > best_score) {
+                best = move;
+                best_score = score;
+            }
+        }
+        return center(corner, graph.cells[best]);
+    }
+
+    /// The kiter's goal: the center of the linked cell, or its own, whose distance to the
+    /// nearest enemy in sight is nearest kite_distance, among those that keep it in sight if
+    /// any does; none when no enemy in the window is in sight.
+    std::optional<kinetra::Vec2> kite(Application &application, kinetra::Vec2 position) {
+        const auto *enemy = nearest_visible_enemy(application, position, float(window_reach) * cell);
+        if (!enemy)
+            return std::nullopt;
+        std::pair<int, int> corner;
+        const auto graph = window(application, position, corner);
+        const int row = int(position.y / cell) - corner.first,
+                  column = int(position.x / cell) - corner.second;
+        if (graph.at(row, column) < 0)
+            return std::nullopt;
+        // Its own cell first, then the linked cells in the game's order of vertices: a tie
+        // keeps the first.
+        const auto self = std::size_t(graph.at(row, column));
+        std::vector<std::size_t> candidates{self};
+        for (const auto &link : graph.links)
+            if (link.from == self || link.to == self)
+                candidates.push_back(link.from == self ? link.to : link.from);
+        std::sort(candidates.begin() + 1, candidates.end());
+        std::optional<kinetra::Vec2> best;
+        bool best_sees = false;
+        float best_miss = std::numeric_limits<float>::infinity();
+        for (const auto vertex : candidates) {
+            const auto goal = center(corner, graph.cells[vertex]);
+            const bool sees = !sight_blocked(application, goal, enemy->body.position);
+            const float miss = std::abs(kinetra::length(enemy->body.position - goal) - kite_distance);
+            if ((sees && !best_sees) || (sees == best_sees && miss < best_miss)) {
+                best = goal;
+                best_sees = sees;
+                best_miss = miss;
+            }
+        }
+        return best;
+    }
+
+    /// Where and when the evader last saw an enemy.
+    struct Seen {
+        kinetra::Vec2 position;
+        std::uint64_t tick;
+    };
+
     std::mt19937 random_;
+    PlayerStrategy strategy_;
     std::vector<kinetra::Vec2> route_;
     std::size_t next_{};
     int waiting_{};
     float best_{std::numeric_limits<float>::infinity()};
     kinetra::Vec2 offset_{};
     std::uint64_t resets_{};
+    std::uint64_t ticks_{};
+    std::vector<std::optional<Seen>> seen_;
+    std::optional<kinetra::Vec2> goal_;
 };
 
 // --- Observation. ---------------------------------------------------------------------
@@ -411,15 +670,61 @@ class Observer {
     kinetra::Vec2 offset_{}, player_{};
 };
 
-/// The difficulty a scenario names.
-Difficulty difficulty_of(const std::string &name) {
-    if (name == "easy")
-        return Difficulty::easy;
-    if (name == "medium")
-        return Difficulty::medium;
-    if (name == "hard")
-        return Difficulty::hard;
-    throw std::runtime_error("Unknown difficulty " + name + "; Dotio knows easy, medium and hard");
+/// What a scenario's name asks: `capture-1`, `capture-2`, or a difficulty with an optional
+/// player after a colon.
+BenchScenario scenario_of(const std::string &name) {
+    if (name == "capture-1" || name == "capture-2")
+        return {.difficulty = Difficulty::medium,
+                .player = PlayerStrategy::walker,
+                .capture_pursuers = name == "capture-1" ? 1u : 2u};
+    const auto colon = name.find(':');
+    const auto difficulty = name.substr(0, colon);
+    BenchScenario scenario;
+    if (difficulty == "easy")
+        scenario.difficulty = Difficulty::easy;
+    else if (difficulty == "medium")
+        scenario.difficulty = Difficulty::medium;
+    else if (difficulty == "hard")
+        scenario.difficulty = Difficulty::hard;
+    else
+        throw std::runtime_error("Unknown scenario " + name +
+                                 "; Dotio knows easy, medium and hard, each with :mixed, :evader or :kiter, "
+                                 "and capture-1 and capture-2");
+    if (colon == std::string::npos)
+        return scenario;
+    const auto player = name.substr(colon + 1);
+    if (player == "mixed")
+        scenario.player = PlayerStrategy::mixed;
+    else if (player == "evader")
+        scenario.player = PlayerStrategy::evader;
+    else if (player == "kiter")
+        scenario.player = PlayerStrategy::kiter;
+    else
+        throw std::runtime_error("Unknown player " + player + " in scenario " + name +
+                                 "; Dotio's players are mixed, evader and kiter");
+    return scenario;
+}
+
+// --- The capture game (#248). ------------------------------------------------------------
+
+/// Cells on a side of a capture arena.
+constexpr int arena_size = 16;
+/// Fewest cells of an arena's largest connected part.
+constexpr std::size_t arena_least_cells = 64;
+/// Cells on a side of a district of Dotio's terrain, and the districts an arena is drawn from on
+/// a side.
+constexpr int district_size = 32, arena_districts = 8;
+/// Fewest rounds to capture under best play of a start.
+constexpr std::size_t capture_least_rounds = 4;
+/// The second words of the seed sequences of the arena's and the start's streams.
+constexpr std::uint32_t arena_stream = 0x41524E41;  // "ARNA"
+constexpr std::uint32_t start_stream = 0x53545254;  // "STRT"
+constexpr std::uint32_t player_stream = 0x504C5952; // "PLYR"
+
+/// Rounds that `moves` moves of a cycle of `cycle` moves per round take, the last begun one
+/// counted.
+std::size_t rounds_of(std::size_t moves, std::size_t cycle) {
+    return (moves + cycle - 1) / cycle;
 }
 
 /// A variant's settings from its JSON object.
@@ -457,6 +762,14 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                     throw std::runtime_error("Unknown property in " + where + ".paths: " + switch_name);
                 }
             }
+        } else if (key == "strength") {
+            // How well the enemies think (#248, D5); the levels above 0 come with the search.
+            if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 4)
+                throw std::runtime_error(where + ".strength must be a level from 0 to 4");
+            if (value.get<long long>() != 0)
+                throw std::runtime_error(where + ".strength " + value.dump() +
+                                         ": only 0 runs until #248's steps 8 and 9 add the levels 1 to 4");
+            variant.strength = value.get<int>();
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }
@@ -549,9 +862,17 @@ const std::vector<Statistic> &statistics() {
              [](R t) { return 100 * ratio(double(t.overlap_ticks), double(t.enemy_ticks)); }},
             {"Attack distance (cells)", "attack_distance_cells", "%.2f",
              [](R t) { return ratio(t.attack_distance / cell, double(t.attack_distance_ticks)); }},
+            {"Capture gap (rounds per start)", "capture_gap_rounds", "%.2f",
+             [](R t) { return ratio(double(t.capture_gap), double(t.capture_starts)); }},
+            {"Optimal capture (rounds per start)", "capture_optimal_rounds", "%.2f",
+             [](R t) { return ratio(double(t.capture_optimal), double(t.capture_starts)); }},
+            {"Uncaptured starts (%)", "uncaptured_percent", "%.1f",
+             [](R t) { return 100 * ratio(double(t.uncaptured), double(t.capture_starts)); }},
             {"Time per tick (µs)", "tick_us", "%.1f",
              [](R t) { return 1e6 * ratio(t.seconds, double(t.ticks)); }},
             {"Slowest tick (ms)", "slowest_tick_ms", "%.2f", [](R t) { return 1e3 * t.slowest_tick; }},
+            {"Slowest decision (ms)", "slowest_decision_ms", "%.3f",
+             [](R t) { return 1e3 * t.slowest_decision; }},
         };
         return s;
     }();
@@ -572,8 +893,137 @@ std::string hex(std::uint64_t value) {
 }
 } // namespace
 
+PlayerStrategy mixed_strategy(std::uint32_t seed) {
+    std::seed_seq sequence{seed, player_stream};
+    std::mt19937 random(sequence);
+    constexpr std::array strategies{PlayerStrategy::walker, PlayerStrategy::evader, PlayerStrategy::kiter};
+    return strategies[std::size_t(kinetra::uniform_index(random, int(strategies.size())))];
+}
+
+CaptureArena capture_arena(std::uint32_t seed) {
+    std::seed_seq sequence{seed, arena_stream};
+    std::mt19937 random(sequence);
+    // The arena sits in a grid of walls one cell from its corner, so the grid's own sight test
+    // stops at the arena's edge.
+    Grid grid;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const int row = int(kinetra::uniform_index(random, arena_districts)) * district_size +
+                        int(kinetra::uniform_index(random, district_size - arena_size + 1));
+        const int column = int(kinetra::uniform_index(random, arena_districts)) * district_size +
+                           int(kinetra::uniform_index(random, district_size - arena_size + 1));
+        grid.fill(1);
+        for (int r = 0; r < arena_size; ++r)
+            for (int c = 0; c < arena_size; ++c)
+                grid.set_cell(1 + r, 1 + c, grid.terrain_cell(seed, row + r, column + c));
+        const auto free =
+            cell_graph(arena_size, arena_size, [&](int r, int c) { return grid.cell(1 + r, 1 + c) == 0; });
+        // The largest connected part, the first of equal ones.
+        std::vector<std::uint8_t> part, largest;
+        std::vector<std::uint8_t> assigned(free.cells.size(), 0);
+        std::size_t largest_size = 0;
+        for (std::size_t v = 0; v < free.cells.size(); ++v) {
+            if (assigned[v])
+                continue;
+            part = reached(free, int(v));
+            const auto size = std::size_t(std::count(part.begin(), part.end(), std::uint8_t{1}));
+            for (std::size_t w = 0; w < part.size(); ++w)
+                assigned[w] |= part[w];
+            if (size > largest_size) {
+                largest_size = size;
+                largest = part;
+            }
+        }
+        if (largest_size < arena_least_cells)
+            continue;
+        const auto graph = cell_graph(arena_size, arena_size, [&](int r, int c) {
+            const int v = free.at(r, c);
+            return v >= 0 && largest[std::size_t(v)] != 0;
+        });
+        CaptureArena arena{.cells = graph.cells, .links = graph.links, .sight = {}};
+        const std::size_t n = arena.cells.size();
+        arena.sight.assign(n * n, 0);
+        for (std::size_t a = 0; a < n; ++a)
+            for (std::size_t b = a; b < n; ++b) {
+                const auto from = Grid::center_of({1 + arena.cells[a].first, 1 + arena.cells[a].second});
+                const auto to = Grid::center_of({1 + arena.cells[b].first, 1 + arena.cells[b].second});
+                kinetra::Vec2 hit{};
+                const auto sees = std::uint8_t(!grid.is_intersecting_any_cell({from, to}, hit));
+                arena.sight[a * n + b] = arena.sight[b * n + a] = sees;
+            }
+        return arena;
+    }
+    throw std::runtime_error("No capture arena with " + std::to_string(arena_least_cells) +
+                             " connected cells for seed " + std::to_string(seed));
+}
+
+BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength) {
+    if (pursuers < 1 || pursuers > 2)
+        throw std::invalid_argument("The capture game has one or two pursuers");
+    if (strength != 0)
+        throw std::invalid_argument("The capture game plays only strength 0 until #248's step 8");
+    const auto started = std::chrono::steady_clock::now();
+    const auto arena = capture_arena(seed);
+    const std::size_t n = arena.cells.size();
+    kinetra::PursuitRules rules;
+    rules.pursuer_speeds.assign(pursuers, kinetra::pursuit_equal_speed);
+    rules.capture = [&](std::size_t pursuer, std::size_t evader) {
+        return arena.sight[pursuer * n + evader] != 0;
+    };
+    const kinetra::PursuitGame game(n, arena.links, {}, rules);
+    const auto value = kinetra::retrograde_analysis(game);
+    const std::size_t cycle = game.cycle_length();
+    // The starts: the evader to move at a round's start (step 0, the fastest digit of an index),
+    // captured under best play in capture_least_rounds rounds or more.
+    std::vector<std::size_t> starts;
+    for (std::size_t index = 0; index < value.size(); index += cycle)
+        if (value[index] != kinetra::retrograde_never &&
+            rounds_of(value[index], cycle) >= capture_least_rounds)
+            starts.push_back(index);
+    if (starts.empty())
+        throw std::runtime_error("The capture arena of seed " + std::to_string(seed) + " has no start of " +
+                                 std::to_string(capture_least_rounds) + " rounds or more");
+    std::seed_seq sequence{seed, start_stream};
+    std::mt19937 random(sequence);
+    const std::size_t start = starts[std::size_t(kinetra::uniform_index(random, int(starts.size())))];
+    const std::size_t optimal = rounds_of(value[start], cycle);
+    const std::size_t cap = 4 * optimal + 20;
+    auto state = game.state_at(start);
+    std::vector<std::size_t> moves;
+    while (!game.captured(state) && state.moves < cap * cycle) {
+        moves.clear();
+        game.moves(state, moves);
+        std::size_t move = moves.front(); // Level 0: the step nearest the evader.
+        if (game.maximizing(state)) {
+            // The table's best move, the latest capture or none (retrograde_never, the largest
+            // value); a tie keeps the first in the game's order.
+            std::optional<std::uint16_t> best;
+            for (const auto candidate : moves) {
+                const auto after = value[game.index(game.apply(state, candidate))];
+                if (!best || after > *best) {
+                    best = after;
+                    move = candidate;
+                }
+            }
+        }
+        state = game.apply(state, move);
+    }
+    BehaviorRun run;
+    run.ticks = state.moves;
+    run.capture_starts = 1;
+    run.capture_optimal = optimal;
+    if (game.captured(state)) {
+        run.capture_gap = rounds_of(state.moves, cycle) - optimal;
+    } else {
+        run.capture_gap = cap - optimal;
+        run.uncaptured = 1;
+    }
+    run.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    run.slowest_tick = run.seconds;
+    return run;
+}
+
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
-                          const PathSettings &paths, std::ostream *events) {
+                          const PathSettings &paths, std::ostream *events, PlayerStrategy strategy) {
     auto application = std::make_unique<Application>(seed, difficulty);
     application->ups = kinetra_lab::fastest_ups;
     const double elapsed_per_tick = 1.0 / static_cast<double>(application->ups);
@@ -583,7 +1033,8 @@ BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = initial_zoom;
-    Player player(seed);
+    application->time_decisions(true);
+    Player player(seed, strategy);
     Observer observer(world, events);
     BehaviorRun run;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
@@ -599,6 +1050,7 @@ BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64
         observer.after(*application, tick, run);
     }
     observer.finish(run);
+    run.slowest_decision = application->slowest_decision();
     return run;
 }
 
@@ -607,7 +1059,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
     if (variant_settings.size() != experiment.variants.size())
         throw std::invalid_argument("Every variant needs its settings");
     for (const auto &name : experiment.scenarios) {
-        difficulties_.push_back(difficulty_of(name));
+        settings_.push_back(scenario_of(name));
         scenarios_.push_back(name);
     }
     for (std::size_t v = 0; v < experiment.variants.size(); ++v)
@@ -623,11 +1075,19 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
 BehaviorRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                               const std::optional<std::filesystem::path> &event_log) const {
     const auto &variant = variants_.at(run.variant);
-    const auto difficulty = difficulties_.at(run.scenario);
+    const auto &scenario = settings_.at(run.scenario);
+    if (scenario.capture_pursuers > 0) {
+        // The abstract game alone: no simulation, so its event log has no events.
+        if (event_log)
+            write_file(*event_log, "tick,slot,event,detail\n");
+        return play_capture(run.seed, scenario.capture_pursuers, variant.strength);
+    }
     if (!event_log)
-        return play_behavior(run.seed, difficulty, ticks_, variant.wander, variant.paths);
+        return play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, nullptr,
+                             scenario.player);
     std::ostringstream events;
-    auto result = play_behavior(run.seed, difficulty, ticks_, variant.wander, variant.paths, &events);
+    auto result = play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, &events,
+                                scenario.player);
     write_file(*event_log, events.str());
     return result;
 }
@@ -645,7 +1105,7 @@ void BenchAdapter::write_values(std::ostream &out, const BehaviorRun &r) const {
         << r.attack_distance << std::setprecision(6) << ',' << r.attack_distance_ticks << ','
         << hex(r.fingerprint) << ',' << std::setprecision(17) << r.turning_per_cell << ',' << r.peak_curvature
         << ',' << r.path_length_ratio << std::setprecision(6) << ',' << r.measured_legs << ','
-        << r.smoothing_fallbacks;
+        << r.smoothing_fallbacks << ',' << r.capture_gap << ',' << r.capture_optimal << ',' << r.uncaptured;
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {
@@ -707,6 +1167,8 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("path_length_ratio"),
         field("smoothing_fallbacks"),
         field("ticks_per_second"),
+        field("capture_gap"),
+        field("uncaptured"),
     };
     return {values.begin(), values.end()};
 }
@@ -749,8 +1211,13 @@ std::vector<std::vector<BehaviorTotals>> total_runs(const BenchAdapter &adapter,
         sum.overlap_ticks += r.overlap_ticks;
         sum.attack_distance += r.attack_distance;
         sum.attack_distance_ticks += r.attack_distance_ticks;
+        sum.capture_gap += r.capture_gap;
+        sum.capture_optimal += r.capture_optimal;
+        sum.uncaptured += r.uncaptured;
+        sum.capture_starts += r.capture_starts;
         sum.seconds += r.seconds;
         sum.slowest_tick = std::max(sum.slowest_tick, r.slowest_tick);
+        sum.slowest_decision = std::max(sum.slowest_decision, r.slowest_decision);
         // The behavior benchmark's combination of its seeds' fingerprints, in seed order.
         sum.fingerprint = sum.fingerprint * 31 + r.fingerprint;
     }
