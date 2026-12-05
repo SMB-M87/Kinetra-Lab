@@ -1,3 +1,13 @@
+# The unit tests of the tour video's Python tools (tour_text.py, tour_voice.py), as one CTest
+# case. They need Python 3 and no voice model, and run on Linux, where the video is made; the
+# Windows builds skip them.
+find_package(Python3 COMPONENTS Interpreter)
+if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
+    add_test(NAME kinetra_capture_tour_tools
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    set_tests_properties(kinetra_capture_tour_tools PROPERTIES LABELS unit TIMEOUT 120)
+endif()
+
 # kinetra_capture renders the screenshots and clip frames of docs/media (README.md).
 # It needs the runtime and zlib for its PNG files; without zlib it is skipped.
 find_package(ZLIB)

@@ -1,0 +1,2 @@
+# The Python package of the tour video's voice (tools/capture/setup_voice.sh installs it).
+kokoro-onnx==0.6.1
