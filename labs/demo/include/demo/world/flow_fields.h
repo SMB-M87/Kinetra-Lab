@@ -20,22 +20,25 @@ struct FlowTraveller {
 };
 
 /// A field an agent steers along: the field, where its raster lies in the simulation's
-/// coordinates, so that a position is turned into the field's own by subtracting `origin`, and
-/// how near the field's goal, in the simulation's coordinates, the agent leaves the field for
-/// a route of its own.
+/// coordinates (a position is turned into the field's own by subtracting `origin`), the goals
+/// of its group, which are its sources, the group's radius and the raster's cell.
 struct FlowGuide {
     const kinetra::DistanceField *field{};
     kinetra::Vec2 origin{};
-    kinetra::Vec2 goal{};
-    float reach{};
-
-    /// Whether `position` lies within `reach` of the field's goal: the agent plans its own
-    /// route from here.
-    bool reached(kinetra::Vec2 position) const { return kinetra::length(goal - position) <= reach; }
+    const std::vector<kinetra::Vec2> *goals{};
+    float radius{};
+    float cell{};
 
     /// The unit direction of descent at `position`, in the simulation's coordinates; zero
     /// where the field has none (kinetra::DistanceField::direction()).
     kinetra::Vec2 direction(kinetra::Vec2 position) const { return field->direction(position - origin); }
+    /// Whether `position` lies within the radius of `own_goal`: the agent leaves the field
+    /// there for a route of its own, the last metre.
+    bool reached(kinetra::Vec2 position, kinetra::Vec2 own_goal) const;
+    /// Whether `position` lies within a cell of one of the group's goals, the bottom of the
+    /// field: an agent there that has not reached its own goal plans a route of its own at
+    /// once, the safety net (settled with the coordinator on 2026-12-05).
+    bool bottom(kinetra::Vec2 position) const;
 };
 
 /// Demo's flow fields for crowds heading to one place (#247, step 11): one
@@ -44,14 +47,17 @@ struct FlowGuide {
 /// The fields march over a raster of the navigation's grid points: a kinetra::WeightedGrid of
 /// cells one resolution wide around each grid point (TerrainStreamer::corridor_grid()), a cell
 /// blocked where the agents' clearance envelope covers its point (Navigation::clear() of the
-/// point with itself). A destination group is the goals of travelling agents that lie within
-/// `radius` of one another, transitively; a group of at least `agents` travellers gets a field
-/// to its middle goal, the one nearest the mean of its goals (the first such in the agents'
-/// order), and its agents leave the field within the group's reach of that goal: `radius`
-/// plus the farthest of the group's goals from it. Fields are kept while their goal is a
-/// group's and dropped otherwise, and every field and the raster are built anew when the
-/// navigation changes. Deterministic: the same navigation and travellers give the same fields,
-/// bit for bit.
+/// point with itself). Destination groups form around anchors (settled with the coordinator on
+/// 2026-12-05): the first traveller, in the agents' order, that no group holds yet anchors one,
+/// which takes every later traveller without a group whose goal lies within `radius` of the
+/// anchor's goal, so every goal of a group lies within the radius of its anchor. A group of at
+/// least `agents` travellers gets one field that marches from all its goals at once
+/// (kinetra::DistanceField of several goals), so each agent descends to the group's goal nearest
+/// it and the crowd spreads over the group. A radius of zero groups equal goals alone, one field
+/// per goal shared, as the design's D7 says. Fields are kept while a group has the same goals and
+/// dropped otherwise, and every field and the raster are built anew when the navigation
+/// changes. Deterministic: the same navigation and travellers give the same fields, bit for
+/// bit.
 class FlowFields {
   public:
     /// Rebuilds what `travellers` need, parallel to them: for each, the guide of its group's
@@ -69,7 +75,7 @@ class FlowFields {
 
   private:
     struct Field {
-        kinetra::Vec2 goal;
+        std::vector<kinetra::Vec2> goals;
         kinetra::DistanceField field;
     };
     /// The raster of the navigation, built at the first field it needs.

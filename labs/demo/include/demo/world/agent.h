@@ -132,11 +132,11 @@ class Agent {
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
                                      const Tuning &tuning);
     /// advance_navigation() whose commanded travel, given `guide`, steers along its flow field
-    /// (#247, step 11): until the agent is within the guide's reach of the field's goal, and
-    /// while the field has a direction where it stands, it heads the look-ahead of a route
-    /// (2 units times `length_scale`) along that direction and plans no route; then it plans a
-    /// route of its own, afresh when it leaves the field. An agent on the field steers without
-    /// a route (steers_without_route()), so local avoidance meets the terrain.
+    /// (#247, step 11): until the agent is within the guide's radius of its own goal or at the
+    /// bottom of the field, and while the field has a direction where it stands, it heads the
+    /// look-ahead of a route (2 units times `length_scale`) along that direction and plans no
+    /// route; then it plans a route of its own, afresh when it leaves the field. An agent on the field steers
+    /// without a route (steers_without_route()), so local avoidance meets the terrain.
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
                                      const Tuning &tuning, const FlowGuide *guide);
     /// Whether the last advance_navigation() steered along a flow field.

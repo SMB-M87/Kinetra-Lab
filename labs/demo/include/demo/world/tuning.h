@@ -100,9 +100,11 @@ struct PathSettings {
     bool flow_fields{};
     /// Step 11: travellers a destination group needs for a field; at least 2.
     int flow_field_agents{2};
-    /// Step 11: how close, in world units, goals lie to share a field, transitively, and how
-    /// close to its own goal an agent leaves the field for a route; zero or more.
-    float flow_field_radius{0};
+    /// Step 11: how close, in units times the simulation's `length_scale`, a goal lies to its
+    /// group's anchor to share its field, and how close to its own goal an agent leaves the
+    /// field for a route of its own; zero or more. Zero shares a field only among equal goals,
+    /// the design's D7.
+    float flow_field_radius{4};
 };
 
 /// How agents wander, in world units, seconds and radians.
