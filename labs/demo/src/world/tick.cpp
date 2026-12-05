@@ -287,6 +287,15 @@ void PrepareTick::run(TickContext &context) {
         }
 }
 
+namespace {
+/// How the tick's trips plan and follow their routes: the tuning's paths over the terrain's
+/// navigation, their fallbacks counted in the tick (#247).
+RoutePlanning planning_of(TickContext &tick) {
+    return route_planning(tick.terrain.navigation(), tick.terrain.corridor_grid(), tick.tuning.paths,
+                          tick.tuning.motion, tick.length_scale, &tick.smoothing_fallbacks);
+}
+} // namespace
+
 void NavigateAgents::run(TickContext &tick) {
     // A sleeping agent's body sleeps in the world: StepWorld's step takes it as a fixed
     // collision obstacle and leaves every field of it as it was, so gravity, impulses and
@@ -295,6 +304,7 @@ void NavigateAgents::run(TickContext &tick) {
     // Navigation reads only the agent's own body and steering only the tick's snapshot, so
     // all targets can be known before passing replaces some of them.
     tick.targets.assign(tick.agents.size(), Vec2{});
+    const RoutePlanning planning = planning_of(tick);
     for (std::size_t i = 0; i < tick.agents.size(); ++i) {
         auto &agent = tick.agents[i];
         if (!agent.active()) {
@@ -305,7 +315,7 @@ void NavigateAgents::run(TickContext &tick) {
         const auto &body = tick.bodies.body(agent.body());
         if (!agent.route().empty() && !way_clear(body, agent.route().front(), tick))
             agent.replan_off_route();
-        tick.targets[i] = agent.advance_navigation(tick.dt, body, tick.terrain.navigation(), tick.tuning);
+        tick.targets[i] = agent.advance_navigation(tick.dt, body, planning, tick.tuning);
     }
 }
 
@@ -341,7 +351,7 @@ void SteerPlayer::run(TickContext &tick) {
     auto &p = tick.bodies.body(tick.bodies.player());
     tick.walker.yield_to(control);
     if (tick.walker.walking()) {
-        const Vec2 target = tick.walker.advance(p.position, tick.dt, tick.terrain.navigation());
+        const Vec2 target = tick.walker.advance(p.position, tick.dt, planning_of(tick));
         const auto &steered = tick.steered.emplace_back(
             SteeredBody{tick.bodies.mover_index(tick.bodies.player()), target, false});
         p.acceleration = local_acceleration(tick, steered).acceleration;

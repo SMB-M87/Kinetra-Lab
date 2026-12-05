@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kinetra/simulation/path_smoothing.h>
+
 /// Values of the Demo simulation that can change while it runs: how movers accelerate and avoid
 /// each other, and how agents wander. The defaults are the simulation's former literals, so an
 /// untouched Tuning reproduces the simulation as it was before the values became adjustable.
@@ -76,6 +78,24 @@ struct MotionTuning {
     GeometrySettings geometry;
 };
 
+/// The switches of paths and path smoothing (#247): how the routes of trips (every agent's
+/// commanded travel and route wander, and the player's walk) are smoothed and followed. Off by
+/// default, so that a run keeps today's results bit for bit, until the plan's last step turns
+/// smoothing on, removes the switch and records once. Set only by a bench variant's `paths`
+/// object; no debug row shows it.
+///
+/// Demo's choice, which the last step turns on (settled with the user on 2026-12-04): the taut
+/// path in the corridor rounded by a centripetal Catmull-Rom spline, `funnel_catmull_rom`,
+/// followed by pure pursuit.
+struct PathSettings {
+    /// Step 5: how a planned route is smoothed (kinetra::smooth_path()). Off:
+    /// kinetra::PathSmoothing::none, the planner's waypoints.
+    kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
+    /// Step 5: a trip steers by pure pursuit along its route (kinetra::pursuit_target()), with
+    /// the look-ahead of visible_route_target(), instead of that policy. Off by default.
+    bool pursuit{};
+};
+
 /// How agents wander, in world units, seconds and radians.
 struct WanderTuning {
     /// Steering (default) or planned routes; commanded travel always plans a route.
@@ -94,11 +114,14 @@ struct WanderTuning {
 struct Tuning {
     MotionTuning motion;
     WanderTuning wander;
+    /// Paths and their smoothing (#247), every switch off by default.
+    PathSettings paths;
 };
 
 /// Throws std::invalid_argument unless every value is finite, `max_speed`,
 /// `max_acceleration`, `response_time`, `horizon`, `range` and `reach` are positive, the
-/// other values are not negative, and `mode` is one of the WanderMode enumerators.
+/// other values are not negative, `mode` is one of the WanderMode enumerators and the path
+/// smoothing one of kinetra::PathSmoothing's.
 void validate(const Tuning &tuning);
 
 } // namespace demo

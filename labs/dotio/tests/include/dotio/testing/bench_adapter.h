@@ -63,7 +63,8 @@ struct BehaviorRun {
     /// equal for equal runs on any machine.
     std::uint64_t fingerprint{1469598103934665603ull};
     /// How the enemies' paths look (#247, step 4), by kinetra_lab::testing::PathMeasure over
-    /// every enemy-tick of an enemy that is not frozen, with its velocity above a tenth of its
+    /// every enemy-tick of an enemy that is not frozen and followed a route (its trip went on
+    /// after the update before; on routes alone, as Demo's), with its velocity above a tenth of its
     /// top speed before and after the update (the speed at which the strongest state's push
     /// settles): radians of heading change per grid cell travelled; the 95th percentile of an
     /// update's heading change per cell; and the distance travelled in the pursuits that found
@@ -72,7 +73,7 @@ struct BehaviorRun {
     double turning_per_cell{}, peak_curvature{}, path_length_ratio{};
     std::uint64_t measured_legs{};
     /// Spans of a smoothed route that failed the obstacle check and fell back to the route's own
-    /// segment (#247); zero while Dotio smooths no route.
+    /// segment (#247, Simulation::smoothing_fallbacks()); zero with smoothing off.
     std::uint64_t smoothing_fallbacks{};
     /// Wall time of the simulation updates alone, without the scripted player, and of the
     /// slowest one, in seconds. Not compared: kinetra_bench reports the first as the run's time.
@@ -86,6 +87,10 @@ struct BenchVariant {
     /// How enemies wander: `"wander": "steering"` (the default) or `"path"` in the variant's
     /// object.
     WanderMode wander{WanderMode::steering};
+    /// `"paths": {...}`, the switches of paths and path smoothing (#247), each off unless the
+    /// object sets it, as Demo's: `pathSmoothing`, a method by kinetra::PathSmoothing's name,
+    /// and `pathFollowing`, `"visible"` (PassWithin) or `"pursuit"` (step 6).
+    PathSettings paths;
 };
 
 /// Dotio's side of one experiment, built from its file's matrix. Every member function is safe
@@ -211,10 +216,11 @@ class BenchMetrics {
 };
 
 /// Plays `ticks` updates of a game at `difficulty` with `seed`, enemies wandering by
-/// `wander`, against the scripted player, and counts what happens. With `events`, writes a line
-/// per counted event to it: `tick,slot,event,detail` (see the module README).
+/// `wander` and their routes smoothed and followed as `paths` asks, against the scripted
+/// player, and counts what happens. With `events`, writes a line per counted event to it:
+/// `tick,slot,event,detail` (see the module README).
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
-                          std::ostream *events = nullptr);
+                          const PathSettings &paths = {}, std::ostream *events = nullptr);
 
 /// The runs of one variant and difficulty together: sums over their seeds in run order, and
 /// their fingerprints combined in that order, as the behavior benchmark combined them.

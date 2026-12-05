@@ -28,6 +28,11 @@ MODULES = (
     ("Bench (tools/bench)", "tools/bench/"),
 )
 METRICS = ("line", "function", "branch")
+#: The count from which gcovr calls a line's hits suspicious and stops. Its default, 2**32,
+#: is a count the suites reach for real: Dotio's crate contacts visit every slot of the enemy
+#: pool, about 4.3 billion times in CI on 2026-12-05. A negative count wrapped to an unsigned
+#: 64-bit number, the kind GCC bug 68080 reports, lies near 2**64 and still stops the report.
+SUSPICIOUS_HITS = 2**40
 
 
 def module_of(filename: str) -> str | None:
@@ -105,6 +110,7 @@ def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: p
         # file and counted as zero instead of ending the report; the preset does not count
         # atomically, which made every suite about five times slower.
         "--gcov-ignore-parse-errors", "negative_hits.warn_once_per_file",
+        "--gcov-suspicious-hits-threshold", str(SUSPICIOUS_HITS),
         "--exclude-unreachable-branches",
         "--exclude-throw-branches",
         "--json-summary-pretty", "--json-summary", str(output / "summary.json"),

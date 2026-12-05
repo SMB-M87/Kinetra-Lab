@@ -4,6 +4,7 @@
 #include "demo/world/terrain.h"
 
 #include <kinetra/simulation/navigation.h>
+#include <kinetra/simulation/path_smoothing.h>
 #include <kinetra/simulation/spatial_grid.h>
 
 #include <cstddef>
@@ -42,7 +43,7 @@ class TerrainStreamer {
     /// is not scaled.
     explicit TerrainStreamer(std::uint32_t seed, float length_scale = 1)
         : terrain_(seed), preview_(seed), navigation_(length_scale, 0.85f * length_scale),
-          index_(4 * length_scale) {}
+          resolution_(length_scale), index_(4 * length_scale) {}
 
     /// The terrain chunks that physics uses, around the player.
     const Terrain &terrain() const { return terrain_; }
@@ -50,6 +51,13 @@ class TerrainStreamer {
     const Terrain &preview() const { return preview_; }
     /// The route planner over the area around the player's active view.
     const kinetra::Navigation &navigation() const { return navigation_; }
+    /// The corridor raster of navigation() for kinetra::smooth_path()'s funnel: a cell of the
+    /// navigation's resolution around each of its grid points, the corner of the first half a
+    /// resolution before the area it was last rebuilt for (#247).
+    kinetra::CorridorGrid corridor_grid() const {
+        return {navigation_area_.min - kinetra::Vec2{resolution_, resolution_} * 0.5f,
+                {resolution_, resolution_}};
+    }
     /// The chunk whose corner is the simulation's origin.
     Terrain::Coordinate origin_chunk() const { return origin_; }
     /// The corner of origin_chunk() in world coordinates: the simulation's origin.
@@ -105,6 +113,9 @@ class TerrainStreamer {
     /// The chunk whose corner is the simulation's origin.
     Terrain::Coordinate origin_{};
     kinetra::Navigation navigation_;
+    /// The navigation's resolution, and the area it was last rebuilt for.
+    float resolution_;
+    kinetra::Aabb navigation_area_{};
     /// The loaded terrain bodies, and an index of their bounds: index i is loaded_[i].
     std::vector<kinetra::Body> loaded_;
     kinetra::SpatialGrid index_;

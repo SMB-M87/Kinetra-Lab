@@ -1,6 +1,9 @@
 #pragma once
 
+#include "dotio/difficulty.h"
+
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/path_smoothing.h>
 #include <kinetra/simulation/route_follower.h>
 #include <limits>
 #include <vector>
@@ -34,6 +37,34 @@ struct PassWithin {
     /// the point to steer toward.
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const;
 };
+
+/// Dotio's target policy with the path switches (#247): PassWithin, or with `pursuit` pure
+/// pursuit (kinetra::pursuit_target()) `lookahead` legacy pixels along the route while more
+/// than one waypoint is left, so that the last one is passed by PassWithin as before and a
+/// trip still ends when the enemy passes it.
+struct FollowRoute {
+    float reach;
+    bool pursuit{};
+    float lookahead{};
+
+    /// As PassWithin's operator(), or pure pursuit while more than one waypoint is left.
+    kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const;
+};
+
+/// A route smoothed by smooth_route(), and the spans the smoothing sent back to the route.
+struct SmoothedRoute {
+    std::vector<kinetra::Vec2> waypoints;
+    int fallbacks{};
+};
+
+/// `route`, planned from `from` by plan_route() or plan_shelter(), smoothed as `paths` asks by
+/// kinetra::smooth_path() over `grid`'s cells, samples half a cell apart, a fillet of
+/// `fillet_radius` and the clearance of a square footprint of half extent `radius`
+/// (WeightedGrid::clear), all in legacy pixels. A start whose footprint is not clear keeps
+/// its route's first leg as planned and smoothing starts where it ends, so that no curve bends
+/// back toward the wall the enemy leaves. With smoothing off, `route` unchanged.
+SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kinetra::Vec2> route,
+                           const PathSettings &paths, float radius, float fillet_radius);
 
 /// The cheapest route over the free cells of `grid` from `from` to `to`, both in legacy
 /// pixels, as the waypoints after `from`: the centers of the cells between them, then `to`

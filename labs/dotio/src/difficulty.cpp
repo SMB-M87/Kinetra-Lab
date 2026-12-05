@@ -55,5 +55,8 @@ void validate(const EnemyTuning &tuning) {
     require_range(tuning.pursue_force, 0, max_state_force, "pursue force");
     require_range(tuning.recover_force, 0, max_state_force, "recover force");
     require_range(tuning.kamikaze_force, 0, max_state_force, "kamikaze force");
+    if (int(tuning.paths.smoothing) < int(kinetra::PathSmoothing::none) ||
+        int(tuning.paths.smoothing) > int(kinetra::PathSmoothing::fillet))
+        throw std::invalid_argument("Dotio path smoothing must be a kinetra::PathSmoothing method");
 }
 } // namespace dotio

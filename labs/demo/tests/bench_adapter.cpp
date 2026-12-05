@@ -3,6 +3,7 @@
 #include "demo/simulation.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/testing/path_measure.h"
+#include "kinetra_lab/testing/path_smoothing_names.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <kinetra/experiment/statistics.h>
@@ -22,10 +23,13 @@
 #include <fstream>
 #include <iomanip>
 #include <memory>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace demo::testing {
 namespace {
@@ -116,6 +120,29 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                 if (!flag.is_boolean())
                     throw std::runtime_error(where + ".geometry." + switch_name + " must be true or false");
                 *setting = flag.get<bool>();
+            }
+        } else if (key == "paths") {
+            // Each step of #247's plan adds its switch here, off by default.
+            if (!value.is_object())
+                throw std::runtime_error(where + ".paths must be a JSON object");
+            for (const auto &[switch_name, setting] : value.items()) {
+                if (switch_name == "pathSmoothing") {
+                    const auto method =
+                        setting.is_string()
+                            ? kinetra_lab::testing::path_smoothing_of(setting.get<std::string>())
+                            : std::nullopt;
+                    if (!method)
+                        throw std::runtime_error(where + ".paths.pathSmoothing must be one of " +
+                                                 std::string(kinetra_lab::testing::known_path_smoothing));
+                    variant.paths.smoothing = *method;
+                } else if (switch_name == "pathFollowing") {
+                    if (!setting.is_string() || (setting != "visible" && setting != "pursuit"))
+                        throw std::runtime_error(where +
+                                                 R"(.paths.pathFollowing must be "visible" or "pursuit")");
+                    variant.paths.pursuit = setting == "pursuit";
+                } else {
+                    throw std::runtime_error("Unknown property in " + where + ".paths: " + switch_name);
+                }
             }
         } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
@@ -229,6 +256,8 @@ struct Before {
     kinetra::BodyHandle body;
     kinetra::Vec2 position, velocity, goal;
     bool travelling{};
+    /// Whether the agent followed a route: its trip had waypoints left (#247).
+    bool on_route{};
 };
 
 /// Counts what the moving bodies of one run do, tick by tick, from what the simulation shows
@@ -251,7 +280,8 @@ class Observer {
         origin_ = scene_.origin();
         for (const auto &agent : scene_.population().agents()) {
             const auto &body = scene_.bodies().body(agent.body());
-            before_.push_back({agent.body(), body.position, body.velocity, agent.goal(), !agent.wandering()});
+            before_.push_back({agent.body(), body.position, body.velocity, agent.goal(), !agent.wandering(),
+                               !agent.route().empty()});
         }
     }
 
@@ -261,6 +291,7 @@ class Observer {
         run.peak_curvature = paths_.peak_curvature();
         run.path_length_ratio = paths_.path_length_ratio();
         run.measured_legs = paths_.legs();
+        run.smoothing_fallbacks = scene_.smoothing_fallbacks();
     }
 
     /// Counts tick `tick` (from zero) after it ran.
@@ -284,7 +315,11 @@ class Observer {
             if (i < before_.size() && before_[i].body == agent.body()) {
                 const auto &before = before_[i];
                 const auto moved = position - before.position + shift;
-                paths_.tick(before.velocity, scene_.bodies().body(agent.body()).velocity, moved, slowest);
+                // How a path looks is measured where an agent follows a route (settled with the
+                // user on 2026-12-04, #247): not while it wanders by steering, holds or steers
+                // without one.
+                if (before.on_route)
+                    paths_.tick(before.velocity, scene_.bodies().body(agent.body()).velocity, moved, slowest);
                 observe_path_leg(agent, before, moved, shift);
                 observe_leg(tick, i, agent, before, run);
             }
@@ -584,6 +619,7 @@ CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, 
     scene->set_reciprocal_avoidance(variant.reciprocal);
     scene->set_passing(variant.passing);
     scene->tuning().motion.geometry = variant.geometry;
+    scene->tuning().paths = variant.paths;
     offset_starts(*scene, seed);
     auto camera = session_camera();
     Observer observer(*scene, variant.ticks_per_second, events);
