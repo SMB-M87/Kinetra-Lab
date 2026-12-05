@@ -92,6 +92,11 @@ class Application {
     std::uint64_t ticks_total_{};
     /// The trails of the AIDS layer.
     AidTrails trails_{trail_seconds};
+    /// Whether advance() times the enemies' decisions, the times of the last tick, and the
+    /// slowest decision since they were switched on (time_decisions()).
+    bool timing_decisions_{};
+    kinetra::SystemTimes<GameTick::size> system_times_;
+    double slowest_decision_{};
 
     /// Marks the enemies whose aids the next updates record: the selected one, or with ALL
     /// BODIES every one, while AIDS shows.
@@ -145,6 +150,13 @@ class Application {
     std::vector<std::string_view> systems_off() const {
         return kinetra_lab::systems_off(tick_, game_systems);
     }
+    /// Times every decision of the enemies (the DECIDE system) from now on, or stops, for
+    /// #248's column `slowest_decision_ms`: a clock read around that system (kinetra::SystemTimes),
+    /// which changes nothing in the game. Off in a new application.
+    void time_decisions(bool on) { timing_decisions_ = on; }
+    /// The wall time of the slowest decision of the enemies while timed, in seconds; zero before
+    /// one.
+    double slowest_decision() const { return slowest_decision_; }
     /// What the SINGLE TICK row does: pauses, and the next advance() runs one tick.
     void request_single_tick();
     /// The player and every enemy, arrow and bolt slot, in a fixed order: the objects that

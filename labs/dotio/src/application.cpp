@@ -136,7 +136,14 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         }
         update_rate.count();
         TickContext tick{*simulation_, input, aim};
-        tick_.run(tick);
+        if (timing_decisions_) {
+            system_times_.clear();
+            tick_.run(tick, system_times_);
+            if (tick.decided)
+                slowest_decision_ = std::max(slowest_decision_, system_times_.seconds(decide_system));
+        } else {
+            tick_.run(tick);
+        }
         if (tick.decided)
             decision_rate.count();
         if (step == steps - 1) {
