@@ -328,6 +328,26 @@ The baseline, measured on 2026-12-05 (Linux, GCC, Release, four threads; 22, 47 
 
 Pursuit success and duration are the pooled sums of the statistics; the gates compare the mean of the runs' own shares, such as 0.709 on `easy`. The spread is the half-width of a 95 % interval of the relative paired difference of a scenario's mean, were the candidate's runs independent of the baseline's: 1.96 · √2 · SD / √30 over the mean, an upper bound, since pairing by seed narrows it as far as the two runs stay alike. Today's walker resolves D12's band of 10 % on its own; the mixed player does not, as its strategies differ by seed (the evader breaks sight often and is found within a second: 7.8 pursuits per enemy-minute of 0.91 s on Hard, against the walker's 3.6 of 2.05 s; the kiter keeps its enemy in sight, 1.8 of 1.22 s), so its pursuit duration varies by ±17 to ±22 % per scenario, pooled with the walker's to about ±9 % on Hard and ±8 % over the band's four scenarios. A gain of 10 % in pursuit duration on Hard therefore passes *better* only when the paired interval is narrower than this bound or the gain is near 20 %. Ticks per second on Hard are about 16,500 for both players. The slowest decision is a wall time, the largest of 30 runs, and varied between two runs of the same games from 0.2 to 1.4 ms on a shared machine; D12's 2 ms at level 2 has that margin.
 
+#### The pursuit search against the baseline
+
+Level 2 of the [pursuit search](#pursuit-search) against today's AI, measured on 2026-12-05 (Linux, GCC, Release, four threads), the experiments as bundled:
+
+| Experiment | Gate | Change | 95 % interval | Verdict |
+| --- | --- | --- | --- | --- |
+| `game-hard.json` | `pursuit_s`, better beyond 10 % | −2.9 % | [−7.8 %, +2.1 %] | not better |
+| | `pursuit_success`, not worse within 1 % | +0.1 % | [−0.3 %, +0.5 %] | not worse |
+| | `overlap_ticks`, within one per run | 0 | [0, 0] | not worse |
+| | `stuck`, within 10 % | +40 % (0.17 to 0.23 per run) | [−40 %, +130 %] | inconclusive |
+| `game-band.json` | `pursuit_success`, equivalent within 10 % | +1.7 % | [+0.1 %, +3.4 %] | equivalent |
+| | `pursuit_s`, equivalent within 10 % | −7.6 % | [−11.4 %, −3.7 %] | inconclusive, shorter |
+| | `overlap_ticks` | 0 | [0, 0] | not worse |
+| | `stuck`, within 10 % | −27.8 % (0.15 to 0.11 per run) | [−88.9 %, +33.3 %] | inconclusive |
+| `capture.json` | `capture_gap`, better beyond 25 % | −48.9 % | [−75.7 %, −26.4 %] | better |
+| | `uncaptured`, not worse | −57.9 % | [−94.7 %, −26.3 %] | not worse |
+
+Per scenario, pursuit duration on `hard` −4.0 % [−10.1, +2.1] and on `hard:mixed` −1.6 % [−9.5, +6.9]; the capture gap in rounds per start 2.24 against 3.50 with one pursuer and 1.42 against 3.67 with two, the uncaptured starts 4.0 % against 6.5 % and none against 3.0 %. The paired spread of pursuit duration, same seed and strength alone differing, is ±6 to ±8 % per scenario on Hard, the walker's too, so pairing narrows it little: *better beyond 10 %* would need a gain near 18 %. The stuck episodes are a few per experiment, and their intervals are hundreds of per cent wide at a floor of zero. Speed: about 56 to 65 % of level 0's updates per second on Hard (125 against 70 µs per update over 180 s), and the slowest decision up to 20 ms, against 1 to 15 ms at level 0 on the same shared machine; both are reported, and `kinetra_dotio_strength_speed` holds the floor of 50 %.
+
+
 ## Open points
 
 - Path wander sways 100 legacy pixels across and 40 high whatever the heading, so a turned arena of wanderers is another game ([metamorphic relations](#metamorphic-relations)); whether that rule of the original game stays, and whether long games get metamorphic relations (a turned terrain generator, slots filled in another order), is the user's decision.
