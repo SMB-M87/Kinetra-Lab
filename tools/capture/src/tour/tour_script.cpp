@@ -467,7 +467,7 @@ std::size_t scenario_row(std::string_view label) {
 
 /// Wheel notches that bring a scenario's arena from the size a session starts at to most of the
 /// window.
-constexpr int scenario_zoom = 3;
+constexpr int scenario_zoom = 4;
 
 void scenarios_part(Tour &tour) {
     const std::size_t scenarios = demo::scenario_labels().size();
@@ -838,7 +838,7 @@ void i4sim_part(Tour &tour) {
 
     tour.caption("DEBUG MODE OFF: THE FLOOR AS AN OPERATOR SEES IT");
     tour.say("With Debug Mode off, this is the floor as an operator sees it: movers, stations, and "
-             "the products on their way.");
+             "the products on their way. The inspector stays open on the mover we picked.");
     tour.open_settings(i4sim_sim_lines, i4sim_debug_lines);
     tour.pause(0.5, 0.8);
     tour.click_setting("DEBUG MODE");

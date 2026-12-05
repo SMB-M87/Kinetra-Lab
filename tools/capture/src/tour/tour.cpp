@@ -67,7 +67,7 @@ constexpr int corner_scale = 2;
 constexpr float corner_margin = 22, corner_padding = 8;
 /// A slide: how dark the picture behind it gets, where its heading and lines sit, and how
 /// fast it and each of its lines fade in.
-constexpr float slide_brightness = 0.14f;
+constexpr float slide_brightness = 0.05f;
 constexpr int slide_heading_scale = 6, slide_line_scale = 3;
 constexpr float slide_left = 250, slide_heading_top = 190, slide_first_line_top = 330, slide_line_step = 74;
 constexpr double slide_fade_seconds = 0.4;
