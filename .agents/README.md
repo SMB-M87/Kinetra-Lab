@@ -42,7 +42,7 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 | Composition roots | `kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_sessions`, `kinetra_capture`, `kinetra_bench` | Presentation libraries, `Kinetra::Launcher`; `kinetra_capture` also `kinetra_sessions` and zlib; `kinetra_bench` only the labs' experiment adapters in their test helpers (`kinetra_i4sim_bench_adapter`, `kinetra_dotio_bench_adapter`, `kinetra_demo_bench_adapter`) and `Kinetra::Experiment` |
 
 - Input mapping that needs no window and the rows of a debug menu (`kinetra::DebugEntry` values) belong in logic, where they are tested headless. From `kinetra_lab`, logic includes only `input.h` and `debug.h`; `settings.h` and `session.h` need the runtime.
-- A presentation never depends on the bundled launcher in `launcher/`. Applications never include each other's headers; shared Lab code is application-neutral: [labs/shared](../labs/shared/include/kinetra_lab/) (`kinetra_lab`) and its test helpers (`kinetra_lab_testing`).
+- A presentation never depends on the bundled launcher in `launcher/`. Applications never include each other's headers, with one exception: Evo's school (`kinetra_evo_school`) reads the other labs' logic through their public headers, privately and without changing them ([Evo](../labs/evo/README.md#invariants-and-contracts)); shared Lab code is application-neutral: [labs/shared](../labs/shared/include/kinetra_lab/) (`kinetra_lab`) and its test helpers (`kinetra_lab_testing`).
 - Every module has one `include/<name>/` (`demo`, `dotio`, `i4sim`, `kinetra_lab`, `launcher`, `capture`, `bench`) and a `src/` that mirrors it, by the [directory layout](../external/Kinetra/docs/conventions.md#directory-layout). Include as `"i4sim/simulation/simulation.h"`, never `../`.
 - Logic builds and tests with `-DKINETRA_LAB_BUILD_RUNTIME=OFF`.
 - i4sim needs nlohmann JSON (3.11+). Its blueprints in `labs/i4sim/blueprints/` are a data format: changing their fields is a contract change. CMake copies them to `i4sim-blueprints/` next to each executable that opens them.
@@ -89,6 +89,7 @@ Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#g
 | Bundled launcher | [launcher/src](../launcher/src/), [registrations](../launcher/include/launcher/applications.h) | [launcher/tests](../launcher/tests/) | [launcher](../launcher/README.md), [launcher and overlays](../docs/launcher-overlays.md) |
 | Demo | [labs/demo](../labs/demo/) | [labs/demo/tests](../labs/demo/tests/) | [Demo](../labs/demo/README.md) |
 | Dotio | [labs/dotio](../labs/dotio/) | [labs/dotio/tests](../labs/dotio/tests/) | [Dotio](../labs/dotio/README.md) |
+| Evo | [labs/evo](../labs/evo/) | [labs/evo/tests](../labs/evo/tests/) | [Evo](../labs/evo/README.md) |
 | i4sim | [labs/i4sim](../labs/i4sim/) | [labs/i4sim/tests](../labs/i4sim/tests/) | [i4sim](../labs/i4sim/README.md), [architecture](../docs/factory-simulation-architecture.md) |
 | Shared Lab policy | [labs/shared](../labs/shared/include/kinetra_lab/) | [shared tests](../labs/shared/tests/shared_tests.cpp) | [launcher and overlays](../docs/launcher-overlays.md) |
 | Build | [CMakeLists.txt](../CMakeLists.txt), [tools/build.sh](../tools/build.sh) | `ctest --test-dir build` | [README](../README.md#quick-start) |

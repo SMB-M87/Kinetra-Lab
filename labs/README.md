@@ -11,7 +11,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
 
 [Parent guide](../README.md) · [Documentation index](../docs/README.md)
 
-Directory guides: [demo](demo/README.md), [dotio](dotio/README.md), [i4sim](i4sim/README.md).
+Directory guides: [demo](demo/README.md), [dotio](dotio/README.md), [i4sim](i4sim/README.md), [evo](evo/README.md).
 
 ## Visual overview
 
