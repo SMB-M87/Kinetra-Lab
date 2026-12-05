@@ -13,7 +13,7 @@ namespace {
 constexpr double floor_share = 0.5;
 /// Seeds and simulated seconds per seed: a few seconds of wall time in Release.
 constexpr std::uint32_t seeds = 4;
-constexpr std::uint64_t ticks = 60 * 60;
+constexpr std::uint64_t ticks = std::uint64_t{60} * 60;
 } // namespace
 
 int main() {
