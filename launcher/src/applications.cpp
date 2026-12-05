@@ -38,6 +38,7 @@ constexpr EvoStart evo_starts[]{
     {"MEADOW", evo::Habitat::meadow, false}, {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
     {"MAZE", evo::Habitat::maze, false},     {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
     {"RIFT", evo::Habitat::rift, false},     {"RIFT WITH TOOLS", evo::Habitat::rift, false, true}};
+static_assert(std::size(evo_starts) == evo_habitat_count);
 
 /// Evo's founders once they went to school: they follow from the seed alone, and the schools
 /// take seconds, so the registration keeps them for its later starts.

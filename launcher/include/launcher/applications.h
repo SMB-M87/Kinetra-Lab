@@ -15,6 +15,8 @@ enum class Variant { demo, dotio, i4sim, evo };
 /// What Evo's row offers, in the order of its configuration page; the value is the
 /// configuration index. The meadow and maze have hunter variants, and the rift has a tools variant.
 enum class EvoHabitat { meadow, meadow_with_hunters, maze, maze_with_hunters, rift, rift_with_tools };
+/// Number of options on Evo's configuration page.
+inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::rift_with_tools) + 1;
 
 /// Choices that apply to every launch of one program run.
 struct Options {
