@@ -333,7 +333,7 @@ cmake --build --preset release --target kinetra_evo
 
 The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build.
 
-**From the launcher.** Open [`kinetra`](../../launcher/README.md) and choose EVO. MEADOW and MAZE are available with or without hunters. RIFT has the breakable gate. RIFT WITH TOOLS adds crafting and experience. Every row uses the launcher’s seed and pupils from all three schools. `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to the choices. In a Release build, the first start takes about two seconds while the founders go to school.
+**From the launcher.** Open [`kinetra`](../../launcher/README.md) and choose EVO. MEADOW and MAZE are available with or without hunters. RIFT has the breakable gate. RIFT WITH TOOLS adds crafting and experience. MEADOW WITH CAMPS is a meadow with hunters that settles, as `--hunters demo --settle` does. Every row uses the launcher’s seed and pupils from all three schools. `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to the choices. In a Release build, the first start takes about two seconds while the founders go to school.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
@@ -443,7 +443,6 @@ The settling tests (`settling_tests.cpp`) cover pieces that appear in turn up to
 - Stone has no use after a camp's hearth and three huts.
 - With hunters, how far a tribe climbs differs much between seeds (56 to 103 grazers). On one seed of eight the hunters kept the grazers too few to get past huts.
 - Work pays the tribe and not the worker, so lines grow lazier (measured above). What would make work pay the one that does it is open: a share of what it brings, a hut of its own, or a field whose food goes to the sower's kin first.
-- The launcher has no row for a settling meadow yet, so it shows only from this program.
 - A tribe learns only at its own fires. Whether tribes should learn from each other, by watching or by trade, is open.
 
 - The window stands still while the founders are at school, in the launcher and in this program: nothing on screen says so ([issue 550](https://github.com/SMB-M87/Kinetra-Lab/issues/550)).
