@@ -216,7 +216,8 @@ void Tour::draw_overlays() {
     }
     if (slide_strength_ > 0)
         draw_slide();
-    if (card_strength_ > 0)
+    // A slide has the chapter's name as its heading, so the card gives way as the slide comes.
+    if (card_strength_ * (1 - slide_strength_) > 0)
         draw_chapter_card();
     // The keys that are down, or were a moment ago, as a centered row of caps.
     float row_width = 0;
@@ -254,7 +255,7 @@ void Tour::draw_slide() {
 }
 
 void Tour::draw_chapter_card() {
-    const auto strength = static_cast<float>(card_strength_);
+    const auto strength = static_cast<float>(card_strength_ * (1 - slide_strength_));
     const auto width = static_cast<float>(canvas_.width);
     const float top = static_cast<float>(canvas_.height) * card_center_fraction - card_height / 2;
     fill(canvas_, {0, top}, {width, card_height}, {0, 0, 0, card_alpha * strength});
