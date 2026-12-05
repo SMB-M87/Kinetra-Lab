@@ -6,6 +6,10 @@
 
 namespace evo {
 
+/// A grazer works, with tools or at settling, while it holds at least this share of the
+/// energy it was born with; below it, it goes back to looking for food.
+inline constexpr float work_energy_share = .65f;
+
 /// What a grazer carries: two stones make one wedge, which takes both carry slots.
 enum class Materials { empty, one_stone, two_stones, wedge };
 
