@@ -3,6 +3,7 @@
 #include "evo/brain.h"
 #include "evo/crafting.h"
 #include "evo/senses.h"
+#include "evo/settling.h"
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
@@ -115,6 +116,30 @@ struct WorldSettings {
     float experience_rate{0};
     /// Enables material gathering, wedge crafting and placement in the rift habitat.
     bool tools{};
+
+    /// Settling (evo/settling.h): wood and stone appear, well-fed grazers carry them to a camp
+    /// of their tribe, and a creature that knows fire lays a hearth there and lights one.
+    bool settling{};
+    /// Loose pieces appear at this rate at random free points, two of wood and then one of
+    /// stone in turn. A piece whose kind already lies loose `material_limit` times is left out.
+    float material_per_second{1.5f};
+    int material_limit{24};
+    /// A creature delivers within `camp_radius` of the center of the nearest camp of its
+    /// tribe. Camps keep `camp_spacing` between their centers: a grazer with full hands and no
+    /// camp of its tribe that near founds one where it stands, if one fits there. A camp takes
+    /// wood until its pile holds `pile_limit` pieces.
+    float camp_radius{2}, camp_spacing{16};
+    int pile_limit{12};
+    /// A fire takes `hearth_stones` stones once, for its hearth, and `fire_wood` pieces of
+    /// wood to light; a burning fire takes one piece every `fire_wood_seconds` and goes out
+    /// when the pile is empty. Its light reaches `fire_glow` from the camp's center: there no
+    /// hunter smells or catches a grazer, and a creature pays `fire_rest_share` of `rest_cost`.
+    int hearth_stones{3}, fire_wood{3};
+    float fire_wood_seconds{12}, fire_glow{6}, fire_rest_share{0.5f};
+    /// A delivery by a creature that does not know fire, to a camp without a fire that holds
+    /// what one takes, is a try: it uses the wood of a lighting and catches with this chance.
+    /// A try that catches teaches the creature fire.
+    float discovery_chance{0.05f};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -122,7 +147,9 @@ struct WorldSettings {
 /// decision tick, a meadow larger than its largest rock and chances within [0, 1]. A maze
 /// also needs room for its creatures and food in every passage. Patches need a radius larger
 /// than a piece of food, at least one piece each, and room: a diameter below the meadow's
-/// smaller half extent, and in a maze a patch that fits its narrowest lane.
+/// smaller half extent, and in a maze a patch that fits its narrowest lane. Settling needs
+/// positive sizes and times, counts of one or more, a light that reaches past the camp, camps
+/// spaced at least two lights apart, shares and chances within [0, 1], and no `tools`.
 void validate(const WorldSettings &settings);
 
 /// `settings` with the lab's patch regime, where a call could carry news: three patches, a
@@ -139,6 +166,9 @@ struct Founder {
     Role role{Role::grazer};
     /// What its whole line lacks; none outside an experiment.
     Handicap handicap{Handicap::none};
+    /// The crafts every creature made from it knows from the start, a bit per Craft; none
+    /// outside an experiment.
+    std::uint8_t know_how{};
 };
 
 /// A place where food grows while WorldSettings::food_patches is above zero.
@@ -169,6 +199,10 @@ struct Creature {
     bool at_rift_gate{};
     /// Tools and their learned use belong to the creature during its lifetime.
     Crafting crafting;
+    /// Pieces of material it carries, indexed by Material; carry_limit at most together.
+    std::array<std::uint8_t, material_kinds> carried{};
+    /// The crafts it knows, a bit per Craft (evo/settling.h).
+    std::uint8_t know_how{};
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
     std::uint32_t id{}, parent{};
     /// Births between a founder and this creature; zero for a founder.
@@ -188,6 +222,9 @@ struct Tally {
     std::uint64_t births{}, starved{}, aged{}, eaten{}, caught{}, rescued{};
     /// Loose stones gathered, wedges crafted, placement attempts, and placements that damaged the gate.
     std::uint64_t stones_collected{}, wedges_crafted{}, wedges_used{}, useful_wedges{};
+    /// Settling: loose pieces picked up, pieces delivered to a camp, tries at a craft nobody
+    /// there knew, tries that found it, and fires lit.
+    std::uint64_t gathered{}, delivered{}, tries{}, found{}, fires_lit{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -236,6 +273,14 @@ class World {
     std::span<const kinetra::Vec2> stones() const { return stones_; }
     /// Target points at the gate and solid wall, in world coordinates, while tool work is available.
     std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
+    /// Loose wood and stone in a settling world.
+    std::span<const Loose> materials() const { return materials_; }
+    /// The camps, oldest first.
+    std::span<const Camp> camps() const { return camps_; }
+    /// What happened in a settling world, oldest first (EventKind).
+    std::span<const Event> chronicle() const { return chronicle_; }
+    /// Whether `point` lies in the light of a burning fire.
+    bool lit(kinetra::Vec2 point) const;
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision. A deaf creature's hearing senses are zero.
@@ -256,6 +301,12 @@ class World {
     /// The patch that grows the next piece.
     std::size_t next_patch_{};
     std::vector<kinetra::Vec2> stones_;
+    std::vector<Loose> materials_;
+    std::vector<Camp> camps_;
+    std::vector<Event> chronicle_;
+    /// Pieces due to appear, and how many have had their turn, which decides the next kind.
+    float material_due_{};
+    std::uint64_t material_turns_{};
     std::vector<Neighbor> rocks_;
     std::vector<kinetra::Aabb> walls_;
     kinetra::Aabb bounds_;
@@ -273,8 +324,9 @@ class World {
     /// Seconds toward the next rescue, per role.
     std::array<float, 2> rescue_due_{};
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
-    /// how genes change, which moves a creature tries, and which work site it chooses.
-    std::mt19937 placement_, mutation_, exploration_, tool_choice_;
+    /// how genes change, which moves a creature tries, which work site it chooses, and
+    /// whether a try at a craft succeeds.
+    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);
@@ -287,6 +339,23 @@ class World {
     void add_stones(int count);
     void work(Creature &creature);
     void drop_materials(const Creature &creature);
+    /// Settling, in settling.cpp. A creature's turn at a decision: it learns at a fire of its
+    /// tribe, picks up, founds a camp, delivers and uses what the camp holds.
+    void settle(Creature &creature);
+    void use_camp(Camp &camp, Creature &creature);
+    void grow_materials();
+    void burn_fires();
+    void leave_camps();
+    void drop_carried(const Creature &creature);
+    bool can_settle(const Creature &creature) const;
+    /// Where settling draws `creature`: a piece its camp wants, its camp, or nowhere.
+    std::optional<kinetra::Vec2> settle_target(const Creature &creature, float reach) const;
+    /// The nearest camp of its tribe, as an index into camps_.
+    std::optional<std::size_t> home_of(const Creature &creature) const;
+    /// The nearest loose piece within `reach` that `home`, or a creature without one, wants.
+    std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach, const Camp *home) const;
+    bool camp_fits(kinetra::Vec2 center) const;
+    bool hunter_in_sight(const Creature &creature) const;
     bool can_work(const Creature &creature) const;
     std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
@@ -324,6 +393,8 @@ struct Census {
     std::size_t hunters{};
     /// The living that call (Action::call above zero), hunters included.
     std::size_t calling{};
+    /// Settling: the grazers that know fire, the camps, and the fires that burn.
+    std::size_t knowing_fire{}, camps{}, fires{};
 };
 
 /// Counts `world` as it stands.

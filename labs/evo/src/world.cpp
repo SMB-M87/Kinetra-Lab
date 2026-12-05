@@ -20,6 +20,7 @@ constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
 /// Exploration has its own stream so learning draws do not shift placement or mutation.
 constexpr std::uint32_t exploration_stream = 0x45564f58u;
 constexpr std::uint32_t tool_stream = 0x544f4f4cu;
+constexpr std::uint32_t discovery_stream = 0x46495245u;
 constexpr float exploration_chance = .25f, exploration_size = .30f;
 /// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
 /// is expressed as a share of the habitat's half extents.
@@ -96,6 +97,15 @@ void validate(const WorldSettings &s) {
     if (s.habitat == Habitat::maze && std::max(s.creature_radius, s.food_radius) >=
                                           std::min(s.half_extents.x, s.half_extents.y) * maze_radius_share)
         throw std::invalid_argument("The maze needs more room for its creatures and food");
+    if (s.settling && s.tools)
+        throw std::invalid_argument("--settle and --tools do not go together yet");
+    if (s.settling &&
+        !(s.material_per_second >= 0 && std::isfinite(s.material_per_second) && s.material_limit >= 1 &&
+          positive(s.camp_radius) && std::isfinite(s.fire_glow) && s.fire_glow > s.camp_radius &&
+          std::isfinite(s.camp_spacing) && s.camp_spacing >= 2 * s.fire_glow && s.pile_limit >= 1 &&
+          s.hearth_stones >= 1 && s.fire_wood >= 1 && positive(s.fire_wood_seconds) &&
+          share(s.fire_rest_share) && share(s.discovery_chance)))
+        throw std::invalid_argument("Invalid settling settings");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -119,7 +129,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     : settings_(settings), founders_(founders.begin(), founders.end()),
       bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
       mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
-      tool_choice_(seed + tool_stream) {
+      tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream) {
     validate(settings_);
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
@@ -262,6 +272,7 @@ Creature World::founder_creature(bool mutate, Role role) {
     creature.tribe = founder.tribe;
     creature.role = role;
     creature.handicap = founder.handicap;
+    creature.know_how = founder.know_how;
     return creature;
 }
 
@@ -270,10 +281,14 @@ std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const
     float nearest = settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
     if (const auto work = work_target(creature, nearest))
         return work;
+    // A piece of wood or stone has no smell: a creature sees it, as far as its other senses reach.
+    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
+        return target;
     if (creature.role == Role::hunter) {
         for (const auto &prey : creatures_) {
             const float away = kinetra::distance(prey.position, creature.position);
-            if (prey.role == Role::grazer && away < nearest) {
+            // A hunter smells no grazer that stands in the light of a fire.
+            if (prey.role == Role::grazer && away < nearest && !lit(prey.position)) {
                 nearest = away;
                 attractor = prey.position;
             }
@@ -318,6 +333,9 @@ void World::decide() {
     if (work_sites_)
         for (auto &creature : creatures_)
             work(creature);
+    if (settings_.settling)
+        for (auto &creature : creatures_)
+            settle(creature);
     for (auto &creature : creatures_) {
         creature.felt = senses_of(creature);
         creature.action = creature.learned.decide(creature.felt);
@@ -441,7 +459,7 @@ void World::hunt(Creature &hunter) {
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
         const auto &prey = creatures_[index];
         if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer || caught_[index] ||
-            kinetra::distance(prey.position, hunter.position) >= touch)
+            kinetra::distance(prey.position, hunter.position) >= touch || lit(prey.position))
             continue;
         caught_[index] = true;
         hunter.energy = std::min(settings_.energy_limit, hunter.energy + settings_.prey_energy);
@@ -473,6 +491,8 @@ void World::breed_and_die() {
         child.tribe = parent.tribe;
         child.role = parent.role;
         child.handicap = parent.handicap;
+        // What its parent knows it is taught; what its parent carries stays with the parent.
+        child.know_how = parent.know_how;
         ++tally_.births;
         creatures_.push_back(child);
     }
@@ -484,25 +504,20 @@ void World::breed_and_die() {
             if (kept != index)
                 creatures_[kept] = creatures_[index];
             ++kept;
-        } else if (settings_.tools) {
+        } else {
             drop_materials(creatures_[index]);
+            drop_carried(creatures_[index]);
         }
     }
     creatures_.resize(kept);
     std::erase_if(creatures_, [&](const Creature &creature) {
-        if (creature.energy <= 0) {
-            ++tally_.starved;
-            if (settings_.tools)
-                drop_materials(creature);
-            return true;
-        }
-        if (creature.age >= settings_.lifespan) {
-            ++tally_.aged;
-            if (settings_.tools)
-                drop_materials(creature);
-            return true;
-        }
-        return false;
+        const bool starved = creature.energy <= 0;
+        if (!starved && creature.age < settings_.lifespan)
+            return false;
+        ++(starved ? tally_.starved : tally_.aged);
+        drop_materials(creature);
+        drop_carried(creature);
+        return true;
     });
 }
 
@@ -586,14 +601,20 @@ void World::tick() {
         }
         const float share = kinetra::length(creature.velocity) / settings_.max_speed;
         const float call = std::max(0.f, creature.action.call);
-        creature.energy -=
-            (settings_.rest_cost + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
+        // By a fire a creature rests at a share of the cost.
+        const float rest = settings_.rest_cost * (lit(creature.position) ? settings_.fire_rest_share : 1);
+        creature.energy -= (rest + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
         creature.age += dt;
     }
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();
     grow_food();
+    if (settings_.settling) {
+        burn_fires();
+        leave_camps();
+        grow_materials();
+    }
     rescue();
     ++ticks_;
 }
@@ -613,10 +634,15 @@ Census census(const World &world) {
             ++count.hunters;
             continue;
         }
+        if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
+            ++count.knowing_fire;
         if (count.tribes.size() <= creature.tribe)
             count.tribes.resize(std::size_t{creature.tribe} + 1);
         ++count.tribes[creature.tribe];
     }
+    count.camps = world.camps().size();
+    count.fires = static_cast<std::size_t>(std::count_if(world.camps().begin(), world.camps().end(),
+                                                         [](const Camp &camp) { return camp.fire; }));
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));
         count.mean_energy = static_cast<float>(energy / static_cast<double>(count.population));
