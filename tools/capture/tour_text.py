@@ -33,20 +33,17 @@ ENGINE_REPOSITORY = "https://github.com/SMB-M87/Kinetra"
 PROGRAMMERS_MARK = " (for programmers)"
 
 INTRODUCTION = (
-    "A full tour of Kinetra-Lab{version}: three small worlds built on one engine, Kinetra. A crowd "
-    "demo, a survival game and a factory simulation, the tools that let you look inside them while "
-    "they run, and how the project is made.\n\n"
+    "A full tour of Kinetra-Lab{version}: four small worlds built on one engine, Kinetra. A crowd "
+    "demo, a survival game, a factory simulation and a lab in which creatures learn and evolve, the "
+    "tools that let you look inside them while they run, and how the project is made.\n\n"
     "Every part starts in plain language. The chapters marked \"for programmers\" name the "
     "algorithms, the choices and the measurements, and can be skipped."
 )
+# How the project is made is a chapter of the tour, with its own paragraph; this says how the
+# video is, and that its voice is not a person's.
 MAKING = (
-    "The code is written by an AI coding agent, directed by one person. Every change starts as an "
-    "issue; a change with a design choice gets a written plan in a pull request before the code; "
-    "tests come with the change, the agent reviews its own work, and the checks build and test it "
-    "on Linux and Windows. After the merge the plan becomes a page in the wiki.\n"
-    "This video is made the same way: a script plays the applications with a fixed seed and the "
-    "frames are rendered from the code, so the tour can be made again whenever they change. The "
-    "voice is generated, with the open Kokoro model."
+    "A script plays the applications with a fixed seed, so the tour can be made again whenever they "
+    "change. The voice is generated, with the open Kokoro model."
 )
 
 
@@ -106,7 +103,7 @@ def check_chapters(transcript: dict) -> None:
 
 def title(version: str | None) -> str:
     name = f"Kinetra-Lab {version}" if version else "Kinetra-Lab"
-    text = f"{name}: the full tour (Demo, Dotio, i4sim)"
+    text = f"{name}: the full tour (Demo, Dotio, i4sim, Evo)"
     if len(text) > TITLE_LIMIT:
         raise TranscriptError(f"the title is {len(text)} characters, over the limit of {TITLE_LIMIT}")
     return text
@@ -125,8 +122,9 @@ def description(transcript: dict, version: str | None) -> str:
     parts = [
         INTRODUCTION.format(version=f" {version}" if version else ""),
         "CHAPTERS\n" + "\n".join(f"{timestamp(c['seconds'])} {chapter_title(c)}" for c in chapters),
-        "WHAT YOU SEE\n" + "\n".join(f"{chapter_title(c)}. {c['summary']}" for c in chapters),
-        "HOW IT IS MADE\n" + MAKING,
+        # The list above marks the chapters for programmers; here the summary says what they name.
+        "WHAT YOU SEE\n" + "\n".join(f"{c['title']}. {c['summary']}" for c in chapters),
+        "HOW THIS VIDEO IS MADE\n" + MAKING,
         "LINKS\n"
         f"Kinetra-Lab: {REPOSITORY}\n"
         f"Kinetra, the engine: {ENGINE_REPOSITORY}\n"
