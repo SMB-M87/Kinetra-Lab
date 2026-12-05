@@ -20,7 +20,7 @@ The Evolution lab: small creatures with a neural network as their brain first go
 
 Evo asks one question and lets it play out on screen: what becomes of creatures that start as imitators of hand-written AI once evolution takes over? The lab is a playground beside the other labs. It reads them and never changes them: a teacher is watched from outside through its lab's public headless interface.
 
-The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow, a maze or an expanding rift habitat as grazers or as hunters that catch grazers. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. Share an evolved creature as a code and enter it in a duel or a grazer tournament.
+The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow, a maze or an expanding rift habitat as grazers or as hunters that catch grazers. Food grows everywhere, or in patches that wilt and sprout elsewhere. The window shows the creatures and their brains, the recorder makes a GIF of a run, and the headless program prints a census and can save generations to revisit. Share an evolved creature as a code and enter it in a duel or a grazer tournament. A duel against a deaf or mute twin measures what calls are worth to a creature.
 
 ## Concepts
 
@@ -38,6 +38,8 @@ The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow,
 | Meadow | The starting world, 64 by 40 units on the default settings, with food that grows |
 | Generation | Births between a founder and a creature |
 | Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
+| Patch | A round place where food grows in a run with `--patches`. After a set number of pieces it wilts and sprouts again somewhere else |
+| Handicap | What a whole line lacks in an experiment: a deaf line hears no call, a mute line never calls. It is inherited like the tribe, and is no gene and no part of a code |
 
 Lengths are world units, times seconds, energy in pieces of food (one piece is one unit).
 
@@ -66,7 +68,7 @@ flowchart TD
 | [brain.h](include/evo/brain.h) | The layout of the senses, `Action`, `Genome` and `Brain`: decide, learn one lesson, mutate |
 | [senses.h](include/evo/senses.h) | `sense()`: the senses of a body among neighbors and obstacles, the same function for a creature and for a teacher; the body frame and the sectors |
 | [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
-| [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Creature`, `World` and `census()`: the meadow and its rules |
+| [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Handicap`, `Patch`, `Creature`, `World`, `with_patches()` and `census()`: the meadow and its rules |
 | [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
@@ -136,7 +138,51 @@ Every school catches more than a random hunter: 1.5 to 1.9 times as many in the 
 
 **Calls.** The third output of every brain is a call. Above zero, a creature calls at that loudness. Every creature within 24 body radii hears the loudest call as a direction and a loudness. The loudness is the call times the caller's nearness within that range. Calling costs 0.03 units of energy a second at full loudness, half of what living costs. School does not teach the call because no teacher calls. A pupil's call weights therefore stay random, and evolution decides what they become. Hunters hear calls too.
 
-What came of it in 30 simulated minutes with seeds 1 to 4 (measured on 2026-12-05): calling did not die out. At each five-minute count after the tenth minute, 31 to 100 % of the creatures called without hunters, and 15 to 91 % with Demo's hunters. No benefit showed. From minute 10 to 30, a meadow whose creatures could hear held as many grazers as one that was deaf to every call (114, 117, 125 and 105 against 114, 121, 123 and 101 on average). With hunters, it held 48 to 59 grazers against 51 to 57. A range of 60 body radii, farther than a creature smells food, changed neither. So far a call is cheap noise that drifts. A call that pays, such as an alarm that saves kin, would need more than the meadow gives now: kin that stay together, or food that only some can find.
+What came of it in 30 simulated minutes with seeds 1 to 4 (measured on 2026-12-05): calling did not die out. At each five-minute count after the tenth minute, 31 to 100 % of the creatures called without hunters, and 15 to 91 % with Demo's hunters. No benefit showed. From minute 10 to 30, a meadow whose creatures could hear held as many grazers as one that was deaf to every call (114, 117, 125 and 105 against 114, 121, 123 and 101 on average). With hunters, it held 48 to 59 grazers against 51 to 57. A range of 60 body radii, farther than a creature smells food, changed neither. A count of the living cannot show more than that, because food limits the meadow whatever its creatures do; the deaf and mute lines below measure it creature against creature.
+
+**Food in patches.** With `--patches`, food grows only inside three round patches of radius 3, a piece for each in turn, at the meadow's usual rate and up to its usual limit. A patch that has grown 160 pieces, which takes about half a minute, wilts: what it grew stays until it is eaten, and the patch sprouts again at a random free point, clear of rocks and walls. The patches start a third of a life apart, so one wilts about every eleven seconds. The same option shortens the sense of smell to the reach of sight, 6 units, for a hunter's prey as for food, and lengthens hearing to 40 units, most of the meadow: a creature that has lost its patch hears others long before it smells food. That makes a world in which a call could carry news. It works in every habitat; in the rift, the food cache beyond the gate is scattered as before.
+
+What patches do to a meadow (measured on 2026-12-05, seeds 1 to 8 with all three schools, 30 simulated minutes, counted every minute from the tenth): the same food feeds more creatures, 149 to 179 grazers against 104 to 125 in the open meadow, and nearly all of it is still eaten, 13.8 of the 14 pieces that grow each second. A creature at a patch has food within reach and moves less: on seeds 1 to 4, between the fifth and the fifteenth minute, it travelled at 0.37 of its top speed on average and used 0.083 units of energy a second, against 0.62 and 0.110 in the open meadow. A patch world is also less steady. In two of the eight runs the grazers once fell below six, and 12 and 15 founders walked in; the open meadow needed none.
+
+**What a call is worth: deaf and mute lines.** `--handicap deaf` takes the hearing from a line and `--handicap mute` its voice, without changing a gene: in a duel from the second creature's line, tribe 1, and in any other run from every creature. Three measurements used them, each on 2026-12-05, in the open meadow and among patches.
+
+A whole world without hearing, over seeds 1 to 8 and 30 simulated minutes, counted every minute from the tenth:
+
+| Grazers, lowest to highest seed (mean) | Hearing | Deaf |
+| --- | ---: | ---: |
+| Meadow | 104 to 125 (116) | 96 to 130 (109) |
+| Patches | 149 to 179 (163) | 138 to 179 (164) |
+
+Calling died out in neither: over those twenty minutes, 6 to 96 % of a run's creatures called, and a deaf world's creatures called less in only 10 of the 16 pairs of runs.
+
+A champion against its twin. The living creature with the most children after 15 minutes (`--code`, seeds 1 to 6) duelled an exact copy of itself that was left as it is, deaf or mute, for ten minutes at duel seeds 101 to 106:
+
+| Duels won of 36 | Champion | Twin | Level |
+| --- | ---: | ---: | ---: |
+| Meadow, twin as it is | 17 | 19 | 0 |
+| Meadow, deaf twin | 27 | 9 | 0 |
+| Meadow, mute twin | 27 | 9 | 0 |
+| Patches, twin as it is | 20 | 15 | 1 |
+| Patches, deaf twin | 22 | 14 | 0 |
+| Patches, mute twin | 19 | 15 | 2 |
+
+In the meadow the handicap decides the duel for some brains and not for others: three of the six champions beat their deaf twin six times out of six, in most of those duels to its last creature, and the other three won three of six each; four beat their mute twin six times out of six, and two lost to it, 2 to 4 and 1 to 5. The three level duels among patches ended with no creature alive: a duel has no rescue, and a patch world can crash.
+
+Lines that evolved apart. For seeds 1 to 24, the champion of a run with hearing duelled the champion of the same run without it (`--handicap deaf` from the start), which stayed deaf in the duel, at duel seeds 700 and 701:
+
+| Pairs of 24 | Hearing line won both duels | Deaf line won both | Neither |
+| --- | ---: | ---: | ---: |
+| Meadow | 9 | 11 | 4 |
+| Patches | 8 | 7 | 9 |
+
+Read together: a brain that evolves among callers comes to lean on what it hears, so that taking its ears, or the voices of its kin, often makes it lose to itself. That is a habit and not a profit: a line that never heard does as well as one that did, in the meadow and among patches. Among patches the habit is weaker too. Food in patches alone does not make a call pay. The likely reason is the caller: a patch grows no faster for company, so a creature that has found one gains nothing by being heard, and whatever its call tells others is by accident.
+
+```sh
+./build-release/kinetra_evo --seed 1 --patches --seconds 900 --code | tail -1 > hearing.evo
+./build-release/kinetra_evo --seed 1 --patches --handicap deaf --seconds 900 --code | tail -1 > deaf.evo
+./build-release/kinetra_evo --patches --duel hearing.evo hearing.evo --handicap mute --seed 101 --seconds 600  # its mute twin
+./build-release/kinetra_evo --patches --duel hearing.evo deaf.evo --handicap deaf --seed 700 --seconds 600     # evolved apart
+```
 
 **Imitation within a lifetime.** With `--imitation`, a creature learns during its life. At each decision it takes one step of gradient descent (rate 0.03) toward its most energetic neighbor of the same role within sight, if that neighbor holds more energy than it does. The step uses what the neighbor sensed and did, as school uses a teacher's lesson. A creature then decides with its learned brain. What it learns is not inherited: a child gets its parent's brain as born, mutated. This keeps evolution and learning apart, so their effects can be measured separately. A stored generation and a creature code also keep the brain as born.
 
@@ -173,6 +219,10 @@ Made by the agent, as the issue leaves them to it:
 | The call is not taught at school, and costs energy | No teacher calls, so there is nothing to imitate; a cost keeps calling from being free noise that evolution never has to weigh |
 | A catch gives 0.6 units of energy, and hunters have a rescue of their own | Measured above: at 2, the meadow emptied. A separate rescue keeps a hunter line alive without filling the meadow with grazers |
 | Rocks keep a creature's width from each other and from the walls | A creature pushed out of one rock could land inside another one that overlapped it. New random brains exposed this |
+| A patch wilts after a number of pieces and sprouts elsewhere | A patch that stayed would be camped on for good. One that moves keeps asking where the food is, which is the news a call could carry |
+| `--patches` also shortens smell to sight and lengthens hearing across most of the meadow | With the meadow's own reach a creature smells food from farther than it hears a call, so a call could tell it nothing its nose does not |
+| A handicap belongs to a line, not to a brain | The twin has the same genome and the same code, so a duel differs in hearing or voice alone. A gene for deafness would change the brain's layout and every code shared so far |
+| `--handicap` is the second creature's in a duel and every creature's in any other run | The twin duel shows what a brain makes of calls as it is. A whole run without hearing gives lines that never leaned on it, to set against lines that did |
 
 **Tournaments.** `--tournament` takes three or more grazer codes or code files and a duration in simulated seconds. Every pair duels twice at the same seed and habitat, swapping which entry starts as tribe 0. Both legs keep the ordinary duel rules, including exact copies of the founders and no rescue. A win earns three points, and a draw earns one for each entry. Equal scores share a place. The pair results show survivor counts in entry order for both legs. Entry numbers follow the command-line order. Hunters are eligible for `--duel` against a grazer.
 
@@ -195,6 +245,8 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --seconds 900 --code | tail -1 > mine.evo  # a creature's code
 ./build-release/kinetra_evo --seed 7 --duel mine.evo friends.evo --seconds 300  # who outlives whom
 ./build-release/kinetra_evo --tournament mine.evo alex.evo sam.evo --seed 7 --seconds 120 --habitat maze
+./build-release/kinetra_evo --seed 1 --patches                              # food in three patches that move
+./build-release/kinetra_evo --seed 7 --duel mine.evo mine.evo --handicap deaf --seconds 600  # against its deaf twin
 ```
 
 The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build.
@@ -220,9 +272,11 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--imitation` | Creatures imitate their best fed neighbor during their life (not inherited) | off |
 | `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |
 | `--tools` | Add loose stones and wedge crafting to the rift. Combine with `--experience` for learning where to place a wedge | off |
+| `--patches` | Food grows in three patches that wilt and sprout elsewhere; a creature smells food only as far as it sees, and hears calls across most of the meadow. In any habitat | off |
+| `--handicap NAME` | `deaf` or `mute`: with `--duel` the second creature's line, tribe 1, hears no call or never calls; in any other run every creature. Not kept in a code or a stored generation | none |
 | `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
-| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience` and `--tools` | off |
+| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches` | off |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 
 **The maze.** Each school can start in any habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, the habitats start with the same brains. Starting positions can differ because terrain affects placement.
@@ -235,7 +289,7 @@ With `--experience`, a grazer increases a site's value when a placement advances
 
 In the controlled site-choice test, feedback increased useful choices on all four seeds. In three pairs of 75-second Demo runs (seeds 1, 2 and 7), useful placements were 6 of 11 with experience enabled and 8 of 16 with it off. Opening was faster on seed 1 and slower on seeds 2 and 7. These runs include movement exploration as well as site learning.
 
-**The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
+**The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, a patch is richer ground under it, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
 
 | Control | Effect |
 | --- | --- |
@@ -248,7 +302,7 @@ In the controlled site-choice test, feedback increased useful choices on all fou
 
 **The film.** `--record` draws the run as the window shows it, twenty frames per second of film at half the window's size, and writes each frame into a GIF with the lab's own writer: a color table per frame, and only the pixels that changed. Four simulated minutes at speed 12 are 401 frames of 640 by 400 pixels in about 6 MB and take some eight seconds to film (measured on 2026-12-05 with software rendering). The window is on screen while it films; where there is no display, SDL's offscreen driver films just the same (`SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`), which is how the tests run it.
 
-**Stored generations.** Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, role, food (or prey), children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 310 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow, grazers first and hunters after: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason, so generations stored before the hunter senses and the call (format versions 1 and 2) no longer load. The layout line names the senses, hidden units and outputs. The lab keeps this storage itself until Lab has saved user data (issue 475).
+**Stored generations.** Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, role, food (or prey), children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 310 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow, grazers first and hunters after: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason, so generations stored before the hunter senses and the call (format versions 1 and 2) no longer load. The layout line names the senses, hidden units and outputs. A handicap is not stored: pass `--handicap` again to a run that loads the file. The lab keeps this storage itself until Lab has saved user data (issue 475).
 
 The census of a run without a window lists the creatures and the grazers by school, the food, the mean and largest generation, and the mean energy. It also shows births, deaths by starvation and age, pieces eaten and rescues since the start, and last the living hunters, the grazers they caught and the creatures calling.
 
@@ -258,7 +312,8 @@ The census of a run without a window lists the creatures and the grazers by scho
 - **Two random streams** per meadow, one for where things appear and one for how genes change, so a change in one does not shift the other.
 - **The school only reads.** `kinetra_evo_school` includes the teachers' headers privately and calls their headless interfaces. `kinetra_evo_logic` depends on `Kinetra::Simulation` and Lab's headless helpers. The school target is the exception described in the [Lab boundaries](../../.agents/README.md#lab-boundaries). When moving the Evo executable to another directory, bring `i4sim-blueprints` alongside it for `--school i4sim` and `--school all`.
 - **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
-- **Rescue.** Below six grazers a mutated grazer founder walks in every second, so a run never ends empty. Below two hunters, a hunter founder does the same, when the run has one. The tally counts both, and a run that needed none shows zero.
+- **Patches change nothing without them.** A run without `--patches` draws exactly as before: the food at the start and every later piece take the same draws, so the recorded fingerprint stands. With patches, each piece and each new patch takes its draws from the placement stream.
+- **Rescue.** Below six grazers a mutated grazer founder walks in every second, so a run never ends empty. It carries its founder's handicap, as a child carries its parent's. Below two hunters, a hunter founder does the same, when the run has one. The tally counts both, and a run that needed none shows zero.
 - **Every creature is accounted for.** The living are the founders, plus births and rescues, less those that starved, aged or were caught.
 
 ## Changing this module
@@ -267,6 +322,7 @@ The census of a run without a window lists the creatures and the grazers by scho
 - **A new teacher** is a file in `src/school/` that turns its lab's agents into `Sensor`s and their acceleration into actions, as `demo_teacher.cpp` does, and links that lab's logic library privately. Give its founders a tribe of their own.
 - **A change of the brain's layout** makes every stored generation unreadable, on purpose: `read()` refuses a file of another layout. Raise the format's version when the file itself changes.
 - **A change of the meadow's rules** changes the recorded fingerprint in `world_tests.cpp`: run the case, check that the change is the one meant, and record the new value.
+- **A change of the patch regime** (`with_patches()` in `world.cpp`) changes what `--patches` means in the program and in a tournament at once; the measurements above were made with three patches, smell at one sense range and hearing at 80 body radii, so measure again.
 - **Mathematics stays in Kinetra**: `python3 tools/math_check/check_math.py` reads this folder too.
 
 ## Tests
@@ -284,16 +340,21 @@ The experience test covers reward after a meal and the birth genome. The rift te
 
 The crafting tests cover preference after feedback across four seeds, material conservation, gate opening through tool use and the visible work sites.
 
+The patch tests cover food that grows only inside its patches, a piece for each in turn; a patch that sprouts elsewhere, clear of rocks and walls, exactly when it has grown its pieces, and leaves them behind; patches in a maze; the regime of `--patches` in every habitat; and refused patch settings. The handicap tests cover a deaf creature whose hearing senses stay zero beside a listener that hears the same caller, a mute creature that makes no call and pays for none, and lines that keep their handicap through births and rescues. `kinetra_evo_arguments:patches` and `kinetra_evo_arguments:handicap` run the program with each option, `kinetra_evo_duel` also duels a code against its deaf twin among patches, the tournament case plays its legs among patches, and a graphics case reads a patch's ground back from a drawn frame. Not covered: what calls are worth, which is measured above and not asserted.
+
 ## Open points
 
-- The launcher's row offers the meadow and the maze, each without or with hunters. The rift, learning from experience, one school on its own, a duel, a tournament, imitation, stored generations and a film stay on this program's command line; the rift as a row is [issue 553](https://github.com/SMB-M87/Kinetra-Lab/issues/553).
+- The launcher's row offers the meadow and the maze, each without or with hunters. The rift, food in patches, a handicap, learning from experience, one school on its own, a duel, a tournament, imitation, stored generations and a film stay on this program's command line; the rift as a row is [issue 553](https://github.com/SMB-M87/Kinetra-Lab/issues/553).
 - The window stands still while the founders are at school, in the launcher and in this program: nothing on screen says so ([issue 550](https://github.com/SMB-M87/Kinetra-Lab/issues/550)).
 - A stored generation holds the creatures, not the meadow: a run cannot be continued from the tick it was stored at. The window and a film cannot store yet, only a run without a window.
 - A film is half the window's size, at which the small text of the brain panel cannot be read; a film at full size, or a larger panel while filming, is due.
 - A film shows one run; a film that sets generations side by side, or one made by the daily video's steps (issue 487), is not there yet.
 - Whether grazers learn to flee from hunters, and hunters to cut them off, has not been measured. A census of catches per grazer and hunter over long runs would show it.
 - Hunters have the same body as grazers. A hunter that is faster but pays more to live, or a grazer that hides in a herd, is not there yet.
-- Calls carry no measured benefit yet. Kin that stay together, food in patches or a hunter that only some see may change that; each is a change of the meadow to measure on its own.
+- Calls do not pay yet, in the meadow or among patches: evolved brains lean on them without gaining by them. What may give a caller a reason: food that takes more than one creature to open, as the rift's gate does, a hunter that only some see, or a voice that tells kin from strangers. Each is a change of the meadow to measure on its own, with the deaf and mute lines as its control.
+- Which of two copies of one brain wins a duel is a matter of its seed, and among patches such a duel usually ends with one line gone: an experiment needs several duel seeds and a twin left as it is beside it. A handicap is the second creature's only, so a duel cannot give it to tribe 0.
+- A patch world crashes now and then. A run is rescued by its founders; a duel, which has no rescue, can end with nobody. Whether more or smaller patches steady it has not been measured.
+- Why some evolved brains lose to a mute twin every time and others beat it has not been looked into; the brain panel of a creature in such a duel would show what its hearing senses drive.
 - How much the new experience mode helps over multiple seeds is open, as is whether imitation strength could itself evolve.
 - An evolved brain back in a lab, such as an ally in Dotio (issue 480).
 - A tournament uses one seed for every leg. Repeat it with another seed to see how the standings change.
