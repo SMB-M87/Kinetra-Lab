@@ -18,7 +18,10 @@ using evo::testing::chaser;
 using evo::testing::run;
 
 constexpr std::size_t wood = 0, stone = 1;
-constexpr std::uint8_t fire = static_cast<std::uint8_t>(evo::Craft::fire);
+constexpr std::uint8_t fire = static_cast<std::uint8_t>(evo::Craft::fire),
+                       building = static_cast<std::uint8_t>(evo::Craft::building),
+                       farming = static_cast<std::uint8_t>(evo::Craft::farming),
+                       wheel = static_cast<std::uint8_t>(evo::Craft::wheel);
 
 /// A bare meadow that settles, where moving and resting cost nothing, nobody dies of age and
 /// a creature sees across the whole meadow: a chaser stays fed, finds every piece that lies
@@ -31,7 +34,29 @@ evo::WorldSettings settlers(int grazers) {
     settings.lifespan = 1000;
     settings.sense.radii = 64;
     settings.material_per_second = 4;
+    settings.crafts = 1;
     return settings;
+}
+
+/// settlers() with the whole ladder of crafts, and a fire that takes no more wood once it is
+/// lit: what a camp is given, it holds or builds with.
+evo::WorldSettings villagers(int grazers) {
+    auto settings = settlers(grazers);
+    settings.crafts = static_cast<int>(evo::craft_count);
+    settings.fire_wood_seconds = 1e6f;
+    return settings;
+}
+
+/// A grazer founder of `tribe` whose line knows `know_how` from the start.
+evo::Founder knowing(const evo::Brain &brain, std::uint8_t tribe, std::uint8_t know_how) {
+    return {brain, tribe, evo::Role::grazer, evo::Handicap::none, know_how};
+}
+
+/// How many events of `kind` for `craft` the chronicle of `world` holds.
+std::size_t chronicled(const evo::World &world, evo::EventKind kind, evo::Craft craft) {
+    return static_cast<std::size_t>(std::ranges::count_if(world.chronicle(), [&](const evo::Event &event) {
+        return event.kind == kind && event.craft == craft;
+    }));
 }
 
 /// A chaser that brakes: a third hidden unit feels its speed and pushes back, weaker than
@@ -86,6 +111,27 @@ std::uint64_t fingerprint(const evo::World &world) {
     hash.add(world.tally().delivered);
     hash.add(world.tally().tries);
     hash.add(world.tally().found);
+    return hash.value();
+}
+
+/// fingerprint() and what the crafts after fire add to a world.
+std::uint64_t village_fingerprint(const evo::World &world) {
+    kinetra_lab::testing::Fingerprint hash;
+    hash.add(fingerprint(world));
+    for (const auto &creature : world.creatures())
+        hash.add(std::uint64_t{creature.cart});
+    for (const auto piece : world.food())
+        hash.add(piece);
+    for (const auto &camp : world.camps()) {
+        hash.add(std::uint64_t{camp.shows});
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
+            hash.add(camp.huts[hut]);
+        hash.add(static_cast<std::uint64_t>(camp.field ? camp.field->seeds + 1 : 0));
+        hash.add(static_cast<std::uint64_t>(camp.carts));
+    }
+    for (const auto count : {world.tally().huts, world.tally().fields, world.tally().carts,
+                             world.tally().sown, world.tally().ripened})
+        hash.add(count);
     return hash.value();
 }
 } // namespace
@@ -179,7 +225,7 @@ TEST_CASE("a try at fire uses the wood of a lighting, and catches with its chanc
     CHECK_FALSE(dark.hearth);
     CHECK_FALSE(dark.fire);
     CHECK_FALSE(never.lit(dark.center));
-    CHECK(evo::census(never).knowing_fire == 0);
+    CHECK(evo::census(never).knowing[0] == 0);
     // Every try cost the pile the wood of a lighting, and nothing else left it.
     CHECK(never.tally().delivered ==
           static_cast<std::uint64_t>(dark.stock[wood] + dark.stock[stone]) +
@@ -205,12 +251,12 @@ TEST_CASE("a try at fire uses the wood of a lighting, and catches with its chanc
     CHECK(always.lit(camp.center));
     CHECK(always.lit(camp.center + kinetra::Vec2{settings.fire_glow * 0.99f, 0}));
     CHECK_FALSE(always.lit(camp.center + kinetra::Vec2{settings.fire_glow * 1.01f, 0}));
-    CHECK(evo::census(always).knowing_fire >= 1);
+    CHECK(evo::census(always).knowing[0] >= 1);
     CHECK(evo::census(always).fires == 1);
     CHECK(evo::census(always).camps == 1);
     REQUIRE(always.chronicle().size() == 3);
     CHECK(always.chronicle()[0].kind == evo::EventKind::camp_founded);
-    CHECK(always.chronicle()[1].kind == evo::EventKind::fire_found);
+    CHECK(always.chronicle()[1].kind == evo::EventKind::craft_found);
     CHECK(always.chronicle()[2].kind == evo::EventKind::fire_lit);
     CHECK(always.chronicle()[1].tick == always.chronicle()[2].tick);
 }
@@ -366,8 +412,8 @@ TEST_CASE("a grazer learns fire in the light of a fire of its tribe, and no othe
                                                  {evo::Brain{}, 1},
                                                  {evo::Brain{}, 1}};
         evo::World world(settings, seed, founders);
-        CHECK(evo::census(world).knowing_fire == 2);
-        const auto all_know = [&] { return evo::census(world).knowing_fire == 4; };
+        CHECK(evo::census(world).knowing[0] == 2);
+        const auto all_know = [&] { return evo::census(world).knowing[0] == 4; };
         REQUIRE(run_until(world, 240, all_know));
         REQUIRE(world.camps().size() == 1);
         REQUIRE(world.camps()[0].tribe == 0);
@@ -391,12 +437,12 @@ TEST_CASE("a child is taught what its parent knows") {
     evo::World world(settings, 9, founders);
     REQUIRE(run_until(world, 120, [&] { return world.tally().births >= 20; }));
     CHECK(std::ranges::all_of(world.creatures(), [](const evo::Creature &c) { return c.know_how == fire; }));
-    CHECK(evo::census(world).knowing_fire == world.creatures().size());
+    CHECK(evo::census(world).knowing[0] == world.creatures().size());
 
     const std::vector<evo::Founder> unknowing{{chaser(), 0}};
     evo::World plain(settings, 9, unknowing);
     REQUIRE(run_until(plain, 120, [&] { return plain.tally().births >= 20; }));
-    CHECK(evo::census(plain).knowing_fire == 0);
+    CHECK(evo::census(plain).knowing[0] == 0);
 }
 
 TEST_CASE("a creature that dies leaves the pieces it carried where it died") {
@@ -418,21 +464,400 @@ TEST_CASE("a creature that dies leaves the pieces it carried where it died") {
     CHECK(loose(world, evo::Material::stone) == 3);
 }
 
+TEST_CASE("by its fire a camp raises huts on sites of their own, from the wood beyond half a pile") {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        auto settings = villagers(3);
+        settings.crafts = 2;
+        const std::vector<evo::Founder> founders{knowing(chaser(), 0, fire | building)};
+        evo::World world(settings, seed, founders);
+        REQUIRE(run_until(world, 60, [&] { return !world.camps().empty(); }));
+        const auto &camp = world.camps()[0];
+        std::size_t huts = 0;
+        const double end = world.seconds() + 240;
+        while (camp.hut_count < evo::hut_limit && world.seconds() < end) {
+            world.tick();
+            if (camp.hut_count > huts) {
+                CHECK(camp.fire);
+                CHECK(camp.stock[wood] >= settings.pile_limit / 2);
+                huts = camp.hut_count;
+            }
+        }
+        REQUIRE(camp.hut_count == evo::hut_limit);
+        REQUIRE(world.camps().size() == 1);
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut) {
+            CHECK(kinetra::distance(camp.huts[hut], camp.center) ==
+                  doctest::Approx(settings.site_distance).epsilon(0.001));
+            CHECK(world.sheltered(camp.huts[hut] + kinetra::Vec2{0, settings.hut_shelter * 0.99f}));
+            for (std::size_t other = 0; other < hut; ++other)
+                CHECK(kinetra::distance(camp.huts[hut], camp.huts[other]) > settings.site_distance * 0.99f);
+        }
+        CHECK(camp.shows == building);
+        CHECK(world.tally().huts == evo::hut_limit);
+        CHECK(world.tally().tries == 0);
+        CHECK(evo::census(world).huts == evo::hut_limit);
+        CHECK(chronicled(world, evo::EventKind::built, evo::Craft::building) == evo::hut_limit);
+        // The hearth, the lighting and the huts took their material, and nothing else did.
+        const auto used = settings.hearth_stones + settings.fire_wood +
+                          static_cast<int>(evo::hut_limit) * (settings.hut_wood + settings.hut_stone);
+        CHECK(world.tally().delivered ==
+              static_cast<std::uint64_t>(camp.stock[wood] + camp.stock[stone] + used));
+        // A camp with all its huts wants no more stone.
+        run(world, 60 * 30);
+        CHECK(camp.stock[stone] <= settings.hut_stone + evo::carry_limit);
+        CHECK(camp.hut_count == evo::hut_limit);
+
+        // Without a fire nothing is raised, by a line that knows building but not fire.
+        settings.discovery_chance = 0;
+        const std::vector<evo::Founder> dark{knowing(chaser(), 0, building)};
+        evo::World unlit(settings, seed, dark);
+        REQUIRE(run_until(unlit, 120, [&] { return unlit.tally().tries >= 5; }));
+        CHECK(unlit.tally().huts == 0);
+        CHECK(unlit.camps()[0].hut_count == 0);
+
+        // With fire as the only craft, a line that knows building raises nothing either.
+        settings = villagers(3);
+        settings.crafts = 1;
+        evo::World plain(settings, seed, founders);
+        run(plain, 60 * 60);
+        REQUIRE(plain.camps().size() == 1);
+        CHECK(plain.camps()[0].fire);
+        CHECK(plain.tally().huts == 0);
+        CHECK(plain.camps()[0].stock[stone] <= evo::carry_limit);
+    }
+}
+
+TEST_CASE("a try at the craft after the last it knows uses its material, and catches with its chance") {
+    const std::vector<evo::Founder> founders{knowing(chaser(), 0, fire)};
+    auto settings = villagers(3);
+    settings.craft_chance = 0;
+    // No births, so the food of a field feeds the three and no child muddles the count.
+    settings.population_limit = 3;
+    evo::World never(settings, 5, founders);
+    REQUIRE(run_until(never, 240, [&] { return never.tally().tries >= 6; }));
+    REQUIRE(never.camps().size() == 1);
+    const auto &bare_camp = never.camps()[0];
+    CHECK(never.tally().found == 0);
+    CHECK(bare_camp.hut_count == 0);
+    CHECK_FALSE(bare_camp.field);
+    CHECK(bare_camp.carts == 0);
+    CHECK(bare_camp.shows == 0);
+    CHECK(evo::census(never).knowing[1] == 0);
+    // Every try was at building, the craft after fire, and cost what a hut takes.
+    const auto lighting = settings.hearth_stones + settings.fire_wood;
+    CHECK(never.tally().delivered ==
+          static_cast<std::uint64_t>(bare_camp.stock[wood] + bare_camp.stock[stone] + lighting) +
+              never.tally().tries * static_cast<std::uint64_t>(settings.hut_wood + settings.hut_stone));
+
+    // Where every try catches, three tries climb the ladder: each craft is found once, and
+    // the others of the tribe learn it in the light of the camp before they deliver.
+    settings.craft_chance = 1;
+    evo::World always(settings, 5, founders);
+    REQUIRE(run_until(always, 240, [&] { return always.tally().carts > 0; }));
+    CHECK(always.tally().tries == 3);
+    CHECK(always.tally().found == 3);
+    const auto &camp = always.camps()[0];
+    CHECK(camp.hut_count == evo::hut_limit);
+    CHECK(camp.field);
+    CHECK(camp.shows == (building | farming | wheel));
+    std::vector<evo::Craft> found;
+    for (const auto &event : always.chronicle())
+        if (event.kind == evo::EventKind::craft_found)
+            found.push_back(event.craft);
+    CHECK(found == std::vector{evo::Craft::building, evo::Craft::farming, evo::Craft::wheel});
+    // The try that found building raised the first hut, and the one for farming laid the field.
+    for (std::size_t index = 0; index + 1 < always.chronicle().size(); ++index) {
+        const auto &event = always.chronicle()[index], &next = always.chronicle()[index + 1];
+        if (event.kind != evo::EventKind::craft_found || event.craft == evo::Craft::wheel)
+            continue;
+        CHECK(next.kind == evo::EventKind::built);
+        CHECK(next.craft == event.craft);
+        CHECK(next.tick == event.tick);
+    }
+    const auto delivered = always.tally().delivered;
+    run(always, 60 * 20);
+    CHECK(always.tally().delivered > delivered);
+    CHECK(always.tally().tries == 3);
+    CHECK(always.tally().found == 3);
+}
+
+TEST_CASE("with a hunter in sight and no fire, a grazer that knows building goes to a hut, where no hunter "
+          "smells it") {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        // A small pile and cheap huts, so the huts stand before the hunter walks in after a
+        // minute. It stands still and smells across the meadow. The grazer then keeps to its
+        // fire and fetches nothing, so the fire burns down within half a minute.
+        auto settings = villagers(1);
+        settings.crafts = 2;
+        settings.pile_limit = 4;
+        settings.hut_wood = settings.field_wood = settings.cart_wood = 1;
+        settings.hut_stone = 0;
+        // As wide as the light allows: a chaser that brakes creeps the last of the way.
+        settings.hut_shelter = settings.fire_glow - settings.site_distance;
+        settings.fire_wood_seconds = 3;
+        settings.smell_ranges = 6;
+        settings.hunter_rescue_below = 1;
+        settings.rescue_seconds = 60;
+        settings.mutation_chance = 0;
+        const std::vector<evo::Founder> founders{knowing(resting_chaser(), 0, fire | building),
+                                                 {evo::Brain{}, 1, evo::Role::hunter}};
+        evo::World world(settings, seed, founders);
+        run(world, 60 * 59);
+        REQUIRE(world.camps().size() == 1);
+        const auto &camp = world.camps()[0];
+        REQUIRE(camp.hut_count == evo::hut_limit);
+        REQUIRE(run_until(world, 2, [&] { return world.creatures().size() == 2; }));
+        REQUIRE(run_until(world, 120, [&] { return !camp.fire; }));
+        // It walks from the dead fire to the nearest hut, and stays.
+        run(world, 60 * 30);
+        const auto &grazer = world.creatures()[0], &hunter = world.creatures()[1];
+        REQUIRE(hunter.role == evo::Role::hunter);
+        for (int tick = 0; tick < 300; ++tick) {
+            REQUIRE_FALSE(camp.fire);
+            const auto target = world.attractor_of(grazer);
+            REQUIRE(target);
+            CHECK(std::ranges::any_of(camp.huts, [&](kinetra::Vec2 hut) { return hut == *target; }));
+            CHECK(kinetra::distance(grazer.position, *target) < settings.hut_shelter);
+            CHECK(world.sheltered(grazer.position));
+            CHECK_FALSE(world.lit(grazer.position));
+            CHECK_FALSE(world.attractor_of(hunter));
+            world.tick();
+        }
+        CHECK(world.tally().caught == 0);
+        // Outside the shelter of a hut, the same hunter would smell it.
+        CHECK_FALSE(world.sheltered(camp.center));
+    }
+}
+
+TEST_CASE("a farmer sows its field for energy, and the seeds ripen into food there") {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        auto settings = villagers(1);
+        settings.crafts = 3;
+        const std::vector<evo::Founder> founders{knowing(chaser(), 0, fire | building | farming)};
+        evo::World world(settings, seed, founders);
+        const auto &farmer = world.creatures()[0];
+        REQUIRE(run_until(world, 240, [&] { return !world.camps().empty() && world.camps()[0].field; }));
+        const auto &camp = world.camps()[0];
+        const auto &field = *camp.field;
+        CHECK(kinetra::distance(field.center, camp.center) ==
+              doctest::Approx(settings.site_distance).epsilon(0.001));
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
+            CHECK(kinetra::distance(camp.huts[hut], field.center) > settings.site_distance * 0.99f);
+        CHECK(world.tally().fields == 1);
+        CHECK(chronicled(world, evo::EventKind::built, evo::Craft::farming) == 1);
+        CHECK((camp.shows & farming) != 0);
+        CHECK(world.food().empty());
+
+        // The first sowing: on the field, for the price of sowing and nothing else.
+        float energy = farmer.energy;
+        REQUIRE(run_until(world, 60, [&] {
+            if (world.tally().sown == 0)
+                energy = farmer.energy;
+            return world.tally().sown == 1;
+        }));
+        CHECK(energy - farmer.energy == doctest::Approx(settings.sow_cost));
+        CHECK(field.seeds == settings.sow_seeds);
+        CHECK(kinetra::distance(farmer.position, field.center) < settings.field_radius);
+
+        // Two minutes of it: the seeds ripen at their rate, lie on the field until eaten, and
+        // the field never holds more seeds or food than it has room for.
+        const double start = world.seconds();
+        for (int tick = 0; tick < 60 * 120; ++tick) {
+            world.tick();
+            REQUIRE(field.seeds <= settings.field_seeds);
+            REQUIRE(world.food().size() <= static_cast<std::size_t>(settings.field_pieces));
+        }
+        const auto &tally = world.tally();
+        CHECK(tally.sown > 5);
+        CHECK(tally.ripened > 5);
+        CHECK(static_cast<std::uint64_t>(field.seeds) ==
+              tally.sown * static_cast<std::uint64_t>(settings.sow_seeds) - tally.ripened);
+        CHECK(static_cast<double>(tally.ripened) <=
+              (world.seconds() - start) / static_cast<double>(settings.ripen_seconds) + 2);
+        CHECK(world.food().size() == tally.ripened - tally.eaten);
+        for (const auto piece : world.food())
+            CHECK(kinetra::distance(piece, field.center) <= settings.field_radius);
+
+        // A line that knows building but not farming, where no try catches, sows nothing.
+        settings.craft_chance = 0;
+        const std::vector<evo::Founder> builders{knowing(chaser(), 0, fire | building)};
+        evo::World unsown(settings, seed, builders);
+        run(unsown, 60 * 120);
+        CHECK(unsown.tally().fields == 0);
+        CHECK(unsown.tally().sown == 0);
+        CHECK(unsown.food().empty());
+    }
+}
+
+TEST_CASE("a grazer takes a cart out at its camp, carries more with it and leaves it there when idle") {
+    int out_at_death = 0;
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        // The fire takes a piece every two seconds, so the camp keeps asking for wood. Three
+        // grazers and no births: every cart that was made waits at the camp or is out.
+        auto settings = villagers(3);
+        settings.fire_wood_seconds = 2;
+        settings.population_limit = 3;
+        settings.lifespan = 150;
+        const std::vector<evo::Founder> founders{knowing(chaser(), 0, fire | building | farming | wheel)};
+        evo::World world(settings, seed, founders);
+        REQUIRE(run_until(world, 120, [&] { return world.tally().carts > 0; }));
+        REQUIRE(world.camps().size() == 1);
+        const auto &camp = world.camps()[0];
+        CHECK((camp.shows & wheel) != 0);
+        int most = 0, taken = 0, returned = 0;
+        std::array<bool, 3> had{};
+        while (world.seconds() < 149) {
+            world.tick();
+            REQUIRE(world.creatures().size() == 3);
+            int out = 0;
+            for (std::size_t index = 0; index < 3; ++index) {
+                const auto &creature = world.creatures()[index];
+                out += creature.cart;
+                REQUIRE(held(creature) <= (creature.cart ? settings.cart_load : evo::carry_limit));
+                most = std::max(most, held(creature));
+                if (creature.cart != had[index]) {
+                    // A cart changes hands in the camp only, with empty hands: taken out for a
+                    // piece that lies within its reach, and left when none does.
+                    CHECK(kinetra::distance(creature.position, camp.center) < settings.camp_radius);
+                    CHECK(held(creature) == 0);
+                    ++(creature.cart ? taken : returned);
+                    had[index] = creature.cart;
+                }
+            }
+            REQUIRE(static_cast<std::uint64_t>(camp.carts + out) == world.tally().carts);
+        }
+        CHECK(taken > 1);
+        CHECK(returned > 0);
+        CHECK(most > evo::carry_limit);
+        CHECK(evo::census(world).carts == static_cast<std::size_t>(taken - returned));
+
+        // All three die of age in the same tick. A cart that was out falls apart into its wood,
+        // beside what its puller carried; a piece may appear in that tick as well.
+        int carried = 0, out = 0;
+        std::size_t lying = 0;
+        while (!world.creatures().empty()) {
+            carried = out = 0;
+            for (const auto &creature : world.creatures()) {
+                carried += held(creature);
+                out += creature.cart;
+            }
+            lying = world.materials().size();
+            world.tick();
+        }
+        const auto left = lying + static_cast<std::size_t>(carried + out * settings.cart_wood);
+        CHECK(world.materials().size() >= left);
+        CHECK(world.materials().size() <= left + 1);
+        out_at_death += out;
+    }
+    // The check on a cart's wood means something: a cart was out when its puller died.
+    CHECK(out_at_death > 0);
+}
+
+TEST_CASE("with a cart a grazer goes for pieces as far as it smells food, and on foot for what it sees") {
+    int far = 0, on_foot = 0;
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        // The usual senses: sight reaches 6 units and smell 18. The fire keeps asking for wood.
+        auto settings = villagers(3);
+        settings.sense = evo::WorldSettings{}.sense;
+        settings.fire_wood_seconds = 2;
+        settings.population_limit = 3;
+        const float sight = settings.sense.radii * settings.creature_radius;
+        const std::vector<evo::Founder> founders{knowing(chaser(), 0, fire | building | farming | wheel)};
+        evo::World world(settings, seed, founders);
+        for (int tick = 0; tick < 60 * 240; ++tick) {
+            world.tick();
+            for (const auto &creature : world.creatures()) {
+                const auto target = world.attractor_of(creature);
+                const bool piece =
+                    target && std::ranges::any_of(world.materials(), [&](const evo::Loose &loose) {
+                        return loose.position == *target;
+                    });
+                if (!piece)
+                    continue;
+                const float away = kinetra::distance(*target, creature.position);
+                REQUIRE(away < sight * settings.smell_ranges);
+                if (away >= sight) {
+                    REQUIRE(creature.cart);
+                    ++far;
+                } else if (!creature.cart) {
+                    ++on_foot;
+                }
+            }
+        }
+    }
+    CHECK(far > 0);
+    CHECK(on_foot > 0);
+}
+
+TEST_CASE("in the light of its tribe's fire a grazer learns the crafts that made something at that camp") {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        // Tribe 0 holds a line that knows every craft and one that knows none; tribe 1 stands
+        // still. No try catches, so what the second line knows it has seen.
+        auto settings = villagers(8);
+        settings.half_extents = {9, 9};
+        settings.discovery_chance = settings.craft_chance = 0;
+        settings.population_limit = 8;
+        const std::uint8_t all = fire | building | farming | wheel;
+        const std::vector<evo::Founder> founders{
+            knowing(chaser(), 0, all), {chaser(), 0}, {evo::Brain{}, 1}, {evo::Brain{}, 1}};
+        evo::World world(settings, seed, founders);
+        const auto learners = [&] { return std::array{&world.creatures()[1], &world.creatures()[5]}; };
+        REQUIRE(learners()[0]->know_how == 0);
+        REQUIRE(learners()[1]->know_how == 0);
+        const auto all_know = [&] {
+            return std::ranges::all_of(learners(),
+                                       [&](const evo::Creature *c) { return c->know_how == all; });
+        };
+        while (!all_know() && world.seconds() < 300) {
+            world.tick();
+            // Never more than fire and what the camp shows by then.
+            const std::uint8_t shown = world.camps().empty() ? std::uint8_t{0} : world.camps()[0].shows;
+            for (const auto *learner : learners())
+                REQUIRE((learner->know_how & ~(fire | shown)) == 0);
+        }
+        REQUIRE(all_know());
+        REQUIRE(world.camps().size() == 1);
+        CHECK(world.camps()[0].shows == (building | farming | wheel));
+        CHECK(world.tally().found == 0);
+        for (const auto &creature : world.creatures())
+            CHECK((creature.know_how == all) == (creature.tribe == 0));
+    }
+}
+
 TEST_CASE("a settling world is the same from the same seed, and the recorded one on every platform") {
     evo::WorldSettings settings;
     settings.settling = true;
+    settings.crafts = 1;
     settings.discovery_chance = 0.2f;
     const std::vector<evo::Founder> founders{{chaser(), 0}};
     evo::World first(settings, 11, founders), second(settings, 11, founders), other(settings, 12, founders);
-    run(first, 1800);
-    run(second, 1800);
-    run(other, 1800);
+    run(first, 5400);
+    run(second, 5400);
+    run(other, 5400);
     CHECK(fingerprint(first) == fingerprint(second));
     CHECK(fingerprint(first) != fingerprint(other));
     CHECK(first.tally().delivered > 0);
-    CHECK(first.camps().size() > 1);
+    CHECK_FALSE(first.camps().empty());
+    CHECK(first.tally().fires_lit > 0);
     // Recorded on Linux with GCC; the same on every platform CI builds.
-    CHECK(fingerprint(first) == 2869347569799346590u);
+    CHECK(fingerprint(first) == 12496412860749236787u);
+
+    // The whole ladder, with tries that catch often enough to climb it in three minutes.
+    settings.crafts = static_cast<int>(evo::craft_count);
+    settings.craft_chance = 0.5f;
+    evo::World village(settings, 11, founders), again(settings, 11, founders);
+    run(village, 10800);
+    run(again, 10800);
+    CHECK(village_fingerprint(village) == village_fingerprint(again));
+    CHECK(village.tally().huts > 0);
+    CHECK(village.tally().ripened > 0);
+    CHECK(village.tally().carts > 0);
+    CHECK(village_fingerprint(village) == 4851001302110209081u);
 }
 
 TEST_CASE("invalid settling settings are refused") {
@@ -456,6 +881,29 @@ TEST_CASE("invalid settling settings are refused") {
     refused([](evo::WorldSettings &s) { s.fire_wood_seconds = 0; });
     refused([](evo::WorldSettings &s) { s.fire_rest_share = 1.1f; });
     refused([](evo::WorldSettings &s) { s.discovery_chance = -0.1f; });
+    refused([](evo::WorldSettings &s) { s.crafts = 0; });
+    refused([](evo::WorldSettings &s) { s.crafts = static_cast<int>(evo::craft_count) + 1; });
+    refused([](evo::WorldSettings &s) { s.craft_chance = 1.5f; });
+    refused([](evo::WorldSettings &s) { s.site_distance = 0; });
+    // A hut's shelter and a field lie in the light of the camp's fire.
+    refused([](evo::WorldSettings &s) { s.hut_shelter = s.fire_glow - s.site_distance + 0.1f; });
+    refused([](evo::WorldSettings &s) { s.field_radius = s.fire_glow - s.site_distance + 0.1f; });
+    refused([](evo::WorldSettings &s) { s.field_radius = s.food_radius; });
+    refused([](evo::WorldSettings &s) { s.hut_wood = 0; });
+    refused([](evo::WorldSettings &s) { s.hut_stone = -1; });
+    refused([](evo::WorldSettings &s) { s.sow_cost = -0.1f; });
+    refused([](evo::WorldSettings &s) { s.sow_seeds = 0; });
+    refused([](evo::WorldSettings &s) { s.field_seeds = s.sow_seeds - 1; });
+    refused([](evo::WorldSettings &s) { s.field_pieces = 0; });
+    refused([](evo::WorldSettings &s) { s.ripen_seconds = 0; });
+    refused([](evo::WorldSettings &s) { s.cart_limit = 0; });
+    refused([](evo::WorldSettings &s) { s.cart_load = evo::carry_limit - 1; });
+    // What a later craft makes must fit the half of a pile it may spend, unless fire is all.
+    refused([](evo::WorldSettings &s) { s.cart_wood = s.pile_limit - s.pile_limit / 2 + 1; });
+    evo::WorldSettings fire_only = valid;
+    fire_only.crafts = 1;
+    fire_only.cart_wood = fire_only.pile_limit;
+    CHECK_NOTHROW(evo::validate(fire_only));
     // Tools carry stones of their own; the two do not share a creature's hands yet.
     evo::WorldSettings both;
     both.habitat = evo::Habitat::rift;

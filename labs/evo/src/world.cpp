@@ -106,6 +106,18 @@ void validate(const WorldSettings &s) {
           s.hearth_stones >= 1 && s.fire_wood >= 1 && positive(s.fire_wood_seconds) &&
           share(s.fire_rest_share) && share(s.discovery_chance)))
         throw std::invalid_argument("Invalid settling settings");
+    // What the later crafts make stands in the camp's light, so a camp that fits holds it.
+    if (s.settling &&
+        !(s.crafts >= 1 && s.crafts <= static_cast<int>(craft_count) && positive(s.site_distance) &&
+          share(s.craft_chance) && positive(s.hut_shelter) && s.field_radius > s.food_radius &&
+          std::isfinite(s.field_radius) &&
+          s.site_distance + std::max(s.hut_shelter, s.field_radius) <= s.fire_glow && s.hut_wood >= 1 &&
+          s.hut_stone >= 0 && s.field_wood >= 1 && s.sow_cost >= 0 && std::isfinite(s.sow_cost) &&
+          s.sow_seeds >= 1 && s.field_seeds >= s.sow_seeds && s.field_pieces >= 1 &&
+          positive(s.ripen_seconds) && s.cart_wood >= 1 && s.cart_limit >= 1 && s.cart_load >= carry_limit &&
+          (s.crafts == 1 ||
+           s.pile_limit / 2 + std::max({s.hut_wood, s.field_wood, s.cart_wood}) <= s.pile_limit)))
+        throw std::invalid_argument("Invalid settings for the crafts after fire");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -287,8 +299,8 @@ std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const
     if (creature.role == Role::hunter) {
         for (const auto &prey : creatures_) {
             const float away = kinetra::distance(prey.position, creature.position);
-            // A hunter smells no grazer that stands in the light of a fire.
-            if (prey.role == Role::grazer && away < nearest && !lit(prey.position)) {
+            // A hunter smells no grazer that stands in the light of a fire or by a hut.
+            if (prey.role == Role::grazer && away < nearest && !sheltered(prey.position)) {
                 nearest = away;
                 attractor = prey.position;
             }
@@ -459,7 +471,7 @@ void World::hunt(Creature &hunter) {
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
         const auto &prey = creatures_[index];
         if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer || caught_[index] ||
-            kinetra::distance(prey.position, hunter.position) >= touch || lit(prey.position))
+            kinetra::distance(prey.position, hunter.position) >= touch || sheltered(prey.position))
             continue;
         caught_[index] = true;
         hunter.energy = std::min(settings_.energy_limit, hunter.energy + settings_.prey_energy);
@@ -544,14 +556,18 @@ void World::grow_piece() {
 }
 
 kinetra::Vec2 World::patch_point(const Patch &patch) {
-    // Drawn in the square around the patch until a point falls inside its disc, which about
-    // four of five do; free_point() keeps it out of a rock or wall the patch touches.
-    const kinetra::Vec2 reach{settings_.patch_radius, settings_.patch_radius};
-    const kinetra::Aabb square{patch.center - reach, patch.center + reach};
-    auto point = patch.center;
+    return disc_point(patch.center, settings_.patch_radius);
+}
+
+kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius) {
+    // Drawn in the square around the disc until a point falls inside it, which about four of
+    // five do; free_point() keeps it out of a rock or wall the disc touches.
+    const kinetra::Vec2 reach{radius, radius};
+    const kinetra::Aabb square{center - reach, center + reach};
+    auto point = center;
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
         point = free_point(settings_.food_radius, square);
-        if (kinetra::distance(point, patch.center) <= settings_.patch_radius - settings_.food_radius)
+        if (kinetra::distance(point, center) <= radius - settings_.food_radius)
             break;
     }
     return point;
@@ -612,6 +628,7 @@ void World::tick() {
     grow_food();
     if (settings_.settling) {
         burn_fires();
+        ripen_fields();
         leave_camps();
         grow_materials();
     }
@@ -634,15 +651,21 @@ Census census(const World &world) {
             ++count.hunters;
             continue;
         }
-        if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            ++count.knowing_fire;
+        for (std::size_t rung = 0; rung < craft_count; ++rung)
+            if ((creature.know_how & static_cast<std::uint8_t>(ladder[rung])) != 0)
+                ++count.knowing[rung];
+        if (creature.cart)
+            ++count.carts;
         if (count.tribes.size() <= creature.tribe)
             count.tribes.resize(std::size_t{creature.tribe} + 1);
         ++count.tribes[creature.tribe];
     }
     count.camps = world.camps().size();
-    count.fires = static_cast<std::size_t>(std::count_if(world.camps().begin(), world.camps().end(),
-                                                         [](const Camp &camp) { return camp.fire; }));
+    for (const auto &camp : world.camps()) {
+        count.fires += camp.fire ? 1u : 0u;
+        count.huts += camp.hut_count;
+        count.fields += camp.field ? 1u : 0u;
+    }
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));
         count.mean_energy = static_cast<float>(energy / static_cast<double>(count.population));

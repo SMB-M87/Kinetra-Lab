@@ -33,7 +33,7 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift] [--tools] [--patches] [--settle] [--handicap deaf|mute] "
+    "meadow|maze|rift] [--tools] [--patches] [--settle [--crafts N]] [--handicap deaf|mute] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
@@ -83,30 +83,53 @@ void print_census(const evo::World &world) {
     std::cout << '\n';
 }
 
-/// What a settling world came to: its camps and fires, who knows fire, the work done, and
-/// the first camp, find and fire of each tribe from the chronicle.
+/// The crafts by name, in the order of the ladder.
+constexpr std::array<std::string_view, evo::craft_count> craft_names{"fire", "building", "farming",
+                                                                     "the wheel"};
+
+/// What a settling world came to: its camps and what stands there, who knows which craft,
+/// the work done, and from the chronicle each tribe's first camp, finds, fire, hut and field.
 void print_settling(const evo::World &world) {
     const auto count = evo::census(world);
     const auto &tally = world.tally();
-    std::cout << "Settling: " << count.camps << " camps, " << count.fires << " fires burning, "
-              << count.knowing_fire << " of " << count.population - count.hunters << " grazers know fire\n"
-              << "Work: " << tally.gathered << " pieces gathered, " << tally.delivered << " delivered, "
-              << tally.tries << " tries, " << tally.found << " finds, " << tally.fires_lit << " fires lit\n";
-    constexpr std::array<std::pair<evo::EventKind, std::string_view>, 3> firsts{
-        {{evo::EventKind::camp_founded, "founded its first camp"},
-         {evo::EventKind::fire_found, "found fire"},
-         {evo::EventKind::fire_lit, "lit its first fire"}}};
+    std::cout << "Settling: " << count.camps << " camps, " << count.fires << " fires burning, " << count.huts
+              << " huts, " << count.fields << " fields, " << count.carts << " carts out\n"
+              << "Know-how: of " << count.population - count.hunters << " grazers";
+    for (std::size_t rung = 0; rung < static_cast<std::size_t>(world.settings().crafts); ++rung)
+        std::cout << (rung == 0 ? " " : ", ") << count.knowing[rung] << (rung == 0 ? " know " : " ")
+                  << craft_names[rung];
+    std::cout << "\nWork: " << tally.gathered << " pieces gathered, " << tally.delivered << " delivered, "
+              << tally.tries << " tries, " << tally.found << " finds, " << tally.fires_lit << " fires lit, "
+              << tally.huts << " huts raised, " << tally.fields << " fields laid out, " << tally.carts
+              << " carts made, " << tally.sown << " sowings\n";
     // Each tribe's first of each kind, in the order they happened.
-    std::vector<std::pair<evo::EventKind, std::uint8_t>> told;
-    for (const auto &event : world.chronicle())
-        for (const auto &[kind, words] : firsts) {
-            const std::pair key{kind, event.tribe};
-            if (event.kind != kind || std::find(told.begin(), told.end(), key) != told.end())
-                continue;
-            told.push_back(key);
-            std::cout << "Tribe " << int{event.tribe} << ' ' << words << " at "
-                      << static_cast<double>(event.tick) * world.settings().tick_seconds << " s\n";
-        }
+    struct First {
+        evo::EventKind kind;
+        evo::Craft craft;
+        std::uint8_t tribe;
+        bool operator==(const First &) const = default;
+    };
+    std::vector<First> told;
+    for (const auto &event : world.chronicle()) {
+        const First first{event.kind, event.craft, event.tribe};
+        const bool farming = event.craft == evo::Craft::farming;
+        std::string words;
+        if (event.kind == evo::EventKind::camp_founded)
+            words = "founded its first camp";
+        else if (event.kind == evo::EventKind::fire_lit)
+            words = "lit its first fire";
+        else if (event.kind == evo::EventKind::built)
+            words = farming ? "laid out its first field" : "raised its first hut";
+        else if (event.kind == evo::EventKind::craft_found)
+            for (std::size_t rung = 0; rung < evo::craft_count; ++rung)
+                if (evo::ladder[rung] == event.craft)
+                    words = "found " + std::string(craft_names[rung]);
+        if (words.empty() || std::find(told.begin(), told.end(), first) != told.end())
+            continue;
+        told.push_back(first);
+        std::cout << "Tribe " << int{event.tribe} << ' ' << words << " at "
+                  << static_cast<double>(event.tick) * world.settings().tick_seconds << " s\n";
+    }
 }
 using evo::school::HunterSchool;
 using evo::school::Schools;
@@ -519,6 +542,7 @@ int main(int argc, char **argv) {
         int frames = 0;
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false;
+        std::optional<int> crafts;
         std::optional<evo::Handicap> handicap;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -584,6 +608,9 @@ int main(int argc, char **argv) {
                 patches = true;
             else if (option == "--settle")
                 settle = true;
+            else if (option == "--crafts" && i + 1 < argc)
+                crafts = kinetra_lab::number_argument<int>(argv[++i], "Invalid number of crafts", 1,
+                                                           static_cast<int>(evo::craft_count));
             else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -593,6 +620,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--tools requires --habitat rift");
         if (tools && settle)
             throw std::invalid_argument("--settle and --tools do not go together yet");
+        if (crafts && !settle)
+            throw std::invalid_argument("--crafts is for --settle");
         if (tournament) {
             if (duel || load || schools || hunters || hunter_count || frames || record || report || speed ||
                 brain || keep || keep_every || code || handicap || settle)
@@ -653,6 +682,7 @@ int main(int argc, char **argv) {
             start.settings.experience_rate = evo::experience_learning_rate;
         start.settings.tools = tools;
         start.settings.settling = settle;
+        start.settings.crafts = crafts.value_or(start.settings.crafts);
         if (habitat != evo::Habitat::meadow)
             std::cout << "Habitat: " << habitat_name(habitat) << '\n';
         if (patches)

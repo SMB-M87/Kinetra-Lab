@@ -138,8 +138,35 @@ struct WorldSettings {
     float fire_wood_seconds{12}, fire_glow{6}, fire_rest_share{0.5f};
     /// A delivery by a creature that does not know fire, to a camp without a fire that holds
     /// what one takes, is a try: it uses the wood of a lighting and catches with this chance.
-    /// A try that catches teaches the creature fire.
+    /// A try that catches teaches the creature fire. The later crafts are tried the same way.
     float discovery_chance{0.05f};
+    /// How many crafts of the ladder (evo/settling.h) can be found, from fire up: 1 is fire
+    /// alone. A camp makes what the later crafts make only while its fire burns, and from the
+    /// wood beyond half of `pile_limit`, which stays for the fire. A hut and a field stand
+    /// `site_distance` from the camp's center, in one of six directions that is clear of
+    /// rocks and walls. A try at one of them catches with `craft_chance`: such tries are
+    /// rarer than tries at fire, since each waits for a pile beyond half full.
+    int crafts{static_cast<int>(craft_count)};
+    float site_distance{4}, craft_chance{0.15f};
+    /// Building: a hut takes `hut_wood` wood and `hut_stone` stone. Within `hut_shelter` of a
+    /// hut no hunter smells or catches a grazer, whether a fire burns or not.
+    int hut_wood{4}, hut_stone{2};
+    float hut_shelter{1.5f};
+    /// Farming: a field takes `field_wood` wood and is a round plot of `field_radius`. A fed
+    /// grazer that knows farming sows there: it pays `sow_cost` energy for `sow_seeds` seeds,
+    /// while the field then holds `field_seeds` at most. A seed ripens every `ripen_seconds`
+    /// into a piece of food on the field, while fewer than `field_pieces` lie there.
+    int field_wood{4};
+    float field_radius{2}, sow_cost{0.5f};
+    int sow_seeds{2}, field_seeds{6}, field_pieces{8};
+    float ripen_seconds{3};
+    /// The wheel: a cart takes `cart_wood` wood, and a camp makes one while its tribe has
+    /// fewer than `cart_limit` for each of its camps, waiting or out. A grazer that knows the
+    /// wheel takes one out at its camp when a piece its tribe wants lies within smell's reach.
+    /// With the cart it goes for pieces that far off, where on foot it fetches what it sees,
+    /// and carries `cart_load` of them. It leaves the cart at its camp when nothing is left to
+    /// fetch. A cart whose puller dies falls apart into its wood.
+    int cart_wood{4}, cart_limit{2}, cart_load{6};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -149,7 +176,9 @@ struct WorldSettings {
 /// than a piece of food, at least one piece each, and room: a diameter below the meadow's
 /// smaller half extent, and in a maze a patch that fits its narrowest lane. Settling needs
 /// positive sizes and times, counts of one or more, a light that reaches past the camp, camps
-/// spaced at least two lights apart, shares and chances within [0, 1], and no `tools`.
+/// spaced at least two lights apart, shares and chances within [0, 1], no `tools`, a ladder of
+/// one craft or more, huts and a field that lie in the camp's light, and a cart that carries
+/// no less than a creature on foot.
 void validate(const WorldSettings &settings);
 
 /// `settings` with the lab's patch regime, where a call could carry news: three patches, a
@@ -199,8 +228,11 @@ struct Creature {
     bool at_rift_gate{};
     /// Tools and their learned use belong to the creature during its lifetime.
     Crafting crafting;
-    /// Pieces of material it carries, indexed by Material; carry_limit at most together.
+    /// Pieces of material it carries, indexed by Material; carry_limit at most together, or
+    /// WorldSettings::cart_load with a cart.
     std::array<std::uint8_t, material_kinds> carried{};
+    /// Whether it pulls a cart.
+    bool cart{};
     /// The crafts it knows, a bit per Craft (evo/settling.h).
     std::uint8_t know_how{};
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
@@ -223,8 +255,10 @@ struct Tally {
     /// Loose stones gathered, wedges crafted, placement attempts, and placements that damaged the gate.
     std::uint64_t stones_collected{}, wedges_crafted{}, wedges_used{}, useful_wedges{};
     /// Settling: loose pieces picked up, pieces delivered to a camp, tries at a craft nobody
-    /// there knew, tries that found it, and fires lit.
+    /// there knew, tries that found it, and fires lit; huts raised, fields laid out, carts
+    /// made, sowings, and seeds that ripened into food.
     std::uint64_t gathered{}, delivered{}, tries{}, found{}, fires_lit{};
+    std::uint64_t huts{}, fields{}, carts{}, sown{}, ripened{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -281,6 +315,8 @@ class World {
     std::span<const Event> chronicle() const { return chronicle_; }
     /// Whether `point` lies in the light of a burning fire.
     bool lit(kinetra::Vec2 point) const;
+    /// Whether a grazer at `point` is out of a hunter's reach: in the light of a fire, or by a hut.
+    bool sheltered(kinetra::Vec2 point) const;
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision. A deaf creature's hearing senses are zero.
@@ -343,8 +379,21 @@ class World {
     /// tribe, picks up, founds a camp, delivers and uses what the camp holds.
     void settle(Creature &creature);
     void use_camp(Camp &camp, Creature &creature);
+    /// Lays the hearth and lights the fire, or tries to; whether it lit or tried.
+    bool tend_fire(Camp &camp, Creature &creature);
+    /// Whether `camp` has use and room for one more of what `craft` makes.
+    bool wants(const Camp &camp, Craft craft) const;
+    void raise(Camp &camp, Craft craft);
+    /// A place for a hut or a field of `radius` at `camp`, clear of rocks, walls and what stands there.
+    std::optional<kinetra::Vec2> free_site(const Camp &camp, float radius) const;
+    bool clear(kinetra::Vec2 center, float radius) const;
+    int stones_wanted(const Camp &camp) const;
+    int load_limit(const Creature &creature) const;
+    /// How far a creature with a cart goes for a piece: as far as it smells food.
+    float haul_reach() const;
     void grow_materials();
     void burn_fires();
+    void ripen_fields();
     void leave_camps();
     void drop_carried(const Creature &creature);
     bool can_settle(const Creature &creature) const;
@@ -352,8 +401,19 @@ class World {
     std::optional<kinetra::Vec2> settle_target(const Creature &creature, float reach) const;
     /// The nearest camp of its tribe, as an index into camps_.
     std::optional<std::size_t> home_of(const Creature &creature) const;
-    /// The nearest loose piece within `reach` that `home`, or a creature without one, wants.
-    std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach, const Camp *home) const;
+    /// A point in the disc of `radius` around `center` for a piece of food, clear of rocks and walls.
+    kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius);
+    /// Whether `camp` takes more of the material `kind`, an index by Material.
+    bool takes(const Camp &camp, std::size_t kind) const;
+    /// How many more pieces of each kind `tribe` has use for: what its camps have room for,
+    /// less what its creatures carry. Above zero for every kind while it has no camp.
+    std::array<int, material_kinds> demand_of(std::uint8_t tribe) const;
+    /// The camp `creature` carries its load to: the nearest of its tribe that takes a kind it
+    /// carries, or else the nearest of its tribe.
+    std::optional<std::size_t> camp_for(const Creature &creature) const;
+    /// The nearest loose piece within `reach` of a kind that `demand` is above zero for.
+    std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach,
+                                            const std::array<int, material_kinds> &demand) const;
     bool camp_fits(kinetra::Vec2 center) const;
     bool hunter_in_sight(const Creature &creature) const;
     bool can_work(const Creature &creature) const;
@@ -393,8 +453,10 @@ struct Census {
     std::size_t hunters{};
     /// The living that call (Action::call above zero), hunters included.
     std::size_t calling{};
-    /// Settling: the grazers that know fire, the camps, and the fires that burn.
-    std::size_t knowing_fire{}, camps{}, fires{};
+    /// Settling: the grazers that know each craft, in the order of the ladder; the camps, the
+    /// fires that burn, the huts and fields that stand, and the grazers that pull a cart.
+    std::array<std::size_t, craft_count> knowing{};
+    std::size_t camps{}, fires{}, huts{}, fields{}, carts{};
 };
 
 /// Counts `world` as it stands.

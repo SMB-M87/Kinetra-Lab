@@ -108,6 +108,10 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-alone kinetra_evo
+    "^--crafts is for --settle" --unschooled --crafts 2 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-none kinetra_evo
+    "^Invalid number of crafts" --unschooled --settle --crafts 0 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
     "^--settle and --tools do not go together yet" --unschooled --habitat rift --tools --settle --seconds 5)
 if(BUILD_TESTING)
@@ -122,5 +126,9 @@ if(BUILD_TESTING)
     # A settling meadow says so before the census and sums up its camps and its work after it.
     add_test(NAME kinetra_evo_arguments:settle COMMAND kinetra_evo --unschooled --settle --seconds 5)
     set_tests_properties(kinetra_evo_arguments:settle PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "Settling: wood and stone appear.*\nSettling: [0-9]+ camps, [0-9]+ fires burning, [0-9]+ of [0-9]+ grazers know fire\nWork: [0-9]+ pieces gathered, [0-9]+ delivered, ")
+        PASS_REGULAR_EXPRESSION "Settling: wood and stone appear.*\nSettling: [0-9]+ camps, [0-9]+ fires burning, [0-9]+ huts, [0-9]+ fields, [0-9]+ carts out\nKnow-how: of [0-9]+ grazers [0-9]+ know fire, [0-9]+ building, [0-9]+ farming, [0-9]+ the wheel\nWork: [0-9]+ pieces gathered, [0-9]+ delivered, ")
+    # With one craft the ladder ends at fire, and the summary names no other.
+    add_test(NAME kinetra_evo_arguments:crafts COMMAND kinetra_evo --unschooled --settle --crafts 1 --seconds 5)
+    set_tests_properties(kinetra_evo_arguments:crafts PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Know-how: of [0-9]+ grazers [0-9]+ know fire\nWork: ")
 endif()
