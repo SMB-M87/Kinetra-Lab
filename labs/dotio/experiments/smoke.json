@@ -1,9 +1,9 @@
 {
   "lab": "dotio",
-  "description": "Smoke experiment: both wander modes, every difficulty, two seeds, for the CTest run",
+  "description": "Smoke experiment: both wander modes, every difficulty, the mixed player on Hard and the capture game with one pursuer (#248), two seeds, for the CTest run",
   "seconds": 10,
   "budgetSeconds": 30,
-  "scenarios": ["easy", "medium", "hard"],
+  "scenarios": ["easy", "medium", "hard", "hard:mixed", "capture-1"],
   "seeds": [1, 2],
   "variants": {
     "steering": {},

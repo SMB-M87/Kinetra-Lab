@@ -1,0 +1,19 @@
+{
+  "lab": "dotio",
+  "description": "Game search on Hard (#248): today's pursuit (strength 0) against the default level 2, with today's walker and with the mixed player, thirty seeds of three minutes; it passes when the pursuit duration is better beyond 10 %, pursuit success not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than 10 %. Until #248's step 8 gives level 2 its search, the candidate plays strength 0 too, so the gate toward a gain fails by design; step 9 adds level 4, reported",
+  "seconds": 180,
+  "budgetSeconds": 60,
+  "scenarios": ["hard", "hard:mixed"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "today",
+  "gates": [
+    {"metric": "pursuit_s", "rule": "better", "margin": 0.1},
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "stuck", "rule": "not_worse", "floor": 0, "relative": 0.1}
+  ],
+  "variants": {
+    "today": {"strength": 0},
+    "level-2": {"strength": 0}
+  }
+}
