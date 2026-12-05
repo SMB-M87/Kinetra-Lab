@@ -85,16 +85,17 @@ void print_census(const evo::World &world) {
 }
 
 /// The crafts by name, in the order of the ladder.
-constexpr std::array<std::string_view, evo::craft_count> craft_names{"fire", "building", "farming",
-                                                                     "the wheel"};
+constexpr std::array<std::string_view, evo::craft_count> craft_names{"fire",      "building", "farming",
+                                                                     "the wheel", "smelting", "the engine"};
 
 /// What a settling world came to: its camps and what stands there, who knows which craft,
-/// the work done, and from the chronicle each tribe's first camp, finds, fire, hut and field.
+/// the work done, and from the chronicle each tribe's first camp, finds, fire, hut, field, kiln and engine.
 void print_settling(const evo::World &world) {
     const auto count = evo::census(world);
     const auto &tally = world.tally();
     std::cout << "Settling: " << count.camps << " camps, " << count.fires << " fires burning, " << count.huts
-              << " huts, " << count.fields << " fields, " << count.carts << " carts out\n"
+              << " huts, " << count.fields << " fields, " << count.carts << " carts out, " << count.kilns
+              << " kilns, " << count.engines << " engines, " << count.metal << " pieces of metal\n"
               << "Know-how: of " << count.population - count.hunters << " grazers";
     for (std::size_t rung = 0; rung < static_cast<std::size_t>(world.settings().crafts); ++rung)
         std::cout << (rung == 0 ? " " : ", ") << count.knowing[rung] << (rung == 0 ? " know " : " ")
@@ -103,6 +104,9 @@ void print_settling(const evo::World &world) {
               << tally.tries << " tries, " << tally.found << " finds, " << tally.fires_lit << " fires lit, "
               << tally.huts << " huts raised, " << tally.fields << " fields laid out, " << tally.carts
               << " carts made, " << tally.sown << " sowings\n"
+              << "Industry: " << tally.kilns << " kilns built, " << tally.smelted
+              << " pieces of metal smelted, " << tally.engines << " engines made, " << tally.engine_sown
+              << " sowings by engines, " << tally.smothered << " pieces of food lost to smoke\n"
               << std::setprecision(2) << "Diligence: " << count.diligence << " on average, from "
               << count.least_diligence << " to " << count.most_diligence << "; founders have "
               << world.settings().diligence << ", and a child's differs by a step of "
@@ -117,14 +121,16 @@ void print_settling(const evo::World &world) {
     std::vector<First> told;
     for (const auto &event : world.chronicle()) {
         const First first{event.kind, event.craft, event.tribe};
-        const bool farming = event.craft == evo::Craft::farming;
         std::string words;
         if (event.kind == evo::EventKind::camp_founded)
             words = "founded its first camp";
         else if (event.kind == evo::EventKind::fire_lit)
             words = "lit its first fire";
         else if (event.kind == evo::EventKind::built)
-            words = farming ? "laid out its first field" : "raised its first hut";
+            words = event.craft == evo::Craft::farming    ? "laid out its first field"
+                    : event.craft == evo::Craft::smelting ? "built its first kiln"
+                    : event.craft == evo::Craft::engine   ? "made its first engine"
+                                                          : "raised its first hut";
         else if (event.kind == evo::EventKind::craft_found)
             for (std::size_t rung = 0; rung < evo::craft_count; ++rung)
                 if (evo::ladder[rung] == event.craft)

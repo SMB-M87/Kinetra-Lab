@@ -318,6 +318,8 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
     settings.sense.radii = 64;
     settings.material_per_second = 4;
     settings.fire_wood_seconds = 1e6f;
+    // The ladder up to the wheel: a kiln's smoke would lie over the ground that is looked at.
+    settings.crafts = 4;
     std::uint8_t all = 0;
     for (const auto craft : evo::ladder)
         all |= static_cast<std::uint8_t>(craft);
@@ -367,6 +369,76 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
     CHECK(is_color(pixel_at(runtime, cart), wood));
     CHECK(is_color(pixel_at(runtime, cart + Vec2{0, 0.5f * unit}), wheel));
     CHECK(is_color(pixel_at(runtime, cart - Vec2{0, 0.5f * unit}), wheel));
+}
+
+TEST_CASE("a camp with industry shows its kiln, the smoke of its work and the engine by its field") {
+    kinetra::Runtime runtime("Evo industry", 1280, 800);
+    runtime.reader().read_back(true);
+    // Three grazers that know every craft build a kiln and an engine. Their fire burns its
+    // wood, so deliveries, and with them the work, go on. The picture is taken while the kiln
+    // works; a grazer may stand in it.
+    auto settings = evo::testing::bare(3, 0);
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.population_limit = 3;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    std::uint8_t all = 0;
+    for (const auto craft : evo::ladder)
+        all |= static_cast<std::uint8_t>(craft);
+    auto session = evo::create_session(
+        5, {{evo::testing::chaser(), 2, evo::Role::grazer, evo::Handicap::none, all}}, settings);
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto &world = application.world();
+    const auto industrial = [&] {
+        return world.camps().size() == 1 && world.camps()[0].kiln && world.camps()[0].engine &&
+               world.camps()[0].kiln->working;
+    };
+    for (int step = 0; step < 60 * 600 && !industrial(); ++step)
+        application.advance(1, {}, runtime.camera);
+    REQUIRE(industrial());
+    const auto &camp = world.camps()[0];
+    REQUIRE(camp.field);
+    session->render(runtime);
+
+    const float unit = settings.creature_radius;
+    const kinetra::Color brick{0.62f, 0.26f, 0.17f}, flame{1.00f, 0.55f, 0.10f}, haze{0.11f, 0.11f, 0.12f},
+        metal{0.66f, 0.72f, 0.80f}, wheel{0.20f, 0.15f, 0.10f};
+    const auto kiln = camp.kiln->center;
+    CHECK(is_color(pixel_at(runtime, kiln + Vec2{0, 0.6f * unit}), brick));
+    CHECK(is_color(pixel_at(runtime, kiln + Vec2{0.7f * unit, 0}), brick));
+    CHECK(is_color(pixel_at(runtime, kiln + Vec2{0, -0.5f * unit}), flame));
+    // Its smoke lies as gray ground around it, outside the light of the fire; a loose piece
+    // may cover some of the points.
+    constexpr std::array<Vec2, 8> around{{{1, 0},
+                                          {.707f, .707f},
+                                          {0, 1},
+                                          {-.707f, .707f},
+                                          {-1, 0},
+                                          {-.707f, -.707f},
+                                          {0, -1},
+                                          {.707f, -.707f}}};
+    int looked = 0, hazy = 0;
+    for (const auto direction : around) {
+        const auto point = kiln + direction * (settings.smoke_reach * 0.9f);
+        if (kinetra::distance(point, camp.center) <= settings.fire_glow + unit ||
+            !world.bounds().expanded({-unit, -unit}).overlaps({point, point}))
+            continue;
+        ++looked;
+        hazy += is_color(pixel_at(runtime, point), haze);
+        CHECK(world.smoky(point));
+    }
+    REQUIRE(looked >= 2);
+    CHECK(hazy >= looked - 1);
+    // The engine: its metal body, and its flywheel at the lower left.
+    const auto engine = camp.field->center + Vec2{0, 0.75f * settings.field_radius};
+    CHECK(is_color(pixel_at(runtime, engine + Vec2{0.5f, 0.3f} * unit), metal));
+    CHECK(is_color(pixel_at(runtime, engine + Vec2{-0.4f, -0.55f} * unit), wheel));
 }
 
 TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {

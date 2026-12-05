@@ -167,6 +167,20 @@ struct WorldSettings {
     /// and carries `cart_load` of them. It leaves the cart at its camp when nothing is left to
     /// fetch. A cart whose puller dies falls apart into its wood.
     int cart_wood{4}, cart_limit{2}, cart_load{6};
+    /// Smelting: a kiln takes `kiln_wood` wood and `kiln_stone` stone and stands on a site of
+    /// the camp, one per camp. While the camp's fire burns it makes a piece of metal every
+    /// `smelt_seconds` from one stone and one piece of wood beyond the fire's reserve, until
+    /// the camp holds `metal_limit` pieces; a camp with a kiln keeps `smelt_stones` stones for
+    /// it. A kiln that works smokes: within `smoke_reach` of it no food grows, except on a field.
+    int kiln_wood{2}, kiln_stone{4}, metal_limit{4}, smelt_stones{2};
+    float smelt_seconds{6}, smoke_reach{8};
+    /// The engine: it takes `engine_metal` metal and `engine_wood` wood and stands by the
+    /// camp's field, one per camp. It runs while the fire burns and the camp holds metal:
+    /// then it sows the field without a grazer, `sow_seeds` seeds every `engine_seconds`
+    /// while the field has room, and a seed ripens in `engine_ripen` of `ripen_seconds`.
+    /// Every `engine_wear` of its sowings wear out a piece of metal.
+    int engine_metal{2}, engine_wood{2}, engine_wear{4};
+    float engine_seconds{3}, engine_ripen{0.5f};
     /// How much a grazer of a settling world works is a trait of its line, its diligence,
     /// from 0 to 1: it works while it holds at least `breed_energy * (1 - diligence)`, so
     /// at 0 it never works and at 1 it works however hungry. A founder has `diligence`; the
@@ -266,9 +280,12 @@ struct Tally {
     std::uint64_t stones_collected{}, wedges_crafted{}, wedges_used{}, useful_wedges{};
     /// Settling: loose pieces picked up, pieces delivered to a camp, tries at a craft nobody
     /// there knew, tries that found it, and fires lit; huts raised, fields laid out, carts
-    /// made, sowings, and seeds that ripened into food.
+    /// made, sowings by grazers, and seeds that ripened into food.
     std::uint64_t gathered{}, delivered{}, tries{}, found{}, fires_lit{};
     std::uint64_t huts{}, fields{}, carts{}, sown{}, ripened{};
+    /// Kilns built, pieces of metal smelted, engines made, sowings by engines, and pieces of
+    /// food that did not grow because their place lay in a kiln's smoke.
+    std::uint64_t kilns{}, smelted{}, engines{}, engine_sown{}, smothered{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -327,6 +344,8 @@ class World {
     bool lit(kinetra::Vec2 point) const;
     /// Whether a grazer at `point` is out of a hunter's reach: in the light of a fire, or by a hut.
     bool sheltered(kinetra::Vec2 point) const;
+    /// Whether `point` lies in the smoke of a kiln that works: no food grows there.
+    bool smoky(kinetra::Vec2 point) const;
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision. A deaf creature's hearing senses are zero.
@@ -404,6 +423,15 @@ class World {
     void grow_materials();
     void burn_fires();
     void ripen_fields();
+    /// The kilns' work of one tick: metal from stone and wood, and whether each smokes.
+    void smelt();
+    /// The engines' work of one tick: sowings without a grazer, and their wear.
+    void run_engines();
+    /// What a piece of work of `craft` takes from a camp.
+    struct Cost {
+        int wood{}, stone{}, metal{};
+    };
+    Cost cost_of(Craft craft) const;
     void leave_camps();
     void drop_carried(const Creature &creature);
     bool can_settle(const Creature &creature) const;
@@ -464,9 +492,11 @@ struct Census {
     /// The living that call (Action::call above zero), hunters included.
     std::size_t calling{};
     /// Settling: the grazers that know each craft, in the order of the ladder; the camps, the
-    /// fires that burn, the huts and fields that stand, and the grazers that pull a cart.
+    /// fires that burn, the huts and fields that stand, and the grazers that pull a cart; the
+    /// kilns and engines that stand, the kilns that smoke, and the metal the camps hold.
     std::array<std::size_t, craft_count> knowing{};
     std::size_t camps{}, fires{}, huts{}, fields{}, carts{};
+    std::size_t kilns{}, smoking{}, engines{}, metal{};
     /// The mean diligence of the grazers, and the lowest and highest among them; zero without any.
     float diligence{}, least_diligence{}, most_diligence{};
 };

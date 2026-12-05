@@ -121,6 +121,14 @@ void validate(const WorldSettings &s) {
           (s.crafts == 1 ||
            s.pile_limit / 2 + std::max({s.hut_wood, s.field_wood, s.cart_wood}) <= s.pile_limit)))
         throw std::invalid_argument("Invalid settings for the crafts after fire");
+    if (s.settling &&
+        !(s.kiln_wood >= 1 && s.kiln_stone >= 1 && s.metal_limit >= 1 && s.smelt_stones >= 1 &&
+          positive(s.smelt_seconds) && s.smoke_reach >= 0 && std::isfinite(s.smoke_reach) &&
+          s.engine_metal >= 1 && s.engine_metal <= s.metal_limit && s.engine_wood >= 0 &&
+          s.engine_wear >= 1 && positive(s.engine_seconds) && positive(s.engine_ripen) &&
+          s.engine_ripen <= 1 &&
+          (s.crafts <= 4 || s.pile_limit / 2 + std::max(s.kiln_wood, s.engine_wood) <= s.pile_limit)))
+        throw std::invalid_argument("Invalid settings for the kiln and the engine");
     if (s.settling && !(share(s.diligence) && s.diligence_drift >= 0 && std::isfinite(s.diligence_drift)))
         throw std::invalid_argument("Invalid diligence settings");
     if (s.food_patches == 0)
@@ -556,13 +564,20 @@ void World::grow_food() {
 }
 
 void World::grow_piece() {
+    // A piece whose place lies in a kiln's smoke does not grow; its place is drawn all the same.
+    const auto grow = [&](kinetra::Vec2 point) {
+        if (smoky(point))
+            ++tally_.smothered;
+        else
+            food_.push_back(point);
+    };
     if (patches_.empty()) {
-        food_.push_back(free_point(settings_.food_radius));
+        grow(free_point(settings_.food_radius));
         return;
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
-    food_.push_back(patch_point(patch));
+    grow(patch_point(patch));
     // A wilted patch leaves its pieces behind and sprouts somewhere else.
     if (++patch.grown >= settings_.patch_pieces)
         patch = {free_point(settings_.patch_radius)};
@@ -641,6 +656,8 @@ void World::tick() {
     grow_food();
     if (settings_.settling) {
         burn_fires();
+        smelt();
+        run_engines();
         ripen_fields();
         leave_camps();
         grow_materials();
@@ -684,6 +701,10 @@ Census census(const World &world) {
         count.fires += camp.fire ? 1u : 0u;
         count.huts += camp.hut_count;
         count.fields += camp.field ? 1u : 0u;
+        count.kilns += camp.kiln ? 1u : 0u;
+        count.smoking += camp.kiln && camp.kiln->working ? 1u : 0u;
+        count.engines += camp.engine ? 1u : 0u;
+        count.metal += static_cast<std::size_t>(camp.metal);
     }
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));

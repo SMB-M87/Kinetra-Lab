@@ -28,7 +28,9 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     patch_color{0.11f, 0.20f, 0.11f}, wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f},
     camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f}, flame_color{1.00f, 0.55f, 0.10f},
     flame_core{1.00f, 0.90f, 0.45f}, soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f},
-    hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f};
+    hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f},
+    smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f},
+    metal_color{0.66f, 0.72f, 0.80f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -91,11 +93,17 @@ void draw_load(Runtime &runtime, const Creature &creature, float radius) {
         }
 }
 
-/// The ground of the camps, below everything that lies or walks on it: the light of a fire
-/// as warmer ground, and the camp as trodden ground with a ring in its tribe's color.
+/// The ground of the camps, below everything that lies or walks on it: the smoke of a kiln
+/// that works as gray ground inside a gray ring, the light of a fire as warmer ground over
+/// it, and the camp as trodden ground with a ring in its tribe's color.
 void draw_camp_grounds(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
+    for (const auto &camp : world.camps())
+        if (camp.kiln && camp.kiln->working) {
+            renderer.circle(camp.kiln->center, settings.smoke_reach, smoke_floor);
+            kinetra::draw_debug_circle(runtime, camp.kiln->center, settings.smoke_reach, smoke_color);
+        }
     for (const auto &camp : world.camps())
         if (camp.fire)
             renderer.circle(camp.center, settings.fire_glow, glow_floor);
@@ -128,8 +136,37 @@ void draw_cart(Runtime &runtime, Vec2 center, Vec2 along, float unit) {
     renderer.circle(center - side, .20f * unit, wheel_color);
 }
 
-/// What stands in a camp: its pile, a row of wood above a row of stone, its hearth as a ring
-/// of stones, its fire, which flickers with the world's ticks, its huts and its waiting carts.
+/// A kiln at `center`: a brick stack with a mouth that glows while it works, under puffs of
+/// smoke that rise in turn with the world's ticks.
+void draw_kiln(Runtime &runtime, Vec2 center, bool working, std::uint64_t ticks, float unit) {
+    auto &renderer = runtime.renderer();
+    renderer.box(center, Vec2{.9f, 1.1f} * unit, 0, brick_color);
+    renderer.circle(center + Vec2{0, -.5f * unit}, .45f * unit, working ? flame_color : wheel_color);
+    if (!working)
+        return;
+    // Three puffs, each a third of a second higher than the one below it.
+    const auto phase = static_cast<float>((ticks / 20) % 3);
+    for (int puff = 0; puff < 3; ++puff) {
+        const float height = 1.6f + .9f * static_cast<float>(puff) + .3f * phase;
+        renderer.circle(center + Vec2{.25f * static_cast<float>(puff), height} * unit,
+                        (.38f + .14f * static_cast<float>(puff)) * unit, smoke_color);
+    }
+}
+
+/// An engine at `center`: a metal body on a flywheel, with a puff above it while it runs.
+void draw_engine(Runtime &runtime, Vec2 center, bool running, std::uint64_t ticks, float unit) {
+    auto &renderer = runtime.renderer();
+    renderer.box(center, Vec2{.9f, .6f} * unit, 0, metal_color);
+    renderer.circle(center + Vec2{-.4f, -.3f} * unit, .38f * unit, wheel_color);
+    renderer.circle(center + Vec2{-.4f, -.3f} * unit, .14f * unit, metal_color);
+    if (running)
+        renderer.circle(center + Vec2{.5f, 1.f + .3f * static_cast<float>((ticks / 20) % 2)} * unit,
+                        .28f * unit, smoke_color);
+}
+
+/// What stands in a camp: its pile, a row of wood above a row of stone and below one of
+/// metal, its hearth as a ring of stones, its fire, which flickers with the world's ticks, its
+/// huts, its kiln, the engine by its field and its waiting carts.
 void draw_camps(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
@@ -151,6 +188,9 @@ void draw_camps(Runtime &runtime, const World &world) {
         for (int piece = 0; piece < std::min(shown, camp.stock[1]); ++piece)
             renderer.box(pile + Vec2{static_cast<float>(piece) * .44f * unit, -.30f * unit},
                          Vec2{.18f, .18f} * unit, 0, cobble_color);
+        for (int piece = 0; piece < std::min(shown, camp.metal); ++piece)
+            renderer.box(pile + Vec2{static_cast<float>(piece) * .44f * unit, .95f * unit},
+                         Vec2{.20f, .12f} * unit, 0, metal_color);
         if (camp.hearth)
             for (const auto direction : around)
                 renderer.circle(camp.center + direction * (1.1f * unit), .26f * unit, cobble_color);
@@ -164,6 +204,11 @@ void draw_camps(Runtime &runtime, const World &world) {
             renderer.box(camp.huts[hut], Vec2{1.5f, 1.2f} * unit, 0, hut_wall);
             renderer.box(camp.huts[hut] + Vec2{0, .5f * unit}, Vec2{1.7f, .7f} * unit, 0, hut_roof);
         }
+        if (camp.kiln)
+            draw_kiln(runtime, camp.kiln->center, camp.kiln->working, world.ticks(), unit);
+        if (camp.engine && camp.field)
+            draw_engine(runtime, camp.field->center + Vec2{0, .75f * settings.field_radius},
+                        camp.fire && camp.metal > 0, world.ticks(), unit);
         for (int cart = 0; cart < camp.carts; ++cart)
             draw_cart(runtime,
                       camp.center + Vec2{settings.camp_radius * .6f,
@@ -379,17 +424,23 @@ void draw_statistics(Runtime &runtime, const Application &application) {
         kinetra::hud::draw_line(runtime, line, 4, stone_color);
     }
     if (world.settings().settling) {
-        std::snprintf(line, sizeof line, "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  DELIVERED %llu",
+        std::snprintf(line, sizeof line,
+                      "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  KILNS %u  ENGINES %u  METAL %u  "
+                      "DELIVERED %llu",
                       static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
                       static_cast<unsigned>(count.huts), static_cast<unsigned>(count.fields),
-                      static_cast<unsigned>(count.carts), static_cast<unsigned long long>(tally.delivered));
+                      static_cast<unsigned>(count.carts), static_cast<unsigned>(count.kilns),
+                      static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
+                      static_cast<unsigned long long>(tally.delivered));
         kinetra::hud::draw_line(runtime, line, 4, flame_color);
-        constexpr std::array<std::string_view, craft_count> crafts{"FIRE", "BUILDING", "FARMING",
-                                                                   "THE WHEEL"};
+        constexpr std::array<std::string_view, craft_count> crafts{"FIRE",      "BUILDING", "FARMING",
+                                                                   "THE WHEEL", "SMELTING", "THE ENGINE"};
         std::snprintf(line, sizeof line,
-                      "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  DILIGENCE %.2f",
+                      "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  SMELTING %u  THE ENGINE %u  "
+                      "DILIGENCE %.2f",
                       static_cast<unsigned>(count.knowing[0]), static_cast<unsigned>(count.knowing[1]),
                       static_cast<unsigned>(count.knowing[2]), static_cast<unsigned>(count.knowing[3]),
+                      static_cast<unsigned>(count.knowing[4]), static_cast<unsigned>(count.knowing[5]),
                       static_cast<double>(count.diligence));
         kinetra::hud::draw_line(runtime, line, 5, flame_color);
         if (!world.chronicle().empty()) {
@@ -412,7 +463,10 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                 words = "LOST A FIRE";
                 break;
             case EventKind::built:
-                words = event.craft == Craft::farming ? "LAID OUT A FIELD" : "RAISED A HUT";
+                words = event.craft == Craft::farming    ? "LAID OUT A FIELD"
+                        : event.craft == Craft::smelting ? "BUILT A KILN"
+                        : event.craft == Craft::engine   ? "MADE AN ENGINE"
+                                                         : "RAISED A HUT";
                 break;
             case EventKind::camp_left:
                 words = "LEFT A CAMP";
