@@ -34,7 +34,9 @@ constexpr const char *usage =
     "meadow|maze] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
-    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]";
+    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
+    "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
+    "[--seed N] [--habitat meadow|maze] [--imitation]";
 
 /// The columns of the census, each as wide as its heading needs.
 constexpr std::array<std::string_view, 17> columns{
@@ -306,6 +308,117 @@ void print_verdict(const evo::World &world, const Start &start) {
               << '\n';
 }
 
+struct TournamentRules {
+    std::uint32_t seed;
+    std::uint64_t seconds;
+    evo::Habitat habitat;
+    float imitation_rate;
+};
+
+struct Standing {
+    std::size_t entry;
+    std::size_t wins{}, draws{}, losses{};
+
+    std::size_t points() const {
+        constexpr std::size_t win_points = 3;
+        return win_points * wins + draws;
+    }
+};
+
+void score_leg(DuelOutcome outcome, Standing &first, Standing &second) {
+    switch (outcome) {
+    case DuelOutcome::first:
+        ++first.wins;
+        ++second.losses;
+        break;
+    case DuelOutcome::draw:
+        ++first.draws;
+        ++second.draws;
+        break;
+    case DuelOutcome::second:
+        ++first.losses;
+        ++second.wins;
+        break;
+    }
+}
+
+DuelResult tournament_leg(const evo::Decoded &first, const evo::Decoded &second,
+                          const TournamentRules &rules) {
+    auto start = duel_start({first, second});
+    start.settings.habitat = rules.habitat;
+    start.settings.imitation_rate = rules.imitation_rate;
+    evo::World world(start.settings, rules.seed, start.founders);
+    while (world.seconds() < static_cast<double>(rules.seconds))
+        world.tick();
+    return duel_result(world, start);
+}
+
+std::vector<evo::Decoded> tournament_entries(const std::vector<std::string> &given) {
+    std::vector<evo::Decoded> entries;
+    entries.reserve(given.size());
+    for (const auto &input : given) {
+        const auto label = "Tournament entry " + std::to_string(entries.size() + 1) + ": ";
+        try {
+            const auto entry = evo::decode(code_text(input));
+            if (entry.role != evo::Role::grazer)
+                throw std::invalid_argument("only grazers can enter");
+            entries.push_back(entry);
+        } catch (const std::invalid_argument &error) {
+            throw std::invalid_argument(label + error.what());
+        } catch (const std::runtime_error &error) {
+            throw std::runtime_error(label + error.what());
+        }
+    }
+    return entries;
+}
+
+void print_standings(std::vector<Standing> &standings) {
+    // Keep input order within a tie and give tied entries the same place.
+    std::stable_sort(standings.begin(), standings.end(), [](const Standing &left, const Standing &right) {
+        return left.points() > right.points();
+    });
+    const auto cell = [](const auto &value) { std::cout << std::setw(9) << value; };
+    for (const auto heading : {"Rank", "Entry", "Wins", "Draws", "Losses", "Points"})
+        cell(heading);
+    std::cout << '\n';
+    std::size_t rank = 0;
+    for (std::size_t row = 0; row < standings.size(); ++row) {
+        const auto &standing = standings[row];
+        if (row == 0 || standing.points() != standings[row - 1].points())
+            rank = row + 1;
+        cell(rank);
+        cell(standing.entry);
+        cell(standing.wins);
+        cell(standing.draws);
+        cell(standing.losses);
+        cell(standing.points());
+        std::cout << '\n';
+    }
+}
+
+void print_tournament(const std::vector<std::string> &given, const TournamentRules &rules) {
+    const auto entries = tournament_entries(given);
+    std::vector<Standing> standings;
+    standings.reserve(entries.size());
+    for (std::size_t index = 0; index < entries.size(); ++index)
+        standings.push_back({index + 1});
+    std::cout << "Tournament: " << entries.size() << " grazers, " << rules.seconds << " s per leg, seed "
+              << rules.seed << " (" << (rules.habitat == evo::Habitat::maze ? "maze" : "meadow") << ")\n";
+    for (std::size_t left = 0; left < entries.size(); ++left) {
+        for (std::size_t right = left + 1; right < entries.size(); ++right) {
+            const auto first = tournament_leg(entries[left], entries[right], rules);
+            // Replay on the same terrain with tribes swapped so both entries take each start.
+            const auto second = tournament_leg(entries[right], entries[left], rules);
+            score_leg(first.outcome(), standings[left], standings[right]);
+            score_leg(second.outcome(), standings[right], standings[left]);
+            std::cout << "Entries " << standings[left].entry << " vs " << standings[right].entry << ": "
+                      << first.living[0] << '-' << first.living[1] << ", " << second.living[1] << '-'
+                      << second.living[0] << '\n';
+        }
+    }
+    print_standings(standings);
+}
+
 /// Prints the code of the living creature with the most children, the oldest of equals.
 void print_code(const evo::World &world) {
     const evo::Creature *best = nullptr;
@@ -362,6 +475,7 @@ int main(int argc, char **argv) {
         int frames = 0;
         bool brain = false, code = false, imitation = false;
         std::optional<std::array<std::string, 2>> duel;
+        std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
         std::optional<HunterSchool> hunters;
         std::optional<int> hunter_count;
@@ -408,12 +522,28 @@ int main(int argc, char **argv) {
             else if (option == "--duel" && i + 2 < argc) {
                 duel = {argv[i + 1], argv[i + 2]};
                 i += 2;
+            } else if (option == "--tournament" && !tournament) {
+                tournament.emplace();
+                while (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--"))
+                    tournament->emplace_back(argv[++i]);
             } else if (option == "--code")
                 code = true;
             else if (option == "--imitation")
                 imitation = true;
             else
                 throw std::invalid_argument(usage);
+        }
+        if (tournament) {
+            if (duel || load || schools || hunters || hunter_count || frames || record || report || speed ||
+                brain || keep || keep_every || code)
+                throw std::invalid_argument(
+                    "--tournament only takes --seconds, --seed, --habitat and --imitation");
+            if (!seconds)
+                throw std::invalid_argument("--tournament requires --seconds N");
+            if (tournament->size() < 3)
+                throw std::invalid_argument("--tournament needs at least three grazer codes or code files");
+            print_tournament(*tournament, {seed, *seconds, habitat, imitation ? imitation_rate : 0.f});
+            return 0;
         }
         if (seconds && frames)
             throw std::invalid_argument("--frames is for the window and --seconds for a run without one");
