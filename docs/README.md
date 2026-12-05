@@ -10,7 +10,7 @@ Design explanations live here; controls, gameplay and provenance live with the a
 
 [Parent guide](../README.md) · [Agent rules](../.agents/README.md)
 
-Directory guides: [media](media/README.md).
+Directory guides: [media](media/README.md), [releases](releases/README.md).
 
 ## Visual overview
 
@@ -56,7 +56,8 @@ flowchart TD
 - [Launcher](../launcher/README.md).
 - [Build and verification](../README.md#tests-and-resources).
 - [Screenshots, clips and demo video](media/README.md) used by the project overview, and the [capture tool](../tools/capture/README.md) that generates them.
-- [Windows release](../tools/release/README.md): the ready-to-run zip, how CI publishes it, and [versions](../tools/release/README.md#versions): a tag whose release holds the zip and the tour video of that state.
+- [Windows release](../tools/release/README.md): the ready-to-run zip, how CI publishes it, and [versions](../tools/release/README.md#versions): when a version is made, and what its release holds.
+- [Releases and videos](releases/README.md): every version with the text that says what it adds, and every published video.
 - [Experiment harness](../tools/bench/README.md): `kinetra_bench`, which runs a lab's variants × scenarios × seeds on every thread, compares the results with an earlier output or a recording, and judges a candidate against a baseline on paired seeds, within one build or against `origin/main`.
 - [Verification by impact](../tools/verify/README.md): the script that shows or runs the checks a branch's changed paths call for, and [its table](../tools/verify/impact.md).
 - [Mathematics check](../tools/math_check/README.md): the CI script that fails a pull request on new mathematics in an application, and its allowlist.
