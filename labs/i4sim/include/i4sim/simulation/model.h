@@ -69,8 +69,8 @@ struct GeometrySettings {
     /// `MotionSettings::safety_stop` says: a contact it misses is counted, not cut. Moving movers
     /// cooperate; parked, held, junction- and corridor-waiting movers and a right-of-way holder
     /// are noncooperative, as for the ORCA planes; the borders are fixed boxes with hard
-    /// constraints only, which let a mover come within SAFETY STOP's border gap of a border; the
-    /// border step and the stop lines shape the velocity avoidance prefers, no longer its result.
+    /// constraints only, which keep a mover the clearance from a border as from another mover,
+    /// where SAFETY STOP let it come within its border gap; the border step and the stop lines shape the velocity avoidance prefers, no longer its result.
     /// Only under SteeringProfile::reciprocal; the other profiles ignore it. Off: ORCA planes with
     /// the minimax relaxation, and SAFETY STOP as its setting says.
     bool guaranteed_avoidance{};

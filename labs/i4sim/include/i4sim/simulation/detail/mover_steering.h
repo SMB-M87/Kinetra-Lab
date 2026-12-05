@@ -181,11 +181,9 @@ class MoverSteering {
     /// `around.neighbors` as plain bodies, in plain_neighbors_.
     const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);
     /// What guaranteed avoidance avoids: `around.agents`, and its borders as fixed boxes with hard
-    /// constraints alone, which keep a mover at `start` at least `border_gap_mm` from each under
-    /// a clearance of `clearance` (border_agent()).
+    /// constraints alone, which keep a mover the clearance from each (border_agent()).
     std::vector<kinetra::AvoidanceAgent> guarded_agents_;
-    std::span<const kinetra::AvoidanceAgent> guarded_agents(const kinetra::Body &start,
-                                                            const Surroundings &around, float clearance,
+    std::span<const kinetra::AvoidanceAgent> guarded_agents(const Surroundings &around,
                                                             const PerTickSettings &motion);
 };
 

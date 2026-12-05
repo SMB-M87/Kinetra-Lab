@@ -201,30 +201,21 @@ namespace {
 constexpr std::uint64_t border_agent_id = std::uint64_t{1} << 32;
 
 /// Border `edge`, horizontal or vertical, as a fixed box that guaranteed avoidance keeps a mover
-/// centered at `position` the clearance `clearance` from, so that the mover itself may come
-/// within `gap` of the border, as SAFETY STOP let it: the border moved by `clearance - gap`
-/// away from the mover, onto the side the mover's center is not on, as thick as it moved, and
-/// shortened by as much at each end. Shortened, a box keeps the clearance from a mover that slides
-/// along the other border at a corner, within the gap of it; beside the end of a border, where the
-/// mover's center may lie on either side of its line, the shortening keeps the box that far along
-/// the border from the mover, on whichever side it lies.
-kinetra::AvoidanceAgent border_agent(std::size_t id, const Segment &edge, Vec2 position, float clearance,
-                                     float gap) {
-    const float shift = clearance - gap;
+/// the clearance from, as it keeps two movers: the segment itself, `gap` thick on each side, so
+/// that a mover stays the clearance and `gap` from every point of it, its ends and the corners
+/// where borders meet included. A box moved beyond the border by the clearance less the gap,
+/// which would let a mover come within the gap as SAFETY STOP did, leaves the corner of a block
+/// open: within a clearance above the gap, no fixed shape keeps a mover from such a corner while
+/// it lets the mover slide along both of its sides within the gap.
+kinetra::AvoidanceAgent border_agent(std::size_t id, const Segment &edge, float gap) {
     const bool horizontal = edge.start.y == edge.end.y;
-    const Vec2 center = (edge.start + edge.end) / 2;
-    const float length_along = horizontal ? edge.end.x - edge.start.x : edge.end.y - edge.start.y;
-    const float half_length = std::max(std::abs(length_along) / 2 - shift, shift);
-    // The side of the border away from the mover's center; on the line, either.
-    const float away = (horizontal ? position.y < center.y : position.x < center.x) ? 1.f : -1.f;
+    const Vec2 half = (edge.end - edge.start) / 2;
     kinetra::AvoidanceAgent agent;
     agent.id = border_agent_id + id;
     agent.cooperative = false;
     agent.hard_only = true;
-    // Its near face lies `shift` beyond the border, its far face twice that.
-    const float offset = away * 1.5f * shift;
-    agent.position = horizontal ? Vec2{center.x, center.y + offset} : Vec2{center.x + offset, center.y};
-    agent.half_extents = horizontal ? Vec2{half_length, shift / 2} : Vec2{shift / 2, half_length};
+    agent.position = edge.start + half;
+    agent.half_extents = horizontal ? Vec2{std::abs(half.x), gap} : Vec2{gap, std::abs(half.y)};
     agent.radius = length(agent.half_extents);
     return agent;
 }
@@ -257,16 +248,14 @@ bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id) {
            !fleet.movers[id].coordination.corridor_waiting;
 }
 
-std::span<const kinetra::AvoidanceAgent> MoverSteering::guarded_agents(const kinetra::Body &start,
-                                                                       const Surroundings &around,
-                                                                       float clearance,
+std::span<const kinetra::AvoidanceAgent> MoverSteering::guarded_agents(const Surroundings &around,
                                                                        const PerTickSettings &motion) {
     guarded_agents_.assign(around.agents.begin(), around.agents.end());
     // The first entries of `edges` are the borders; the stop lines after them are traffic's, which
     // shape the preferred velocity only.
     for (std::size_t k = 0; k < around.border_ids.size(); ++k)
-        guarded_agents_.push_back(border_agent(around.border_ids[k], around.edges[k], start.position,
-                                               clearance, motion.scaled(border_gap_mm)));
+        guarded_agents_.push_back(
+            border_agent(around.border_ids[k], around.edges[k], motion.scaled(border_gap_mm)));
     return guarded_agents_;
 }
 
@@ -380,7 +369,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
                                        true,       start.half_extents};
     const auto result =
         avoid_collisions(self, preferred,
-                         guaranteed ? guarded_agents(start, around, avoidance.clearance, motion)
+                         guaranteed ? guarded_agents(around, motion)
                                     : std::span<const kinetra::AvoidanceAgent>(around.agents),
                          1, avoidance);
     if (call.aids)

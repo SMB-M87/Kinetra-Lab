@@ -118,9 +118,9 @@ void NeighborQuery::run(MoverStep &step) {
     // index skips only borders the distance test would reject, and returns the others in
     // ascending order, as the loop over every border did.
     // Under the guarantee it also takes every border whose fixed box (MoverSteering's
-    // border_agent(), at most two clearances beyond the border) the mover's guarantee bounds can
-    // meet: they reach at most `guarantee_reach` along each axis, so less than 1.5 times that from
-    // its center.
+    // border_agent(), within the border gap of the border) the mover's guarantee bounds can meet,
+    // the box grown by half the clearance: the bounds reach at most `guarantee_reach` along each
+    // axis, so less than 1.5 times that from its center.
     const float limit = std::max(length(m.body.half_extents) + motion.speed * motion.horizon +
                                      motion.scaled(border_search_margin_mm),
                                  1.5f * step.tick.guarantee_reach + 2 * motion.scaled(clearance_mm));
