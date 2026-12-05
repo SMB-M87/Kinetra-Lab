@@ -1,0 +1,24 @@
+# Security policy
+
+How to report a vulnerability in Kinetra-Lab without making it public.
+
+## Table of contents
+
+- [Report a vulnerability](#report-a-vulnerability)
+- [What is in scope](#what-is-in-scope)
+
+[Project overview](README.md) · [Documentation index](docs/README.md)
+
+## Report a vulnerability
+
+Report it privately through the repository's **Security** tab, *Report a vulnerability*, which opens a draft advisory that only the maintainers see. Do not open a public issue, discussion or pull request for it. Until private reporting is switched on ([SMB-M87/Kinetra#226](https://github.com/SMB-M87/Kinetra/issues/226)), open an issue that only asks for a private channel, without the details.
+
+Say what is affected (commit or release zip, platform), how to reproduce it and what an attacker gains. Reports are answered as soon as possible; this is a project of one maintainer, without a guaranteed response time.
+
+## What is in scope
+
+- The applications and the launcher in this repository, and how they handle input they did not create: i4sim's blueprints and other files they read, and command-line arguments.
+- The Windows release zip and how [release.yml](.github/workflows/release.yml) builds it.
+- The workflows in `.github/workflows/` and the scripts in `tools/` they run.
+
+The engine itself is in [Kinetra](external/Kinetra/SECURITY.md).

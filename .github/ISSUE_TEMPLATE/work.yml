@@ -1,0 +1,35 @@
+name: Work item
+description: Agreed work with a goal and a first step, ready for the roadmap's next label.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Work across Kinetra and Kinetra-Lab is one issue, in the repository with most of it, with a section for the other's part ([rule](https://github.com/SMB-M87/Kinetra/blob/main/docs/github.md#linking-across-the-two-repositories)). Add the `next` or `later` label and the `area:` labels after opening.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What is true when this is done, and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: first-step
+    attributes:
+      label: First step
+      description: The first concrete slice, with the files or modules it touches.
+    validations:
+      required: true
+  - type: textarea
+    id: decided
+    attributes:
+      label: Decided
+      description: Decisions already made, each with its date (Decided with the user on <date>).
+  - type: textarea
+    id: open
+    attributes:
+      label: Open questions
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issues or pull requests that must come first, as full references (SMB-M87/Kinetra-Lab#503).
