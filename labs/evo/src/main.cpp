@@ -32,12 +32,12 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift] [--tools] "
+    "meadow|maze|rift] [--tools] [--patches] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
-    "[--seed N] [--habitat meadow|maze|rift] [--imitation] [--experience] [--tools]";
+    "[--seed N] [--habitat meadow|maze|rift] [--imitation] [--experience] [--tools] [--patches]";
 
 /// The columns of the census, each as wide as its heading needs.
 constexpr std::array<std::string_view, 17> columns{
@@ -290,6 +290,7 @@ struct TournamentRules {
     float imitation_rate;
     float experience_rate;
     bool tools;
+    bool patches;
 };
 
 struct Standing {
@@ -322,6 +323,8 @@ void score_leg(DuelOutcome outcome, Standing &first, Standing &second) {
 DuelResult tournament_leg(const evo::Decoded &first, const evo::Decoded &second,
                           const TournamentRules &rules) {
     auto start = duel_start({first, second});
+    if (rules.patches)
+        start.settings = evo::with_patches(start.settings);
     start.settings.habitat = rules.habitat;
     start.settings.imitation_rate = rules.imitation_rate;
     start.settings.experience_rate = rules.experience_rate;
@@ -382,7 +385,8 @@ void print_tournament(const std::vector<std::string> &given, const TournamentRul
     for (std::size_t index = 0; index < entries.size(); ++index)
         standings.push_back({index + 1});
     std::cout << "Tournament: " << entries.size() << " grazers, " << rules.seconds << " s per leg, seed "
-              << rules.seed << " (" << habitat_name(rules.habitat) << ")\n";
+              << rules.seed << " (" << habitat_name(rules.habitat)
+              << (rules.patches ? ", food in patches" : "") << ")\n";
     for (std::size_t left = 0; left < entries.size(); ++left) {
         for (std::size_t right = left + 1; right < entries.size(); ++right) {
             const auto first = tournament_leg(entries[left], entries[right], rules);
@@ -467,6 +471,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> report;
         int frames = 0;
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
+        bool patches = false;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -527,6 +532,8 @@ int main(int argc, char **argv) {
                 experience = true;
             else if (option == "--tools")
                 tools = true;
+            else if (option == "--patches")
+                patches = true;
             else
                 throw std::invalid_argument(usage);
         }
@@ -536,13 +543,13 @@ int main(int argc, char **argv) {
             if (duel || load || schools || hunters || hunter_count || frames || record || report || speed ||
                 brain || keep || keep_every || code)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
-                                            "--imitation, --experience and --tools");
+                                            "--imitation, --experience, --tools and --patches");
             if (!seconds)
                 throw std::invalid_argument("--tournament requires --seconds N");
             if (tournament->size() < 3)
                 throw std::invalid_argument("--tournament needs at least three grazer codes or code files");
             print_tournament(*tournament, {seed, *seconds, habitat, imitation ? imitation_rate : 0.f,
-                                           experience ? experience_rate : 0.f, tools});
+                                           experience ? experience_rate : 0.f, tools, patches});
             return 0;
         }
         if (seconds && frames)
@@ -575,6 +582,8 @@ int main(int argc, char **argv) {
                             : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
         if (hunters)
             start.settings.hunters = hunter_count.value_or(evo::school::default_hunters);
+        if (patches)
+            start.settings = evo::with_patches(start.settings);
         start.settings.habitat = habitat;
         if (imitation)
             start.settings.imitation_rate = imitation_rate;
@@ -583,6 +592,8 @@ int main(int argc, char **argv) {
         start.settings.tools = tools;
         if (habitat != evo::Habitat::meadow)
             std::cout << "Habitat: " << habitat_name(habitat) << '\n';
+        if (patches)
+            std::cout << "Food: in " << start.settings.food_patches << " patches\n";
         if (seconds && !record) {
             const auto world = print_run(seed, start, *seconds, report.value_or(default_report), keep,
                                          keep_every.value_or(default_keep));

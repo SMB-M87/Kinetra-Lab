@@ -24,7 +24,8 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
     negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
     hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f},
-    rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f};
+    rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f},
+    patch_color{0.11f, 0.20f, 0.11f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -86,6 +87,9 @@ void draw_meadow(Runtime &runtime, const World &world) {
         const float damage = static_cast<float>(world.rift_damage()) / rift_hits_to_open;
         renderer.box(gate->center(), gate->half_extents(), 0, scaled(rift_color, .4f + .6f * damage));
     }
+    // Richer ground where food grows now; a wilted patch leaves only its pieces.
+    for (const auto &patch : world.patches())
+        renderer.circle(patch.center, settings.patch_radius, patch_color);
     for (const auto &rock : world.rocks())
         renderer.circle(rock.position, rock.radius, rock_color);
     for (const auto &wall : world.walls())

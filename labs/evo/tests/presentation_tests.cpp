@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -204,6 +205,38 @@ TEST_CASE("the maze draws an interior wall and leaves its passage open") {
     const Vec2 passage{first.center().x, (first.max.y + settings.half_extents.y) / 2};
     CHECK(is_color(pixel_at(runtime, first.center()), {0.30f, 0.31f, 0.34f}));
     CHECK(is_color(pixel_at(runtime, passage), {0.07f, 0.11f, 0.08f}));
+}
+
+TEST_CASE("a patch shows as richer ground under its food") {
+    kinetra::Runtime runtime("Evo patches", 1280, 800);
+    runtime.reader().read_back(true);
+    evo::WorldSettings settings;
+    settings.founders = settings.food_at_start = settings.rescue_below = settings.rocks = 0;
+    settings.food_patches = 2;
+    auto session = evo::create_session(3, {}, settings);
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto patches = application.world().patches();
+    REQUIRE(patches.size() == 2);
+    for (const auto &patch : patches) {
+        CHECK(is_color(pixel_at(runtime, patch.center), {0.11f, 0.20f, 0.11f}));
+        // Toward the middle of the meadow: still the patch just inside its edge, and the
+        // floor again just outside it, unless the other patch lies there.
+        const auto inward = kinetra::normalized(-patch.center) * settings.patch_radius;
+        REQUIRE(inward != Vec2{});
+        CHECK(is_color(pixel_at(runtime, patch.center + inward * 0.9f), {0.11f, 0.20f, 0.11f}));
+        const auto outside = patch.center + inward * 1.1f;
+        const bool in_other = std::ranges::any_of(patches, [&](const evo::Patch &other) {
+            return kinetra::distance(outside, other.center) <= settings.patch_radius;
+        });
+        if (!in_other)
+            CHECK(is_color(pixel_at(runtime, outside), {0.07f, 0.11f, 0.08f}));
+    }
 }
 
 TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {
