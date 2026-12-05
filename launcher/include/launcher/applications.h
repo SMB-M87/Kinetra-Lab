@@ -13,8 +13,8 @@ namespace launcher {
 enum class Variant { demo, dotio, i4sim, evo };
 
 /// What Evo's row offers, in the order of its configuration page; the value is the
-/// configuration index. A habitat of Evo (evo::Habitat) without hunters or with
-/// evo::school::default_hunters of them.
+/// configuration index. Evo's meadow or maze (evo::Habitat), without hunters or with
+/// evo::school::default_hunters of them; its rift is not among the rows.
 enum class EvoHabitat { meadow, meadow_with_hunters, maze, maze_with_hunters };
 
 /// Choices that apply to every launch of one program run.

@@ -122,6 +122,39 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     }
 }
 
+TEST_CASE("the rift draws its gate, then fits and paints the new biome") {
+    kinetra::Runtime runtime("Evo rift", 1000, 800);
+    runtime.reader().read_back(true);
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::rift;
+    settings.half_extents = {12, 10};
+    settings.rocks = settings.food_at_start = settings.rescue_below = 0;
+    settings.founders = 96;
+    settings.mutate_founders = false;
+    settings.food_per_second = settings.rest_cost = settings.speed_cost = 0;
+    evo::Genome genome{};
+    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
+    auto session = evo::create_session(7, {{evo::Brain(genome), 0}}, settings);
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+
+    REQUIRE(application.world().rift_gate());
+    const auto old_zoom = runtime.camera.pixels_per_unit;
+    CHECK(is_color(pixel_at(runtime, application.world().rift_gate()->center()), {.78f, .54f, .99f}, .4f));
+    for (int step = 0; step < 20 && application.world().rift_gate(); ++step)
+        application.advance(1, {}, runtime.camera);
+    REQUIRE(application.world().beyond_rift());
+    CHECK(runtime.camera.pixels_per_unit < old_zoom);
+    CHECK(runtime.camera.position.x == application.world().bounds().center().x);
+    session->render(runtime);
+    const auto sample = application.world().beyond_rift()->max - Vec2{2, 2};
+    CHECK(is_color(pixel_at(runtime, sample), {.19f, .10f, .25f}));
+}
+
 TEST_CASE("the maze draws an interior wall and leaves its passage open") {
     kinetra::Runtime runtime("Evo maze", 1280, 800);
     runtime.reader().read_back(true);

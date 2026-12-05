@@ -62,8 +62,8 @@ class Application {
     kinetra::FrameRateSetting frame_rate_setting;
     kinetra::ZoomControl zoom;
 
-    /// One frame: applies `commands`, fits the camera to the meadow on the first call and
-    /// after restart(), and runs the ticks that `elapsed` seconds make due at `ups`, none
+    /// One frame: applies `commands`, fits the camera on the first call, after restart(),
+    /// and when a fitted view expands through the rift. Runs the ticks due in `elapsed` at `ups`, none
     /// while paused but a requested single tick. Throws std::invalid_argument for a zero
     /// `ups` and for a negative or nonfinite `elapsed`.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);

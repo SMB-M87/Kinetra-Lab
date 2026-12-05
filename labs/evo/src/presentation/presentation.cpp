@@ -23,7 +23,8 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
     attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
     negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
-    hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f};
+    hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f},
+    rift_floor{0.19f, 0.10f, 0.25f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -60,9 +61,16 @@ void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color)
 void draw_meadow(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
+    const auto bounds = world.bounds();
     const float edge = 4 / runtime.camera.pixels_per_unit;
-    renderer.box({}, settings.half_extents + Vec2{edge, edge}, 0, border);
-    renderer.box({}, settings.half_extents, 0, floor_color);
+    renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
+    renderer.box(bounds.center(), bounds.half_extents(), 0, floor_color);
+    if (const auto beyond = world.beyond_rift())
+        renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);
+    if (const auto gate = world.rift_gate()) {
+        const float damage = static_cast<float>(world.rift_hits()) / rift_hits_to_open;
+        renderer.box(gate->center(), gate->half_extents(), 0, scaled(rift_color, .4f + .6f * damage));
+    }
     for (const auto &rock : world.rocks())
         renderer.circle(rock.position, rock.radius, rock_color);
     for (const auto &wall : world.walls())
@@ -217,6 +225,12 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   static_cast<unsigned long>(tally.eaten), application.seed(),
                   application.paused ? "  PAUSED" : "");
     kinetra::hud::draw_line(runtime, line, 1, kinetra::hud::statistics_color);
+    if (world.rift_gate()) {
+        std::snprintf(line, sizeof line, "RIFT GATE %d / %d HITS", world.rift_hits(), rift_hits_to_open);
+        kinetra::hud::draw_line(runtime, line, 3, rift_color);
+    } else if (world.beyond_rift()) {
+        kinetra::hud::draw_line(runtime, "RIFT OPEN", 3, rift_color);
+    }
 }
 } // namespace
 
