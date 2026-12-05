@@ -213,7 +213,13 @@ bool Simulation::teleport(Vec2 destination) {
 }
 
 bool Simulation::walk_to(Vec2 destination) {
-    return walker_.walk_to(bodies_.body(bodies_.player()).position, destination, streamer_.navigation());
+    int fallbacks = 0;
+    const bool walking =
+        walker_.walk_to(bodies_.body(bodies_.player()).position, destination,
+                        route_planning(streamer_.navigation(), streamer_.corridor_grid(), tuning_.paths,
+                                       tuning_.motion, length_scale_, &fallbacks));
+    smoothing_fallbacks_ += std::uint64_t(fallbacks);
+    return walking;
 }
 
 bool Simulation::select_or_target(Vec2 destination) {
@@ -285,6 +291,7 @@ void Simulation::update(float dt, const PlayerControl &control) {
     TickContext context = tick_context(dt, control, reciprocal_avoidance_);
     tick_.run(context);
     avoidance_limited_ = context.avoidance_limited;
+    smoothing_fallbacks_ += std::uint64_t(context.smoothing_fallbacks);
     steering_inputs_ = {.dt = dt,
                         .reciprocal_avoidance = reciprocal_avoidance_,
                         .snapshot = std::move(context.snapshot),

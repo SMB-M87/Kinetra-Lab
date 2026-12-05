@@ -110,6 +110,9 @@ struct TickContext {
     /// Awake agents whose avoidance could not meet every constraint in this tick; SteerAgents
     /// counts them.
     std::size_t avoidance_limited{};
+    /// Spans of the routes planned in this tick that smoothing sent back to the unsmoothed
+    /// path (#247); zero with smoothing off. NavigateAgents and SteerPlayer count them.
+    int smoothing_fallbacks{};
 };
 
 // The systems of a simulation tick that keep no state of their own, in the order Simulation's tick

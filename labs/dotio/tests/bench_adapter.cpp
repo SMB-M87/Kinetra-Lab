@@ -3,6 +3,7 @@
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/testing/path_measure.h"
+#include "kinetra_lab/testing/path_smoothing_names.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/weighted_grid.h>
@@ -174,6 +175,8 @@ struct Slot {
     /// current pursuit began and the distance travelled since, in legacy pixels.
     kinetra::Vec2 velocity{}, pursuit_origin{};
     double pursuit_travelled{};
+    /// Whether the enemy followed a route after the last update (#247).
+    bool on_route{};
 };
 
 /// Deepest overlap of `enemy`'s body with a wall cell, in legacy pixels; zero when clear.
@@ -258,6 +261,7 @@ class Observer {
         run.peak_curvature = paths_.peak_curvature();
         run.path_length_ratio = paths_.path_length_ratio();
         run.measured_legs = paths_.legs();
+        run.smoothing_fallbacks = world_.smoothing_fallbacks();
     }
 
   private:
@@ -300,8 +304,11 @@ class Observer {
         // The path's shape in grid cells, above a tenth of the top speed: the speed at which
         // the fastest state's push settles under friction (#247).
         const auto moved = enemy.body.position - slot.position;
-        paths_.tick(slot.velocity, enemy.body.velocity, moved / cell,
-                    0.1f * enemy.settling_speed(top_push()));
+        // How a path looks is measured where an enemy follows a route (as Demo's, settled with
+        // the user on 2026-12-04, #247).
+        if (slot.on_route)
+            paths_.tick(slot.velocity, enemy.body.velocity, moved / cell,
+                        0.1f * enemy.settling_speed(top_push()));
         if (slot.state == State::pursue)
             slot.pursuit_travelled += double(kinetra::length(moved));
         if (state != slot.state)
@@ -329,6 +336,7 @@ class Observer {
         slot.state = state;
         slot.position = enemy.body.position;
         slot.velocity = enemy.body.velocity;
+        slot.on_route = enemy.route.following();
         if (tick % ticks_per_second == 0) {
             mix(run.fingerprint, enemy.body.position.x);
             mix(run.fingerprint, enemy.body.position.y);
@@ -420,13 +428,38 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
     const auto json = nlohmann::json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object())
         throw std::runtime_error(where + " must be a JSON object");
-    BenchVariant variant{.name = name};
+    BenchVariant variant{.name = name, .paths = {}};
     for (const auto &[key, value] : json.items()) {
-        if (key != "wander")
+        if (key == "wander") {
+            if (!value.is_string() || (value != "steering" && value != "path"))
+                throw std::runtime_error(where + ".wander must be \"steering\" or \"path\"");
+            variant.wander = value == "path" ? WanderMode::path : WanderMode::steering;
+        } else if (key == "paths") {
+            // Each step of #247's plan adds its switch here, off by default, as in Demo.
+            if (!value.is_object())
+                throw std::runtime_error(where + ".paths must be a JSON object");
+            for (const auto &[switch_name, setting] : value.items()) {
+                if (switch_name == "pathSmoothing") {
+                    const auto method =
+                        setting.is_string()
+                            ? kinetra_lab::testing::path_smoothing_of(setting.get<std::string>())
+                            : std::nullopt;
+                    if (!method)
+                        throw std::runtime_error(where + ".paths.pathSmoothing must be one of " +
+                                                 std::string(kinetra_lab::testing::known_path_smoothing));
+                    variant.paths.smoothing = *method;
+                } else if (switch_name == "pathFollowing") {
+                    if (!setting.is_string() || (setting != "visible" && setting != "pursuit"))
+                        throw std::runtime_error(where +
+                                                 R"(.paths.pathFollowing must be "visible" or "pursuit")");
+                    variant.paths.pursuit = setting == "pursuit";
+                } else {
+                    throw std::runtime_error("Unknown property in " + where + ".paths: " + switch_name);
+                }
+            }
+        } else {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
-        if (!value.is_string() || (value != "steering" && value != "path"))
-            throw std::runtime_error(where + ".wander must be \"steering\" or \"path\"");
-        variant.wander = value == "path" ? WanderMode::path : WanderMode::steering;
+        }
     }
     return variant;
 }
@@ -540,12 +573,13 @@ std::string hex(std::uint64_t value) {
 } // namespace
 
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
-                          std::ostream *events) {
+                          const PathSettings &paths, std::ostream *events) {
     auto application = std::make_unique<Application>(seed, difficulty);
     application->ups = kinetra_lab::fastest_ups;
     const double elapsed_per_tick = 1.0 / static_cast<double>(application->ups);
     auto &world = application->simulation();
     world.enemy_tuning().wander = wander;
+    world.enemy_tuning().paths = paths;
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = initial_zoom;
@@ -591,9 +625,9 @@ BehaviorRun BenchAdapter::run(const kinetra::ExperimentRun &run,
     const auto &variant = variants_.at(run.variant);
     const auto difficulty = difficulties_.at(run.scenario);
     if (!event_log)
-        return play_behavior(run.seed, difficulty, ticks_, variant.wander);
+        return play_behavior(run.seed, difficulty, ticks_, variant.wander, variant.paths);
     std::ostringstream events;
-    auto result = play_behavior(run.seed, difficulty, ticks_, variant.wander, &events);
+    auto result = play_behavior(run.seed, difficulty, ticks_, variant.wander, variant.paths, &events);
     write_file(*event_log, events.str());
     return result;
 }

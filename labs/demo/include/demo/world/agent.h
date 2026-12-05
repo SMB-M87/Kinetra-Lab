@@ -1,5 +1,6 @@
 #pragma once
 
+#include "demo/world/route.h"
 #include "demo/world/tuning.h"
 
 #include <kinetra/simulation/navigation.h>
@@ -125,6 +126,10 @@ class Agent {
     /// drifts once per reference_tick_seconds of ticks, whatever `dt`.
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body,
                                      const kinetra::Navigation &navigation, const Tuning &tuning);
+    /// advance_navigation() whose trips plan and follow their routes as `planning` asks: over
+    /// its navigation, smoothed and steered by its policy (#247).
+    kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
+                                     const Tuning &tuning);
     /// Ends the trip of commanded travel, or of a wander leg that has a route, when `body`
     /// stands within the arrival distance of its goal: the agent then holds, or wanders on.
     /// Returns whether it arrived. advance_navigation() calls it first; a caller may call it
@@ -163,8 +168,8 @@ class Agent {
     /// Evolve a seeded heading through short reachable legs. Bounded steering
     /// acceleration smooths changing targets into curves. Bounded attempts and retries
     /// avoid spinning in enclosed terrain. Beyond the home range a leg starts toward home.
-    void choose_wander_goal(Wandering &wandering, const kinetra::Body &body,
-                            const kinetra::Navigation &navigation, const WanderTuning &wander);
+    void choose_wander_goal(Wandering &wandering, const kinetra::Body &body, const RoutePlanning &planning,
+                            const WanderTuning &wander);
     /// Whether commanded travel that ends now, or the next one commanded, ends in a hold.
     bool holds_on_arrival() const;
     /// A seeded random value in [0, 1).
