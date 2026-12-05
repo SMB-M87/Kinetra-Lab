@@ -135,6 +135,11 @@ class ClassifyTests(unittest.TestCase):
         plan = plan_for(["launcher/src/applications.cpp"])
         self.assertEqual(plan.level, "Targeted")
         self.assertEqual(plan.lab_rows()[0].targets, ("kinetra_menu_tests",))
+        # Evo's row starts its sessions in the graphics suite, as optional quick feedback.
+        self.assertEqual(
+            [(row.preset, row.regex) for row in plan.lab_rows()],
+            [("dev", "^kinetra_menu:"), ("graphics", "^kinetra_graphics:Evo starts")],
+        )
         self.assertEqual(plan_for(["launcher/src/main.cpp"]).level, "Full")
 
     def test_several_areas_are_full(self):
@@ -235,9 +240,10 @@ class CommandTests(unittest.TestCase):
 
     def test_several_regexes_are_joined(self):
         plan = plan_for(["labs/dotio/src/simulation.cpp", "launcher/src/applications.cpp"])
-        dotio, menu = (row.regex for row in plan.lab_rows())
+        rows = [row for row in plan.lab_rows() if row.preset == "dev"]
+        dotio, menu = (row.regex for row in rows)
         self.assertEqual(menu, "^kinetra_menu:")
-        self.assertEqual(vi.joined_regex(plan.lab_rows()), f"({dotio})|({menu})")
+        self.assertEqual(vi.joined_regex(rows), f"({dotio})|({menu})")
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")

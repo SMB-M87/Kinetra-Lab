@@ -3,10 +3,20 @@
 #include "demo/zoom.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/presentation/session.h"
+#include "evo/school/founders.h"
 #include "i4sim/presentation/session.h"
 #include "preview_pixels.h"
 
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace launcher {
 namespace {
@@ -14,6 +24,46 @@ namespace {
 void reset(kinetra::Camera2D &camera, float zoom) {
     camera.position = {};
     camera.pixels_per_unit = zoom;
+}
+
+/// A row of Evo's configuration page.
+struct EvoStart {
+    const char *label;
+    evo::Habitat habitat;
+    bool hunters;
+};
+/// Indexed by EvoHabitat.
+constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
+                                {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
+                                {"MAZE", evo::Habitat::maze, false},
+                                {"MAZE WITH HUNTERS", evo::Habitat::maze, true}};
+
+/// Evo's founders once they went to school: they follow from the seed alone, and the schools
+/// take seconds, so the registration keeps them for its later starts.
+struct EvoFounders {
+    std::vector<evo::Founder> grazers;
+    std::optional<evo::Founder> hunter;
+};
+
+/// An Evo session in the habitat of row `index` for `seed`, with the founders that `kept`
+/// holds or that go to school now.
+std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index, EvoFounders &kept) {
+    namespace school = evo::school;
+    if (index >= std::size(evo_starts))
+        throw std::out_of_range("Evo has no habitat " + std::to_string(index));
+    const auto &start = evo_starts[index];
+    if (kept.grazers.empty())
+        kept.grazers = school::grazer_founders(seed, school::Schools::all);
+    auto founders = kept.grazers;
+    evo::WorldSettings settings;
+    settings.habitat = start.habitat;
+    if (start.hunters) {
+        if (!kept.hunter)
+            kept.hunter = school::hunter_founder(seed, school::HunterSchool::demo);
+        founders.push_back(*kept.hunter);
+        settings.hunters = school::default_hunters;
+    }
+    return evo::create_session(seed, std::move(founders), settings);
 }
 } // namespace
 
@@ -27,6 +77,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::dotio_preview);
     static const auto i4sim_preview =
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::i4sim_preview);
+    static const auto evo_preview =
+        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
     result.push_back(
         {{"DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
@@ -51,6 +103,18 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           reset(camera, i4sim::initial_zoom);
                           return i4sim::create_session(options.seed);
                       }});
+    std::vector<std::string> habitats;
+    for (const auto &start : evo_starts)
+        habitats.emplace_back(start.label);
+    result.push_back(
+        {{"EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
+          std::move(habitats), 0, evo_preview},
+         [options, kept = std::make_shared<EvoFounders>()](
+             kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
+             // Evo fits its camera to the meadow on its first frame.
+             camera.position = {};
+             return start_evo(options.seed, habitat, *kept);
+         }});
     return result;
 }
 
@@ -62,6 +126,7 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::dotio:
         return {application, options.dotio_difficulty};
     case Variant::i4sim:
+    case Variant::evo:
         return {application, 0};
     }
     return {application, 0};

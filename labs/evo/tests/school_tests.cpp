@@ -1,6 +1,7 @@
 #include "evo/lessons.h"
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
+#include "evo/school/founders.h"
 #include "evo/school/i4sim_teacher.h"
 #include "evo/world.h"
 
@@ -8,8 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -221,4 +224,62 @@ TEST_CASE("a census counts the living per tribe") {
     REQUIRE(count.tribes.size() == 2);
     CHECK(count.tribes[0] == 24);
     CHECK(count.tribes[1] == 24);
+}
+
+TEST_CASE("founders without school are one random brain per seed, and hunters change no grazer founder") {
+    using evo::school::HunterSchool;
+    using evo::school::Schools;
+    const auto grazers = evo::school::grazer_founders(5, Schools::none);
+    REQUIRE(grazers.size() == 1);
+    CHECK(grazers[0].tribe == 0);
+    CHECK(grazers[0].role == evo::Role::grazer);
+    CHECK(grazers[0].brain.genome() == evo::school::grazer_founders(5, Schools::none)[0].brain.genome());
+    CHECK(grazers[0].brain.genome() != evo::school::grazer_founders(6, Schools::none)[0].brain.genome());
+
+    const auto hunted = evo::school::founders(5, Schools::none, HunterSchool::random);
+    REQUIRE(hunted.size() == 2);
+    CHECK(hunted[0].brain.genome() == grazers[0].brain.genome());
+    CHECK(hunted[1].role == evo::Role::hunter);
+    CHECK(hunted[1].tribe == 0);
+    // The hunter's brain comes from a stream of its own.
+    CHECK(hunted[1].brain.genome() != grazers[0].brain.genome());
+    CHECK(hunted[1].brain.genome() == evo::school::hunter_founder(5, HunterSchool::random).brain.genome());
+    CHECK(evo::school::founders(5, Schools::none, std::nullopt).size() == 1);
+}
+
+TEST_CASE("a founder that went to school is the pupil its school's recipe gives, and is reported") {
+    using evo::school::HunterSchool;
+    using evo::school::Schools;
+    // i4sim's school is the shortest of the three; the other two differ only in what they watch.
+    const std::uint32_t seed = 4;
+    std::vector<evo::school::Graduation> reported;
+    std::vector<std::string> schools;
+    const auto report = [&](const evo::school::Graduation &pupil) {
+        reported.push_back(pupil);
+        schools.emplace_back(pupil.school);
+    };
+    const auto grazers = evo::school::grazer_founders(seed, Schools::i4sim, report);
+    const auto hunter = evo::school::hunter_founder(seed, HunterSchool::i4sim, report);
+    REQUIRE(grazers.size() == 1);
+    CHECK(grazers[0].tribe == evo::school::i4sim_tribe);
+    CHECK(grazers[0].role == evo::Role::grazer);
+    CHECK(hunter.tribe == evo::school::i4sim_tribe);
+    CHECK(hunter.role == evo::Role::hunter);
+
+    // The recipe: a random brain from the seed's stream, taught the school's lessons.
+    const auto lessons = evo::school::watch_i4sim_showcases(seed);
+    std::mt19937 random(seed);
+    auto by_hand = evo::Brain::random(random, evo::Schooling{}.initial_scale);
+    const auto taught = evo::teach(by_hand, lessons, {}, random);
+    CHECK(grazers[0].brain.genome() == by_hand.genome());
+    CHECK(hunter.brain.genome() != by_hand.genome());
+
+    REQUIRE(reported.size() == 2);
+    CHECK(schools == std::vector<std::string>{"i4sim", "i4sim"});
+    CHECK_FALSE(reported[0].hunter);
+    CHECK(reported[1].hunter);
+    CHECK(reported[0].lessons == lessons.size());
+    CHECK(reported[0].report.before == taught.before);
+    CHECK(reported[0].report.after == taught.after);
+    CHECK(reported[0].report.after < reported[0].report.before);
 }

@@ -42,8 +42,10 @@ int main(int argc, char **argv) {
                     initial_variant = launcher::Variant::dotio;
                 else if (value == "i4sim")
                     initial_variant = launcher::Variant::i4sim;
+                else if (value == "evo")
+                    initial_variant = launcher::Variant::evo;
                 else
-                    throw std::invalid_argument("Variant must be demo, dotio or i4sim");
+                    throw std::invalid_argument("Variant must be demo, dotio, i4sim or evo");
             } else if (option == "--difficulty" && i + 1 < argc)
                 options.dotio_difficulty = dotio::difficulty_index(argv[++i]);
             else if (option == "--scenario" && i + 1 < argc)
@@ -56,7 +58,7 @@ int main(int argc, char **argv) {
                 frame_limit = argument(argv[++i], 1, 100000);
             else
                 throw std::invalid_argument(
-                    "Usage: kinetra [--variant demo|dotio|i4sim] [--difficulty "
+                    "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "
                     "easy|medium|hard] [--scenario terrain|gravity|maze|doorway|corridor|"
                     "crossing|circle|bottleneck|chaos|fleet|swarm] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000]");

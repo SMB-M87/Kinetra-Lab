@@ -28,8 +28,9 @@ Kinetra-Lab-windows-x64/
 ├── kinetra_demo.exe       # standalone applications
 ├── kinetra_dotio.exe
 ├── kinetra_i4sim.exe
+├── kinetra_evo.exe
 ├── SDL2.dll
-├── i4sim-blueprints/      # read next to the executable by i4sim
+├── i4sim-blueprints/      # read next to the executable by i4sim, and by Evo's i4sim school
 ├── licenses/              # Kinetra-Lab, Kinetra, SDL2, nlohmann_json
 └── README.txt             # how to start, and the commit it was built from
 ```
@@ -54,7 +55,7 @@ flowchart LR
 *Takeaway:* the zip is built from exactly the merged commit, unless nothing that goes into it changed since the last build; tests are not repeated, because the pull request's CI already ran them, natively on Windows included.
 
 - The build runs in Ubuntu 24.04 and uses the distribution's POSIX MinGW-w64 cross compiler. The package step uses the Azure mirror with a bounded fallback to Ubuntu's original sources. The DLL import check applies to each executable.
-- Only the four application targets are built. The doctest discovery of the test executables would need to run `.exe` files on Linux.
+- Only the five application targets are built. The doctest discovery of the test executables would need to run `.exe` files on Linux.
 - A push to `main` builds only when the zip can differ from the one `main-build` holds. The `changes` job runs `needs_build.sh` from the commit of the `main-build` tag to the pushed commit: it skips the build only when every changed Lab path is Markdown, `docs/` or `.agents/`, apart from `README.md`, `docs/media/` and `labs/i4sim/blueprints/`, and every path in the Kinetra range of a moved pointer is Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`, apart from Kinetra's `README.md` and `docs/media/`. [ci.yml](../../.github/workflows/ci.yml)'s `changes` job runs the base branch's copy of the same script on every pull request, so a pull request whose build is skipped there leaves the zip unchanged here. The three Lab paths build because a test reads the first two and the zip holds the third, and the two Kinetra paths because the same test reads them; the zip cannot differ when only a `README.md` or `docs/media/` changed, so such a push rebuilds it and moves `main-build` for nothing, the cost of one decision for both workflows. A rename counts with its old path, so a source moved into `docs/` builds. Any doubt builds: no tag, a commit that is not an ancestor, a failed diff, `grep` or Kinetra clone, or a failed `changes` job. The run then shows the notice *Release not rebuilt*.
 - When it builds, `main-build` is deleted and created again, so its tag points at the commit the zip came from and its download URL never changes. A skipped push leaves it on that commit, whose zip is the same apart from the commit in `README.txt`.
 - A tag `v*` and `workflow_dispatch` always build.
@@ -133,7 +134,7 @@ With the MinGW-w64 cross compiler from the [Windows guide](../../docs/windows.md
 
 ```sh
 cmake --preset windows
-cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinetra_i4sim
+cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo
 tools/release/package_windows.sh build-windows dist/Kinetra-Lab-windows-x64.zip
 ```
 

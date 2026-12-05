@@ -27,8 +27,8 @@ namespace {
 using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
-/// Rows of the launcher's menu: DEMO, DOTIO and I4SIM.
-constexpr std::size_t launcher_rows = 3;
+/// Rows of the launcher's menu: DEMO, DOTIO, I4SIM and EVO.
+constexpr std::size_t launcher_rows = 4;
 /// Help lines of Demo's SIM CONTROLS and DEBUG CONTROLS sections, the latter with the two
 /// lines every application shares; they place the rows of an open settings panel.
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3;
@@ -113,7 +113,7 @@ void ui_launcher(Stage &stage) {
         tour.wait(0.5);
         // Hover preselects an entry without starting it.
         const auto menu = tour.menu_layout(launcher_rows);
-        for (const std::size_t row : {std::size_t{2}, std::size_t{1}, std::size_t{0}}) {
+        for (const std::size_t row : {std::size_t{3}, std::size_t{2}, std::size_t{1}, std::size_t{0}}) {
             tour.move_to(menu.row_center(row) + Vec2{40, 3});
             tour.pause(0.3, 0.45);
         }
