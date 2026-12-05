@@ -4,7 +4,7 @@
 
 # Kinetra-Lab
 
-Four labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, and Evo simulates evolution. The bundled launcher `kinetra` starts Demo, Dotio and i4sim. Engine implementation stays in Kinetra. [Kinetra](https://github.com/SMB-M87/Kinetra)
+Four labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, and Evo simulates evolution. The bundled launcher `kinetra` starts all four. Engine implementation stays in Kinetra. [Kinetra](https://github.com/SMB-M87/Kinetra)
 
 ## Table of contents
 
@@ -87,7 +87,7 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. [Evo guide](labs/evo/README.md)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. EVO in the launcher offers a meadow or a maze, each with or without hunters ([habitat page](docs/media/launcher-evo-habitats.png)); a duel, a creature's code and a film come from `kinetra_evo`. [Evo guide](labs/evo/README.md)
 
 | Scene | Clip |
 | --- | --- |
@@ -165,6 +165,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_demo --frames 120
 ./build/kinetra_dotio --difficulty medium --frames 120
 ./build/kinetra_i4sim
+./build/kinetra_evo --seed 1
 ```
 
 Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, CI is a fast gate: the `linux` job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets, and in a parallel entry clang-tidy on the changed files; a `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang. The gate's test presets run four tests at a time and leave out the tests labelled `soak` or `slow`; a cheap slice of each lab's standard experiment against its recording keeps the recordings in the gate (`kinetra_bench_standard:<lab>`). A push to `main` and a manual run (*Run workflow*) also run the `asan`, `fuzz` and `coverage` presets and the soak and slow tests (`ci-slow`, `windows-native-slow`); a failure there is fixed in the next pull request. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and Lab warnings as errors. The required `checks` status follows the gate's jobs, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](.agents/README.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
@@ -183,7 +184,7 @@ See the [Labs overview](labs/README.md) for application sources and headless tes
 | [labs/demo](labs/demo/README.md) | `kinetra_demo`, `kinetra_demo_presentation`, `kinetra_demo_logic` | Terrain, navigation and physics reference |
 | [labs/i4sim](labs/i4sim/README.md) | `kinetra_i4sim`, `kinetra_i4sim_logic`, `kinetra_i4sim_presentation` | Local factory simulation and original JSON blueprints |
 | [labs/dotio](labs/dotio/README.md) | `kinetra_dotio`, `kinetra_dotio_presentation`, `kinetra_dotio_logic` | Survival game and AI experiment |
-| [labs/evo](labs/evo/README.md) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_film`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents and Dotio's enemies and then evolve, in a window or filmed as a GIF; not in the launcher yet |
+| [labs/evo](labs/evo/README.md) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_film`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
 
 ## Visual overview
 
@@ -194,17 +195,26 @@ flowchart TD
     Launcher["Bundled launcher"] --> Demo["Demo presentation"]
     Launcher --> Dotio["Dotio presentation"]
     Launcher --> Factory["i4sim presentation"]
+    Launcher --> Evo["Evo presentation"]
+    Launcher --> School["Evo school"]
     Launcher --> Host["Kinetra::Launcher"]
     Factory --> Host
     Demo --> DemoLogic["Demo application"]
     Dotio --> DotioLogic["Dotio logic"]
     Factory --> FactoryLogic["i4sim simulation"]
+    Evo --> EvoLogic["Evo logic"]
+    School --> EvoLogic
+    School -->|reads| DemoLogic
+    School -->|reads| DotioLogic
+    School -->|reads| FactoryLogic
     DemoLogic --> Simulation["Kinetra::Simulation"]
     DotioLogic --> Simulation
     FactoryLogic --> Simulation
+    EvoLogic --> Simulation
     Demo --> Runtime["Kinetra::Runtime"]
     Dotio --> Runtime
     Factory --> Runtime
+    Evo --> Runtime
     Host --> Runtime
 ```
 
@@ -214,7 +224,7 @@ Lab records one exact Kinetra commit in the `external/Kinetra` submodule. An eng
 
 ## Tests and resources
 
-`BUILD_TESTING` defaults to ON. `KINETRA_TEST_GRAPHICS=ON` adds presentation and launcher integration tests requiring a real OpenGL context, and a smoke run of every graphical executable: `kinetra_smoke:<name>` starts it with `--frames 120` and passes when it exits with 0 (`launcher`, `launcher-demo`, `launcher-dotio`, `launcher-i4sim`, `launcher-seed`, `demo`, `dotio`, `i4sim`, `i4sim-run`). CTest labels them `graphics`. The `graphics` and `ci` presets turn it on and run CTest with SDL offscreen and software Mesa, so CI runs them on every pull request:
+`BUILD_TESTING` defaults to ON. `KINETRA_TEST_GRAPHICS=ON` adds presentation and launcher integration tests requiring a real OpenGL context, and a smoke run of every graphical executable: `kinetra_smoke:<name>` starts it with `--frames 120` and passes when it exits with 0 (`launcher`, `launcher-demo`, `launcher-dotio`, `launcher-i4sim`, `launcher-evo`, `launcher-seed`, `demo`, `dotio`, `i4sim`, `i4sim-run`, `evo`, `evo-record`). CTest labels them `graphics`. The `graphics` and `ci` presets turn it on and run CTest with SDL offscreen and software Mesa, so CI runs them on every pull request:
 
 ```sh
 cmake --workflow --preset graphics      # build-graphics/: everything, including graphics tests and smoke runs
