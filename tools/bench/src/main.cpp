@@ -438,10 +438,10 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     return violated ? 2 : differs ? 1 : verdict;
 }
 
-int run_command(int argc, char **argv) {
-    const auto options = parse_run_options(argc, argv);
+/// `run` of the experiment file `options.file`, whose lab reads files (i4sim's floors) relative
+/// to `base`; returns run_with()'s status.
+int run_experiment_file(const RunOptions &options, const std::filesystem::path &base) {
     const auto experiment = bench::load_experiment_file(options.file);
-    const auto base = options.file.parent_path();
     // What the lab finds wrong in the file names the file, as the file's own faults do.
     const auto in_file = [&](auto make) {
         try {
@@ -488,6 +488,11 @@ int run_command(int argc, char **argv) {
     }
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
                              "; kinetra_bench knows i4sim, dotio and demo");
+}
+
+int run_command(int argc, char **argv) {
+    const auto options = parse_run_options(argc, argv);
+    return run_experiment_file(options, options.file.parent_path());
 }
 
 int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
