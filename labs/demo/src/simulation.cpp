@@ -213,12 +213,13 @@ bool Simulation::teleport(Vec2 destination) {
 }
 
 bool Simulation::walk_to(Vec2 destination) {
-    int fallbacks = 0;
+    int fallbacks = 0, plans = 0;
     const bool walking =
         walker_.walk_to(bodies_.body(bodies_.player()).position, destination,
                         route_planning(streamer_.navigation(), streamer_.corridor_grid(), tuning_.paths,
-                                       tuning_.motion, length_scale_, &fallbacks));
+                                       tuning_.motion, length_scale_, &fallbacks, &plans));
     smoothing_fallbacks_ += std::uint64_t(fallbacks);
+    route_plans_ += std::uint64_t(plans);
     return walking;
 }
 
@@ -281,7 +282,8 @@ TickContext Simulation::tick_context(float dt, const PlayerControl &control, boo
             .agents = population_.agents(),
             .walker = walker_,
             .record = record_,
-            .passing = passing_adapter()};
+            .passing = passing_adapter(),
+            .flow_fields = &flow_fields_};
 }
 
 void Simulation::update(float dt, const PlayerControl &control) {
@@ -292,6 +294,10 @@ void Simulation::update(float dt, const PlayerControl &control) {
     tick_.run(context);
     avoidance_limited_ = context.avoidance_limited;
     smoothing_fallbacks_ += std::uint64_t(context.smoothing_fallbacks);
+    route_plans_ += std::uint64_t(context.route_plans);
+    field_builds_ += context.field_builds;
+    if (!tuning_.paths.flow_fields)
+        flow_fields_.clear();
     steering_inputs_ = {.dt = dt,
                         .reciprocal_avoidance = reciprocal_avoidance_,
                         .snapshot = std::move(context.snapshot),

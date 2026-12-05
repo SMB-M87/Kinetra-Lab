@@ -103,6 +103,9 @@ struct CrowdRun {
     /// Spans of a smoothed route that failed the obstacle check and fell back to the route's own
     /// segment (#247, Simulation::smoothing_fallbacks()); zero with smoothing off.
     std::uint64_t smoothing_fallbacks{};
+    /// Routes planned (Navigation::path()) and flow fields built over the run (#247, step 11,
+    /// Simulation::route_plans() and field_builds()).
+    std::uint64_t route_plans{}, field_builds{};
     /// Every moving body's position and velocity after every tick, and the number of agents,
     /// hashed (kinetra_lab::testing::Fingerprint): equal for equal runs on any machine.
     std::uint64_t fingerprint{};
@@ -120,6 +123,8 @@ struct CrowdRun {
     double formation_error() const;
     /// Agent-seconds waiting by displacement.
     double waiting_seconds() const;
+    /// Routes planned per simulated minute.
+    double route_plans_per_minute() const;
 };
 
 /// A variant of an experiment: a named motion model of the agents.
@@ -172,7 +177,7 @@ class BenchAdapter {
         "prop_contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint,turning_per_unit,peak_curvature,path_length_ratio,measured_"
         "legs,"
-        "smoothing_fallbacks";
+        "smoothing_fallbacks,route_plans_per_min,field_builds";
 
     /// Reads every scenario of `experiment` (see BenchScenario) and the settings of every
     /// variant from `variant_settings`, the JSON object of each, parallel to
@@ -299,6 +304,14 @@ class BenchMetrics {
                Pooling::difference, false},
         Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true,
                Pooling::difference, false},
+        // The planning work (#247, step 11): routes planned per minute, the gate of flow fields,
+        // and the fields they build; counts, so the comparison stays deterministic, where the
+        // wall time of planning is not.
+        // Zero where no agent plans, as in Terrain, whose agents wander by steering: by log
+        // ratio where defined, half a plan per run as its continuity.
+        Metric{"route_plans_per_min", "routes planned per simulated minute", true,
+               Pooling::log_ratio_where_defined, false},
+        Metric{"field_builds", "flow fields built", true, Pooling::difference, false},
     };
     /// Lexicographic, with the margins settled with the user on 2026-12-03 (#377); tier 2
     /// counts contact episodes since 2026-12-04 (#244), pair-seconds stay descriptive.
@@ -315,7 +328,7 @@ class BenchMetrics {
     /// candidate completes no leg shows as a loss; for turning and peak curvature on routes a
     /// thousandth of a radian per unit. Zero for every other metric.
     static constexpr double continuity(const Metric &metric, double seconds) {
-        if (metric.name == "legs_per_min")
+        if (metric.name == "legs_per_min" || metric.name == "route_plans_per_min")
             return 0.5 * 60 / seconds;
         // A run in which no agent turned on a route takes a thousandth of a radian per unit,
         // far below any run's that has routes (Doorway's 0.05 the least of today's).

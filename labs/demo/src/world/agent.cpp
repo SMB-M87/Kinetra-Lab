@@ -104,6 +104,13 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body,
 
 kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
                                         const Tuning &tuning) {
+    return advance_navigation(dt, body, planning, tuning, nullptr);
+}
+
+kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
+                                        const Tuning &tuning, const FlowGuide *guide) {
+    const bool was_on_field = on_field_;
+    on_field_ = false;
     if (!active_)
         return body.position;
     if (auto *travelling = activity_.get_if<Travelling>()) {
@@ -129,6 +136,17 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
     steers_without_route_ = wandering && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
+    if (guide && !wandering && !guide->reached(body.position)) {
+        const kinetra::Vec2 direction = guide->direction(body.position);
+        if (direction != kinetra::Vec2{}) {
+            on_field_ = true;
+            steers_without_route_ = true;
+            return body.position + direction * (2 * length_scale_);
+        }
+    }
+    // Off the field, the route is planned afresh from where the field left the agent.
+    if (was_on_field)
+        trip_.invalidate();
     const auto target = route_target(planning, length_scale_);
     // A leg is chosen when the last one is over, or when its route was lost and is due again.
     const bool lost_leg = trip_.following() && trip_.route().empty() && trip_.replan_in() - dt <= 0;

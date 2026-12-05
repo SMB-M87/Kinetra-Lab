@@ -292,7 +292,8 @@ namespace {
 /// navigation, their fallbacks counted in the tick (#247).
 RoutePlanning planning_of(TickContext &tick) {
     return route_planning(tick.terrain.navigation(), tick.terrain.corridor_grid(), tick.tuning.paths,
-                          tick.tuning.motion, tick.length_scale, &tick.smoothing_fallbacks);
+                          tick.tuning.motion, tick.length_scale, &tick.smoothing_fallbacks,
+                          &tick.route_plans);
 }
 } // namespace
 
@@ -305,6 +306,25 @@ void NavigateAgents::run(TickContext &tick) {
     // all targets can be known before passing replaces some of them.
     tick.targets.assign(tick.agents.size(), Vec2{});
     const RoutePlanning planning = planning_of(tick);
+    // Flow fields (#247, step 11): the active agents in commanded travel, in agent order, and
+    // the field of each one's destination group.
+    const PathSettings &paths = tick.tuning.paths;
+    std::vector<std::optional<FlowGuide>> guides;
+    std::vector<std::size_t> traveller_of(tick.agents.size(), tick.agents.size());
+    if (paths.flow_fields && tick.flow_fields) {
+        std::vector<FlowTraveller> travellers;
+        for (std::size_t i = 0; i < tick.agents.size(); ++i) {
+            const auto &agent = tick.agents[i];
+            if (!agent.active() || agent.holding() || agent.wandering())
+                continue;
+            traveller_of[i] = travellers.size();
+            travellers.push_back({tick.bodies.body(agent.body()).position, agent.goal()});
+        }
+        tick.field_builds += tick.flow_fields->update(
+            tick.terrain.navigation(), tick.terrain.corridor_grid(), tick.terrain.navigation_area(),
+            tick.terrain.navigation_revision(), travellers, paths.flow_field_agents,
+            paths.flow_field_radius * tick.length_scale, guides);
+    }
     for (std::size_t i = 0; i < tick.agents.size(); ++i) {
         auto &agent = tick.agents[i];
         if (!agent.active()) {
@@ -315,7 +335,9 @@ void NavigateAgents::run(TickContext &tick) {
         const auto &body = tick.bodies.body(agent.body());
         if (!agent.route().empty() && !way_clear(body, agent.route().front(), tick))
             agent.replan_off_route();
-        tick.targets[i] = agent.advance_navigation(tick.dt, body, planning, tick.tuning);
+        const FlowGuide *guide =
+            traveller_of[i] < guides.size() && guides[traveller_of[i]] ? &*guides[traveller_of[i]] : nullptr;
+        tick.targets[i] = agent.advance_navigation(tick.dt, body, planning, tick.tuning, guide);
     }
 }
 

@@ -206,10 +206,10 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
           std::filesystem::path("zz-first") / "terrain-24-7.csv");
     // Every showcase is a scenario, and Terrain from no agents to the most.
     CHECK(adapter({"maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet",
-                   "swarm", "terrain-0", "terrain-300"},
+                   "swarm", "rally", "terrain-0", "terrain-300"},
                   {{"a", "{}"}})
               .scenarios()
-              .size() == 11);
+              .size() == 12);
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at the variant's ticks per second, 120 by default, "
@@ -233,7 +233,7 @@ TEST_CASE("an adapter plays the experiment's seconds at the variant's ticks per 
 TEST_CASE("an adapter names what is wrong with its experiment") {
     const std::string known =
         "; Demo's experiments know maze, doorway, corridor, crossing, circle, bottleneck, "
-        "chaos, fleet, swarm and terrain-N with N from 0 to 300";
+        "chaos, fleet, swarm, rally and terrain-N with N from 0 to 300";
     CHECK(fault({"labyrinth"}, {{"a", "{}"}}) == "Unknown scenario labyrinth" + known);
     CHECK(fault({"Maze"}, {{"a", "{}"}}) == "Unknown scenario Maze" + known);
     CHECK(fault({"gravity"}, {{"a", "{}"}}) == "Scenario gravity has no agents to measure" + known);
@@ -503,7 +503,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 26);
+    REQUIRE(header.size() == 28);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -515,6 +515,10 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(std::stod(row[20]) == result.path_length_ratio);
     CHECK(row[21] == std::to_string(result.measured_legs));
     CHECK(row[22] == "0");
+    // The planning work of #247's step 11: routes per minute and fields built.
+    CHECK(std::stod(row[23]) == result.route_plans_per_minute());
+    CHECK(result.route_plans > 0);
+    CHECK(row[24] == "0");
     // Fractional values with 17 digits: their text reads back as the same double.
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
@@ -637,8 +641,8 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
     // Tier 1 adds the deep overlaps and the exhausted sweeps.
-    const std::vector<double> expected{5,    2,  30, 5, 0.5, 3,    2,   1,     0.25, 1,
-                                       5000, 17, 9,  3, 5,   0.75, 2.5, 1.125, 4};
+    const std::vector<double> expected{5,  2, 30, 5, 0.5,  3,   2,     1, 0.25, 1, 5000,
+                                       17, 9, 3,  5, 0.75, 2.5, 1.125, 4, 0,    0};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));

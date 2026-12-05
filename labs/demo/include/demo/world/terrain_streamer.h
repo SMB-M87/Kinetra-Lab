@@ -54,6 +54,11 @@ class TerrainStreamer {
     /// The corridor raster of navigation() for kinetra::smooth_path()'s funnel: a cell of the
     /// navigation's resolution around each of its grid points, the corner of the first half a
     /// resolution before the area it was last rebuilt for (#247).
+    /// The area navigation() was last rebuilt for.
+    kinetra::Aabb navigation_area() const { return navigation_area_; }
+    /// Counts the rebuilds of navigation(): equal values mean the same navigation, so a
+    /// result computed from it, as a flow field, can be kept until it changes.
+    std::uint64_t navigation_revision() const { return navigation_revision_; }
     kinetra::CorridorGrid corridor_grid() const {
         return {navigation_area_.min - kinetra::Vec2{resolution_, resolution_} * 0.5f,
                 {resolution_, resolution_}};
@@ -116,6 +121,7 @@ class TerrainStreamer {
     /// The navigation's resolution, and the area it was last rebuilt for.
     float resolution_;
     kinetra::Aabb navigation_area_{};
+    std::uint64_t navigation_revision_{};
     /// The loaded terrain bodies, and an index of their bounds: index i is loaded_[i].
     std::vector<kinetra::Body> loaded_;
     kinetra::SpatialGrid index_;

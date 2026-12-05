@@ -41,14 +41,14 @@ constexpr int most_terrain_agents = 300;
 
 /// The showcases by their command-line names. Gravity is no scenario of the benchmark: its
 /// falling shapes are no agents, and it stays out of Demo's objective.
-constexpr std::array showcases{Scenario::maze,     Scenario::doorway, Scenario::corridor,
-                               Scenario::crossing, Scenario::circle,  Scenario::bottleneck,
-                               Scenario::chaos,    Scenario::fleet,   Scenario::swarm};
+constexpr std::array showcases{Scenario::maze,   Scenario::doorway,    Scenario::corridor, Scenario::crossing,
+                               Scenario::circle, Scenario::bottleneck, Scenario::chaos,    Scenario::fleet,
+                               Scenario::swarm,  Scenario::rally};
 
 /// The scenarios a file may name, for an error message.
-constexpr std::string_view known_scenarios =
-    "maze, doorway, corridor, crossing, circle, bottleneck, chaos, fleet, swarm and terrain-N with N from 0 "
-    "to 300";
+constexpr std::string_view known_scenarios = "maze, doorway, corridor, crossing, circle, bottleneck, chaos, "
+                                             "fleet, swarm, rally and terrain-N with N from 0 "
+                                             "to 300";
 
 /// The scenario a file names.
 BenchScenario scenario_of(const std::string &name) {
@@ -135,6 +135,22 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                         throw std::runtime_error(where + ".paths.pathSmoothing must be one of " +
                                                  std::string(kinetra_lab::testing::known_path_smoothing));
                     variant.paths.smoothing = *method;
+                } else if (switch_name == "flowFields") {
+                    if (!setting.is_boolean())
+                        throw std::runtime_error(where + ".paths.flowFields must be true or false");
+                    variant.paths.flow_fields = setting.get<bool>();
+                } else if (switch_name == "flowFieldAgents") {
+                    if (!setting.is_number_integer() || setting.get<long long>() < 2 ||
+                        setting.get<long long>() > 1000)
+                        throw std::runtime_error(
+                            where + ".paths.flowFieldAgents must be a whole number from 2 to 1000");
+                    variant.paths.flow_field_agents = setting.get<int>();
+                } else if (switch_name == "flowFieldRadius") {
+                    if (!setting.is_number() || !std::isfinite(setting.get<double>()) ||
+                        setting.get<double>() < 0)
+                        throw std::runtime_error(where +
+                                                 ".paths.flowFieldRadius must be a number of zero or more");
+                    variant.paths.flow_field_radius = setting.get<float>();
                 } else if (switch_name == "pathFollowing") {
                     if (!setting.is_string() || (setting != "visible" && setting != "pursuit"))
                         throw std::runtime_error(where +
@@ -292,6 +308,8 @@ class Observer {
         run.path_length_ratio = paths_.path_length_ratio();
         run.measured_legs = paths_.legs();
         run.smoothing_fallbacks = scene_.smoothing_fallbacks();
+        run.route_plans = scene_.route_plans();
+        run.field_builds = scene_.field_builds();
     }
 
     /// Counts tick `tick` (from zero) after it ran.
@@ -578,6 +596,11 @@ double CrowdRun::waiting_seconds() const {
     return double(waiting_windows) * waiting_window_seconds;
 }
 
+double CrowdRun::route_plans_per_minute() const {
+    const double minutes = simulated(ticks) / 60;
+    return minutes > 0 ? double(route_plans) / minutes : 0;
+}
+
 std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {
     if (fields.size() != runs_columns)
         throw std::runtime_error("A line of runs.csv has " + std::to_string(fields.size()) + " fields, not " +
@@ -603,6 +626,8 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("peak_curvature"),
         field("path_length_ratio"),
         field("smoothing_fallbacks"),
+        field("route_plans_per_min"),
+        field("field_builds"),
     };
     return {values.begin(), values.end()};
 }
@@ -688,7 +713,8 @@ void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
         << r.legs_timed_out << ',' << exact(r.legs_per_minute()) << ',' << exact(r.formation_error()) << ','
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint) << ',' << exact(r.turning_per_unit) << ',' << exact(r.peak_curvature) << ','
-        << exact(r.path_length_ratio) << ',' << r.measured_legs << ',' << r.smoothing_fallbacks;
+        << exact(r.path_length_ratio) << ',' << r.measured_legs << ',' << r.smoothing_fallbacks << ','
+        << exact(r.route_plans_per_minute()) << ',' << r.field_builds;
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {

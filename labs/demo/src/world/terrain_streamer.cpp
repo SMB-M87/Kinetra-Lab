@@ -97,6 +97,7 @@ void TerrainStreamer::load(Aabb retained, Aabb active_view, BodyStore &bodies) {
     const Vec2 route_margin{24, 24};
     navigation_.rebuild(active_view.expanded(route_margin), loaded_);
     navigation_area_ = active_view.expanded(route_margin);
+    ++navigation_revision_;
 }
 
 void TerrainStreamer::arrange(std::vector<Body> obstacles, Aabb navigation_area) {
@@ -104,6 +105,7 @@ void TerrainStreamer::arrange(std::vector<Body> obstacles, Aabb navigation_area)
     // streamer as it was.
     navigation_.rebuild(navigation_area, obstacles);
     navigation_area_ = navigation_area;
+    ++navigation_revision_;
     for (const auto handle : handles_)
         if (handle != BodyHandle{})
             dropped_.push_back(handle);

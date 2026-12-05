@@ -262,6 +262,28 @@ Layout chaos(std::uint32_t seed) {
     return layout;
 }
 
+/// Forty agents cross between six pillars to one rally point and back home (#247, step 11):
+/// each holds a slot of its own in a block around the point, so the crowd shares one
+/// destination, the case Demo's flow fields are for.
+Layout rally() {
+    Layout layout;
+    layout.player = {-20.5f, -12.8f};
+    layout.radius = 0.45f;
+    for (const Vec2 position :
+         {Vec2{-3, -7}, Vec2{-3, 0}, Vec2{-3, 7}, Vec2{4, -3.5f}, Vec2{4, 3.5f}, Vec2{4, 10}})
+        layout.walls.push_back(circle_body(position, 1.2f, Motion::fixed));
+    for (int column = 0; column < 8; ++column)
+        for (int row = 0; row < 5; ++row)
+            layout.homes.push_back({-19 + 1.6f * float(column), -4 + 2 * float(row)});
+    std::vector<std::vector<Vec2>> stops;
+    for (std::size_t i = 0; i < layout.homes.size(); ++i) {
+        const auto column = float(i / 5), row = float(i % 5);
+        stops.push_back({layout.homes[i], {9 + 1.6f * column, -4 + 2 * row}});
+    }
+    layout.showcase = Showcase::shuttle(std::move(stops), Turn::together, 2);
+    return layout;
+}
+
 /// Points of the closed curve `point` at `count` even steps of its parameter, from `start`.
 template <typename Curve> std::vector<Vec2> sampled(Curve point, int count, float start = 0) {
     std::vector<Vec2> loop;
@@ -343,6 +365,8 @@ Layout layout_of(Scenario scenario, std::uint32_t seed) {
         return fleet();
     case Scenario::swarm:
         return swarm();
+    case Scenario::rally:
+        return rally();
     case Scenario::terrain:
         break;
     }
