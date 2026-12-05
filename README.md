@@ -87,13 +87,14 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. EVO in the launcher offers a meadow or a maze, each with or without hunters ([habitat page](docs/media/launcher-evo-habitats.png)); a duel, a creature's code and a film come from `kinetra_evo`. [Evo guide](labs/evo/README.md)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. EVO in the launcher offers a meadow or a maze, each with or without hunters, a rift with or without tools, and on its second page a meadow with camps ([habitat page](docs/media/launcher-evo-habitats.png)); a duel, a creature's code and a film come from `kinetra_evo`. [Evo guide](labs/evo/README.md)
 
 | Scene | Clip |
 | --- | --- |
 | **Meadow**. The three tribes fan out around the rocks. The graph shows the population climbing and then falling. | ![Evo meadow with red, blue and gold creatures foraging between rocks](docs/media/evo-meadow-clip.gif) |
 | **Maze**. The same three tribes find food along the walls and through gaps at alternating ends. | ![Evo maze with all three tribes moving through gaps between the corridors](docs/media/evo-maze-clip.gif) |
 | **Hunters and calls**. Red rings are hunters schooled at Demo, chasing the grazers they smell. Pale circles mark creatures that call: a signal whose meaning is left to evolution. The graph shows the hunters in red at the foot of each bar. | ![Evo meadow with ringed hunters chasing grazers and pale circles around calling creatures](docs/media/evo-hunters-clip.gif) |
+| **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire they find huts, fields and carts, in that order: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires, huts and fields appear among grazers and hunters](docs/media/evo-camps-clip.gif) |
 | **Brain inspector**. A circle marks a gold creature's sensing range. The orange and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected gold creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
 The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)

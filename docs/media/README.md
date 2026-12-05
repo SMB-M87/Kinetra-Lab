@@ -17,7 +17,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | --- | --- |
 | [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | Application menu with DEMO highlighted and its preview visible ([launcher](../../launcher/README.md)), and the Dotio difficulty page with Medium ([Dotio](../../labs/dotio/README.md#launch-and-controls)) |
 | [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo configuration page with Terrain highlighted ([Demo](../../labs/demo/README.md#scenarios)) |
-| [launcher-evo-habitats.png](launcher-evo-habitats.png) | Evo configuration page with its four habitats, MEADOW highlighted ([Evo](../../labs/evo/README.md#run-it)) |
+| [launcher-evo-habitats.png](launcher-evo-habitats.png) | The first page of Evo's seven habitats, MEADOW highlighted; MEADOW WITH CAMPS is on the second ([Evo](../../labs/evo/README.md#run-it)) |
 | [demo.png](demo.png), [demo-debug.png](demo-debug.png) | Demo with Debug Mode off, and on with its default layers and the debug menu open on the MOTION section: the steering values that can be tuned while the scene runs |
 | [demo-aids.png](demo-aids.png) | Demo's AIDS for the agent nearest the middle of the view, six wheel notches closer than Demo starts (30 pixels per unit instead of 17), at the first moment after a whole trail that its avoidance answers a neighbor: the line to that neighbor, both outlined where they are predicted to touch and the seconds until then, the velocity it wants, its trail and the squares in which it takes neighbors and terrain with a ring on each one taken; the inspector shows LOCKED |
 | [demo-preview.png](demo-preview.png) | The launcher's Demo still before it is scaled down: Doorway 2.3 s after its start, as its two groups squeeze past each other in the opening, seven wheel notches closer than Demo starts (33 pixels per unit instead of 17), in Debug Mode with its default layers, routes and velocity arrows, without the statistics line |
@@ -39,6 +39,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | [evo-preview.png](evo-preview.png) | The launcher's Evo still before it is scaled down: the launcher's meadow (seed 42, a tribe per school) 20 seconds after its start, five wheel notches closer than the session frames it, so the red, blue and gold creatures, the green food and the rocks can be told apart in the still, without the statistics lines |
 | [evo-meadow-clip.gif](evo-meadow-clip.gif), [evo-maze-clip.gif](evo-maze-clip.gif) | Red Demo, blue Dotio and gold i4sim descendants forage and reproduce in two habitats; a pale circle marks a creature that calls. Both runs use seed 1 and show 96 simulated seconds in about 12 seconds. |
 | [evo-hunters-clip.gif](evo-hunters-clip.gif) | A meadow run with seed 1, all three schools and eight hunters schooled at Demo: hunters are rings around a dark core, and a pale circle marks a creature that calls. It shows 120 simulated seconds in about 12 seconds. |
+| [evo-camps-clip.gif](evo-camps-clip.gif) | The launcher's meadow with camps: seed 42, all three schools, eight hunters schooled at Demo and `--settle`. Camps appear, fires are lit, and huts, fields and carts follow. It shows 480 simulated seconds in about 12 seconds. |
 | [evo-brain-clip.gif](evo-brain-clip.gif) | A maze run with seed 1 and the i4sim school, with the senses and neural activations of the selected creature visible. It shows 40 simulated seconds in about 10 seconds. |
 | [kinetra-lab-tour-thumbnail.png](kinetra-lab-tour-thumbnail.png) | The README's picture of the tour, linked to the [YouTube video](https://youtu.be/ou5pp4i-V_s), the tour of `v0.1.0`: four moments of the video (Demo, Dotio, i4sim and Evo) in a 2 × 2 mosaic at 1280 × 720, with a play button. A picture and not the video, because GitHub plays a video in a README only as an uploaded attachment of at most 10 MB on a free plan |
 | [2026-11-26-i4sim-stall-inspector.png](2026-11-26-i4sim-stall-inspector.png), [2026-11-27-hud-error-style-hud.png](2026-11-27-hud-error-style-hud.png), [2026-11-27-hud-error-style-menu.png](2026-11-27-hud-error-style-menu.png), [2026-11-27-hud-error-style-no-catalog.png](2026-11-27-hud-error-style-no-catalog.png), [2026-11-27-i4sim-make-way.png](2026-11-27-i4sim-make-way.png), [2026-12-02-dotio-maze-shuffle.png](2026-12-02-dotio-maze-shuffle.png), [demo-agent-inspector.png](demo-agent-inspector.png), [dotio-agent-inspector.png](dotio-agent-inspector.png), [i4sim-agent-inspector.png](i4sim-agent-inspector.png) | Screenshots that design documents in the [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents) show, taken by hand for their pull requests and named by date or by what they show. They record that moment and are never refreshed; a new one goes here too, not next to its design document |
@@ -68,8 +69,9 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 | i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, `i4sim-preview` with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
 | Evo's maze | `evo-maze-clip`, `evo-brain-clip` |
 | Evo's brain inspector | `evo-brain-clip` |
-| Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip` when they show the change; `evo-preview` with `launcher` |
-| Evo's hunters or calls | `evo-hunters-clip` |
+| Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip`, `evo-camps-clip` when they show the change; `evo-preview` with `launcher` |
+| Evo's hunters or calls | `evo-hunters-clip`, `evo-camps-clip` |
+| Evo's settling: material, camps, crafts, diligence | `evo-camps-clip` |
 | The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty`, `launcher-evo-habitats` |
 | The shared Lab policy (`labs/shared/`): settings rows, debug rows, inspector layout | The captures that show the changed panel: `dotio-settings` for the settings rows, the `*-debug` screenshots for the debug menu |
 | A capture script (`tools/capture/`) | The scenes whose script changed; a change to `Stage` or the GIF step all captures |
@@ -85,7 +87,7 @@ tools/capture/capture_media.sh
 
 The script needs ffmpeg for the GIFs. It writes its Lab captures into this directory and the shared UI GIFs into `external/Kinetra/docs/media`. To refresh specific scenes, run `tools/capture/capture_media.sh build-graphics <scene>...` with their names from the table. Look at every refreshed file before committing it: a script that clicks a menu row by number shows the wrong row when the menu changes. Keep the filenames synchronized with this guide and the [README's sections per lab](../../README.md#the-labs). `kinetra_capture_tests` checks the capture tool's scenes in both galleries.
 
-Refresh Evo's clips alongside the other README clips when requested. Its recorder writes intermediate GIFs to a temporary directory, and ffmpeg encodes the gallery copies. Run only the `record_evo` lines for the clips being refreshed and compare their output sizes and frames before committing.
+Refresh Evo's clips alongside the other README clips when requested. Its recorder writes intermediate GIFs to a temporary directory, and ffmpeg encodes the gallery copies. Run only the `record_evo` lines for the clips being refreshed and compare their output sizes and frames before committing. The camps clip names seed 42 after the function's seed 1, and the later one counts: it is the launcher's meadow with camps, which climbs the whole ladder of crafts within eight minutes, where seed 1 stays at fire.
 
 ```sh
 cmake --preset release
@@ -108,6 +110,7 @@ cmake --build --preset release --target kinetra_evo
   record_evo evo-maze-clip --school all --habitat maze --seconds 96 --speed 8
   record_evo evo-brain-clip --school i4sim --habitat maze --seconds 40 --speed 4 --brain
   record_evo evo-hunters-clip --school all --hunters demo --habitat meadow --seconds 120 --speed 10
+  record_evo evo-camps-clip --school all --hunters demo --habitat meadow --settle --seed 42 --seconds 480 --speed 40
 )
 ```
 
