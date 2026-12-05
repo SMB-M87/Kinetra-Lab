@@ -71,6 +71,10 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/duel"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/duel.cmake")
     set_tests_properties(kinetra_evo_duel PROPERTIES LABELS unit TIMEOUT 120)
+    add_test(NAME kinetra_evo_arguments:tournament COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tournament"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tournament.cmake")
+    set_tests_properties(kinetra_evo_arguments:tournament PROPERTIES LABELS unit TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
