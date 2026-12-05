@@ -126,7 +126,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      # Checked by the render job's first step.
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
     steps:
+      # Only what writes the release's text: the script and the versions' pages.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            tools/release
+            docs/releases
+
       - uses: actions/download-artifact@v4
         with:
           name: ${{ env.VIDEO }}
@@ -136,11 +145,19 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           files=("$VIDEO.mp4" "$VIDEO-title.txt" "$VIDEO-description.txt" "$VIDEO-transcript.json" "$VIDEO-thumbnail.png")
+          # The version's own text (tools/release/README.md#versions); without one, GitHub's
+          # list of pull requests.
+          if tools/release/release_text.sh --pull-requests "$tag" > notes.md; then
+            notes=(--notes-file notes.md)
+          else
+            echo "::warning title=No release text::docs/releases/$tag.md is not in the tagged commit; the release gets GitHub's list of pull requests."
+            notes=(--generate-notes)
+          fi
           # release.yml creates the release with the Windows zip in a few minutes. When this job
           # comes first, it creates the release; when both try at once, the one that loses adds
           # its files to the other's release.
           if gh release view "$tag" > /dev/null 2>&1 ||
-              ! gh release create "$tag" "${files[@]}" --title "Kinetra-Lab $tag" --generate-notes; then
+              ! gh release create "$tag" "${files[@]}" --title "Kinetra-Lab $tag" "${notes[@]}"; then
             gh release upload "$tag" "${files[@]}" --clobber
           fi
 
@@ -162,6 +179,13 @@ jobs:
             echo '```text'
             cat "$VIDEO-description.txt"
             echo '```'
+            # The text the version's release would get, to read with the video.
+            if [[ -n $VERSION ]] && tools/release/release_text.sh "$VERSION" > text.md 2> /dev/null; then
+              echo
+              echo "**Release text of $VERSION** (\`docs/releases/$VERSION.md\`)"
+              echo
+              cat text.md
+            fi
           } > notes.md
           gh release delete tour-preview --cleanup-tag --yes || true
           gh release create tour-preview "${files[@]}" \
