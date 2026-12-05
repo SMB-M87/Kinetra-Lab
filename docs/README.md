@@ -48,6 +48,7 @@ flowchart TD
 | How do we work (cycle, conventions, tests, docs)? | [Agent rules](../.agents/README.md), and in Kinetra: [workflow](../external/Kinetra/docs/workflow.md), [conventions](../external/Kinetra/docs/conventions.md), [testing](../external/Kinetra/docs/testing.md), [documentation guide](../external/Kinetra/docs/documentation.md) |
 | How do issues, discussions, the board, checks and releases fit together across both repositories, and how is the work of agents traced? | [GitHub in the process](../external/Kinetra/docs/github.md), in Kinetra |
 | How do I report a vulnerability? | [Security policy](../SECURITY.md) |
+| How can I contribute? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
 ## Source and usage guides
 
