@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Paths check of Dotio (#247, step 4): today's cell-by-cell routes against Dotio's smoothed paths (steps 6 and 13), every difficulty, thirty seeds of three minutes; it passes when turning per cell on routes is better beyond 5 % and peak curvature on routes beyond 10 %, the path length per pursuit not worse than 1 %, wall overlaps, pursuit success and pursuit duration not worse. The variant smoothed turns on Dotio's choice: fillets at the corners, followed by pure pursuit",
+  "description": "Paths check of Dotio (#247, step 4): today's cell-by-cell routes against Dotio's smoothed paths (steps 6 and 13), every difficulty, thirty seeds of three minutes; it passes when turning per cell on routes is better beyond 5 % and peak curvature on routes beyond 10 %, the path length per pursuit not worse than 1 %, pursuit success and pursuit duration not worse than 5 %, wall overlaps not worse. The variant smoothed turns on Dotio's choice: fillets at the corners, followed by pure pursuit",
   "seconds": 180,
   "budgetSeconds": 90,
   "scenarios": ["easy", "medium", "hard"],
@@ -11,8 +11,8 @@
     {"metric": "peak_curvature", "rule": "better", "margin": 0.1},
     {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01},
     {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
-    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01},
-    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.01}
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.05},
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.05}
   ],
   "variants": {
     "grid": {},

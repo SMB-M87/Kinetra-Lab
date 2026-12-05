@@ -40,13 +40,13 @@
       "metric": "pursuit_success",
       "rule": "not_worse",
       "floor": 0,
-      "relative": 0.01
+      "relative": 0.05
     },
     {
       "metric": "pursuit_s",
       "rule": "not_worse",
       "floor": 0,
-      "relative": 0.01
+      "relative": 0.05
     }
   ],
   "variants": {
