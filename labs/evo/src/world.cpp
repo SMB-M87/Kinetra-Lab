@@ -21,6 +21,9 @@ constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
 constexpr std::uint32_t exploration_stream = 0x45564f58u;
 constexpr std::uint32_t tool_stream = 0x544f4f4cu;
 constexpr std::uint32_t discovery_stream = 0x46495245u;
+/// Steps of a child's diligence: a stream of their own, so a brain mutates the same with or
+/// without them.
+constexpr std::uint32_t trait_stream = 0x574f524bu;
 constexpr float exploration_chance = .25f, exploration_size = .30f;
 /// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
 /// is expressed as a share of the habitat's half extents.
@@ -118,6 +121,8 @@ void validate(const WorldSettings &s) {
           (s.crafts == 1 ||
            s.pile_limit / 2 + std::max({s.hut_wood, s.field_wood, s.cart_wood}) <= s.pile_limit)))
         throw std::invalid_argument("Invalid settings for the crafts after fire");
+    if (s.settling && !(share(s.diligence) && s.diligence_drift >= 0 && std::isfinite(s.diligence_drift)))
+        throw std::invalid_argument("Invalid diligence settings");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -141,7 +146,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     : settings_(settings), founders_(founders.begin(), founders.end()),
       bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
       mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
-      tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream) {
+      tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream) {
     validate(settings_);
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
@@ -285,6 +290,7 @@ Creature World::founder_creature(bool mutate, Role role) {
     creature.role = role;
     creature.handicap = founder.handicap;
     creature.know_how = founder.know_how;
+    creature.diligence = settings_.diligence;
     return creature;
 }
 
@@ -505,6 +511,13 @@ void World::breed_and_die() {
         child.handicap = parent.handicap;
         // What its parent knows it is taught; what its parent carries stays with the parent.
         child.know_how = parent.know_how;
+        // How much it works it has from its parent too, a little changed.
+        child.diligence = parent.diligence;
+        if (settings_.settling && settings_.diligence_drift > 0 && child.role == Role::grazer)
+            child.diligence =
+                std::clamp(parent.diligence + static_cast<float>(kinetra::standard_normal(trait_)) *
+                                                  settings_.diligence_drift,
+                           0.f, 1.f);
         ++tally_.births;
         creatures_.push_back(child);
     }
@@ -640,7 +653,8 @@ Census census(const World &world) {
     Census count;
     count.population = world.creatures().size();
     count.food = world.food().size();
-    double generations = 0, energy = 0;
+    double generations = 0, energy = 0, diligence = 0;
+    std::size_t grazers = 0;
     for (const auto &creature : world.creatures()) {
         generations += creature.generation;
         energy += creature.energy;
@@ -656,6 +670,11 @@ Census census(const World &world) {
                 ++count.knowing[rung];
         if (creature.cart)
             ++count.carts;
+        diligence += creature.diligence;
+        count.least_diligence =
+            grazers == 0 ? creature.diligence : std::min(count.least_diligence, creature.diligence);
+        count.most_diligence = std::max(count.most_diligence, creature.diligence);
+        ++grazers;
         if (count.tribes.size() <= creature.tribe)
             count.tribes.resize(std::size_t{creature.tribe} + 1);
         ++count.tribes[creature.tribe];
@@ -670,6 +689,8 @@ Census census(const World &world) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));
         count.mean_energy = static_cast<float>(energy / static_cast<double>(count.population));
     }
+    if (grazers > 0)
+        count.diligence = static_cast<float>(diligence / static_cast<double>(grazers));
     return count;
 }
 

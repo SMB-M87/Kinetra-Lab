@@ -33,7 +33,8 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift] [--tools] [--patches] [--settle [--crafts N]] [--handicap deaf|mute] "
+    "meadow|maze|rift] [--tools] [--patches] [--settle [--crafts N] [--diligence X] [--drift X]] [--handicap "
+    "deaf|mute] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
@@ -101,7 +102,11 @@ void print_settling(const evo::World &world) {
     std::cout << "\nWork: " << tally.gathered << " pieces gathered, " << tally.delivered << " delivered, "
               << tally.tries << " tries, " << tally.found << " finds, " << tally.fires_lit << " fires lit, "
               << tally.huts << " huts raised, " << tally.fields << " fields laid out, " << tally.carts
-              << " carts made, " << tally.sown << " sowings\n";
+              << " carts made, " << tally.sown << " sowings\n"
+              << std::setprecision(2) << "Diligence: " << count.diligence << " on average, from "
+              << count.least_diligence << " to " << count.most_diligence << "; founders have "
+              << world.settings().diligence << ", and a child's differs by a step of "
+              << world.settings().diligence_drift << '\n';
     // Each tribe's first of each kind, in the order they happened.
     struct First {
         evo::EventKind kind;
@@ -543,6 +548,7 @@ int main(int argc, char **argv) {
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false;
         std::optional<int> crafts;
+        std::optional<float> diligence, drift;
         std::optional<evo::Handicap> handicap;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -611,6 +617,10 @@ int main(int argc, char **argv) {
             else if (option == "--crafts" && i + 1 < argc)
                 crafts = kinetra_lab::number_argument<int>(argv[++i], "Invalid number of crafts", 1,
                                                            static_cast<int>(evo::craft_count));
+            else if (option == "--diligence" && i + 1 < argc)
+                diligence = kinetra_lab::number_argument<float>(argv[++i], "Invalid diligence", 0.f, 1.f);
+            else if (option == "--drift" && i + 1 < argc)
+                drift = kinetra_lab::number_argument<float>(argv[++i], "Invalid drift", 0.f, 1.f);
             else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -620,8 +630,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--tools requires --habitat rift");
         if (tools && settle)
             throw std::invalid_argument("--settle and --tools do not go together yet");
-        if (crafts && !settle)
-            throw std::invalid_argument("--crafts is for --settle");
+        if ((crafts || diligence || drift) && !settle)
+            throw std::invalid_argument("--crafts, --diligence and --drift are for --settle");
         if (tournament) {
             if (duel || load || schools || hunters || hunter_count || frames || record || report || speed ||
                 brain || keep || keep_every || code || handicap || settle)
@@ -683,6 +693,8 @@ int main(int argc, char **argv) {
         start.settings.tools = tools;
         start.settings.settling = settle;
         start.settings.crafts = crafts.value_or(start.settings.crafts);
+        start.settings.diligence = diligence.value_or(start.settings.diligence);
+        start.settings.diligence_drift = drift.value_or(start.settings.diligence_drift);
         if (habitat != evo::Habitat::meadow)
             std::cout << "Habitat: " << habitat_name(habitat) << '\n';
         if (patches)

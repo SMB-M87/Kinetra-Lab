@@ -167,6 +167,13 @@ struct WorldSettings {
     /// and carries `cart_load` of them. It leaves the cart at its camp when nothing is left to
     /// fetch. A cart whose puller dies falls apart into its wood.
     int cart_wood{4}, cart_limit{2}, cart_load{6};
+    /// How much a grazer of a settling world works is a trait of its line, its diligence,
+    /// from 0 to 1: it works while it holds at least `breed_energy * (1 - diligence)`, so
+    /// at 0 it never works and at 1 it works however hungry. A founder has `diligence`; the
+    /// default is the 1.3 units of energy every grazer worked from before lines differed. A
+    /// child has its parent's, changed by a normal step with a standard deviation of
+    /// `diligence_drift` and kept within [0, 1]. With a drift of zero no line ever differs.
+    float diligence{0.675f}, diligence_drift{0.05f};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -177,8 +184,8 @@ struct WorldSettings {
 /// smaller half extent, and in a maze a patch that fits its narrowest lane. Settling needs
 /// positive sizes and times, counts of one or more, a light that reaches past the camp, camps
 /// spaced at least two lights apart, shares and chances within [0, 1], no `tools`, a ladder of
-/// one craft or more, huts and a field that lie in the camp's light, and a cart that carries
-/// no less than a creature on foot.
+/// one craft or more, huts and a field that lie in the camp's light, a cart that carries no
+/// less than a creature on foot, a diligence within [0, 1] and a drift that is not negative.
 void validate(const WorldSettings &settings);
 
 /// `settings` with the lab's patch regime, where a call could carry news: three patches, a
@@ -233,6 +240,9 @@ struct Creature {
     std::array<std::uint8_t, material_kinds> carried{};
     /// Whether it pulls a cart.
     bool cart{};
+    /// How much it works in a settling world (WorldSettings::diligence): its parent's, changed
+    /// a little at birth.
+    float diligence{};
     /// The crafts it knows, a bit per Craft (evo/settling.h).
     std::uint8_t know_how{};
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
@@ -362,7 +372,7 @@ class World {
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
     /// how genes change, which moves a creature tries, which work site it chooses, and
     /// whether a try at a craft succeeds.
-    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_;
+    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);
@@ -457,6 +467,8 @@ struct Census {
     /// fires that burn, the huts and fields that stand, and the grazers that pull a cart.
     std::array<std::size_t, craft_count> knowing{};
     std::size_t camps{}, fires{}, huts{}, fields{}, carts{};
+    /// The mean diligence of the grazers, and the lowest and highest among them; zero without any.
+    float diligence{}, least_diligence{}, most_diligence{};
 };
 
 /// Counts `world` as it stands.
