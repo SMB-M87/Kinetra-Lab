@@ -1,0 +1,170 @@
+# Renders the tour video with its voice, its title and its description, and attaches them to a
+# GitHub release. From there the video is downloaded, on a phone too, and uploaded to YouTube
+# by hand. See tools/release/README.md#versions and tools/capture/README.md#the-tour-video.
+#
+# - workflow_dispatch renders the chosen branch and refreshes the pre-release "tour-preview":
+#   the video to watch and approve before a version is tagged. Its "version" input names the
+#   version in the title and the description.
+# - A tag v* adds the same files to the version's release, next to the Windows zip that
+#   release.yml publishes there. It takes them from tour-preview when that was rendered from
+#   the tagged commit for this version, so the version gets the video that was approved;
+#   otherwise it renders the tagged commit.
+#
+# A render plays the whole tour offscreen with software OpenGL; with the build and the voice a
+# run takes some forty minutes on a hosted runner. Two renders of one commit give the same
+# frames.
+#
+name: Tour
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version in the title and description, such as v0.1.0 (empty: none)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# A newer render of the same branch or tag replaces the one still running.
+concurrency:
+  group: tour-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VIDEO: kinetra-lab-tour
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    # A run takes some forty minutes; the limit leaves room for a slow runner.
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check the version
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+        run: |
+          if [[ -n $VERSION && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a version::\"$VERSION\" is not of the form v1.2.3."
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # The preview counts as this version's video when its tag is on this commit and its texts
+      # are the ones this commit writes for this version. Any doubt renders.
+      - name: Take the approved preview of this commit and version
+        id: preview
+        if: github.ref_type == 'tag'
+        run: |
+          texts=tools/capture/tour_text.py
+          if [[ $(gh api "repos/$GH_REPO/commits/tour-preview" --jq .sha) == "$(git rev-parse HEAD)" ]] &&
+              gh release download tour-preview --dir dist --pattern "$VIDEO*" &&
+              cmp <(python3 "$texts" title "dist/$VIDEO-transcript.json" --version "$VERSION") "dist/$VIDEO-title.txt" &&
+              cmp <(python3 "$texts" description "dist/$VIDEO-transcript.json" --version "$VERSION") \
+                "dist/$VIDEO-description.txt"; then
+            echo "::notice title=Preview taken::tour-preview was rendered from ${GITHUB_SHA::7} for $VERSION; its files become the version's."
+            echo "taken=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Tour rendered::tour-preview is not of ${GITHUB_SHA::7} and $VERSION; the tagged commit is rendered."
+            rm -rf dist
+          fi
+
+      - name: Install the build tools, software OpenGL and ffmpeg
+        if: steps.preview.outputs.taken != 'true'
+        timeout-minutes: 15
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build nlohmann-json3-dev zlib1g-dev \
+            libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 \
+            ffmpeg python3 python3-venv curl
+
+      - name: Build the capture tool
+        if: steps.preview.outputs.taken != 'true'
+        run: |
+          cmake --preset graphics
+          cmake --build --preset graphics --target kinetra_capture
+
+      - name: Set up the voice
+        if: steps.preview.outputs.taken != 'true'
+        timeout-minutes: 15
+        run: tools/capture/setup_voice.sh
+
+      - name: Render the tour
+        if: steps.preview.outputs.taken != 'true'
+        run: tools/capture/capture_tour.sh ${VERSION:+--version "$VERSION"} build-graphics "dist/$VIDEO.mp4"
+
+      - name: List the files
+        run: ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.VIDEO }}
+          path: dist/${{ env.VIDEO }}*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.VIDEO }}
+
+      - name: Add the tour to the version's release
+        if: github.ref_type == 'tag'
+        run: |
+          tag="$GITHUB_REF_NAME"
+          files=("$VIDEO.mp4" "$VIDEO-title.txt" "$VIDEO-description.txt" "$VIDEO-transcript.json" "$VIDEO-thumbnail.png")
+          # release.yml creates the release with the Windows zip in a few minutes. When this job
+          # comes first, it creates the release; when both try at once, the one that loses adds
+          # its files to the other's release.
+          if gh release view "$tag" > /dev/null 2>&1 ||
+              ! gh release create "$tag" "${files[@]}" --title "Kinetra-Lab $tag" --generate-notes; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          fi
+
+      - name: Refresh the tour-preview pre-release
+        if: github.ref_type != 'tag'
+        run: |
+          files=("$VIDEO.mp4" "$VIDEO-title.txt" "$VIDEO-description.txt" "$VIDEO-transcript.json" "$VIDEO-thumbnail.png")
+          {
+            echo "The tour video of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}, to watch before a version is tagged. Download \`$VIDEO.mp4\` below; the title and the description for the upload follow, and are attached as text files too."
+            echo
+            echo "**Title**"
+            echo
+            echo '```text'
+            cat "$VIDEO-title.txt"
+            echo '```'
+            echo
+            echo "**Description**"
+            echo
+            echo '```text'
+            cat "$VIDEO-description.txt"
+            echo '```'
+          } > notes.md
+          gh release delete tour-preview --cleanup-tag --yes || true
+          gh release create tour-preview "${files[@]}" \
+            --prerelease \
+            --target "${GITHUB_SHA}" \
+            --title "Kinetra-Lab tour preview" \
+            --notes-file notes.md

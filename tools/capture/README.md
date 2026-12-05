@@ -117,6 +117,7 @@ flowchart LR
 - **Rows by label.** `click_row("WANDER")` and `step_row` find the label in the session's `debug_rows()`, as the stage does; a missing label stops the tour and names the rows that were there.
 - **Overlays** (click rings, caption, term line, chapter card and corner label, slide, keycaps, pointer, fades) are drawn on the read-back frame on a `Canvas`; the applications draw nothing of this.
 - **Frames** are 1920 × 1080 at 60 per second, about 100 MB/s of raw RGB, so they go through a pipe to ffmpeg, never to disk.
+- **Publishing.** The [*Tour* workflow](../../.github/workflows/tour.yml) builds the tool, sets the voice up and runs `capture_tour.sh` on a runner, then attaches the video, its texts, the transcript and the thumbnail to a release: the pre-release `tour-preview` for a run by hand, the version's release for a tag ([versions](../release/README.md#versions)). Nothing uploads to YouTube; the user does that from the download.
 - **The thumbnail.** GitHub plays a README video only up to 10 MB and the tour is far larger, so the README links a picture to the YouTube copy: `tour_thumbnail.sh` takes four fixed moments (`moments`), stacks them 2 × 2 and draws a play button.
 
 ## Invariants and contracts

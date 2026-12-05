@@ -109,7 +109,7 @@ cmake --build --preset release --target kinetra_evo
 )
 ```
 
-The tour video has its own script, because it renders for most of half an hour:
+The tour video has its own script, because it renders for most of half an hour. A video for publishing comes from the [*Tour* workflow](../../.github/workflows/tour.yml), which runs the same script on a runner and attaches the result to a release, where a phone can download it ([versions](../../tools/release/README.md#versions)). A local render is for looking at the tour while changing it:
 
 ```sh
 cmake --build --preset graphics --target kinetra_capture
@@ -127,4 +127,4 @@ It needs ffmpeg with libx264 and Python 3, and writes into `.docs/`, a folder Gi
 
 The video goes to YouTube and not into the repository, where every render stayed in the history of each clone (the user's decision of 2026-11-23; `.gitignore` keeps `*.mp4` out). Then it runs `tools/capture/tour_thumbnail.sh`, which writes `kinetra-lab-tour-thumbnail.png` here from the new video; run that script alone to refresh only the thumbnail, from a video in `.docs/` that `capture_tour.sh` rendered or from a video passed as its first argument. Two renders give the same frames, Dotio's chapter included ([Dotio captures](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-dotio-captures#verification)).
 
-Before uploading it, look at frames from every chapter and listen to it: a click that went wrong shows as a scene that does not match its caption or its voice. Look at the thumbnail too: its four moments are fixed times in the tour, so a changed chapter can move another scene into a tile. The video is uploaded by hand when the user asks for a new one: the title and the description are pasted from the two text files, and YouTube makes its chapters from the list in the description. Then replace the YouTube link in the README and in the thumbnail's row above. `capture_tour.sh --silent` renders the picture alone, for a trial ([how the tour is made](../../tools/capture/README.md#the-tour-video)).
+Before uploading it, look at frames from every chapter and listen to it: a click that went wrong shows as a scene that does not match its caption or its voice. Look at the thumbnail too: its four moments are fixed times in the tour, so a changed chapter can move another scene into a tile. The video is uploaded by hand when the user asks for a new one, from the workflow's release: the title and the description are pasted from its page or from the two text files, and YouTube makes its chapters from the list in the description. Then replace the YouTube link in the README and in the thumbnail's row above. `capture_tour.sh --silent` renders the picture alone, for a trial ([how the tour is made](../../tools/capture/README.md#the-tour-video)).
