@@ -95,6 +95,8 @@ struct Arena {
     std::vector<Trip> trips;
     bool passing{true};
     int updates{2400};
+    /// The path switches of #247: today's routes by default.
+    dotio::PathSettings paths{};
 };
 
 /// How an arena is transformed: turned clockwise as drawn (Y down) by quarter turns about the
@@ -149,6 +151,7 @@ Outcome run(const Arena &arena, const Transform &transform) {
     carve(world->grid(), player.row, player.column, player.row, player.column);
     world->get_player().body.position = cell_center(player.row, player.column);
     world->enemy_tuning().wander = dotio::WanderMode::path;
+    world->enemy_tuning().paths = arena.paths;
     // A pursuit must not give up before its enemy sees the player.
     world->settings().pursuit_cycles = 1000;
     world->set_passing(arena.passing);
@@ -317,12 +320,19 @@ Arena wanderers_head_on() {
             {{{23, 14}, {23, 46}}, {{23, 46}, {23, 14}}}};
 }
 
-/// Checks `transform` on every pursuit arena.
-void check_every_arena(std::string_view name, const Transform &transform) {
-    for (const auto &arena : {pursuit_around_corners(), pursuit_in_column(), pursuit_from_both_ends(),
-                              pursuit_from_both_ends(false)})
+/// Checks `transform` on every pursuit arena, its enemies' routes smoothed and followed as
+/// `paths` asks.
+void check_every_arena(std::string_view name, const Transform &transform,
+                       const dotio::PathSettings &paths = {}) {
+    for (auto arena : {pursuit_around_corners(), pursuit_in_column(), pursuit_from_both_ends(),
+                       pursuit_from_both_ends(false)}) {
+        arena.paths = paths;
         check_relation(name, arena, transform);
+    }
 }
+
+/// Dotio's choice of path smoothing (#247, step 6): fillets followed by pure pursuit.
+constexpr dotio::PathSettings smoothed_paths{.smoothing = kinetra::PathSmoothing::fillet, .pursuit = true};
 } // namespace
 
 TEST_CASE("the arena transforms turn about the grid's center and move by whole cells") {
@@ -358,6 +368,15 @@ TEST_CASE("arenas moved by many cells") {
 
 TEST_CASE("arenas with their enemies in reverse pool slots") {
     check_every_arena("reverse slots", {0, {}, true});
+}
+
+TEST_CASE("with Dotio's path smoothing, arenas turned, moved and in reverse slots play alike (#247)") {
+    check_every_arena("smoothed, quarter turn", {1}, smoothed_paths);
+    check_every_arena("smoothed, half turn", {2}, smoothed_paths);
+    check_every_arena("smoothed, three quarter turns", {3}, smoothed_paths);
+    check_every_arena("smoothed, window step", {0, {16, 16}}, smoothed_paths);
+    check_every_arena("smoothed, far move", {0, {64, 80}}, smoothed_paths);
+    check_every_arena("smoothed, reverse slots", {0, {}, true}, smoothed_paths);
 }
 
 TEST_CASE("finding: path wanderers sway wider along x than along y, so a turned arena is another game" *

@@ -3,6 +3,7 @@
 #include "demo/simulation.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/testing/path_measure.h"
+#include "kinetra_lab/testing/path_smoothing_names.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <kinetra/experiment/statistics.h>
@@ -74,28 +75,6 @@ BenchScenario scenario_of(const std::string &name) {
     return {name, scenario, 0};
 }
 
-/// The path smoothing methods as a variant's `paths.pathSmoothing` names them, kinetra::PathSmoothing's
-/// enumerators by name.
-constexpr std::array<std::pair<std::string_view, kinetra::PathSmoothing>, 7> path_smoothing_names{{
-    {"none", kinetra::PathSmoothing::none},
-    {"shortcut", kinetra::PathSmoothing::shortcut},
-    {"funnel", kinetra::PathSmoothing::funnel},
-    {"catmull_rom", kinetra::PathSmoothing::catmull_rom},
-    {"funnel_catmull_rom", kinetra::PathSmoothing::funnel_catmull_rom},
-    {"chaikin", kinetra::PathSmoothing::chaikin},
-    {"fillet", kinetra::PathSmoothing::fillet},
-}};
-constexpr std::string_view known_path_smoothing =
-    "\"none\", \"shortcut\", \"funnel\", \"catmull_rom\", \"funnel_catmull_rom\", \"chaikin\" or \"fillet\"";
-
-/// The method `name` names, if any.
-std::optional<kinetra::PathSmoothing> path_smoothing_of(const std::string &name) {
-    for (const auto &[known, method] : path_smoothing_names)
-        if (name == known)
-            return method;
-    return std::nullopt;
-}
-
 /// A variant's settings from its JSON object.
 BenchVariant parse_variant(const std::string &name, const std::string &text) {
     const std::string where = "variants." + name;
@@ -149,10 +128,12 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
             for (const auto &[switch_name, setting] : value.items()) {
                 if (switch_name == "pathSmoothing") {
                     const auto method =
-                        setting.is_string() ? path_smoothing_of(setting.get<std::string>()) : std::nullopt;
+                        setting.is_string()
+                            ? kinetra_lab::testing::path_smoothing_of(setting.get<std::string>())
+                            : std::nullopt;
                     if (!method)
                         throw std::runtime_error(where + ".paths.pathSmoothing must be one of " +
-                                                 std::string(known_path_smoothing));
+                                                 std::string(kinetra_lab::testing::known_path_smoothing));
                     variant.paths.smoothing = *method;
                 } else if (switch_name == "pathFollowing") {
                     if (!setting.is_string() || (setting != "visible" && setting != "pursuit"))

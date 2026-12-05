@@ -209,7 +209,7 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | In an experiment | For Dotio |
 | --- | --- |
 | Scenario | A difficulty: `easy`, `medium` or `hard` |
-| Variant | An enemy tuning: `{}`, or `{"wander": "path"}` for wandering by path instead of steering |
+| Variant | An enemy tuning: `{}`, or `{"wander": "path"}` for wandering by path instead of steering; `"paths": {...}`, #247's switches, off by default: `pathSmoothing`, a method of `kinetra::PathSmoothing` by name (`"none"`, `"shortcut"`, `"funnel"`, `"catmull_rom"`, `"funnel_catmull_rom"`, `"chaikin"`, `"fillet"`), and `pathFollowing`, `"visible"` (`PassWithin`) or `"pursuit"` ([paths](#paths)) |
 | `seconds` | Simulated time at 60 updates per second, rounded up to a whole update |
 | `runs.csv` | Per run the sums the statistics form rates from: ticks, enemy-ticks in each state, spawns, kills, contacts with the player, damage, deaths, arrows, sightings, pursuits found and given up, recoveries, kamikazes, route-following ticks without a route, stuck episodes (two seconds within 25 legacy pixels outside attack), ticks more than 2 legacy pixels into a wall, the attack distance, `fingerprint`, the positions of the player and every enemy once per simulated second, and how the enemies' paths look ([paths](#paths)): `turning_per_cell`, `peak_curvature`, `path_length_ratio` over `measured_legs`, and `smoothing_fallbacks`. `elapsed_ms` is the time of the simulation updates alone, without the scripted player |
 | Output | The table of statistics per variant, one column per difficulty, and the fingerprints of the difficulties, which combine their seeds as the benchmark did; `statistics.csv` with `--output` |
@@ -220,7 +220,8 @@ Seeded games run as experiments of the harness, [kinetra_bench](../../tools/benc
 | [standard.json](experiments/standard.json) | 12 seeds of 180 s at every difficulty | The behavior benchmark's games; [standard.recording.csv](experiments/standard.recording.csv) is the refactor's check, the same on every platform: `kinetra_dotio_bench_standard` (label `soak`) compares it in CI on Linux and on Windows with GCC and Clang |
 | [wander.json](experiments/wander.json) | The same, steering and path wander | The two wander modes side by side |
 | [smoke.json](experiments/smoke.json) | 2 seeds of 10 s, both wander modes | `kinetra_dotio_bench_smoke`: run on two threads and on one, equal; `compare` refuses the two outputs, as Dotio has no tiers and the experiment no gates |
-| [paths.json](experiments/paths.json) | 30 seeds of 180 s at every difficulty, today's pursuit (`grid`, the `baseline`) against `smoothed`, under six `gates` | #247's acceptance for Dotio ([paths](#paths)); until step 6 gives `smoothed` its switch both sides are today's pursuit, so its two gates toward a gain fail on `main` |
+| [paths.json](experiments/paths.json) | 30 seeds of 180 s at every difficulty, today's routes (`grid`, the `baseline`) against `smoothed`, Dotio's choice (`fillet` with pursuit), under six `gates` | #247's acceptance for Dotio ([paths](#paths)) |
+| [paths-methods.json](experiments/paths-methods.json) | The same games, today's routes against every smoothing method, each with `PassWithin` and with pure pursuit, under the same gates | Every method reported ([paths](#paths)) |
 | [soak.json](experiments/soak.json) | Seed 1 for 100,020 ticks | `kinetra_dotio_bench_soak` (label `soak`): every update runs one tick |
 
 ```sh
@@ -237,22 +238,42 @@ The game and the scripted player are the same on every platform: the player pick
 
 [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247) smooths the routes enemies follow; its [acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#acceptance) is measured by [paths.json](experiments/paths.json) with three columns per run, from `kinetra_lab::testing::PathMeasure` in Lab's shared test helpers ([path_measure.h](../shared/tests/include/kinetra_lab/testing/path_measure.h)), which observes and changes nothing:
 
-- **`turning_per_cell`**: the absolute changes of each enemy's velocity heading, summed, over the distance it travels, in radians per grid cell, over the updates of enemies that are not frozen with their velocity above a tenth of their top speed before and after the update. The top speed is the speed at which the strongest state's push settles under friction.
+- **`turning_per_cell`**: the absolute changes of each enemy's velocity heading, summed, over the distance it travels, in radians per grid cell, over the updates of enemies that are not frozen and followed a route after the update before, with their velocity above a tenth of their top speed before and after the update. The top speed is the speed at which the strongest state's push settles under friction. On routes alone, as Demo's (settled with the user on 2026-12-04): an attacking, steering or wandering enemy turns for reasons a route does not change.
 - **`peak_curvature`**: the 95th percentile, by nearest rank, of an update's heading change over its displacement, over the same updates.
 - **`path_length_ratio`**: the distance travelled in the pursuits that found the player or gave up, over the straight lines from where each began to where it ended (`measured_legs`), zero without one.
-- **`smoothing_fallbacks`**: spans of a smoothed route that failed the obstacle check; zero until step 6.
+- **`smoothing_fallbacks`**: spans of a smoothed route that failed the clearance test and fell back to the route's segment (`Simulation::smoothing_fallbacks()`).
 
-Dotio has no objective of its own ([D10](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#d10-dotios-objective) holds Easy and Medium in a band, which no rule states), so `BenchMetrics` are descriptive and only the experiment's gates decide: turning per cell and peak curvature [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 10 %; path length, pursuit success (the share of ended pursuits that found the player) and pursuit duration *not worse* within 1 %; wall overlaps *not worse* within one enemy-tick per run. Until step 6 gives the variant `smoothed` its switch, both sides are today's pursuit, so the two gates toward a gain fail, *not better*, by design.
+Dotio has no objective of its own ([D10](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#d10-dotios-objective) holds Easy and Medium in a band, which no rule states), so `BenchMetrics` are descriptive and only the experiment's gates decide: turning per cell [*better*](../../tools/bench/README.md#a-gate-toward-a-gain-better) beyond 5 % and peak curvature beyond 10 %, as Demo's (settled with the user on 2026-12-04); path length, pursuit success (the share of ended pursuits that found the player) and pursuit duration *not worse* within 1 %; wall overlaps *not worse* within one enemy-tick per run.
 
-The baseline, today's pursuit, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 180 s, 25 s on four threads):
+**Smoothing (step 6).** Every route an enemy follows, a pursuit, a recovery to its shelter, a kamikaze out of sight, a path wander leg and a passing plan's new route, is smoothed by `Enemy::smoothed()`: `smooth_route()` in [route.h](include/dotio/navigation/route.h) runs `kinetra::smooth_path()` with the variant's method over the grid's cells, samples half a cell apart, the clearance of the enemy's footprint (`WeightedGrid::clear` with its radius as half extents) and a fillet of the turn radius of the pursuit push at the speed it settles at. A start whose footprint is not clear keeps its route's first leg and smoothing starts where it ends, as in Demo. With `pathFollowing: "pursuit"`, `FollowRoute` steers by `kinetra::pursuit_target()` one cell ahead while more than one waypoint is left, and passes the last one by `PassWithin` as before, so a trip still ends where it did. Dotio's choice is `fillet` with pursuit; the method `none`, the default until step 13, plays as before, bit for bit.
+
+Every method, measured on 2026-12-04 with [paths-methods.json](experiments/paths-methods.json) (Linux, GCC, Release, 30 seeds of 180 s at every difficulty, 1,170 runs, 167 s), against today's routes, pooled over the difficulties; no run of any method had an enemy-tick in a wall:
+
+| Method | Turning on routes | Peak curvature on routes | Path length | Pursuit success | Pursuit duration | Fallbacks per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| `shortcut` | +8.2 % [+3.0, +13.5] | +32.7 % [+23.8, +42.3] | −0.2 % [−1.7, +1.3] | −0.9 % [−3.8, +1.7] | +0.8 % [−5.4, +7.4] | 0 |
+| `funnel` | +13.1 % [+9.2, +17.4] | +15.2 % [+10.6, +20.2] | −0.1 % [−1.8, +1.6] | −1.4 % [−4.0, +1.0] | +1.3 % [−4.0, +7.0] | 1847 |
+| `catmull_rom` | −12.7 % [−16.2, −9.2] | −23.6 % [−26.8, −20.4] | +0.4 % [−1.1, +2.0] | −0.2 % [−3.0, +2.6] | −1.9 % [−7.6, +3.9] | 150 |
+| `funnel_catmull_rom` | +6.0 % [+2.1, +10.1] | −10.2 % [−13.5, −6.7] | +0.8 % [−0.8, +2.5] | −1.2 % [−4.1, +1.8] | −1.1 % [−7.9, +5.6] | 1804 |
+| `chaikin` | −19.9 % [−23.4, −16.3] | −28.2 % [−31.1, −25.1] | −1.2 % [−2.5, +0.2] | −1.4 % [−4.0, +1.4] | +0.8 % [−5.2, +6.6] | 120 |
+| `fillet` | +3.8 % [+0.0, +7.7] | +17.4 % [+9.7, +25.4] | −1.4 % [−2.7, −0.1] | +0.1 % [−2.2, +2.7] | −2.2 % [−8.3, +3.9] | 23 |
+| `none`, pursuit | +23.4 % [+19.2, +27.9] | +1.4 % [−2.7, +5.6] | −0.2 % [−1.5, +1.2] | −0.6 % [−2.9, +1.6] | +0.4 % [−5.1, +6.0] | 0 |
+| `shortcut`, pursuit | +3.6 % [+0.0, +7.7] | +0.6 % [−5.7, +7.9] | −0.6 % [−2.1, +0.9] | −2.1 % [−4.3, +0.1] | +5.8 % [−0.4, +11.7] | 0 |
+| `funnel`, pursuit | +19.2 % [+14.7, +23.9] | +4.1 % [−0.7, +9.0] | −0.6 % [−2.1, +0.8] | −0.3 % [−2.8, +2.3] | −0.7 % [−7.3, +5.8] | 1794 |
+| `catmull_rom`, pursuit | −21.7 % [−24.8, −18.2] | −42.3 % [−44.5, −39.8] | +0.3 % [−1.2, +1.7] | −1.0 % [−3.5, +1.4] | +0.9 % [−5.8, +7.5] | 156 |
+| `funnel_catmull_rom`, pursuit | −4.0 % [−6.8, −0.8] | −33.6 % [−35.9, −31.0] | −0.1 % [−1.6, +1.4] | −0.5 % [−3.2, +1.9] | −1.5 % [−7.3, +4.4] | 1795 |
+| `chaikin`, pursuit | −25.3 % [−28.1, −22.2] | −48.1 % [−50.0, −46.1] | −1.9 % [−3.4, −0.4] | −0.3 % [−2.9, +2.3] | −0.0 % [−5.7, +6.2] | 118 |
+| **`fillet`, pursuit** | −31.4 % [−33.6, −28.9] | −45.8 % [−47.3, −44.1] | −1.4 % [−2.8, +0.0] | −0.1 % [−2.8, +2.6] | −3.1 % [−9.7, +3.2] | 23 |
+
+Dotio's routes are cell by cell, so every method that keeps a corner sharp turns more than today's `PassWithin`, which cuts each corner 0.666 cells early: `shortcut`, `funnel` and pursuit alone. The funnel's taut path runs a quarter cell from a wall's corner, inside the enemy's footprint, so about 1,800 of its spans per run fall back. Rounded corners with pursuit turn least: `fillet` −31 % and `chaikin` −25 % on turning, both −46 to −48 % on peak curvature, with paths 1 to 2 % shorter. Per difficulty, today's routes → `fillet` with pursuit:
 
 | Difficulty | Turning (rad per cell) | Peak curvature (rad per cell) | Path length per pursuit | Pursuit success | Pursuit (s) |
 | --- | --- | --- | --- | --- | --- |
-| Easy | 1.377 | 3.747 | 1.126 | 70.9 % | 4.00 |
-| Medium | 1.133 | 3.429 | 1.183 | 91.5 % | 2.96 |
-| Hard | 1.032 | 3.342 | 1.160 | 98.6 % | 2.06 |
+| Easy | 0.338 → 0.209 | 2.066 → 1.108 | 1.126 → 1.112 | 70.9 % → 69.5 % | 4.00 → 3.89 |
+| Medium | 0.383 → 0.276 | 2.259 → 1.244 | 1.183 → 1.160 | 91.5 % → 92.2 % | 2.96 → 2.88 |
+| Hard | 0.418 → 0.304 | 2.483 → 1.332 | 1.160 → 1.151 | 98.6 % → 98.9 % | 2.06 → 1.97 |
 
-No run had an enemy-tick in a wall.
+The metamorphic relations hold with `fillet` and pursuit as well: [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) runs every pursuit arena turned, moved and in reverse slots with them.
 
 Not covered: balance and desktop feel (a playtest), recovery under real play, and a swept teleport route.
 

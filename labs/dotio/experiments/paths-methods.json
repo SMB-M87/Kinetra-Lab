@@ -1,0 +1,126 @@
+{
+  "lab": "dotio",
+  "description": "Path smoothing methods of Dotio (#247, step 6): today's cell-by-cell routes against every smoothing method, each with Dotio's PassWithin and with pure pursuit, every difficulty, thirty seeds of three minutes; the gates of paths.json on every candidate, which reports them all",
+  "seconds": 180,
+  "budgetSeconds": 600,
+  "scenarios": [
+    "easy",
+    "medium",
+    "hard"
+  ],
+  "seeds": {
+    "from": 1,
+    "count": 30
+  },
+  "baseline": "grid",
+  "gates": [
+    {
+      "metric": "turning_per_cell",
+      "rule": "better",
+      "margin": 0.05
+    },
+    {
+      "metric": "peak_curvature",
+      "rule": "better",
+      "margin": 0.1
+    },
+    {
+      "metric": "path_length_ratio",
+      "rule": "not_worse",
+      "floor": 0,
+      "relative": 0.01
+    },
+    {
+      "metric": "overlap_ticks",
+      "rule": "not_worse",
+      "floor": 1,
+      "relative": 0
+    },
+    {
+      "metric": "pursuit_success",
+      "rule": "not_worse",
+      "floor": 0,
+      "relative": 0.01
+    },
+    {
+      "metric": "pursuit_s",
+      "rule": "not_worse",
+      "floor": 0,
+      "relative": 0.01
+    }
+  ],
+  "variants": {
+    "grid": {},
+    "shortcut": {
+      "paths": {
+        "pathSmoothing": "shortcut"
+      }
+    },
+    "funnel": {
+      "paths": {
+        "pathSmoothing": "funnel"
+      }
+    },
+    "catmull-rom": {
+      "paths": {
+        "pathSmoothing": "catmull_rom"
+      }
+    },
+    "funnel-catmull-rom": {
+      "paths": {
+        "pathSmoothing": "funnel_catmull_rom"
+      }
+    },
+    "chaikin": {
+      "paths": {
+        "pathSmoothing": "chaikin"
+      }
+    },
+    "fillet": {
+      "paths": {
+        "pathSmoothing": "fillet"
+      }
+    },
+    "pursuit": {
+      "paths": {
+        "pathFollowing": "pursuit"
+      }
+    },
+    "shortcut-pursuit": {
+      "paths": {
+        "pathSmoothing": "shortcut",
+        "pathFollowing": "pursuit"
+      }
+    },
+    "funnel-pursuit": {
+      "paths": {
+        "pathSmoothing": "funnel",
+        "pathFollowing": "pursuit"
+      }
+    },
+    "catmull-rom-pursuit": {
+      "paths": {
+        "pathSmoothing": "catmull_rom",
+        "pathFollowing": "pursuit"
+      }
+    },
+    "funnel-catmull-rom-pursuit": {
+      "paths": {
+        "pathSmoothing": "funnel_catmull_rom",
+        "pathFollowing": "pursuit"
+      }
+    },
+    "chaikin-pursuit": {
+      "paths": {
+        "pathSmoothing": "chaikin",
+        "pathFollowing": "pursuit"
+      }
+    },
+    "fillet-pursuit": {
+      "paths": {
+        "pathSmoothing": "fillet",
+        "pathFollowing": "pursuit"
+      }
+    }
+  }
+}
