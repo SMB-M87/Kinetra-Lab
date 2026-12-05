@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/brain.h"
+#include "evo/crafting.h"
 #include "evo/senses.h"
 
 #include <kinetra/simulation/geometry.h>
@@ -94,6 +95,8 @@ struct WorldSettings {
     /// Step toward an exploratory move after finding food or catching prey. Zero disables
     /// exploration and reinforcement. Applies to the creature's learned brain only.
     float experience_rate{0};
+    /// Enables material gathering, wedge crafting and placement in the rift habitat.
+    bool tools{};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -128,6 +131,8 @@ struct Creature {
     bool exploring{};
     /// Contact with the rift gate, rearmed after moving a body radius away.
     bool at_rift_gate{};
+    /// Tools and their learned use belong to the creature during its lifetime.
+    Crafting crafting;
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
     std::uint32_t id{}, parent{};
     /// Births between a founder and this creature; zero for a founder.
@@ -143,6 +148,8 @@ struct Tally {
     /// Births, deaths by starving and by age, pieces of food eaten, grazers caught by hunters
     /// (which die of that), and founders that walked in.
     std::uint64_t births{}, starved{}, aged{}, eaten{}, caught{}, rescued{};
+    /// Loose stones gathered, wedges crafted, placement attempts, and placements that damaged the gate.
+    std::uint64_t stones_collected{}, wedges_crafted{}, wedges_used{}, useful_wedges{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -181,14 +188,20 @@ class World {
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
     /// The new biome's rectangle after the rift opens.
     std::optional<kinetra::Aabb> beyond_rift() const { return beyond_rift_; }
-    /// Count of separate gate impacts, capped when the passage opens.
+    /// Count of separate physical impacts on the gate.
     int rift_hits() const { return rift_hits_; }
+    /// Damage from impacts and useful wedges, capped at rift_hits_to_open.
+    int rift_damage() const;
+    /// Loose materials that creatures can pick up, in world coordinates.
+    std::span<const kinetra::Vec2> stones() const { return stones_; }
+    /// Target points at the gate and solid wall, in world coordinates, while tool work is available.
+    std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision.
     Senses senses_of(const Creature &creature) const;
-    /// What `creature` smells, its attractor: the nearest piece of food within its smell range,
-    /// or for a hunter the nearest grazer.
+    /// The current work target of a grazer, or the nearest food within smell range.
+    /// A hunter tracks the nearest grazer within its smell range.
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     /// Ticks so far, and the simulated seconds they make.
     std::uint64_t ticks() const { return ticks_; }
@@ -199,10 +212,12 @@ class World {
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;
+    std::vector<kinetra::Vec2> stones_;
     std::vector<Neighbor> rocks_;
     std::vector<kinetra::Aabb> walls_;
     kinetra::Aabb bounds_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
+    std::optional<std::array<kinetra::Vec2, 2>> work_sites_;
     int rift_hits_{};
     /// The rocks and walls as the shapes sense() takes.
     std::vector<kinetra::ConvexShape> obstacles_;
@@ -215,8 +230,8 @@ class World {
     /// Seconds toward the next rescue, per role.
     std::array<float, 2> rescue_due_{};
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
-    /// how genes change, and which moves a creature tries while learning.
-    std::mt19937 placement_, mutation_, exploration_;
+    /// how genes change, which moves a creature tries, and which work site it chooses.
+    std::mt19937 placement_, mutation_, exploration_, tool_choice_;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);
@@ -225,6 +240,13 @@ class World {
     void add_wall(kinetra::Aabb bounds);
     void add_boundary_obstacles();
     void open_rift(kinetra::Aabb gate);
+    void set_up_crafting();
+    void add_stones(int count);
+    void work(Creature &creature);
+    void drop_materials(const Creature &creature);
+    bool can_work(const Creature &creature) const;
+    std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;
+    std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const;
     void grow_food();

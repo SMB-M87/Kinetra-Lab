@@ -24,7 +24,7 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
     negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
     hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f},
-    rift_floor{0.19f, 0.10f, 0.25f};
+    rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -58,6 +58,21 @@ void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color)
                             width / camera.pixels_per_unit, color);
 }
 
+void draw_carried(Runtime &runtime, const Creature &creature, float radius) {
+    const auto materials = creature.crafting.materials;
+    if (materials == Materials::empty)
+        return;
+    const auto at = creature.position + Vec2{0, 1.4f * radius};
+    auto &renderer = runtime.renderer();
+    if (materials == Materials::wedge) {
+        renderer.box(at, Vec2{.65f, .22f} * radius, 0, wedge_color);
+        return;
+    }
+    renderer.circle(at - Vec2{.3f * radius, 0}, .24f * radius, stone_color);
+    if (materials == Materials::two_stones)
+        renderer.circle(at + Vec2{.3f * radius, 0}, .24f * radius, stone_color);
+}
+
 void draw_meadow(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
@@ -68,7 +83,7 @@ void draw_meadow(Runtime &runtime, const World &world) {
     if (const auto beyond = world.beyond_rift())
         renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);
     if (const auto gate = world.rift_gate()) {
-        const float damage = static_cast<float>(world.rift_hits()) / rift_hits_to_open;
+        const float damage = static_cast<float>(world.rift_damage()) / rift_hits_to_open;
         renderer.box(gate->center(), gate->half_extents(), 0, scaled(rift_color, .4f + .6f * damage));
     }
     for (const auto &rock : world.rocks())
@@ -77,6 +92,11 @@ void draw_meadow(Runtime &runtime, const World &world) {
         renderer.box(wall.center(), wall.half_extents(), 0, rock_color);
     for (const auto piece : world.food())
         renderer.circle(piece, settings.food_radius, food_color);
+    for (const auto stone : world.stones())
+        renderer.box(stone, Vec2{.40f, .30f} * settings.creature_radius, 0, stone_color);
+    if (const auto sites = world.work_sites())
+        for (const auto site : *sites)
+            kinetra::draw_debug_circle(runtime, site, 1.2f * settings.creature_radius, stone_color);
     for (const auto &creature : world.creatures()) {
         // Brighter with more energy, full at the energy that breeds.
         const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
@@ -94,6 +114,7 @@ void draw_meadow(Runtime &runtime, const World &world) {
                                        settings.creature_radius *
                                            (call_circle + call_spread * creature.action.call),
                                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
+        draw_carried(runtime, creature, settings.creature_radius);
     }
 }
 
@@ -103,7 +124,7 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature) 
     constexpr float width = 250, row = 13, node = 9, top = 150, pad = 12;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
-        "FOOD F", "FOOD L", "FOOD N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",
+        "GOAL F", "GOAL L", "GOAL N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",
         "NB 3",   "NB 4",   "NB 5",   "NB 6",   "NB 7",   "ROCK 0", "ROCK 1", "ROCK 2",
         "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6", "ROCK 7", "HUNT 0", "HUNT 1", "HUNT 2",
         "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7", "HEAR F", "HEAR L", "HEAR N"};
@@ -226,10 +247,18 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   application.paused ? "  PAUSED" : "");
     kinetra::hud::draw_line(runtime, line, 1, kinetra::hud::statistics_color);
     if (world.rift_gate()) {
-        std::snprintf(line, sizeof line, "RIFT GATE %d / %d HITS", world.rift_hits(), rift_hits_to_open);
+        std::snprintf(line, sizeof line, "RIFT GATE %d / %d DAMAGE", world.rift_damage(), rift_hits_to_open);
         kinetra::hud::draw_line(runtime, line, 3, rift_color);
     } else if (world.beyond_rift()) {
         kinetra::hud::draw_line(runtime, "RIFT OPEN", 3, rift_color);
+    }
+    if (world.settings().tools) {
+        std::snprintf(line, sizeof line, "STONES %llu  WEDGES %llu MADE  %llu PLACED  %llu HELPED",
+                      static_cast<unsigned long long>(tally.stones_collected),
+                      static_cast<unsigned long long>(tally.wedges_crafted),
+                      static_cast<unsigned long long>(tally.wedges_used),
+                      static_cast<unsigned long long>(tally.useful_wedges));
+        kinetra::hud::draw_line(runtime, line, 4, stone_color);
     }
 }
 } // namespace

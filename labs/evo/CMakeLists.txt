@@ -1,6 +1,6 @@
 # Evo: the Evolution lab (#263). Creatures with a small neural network go to school with the
 # other labs' AI and then evolve in a meadow of their own.
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/lessons.cpp src/senses.cpp src/world.cpp)
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/lessons.cpp src/senses.cpp src/world.cpp)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.
@@ -101,5 +101,7 @@ if(BUILD_TESTING)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
     "^Unknown habitat desert" --habitat desert --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:tools-need-rift kinetra_evo
+    "^--tools requires --habitat rift" --tools --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)

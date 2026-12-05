@@ -66,6 +66,7 @@ flowchart TD
 | [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
 | [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Creature`, `World` and `census()`: the meadow and its rules |
 | [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
+| [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
 | [application.h](include/evo/application.h) | `Application`: a meadow in a session, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
@@ -182,6 +183,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
 ./build-release/kinetra_evo --seed 1 --habitat maze --seconds 300 # census in a maze
 ./build-release/kinetra_evo --school demo --seed 7 --habitat rift --experience
+./build-release/kinetra_evo --school demo --seed 7 --habitat rift --tools --experience
 ./build-release/kinetra_evo --seed 1 --school i4sim --seconds 300 # i4sim's tribe only
 ./build-release/kinetra_evo --seed 1 --hunters demo               # with eight hunters, pupils of Demo
 ./build-release/kinetra_evo --seed 1 --seconds 600 --save generations   # keep a generation a minute
@@ -212,14 +214,19 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
 | `--imitation` | Creatures imitate their best fed neighbor during their life (not inherited) | off |
 | `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |
+| `--tools` | Add loose stones and wedge crafting to the rift. Combine with `--experience` for learning where to place a wedge | off |
 | `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
-| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation` and `--experience` | off |
+| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience` and `--tools` | off |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 
 **The maze.** Each school can start in any habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, the habitats start with the same brains. Starting positions can differ because terrain affects placement.
 
 **The rift.** Twelve separate impacts break the purple gate on the east wall. A creature that keeps pushing counts once until it backs away a body radius. Opening the gate adds a purple biome with a food cache and leaves a passage through the old wall. Creatures cross it in either direction and the overview camera fits the enlarged floor. The headless census reports the opening tick. With the Demo school, seed 7 and experience enabled, the gate opened after about 52 simulated seconds.
+
+**Stone tools.** With `--tools`, grazers with enough energy look for loose stones. Two stones make a wedge that the grazer carries to one of the two amber work sites. At the gate, a wedge does the damage of three impacts and is spent. At the solid wall, the grazer retrieves it and chooses where to try again. A grazer that gets hungry looks for food and keeps its materials. Tool work ends once the rift opens. The window and the headless summary report gathered stones, crafted wedges, placement attempts and placements that helped open the gate.
+
+With `--experience`, a grazer increases a site's value when a placement advances the gate and decreases it after a failed placement. Both sites start with equal value, and the grazer occasionally explores even after it forms a preference. The neural network steers to the selected target as it does when foraging. The site memory belongs to the individual, and each newborn starts with empty hands and fresh memory.
 
 **The window.** Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. A click on a creature selects it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
 
@@ -267,6 +274,8 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 ```
 
 The experience test covers reward after a meal and the birth genome. The rift tests cover sustained contact, expansion, the food cache, crossing the gap, and the camera and rendering of the second biome.
+
+The crafting tests cover preference after feedback across four seeds, material conservation, gate opening through tool use and the visible work sites.
 
 ## Open points
 
