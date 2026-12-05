@@ -1,0 +1,36 @@
+name: Bug
+description: Kinetra-Lab behaves differently from what its documentation promises.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Commands, preset, seed and the smallest input that shows it. A failing test is the best reproduction.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The commit, or the release zip, you ran (`git rev-parse HEAD`, or the zip's name).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Ubuntu 24.04
+        - Windows, MSYS2 UCRT64 (GCC)
+        - Windows, MSYS2 CLANG64 (Clang)
+        - Windows release zip
+        - WSL
+        - Other
+    validations:
+      required: true

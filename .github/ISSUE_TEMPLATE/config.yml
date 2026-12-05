@@ -1,0 +1,7 @@
+# The forms of this directory; the rules behind them are in docs/github.md.
+# Kinetra has the same files with its own names: change them together.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/SMB-M87/Kinetra-Lab/security/policy
+    about: Do not open a public issue for a security problem; the policy says how to report it.
