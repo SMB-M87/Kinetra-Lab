@@ -27,6 +27,9 @@
 namespace demo {
 class Application;
 }
+namespace evo {
+class Application;
+}
 
 namespace capture {
 /// Receives every frame of the tour, in order.
@@ -47,13 +50,20 @@ inline constexpr int tour_width = 1920, tour_height = 1080, tour_frames_per_seco
 /// the frame it starts at (Narration): chapter() and say() record them, and transcript() returns
 /// them for the description and the voice track.
 ///
+/// A guest is an application the launcher does not offer, because it is a program of its own:
+/// the tour is given its registration, shows it in place of the menu (start_guest()) and
+/// closes it again (end_session()). The menu never lists a guest.
+///
 /// Positions are logical window pixels. Every verb returns when it is done and has emitted
 /// the frames it took. Not copyable; borrows the Runtime, which must outlive the tour and
 /// have the size of the video without display scaling, and switches on its frame read-back.
 class Tour {
   public:
-    /// `seed` seeds the pointer's bends and the pauses between actions.
-    Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed = capture_seed);
+    /// `seed` seeds the pointer's bends and the pauses between actions; `guests` are the
+    /// applications start_guest() starts, in its order. Throws as kinetra::SessionHost does
+    /// for a guest without a name or a factory.
+    Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed = capture_seed,
+         std::vector<kinetra::ApplicationRegistration> guests = {});
     Tour(const Tour &) = delete;
     Tour &operator=(const Tour &) = delete;
 
@@ -127,6 +137,9 @@ class Tour {
     /// for programmers is marked on the card and beside the chapter's name, which stays in a
     /// corner. Throws as Narration::begin_chapter() does.
     void chapter(std::string title, std::string summary, Audience audience = Audience::everyone);
+    /// Keeps `pixels` at the right edge free of the chapter's name in the corner, for a
+    /// session that draws there itself; zero puts the name back in the corner.
+    void keep_corner_free(float pixels) { corner_inset_ = pixels; }
     /// The voice speaks `text`: lets it finish the line before, records this one at the frame
     /// reached, and returns, so what follows plays while the voice speaks. Throws as
     /// Narration::speak() does.
@@ -154,6 +167,14 @@ class Tour {
     bool finished() const { return finished_; }
     /// The running session. Throws std::logic_error in the menu.
     kinetra_lab::Session &session();
+    /// Starts configuration `configuration` of guest `guest` in place of the menu, without a
+    /// click: the launcher has no row for it. The next frame shows its session. Throws
+    /// std::logic_error while a session runs, and as kinetra::SessionHost::start() does for a
+    /// guest or a configuration the tour was not given.
+    void start_guest(std::size_t guest, std::size_t configuration = 0);
+    /// Closes the running session without a click, as closing a program's window does; the
+    /// next frame shows the menu as it was left. Throws std::logic_error in the menu.
+    void end_session();
     kinetra::Vec2 viewport() const { return runtime_.camera.viewport; }
     const kinetra::Camera2D &camera() const { return runtime_.camera; }
     /// Current launcher layout in the launcher, or the layout of `rows` blueprint rows
@@ -225,6 +246,8 @@ class Tour {
 
     kinetra::Runtime &runtime_;
     FrameSink sink_;
+    /// The launcher's applications, then the guests, which the menu leaves out.
+    std::size_t guest_count_;
     kinetra::SessionHost host_;
     kinetra::LaunchMenu menu_;
     std::mt19937 random_;
@@ -243,6 +266,7 @@ class Tour {
     /// The running chapter's name for the corner, and its card while that shows.
     std::string chapter_title_;
     bool chapter_for_programmers_{};
+    float corner_inset_{};
     double card_remaining_{}, card_strength_{};
     /// The slide over the dimmed picture, while one shows or fades.
     bool slide_shown_{};
@@ -270,12 +294,21 @@ kinetra::Vec2 nearest_demo_agent(Tour &tour, kinetra::Vec2 near);
 /// and returns to it, so any selection of them plays on its own.
 std::span<const std::string_view> tour_parts();
 
+/// The guests play_tour() needs its Tour to have: Evo, with a configuration for each meadow
+/// the tour shows. A factory sends Evo's founders to school first, which takes a few seconds
+/// and no frame.
+std::vector<kinetra::ApplicationRegistration> tour_guests();
+/// The Evo application of the tour's running session. Throws std::bad_cast when another
+/// application runs, and std::logic_error in the launcher menu.
+const evo::Application &evo_application(Tour &tour);
+
 /// Throws std::invalid_argument naming the first of `names` that tour_parts() does not hold.
 void require_tour_parts(std::span<const std::string> names);
 
-/// Plays the tour: through the launcher, Demo, Dotio and i4sim, and how the project is made.
-/// With `parts` it plays only those, in the tour's order, for a trial of one part. A click that
-/// no longer finds what the script expects ends it with an exception from Tour or the session
-/// casts. Throws std::invalid_argument for a name tour_parts() does not hold.
+/// Plays the tour: through the launcher, Demo, Dotio, i4sim and Evo, and how the project is
+/// made. `tour` has tour_guests() as its guests. With `parts` it plays only those, in the tour's
+/// order, for a trial of one part. A click that no longer finds what the script expects ends it
+/// with an exception from Tour or the session casts. Throws std::invalid_argument for a name
+/// tour_parts() does not hold.
 void play_tour(Tour &tour, std::span<const std::string> parts = {});
 } // namespace capture
