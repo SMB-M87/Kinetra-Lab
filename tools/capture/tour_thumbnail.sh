@@ -28,7 +28,7 @@ output=${2:-$default_output}
 # Seconds into the tour, one per tile, left to right and top to bottom: the launcher under the
 # opening caption, Demo's agents heading for one clicked goal (CLICK SETS GOAL), Dotio zoomed out
 # with its AI states, and the i4sim floor with its debug layers.
-moments=(4 94 158 276)
+moments=(5 238 437 626)
 
 # The filter graph below stacks exactly four tiles.
 if [[ ${#moments[@]} -ne 4 ]]; then
