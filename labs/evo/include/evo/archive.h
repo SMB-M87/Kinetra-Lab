@@ -33,7 +33,7 @@ void write(std::ostream &out, const Snapshot &snapshot);
 /// a number out of range, a value that is not finite.
 Snapshot read(std::istream &in);
 
-/// The creatures of `snapshot` as founders, each with its own brain and tribe, in order.
+/// The creatures of `snapshot` as founders, each with its own brain, tribe and role, in order.
 std::vector<Founder> founders(const Snapshot &snapshot);
 
 } // namespace evo

@@ -144,6 +144,33 @@ TEST_CASE("the maze draws an interior wall and leaves its passage open") {
     CHECK(is_color(pixel_at(runtime, passage), {0.07f, 0.11f, 0.08f}));
 }
 
+TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {
+    kinetra::Runtime runtime("Evo hunter", 1280, 800);
+    runtime.reader().read_back(true);
+    evo::WorldSettings settings;
+    settings.founders = settings.food_at_start = settings.rescue_below = settings.hunter_rescue_below = 0;
+    settings.rocks = 0;
+    settings.hunters = 1;
+    auto founders = wanderers(1);
+    founders.front().role = evo::Role::hunter;
+    auto session = evo::create_session(3, founders, settings);
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto &hunter = application.world().creatures().front();
+    REQUIRE(hunter.role == evo::Role::hunter);
+    const float radius = settings.creature_radius;
+    const auto side = kinetra::perpendicular(hunter.facing);
+    // A founder holds half the energy that breeds: its tribe's color at 0.7.
+    CHECK(is_color(pixel_at(runtime, hunter.position + side * (radius * 1.2f)), evo::tribe_color(1), 0.7f));
+    CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (radius * 0.6f)),
+                   {0.06f, 0.02f, 0.03f}));
+}
+
 TEST_CASE("a recording films the session into a GIF of the window's picture, shrunk") {
     kinetra::Runtime runtime("Evo recording", 640, 400);
     auto session = evo::create_session(3, wanderers(2));

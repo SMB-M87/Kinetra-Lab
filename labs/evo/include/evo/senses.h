@@ -10,10 +10,12 @@
 
 namespace evo {
 
-/// A moving body near a sensing one: its center and radius in world units.
+/// A moving body near a sensing one: its center and radius in world units, and whether it
+/// hunts, which the hunter senses tell apart.
 struct Neighbor {
     kinetra::Vec2 position;
     float radius{};
+    bool hunter{};
 };
 
 /// The body that senses, in world units and seconds. A creature of this lab and an agent of
@@ -55,7 +57,8 @@ std::size_t sector_of(kinetra::Vec2 direction);
 /// What `sensor` perceives among `neighbors`, which must not hold the sensor itself, and the
 /// fixed `obstacles`. A neighbor or obstacle counts in the sector its nearest point lies in,
 /// with the gap between the two surfaces; one that the sensor overlaps counts as touching,
-/// in the sector of its center. Obstacle distances are Kinetra's (kinetra::distance, GJK).
+/// in the sector of its center. A hunter among the neighbors counts in the neighbor senses and
+/// in the hunter senses alike. Obstacle distances are Kinetra's (kinetra::distance, GJK).
 /// Throws std::invalid_argument for an invalid obstacle shape.
 Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
              std::span<const kinetra::ConvexShape> obstacles, SenseRange range = {});

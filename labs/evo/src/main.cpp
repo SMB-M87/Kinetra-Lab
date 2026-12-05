@@ -27,15 +27,16 @@
 
 namespace {
 constexpr const char *usage =
-    "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] [--habitat meadow|maze] "
+    "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
+    "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--habitat meadow|maze] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]]";
 
 /// The columns of the census, each as wide as its heading needs.
-constexpr std::array<std::string_view, 14> columns{"seconds", "creatures", "demo",    "dotio",  "i4sim",
-                                                   "food",    "mean gen",  "max gen", "energy", "births",
-                                                   "starved", "aged",      "eaten",   "rescued"};
+constexpr std::array<std::string_view, 16> columns{
+    "seconds", "creatures", "demo",    "dotio", "i4sim", "food",    "mean gen", "max gen",
+    "energy",  "births",    "starved", "aged",  "eaten", "rescued", "hunters",  "caught"};
 constexpr int column_width = 10;
 /// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
@@ -71,10 +72,29 @@ void print_census(const evo::World &world) {
     cell(tally.aged);
     cell(tally.eaten);
     cell(tally.rescued);
+    cell(count.hunters);
+    cell(tally.caught);
     std::cout << '\n';
 }
 /// Which schools the founders of a run go to.
 enum class Schools { none, demo, dotio, i4sim, all };
+/// Hunters at the start of a run with hunters, unless --hunter-count says otherwise.
+constexpr int default_hunters = 8;
+
+/// The school a run's hunter founder goes to, or a random brain without school.
+enum class HunterSchool { random, demo, dotio, i4sim };
+
+HunterSchool hunter_school_of(const std::string &name) {
+    if (name == "random")
+        return HunterSchool::random;
+    if (name == "demo")
+        return HunterSchool::demo;
+    if (name == "dotio")
+        return HunterSchool::dotio;
+    if (name == "i4sim")
+        return HunterSchool::i4sim;
+    throw std::invalid_argument("Unknown hunter school " + name + ": demo, dotio, i4sim or random");
+}
 
 Schools schools_of(const std::string &name) {
     if (name == "demo")
@@ -107,8 +127,10 @@ evo::Brain pupil(std::mt19937 &random, const evo::Lessons &lessons, std::string_
 }
 
 /// The founders of a run for `seed`: a pupil per school of `schools`, each of its own tribe,
-/// or one random brain without school.
-std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools) {
+/// or one random brain without school; with `hunters`, then a hunter founder, a pupil of that
+/// school in the school's tribe.
+std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
+                                       std::optional<HunterSchool> hunters) {
     std::mt19937 random(seed);
     std::vector<evo::Founder> founders;
     if (schools == Schools::demo || schools == Schools::all)
@@ -124,6 +146,29 @@ std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools) {
         std::cout << "School: none, the founders start with random brains\n";
         founders.push_back({evo::Brain::random(random, evo::Schooling{}.initial_scale), 0});
     }
+    if (!hunters)
+        return founders;
+    // A stream of its own, so adding hunters changes no grazer founder.
+    std::mt19937 hunter_random(seed + 1);
+    const auto hunter = [&]() -> evo::Founder {
+        switch (*hunters) {
+        case HunterSchool::demo:
+            return {pupil(hunter_random, evo::school::watch_demo_showcases(seed), "Demo for the hunters"),
+                    evo::school::demo_tribe, evo::Role::hunter};
+        case HunterSchool::dotio:
+            return {pupil(hunter_random, evo::school::watch_dotio({seed, dotio_seconds}),
+                          "Dotio for the hunters"),
+                    evo::school::dotio_tribe, evo::Role::hunter};
+        case HunterSchool::i4sim:
+            return {pupil(hunter_random, evo::school::watch_i4sim_showcases(seed), "i4sim for the hunters"),
+                    evo::school::i4sim_tribe, evo::Role::hunter};
+        case HunterSchool::random:
+            break;
+        }
+        std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
+        return {evo::Brain::random(hunter_random, evo::Schooling{}.initial_scale), 0, evo::Role::hunter};
+    }();
+    founders.push_back(hunter);
     return founders;
 }
 
@@ -143,8 +188,14 @@ Start loaded(const std::string &path) {
     if (snapshot.creatures.empty())
         throw std::runtime_error("The generation in " + path + " holds no creature");
     Start start{evo::founders(snapshot), {}};
-    start.settings.founders = static_cast<int>(snapshot.creatures.size());
-    start.settings.population_limit = std::max(start.settings.population_limit, start.settings.founders);
+    // Each creature once: the meadow makes the grazers first, then the hunters.
+    start.settings.hunters = static_cast<int>(
+        std::count_if(start.founders.begin(), start.founders.end(),
+                      [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
+    start.settings.founders = static_cast<int>(snapshot.creatures.size()) - start.settings.hunters;
+    start.settings.rescue_below = start.settings.founders > 0 ? start.settings.rescue_below : 0;
+    start.settings.population_limit =
+        std::max(start.settings.population_limit, start.settings.founders + start.settings.hunters);
     start.settings.mutate_founders = false;
     std::cout << "Loaded " << snapshot.creatures.size() << " creatures of seed " << snapshot.seed
               << " at tick " << snapshot.tick << " from " << path << '\n';
@@ -203,6 +254,8 @@ int main(int argc, char **argv) {
         int frames = 0;
         bool brain = false;
         std::optional<Schools> schools;
+        std::optional<HunterSchool> hunters;
+        std::optional<int> hunter_count;
         auto habitat = evo::Habitat::meadow;
         std::optional<std::string> record;
         std::optional<int> speed;
@@ -237,6 +290,10 @@ int main(int argc, char **argv) {
                 schools = Schools::none;
             else if (option == "--school" && i + 1 < argc && !schools)
                 schools = schools_of(argv[++i]);
+            else if (option == "--hunters" && i + 1 < argc)
+                hunters = hunter_school_of(argv[++i]);
+            else if (option == "--hunter-count" && i + 1 < argc)
+                hunter_count = kinetra_lab::number_argument<int>(argv[++i], "Invalid hunter count", 1, 1000);
             else if (option == "--habitat" && i + 1 < argc)
                 habitat = habitat_of(argv[++i]);
             else
@@ -252,14 +309,19 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--save-every is for --save DIR");
         if (keep && (!seconds || record))
             throw std::invalid_argument("--save DIR is for a run without a window: pass --seconds N");
-        if (load && schools)
-            throw std::invalid_argument(
-                "--load starts from a stored generation, so --school and --unschooled have no meaning");
+        if (load && (schools || hunters))
+            throw std::invalid_argument("--load starts from a stored generation, so --school, --unschooled "
+                                        "and --hunters have no meaning");
+        if (hunter_count && !hunters)
+            throw std::invalid_argument("--hunter-count is for --hunters SCHOOL");
 #ifndef EVO_RUNTIME
         if (!seconds || record)
             throw std::invalid_argument("This build has no window: pass --seconds N for a run without one");
 #endif
-        auto start = load ? loaded(*load) : Start{founders_for(seed, schools.value_or(Schools::all)), {}};
+        auto start =
+            load ? loaded(*load) : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
+        if (hunters)
+            start.settings.hunters = hunter_count.value_or(default_hunters);
         start.settings.habitat = habitat;
         if (habitat == evo::Habitat::maze)
             std::cout << "Habitat: maze\n";

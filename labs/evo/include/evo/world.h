@@ -6,6 +6,7 @@
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -17,6 +18,12 @@ namespace evo {
 
 /// Terrain for a new world: scattered rocks, or walls with alternating passages.
 enum class Habitat { meadow, maze };
+
+/// How a creature feeds, which its children inherit: a grazer eats the food that grows, a
+/// hunter catches grazers. Both have the same body and the same brain layout; a hunter's
+/// attractor is the nearest grazer it smells, and every creature senses hunters apart from
+/// other bodies (evo::senses::hunters).
+enum class Role : std::uint8_t { grazer, hunter };
 
 /// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
 /// `food_energy`. Defaults are the lab's own game.
@@ -38,6 +45,8 @@ struct WorldSettings {
     /// Terrain used for movement, sensing and placement from the first tick.
     Habitat habitat{Habitat::meadow};
     /// Round rocks placed at random in the meadow, and the range their radius is drawn from.
+    /// They keep a creature's width from each other and from the walls; a rock that finds no
+    /// such place in 64 draws is left out.
     int rocks{7};
     float rock_radius_min{1.2f}, rock_radius_max{3};
 
@@ -47,10 +56,10 @@ struct WorldSettings {
     int food_limit{260}, food_at_start{160};
     float food_radius{0.25f}, food_energy{1};
 
-    /// Creatures at the start, made in turn from the founders given to the World: mutated
-    /// copies, or exact ones with `mutate_founders` off, as for a stored generation that is
-    /// looked at again. A rescued founder is always a mutated copy.
-    int founders{48};
+    /// Grazers and hunters at the start, each made in turn from the founders of its role
+    /// given to the World: mutated copies, or exact ones with `mutate_founders` off, as for a
+    /// stored generation that is looked at again. A rescued founder is always a mutated copy.
+    int founders{48}, hunters{0};
     bool mutate_founders{true};
     /// A creature starts with `birth_energy`, which its parent pays, and has a child as soon
     /// as it holds `breed_energy`. It stores at most `energy_limit` and eats nothing beyond.
@@ -58,13 +67,18 @@ struct WorldSettings {
     /// Energy a creature uses per second: always, and on top of it at top speed (the cost
     /// grows with the square of the speed).
     float rest_cost{0.06f}, speed_cost{0.1f};
+    /// Energy a hunter gains for a grazer it catches; the grazer dies. Little of what the
+    /// grazer ate reaches its hunter: at 0.6, hunters and grazers lived side by side for
+    /// twenty minutes on seeds 1 to 3, where at 2 the hunters ate the meadow empty.
+    float prey_energy{0.6f};
     /// Seconds after which a creature dies of age.
     float lifespan{90};
     /// No child is born while this many creatures live.
     int population_limit{320};
-    /// Below this many creatures, a mutated founder walks in every `rescue_seconds`, so a
-    /// meadow never stays empty. Zero switches rescue off.
-    int rescue_below{6};
+    /// Below this many grazers, a mutated grazer founder walks in every `rescue_seconds`, so a
+    /// meadow never stays empty; below `hunter_rescue_below` hunters, a hunter founder does,
+    /// when the World has one. Zero switches rescue off.
+    int rescue_below{6}, hunter_rescue_below{2};
     float rescue_seconds{1};
 
     /// Per gene of a child: the chance it changes and the standard deviation of the change.
@@ -77,11 +91,12 @@ struct WorldSettings {
 /// also needs room for its creatures and food in every passage.
 void validate(const WorldSettings &settings);
 
-/// A brain to start a meadow with, and the tribe its descendants belong to.
+/// A brain to start a meadow with, the tribe its descendants belong to, and their role.
 struct Founder {
     Brain brain;
     /// A number the caller gives a line of descent, such as the school a founder went to.
     std::uint8_t tribe{};
+    Role role{Role::grazer};
 };
 
 /// One creature. Positions in world units, velocity in units per second.
@@ -98,18 +113,22 @@ struct Creature {
     /// Births between a founder and this creature; zero for a founder.
     std::uint32_t generation{};
     std::uint8_t tribe{};
-    /// Pieces of food it ate and children it had.
+    Role role{Role::grazer};
+    /// Pieces of food it ate, or for a hunter grazers it caught, and children it had.
     std::uint32_t eaten{}, children{};
 };
 
 /// What happened in a world since it began.
 struct Tally {
-    std::uint64_t births{}, starved{}, aged{}, eaten{}, rescued{};
+    /// Births, deaths by starving and by age, pieces of food eaten, grazers caught by hunters
+    /// (which die of that), and founders that walked in.
+    std::uint64_t births{}, starved{}, aged{}, eaten{}, caught{}, rescued{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
 /// with their brain, move, eat, breed and die. No fitness is computed anywhere: a creature
-/// that gathers enough energy has a mutated child, and one that runs out dies.
+/// that gathers enough energy has a mutated child, and one that runs out, or that a hunter
+/// catches, dies.
 ///
 /// Headless and deterministic: the same settings, seed and founders give the same world after
 /// every tick, on every platform (Kinetra's portable math and random draws, and a brain
@@ -117,10 +136,11 @@ struct Tally {
 /// them. A value type: a copy runs on independently.
 class World {
   public:
-    /// A meadow of `settings` for `seed`, with `settings.founders` creatures made in turn
-    /// from `founders`, each a mutated copy at a random free point. Throws
-    /// std::invalid_argument for invalid settings, and for no founders when the settings ask
-    /// for creatures or rescue.
+    /// A meadow of `settings` for `seed`, with `settings.founders` grazers and
+    /// `settings.hunters` hunters, each made in turn from the `founders` of its role, a
+    /// mutated copy at a random free point. Throws std::invalid_argument for invalid
+    /// settings, and for no grazer founder when the settings ask for grazers or their rescue,
+    /// or no hunter founder when they ask for hunters.
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
     /// Advances the world by one tick of WorldSettings::tick_seconds.
@@ -139,7 +159,8 @@ class World {
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision.
     Senses senses_of(const Creature &creature) const;
-    /// The food `creature` smells, its attractor: the nearest piece within its smell range.
+    /// What `creature` smells, its attractor: the nearest piece of food within its smell range,
+    /// or for a hunter the nearest grazer.
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     /// Ticks so far, and the simulated seconds they make.
     std::uint64_t ticks() const { return ticks_; }
@@ -157,8 +178,11 @@ class World {
     Tally tally_;
     std::uint64_t ticks_{};
     std::uint32_t next_id_{1};
-    std::size_t next_founder_{};
-    float food_due_{}, rescue_due_{};
+    /// The founder each role takes next, in turn.
+    std::array<std::size_t, 2> next_founder_{};
+    float food_due_{};
+    /// Seconds toward the next rescue, per role.
+    std::array<float, 2> rescue_due_{};
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
     /// and how genes change.
     std::mt19937 placement_, mutation_;
@@ -172,8 +196,13 @@ class World {
     void decide();
     void move(Creature &creature) const;
     void eat(Creature &creature);
+    void hunt(Creature &hunter);
     void breed_and_die();
-    Creature founder_creature(bool mutate);
+    /// Whether a founder of `role` was given.
+    bool has_founder(Role role) const;
+    Creature founder_creature(bool mutate, Role role);
+    /// Grazers caught this tick, by index into creatures_; they die at its end.
+    std::vector<bool> caught_;
 };
 
 /// A count of a world at one moment.
@@ -182,8 +211,10 @@ struct Census {
     /// Mean and largest generation, and mean energy, of the living; zero for none.
     float mean_generation{}, mean_energy{};
     std::uint32_t max_generation{};
-    /// The living per tribe, indexed by tribe; as long as the largest tribe alive needs.
+    /// The living grazers per tribe, indexed by tribe; as long as the largest tribe alive
+    /// needs. Hunters are counted apart, all tribes together.
     std::vector<std::size_t> tribes;
+    std::size_t hunters{};
 };
 
 /// Counts `world` as it stands.

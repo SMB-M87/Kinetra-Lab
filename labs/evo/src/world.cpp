@@ -52,12 +52,13 @@ void validate(const WorldSettings &s) {
     const bool motion = positive(s.tick_seconds) && s.decision_ticks >= 1 && positive(s.max_speed) &&
                         positive(s.max_acceleration);
     const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
-                        s.population_limit >= 0 && s.rescue_below >= 0;
+                        s.hunters >= 0 && s.population_limit >= 0 && s.rescue_below >= 0 &&
+                        s.hunter_rescue_below >= 0;
     const bool energy = positive(s.food_energy) && positive(s.birth_energy) &&
                         s.breed_energy > s.birth_energy && s.energy_limit >= s.breed_energy &&
                         std::isfinite(s.energy_limit) && s.rest_cost >= 0 && s.speed_cost >= 0 &&
                         std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && positive(s.lifespan) &&
-                        positive(s.rescue_seconds) && s.food_per_second >= 0 &&
+                        positive(s.rescue_seconds) && positive(s.prey_energy) && s.food_per_second >= 0 &&
                         std::isfinite(s.food_per_second);
     const bool mutation =
         share(s.mutation_chance) && s.mutation_strength >= 0 && std::isfinite(s.mutation_strength);
@@ -74,8 +75,10 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     : settings_(settings), founders_(founders.begin(), founders.end()), placement_(seed),
       mutation_(seed + mutation_stream) {
     validate(settings_);
-    if (founders_.empty() && (settings_.founders > 0 || settings_.rescue_below > 0))
+    if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
+    if (!has_founder(Role::hunter) && settings_.hunters > 0)
+        throw std::invalid_argument("A world with hunters needs a hunter founder");
     const auto half = settings_.half_extents;
     if (settings_.habitat == Habitat::maze) {
         const auto scale = [half](kinetra::Vec2 point) {
@@ -87,14 +90,27 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
             obstacles_.push_back(wall(bounds.min, bounds.max));
         }
     }
+    // Rocks keep a creature's width from each other and from the walls, so a creature put
+    // back at one surface is never inside another. A rock that finds no such place is left out.
     const int rock_count = walls_.empty() ? settings_.rocks : 0;
+    const float clearance = 2 * settings_.creature_radius;
     for (int rock = 0; rock < rock_count; ++rock) {
         const float radius =
             kinetra::uniform_between(placement_, settings_.rock_radius_min, settings_.rock_radius_max);
-        const kinetra::Vec2 center{kinetra::uniform_between(placement_, radius - half.x, half.x - radius),
-                                   kinetra::uniform_between(placement_, radius - half.y, half.y - radius)};
-        rocks_.push_back({center, radius});
-        obstacles_.push_back(round_shape(center, radius));
+        const float margin = radius + clearance;
+        for (int attempt = 0; attempt < placement_tries; ++attempt) {
+            const kinetra::Vec2 center{
+                kinetra::uniform_between(placement_, margin - half.x, half.x - margin),
+                kinetra::uniform_between(placement_, margin - half.y, half.y - margin)};
+            const bool clear = std::none_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &other) {
+                return kinetra::distance(center, other.position) < other.radius + margin;
+            });
+            if (clear) {
+                rocks_.push_back({center, radius});
+                obstacles_.push_back(round_shape(center, radius));
+                break;
+            }
+        }
     }
     const float t = wall_thickness;
     obstacles_.push_back(wall({-half.x - t, -half.y - t}, {-half.x, half.y + t}));
@@ -104,7 +120,14 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
         food_.push_back(free_point(settings_.food_radius));
     for (int creature = 0; creature < settings_.founders; ++creature)
-        creatures_.push_back(founder_creature(settings_.mutate_founders));
+        creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
+    for (int creature = 0; creature < settings_.hunters; ++creature)
+        creatures_.push_back(founder_creature(settings_.mutate_founders, Role::hunter));
+}
+
+bool World::has_founder(Role role) const {
+    return std::any_of(founders_.begin(), founders_.end(),
+                       [role](const Founder &founder) { return founder.role == role; });
 }
 
 kinetra::Vec2 World::free_point(float margin) {
@@ -125,8 +148,18 @@ kinetra::Vec2 World::free_point(float margin) {
     return walls_.empty() ? point : kinetra::Vec2{};
 }
 
-Creature World::founder_creature(bool mutate) {
-    const auto &founder = founders_[next_founder_++ % founders_.size()];
+Creature World::founder_creature(bool mutate, Role role) {
+    // The founders of `role` in turn: the n-th of them, counted in the order given.
+    const auto of_role = static_cast<std::size_t>(std::count_if(
+        founders_.begin(), founders_.end(), [role](const Founder &founder) { return founder.role == role; }));
+    auto turn = next_founder_[static_cast<std::size_t>(role)]++ % of_role;
+    const Founder *chosen = nullptr;
+    for (const auto &founder : founders_)
+        if (founder.role == role && turn-- == 0) {
+            chosen = &founder;
+            break;
+        }
+    const auto &founder = *chosen;
     Creature creature;
     creature.position = free_point(settings_.creature_radius);
     // It faces the middle of the meadow; straight along +X when it stands there.
@@ -138,12 +171,23 @@ Creature World::founder_creature(bool mutate) {
                : founder.brain;
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
+    creature.role = role;
     return creature;
 }
 
 std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const {
     std::optional<kinetra::Vec2> attractor;
     float nearest = settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
+    if (creature.role == Role::hunter) {
+        for (const auto &prey : creatures_) {
+            const float away = kinetra::distance(prey.position, creature.position);
+            if (prey.role == Role::grazer && away < nearest) {
+                nearest = away;
+                attractor = prey.position;
+            }
+        }
+        return attractor;
+    }
     for (const auto &piece : food_) {
         const float away = kinetra::distance(piece, creature.position);
         if (away < nearest) {
@@ -160,7 +204,7 @@ Senses World::senses_of(const Creature &creature) const {
     for (const auto &other : creatures_)
         if (&other != &creature &&
             kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
-            near.push_back({other.position, settings_.creature_radius});
+            near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter});
     Sensor sensor;
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
@@ -246,10 +290,24 @@ void World::eat(Creature &creature) {
     }
 }
 
+void World::hunt(Creature &hunter) {
+    const float touch = 2 * settings_.creature_radius;
+    for (std::size_t index = 0; index < creatures_.size(); ++index) {
+        const auto &prey = creatures_[index];
+        if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer || caught_[index] ||
+            kinetra::distance(prey.position, hunter.position) >= touch)
+            continue;
+        caught_[index] = true;
+        hunter.energy = std::min(settings_.energy_limit, hunter.energy + settings_.prey_energy);
+        ++hunter.eaten;
+        ++tally_.caught;
+    }
+}
+
 void World::breed_and_die() {
     const std::size_t parents = creatures_.size();
     for (std::size_t index = 0; index < parents; ++index) {
-        if (creatures_[index].energy < settings_.breed_energy ||
+        if (caught_[index] || creatures_[index].energy < settings_.breed_energy ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
         auto &parent = creatures_[index];
@@ -266,9 +324,20 @@ void World::breed_and_die() {
         child.parent = parent.id;
         child.generation = parent.generation + 1;
         child.tribe = parent.tribe;
+        child.role = parent.role;
         ++tally_.births;
         creatures_.push_back(child);
     }
+    // The caught leave first, in place and in order; children, appended last, are never
+    // among them.
+    std::size_t kept = 0;
+    for (std::size_t index = 0; index < creatures_.size(); ++index)
+        if (index >= parents || !caught_[index]) {
+            if (kept != index)
+                creatures_[kept] = creatures_[index];
+            ++kept;
+        }
+    creatures_.resize(kept);
     std::erase_if(creatures_, [&](const Creature &creature) {
         if (creature.energy <= 0) {
             ++tally_.starved;
@@ -292,25 +361,41 @@ void World::grow_food() {
 }
 
 void World::rescue() {
-    if (creatures_.size() >= static_cast<std::size_t>(settings_.rescue_below)) {
-        rescue_due_ = 0;
-        return;
+    // One clock per role; a role without founders is never rescued.
+    for (const auto role : {Role::grazer, Role::hunter}) {
+        const auto below = static_cast<std::size_t>(role == Role::grazer ? settings_.rescue_below
+                                                                         : settings_.hunter_rescue_below);
+        auto &due = rescue_due_[static_cast<std::size_t>(role)];
+        const auto living = static_cast<std::size_t>(std::count_if(
+            creatures_.begin(), creatures_.end(), [role](const Creature &c) { return c.role == role; }));
+        if (living >= below || !has_founder(role)) {
+            due = 0;
+            continue;
+        }
+        due += settings_.tick_seconds;
+        if (due < settings_.rescue_seconds)
+            continue;
+        due = 0;
+        creatures_.push_back(founder_creature(true, role));
+        ++tally_.rescued;
     }
-    rescue_due_ += settings_.tick_seconds;
-    if (rescue_due_ < settings_.rescue_seconds)
-        return;
-    rescue_due_ = 0;
-    creatures_.push_back(founder_creature(true));
-    ++tally_.rescued;
 }
 
 void World::tick() {
     if (ticks_ % static_cast<std::uint64_t>(settings_.decision_ticks) == 0)
         decide();
     const float dt = settings_.tick_seconds;
-    for (auto &creature : creatures_) {
+    caught_.assign(creatures_.size(), false);
+    for (std::size_t index = 0; index < creatures_.size(); ++index) {
+        // A grazer caught earlier in this tick does nothing more.
+        if (caught_[index])
+            continue;
+        auto &creature = creatures_[index];
         move(creature);
-        eat(creature);
+        if (creature.role == Role::hunter)
+            hunt(creature);
+        else
+            eat(creature);
         const float share = kinetra::length(creature.velocity) / settings_.max_speed;
         creature.energy -= (settings_.rest_cost + settings_.speed_cost * share * share) * dt;
         creature.age += dt;
@@ -330,6 +415,10 @@ Census census(const World &world) {
         generations += creature.generation;
         energy += creature.energy;
         count.max_generation = std::max(count.max_generation, creature.generation);
+        if (creature.role == Role::hunter) {
+            ++count.hunters;
+            continue;
+        }
         if (count.tribes.size() <= creature.tribe)
             count.tribes.resize(std::size_t{creature.tribe} + 1);
         ++count.tribes[creature.tribe];
