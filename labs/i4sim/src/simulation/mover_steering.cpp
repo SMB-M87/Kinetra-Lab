@@ -289,6 +289,8 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     // The tolerances are relative: Kinetra derives them from the solver's speed and ignores the
     // fields.
     avoidance.tolerances = motion.tolerances();
+    avoidance.predicates =
+        motion.settings.geometry.exact_predicates ? Predicates::exact : Predicates::filtered;
     // steer_forces() returns steer()'s acceleration bit for bit, and with it the wanted
     // velocity of the aids.
     if (call.aids) {

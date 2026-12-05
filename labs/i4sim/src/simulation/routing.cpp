@@ -112,7 +112,9 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
         }
     const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
     // Plan on a grid of a quarter of the smaller cell dimension.
-    Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius);
+    Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
+                          motion.settings.geometry.exact_predicates ? Predicates::exact
+                                                                    : Predicates::filtered);
     navigation.rebuild({{0, 0}, floor.dimension()}, obstacles);
     auto route = navigation.path(m.body.position, m.destination);
     if (!route.empty() &&

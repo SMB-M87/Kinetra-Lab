@@ -54,6 +54,17 @@ inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 1
 /// turned on and removed in its last step; none is open now, and the bench adapter refuses every
 /// property of the object.
 struct NumericsSettings {};
+/// The switches of geometry and avoidance with a guarantee (#245): one flag per step of its plan
+/// that changes i4sim, each off by default so that a run keeps today's results bit for bit,
+/// until the plan's last step turns every one on, removes it and records once. Set only by a
+/// bench variant's `geometry` object, never by a blueprint or scenario; no debug row shows it.
+struct GeometrySettings {
+    /// Step 3 (D4): signs are decided exactly (kinetra::Predicates::exact): which side of a
+    /// half-plane Reciprocal's avoidance finds a candidate velocity on and which tangent a pair
+    /// takes, and which way two segments cross in the Navigation route of route recovery. Off:
+    /// as they round (kinetra::Predicates::filtered).
+    bool exact_predicates{};
+};
 
 /// Motion and traffic settings of a simulation; see `Simulation::configure_motion`.
 struct MotionSettings {
@@ -114,6 +125,8 @@ struct MotionSettings {
     bool safety_stop{true};
     /// The numerical foundation's switches, every one off by default.
     NumericsSettings numerics;
+    /// The switches of geometry and avoidance with a guarantee, every one off by default.
+    GeometrySettings geometry;
 };
 /// Top speed of `settings` in millimeters per step, the unit of a mover's `body.velocity`.
 float speed_per_step(const MotionSettings &settings);
