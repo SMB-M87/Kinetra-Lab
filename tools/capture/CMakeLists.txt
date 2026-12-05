@@ -30,6 +30,15 @@ target_link_libraries(kinetra_capture PRIVATE kinetra_capture_core)
 kinetra_i4sim_bundle_blueprints(kinetra_capture)
 
 if(BUILD_TESTING)
+    # The tour refuses these arguments before it opens a window or writes a frame.
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:unknown-part kinetra_capture
+        "^kinetra_capture: The tour has no part evo" --tour - evo)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:frames-zero kinetra_capture
+        "^kinetra_capture: The frame limit must be a positive number, not 0" --tour - --frames 0)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:frames-text kinetra_capture
+        "^kinetra_capture: The frame limit must be a positive number, not 12s" --tour - --frames 12s)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:option-without-value kinetra_capture
+        "^kinetra_capture: --transcript needs a value" --tour - --transcript)
     # Window-free: the PNG writer, the scene list, the clicked menu rows, the scripted Dotio
     # player and the tour's parts that need no Runtime; the sessions of the tick case need no
     # window.

@@ -1,10 +1,12 @@
 // kinetra_capture: renders the screenshots and clip frames of docs/media. See README.md.
 #include "capture/scenes/scenes.h"
 #include "capture/stage.h"
+#include "capture/tour/narration.h"
 #include "capture/tour/tour.h"
 
 #include <kinetra/runtime/engine.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -47,10 +49,18 @@ TourRequest parse_tour_request(const std::vector<std::string> &arguments) {
         }
         if (++i == arguments.size())
             throw std::invalid_argument(argument + " needs a value");
-        if (argument == "--transcript")
+        if (argument == "--transcript") {
             request.transcript = arguments[i];
-        else if ((request.frame_limit = std::stol(arguments[i])) <= 0)
-            throw std::invalid_argument("The frame limit must be positive");
+            continue;
+        }
+        std::size_t digits = 0;
+        try {
+            request.frame_limit = std::stol(arguments[i], &digits);
+        } catch (const std::logic_error &) {
+            digits = 0;
+        }
+        if (digits != arguments[i].size() || request.frame_limit <= 0)
+            throw std::invalid_argument("The frame limit must be a positive number, not " + arguments[i]);
     }
     capture::require_tour_parts(request.parts);
     return request;
