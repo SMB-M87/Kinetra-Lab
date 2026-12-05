@@ -367,11 +367,10 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     // i4sim velocities and accelerations are per step: one control step is dt = 1.
     const kinetra::AvoidanceAgent self{call.index, start.position,    start.velocity, bounding_radius(start),
                                        true,       start.half_extents};
-    const auto result =
-        avoid_collisions(self, preferred,
-                         guaranteed ? guarded_agents(around, motion)
-                                    : std::span<const kinetra::AvoidanceAgent>(around.agents),
-                         1, avoidance);
+    const auto result = avoid_collisions(self, preferred,
+                                         guaranteed ? guarded_agents(around, motion)
+                                                    : std::span<const kinetra::AvoidanceAgent>(around.agents),
+                                         1, avoidance);
     if (call.aids)
         if (const auto contact = kinetra::first_contact(self, around.agents, avoidance))
             call.aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
