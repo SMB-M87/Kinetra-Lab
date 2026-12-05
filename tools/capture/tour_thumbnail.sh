@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Makes the README thumbnail of the tour video: four moments of the tour (the launcher, Demo,
-# Dotio and i4sim) in a 2 x 2 mosaic, with a play button in the middle.
+# Makes the README thumbnail of the tour video: four moments of the tour (Demo, Dotio, i4sim
+# and Evo) in a 2 x 2 mosaic, with a play button in the middle.
 #
 # Usage: tools/capture/tour_thumbnail.sh [video] [output-file]
 #   video        the tour video (default: .docs/kinetra-lab-tour.mp4, where capture_tour.sh
@@ -25,10 +25,10 @@ else
 fi
 output=${2:-$default_output}
 
-# Seconds into the tour, one per tile, left to right and top to bottom: the launcher under the
-# opening caption, Demo's agents heading for one clicked goal (CLICK SETS GOAL), Dotio zoomed out
-# with its AI states, and the i4sim floor with its debug layers.
-moments=(5 238 437 626)
+# Seconds into the tour, one per tile, left to right and top to bottom: Demo's agents heading
+# for one clicked goal (CLICK SETS GOAL), Dotio zoomed out with its AI states, the i4sim floor
+# with its debug layers, and Evo's meadow with its three tribes.
+moments=(245 444 633 700)
 
 # The filter graph below stacks exactly four tiles.
 if [[ ${#moments[@]} -ne 4 ]]; then
