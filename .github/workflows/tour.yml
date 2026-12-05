@@ -86,8 +86,9 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update
+          # ccache: the graphics preset compiles through it.
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build nlohmann-json3-dev zlib1g-dev \
+            build-essential ccache cmake ninja-build nlohmann-json3-dev zlib1g-dev \
             libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 \
             ffmpeg python3 python3-venv curl
 
