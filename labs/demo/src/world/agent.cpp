@@ -99,6 +99,11 @@ void Agent::update_visibility(kinetra::Aabb view, const kinetra::Body &body) {
 
 kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body,
                                         const kinetra::Navigation &navigation, const Tuning &tuning) {
+    return advance_navigation(dt, body, RoutePlanning{.navigation = navigation}, tuning);
+}
+
+kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
+                                        const Tuning &tuning) {
     if (!active_)
         return body.position;
     if (auto *travelling = activity_.get_if<Travelling>()) {
@@ -124,15 +129,15 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body,
     steers_without_route_ = wandering && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
-    const auto target = visible_route_target(navigation, length_scale_);
+    const auto target = route_target(planning, length_scale_);
     // A leg is chosen when the last one is over, or when its route was lost and is due again.
     const bool lost_leg = trip_.following() && trip_.route().empty() && trip_.replan_in() - dt <= 0;
     if (wandering && (wandering->leg_left <= 0 || lost_leg)) {
-        choose_wander_goal(*wandering, body, navigation, tuning.wander);
+        choose_wander_goal(*wandering, body, planning, tuning.wander);
         // The new leg's replan time has just started, so no time passes on it in this tick.
         return trip_.advance(body.position, 0, target);
     }
-    return trip_.advance(body.position, dt, route_planner(navigation), target);
+    return trip_.advance(body.position, dt, route_planner(planning), target);
 }
 
 kinetra::Vec2 Agent::steer_wander(Wandering &wandering, float dt, const kinetra::Body &body,
@@ -182,8 +187,9 @@ kinetra::Vec2 Agent::steer_wander(Wandering &wandering, float dt, const kinetra:
     return goal_;
 }
 
-void Agent::choose_wander_goal(Wandering &wandering, const kinetra::Body &body,
-                               const kinetra::Navigation &navigation, const WanderTuning &wander) {
+void Agent::choose_wander_goal(Wandering &wandering, const kinetra::Body &body, const RoutePlanning &planning,
+                               const WanderTuning &wander) {
+    auto planner = route_planner(planning);
     const kinetra::Vec2 to_home = home_ - body.position;
     const float heading =
         kinetra::length(to_home) > wander.range ? kinetra::atan2(to_home.y, to_home.x) : heading_;
@@ -191,7 +197,7 @@ void Agent::choose_wander_goal(Wandering &wandering, const kinetra::Body &body,
         const float turn = kinetra::uniform_signed_unit(random_) * (attempt < 6 ? 0.7f : 3.14159265f);
         const float distance = (4 + unit() * 4) * length_scale_;
         auto candidate = body.position + kinetra::rotated({distance, 0}, heading + turn);
-        auto path = navigation.path(body.position, candidate);
+        auto path = planner(body.position, candidate);
         if (path.empty() || kinetra::length(path.back() - body.position) < 2 * length_scale_)
             continue;
         trip_.follow(std::move(path));

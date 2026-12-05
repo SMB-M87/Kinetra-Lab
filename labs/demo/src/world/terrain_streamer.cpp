@@ -96,12 +96,14 @@ void TerrainStreamer::load(Aabb retained, Aabb active_view, BodyStore &bodies) {
     // for the much larger debug residency area. Margin covers wander goals.
     const Vec2 route_margin{24, 24};
     navigation_.rebuild(active_view.expanded(route_margin), loaded_);
+    navigation_area_ = active_view.expanded(route_margin);
 }
 
 void TerrainStreamer::arrange(std::vector<Body> obstacles, Aabb navigation_area) {
     // Navigation validates before it replaces its snapshot, so a rejected area leaves the
     // streamer as it was.
     navigation_.rebuild(navigation_area, obstacles);
+    navigation_area_ = navigation_area;
     for (const auto handle : handles_)
         if (handle != BodyHandle{})
             dropped_.push_back(handle);
