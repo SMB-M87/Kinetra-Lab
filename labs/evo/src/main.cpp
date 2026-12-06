@@ -24,6 +24,7 @@
 #include <iterator>
 #include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -32,7 +33,7 @@
 
 namespace {
 constexpr const char *usage =
-    "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
+    "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled | --graduates] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--settle [--crafts N] [--diligence X] [--drift X]] "
@@ -47,23 +48,35 @@ constexpr const char *usage =
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
     "       kinetra_evo --stored-schools";
 
-/// The columns of the census, each as wide as its heading needs.
-constexpr std::array<std::string_view, 17> columns{
-    "seconds", "creatures", "demo", "dotio", "i4sim",   "food",    "mean gen", "max gen", "energy",
-    "births",  "starved",   "aged", "eaten", "rescued", "hunters", "caught",   "calling"};
+/// The columns of the census around those of its tribes, each as wide as its heading needs.
+constexpr std::array<std::string_view, 2> first_columns{"seconds", "creatures"};
+constexpr std::array<std::string_view, 12> last_columns{"food",    "mean gen", "max gen", "energy",
+                                                        "births",  "starved",  "aged",    "eaten",
+                                                        "rescued", "hunters",  "caught",  "calling"};
+/// The tribes a census counts apart, by the name of the school each went to and in the order of
+/// their numbers: the labs' schools, or for a world of graduates the habitats' schools.
+using TribeNames = std::span<const std::string_view>;
+constexpr std::array<std::string_view, 3> lab_schools{"demo", "dotio", "i4sim"};
+constexpr std::array<std::string_view, evo::habitats.size()> habitat_schools{"meadow", "maze", "rift",
+                                                                             "open"};
 constexpr int column_width = 10;
 /// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
 /// Simulated seconds between two stored generations unless --save-every says otherwise.
 constexpr std::uint64_t default_keep = 60;
 
-void print_heading() {
-    for (const auto column : columns)
-        std::cout << std::setw(column_width) << column;
+void print_heading(TribeNames tribes) {
+    const auto cells = [](TribeNames names) {
+        for (const auto name : names)
+            std::cout << std::setw(column_width) << name;
+    };
+    cells(first_columns);
+    cells(tribes);
+    cells(last_columns);
     std::cout << '\n';
 }
 
-void print_census(const evo::World &world) {
+void print_census(const evo::World &world, TribeNames tribes) {
     const auto count = evo::census(world);
     const auto &tally = world.tally();
     const auto cell = [](auto value) { std::cout << std::setw(column_width) << value; };
@@ -71,8 +84,7 @@ void print_census(const evo::World &world) {
     cell(world.seconds());
     cell(count.population);
     // The living per school; a meadow without school counts as Demo's column.
-    for (const std::size_t tribe :
-         {evo::school::demo_tribe, evo::school::dotio_tribe, evo::school::i4sim_tribe})
+    for (std::size_t tribe = 0; tribe < tribes.size(); ++tribe)
         cell(tribe < count.tribes.size() ? count.tribes[tribe] : 0);
     cell(count.food);
     std::cout << std::setprecision(2);
@@ -223,6 +235,36 @@ std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
     if (*hunters == HunterSchool::random)
         std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
     founders.push_back(evo::school::hunter_founder(seed, *hunters, print));
+    return founders;
+}
+
+/// The founders of a world of graduates: those of the release's stored schools, a tribe per
+/// habitat's school (evo::graduate_founders), and with `hunters` a hunter founder as
+/// founders_for() gives one. Prints which schools they are of.
+std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<HunterSchool> hunters) {
+    const auto &schools = evo::stored_schools();
+    auto founders = evo::graduate_founders(schools);
+    std::cout << "Graduates: " << founders.size() << " of the schools of";
+    for (std::size_t place = 0; place < schools.size(); ++place)
+        std::cout << (place == 0                    ? " the "
+                      : place + 1 == schools.size() ? " and the "
+                                                    : ", the ")
+                  << evo::habitat_name(schools[place].course.habitat)
+                  << (schools[place].course.habitat == evo::Habitat::open ? " world" : "") << " (tribe "
+                  << place << ')';
+    std::cout << '\n';
+    if (hunters) {
+        // Only the hunters' founder goes to a lab's school now; founders_for() without
+        // grazers' schools would print that the founders are random.
+        if (*hunters == HunterSchool::random)
+            std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
+        founders.push_back(
+            evo::school::hunter_founder(seed, *hunters, [](const evo::school::Graduation &pupil) {
+                std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
+                          << " for the hunters, error " << std::fixed << std::setprecision(4)
+                          << pupil.report.before << " before and " << pupil.report.after << " after\n";
+            }));
+    }
     return founders;
 }
 
@@ -532,10 +574,10 @@ void print_code(const evo::World &world) {
 /// every `report` of them; with a directory in `keep`, stores the generation there every
 /// `keep_every` simulated seconds and at the end. Returns the meadow as it ends.
 evo::World print_run(std::uint32_t seed, const Start &start, std::uint64_t seconds, std::uint64_t report,
-                     const std::optional<std::string> &keep, std::uint64_t keep_every) {
+                     const std::optional<std::string> &keep, std::uint64_t keep_every, TribeNames tribes) {
     evo::World world(start.settings, seed, start.founders);
-    print_heading();
-    print_census(world);
+    print_heading(tribes);
+    print_census(world, tribes);
     // A census, and a stored generation, each time the simulated seconds pass the next
     // multiple of its interval.
     const auto end = static_cast<double>(seconds);
@@ -553,7 +595,7 @@ evo::World print_run(std::uint32_t seed, const Start &start, std::uint64_t secon
         }
         const bool last = world.seconds() >= end;
         if (world.seconds() >= static_cast<double>(next_report) || last) {
-            print_census(world);
+            print_census(world, tribes);
             next_report += report;
         }
         if (keep && (world.seconds() >= static_cast<double>(next_keep) || last)) {
@@ -597,7 +639,7 @@ int main(int argc, char **argv) {
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file;
         std::optional<int> classes;
-        bool stored_schools = false;
+        bool stored_schools = false, graduates = false;
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint64_t> keep_every;
         for (int i = 1; i < argc; ++i) {
@@ -625,6 +667,8 @@ int main(int argc, char **argv) {
                                                                          1, 10'000'000);
             else if (option == "--stored-schools")
                 stored_schools = true;
+            else if (option == "--graduates")
+                graduates = true;
             else if (option == "--hold-school" && i + 1 < argc)
                 school_file = argv[++i];
             else if (option == "--classes" && i + 1 < argc)
@@ -688,8 +732,8 @@ int main(int argc, char **argv) {
         if ((crafts || diligence || drift) && !settle)
             throw std::invalid_argument("--crafts, --diligence and --drift are for --settle");
         if (tournament) {
-            if (duel || load || schools || hunters || hunter_count || frames || record || report || speed ||
-                brain || keep || keep_every || code || handicap || settle)
+            if (graduates || duel || load || schools || hunters || hunter_count || frames || record ||
+                report || speed || brain || keep || keep_every || code || handicap || settle)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -703,8 +747,8 @@ int main(int argc, char **argv) {
         if ((classes || exam_seconds) && !school_file)
             throw std::invalid_argument("--classes and --exam-seconds are for --hold-school FILE");
         if (school_file) {
-            if (duel || load || hunters || hunter_count || frames || record || report || speed || brain ||
-                keep || keep_every || code || handicap || settle || tools || patches || imitation ||
+            if (graduates || duel || load || hunters || hunter_count || frames || record || report || speed ||
+                brain || keep || keep_every || code || handicap || settle || tools || patches || imitation ||
                 experience)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
@@ -727,6 +771,9 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--save-every is for --save DIR");
         if (keep && (!seconds || record))
             throw std::invalid_argument("--save DIR is for a run without a window: pass --seconds N");
+        if (graduates && (schools || load || duel))
+            throw std::invalid_argument("--graduates founds a world of the stored schools' graduates, so "
+                                        "--school, --unschooled, --load and --duel have no meaning");
         if (load && (schools || hunters))
             throw std::invalid_argument("--load starts from a stored generation, so --school, --unschooled "
                                         "and --hunters have no meaning");
@@ -742,9 +789,10 @@ int main(int argc, char **argv) {
         if (!seconds || record)
             throw std::invalid_argument("This build has no window: pass --seconds N for a run without one");
 #endif
-        auto start = duel   ? read_duel(*duel)
-                     : load ? loaded(*load)
-                            : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
+        auto start = duel        ? read_duel(*duel)
+                     : load      ? loaded(*load)
+                     : graduates ? Start{graduates_for(seed, hunters), {}}
+                                 : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
         if (hunters)
             start.settings.hunters = hunter_count.value_or(evo::school::default_hunters);
         if (patches)
@@ -775,7 +823,8 @@ int main(int argc, char **argv) {
             std::cout << "Settling: wood and stone appear, and grazers carry them to camps\n";
         if (seconds && !record) {
             const auto world = print_run(seed, start, *seconds, report.value_or(default_report), keep,
-                                         keep_every.value_or(default_keep));
+                                         keep_every.value_or(default_keep),
+                                         graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools});
             if (duel)
                 print_verdict(world, start);
             if (code)

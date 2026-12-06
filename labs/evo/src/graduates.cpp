@@ -93,6 +93,21 @@ std::optional<Graduate> hold_class(const Course &course, std::uint32_t seed,
     return graduate;
 }
 
+std::vector<Founder> graduate_founders(std::span<const SchoolRecord> schools) {
+    if (schools.size() > 256)
+        throw std::invalid_argument("A world of graduates takes 256 schools at most");
+    std::size_t classes = 0;
+    for (const auto &school : schools)
+        classes = std::max(classes, school.graduates.size());
+    std::vector<Founder> founders;
+    for (std::size_t held = 0; held < classes; ++held)
+        for (std::size_t place = 0; place < schools.size(); ++place)
+            if (held < schools[place].graduates.size())
+                founders.push_back(
+                    {schools[place].graduates[held].brain, static_cast<std::uint8_t>(place), Role::grazer});
+    return founders;
+}
+
 ExamTotals exam_totals(const SchoolRecord &record) {
     ExamTotals totals;
     for (const auto &graduate : record.graduates) {

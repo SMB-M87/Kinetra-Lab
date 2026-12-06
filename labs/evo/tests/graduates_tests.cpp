@@ -256,3 +256,35 @@ TEST_CASE("every habitat has a stored school: eight examined graduates of the cl
     CHECK(&evo::stored_schools() == &schools);
     CHECK_THROWS_AS(evo::stored_school(static_cast<evo::Habitat>(99)), std::invalid_argument);
 }
+
+TEST_CASE("a world of graduates has a founder per graduate, a tribe per school, and a school in turn") {
+    const auto two = sample_record();
+    auto one = sample_record();
+    one.graduates.erase(one.graduates.begin());
+    const std::vector<evo::SchoolRecord> schools{two, one};
+    const auto founders = evo::graduate_founders(schools);
+    // The first class of each school, then the second of the school that has one.
+    REQUIRE(founders.size() == 3);
+    CHECK(founders[0].tribe == 0);
+    CHECK(founders[0].brain.genome() == two.graduates[0].brain.genome());
+    CHECK(founders[1].tribe == 1);
+    CHECK(founders[1].brain.genome() == one.graduates[0].brain.genome());
+    CHECK(founders[2].tribe == 0);
+    CHECK(founders[2].brain.genome() == two.graduates[1].brain.genome());
+    for (const auto &founder : founders) {
+        CHECK(founder.role == evo::Role::grazer);
+        CHECK(founder.handicap == evo::Handicap::none);
+        CHECK(founder.know_how == 0);
+    }
+    CHECK(evo::graduate_founders({}).empty());
+    CHECK_THROWS_AS(evo::graduate_founders(std::vector<evo::SchoolRecord>(257)), std::invalid_argument);
+
+    // The release's schools found a world in which every school has as many creatures.
+    const auto release = evo::graduate_founders(evo::stored_schools());
+    CHECK(release.size() == 32);
+    const evo::World world(evo::WorldSettings{}, 1, release);
+    const auto count = evo::census(world);
+    REQUIRE(count.tribes.size() == evo::habitats.size());
+    for (const auto living : count.tribes)
+        CHECK(living == 12);
+}

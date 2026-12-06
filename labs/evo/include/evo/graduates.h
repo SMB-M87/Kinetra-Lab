@@ -92,6 +92,18 @@ const std::vector<SchoolRecord> &stored_schools();
 /// The stored school of `habitat`. Throws std::invalid_argument for a habitat without one.
 const SchoolRecord &stored_school(Habitat habitat);
 
+/// The seed of the open world of a release. The world is one world: the same for everyone who
+/// opens a release, and the same place in every release after it.
+inline constexpr std::uint32_t open_world_seed = 4;
+
+/// The founders of a world of graduates: every graduate of `schools` as a grazer's founder
+/// whose tribe is the place of its school in `schools`; for stored_schools() that is the
+/// place of the school's habitat in evo::habitats. They come class by class, a graduate of
+/// each school in turn, so a world, which makes its creatures from its founders in turn,
+/// gives every school as many when its creatures are a multiple of the schools. Throws
+/// std::invalid_argument for more schools than a tribe can number.
+std::vector<Founder> graduate_founders(std::span<const SchoolRecord> schools);
+
 /// What the exams of a school's graduates come to together.
 struct ExamTotals {
     std::uint64_t won{}, level{}, lost{};
