@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <utility>
+#include <vector>
 
 namespace evo {
 
@@ -31,6 +32,13 @@ class OpenTerrain {
     /// Gets the previously revealed square under `point` if there is one.
     const OpenTile *at(kinetra::Vec2 point) const;
     std::size_t size() const { return tiles_.size(); }
+    /// The seed its squares are generated from.
+    std::uint32_t seed() const { return seed_; }
+    /// The revealed squares by their cells, in a fixed order: what a stored world keeps of
+    /// the terrain, since a cell and the seed give its square again.
+    std::vector<kinetra::GridCell> revealed() const;
+    /// Reveals the square of `cell`, as reveal() does for an area over it.
+    void reveal(kinetra::GridCell cell);
 
     /// Calls `visit` for revealed squares touching `area`, in coordinate order.
     template <class Visit> void each(kinetra::Aabb area, Visit visit) const {

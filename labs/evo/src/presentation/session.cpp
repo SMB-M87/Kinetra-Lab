@@ -30,6 +30,7 @@ class EvoSession final : public Session {
   public:
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
         : application_(seed, std::move(founders), settings) {}
+    explicit EvoSession(World world) : application_(std::move(world)) {}
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
@@ -82,6 +83,10 @@ class EvoSession final : public Session {
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings) {
     return std::make_unique<EvoSession>(seed, std::move(founders), settings);
+}
+
+std::unique_ptr<Session> create_session(World world) {
+    return std::make_unique<EvoSession>(std::move(world));
 }
 
 } // namespace evo

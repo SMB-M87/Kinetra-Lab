@@ -1,0 +1,590 @@
+// A world stored whole and restored: World::store() and World::restored(). The file is text,
+// a key word and its values per line, in the order store() writes them.
+#include "evo/world.h"
+#include "record_lines.h"
+
+#include <algorithm>
+#include <bit>
+#include <charconv>
+#include <cmath>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace evo {
+namespace {
+constexpr std::string_view magic = "evo-world", kind = "world";
+constexpr int version = 1;
+/// More of anything than a world holds; a file that claims more is refused before memory is.
+constexpr std::uint64_t most_items = 1'000'000;
+constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
+/// A cell of the open terrain lies within its coordinate limit.
+constexpr std::int64_t most_cell = 1'000'000;
+
+/// Writes one line: a key word, then its values with a space before each.
+class Row {
+  public:
+    Row(std::ostream &out, std::string_view key) : out_(out) { out_ << key; }
+    Row(const Row &) = delete;
+    Row &operator=(const Row &) = delete;
+    ~Row() { out_.put('\n'); }
+
+    Row &whole(std::uint64_t value) {
+        out_ << ' ' << value;
+        return *this;
+    }
+    Row &signed_whole(std::int64_t value) {
+        out_ << ' ' << value;
+        return *this;
+    }
+    Row &real(float value) {
+        out_.put(' ');
+        record::put_float(out_, value);
+        return *this;
+    }
+    /// A double as the sixteen hexadecimal digits of its bits.
+    Row &time(double value) {
+        constexpr std::string_view digits = "0123456789abcdef";
+        const auto bits = std::bit_cast<std::uint64_t>(value);
+        out_.put(' ');
+        for (int shift = 60; shift >= 0; shift -= 4)
+            out_.put(digits[(bits >> shift) & 0xf]);
+        return *this;
+    }
+    Row &point(kinetra::Vec2 value) { return real(value.x).real(value.y); }
+    Row &box(kinetra::Aabb value) { return point(value.min).point(value.max); }
+    /// Floats run together as one word, eight digits each.
+    template <class Floats> Row &reals(const Floats &values) {
+        out_.put(' ');
+        for (const float value : values)
+            record::put_float(out_, value);
+        return *this;
+    }
+    Row &word(std::string_view text) {
+        out_ << ' ' << text;
+        return *this;
+    }
+
+  private:
+    std::ostream &out_;
+};
+
+/// Reads one line that starts with a key word, value by value; refuses what does not fit and
+/// says which value of which line it was.
+class Line {
+  public:
+    Line(std::istream &in, std::string_view key) : line_(record::keyed_line(in, kind, key)), key_(key) {}
+
+    std::uint64_t whole(std::uint64_t most = most32) { return record::number(line_, kind, next(), most); }
+    template <class Number> Number as(std::uint64_t most) { return static_cast<Number>(whole(most)); }
+    bool flag() { return whole(1) == 1; }
+    std::int64_t signed_whole(std::int64_t most) {
+        const auto text = word();
+        std::int64_t value = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+        if (text.empty() || error != std::errc{} || end != text.data() + text.size() || value < -most ||
+            value > most)
+            record::refuse(kind, what_ + " is missing or out of range");
+        return value;
+    }
+    float real() {
+        const auto text = word();
+        return record::float_of(text, kind, what_);
+    }
+    double time() {
+        const auto text = word();
+        std::uint64_t bits = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), bits, 16);
+        if (text.size() != 16 || error != std::errc{} || end != text.data() + text.size())
+            record::refuse(kind, what_ + " is not sixteen hexadecimal digits");
+        const double value = std::bit_cast<double>(bits);
+        if (!std::isfinite(value))
+            record::refuse(kind, what_ + " is not finite");
+        return value;
+    }
+    kinetra::Vec2 point() {
+        const float x = real();
+        return {x, real()};
+    }
+    kinetra::Aabb box() {
+        const auto low = point();
+        return {low, point()};
+    }
+    /// Floats that Row::reals() wrote as one word into `values`.
+    template <class Floats> void reals(Floats &values) {
+        const auto text = word();
+        if (text.size() != values.size() * 8)
+            record::refuse(kind, what_ + " does not hold " + std::to_string(values.size()) + " numbers");
+        for (std::size_t index = 0; index < values.size(); ++index)
+            values[index] = record::float_of(std::string_view(text).substr(index * 8, 8), kind, what_);
+    }
+    /// The next word as it stands; names it for a refusal by the caller.
+    std::string word() {
+        next();
+        std::string text;
+        line_ >> text;
+        return text;
+    }
+    [[noreturn]] void refuse(const std::string &why) { record::refuse(kind, what_ + " " + why); }
+
+  private:
+    const std::string &next() {
+        what_ = "value " + std::to_string(++count_) + " of a line '" + key_ + "'";
+        return what_;
+    }
+
+    std::istringstream line_;
+    std::string key_, what_;
+    int count_{};
+};
+
+/// Every count of a tally in a fixed order; a count added to Tally without a place here does
+/// not compile.
+template <class Counts, class Visit> void each_count(Counts &tally, Visit visit) {
+    auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
+           useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
+           kilns, smelted, engines, engine_sown, smothered, mines, mined] = tally;
+    for (auto *count :
+         {&births,         &starved,     &aged,          &eaten,     &caught,    &rescued, &stones_collected,
+          &wedges_crafted, &wedges_used, &useful_wedges, &gathered,  &delivered, &tries,   &found,
+          &fires_lit,      &huts,        &fields,        &carts,     &sown,      &ripened, &kilns,
+          &smelted,        &engines,     &engine_sown,   &smothered, &mines,     &mined})
+        visit(*count);
+}
+
+void put_brain(Row &row, const Brain &brain) {
+    row.reals(brain.genome());
+}
+
+Brain brain_of(Line &line) {
+    Genome genome;
+    line.reals(genome);
+    return Brain(genome);
+}
+
+// The bindings below name every member of a structure: one added later without a place in
+// the file does not compile.
+
+void put(std::ostream &out, const Founder &founder) {
+    const auto &[brain, tribe, role, handicap, know_how] = founder;
+    Row row(out, "f");
+    row.whole(tribe)
+        .whole(static_cast<unsigned>(role))
+        .whole(static_cast<unsigned>(handicap))
+        .whole(know_how);
+    put_brain(row, brain);
+}
+
+Founder founder_of(std::istream &in) {
+    Line line(in, "f");
+    Founder founder;
+    founder.tribe = line.as<std::uint8_t>(255);
+    founder.role = line.as<Role>(1);
+    founder.handicap = line.as<Handicap>(2);
+    founder.know_how = line.as<std::uint8_t>(255);
+    founder.brain = brain_of(line);
+    return founder;
+}
+
+void put(std::ostream &out, const Creature &creature) {
+    const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, exploring,
+                 at_rift_gate, crafting, carried, cart, diligence, know_how, id, parent, generation, tribe,
+                 role, handicap, eaten, children] = creature;
+    const auto &[materials, destination, memory, ready_at] = crafting;
+    Row row(out, "c");
+    row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
+    row.whole(static_cast<unsigned>(handicap)).whole(know_how).whole(eaten).whole(children);
+    for (const auto pieces : carried)
+        row.whole(pieces);
+    row.whole(cart).whole(exploring).whole(at_rift_gate);
+    row.point(position).point(velocity).point(facing).real(energy).real(age).real(diligence);
+    row.real(action.forward).real(action.left).real(action.call);
+    row.whole(static_cast<unsigned>(materials)).whole(static_cast<unsigned>(destination));
+    row.real(memory.values()[0]).real(memory.values()[1]).time(ready_at);
+    row.reals(felt);
+    put_brain(row, brain);
+    // A creature that learned nothing in its life has the brain it was born with.
+    if (learned.genome() == brain.genome())
+        row.word("=");
+    else
+        put_brain(row, learned);
+}
+
+Creature creature_of(std::istream &in) {
+    Line line(in, "c");
+    Creature creature;
+    creature.id = line.as<std::uint32_t>(most32);
+    creature.parent = line.as<std::uint32_t>(most32);
+    creature.generation = line.as<std::uint32_t>(most32);
+    creature.tribe = line.as<std::uint8_t>(255);
+    creature.role = line.as<Role>(1);
+    creature.handicap = line.as<Handicap>(2);
+    creature.know_how = line.as<std::uint8_t>(255);
+    creature.eaten = line.as<std::uint32_t>(most32);
+    creature.children = line.as<std::uint32_t>(most32);
+    for (auto &pieces : creature.carried)
+        pieces = line.as<std::uint8_t>(255);
+    creature.cart = line.flag();
+    creature.exploring = line.flag();
+    creature.at_rift_gate = line.flag();
+    creature.position = line.point();
+    creature.velocity = line.point();
+    creature.facing = line.point();
+    creature.energy = line.real();
+    creature.age = line.real();
+    creature.diligence = line.real();
+    creature.action.forward = line.real();
+    creature.action.left = line.real();
+    creature.action.call = line.real();
+    creature.crafting.materials = line.as<Materials>(3);
+    creature.crafting.destination = line.as<WedgeSite>(1);
+    const float gate = line.real();
+    creature.crafting.memory = WedgeMemory::of({gate, line.real()});
+    creature.crafting.ready_at = line.time();
+    line.reals(creature.felt);
+    creature.brain = brain_of(line);
+    const auto learned = line.word();
+    if (learned == "=") {
+        creature.learned = creature.brain;
+    } else {
+        if (learned.size() != gene_count * 8)
+            line.refuse("is neither '=' nor a genome");
+        Genome genome;
+        for (std::size_t gene = 0; gene < gene_count; ++gene)
+            genome[gene] =
+                record::float_of(std::string_view(learned).substr(gene * 8, 8), kind, "a learned gene");
+        creature.learned = Brain(genome);
+    }
+    return creature;
+}
+
+void put(std::ostream &out, const Camp &camp) {
+    const auto &[center, tribe, stock, hearth, fire, burn_left, shows, huts, hut_count, field, carts, kiln,
+                 metal, engine, engine_due, engine_sowings, mine] = camp;
+    Row row(out, "k");
+    row.point(center).whole(tribe);
+    for (const int pieces : stock)
+        row.whole(static_cast<std::uint64_t>(pieces));
+    row.whole(hearth).whole(fire).real(burn_left).whole(shows).whole(hut_count);
+    for (const auto hut : huts)
+        row.point(hut);
+    row.whole(static_cast<std::uint64_t>(carts)).whole(static_cast<std::uint64_t>(metal)).whole(engine);
+    row.real(engine_due).whole(static_cast<std::uint64_t>(engine_sowings));
+    row.whole(field.has_value());
+    if (field) {
+        const auto &[at, seeds, ripe_due] = *field;
+        row.point(at).whole(static_cast<std::uint64_t>(seeds)).real(ripe_due);
+    }
+    row.whole(kiln.has_value());
+    if (kiln) {
+        const auto &[at, smelt_due, working] = *kiln;
+        row.point(at).real(smelt_due).whole(working);
+    }
+    row.whole(mine.has_value());
+    if (mine) {
+        const auto &[at, remaining, ready_at] = *mine;
+        row.point(at).whole(static_cast<std::uint64_t>(remaining)).time(ready_at);
+    }
+}
+
+Camp camp_of(std::istream &in) {
+    Line line(in, "k");
+    Camp camp;
+    camp.center = line.point();
+    camp.tribe = line.as<std::uint8_t>(255);
+    for (int &pieces : camp.stock)
+        pieces = line.as<int>(most_items);
+    camp.hearth = line.flag();
+    camp.fire = line.flag();
+    camp.burn_left = line.real();
+    camp.shows = line.as<std::uint8_t>(255);
+    camp.hut_count = line.as<std::size_t>(hut_limit);
+    for (auto &hut : camp.huts)
+        hut = line.point();
+    camp.carts = line.as<int>(most_items);
+    camp.metal = line.as<int>(most_items);
+    camp.engine = line.flag();
+    camp.engine_due = line.real();
+    camp.engine_sowings = line.as<int>(most_items);
+    if (line.flag()) {
+        Field field;
+        field.center = line.point();
+        field.seeds = line.as<int>(most_items);
+        field.ripe_due = line.real();
+        camp.field = field;
+    }
+    if (line.flag()) {
+        Kiln kiln;
+        kiln.center = line.point();
+        kiln.smelt_due = line.real();
+        kiln.working = line.flag();
+        camp.kiln = kiln;
+    }
+    if (line.flag()) {
+        Mine mine;
+        mine.center = line.point();
+        mine.remaining = line.as<int>(most_items);
+        mine.ready_at = line.time();
+        camp.mine = mine;
+    }
+    return camp;
+}
+
+/// The number of items that the line `key` announces.
+std::size_t count_of(std::istream &in, std::string_view key) {
+    return Line(in, key).as<std::size_t>(most_items);
+}
+
+void put_box(Row &row, const std::optional<kinetra::Aabb> &box) {
+    row.whole(box.has_value());
+    if (box)
+        row.box(*box);
+}
+
+std::optional<kinetra::Aabb> box_of(Line &line) {
+    if (!line.flag())
+        return std::nullopt;
+    return line.box();
+}
+} // namespace
+
+void World::store(std::ostream &out) const {
+    Row(out, magic).whole(version);
+    Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
+    Row(out, "habitat").word(habitat_name(settings_.habitat));
+    Row(out, "extents").point(settings_.half_extents);
+    Row(out, "shape").whole(settings_.settling).whole(settings_.tools);
+    Row(out, "seed").whole(seed_);
+    Row(out, "ticks").whole(ticks_);
+    Row(out, "next").whole(next_id_).whole(next_founder_[0]).whole(next_founder_[1]).whole(next_patch_);
+    Row(out, "due")
+        .real(food_due_)
+        .real(material_due_)
+        .whole(material_turns_)
+        .real(rescue_due_[0])
+        .real(rescue_due_[1]);
+    Row(out, "bounds").box(bounds_);
+    {
+        Row rift(out, "rift");
+        rift.whole(static_cast<std::uint64_t>(rift_hits_));
+        put_box(rift, rift_gate_);
+        put_box(rift, beyond_rift_);
+        rift.whole(work_sites_.has_value());
+        if (work_sites_)
+            rift.point((*work_sites_)[0]).point((*work_sites_)[1]);
+    }
+    {
+        Row tally(out, "tally");
+        each_count(tally_, [&](const std::uint64_t &count) { tally.whole(count); });
+    }
+    // The open terrain is its seed and the squares revealed; a cell gives its square again.
+    const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
+    Row(out, "squares").whole(cells.size());
+    for (const auto &cell : cells)
+        Row(out, "q").signed_whole(cell.column).signed_whole(cell.row);
+    Row(out, "rocks").whole(rocks_.size());
+    for (const auto &rock : rocks_)
+        Row(out, "r").point(rock.position).real(rock.radius);
+    Row(out, "walls").whole(walls_.size());
+    for (const auto &wall : walls_)
+        Row(out, "w").box(wall);
+    Row(out, "founders").whole(founders_.size());
+    for (const auto &founder : founders_)
+        put(out, founder);
+    Row(out, "creatures").whole(creatures_.size());
+    for (const auto &creature : creatures_)
+        put(out, creature);
+    Row(out, "food").whole(food_.size());
+    for (const auto piece : food_)
+        Row(out, "p").point(piece);
+    Row(out, "patches").whole(patches_.size());
+    for (const auto &patch : patches_) {
+        const auto &[center, grown] = patch;
+        Row(out, "a").point(center).whole(static_cast<std::uint64_t>(grown));
+    }
+    Row(out, "stones").whole(stones_.size());
+    for (const auto stone : stones_)
+        Row(out, "s").point(stone);
+    Row(out, "materials").whole(materials_.size());
+    for (const auto &piece : materials_) {
+        const auto &[position, material] = piece;
+        Row(out, "m").point(position).whole(static_cast<unsigned>(material));
+    }
+    Row(out, "camps").whole(camps_.size());
+    for (const auto &camp : camps_)
+        put(out, camp);
+    Row(out, "chronicle").whole(chronicle_.size());
+    for (const auto &event : chronicle_) {
+        const auto &[tick, what, tribe, craft] = event;
+        Row(out, "e")
+            .whole(tick)
+            .whole(static_cast<unsigned>(what))
+            .whole(tribe)
+            .whole(static_cast<unsigned>(craft));
+    }
+    // A stream is written as the standard prescribes for its engine: the same on every platform.
+    for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
+        out << "stream " << *stream << '\n';
+    out << "end\n";
+}
+
+World World::restored(std::istream &in, const WorldSettings &rules) {
+    if (Line(in, magic).whole() != version)
+        record::refuse(kind, "this program reads version " + std::to_string(version));
+    {
+        Line layout(in, "senses");
+        if (layout.whole() != senses::count || layout.whole() != hidden_count ||
+            layout.whole() != output_count)
+            record::refuse(kind, "its brains have another layout than this program's " +
+                                     std::to_string(senses::count) + " senses, " +
+                                     std::to_string(hidden_count) + " hidden units and " +
+                                     std::to_string(output_count) + " outputs");
+    }
+    // The world's own shape replaces that of the rules it lives on under.
+    auto settings = rules;
+    {
+        Line habitat(in, "habitat");
+        const auto name = habitat.word();
+        const auto named = habitat_named(name);
+        if (!named)
+            record::refuse(kind, "unknown habitat '" + name + "'");
+        settings.habitat = *named;
+    }
+    settings.half_extents = Line(in, "extents").point();
+    {
+        Line shape(in, "shape");
+        settings.settling = shape.flag();
+        settings.tools = shape.flag();
+    }
+    const auto seed = Line(in, "seed").as<std::uint32_t>(most32);
+    const auto ticks = Line(in, "ticks").whole(most64);
+    Line next(in, "next");
+    const auto next_id = next.as<std::uint32_t>(most32);
+    const std::array<std::size_t, 2> next_founder{next.as<std::size_t>(most64), next.as<std::size_t>(most64)};
+    const auto next_patch = next.as<std::size_t>(most_items);
+    Line due(in, "due");
+    const float food_due = due.real(), material_due = due.real();
+    const auto material_turns = due.whole(most64);
+    const std::array<float, 2> rescue_due{due.real(), due.real()};
+    const auto bounds = Line(in, "bounds").box();
+    Line rift(in, "rift");
+    const auto rift_hits = rift.as<int>(most_items);
+    const auto rift_gate = box_of(rift), beyond_rift = box_of(rift);
+    std::optional<std::array<kinetra::Vec2, 2>> work_sites;
+    if (rift.flag()) {
+        const auto first = rift.point();
+        work_sites = {first, rift.point()};
+    }
+    Tally tally;
+    {
+        Line counts(in, "tally");
+        each_count(tally, [&](std::uint64_t &count) { count = counts.whole(most64); });
+    }
+    std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
+    for (auto &cell : cells) {
+        Line line(in, "q");
+        cell.column = static_cast<int>(line.signed_whole(most_cell));
+        cell.row = static_cast<int>(line.signed_whole(most_cell));
+    }
+    std::vector<Neighbor> rocks(count_of(in, "rocks"));
+    for (auto &rock : rocks) {
+        Line line(in, "r");
+        rock.position = line.point();
+        rock.radius = line.real();
+    }
+    std::vector<kinetra::Aabb> walls(count_of(in, "walls"));
+    for (auto &wall : walls)
+        wall = Line(in, "w").box();
+    std::vector<Founder> founders(count_of(in, "founders"));
+    for (auto &founder : founders)
+        founder = founder_of(in);
+    std::vector<Creature> creatures(count_of(in, "creatures"));
+    for (auto &creature : creatures)
+        creature = creature_of(in);
+    std::vector<kinetra::Vec2> food(count_of(in, "food"));
+    for (auto &piece : food)
+        piece = Line(in, "p").point();
+    std::vector<Patch> patches(count_of(in, "patches"));
+    for (auto &patch : patches) {
+        Line line(in, "a");
+        patch.center = line.point();
+        patch.grown = line.as<int>(most_items);
+    }
+    std::vector<kinetra::Vec2> stones(count_of(in, "stones"));
+    for (auto &stone : stones)
+        stone = Line(in, "s").point();
+    std::vector<Loose> materials(count_of(in, "materials"));
+    for (auto &piece : materials) {
+        Line line(in, "m");
+        piece.position = line.point();
+        piece.kind = line.as<Material>(material_kinds - 1);
+    }
+    std::vector<Camp> camps(count_of(in, "camps"));
+    for (auto &camp : camps)
+        camp = camp_of(in);
+    std::vector<Event> chronicle(count_of(in, "chronicle"));
+    for (auto &event : chronicle) {
+        Line line(in, "e");
+        event.tick = line.whole(most64);
+        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::camp_left));
+        event.tribe = line.as<std::uint8_t>(255);
+        event.craft = line.as<Craft>(255);
+        if (std::ranges::find(ladder, event.craft) == ladder.end())
+            line.refuse("is no craft");
+    }
+    if (next_patch >= std::max<std::size_t>(patches.size(), 1))
+        record::refuse(kind, "the patch that grows next is not one of its patches");
+    settings.food_patches = static_cast<int>(patches.size());
+
+    World world(settings, Restored{});
+    for (auto *stream : {&world.placement_, &world.mutation_, &world.exploration_, &world.tool_choice_,
+                         &world.discovery_, &world.trait_}) {
+        std::string word;
+        if (!(in >> word) || word != "stream" || !(in >> *stream))
+            record::refuse(kind, "a random stream is missing or malformed");
+    }
+    // The rest of the last stream's line, then the line that ends the file.
+    std::string rest;
+    std::getline(in, rest);
+    record::keyed_line(in, kind, "end");
+
+    world.seed_ = seed;
+    world.ticks_ = ticks;
+    world.next_id_ = next_id;
+    world.next_founder_ = next_founder;
+    world.next_patch_ = next_patch;
+    world.food_due_ = food_due;
+    world.material_due_ = material_due;
+    world.material_turns_ = material_turns;
+    world.rescue_due_ = rescue_due;
+    world.bounds_ = bounds;
+    world.rift_hits_ = rift_hits;
+    world.rift_gate_ = rift_gate;
+    world.beyond_rift_ = beyond_rift;
+    world.work_sites_ = work_sites;
+    world.tally_ = tally;
+    if (settings.habitat == Habitat::open) {
+        // As the constructor makes the terrain, from the rules the world lives on under.
+        world.open_.emplace(seed, 2 * settings.creature_radius,
+                            settings.rocks > 0 ? settings.rock_radius_min : 0.f,
+                            settings.rocks > 0 ? settings.rock_radius_max : 0.f);
+        for (const auto &cell : cells)
+            world.open_->reveal(cell);
+    }
+    world.rocks_ = std::move(rocks);
+    world.walls_ = std::move(walls);
+    world.rebuild_obstacles();
+    world.founders_ = std::move(founders);
+    world.creatures_ = std::move(creatures);
+    world.food_ = std::move(food);
+    world.patches_ = std::move(patches);
+    world.stones_ = std::move(stones);
+    world.materials_ = std::move(materials);
+    world.camps_ = std::move(camps);
+    world.chronicle_ = std::move(chronicle);
+    return world;
+}
+
+} // namespace evo

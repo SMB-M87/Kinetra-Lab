@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <random>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -197,6 +198,34 @@ TEST_CASE("restart begins a new meadow with the next seed") {
     application.paused = true;
     application.advance(0, {}, camera);
     CHECK(camera.pixels_per_unit == application.fit_zoom(camera.viewport));
+}
+
+TEST_CASE("an application of a restored world goes on from its tick, and restarts from its founders") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::maze;
+    evo::World world(settings, 5, wanderers());
+    for (int tick = 0; tick < 300; ++tick)
+        world.tick();
+    std::stringstream file;
+    world.store(file);
+    evo::Application application(evo::World::restored(file, settings));
+    CHECK(application.seed() == 5);
+    CHECK(application.world().ticks() == 300);
+    CHECK(application.world().settings().habitat == evo::Habitat::maze);
+    CHECK(application.world().creatures().size() == world.creatures().size());
+    // The history begins where the world stands.
+    REQUIRE(application.history().size() == 1);
+    CHECK(application.history().front().population == world.creatures().size());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.advance(1, {}, camera);
+    CHECK(application.world().ticks() == 300 + evo::Application::real_time_ups);
+    // A restart is the next seed's maze from the stored world's founders.
+    application.restart();
+    CHECK(application.seed() == 6);
+    CHECK(application.world().ticks() == 0);
+    CHECK(application.world().settings().habitat == evo::Habitat::maze);
+    CHECK(application.world().creatures().size() == static_cast<std::size_t>(settings.founders));
 }
 
 TEST_CASE("the debug menu has the run rows, and its rows act on the application") {

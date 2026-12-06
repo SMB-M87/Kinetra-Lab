@@ -24,5 +24,8 @@ class Session : public kinetra_lab::Session {
 /// Throws as evo::World does.
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings = {});
+/// Creates the same session for `world` as it stands, such as World::restored() gave: it goes
+/// on from the world's tick.
+std::unique_ptr<Session> create_session(World world);
 
 } // namespace evo

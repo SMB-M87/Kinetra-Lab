@@ -12,7 +12,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <istream>
 #include <optional>
+#include <ostream>
 #include <random>
 #include <span>
 #include <string_view>
@@ -322,6 +324,28 @@ class World {
     /// Advances the world by one tick of WorldSettings::tick_seconds.
     void tick();
 
+    /// Writes the world as it stands, whole, as text: its creatures with their brains, places
+    /// and traits, its founders, the food and the material, the camps and what stands there,
+    /// the chronicle, the terrain, the tally and the state of its random streams. Every float
+    /// is written as the hexadecimal digits of its bits. Not written: the settings, which are
+    /// the rules of the program that reads the world, except those that are the world's own
+    /// shape (see restored()).
+    void store(std::ostream &out) const;
+    /// The world store() wrote, to live on under `rules`. The stored world's own shape
+    /// replaces that of `rules`: its habitat, the half extents it started with, whether it
+    /// settles and has tools, and the number of its patches. Under the settings it was stored
+    /// with, the world goes on tick for tick as the stored one would have, on every platform.
+    /// Throws std::runtime_error that says what is wrong for anything that is not a stored
+    /// world of this program's brains (another format, version or layout, a missing or
+    /// malformed line, a number out of range, a value that is not finite), and
+    /// std::invalid_argument as the constructor does for settings it refuses.
+    static World restored(std::istream &in, const WorldSettings &rules);
+
+    /// The seed the world was made for.
+    std::uint32_t seed() const { return seed_; }
+    /// The founders the world was given, which a rescue draws from.
+    std::span<const Founder> founders() const { return founders_; }
+
     const WorldSettings &settings() const { return settings_; }
     /// The living creatures, oldest first.
     std::span<const Creature> creatures() const { return creatures_; }
@@ -375,7 +399,15 @@ class World {
     double seconds() const { return static_cast<double>(ticks_) * settings_.tick_seconds; }
 
   private:
+    /// An empty world of `settings`, for restored() to fill.
+    struct Restored {};
+    World(const WorldSettings &settings, Restored);
+    /// Makes obstacles_ again from the rocks, the walls and the bounds, in the order the
+    /// world made them.
+    void rebuild_obstacles();
+
     WorldSettings settings_;
+    std::uint32_t seed_{};
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;

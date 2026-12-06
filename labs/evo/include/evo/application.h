@@ -58,6 +58,10 @@ class Application {
 
     /// A session's meadow for `seed` from `founders`; throws as World does.
     Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings = {});
+    /// A session of `world` as it stands, such as World::restored() gave: it goes on from the
+    /// world's tick, and its seed, founders and settings are the world's, which restart()
+    /// makes the next world from.
+    explicit Application(World world);
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
 
