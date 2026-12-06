@@ -38,7 +38,7 @@ TEST_CASE("a stream's standard text holds its last 624 words, oldest first") {
     CHECK(words[0] == 4);
     // One draw later the oldest word has gone, the rest moved up, and one new word came last.
     std::mt19937 later(4);
-    later();
+    later.discard(1);
     const auto after = evo::random_state::words_of(later);
     for (std::size_t k = 0; k + 1 < words.size(); ++k)
         CHECK(after[k] == words[k + 1]);
