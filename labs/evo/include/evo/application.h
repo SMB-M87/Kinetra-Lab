@@ -12,6 +12,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace evo {
@@ -22,6 +23,8 @@ struct Commands {
     std::optional<kinetra::Vec2> select{};
     /// A world point the hand scatters food at (World::scatter_food), also while paused.
     std::optional<kinetra::Vec2> scatter{};
+    /// A world point where the hand tries to relight a hearth, also while paused.
+    std::optional<kinetra::Vec2> light_fire{};
     /// Wheel steps of zoom, positive inward.
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
@@ -70,6 +73,10 @@ class Application {
     /// The settings panel's flags, the pause, the ticks per second the meadow runs at (the
     /// UPS row), and the most ticks one advance() may run.
     bool statistics{true}, debug{}, frame_times{}, paused{};
+    /// Whether a right-click relights a hearth in a settling world.
+    bool light_fires{};
+    /// The fire tool's instruction or the last attempt's result for the HUD.
+    std::string_view fire_feedback() const;
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
     /// The FPS row and the ZOOM row of the debug menu.
@@ -119,6 +126,7 @@ class Application {
     World world_;
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     bool step_requested_{}, fitted_{}, camera_locked_{};
+    std::optional<bool> fire_lit_by_hand_;
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
     std::vector<HistorySample> history_;

@@ -1,4 +1,5 @@
 #include "evo/presentation/presentation.h"
+#include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_shapes.h>
@@ -11,6 +12,7 @@
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace evo {
 namespace {
@@ -500,10 +502,13 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy));
     kinetra::hud::draw_line(runtime, line, 2, kinetra::hud::statistics_color);
-    // A world a hand scattered food in says so, beside the numbers that are no longer the lab's own.
-    const auto touched = tally.scattered > 0
-                             ? "  TOUCHED: FOOD " + std::to_string(tally.scattered) + " BY HAND"
-                             : std::string();
+    std::string touched;
+    if (tally.scattered > 0)
+        touched = "  TOUCHED: FOOD " + std::to_string(tally.scattered) + " BY HAND";
+    if (tally.hand_fires > 0) {
+        touched += touched.empty() ? "  TOUCHED: " : "  ";
+        touched += "FIRES " + std::to_string(tally.hand_fires) + " BY HAND";
+    }
     std::snprintf(line, sizeof line, "TIME %.0f S  BIRTHS %lu  STARVED %lu  AGED %lu  EATEN %lu  SEED %u%s%s",
                   world.seconds(), static_cast<unsigned long>(tally.births),
                   static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
@@ -600,6 +605,19 @@ BrainPanel brain_panel(Vec2 viewport) {
     return {{corner, corner + size}, {button, button + Vec2{96, 18}}};
 }
 
+kinetra::SettingsOverlay make_settings(Application &application) {
+    const bool settling = application.world().settings().settling;
+    auto rows = kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
+                                           {"CLICK  FOLLOW A CREATURE",
+                                            settling ? "RIGHT CLICK  USE HAND" : "RIGHT CLICK  SCATTER FOOD",
+                                            "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA"},
+                                           {});
+    if (settling)
+        rows.insert(rows.begin(), kinetra::ToggleRow{"LIGHT FIRE WITH HAND", &application.light_fires});
+    return kinetra::SettingsOverlay(std::move(rows), &application.debug,
+                                    {"HABITATS", kinetra::SessionRequest::configurations});
+}
+
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu) {
     runtime.begin(background);
@@ -619,6 +637,11 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     }
     if (chosen)
         draw_brain(runtime, world, *chosen, application.camera_locked(), listeners);
+    if (application.light_fires) {
+        const auto text = application.fire_feedback();
+        const float left = runtime.camera.viewport.x - kinetra::text_width(text) - 12;
+        kinetra::draw_text(runtime, text, {left, 12}, 1, flame_core);
+    }
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
     if (menu.visible)

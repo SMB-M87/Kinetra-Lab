@@ -17,7 +17,7 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
-constexpr int version = 2;
+constexpr int original_version = 2, hand_fire_version = 3;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -143,16 +143,18 @@ class Line {
 
 /// Every count of a tally in a fixed order; a count added to Tally without a place here does
 /// not compile.
-template <class Counts, class Visit> void each_count(Counts &tally, Visit visit) {
+template <class Counts, class Visit> void each_count(Counts &tally, bool with_hand_fires, Visit visit) {
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
-           kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered] = tally;
+           kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires] = tally;
     for (auto *count :
          {&births,         &starved,     &aged,          &eaten,     &caught,    &rescued, &stones_collected,
           &wedges_crafted, &wedges_used, &useful_wedges, &gathered,  &delivered, &tries,   &found,
           &fires_lit,      &huts,        &fields,        &carts,     &sown,      &ripened, &kilns,
           &smelted,        &engines,     &engine_sown,   &smothered, &mines,     &mined,   &scattered})
         visit(*count);
+    if (with_hand_fires)
+        visit(hand_fires);
 }
 
 void put_brain(Row &row, const Brain &brain) {
@@ -353,7 +355,9 @@ std::optional<kinetra::Aabb> box_of(Line &line) {
 } // namespace
 
 void World::store(std::ostream &out) const {
-    Row(out, magic).whole(version);
+    // Keep existing snapshots byte for byte when they have no hand-lit fires to record.
+    const bool with_hand_fires = tally_.hand_fires > 0;
+    Row(out, magic).whole(with_hand_fires ? hand_fire_version : original_version);
     Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
     Row(out, "habitat").word(habitat_name(settings_.habitat));
     Row(out, "extents").point(settings_.half_extents);
@@ -379,7 +383,7 @@ void World::store(std::ostream &out) const {
     }
     {
         Row tally(out, "tally");
-        each_count(tally_, [&](const std::uint64_t &count) { tally.whole(count); });
+        each_count(tally_, with_hand_fires, [&](const std::uint64_t &count) { tally.whole(count); });
     }
     // The open terrain is its seed and the squares revealed; a cell gives its square again.
     const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
@@ -434,8 +438,10 @@ void World::store(std::ostream &out) const {
 }
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
-    if (Line(in, magic).whole() != version)
-        record::refuse(kind, "this program reads version " + std::to_string(version));
+    const auto version = Line(in, magic).whole();
+    if (version != original_version && version != hand_fire_version)
+        record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " and " +
+                                 std::to_string(hand_fire_version));
     {
         Line layout(in, "senses");
         if (layout.whole() != senses::count || layout.whole() != hidden_count ||
@@ -483,7 +489,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     Tally tally;
     {
         Line counts(in, "tally");
-        each_count(tally, [&](std::uint64_t &count) { count = counts.whole(most64); });
+        each_count(tally, version == hand_fire_version,
+                   [&](std::uint64_t &count) { count = counts.whole(most64); });
+        if (tally.hand_fires > tally.fires_lit)
+            counts.refuse("exceeds all fires lit");
     }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {

@@ -311,6 +311,8 @@ struct Tally {
     /// Pieces of food a hand scattered (World::scatter_food). Above zero marks a world that
     /// was touched: what is counted in it is no longer the lab's own measurement.
     std::uint64_t scattered{};
+    /// Camp fires lit by the hand. These also count in fires_lit.
+    std::uint64_t hand_fires{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -341,6 +343,11 @@ class World {
     /// is not finite. The places come from the world's own random stream, so a touched world
     /// goes on another way than the untouched one, and the same touches give the same world.
     int scatter_food(kinetra::Vec2 center);
+
+    /// Lights the cold hearth of the nearest camp under this world point. The hand provides
+    /// one normal charge of fuel. Returns false if there is no camp within the camp radius,
+    /// the camp has no hearth or it is already lit, or the point is not finite.
+    bool light_camp_fire(kinetra::Vec2 point);
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in
@@ -487,6 +494,8 @@ class World {
     void use_camp(Camp &camp, Creature &creature);
     /// Lays the hearth and lights the fire, or tries to; whether it lit or tried.
     bool tend_fire(Camp &camp, Creature &creature);
+    /// Starts a fire on an existing hearth with its first charge already supplied.
+    void start_fire(Camp &camp);
     /// Whether `camp` has use and room for one more of what `craft` makes.
     bool wants(const Camp &camp, Craft craft) const;
     void raise(Camp &camp, Craft craft);
