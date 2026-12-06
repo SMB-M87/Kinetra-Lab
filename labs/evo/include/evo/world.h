@@ -91,6 +91,10 @@ struct WorldSettings {
     int food_patches{0};
     float patch_radius{3};
     int patch_pieces{160};
+    /// The hand of someone who watches (World::scatter_food): one scatter is this many pieces
+    /// of food, within `hand_radius` of the point.
+    int hand_pieces{12};
+    float hand_radius{2.5f};
 
     /// Grazers and hunters at the start, each made in turn from the founders of its role
     /// given to the World: mutated copies, or exact ones with `mutate_founders` off, as for a
@@ -301,6 +305,9 @@ struct Tally {
     std::uint64_t kilns{}, smelted{}, engines{}, engine_sown{}, smothered{};
     /// Mines opened and pieces of stone workers extracted.
     std::uint64_t mines{}, mined{};
+    /// Pieces of food a hand scattered (World::scatter_food). Above zero marks a world that
+    /// was touched: what is counted in it is no longer the lab's own measurement.
+    std::uint64_t scattered{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -323,6 +330,14 @@ class World {
 
     /// Advances the world by one tick of WorldSettings::tick_seconds.
     void tick();
+
+    /// The hand of someone who watches: scatters `settings.hand_pieces` pieces of food at
+    /// free points within `settings.hand_radius` of `center`, above `food_limit` too, and
+    /// counts them in tally().scattered. Returns how many it placed: fewer where rocks, walls
+    /// or the bounds leave no room, and none for a point outside a walled world or one that
+    /// is not finite. The places come from the world's own random stream, so a touched world
+    /// goes on another way than the untouched one, and the same touches give the same world.
+    int scatter_food(kinetra::Vec2 center);
 
     /// Writes the world as it stands, whole, as text: its creatures with their brains, places
     /// and traits, its founders, the food and the material, the camps and what stands there,

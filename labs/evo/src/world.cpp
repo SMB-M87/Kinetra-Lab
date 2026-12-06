@@ -92,12 +92,13 @@ void validate(const WorldSettings &s) {
         positive(s.half_extents.x) && positive(s.half_extents.y) && positive(s.creature_radius) &&
         positive(s.rock_radius_min) && s.rock_radius_max >= s.rock_radius_min && positive(s.food_radius) &&
         positive(s.sense.radii) && positive(s.sense.hearing_radii) && positive(s.smell_ranges) &&
+        positive(s.hand_radius) &&
         std::min(s.half_extents.x, s.half_extents.y) > 2 * s.rock_radius_max + 4 * s.creature_radius;
     const bool motion = positive(s.tick_seconds) && s.decision_ticks >= 1 && positive(s.max_speed) &&
                         positive(s.max_acceleration);
     const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
                         s.hunters >= 0 && s.population_limit >= 0 && s.rescue_below >= 0 &&
-                        s.hunter_rescue_below >= 0;
+                        s.hunter_rescue_below >= 0 && s.hand_pieces >= 0;
     const bool energy = positive(s.food_energy) && positive(s.birth_energy) &&
                         s.breed_energy > s.birth_energy && s.energy_limit >= s.breed_energy &&
                         std::isfinite(s.energy_limit) && s.rest_cost >= 0 && s.speed_cost >= 0 &&
@@ -287,6 +288,38 @@ void World::open_rift(kinetra::Aabb gate) {
     food_.resize(std::min(food_.size(), limit - cache));
     for (std::size_t piece = 0; piece < cache; ++piece)
         food_.push_back(free_point(settings_.food_radius, *beyond_rift_));
+}
+
+int World::scatter_food(kinetra::Vec2 center) {
+    if (!std::isfinite(center.x) || !std::isfinite(center.y))
+        return 0;
+    const float margin = settings_.food_radius, radius = settings_.hand_radius;
+    kinetra::Aabb square{center - kinetra::Vec2{radius, radius}, center + kinetra::Vec2{radius, radius}};
+    if (!open_) {
+        // A walled world has no ground outside its bounds.
+        const auto inside = bounds_.expanded({-margin, -margin});
+        square = {{std::max(square.min.x, inside.min.x), std::max(square.min.y, inside.min.y)},
+                  {std::min(square.max.x, inside.max.x), std::min(square.max.y, inside.max.y)}};
+        if (square.min.x > square.max.x || square.min.y > square.max.y)
+            return 0;
+    }
+    int scattered = 0;
+    for (int piece = 0; piece < settings_.hand_pieces; ++piece)
+        for (int attempt = 0; attempt < placement_tries; ++attempt) {
+            const kinetra::Vec2 point{kinetra::uniform_between(placement_, square.min.x, square.max.x),
+                                      kinetra::uniform_between(placement_, square.min.y, square.max.y)};
+            if (kinetra::distance(point, center) > radius)
+                continue;
+            if (open_)
+                explore(kinetra::Aabb{point, point}.expanded({margin, margin}));
+            if (!clear(point, margin))
+                continue;
+            food_.push_back(point);
+            ++scattered;
+            break;
+        }
+    tally_.scattered += static_cast<std::uint64_t>(scattered);
+    return scattered;
 }
 
 bool World::has_founder(Role role) const {

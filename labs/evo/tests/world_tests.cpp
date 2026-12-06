@@ -838,3 +838,63 @@ TEST_CASE("a habitat's name is the word the program and the lab's files use, and
     CHECK_FALSE(evo::habitat_named(""));
     CHECK_THROWS_AS(evo::habitat_name(static_cast<evo::Habitat>(99)), std::invalid_argument);
 }
+
+TEST_CASE("a hand scatters food around a point, on free ground, and the tally says the world was touched") {
+    evo::WorldSettings settings;
+    evo::World world(settings, 2, wanderers(2));
+    const auto before = world.food().size();
+    CHECK(world.tally().scattered == 0);
+    const auto placed = world.scatter_food({0, 0});
+    CHECK(placed > 0);
+    CHECK(placed <= settings.hand_pieces);
+    CHECK(world.food().size() == before + static_cast<std::size_t>(placed));
+    CHECK(world.tally().scattered == static_cast<std::uint64_t>(placed));
+    for (std::size_t piece = before; piece < world.food().size(); ++piece)
+        CHECK(kinetra::distance(world.food()[piece], {0, 0}) <= settings.hand_radius);
+    // Outside a walled meadow there is no ground, and a point that is no point is ignored.
+    CHECK(world.scatter_food({500, 500}) == 0);
+    CHECK(world.scatter_food({std::numeric_limits<float>::quiet_NaN(), 0}) == 0);
+    CHECK(world.tally().scattered == static_cast<std::uint64_t>(placed));
+}
+
+TEST_CASE("a scatter goes above the food limit, keeps off the maze's walls, and reaches open land") {
+    evo::WorldSettings full;
+    full.food_at_start = full.food_limit;
+    evo::World meadow(full, 3, wanderers(3));
+    REQUIRE(meadow.food().size() == static_cast<std::size_t>(full.food_limit));
+    CHECK(meadow.scatter_food({5, 5}) > 0);
+    CHECK(meadow.food().size() > static_cast<std::size_t>(full.food_limit));
+
+    evo::WorldSettings maze;
+    maze.habitat = evo::Habitat::maze;
+    evo::World walled(maze, 3, wanderers(3));
+    const auto before = walled.food().size();
+    walled.scatter_food({0, 0});
+    for (std::size_t piece = before; piece < walled.food().size(); ++piece)
+        for (const auto &wall : walled.walls())
+            CHECK_FALSE(wall.expanded({maze.food_radius, maze.food_radius})
+                            .overlaps({walled.food()[piece], walled.food()[piece]}));
+
+    evo::WorldSettings open;
+    open.habitat = evo::Habitat::open;
+    evo::World far(open, 3, wanderers(3));
+    CHECK(far.scatter_food({400, -300}) > 0);
+    REQUIRE(far.open_terrain());
+    CHECK(far.open_terrain()->at({400, -300}) != nullptr);
+}
+
+TEST_CASE("the same touches give the same world, and a touched world goes on another way") {
+    evo::WorldSettings settings;
+    evo::World touched(settings, 4, wanderers(4)), again(settings, 4, wanderers(4)),
+        untouched(settings, 4, wanderers(4));
+    run(touched, 120);
+    run(again, 120);
+    run(untouched, 120);
+    touched.scatter_food({3, -2});
+    again.scatter_food({3, -2});
+    run(touched, 600);
+    run(again, 600);
+    run(untouched, 600);
+    CHECK(fingerprint(touched) == fingerprint(again));
+    CHECK(fingerprint(touched) != fingerprint(untouched));
+}
