@@ -164,6 +164,17 @@ void draw_engine(Runtime &runtime, Vec2 center, bool running, std::uint64_t tick
                         .28f * unit, smoke_color);
 }
 
+/// A timber entrance with a dark shaft. The crossbeam dims when the vein runs out.
+void draw_mine(Runtime &runtime, const Mine &mine, float unit) {
+    auto &renderer = runtime.renderer();
+    renderer.box(mine.center, Vec2{1.7f, 1.25f} * unit, 0, rock_color);
+    renderer.box(mine.center, Vec2{1.2f, .85f} * unit, 0, background);
+    renderer.box(mine.center + Vec2{0, .85f} * unit, Vec2{1.45f, .25f} * unit, 0,
+                 mine.remaining > 0 ? wood_color : wheel_color);
+    for (const float side : {-1.f, 1.f})
+        renderer.box(mine.center + Vec2{side * 1.25f, -.15f} * unit, Vec2{.18f, .8f} * unit, 0, wood_color);
+}
+
 /// What stands in a camp: its pile, a row of wood above a row of stone and below one of
 /// metal, its hearth as a ring of stones, its fire, which flickers with the world's ticks, its
 /// huts, its kiln, the engine by its field and its waiting carts.
@@ -206,6 +217,8 @@ void draw_camps(Runtime &runtime, const World &world) {
         }
         if (camp.kiln)
             draw_kiln(runtime, camp.kiln->center, camp.kiln->working, world.ticks(), unit);
+        if (camp.mine)
+            draw_mine(runtime, *camp.mine, unit);
         if (camp.engine && camp.field)
             draw_engine(runtime, camp.field->center + Vec2{0, .75f * settings.field_radius},
                         camp.fire && camp.metal > 0, world.ticks(), unit);
@@ -433,8 +446,8 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                       static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
                       static_cast<unsigned long long>(tally.delivered));
         kinetra::hud::draw_line(runtime, line, 4, flame_color);
-        constexpr std::array<std::string_view, craft_count> crafts{"FIRE",      "BUILDING", "FARMING",
-                                                                   "THE WHEEL", "SMELTING", "THE ENGINE"};
+        constexpr std::array<std::string_view, craft_count> crafts{
+            "FIRE", "BUILDING", "FARMING", "THE WHEEL", "SMELTING", "THE ENGINE", "MINING"};
         std::snprintf(line, sizeof line,
                       "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  SMELTING %u  THE ENGINE %u  "
                       "DILIGENCE %.2f",
@@ -443,6 +456,12 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                       static_cast<unsigned>(count.knowing[4]), static_cast<unsigned>(count.knowing[5]),
                       static_cast<double>(count.diligence));
         kinetra::hud::draw_line(runtime, line, 5, flame_color);
+        if (tally.mines > 0) {
+            std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu  KNOW MINING %u",
+                          static_cast<unsigned>(count.mines), static_cast<unsigned long long>(tally.mined),
+                          static_cast<unsigned>(count.knowing.back()));
+            kinetra::hud::draw_line(runtime, line, 7, cobble_color);
+        }
         if (!world.chronicle().empty()) {
             const auto &event = world.chronicle().back();
             std::size_t rung = 0;
@@ -466,6 +485,7 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                 words = event.craft == Craft::farming    ? "LAID OUT A FIELD"
                         : event.craft == Craft::smelting ? "BUILT A KILN"
                         : event.craft == Craft::engine   ? "MADE AN ENGINE"
+                        : event.craft == Craft::mining   ? "OPENED A MINE"
                                                          : "RAISED A HUT";
                 break;
             case EventKind::camp_left:

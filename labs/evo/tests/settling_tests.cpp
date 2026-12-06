@@ -42,6 +42,7 @@ evo::WorldSettings settlers(int grazers) {
 
 /// The crafts of a village: the ladder up to the wheel.
 constexpr int village_crafts = 4;
+constexpr int industry_crafts = 6;
 
 /// settlers() with the crafts of a village, and a fire that takes no more wood once it is
 /// lit: what a camp is given, it holds or builds with.
@@ -52,10 +53,10 @@ evo::WorldSettings villagers(int grazers) {
     return settings;
 }
 
-/// villagers() with the whole ladder: smelting and the engine too.
+/// villagers() with smelting and the engine.
 evo::WorldSettings industrials(int grazers) {
     auto settings = villagers(grazers);
-    settings.crafts = static_cast<int>(evo::craft_count);
+    settings.crafts = industry_crafts;
     return settings;
 }
 
@@ -1094,6 +1095,44 @@ TEST_CASE("an engine is made of metal and sows the field without a grazer, weari
     }
 }
 
+TEST_CASE("a camp opens a finite mine and its grazers carry stone from it") {
+    constexpr auto mining = static_cast<std::uint8_t>(evo::Craft::mining);
+    for (unsigned seed : {1u, 2u, 3u}) {
+        CAPTURE(seed);
+        auto settings = industrials(3);
+        settings.crafts = static_cast<int>(evo::craft_count);
+        settings.population_limit = settings.founders;
+        settings.fire_wood_seconds = evo::WorldSettings{}.fire_wood_seconds;
+        settings.field_pieces = 100000;
+        settings.diligence = 1;
+        settings.craft_chance = 1;
+        const std::vector<evo::Founder> founders{
+            knowing(chaser(), 0, fire | building | farming | wheel | smelting | engine)};
+        evo::World world(settings, seed, founders);
+        REQUIRE(run_until(world, 500, [&] { return world.tally().mines == 1; }));
+        REQUIRE(world.camps().size() == 1);
+        const auto &camp = world.camps()[0];
+        REQUIRE(camp.mine);
+        REQUIRE(camp.engine);
+        CHECK(camp.metal > 0);
+        CHECK(std::ranges::any_of(world.creatures(),
+                                  [](const auto &creature) { return (creature.know_how & mining) != 0; }));
+        CHECK(chronicled(world, evo::EventKind::built, evo::Craft::mining) == 1);
+        const auto vein = static_cast<std::uint64_t>(camp.mine->remaining);
+        REQUIRE(run_until(world, 100, [&] { return world.tally().mined > 0; }));
+        CHECK(std::ranges::any_of(world.creatures(), [](const auto &creature) {
+            return creature.carried[static_cast<std::size_t>(evo::Material::stone)] > 0;
+        }));
+        const auto delivered = world.tally().delivered;
+        REQUIRE(run_until(world, 100, [&] { return world.tally().delivered > delivered; }));
+        CHECK(static_cast<std::uint64_t>(camp.mine->remaining) + world.tally().mined == vein);
+        REQUIRE(run_until(world, 350, [&] { return camp.mine->remaining == 0; }));
+        run(world, 600);
+        CHECK(world.tally().mined == vein);
+        CHECK(evo::census(world).mines == 1);
+    }
+}
+
 TEST_CASE("a grazer works from the energy its diligence sets") {
     // A grazer of this meadow holds its two units of energy: it works when its diligence
     // puts the energy to work from at or below them, which is from a diligence of one half.
@@ -1190,7 +1229,7 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
 
     // The whole ladder, in the world of seed 12, where a camp has room for a kiln: its
     // metal, an engine and smoke.
-    settings.crafts = static_cast<int>(evo::craft_count);
+    settings.crafts = industry_crafts;
     evo::World industry(settings, 12, founders);
     run(industry, 21600);
     CHECK(industry.tally().smelted > 0);

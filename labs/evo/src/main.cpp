@@ -85,8 +85,8 @@ void print_census(const evo::World &world) {
 }
 
 /// The crafts by name, in the order of the ladder.
-constexpr std::array<std::string_view, evo::craft_count> craft_names{"fire",      "building", "farming",
-                                                                     "the wheel", "smelting", "the engine"};
+constexpr std::array<std::string_view, evo::craft_count> craft_names{
+    "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
 
 /// What a settling world came to: its camps and what stands there, who knows which craft,
 /// the work done, and from the chronicle each tribe's first camp, finds, fire, hut, field, kiln and engine.
@@ -111,6 +111,9 @@ void print_settling(const evo::World &world) {
               << count.least_diligence << " to " << count.most_diligence << "; founders have "
               << world.settings().diligence << ", and a child's differs by a step of "
               << world.settings().diligence_drift << '\n';
+    if (world.settings().crafts == static_cast<int>(evo::craft_count))
+        std::cout << "Mining: " << count.mines << " mines standing, " << tally.mines << " opened, "
+                  << tally.mined << " pieces of stone extracted\n";
     // Each tribe's first of each kind, in the order they happened.
     struct First {
         evo::EventKind kind;
@@ -130,6 +133,7 @@ void print_settling(const evo::World &world) {
             words = event.craft == evo::Craft::farming    ? "laid out its first field"
                     : event.craft == evo::Craft::smelting ? "built its first kiln"
                     : event.craft == evo::Craft::engine   ? "made its first engine"
+                    : event.craft == evo::Craft::mining   ? "opened its first mine"
                                                           : "raised its first hut";
         else if (event.kind == evo::EventKind::craft_found)
             for (std::size_t rung = 0; rung < evo::craft_count; ++rung)

@@ -286,6 +286,8 @@ struct Tally {
     /// Kilns built, pieces of metal smelted, engines made, sowings by engines, and pieces of
     /// food that did not grow because their place lay in a kiln's smoke.
     std::uint64_t kilns{}, smelted{}, engines{}, engine_sown{}, smothered{};
+    /// Mines opened and pieces of stone workers extracted.
+    std::uint64_t mines{}, mined{};
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -417,6 +419,10 @@ class World {
     std::optional<kinetra::Vec2> free_site(const Camp &camp, float radius) const;
     bool clear(kinetra::Vec2 center, float radius) const;
     int stones_wanted(const Camp &camp) const;
+    /// The nearest usable mine of the creature's tribe within `reach`, as a camp index.
+    std::optional<std::size_t> mine_for(const Creature &creature, float reach, int stone_needed) const;
+    /// Tries to extract a piece of needed stone and carry it home.
+    bool mine_stone(Creature &creature, int stone_needed);
     int load_limit(const Creature &creature) const;
     /// How far a creature with a cart goes for a piece: as far as it smells food.
     float haul_reach() const;
@@ -496,7 +502,7 @@ struct Census {
     /// kilns and engines that stand, the kilns that smoke, and the metal the camps hold.
     std::array<std::size_t, craft_count> knowing{};
     std::size_t camps{}, fires{}, huts{}, fields{}, carts{};
-    std::size_t kilns{}, smoking{}, engines{}, metal{};
+    std::size_t kilns{}, smoking{}, engines{}, metal{}, mines{};
     /// The mean diligence of the grazers, and the lowest and highest among them; zero without any.
     float diligence{}, least_diligence{}, most_diligence{};
 };

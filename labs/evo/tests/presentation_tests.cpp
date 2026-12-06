@@ -371,7 +371,7 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
     CHECK(is_color(pixel_at(runtime, cart - Vec2{0, 0.5f * unit}), wheel));
 }
 
-TEST_CASE("a camp with industry shows its kiln, the smoke of its work and the engine by its field") {
+TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     kinetra::Runtime runtime("Evo industry", 1280, 800);
     runtime.reader().read_back(true);
     // Three grazers that know every craft build a kiln and an engine. Their fire burns its
@@ -439,6 +439,14 @@ TEST_CASE("a camp with industry shows its kiln, the smoke of its work and the en
     const auto engine = camp.field->center + Vec2{0, 0.75f * settings.field_radius};
     CHECK(is_color(pixel_at(runtime, engine + Vec2{0.5f, 0.3f} * unit), metal));
     CHECK(is_color(pixel_at(runtime, engine + Vec2{-0.4f, -0.55f} * unit), wheel));
+
+    for (int step = 0; step < 500 && !camp.mine; ++step)
+        application.advance(1, {}, runtime.camera);
+    REQUIRE(camp.mine);
+    session->render(runtime);
+    const auto entrance = camp.mine->center;
+    CHECK(is_color(pixel_at(runtime, entrance + Vec2{0, .85f} * unit), {.66f, .44f, .24f}));
+    CHECK(is_color(pixel_at(runtime, entrance), {.02f, .03f, .04f}));
 }
 
 TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {

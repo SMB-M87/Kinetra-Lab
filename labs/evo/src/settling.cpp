@@ -16,6 +16,9 @@ constexpr std::uint64_t leave_ticks = 60;
 /// The ground a hut needs clear of rocks and walls, as a radius, and how near the center of
 /// another hut or of the field a site counts as taken.
 constexpr float hut_ground = 1, site_taken = 1;
+constexpr int mine_wood = 2, mine_metal = 2, vein_size = 24;
+constexpr double mining_seconds = 3;
+constexpr float mining_energy = .08f;
 /// The six directions from a camp's center in which a hut or a field can stand.
 constexpr std::array<kinetra::Vec2, 6> sites{
     {{1, 0}, {.5f, .866f}, {-.5f, .866f}, {-1, 0}, {-.5f, -.866f}, {.5f, -.866f}}};
@@ -190,6 +193,7 @@ std::optional<kinetra::Vec2> World::free_site(const Camp &camp, float radius) co
         const auto site = camp.center + direction * settings_.site_distance;
         const bool taken = (camp.field && kinetra::distance(camp.field->center, site) < site_taken) ||
                            (camp.kiln && kinetra::distance(camp.kiln->center, site) < site_taken) ||
+                           (camp.mine && kinetra::distance(camp.mine->center, site) < site_taken) ||
                            std::any_of(huts.begin(), huts.end(), [&](kinetra::Vec2 hut) {
                                return kinetra::distance(hut, site) < site_taken;
                            });
@@ -224,6 +228,9 @@ bool World::wants(const Camp &camp, Craft craft) const {
     case Craft::engine:
         // An engine sows a field, so a camp without one has no use for it.
         return camp.field && !camp.engine;
+    case Craft::mining:
+        // Keep one piece of metal for an engine that already works here.
+        return camp.engine && !camp.mine && camp.metal > mine_metal && free_site(camp, hut_ground);
     case Craft::fire:
         break;
     }
@@ -242,6 +249,8 @@ World::Cost World::cost_of(Craft craft) const {
         return {settings_.kiln_wood, settings_.kiln_stone, 0};
     case Craft::engine:
         return {settings_.engine_wood, 0, settings_.engine_metal};
+    case Craft::mining:
+        return {mine_wood, 0, mine_metal};
     case Craft::fire:
         break;
     }
@@ -257,6 +266,39 @@ bool World::hunter_in_sight(const Creature &creature) const {
 
 float World::haul_reach() const {
     return settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
+}
+
+std::optional<std::size_t> World::mine_for(const Creature &creature, float reach, int stone_needed) const {
+    if (!knows(creature, Craft::mining) || stone_needed <= 0 || creature.carried[stone] != 0 ||
+        creature.energy < mining_energy)
+        return std::nullopt;
+    std::optional<std::size_t> nearest;
+    for (std::size_t index = 0; index < camps_.size(); ++index) {
+        const auto &camp = camps_[index];
+        if (camp.tribe != creature.tribe || !camp.mine || camp.mine->remaining == 0)
+            continue;
+        const float away = kinetra::distance(camp.mine->center, creature.position);
+        if (away < reach) {
+            nearest = index;
+            reach = away;
+        }
+    }
+    return nearest;
+}
+
+bool World::mine_stone(Creature &creature, int stone_needed) {
+    const auto index = mine_for(creature, pickup_reach * settings_.creature_radius, stone_needed);
+    if (!index)
+        return false;
+    auto &mine = *camps_[*index].mine;
+    if (seconds() < mine.ready_at)
+        return false;
+    mine.ready_at = seconds() + mining_seconds;
+    --mine.remaining;
+    ++creature.carried[stone];
+    creature.energy -= mining_energy;
+    ++tally_.mined;
+    return true;
 }
 
 std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, float reach) const {
@@ -281,9 +323,13 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
     // as it smells food.
     const auto demand = demand_of(creature.tribe);
     const int carrying = held(creature);
-    if (carrying < load_limit(creature))
-        if (const auto piece = wanted_piece(creature.position, creature.cart ? haul_reach() : reach, demand))
+    if (carrying < load_limit(creature)) {
+        const float work_reach = creature.cart ? haul_reach() : reach;
+        if (const auto mine = mine_for(creature, work_reach, demand[stone]))
+            return camps_[*mine].mine->center;
+        if (const auto piece = wanted_piece(creature.position, work_reach, demand))
             return materials_[*piece].position;
+    }
     if (carrying > 0)
         if (const auto camp = camp_for(creature))
             return camps_[*camp].center;
@@ -316,14 +362,17 @@ void World::settle(Creature &creature) {
     if (!can_settle(creature))
         return;
     auto home = home_of(creature);
-    if (held(creature) < load_limit(creature))
-        if (const auto piece = wanted_piece(creature.position, pickup_reach * settings_.creature_radius,
-                                            demand_of(creature.tribe))) {
-            ++creature.carried[static_cast<std::size_t>(materials_[*piece].kind)];
-            materials_[*piece] = materials_.back();
-            materials_.pop_back();
-            ++tally_.gathered;
-        }
+    if (held(creature) < load_limit(creature)) {
+        const auto demand = demand_of(creature.tribe);
+        if (!mine_stone(creature, demand[stone]))
+            if (const auto piece =
+                    wanted_piece(creature.position, pickup_reach * settings_.creature_radius, demand)) {
+                ++creature.carried[static_cast<std::size_t>(materials_[*piece].kind)];
+                materials_[*piece] = materials_.back();
+                materials_.pop_back();
+                ++tally_.gathered;
+            }
+    }
     // With full hands and no camp of its tribe near, it founds one where it stands.
     const bool near =
         home && kinetra::distance(camps_[*home].center, creature.position) < settings_.camp_spacing;
@@ -485,6 +534,13 @@ void World::raise(Camp &camp, Craft craft) {
         camp.engine_due = settings_.engine_seconds;
         ++tally_.engines;
         chronicle_.push_back({ticks_, EventKind::built, camp.tribe, craft});
+        break;
+    case Craft::mining:
+        if (const auto site = free_site(camp, hut_ground)) {
+            camp.mine = Mine{*site, vein_size, seconds()};
+            ++tally_.mines;
+            chronicle_.push_back({ticks_, EventKind::built, camp.tribe, craft});
+        }
         break;
     case Craft::fire:
         break;
