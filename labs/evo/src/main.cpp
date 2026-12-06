@@ -51,6 +51,7 @@ constexpr const char *usage =
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience]\n"
+    "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
 /// The columns of the census around those of its tribes, each as wide as its heading needs.
@@ -650,7 +651,7 @@ int main(int argc, char **argv) {
         std::uint32_t seed = 1;
         bool seed_given = false, habitat_given = false;
         std::optional<std::string> keep_world, from_world;
-        bool open_world = false;
+        bool open_world = false, admit_graduates = false;
         std::optional<std::uint64_t> seconds;
         std::optional<std::uint64_t> report;
         int frames = 0;
@@ -683,6 +684,8 @@ int main(int argc, char **argv) {
                 from_world = argv[++i];
             else if (option == "--open-world")
                 open_world = true;
+            else if (option == "--admit-graduates")
+                admit_graduates = true;
             else if (option == "--seconds" && i + 1 < argc)
                 seconds =
                     kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid seconds", 1, 10'000'000);
@@ -769,6 +772,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--settle and --tools do not go together yet");
         if ((crafts || diligence || drift) && !settle)
             throw std::invalid_argument("--crafts, --diligence and --drift are for --settle");
+        if (admit_graduates && (!open_world || !keep_world))
+            throw std::invalid_argument("--admit-graduates requires --open-world and --save-world FILE");
         if (tournament) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
@@ -909,12 +914,17 @@ int main(int argc, char **argv) {
                                                         founder.tribe >= lab_schools.size();
                                              })
                        : graduates;
-            const auto world =
+            auto world =
                 print_run(stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders),
                           *seconds, report.value_or(default_report), keep, keep_every.value_or(default_keep),
                           of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools});
             if (duel)
                 print_verdict(world, start);
+            if (admit_graduates) {
+                const auto admitted = evo::admit_release_graduates(world);
+                std::cout << "Admitted " << admitted << " school graduates at tick " << world.ticks() << '\n';
+                print_census(world, habitat_schools);
+            }
             if (code)
                 print_code(world);
             if (keep_world)
