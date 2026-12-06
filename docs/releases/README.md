@@ -17,6 +17,8 @@ Every version of Kinetra-Lab is a release with a text that says what changed, a 
 | v0.2.0 | Not tagged yet | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | The tour with a new chapter, *Evo: camps, fire and a village*; not published yet |
 | [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
+Every version from `v0.2.0` on has a discussion that its release links: the place to say what you think of it or to ask about it, where an agent also posts its review of the release ([how](../../tools/release/README.md#versions)). Its video's description gets the link of that discussion when it is uploaded.
+
 The first version's video shows everything. From the second on, a version's text and video show only what differs from the video before, in the same form: plain language first, and a part for programmers that can be skipped.
 
 ## Videos

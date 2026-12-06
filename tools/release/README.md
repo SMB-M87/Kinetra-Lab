@@ -72,6 +72,9 @@ A version is a tag `v<major>.<minor>.<patch>` on a commit of `main`, such as `v0
 | `kinetra-lab-tour.mp4` | [tour.yml](../../.github/workflows/tour.yml) | The [tour video](../capture/README.md#the-tour-video) of that commit, with its voice |
 | `kinetra-lab-tour-title.txt`, `kinetra-lab-tour-description.txt` | tour.yml | The title and the description for the upload to YouTube; the description holds the chapter list |
 | `kinetra-lab-tour-transcript.json`, `kinetra-lab-tour-thumbnail.png` | tour.yml | The chapters and spoken lines with their times, and the picture of four moments |
+| The discussion | release.yml and tour.yml, with Kinetra's [discussion.py](https://github.com/SMB-M87/Kinetra/blob/main/tools/README.md#discussionpy) | A discussion in *Announcements* that the release's page links, where anyone can react to the version, and where an agent posts its review of it. It holds the release's text; a text too long for a discussion gets one with the text without its list of pull requests, and a link to the release ([issue 585](https://github.com/SMB-M87/Kinetra-Lab/issues/585)) |
+
+The discussion is opened by whichever of the two publish jobs comes second to the release; the jobs take turns, and the second finds the discussion and leaves it. A missing category or a refusal leaves the release without a discussion and with a warning in the run, and never stops it; the user then names the category on the release's page.
 
 The engine has no version number of its own: the tagged commit records Kinetra's commit as its submodule pointer, which `git ls-tree <tag> external/Kinetra` prints.
 
@@ -106,6 +109,7 @@ flowchart LR
     Zip --> Release["release v*, with the text"]
     Video --> Release
     Preview --> Upload["upload to YouTube"] --> Link["README and overview link the video"]
+    Release --> Discussion["its discussion: reactions and an agent's review"]
 ```
 
 *Takeaway:* nothing is tagged before the user has watched the video and read the text of exactly that commit, and the version's release gets that video, not a new render.
@@ -116,9 +120,10 @@ The last issue of a version's milestone is the version's own issue, with these s
 2. **Clips.** Refresh the README's screenshots and clips that the changes since the version before made stale, by the [media guide's table](../../docs/media/README.md#which-captures-a-change-makes-stale), look at each and commit them, so the README shows the state the version describes.
 3. **Preview.** Run the *Tour* workflow on `main` (*Actions*, *Tour*, *Run workflow*, in the GitHub app too) and give it the version. After some forty minutes the pre-release [`tour-preview`](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/tour-preview) holds the video and names the commit it was rendered from; its page shows the title and the description to copy, and the version's text.
 4. **Approve.** The user watches the video and reads the text. A fault becomes a pull request, and the workflow runs again on the new `main`.
-5. **Tag.** The tag goes on the preview's commit: `git tag v0.1.0 <commit>` and `git push origin v0.1.0`, or on GitHub *Releases*, *Draft a new release*, with the new tag and that commit as its target. `release.yml` adds the zip, `tour.yml` adds the preview's files when the preview is of the tagged commit and of this version, and whichever comes first creates the release with the text. A release made on GitHub's page gets its text and title from the workflows as well, so its description can stay empty there; a tag on any other commit renders that commit, which takes as long again.
-6. **Upload.** The video goes to YouTube with the title and the description from the release. The user does that by hand, from the download, on a phone too; an upload by the workflow is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built.
+5. **Tag.** The tag goes on the preview's commit: `git tag v0.1.0 <commit>` and `git push origin v0.1.0`, or on GitHub *Releases*, *Draft a new release*, with the new tag and that commit as its target. `release.yml` adds the zip, `tour.yml` adds the preview's files when the preview is of the tagged commit and of this version, and whichever comes first creates the release with the text. Both then give the release its discussion in *Announcements*, so the release's page links the place to react. A release made on GitHub's page gets its text and title from the workflows as well, so its description can stay empty there; a tag on any other commit renders that commit, which takes as long again.
+6. **Upload.** The video goes to YouTube with the title and the description from the release, and the description's last line links the release's discussion, the place to react. The user does that by hand, from the download, on a phone too; an upload by the workflow is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built.
 7. **Link.** A pull request gives the [README](../../README.md#the-labs) the new video's link with a thumbnail of it (`tour_thumbnail.sh`), and the [overview](../../docs/releases/README.md#videos) the video's row. With its merge the version's issue and its milestone close.
+8. **Review.** The user asks a new session for `/release-review <version>`: an agent that did not build the version tries the release as a newcomer would, files its bugs as issues and posts its review in the release's discussion ([skill](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/release-review/README.md), [issue 594](https://github.com/SMB-M87/Kinetra-Lab/issues/594)). `/release-review preview` does the same for the preview before the tag, in the chat. The next version is shaped with the review and the reactions under it.
 
 - **`tour-preview`** is the one pre-release: the video that waits for the user's approval. Each run of the workflow by hand deletes it and creates it again, so its link stays the same and its tag names the commit of the video.
 - **A release without a text** still gets its files: the workflows warn and let GitHub list the pull requests instead. The text can be added on the release's page afterwards.
