@@ -89,8 +89,9 @@ class Application {
     DebugLayers layers;
 
     /// One frame: applies `commands`, fits the camera on the first call, after restart(),
-    /// and when a fitted view expands through the rift. Runs the ticks due in `elapsed` at `ups`, none
-    /// while paused but a requested single tick. Throws std::invalid_argument for a zero
+    /// when a fitted view expands through the rift, and when a lock taken from the overview of
+    /// an enclosed habitat ends without a pan in between. Runs the ticks due in `elapsed` at
+    /// `ups`, none while paused but a requested single tick. Throws std::invalid_argument for a zero
     /// `ups` and for a negative or nonfinite `elapsed`.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     /// Ticks the last advance() ran.
@@ -136,6 +137,9 @@ class Application {
     World world_;
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     bool step_requested_{}, fitted_{}, camera_locked_{};
+    /// The lock was taken from the overview of an enclosed habitat and the user has not panned
+    /// since: when it ends, the camera goes back to the overview.
+    bool return_to_overview_{};
     std::optional<bool> fire_lit_by_hand_;
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;

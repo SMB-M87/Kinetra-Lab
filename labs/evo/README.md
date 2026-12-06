@@ -48,7 +48,7 @@ The program first prints what the school did. Five simulated minutes without a w
 
 | Control | Effect |
 | --- | --- |
-| Click | Select and follow the creature under the pointer. Clicking empty ground clears the selection |
+| Click | Select and follow the creature under the pointer. Clicking empty ground clears the selection. In an enclosed habitat, a lock that began at the overview returns to it when it ends, unless you panned in between |
 | Right click | The hand: scatter twelve pieces of food within 2.5 units of the pointer, including while paused. In a settling world, enable LIGHT FIRE WITH HAND in Settings to use right-click on cold hearths instead |
 | LOCK CAMERA / UNLOCK CAMERA | Toggle following in the selected creature’s brain panel |
 | NAME CREATURE | Name the selected creature for this run |
