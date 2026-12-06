@@ -468,7 +468,8 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
                                      cell(graduate->lost);
                                      cell(graduate->eaten);
                                      cell(graduate->pupil_eaten);
-                                     std::cout << std::endl;
+                                     // A class takes a while: show its row as it ends.
+                                     std::cout << '\n' << std::flush;
                                  });
     std::uint64_t won = 0, level = 0, lost = 0, eaten = 0, pupil_eaten = 0;
     for (const auto &graduate : record.graduates) {
