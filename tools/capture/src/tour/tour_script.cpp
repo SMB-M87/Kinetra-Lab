@@ -994,9 +994,9 @@ Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const ev
 }
 
 /// Leaves the running habitat through HABITATS in the settings panel, to Evo's page of the
-/// launcher.
-void evo_to_habitats(Tour &tour) {
-    tour.open_settings(evo_sim_lines, evo_debug_lines);
+/// launcher. A settling world's panel starts with LIGHT FIRE WITH HAND, a row the others lack.
+void evo_to_habitats(Tour &tour, bool settling = false) {
+    tour.open_settings(evo_sim_lines, evo_debug_lines, settling ? 1 : 0);
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
@@ -1188,7 +1188,7 @@ void evo_part(Tour &tour) {
     tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
     tour.listen();
     tour.caption("HABITATS, BACK, AND SCHOOLS: WHERE EVO'S CREATURES LEARNED");
-    evo_to_habitats(tour);
+    evo_to_habitats(tour, true);
     tour.click_menu_footer(kinetra::FooterButton::launcher, habitat_rows);
     tour.pause(0.5, 0.8);
     tour.click_menu_page_row(evo_schools_row, evo_page_rows);
