@@ -45,6 +45,41 @@ TEST_CASE("the stored open world is the settling world of the graduates, where e
     CHECK(again.str() == std::string(evo::stored_open_world_text()));
 }
 
+TEST_CASE("the hand lights a cold hearth and a saved world remembers the intervention") {
+    auto world = evo::stored_open_world();
+    const auto cold =
+        std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+    REQUIRE(cold != world.camps().end());
+    const auto center = cold->center;
+    const auto stock = cold->stock;
+    const auto fires = world.tally().fires_lit;
+    const auto discoveries = world.tally().found;
+    const auto ticks = world.ticks();
+
+    CHECK_FALSE(world.light_camp_fire({100'000, 100'000}));
+    REQUIRE(world.light_camp_fire(center));
+    CHECK(world.lit(center));
+    CHECK(cold->fire);
+    CHECK(cold->stock == stock);
+    CHECK(world.ticks() == ticks);
+    CHECK(world.tally().fires_lit == fires + 1);
+    CHECK(world.tally().hand_fires == 1);
+    CHECK(world.tally().found == discoveries);
+    CHECK(world.chronicle().back().kind == evo::EventKind::fire_lit);
+    const auto text = stored(world);
+    CHECK_FALSE(world.light_camp_fire(center));
+    CHECK(stored(world) == text);
+
+    std::istringstream input(text);
+    auto restored = evo::World::restored(input, {});
+    CHECK(restored.tally().hand_fires == 1);
+    CHECK(restored.lit(center));
+    CHECK(stored(restored) == text);
+    world.tick();
+    restored.tick();
+    CHECK(stored(restored) == stored(world));
+}
+
 TEST_CASE("the stored open world lives on, and takes the rules it is given") {
     evo::WorldSettings rules;
     rules.habitat = evo::Habitat::maze;

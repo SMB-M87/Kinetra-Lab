@@ -4,7 +4,6 @@
 #include "evo/presentation/presentation.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
-#include "kinetra_lab/settings.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
@@ -18,13 +17,7 @@ class EvoSession final : public Session {
     evo::Application application_;
     kinetra::TickBudget budget_;
     // Declared after the application whose flags it borrows.
-    kinetra::SettingsOverlay settings_{
-        kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                   {"CLICK  FOLLOW A CREATURE", "RIGHT CLICK  SCATTER FOOD", "SPACE  PAUSE",
-                                    "WASD / ARROWS  FREE CAMERA"},
-                                   {}),
-        &application_.debug,
-        {"HABITATS", kinetra::SessionRequest::configurations}};
+    kinetra::SettingsOverlay settings_{make_settings(application_)};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
 
@@ -58,11 +51,15 @@ class EvoSession final : public Session {
                     else
                         commands.select = camera.screen_to_world(input.mouse);
                 }
-                // The hand: food where the pointer is, unless a panel lies under it.
                 if (input.right_clicked) {
                     const kinetra::Aabb pointer{input.mouse, input.mouse};
-                    if (!application_.selected() || !brain_panel(camera.viewport).bounds.overlaps(pointer))
-                        commands.scatter = camera.screen_to_world(input.mouse);
+                    if (!application_.selected() || !brain_panel(camera.viewport).bounds.overlaps(pointer)) {
+                        const auto point = camera.screen_to_world(input.mouse);
+                        if (application_.light_fires)
+                            commands.light_fire = point;
+                        else
+                            commands.scatter = point;
+                    }
                 }
             }
         }

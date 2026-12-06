@@ -445,6 +445,19 @@ void World::settle(Creature &creature) {
         use_camp(store, creature);
 }
 
+bool World::light_camp_fire(kinetra::Vec2 point) {
+    if (!settings_.settling || !kinetra::finite(point))
+        return false;
+    const auto distance = [&](const Camp &camp) { return kinetra::distance(camp.center, point); };
+    const auto nearest = std::ranges::min_element(camps_, {}, distance);
+    if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius || !nearest->hearth ||
+        nearest->fire)
+        return false;
+    start_fire(*nearest);
+    ++tally_.hand_fires;
+    return true;
+}
+
 bool World::tend_fire(Camp &camp, Creature &creature) {
     const bool knowing = knows(creature, Craft::fire);
     if (knowing && !camp.hearth && camp.stock[stone] >= settings_.hearth_stones) {
@@ -469,11 +482,15 @@ bool World::tend_fire(Camp &camp, Creature &creature) {
             camp.hearth = true;
         }
     }
+    start_fire(camp);
+    return true;
+}
+
+void World::start_fire(Camp &camp) {
+    chronicle_.push_back({ticks_, EventKind::fire_lit, camp.tribe});
     camp.fire = true;
     camp.burn_left = static_cast<float>(settings_.fire_wood) * settings_.fire_wood_seconds;
     ++tally_.fires_lit;
-    chronicle_.push_back({ticks_, EventKind::fire_lit, camp.tribe});
-    return true;
 }
 
 void World::use_camp(Camp &camp, Creature &creature) {

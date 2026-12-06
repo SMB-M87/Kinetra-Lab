@@ -2,6 +2,7 @@
 // in their colors, and a click that selects a creature and opens its brain. The checks share
 // one Runtime, because only one may exist at a time. CTest labels the suite `graphics`.
 #include "evo/application.h"
+#include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
@@ -646,4 +647,51 @@ TEST_CASE("a right click in the window scatters food under the pointer, and the 
     CHECK(kinetra::distance(application.world().food().back(), aimed) <=
           application.world().settings().hand_radius);
     CHECK(session->status().find(" scattered ") != std::string::npos);
+}
+
+TEST_CASE("the hand setting changes right click between relighting hearths and scattering food") {
+    kinetra::Runtime runtime("Evo hand", 1280, 800);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.paused = true;
+    const auto &world = application.world();
+    const auto cold =
+        std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+    REQUIRE(cold != world.camps().end());
+    const auto tick = world.ticks();
+    const auto scattered = world.tally().scattered;
+    const auto settings = evo::make_settings(application);
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    runtime.camera.position = cold->center;
+    const auto switch_tools = [&] {
+        session->advance(0, input.tap(kinetra::Key::control).next_frame(), runtime.camera);
+        input.move_to(settings.row_point(runtime.camera.viewport, 0)).click();
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->advance(0, input.tap(kinetra::Key::control).next_frame(), runtime.camera);
+    };
+    const auto use_hand = [&] {
+        input.move_to(runtime.camera.world_to_screen(cold->center)).click(kinetra::MouseButton::right);
+        session->advance(0, input.next_frame(), runtime.camera);
+    };
+
+    switch_tools();
+    REQUIRE(application.light_fires);
+    use_hand();
+    CHECK(cold->fire);
+    CHECK(world.tally().hand_fires == 1);
+    CHECK(world.tally().scattered == scattered);
+    CHECK(application.fire_feedback() == "FIRE LIT");
+    CHECK(session->status().find("fires by hand 1") != std::string::npos);
+    use_hand();
+    CHECK(world.tally().hand_fires == 1);
+    CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
+
+    switch_tools();
+    CHECK_FALSE(application.light_fires);
+    use_hand();
+    CHECK(world.tally().hand_fires == 1);
+    CHECK(world.tally().scattered > scattered);
+    CHECK(world.ticks() == tick);
 }
