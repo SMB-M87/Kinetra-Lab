@@ -444,7 +444,7 @@ std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const
     return attractor;
 }
 
-Senses World::senses_of(const Creature &creature) const {
+Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from) const {
     // Every body within the farther of seeing and hearing; sense() tells the two apart.
     const float reach =
         std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
@@ -452,8 +452,8 @@ Senses World::senses_of(const Creature &creature) const {
     for (const auto &other : creatures_)
         if (&other != &creature &&
             kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
-            near.push_back(
-                {other.position, settings_.creature_radius, other.role == Role::hunter, other.action.call});
+            near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
+                            other.action.call, other.id});
     Sensor sensor;
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
@@ -474,9 +474,12 @@ Senses World::senses_of(const Creature &creature) const {
     }
     const auto shapes = open_ ? std::span<const kinetra::ConvexShape>(local_obstacles)
                               : std::span<const kinetra::ConvexShape>(obstacles_);
-    auto felt = sense(sensor, near, shapes, settings_.sense);
-    if (creature.handicap == Handicap::deaf)
+    auto felt = sense(sensor, near, shapes, settings_.sense, heard_from);
+    if (creature.handicap == Handicap::deaf) {
         felt[senses::heard_forward] = felt[senses::heard_left] = felt[senses::heard_loud] = 0;
+        if (heard_from)
+            heard_from->reset();
+    }
     return felt;
 }
 
@@ -498,7 +501,7 @@ void World::decide() {
         for (auto &creature : creatures_)
             settle(creature);
     for (auto &creature : creatures_) {
-        creature.felt = senses_of(creature);
+        creature.felt = senses_of(creature, &creature.heard_from);
         creature.action = creature.learned.decide(creature.felt);
         if (creature.handicap == Handicap::mute)
             creature.action.call = 0;

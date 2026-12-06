@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 #include <vector>
@@ -215,22 +217,26 @@ TEST_CASE("the loudest call heard decides the hearing senses, beyond sight") {
     // Sight reaches 6 units beyond the surfaces, hearing 12. A quiet caller ahead at a gap of
     // 2, a loud one to the left at a gap of 9, and a silent one close behind.
     const std::vector<evo::Neighbor> neighbors{
-        {{3, 0}, 0.5f, false, 0.2f}, {{0, 10}, 0.5f, false, 1}, {{-2, 0}, 0.5f, false, -0.5f}};
-    const auto senses = evo::sense(sensor, neighbors, {});
+        {{3, 0}, 0.5f, false, 0.2f, 1u}, {{0, 10}, 0.5f, false, 1, 2u}, {{-2, 0}, 0.5f, false, -0.5f, 3u}};
+    std::optional<std::uint32_t> heard_from;
+    const auto senses = evo::sense(sensor, neighbors, {}, {}, &heard_from);
     // Loudness is the call times the nearness within hearing: 0.2 * (1 - 2/12) and 1 * (1 - 9/12).
     CHECK(senses[evo::senses::heard_loud] == doctest::Approx(0.25f));
     CHECK(senses[evo::senses::heard_forward] == doctest::Approx(0));
     CHECK(senses[evo::senses::heard_left] == doctest::Approx(1));
+    CHECK(heard_from == 2u);
     // Out of sight, the loud caller counts in no neighbor sector.
     for (const std::size_t sector : {1u, 2u})
         CHECK(senses[evo::senses::neighbors + sector] == 0);
     // Without the loud one, the quiet one ahead is heard; with no caller, nothing is.
-    const auto quiet = evo::sense(sensor, std::span(neighbors).first(1), {});
+    const auto quiet = evo::sense(sensor, std::span(neighbors).first(1), {}, {}, &heard_from);
     CHECK(quiet[evo::senses::heard_forward] == doctest::Approx(1));
     CHECK(quiet[evo::senses::heard_loud] == doctest::Approx(0.2f * (1 - 2.f / 12)));
-    const auto silent = evo::sense(sensor, std::span(neighbors).last(1), {});
+    CHECK(heard_from == 1u);
+    const auto silent = evo::sense(sensor, std::span(neighbors).last(1), {}, {}, &heard_from);
     CHECK(silent[evo::senses::heard_loud] == 0);
     CHECK(silent[evo::senses::heard_forward] == 0);
+    CHECK_FALSE(heard_from.has_value());
 }
 
 TEST_CASE("an obstacle counts in the sector of its nearest point") {

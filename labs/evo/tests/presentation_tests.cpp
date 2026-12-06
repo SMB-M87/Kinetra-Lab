@@ -20,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -129,6 +130,55 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
         CHECK(session->status().find("paused") != std::string::npos);
         CHECK(session->title() == "Evo");
     }
+}
+
+TEST_CASE("selecting a caller shows its listener and where it moves") {
+    kinetra::Runtime runtime("Evo calls", 1280, 800);
+    runtime.reader().read_back(true);
+    auto rules = evo::testing::bare(3, 0);
+    rules.sense.hearing_radii = 100;
+    evo::Genome loud{}, forward{};
+    loud.back() = 4;
+    forward[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
+    const std::array founders{evo::Founder{evo::Brain(loud), 0}, evo::Founder{evo::Brain(forward), 1},
+                              evo::Founder{evo::Brain{}, 2, evo::Role::grazer, evo::Handicap::deaf}};
+    evo::World world(rules, 4, founders);
+    evo::testing::run(world, 12);
+    auto session = evo::create_session(std::move(world));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    const auto creatures = application.world().creatures();
+    REQUIRE(creatures.size() == 3);
+    const auto &caller = creatures[0], &listener = creatures[1], &deaf = creatures[2];
+    REQUIRE(listener.heard_from == caller.id);
+    REQUIRE_FALSE(deaf.heard_from.has_value());
+    REQUIRE(listener.velocity != Vec2{});
+
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = {};
+        runtime.camera.pixels_per_unit = 20;
+        session->render(runtime);
+    };
+    const auto link = (caller.position + listener.position) * 0.5f;
+    const auto ignored = (caller.position + deaf.position) * 0.5f;
+    const auto motion =
+        listener.position + kinetra::normalized(listener.velocity) * (2.5f * rules.creature_radius);
+    constexpr kinetra::Color signal{0.80f, 0.95f, 1.00f};
+    frame();
+    CHECK_FALSE(is_color(pixel_at(runtime, link), signal, 0.6f));
+    CHECK_FALSE(is_color(pixel_at(runtime, motion), signal));
+
+    input.move_to(runtime.camera.world_to_screen(caller.position)).click();
+    frame();
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected()->id == caller.id);
+    CHECK(is_color(pixel_at(runtime, link), signal, 0.6f));
+    CHECK(is_color(pixel_at(runtime, motion), signal));
+    CHECK_FALSE(is_color(pixel_at(runtime, ignored), signal, 0.6f));
 }
 
 TEST_CASE("a session of a restored world draws that world where it stands") {

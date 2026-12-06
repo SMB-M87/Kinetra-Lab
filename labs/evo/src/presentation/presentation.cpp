@@ -312,7 +312,8 @@ void draw_meadow(Runtime &runtime, const World &world) {
 
 /// The brain of `creature` at work, in a panel at the right edge: its senses, hidden units
 /// and action as squares, and its heavier weights as lines.
-void draw_brain(Runtime &runtime, const World &world, const Creature &creature, bool locked) {
+void draw_brain(Runtime &runtime, const World &world, const Creature &creature, bool locked,
+                std::size_t listeners) {
     constexpr float row = brain_row, node = 9, pad = brain_pad;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
@@ -335,6 +336,9 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature, 
     kinetra::overlay::draw_outline(runtime, button.min, button_size, 1, button_color);
     kinetra::draw_text(runtime, locked ? "UNLOCK CAMERA" : "LOCK CAMERA", button.min + Vec2{8, 6}, 1,
                        locked ? attractor_color : kinetra::overlay::text_color);
+    if (listeners > 0 || creature.action.call > 0)
+        kinetra::draw_text(runtime, "HEARD BY " + std::to_string(listeners),
+                           {button.max.x + 12, button.min.y + 6}, 1, call_color);
 
     const auto felt = world.senses_of(creature);
     const auto thought = creature.learned.think(felt);
@@ -381,6 +385,29 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature, 
     kinetra::draw_text(runtime, "FWD", action_at[0] + Vec2{-8, 9}, 1, kinetra::overlay::dim_color);
     kinetra::draw_text(runtime, "LEFT", action_at[1] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
     kinetra::draw_text(runtime, "CALL", action_at[2] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
+}
+
+/// Links the selected caller to living creatures that heard it at their last decision.
+/// A ring marks each listener and an arrow shows where it is moving.
+std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Creature &caller) {
+    const float radius = world.settings().creature_radius;
+    const float width = runtime.camera.world_length(2);
+    const float ring = 1.65f * radius, arrow_length = 2.5f * radius;
+    // Keep the link and the arrow shaft equally readable when the habitat is zoomed out.
+    auto arrow_style = kinetra::velocity_arrow;
+    arrow_style.width = width / arrow_length;
+    std::size_t listeners = 0;
+    for (const auto &creature : world.creatures()) {
+        if (creature.heard_from != caller.id)
+            continue;
+        ++listeners;
+        runtime.renderer().line(caller.position, creature.position, width, scaled(call_color, 0.6f));
+        kinetra::draw_debug_circle(runtime, creature.position, ring, call_color);
+        const auto direction = kinetra::normalized(creature.velocity);
+        kinetra::draw_debug_arrow(runtime, creature.position + direction * ring, direction * arrow_length,
+                                  arrow_length, call_color, arrow_style);
+    }
+    return listeners;
 }
 
 void draw_selection(Runtime &runtime, const World &world, const Creature &creature) {
@@ -581,14 +608,17 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (application.debug)
         draw_debug_layers(runtime, world, application.layers);
     const auto *chosen = application.selected();
-    if (chosen)
+    std::size_t listeners = 0;
+    if (chosen) {
+        listeners = draw_call_listeners(runtime, world, *chosen);
         draw_selection(runtime, world, *chosen);
+    }
     if (application.statistics) {
         draw_statistics(runtime, application);
         draw_history(runtime, application);
     }
     if (chosen)
-        draw_brain(runtime, world, *chosen, application.camera_locked());
+        draw_brain(runtime, world, *chosen, application.camera_locked(), listeners);
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
     if (menu.visible)
