@@ -41,7 +41,7 @@ target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab)
 kinetra_i4sim_bundle_blueprints(kinetra_evo)
 # Holds the school of every habitat again and replaces the stored records, which the next
 # build compiles in. No build runs it: it is for a change of the rules a school is held
-# under, and takes about ten minutes in a Release build and far longer in a Debug build.
+# under, and takes about eight minutes in a Release build and far longer in a Debug build.
 set(evo_hold_schools "")
 foreach(habitat meadow maze rift open)
     list(APPEND evo_hold_schools COMMAND kinetra_evo --habitat ${habitat}
