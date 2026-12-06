@@ -44,7 +44,8 @@ constexpr const char *usage =
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
-    "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]";
+    "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
+    "       kinetra_evo --stored-schools";
 
 /// The columns of the census, each as wide as its heading needs.
 constexpr std::array<std::string_view, 17> columns{
@@ -434,11 +435,12 @@ std::string_view line_name(std::uint8_t tribe, Schools schools) {
 }
 
 /// Holds a habitat's school, prints each class's graduate with its exam as the class ends, and
-/// writes the school's record to `path`.
+/// then writes the school's record to `path`, replacing a record that was there.
 void hold_school(const evo::Course &course, std::uint32_t first_seed, int classes, Schools schools,
                  const std::string &path) {
-    std::ofstream file(path);
-    if (!file)
+    // A school takes minutes: refuse a path that cannot be written before any class, and
+    // leave a record that is there as it is until the new one is whole.
+    if (!std::ofstream(path, std::ios::app))
         throw std::runtime_error("Cannot write " + path);
     std::cout << "School of the " << evo::habitat_name(course.habitat)
               << (course.habitat == evo::Habitat::open ? " world: " : ": ") << classes << " classes of "
@@ -471,23 +473,43 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
                                      // A class takes a while: show its row as it ends.
                                      std::cout << '\n' << std::flush;
                                  });
-    std::uint64_t won = 0, level = 0, lost = 0, eaten = 0, pupil_eaten = 0;
-    for (const auto &graduate : record.graduates) {
-        won += graduate.won;
-        level += graduate.level;
-        lost += graduate.lost;
-        eaten += graduate.eaten;
-        pupil_eaten += graduate.pupil_eaten;
-    }
-    std::cout << "Exam: the graduates won " << won << " of " << won + level + lost
-              << " duels against the pupils they began as, with " << level << " level and " << lost
-              << " lost, and ate " << eaten << " pieces of food where those pupils ate " << pupil_eaten
-              << '\n';
+    const auto totals = evo::exam_totals(record);
+    std::cout << "Exam: the graduates won " << totals.won << " of " << totals.duels()
+              << " duels against the pupils they began as, with " << totals.level << " level and "
+              << totals.lost << " lost, and ate " << totals.eaten << " pieces of food where those pupils ate "
+              << totals.pupil_eaten << '\n';
+    std::ofstream file(path);
     evo::write(file, record);
     file.flush();
     if (!file)
         throw std::runtime_error("Cannot write " + path);
     std::cout << "Wrote " << record.graduates.size() << " graduates to " << path << '\n';
+}
+
+/// Prints the schools of this release, a line per habitat: its graduates and what their exams
+/// came to together.
+void print_stored_schools() {
+    std::cout << "Schools of this release: in each habitat a class per seed, founded by the pupils of the "
+                 "labs' schools; each graduate took its exam against the pupil it began as\n";
+    constexpr std::array<std::string_view, 9> headings{"habitat", "graduates", "class s", "duels",    "won",
+                                                       "level",   "lost",      "ate",     "pupil ate"};
+    const auto cell = [](const auto &value) { std::cout << std::setw(11) << value; };
+    for (const auto heading : headings)
+        cell(heading);
+    std::cout << '\n';
+    for (const auto &school : evo::stored_schools()) {
+        const auto totals = evo::exam_totals(school);
+        cell(evo::habitat_name(school.course.habitat));
+        cell(school.graduates.size());
+        cell(school.course.class_seconds);
+        cell(totals.duels());
+        cell(totals.won);
+        cell(totals.level);
+        cell(totals.lost);
+        cell(totals.eaten);
+        cell(totals.pupil_eaten);
+        std::cout << '\n';
+    }
 }
 
 /// Prints the code of the living creature with the most children, the oldest of equals.
@@ -575,6 +597,7 @@ int main(int argc, char **argv) {
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file;
         std::optional<int> classes;
+        bool stored_schools = false;
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint64_t> keep_every;
         for (int i = 1; i < argc; ++i) {
@@ -600,6 +623,8 @@ int main(int argc, char **argv) {
             else if (option == "--save-every" && i + 1 < argc)
                 keep_every = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid save interval",
                                                                          1, 10'000'000);
+            else if (option == "--stored-schools")
+                stored_schools = true;
             else if (option == "--hold-school" && i + 1 < argc)
                 school_file = argv[++i];
             else if (option == "--classes" && i + 1 < argc)
@@ -649,6 +674,12 @@ int main(int argc, char **argv) {
                 handicap = handicap_of(argv[++i]);
             else
                 throw std::invalid_argument(usage);
+        }
+        if (stored_schools) {
+            if (argc != 2)
+                throw std::invalid_argument("--stored-schools takes no other option");
+            print_stored_schools();
+            return 0;
         }
         if (tools && habitat != evo::Habitat::rift)
             throw std::invalid_argument("--tools requires --habitat rift");

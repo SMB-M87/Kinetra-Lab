@@ -22,6 +22,9 @@ namespace evo {
 
 /// Terrain for a new world, from enclosed habitats to a procedurally generated open world.
 enum class Habitat { meadow, maze, rift, open };
+/// Every habitat, in the order of the enumeration.
+inline constexpr std::array<Habitat, 4> habitats{Habitat::meadow, Habitat::maze, Habitat::rift,
+                                                 Habitat::open};
 
 /// The name of `habitat` as the program's arguments and the lab's files spell it: `meadow`,
 /// `maze`, `rift` or `open`. Throws std::invalid_argument for a value outside the enumeration.

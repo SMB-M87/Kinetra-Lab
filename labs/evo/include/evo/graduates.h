@@ -84,4 +84,21 @@ void write(std::ostream &out, const SchoolRecord &record);
 /// out of range, or a code that evo::decode refuses or that is no grazer's.
 SchoolRecord read_school(std::istream &in);
 
+/// The schools of this release: the records of labs/evo/schools, one per habitat in the order
+/// of evo::habitats, as they were compiled into the program. They were held with
+/// `kinetra_evo --hold-school` under the rules of the release they were stored in. Throws as
+/// read_school() does when a stored record is damaged.
+const std::vector<SchoolRecord> &stored_schools();
+/// The stored school of `habitat`. Throws std::invalid_argument for a habitat without one.
+const SchoolRecord &stored_school(Habitat habitat);
+
+/// What the exams of a school's graduates come to together.
+struct ExamTotals {
+    std::uint64_t won{}, level{}, lost{};
+    std::uint64_t eaten{}, pupil_eaten{};
+    /// The duels the graduates took.
+    std::uint64_t duels() const { return won + level + lost; }
+};
+ExamTotals exam_totals(const SchoolRecord &record);
+
 } // namespace evo

@@ -1,6 +1,18 @@
 # Evo: the Evolution lab (#263). Creatures with a small neural network go to school with the
 # other labs' AI and then evolve in a meadow of their own.
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/graduates.cpp src/lessons.cpp src/open_terrain.cpp src/senses.cpp src/settling.cpp src/trials.cpp src/world.cpp)
+# The schools of the release, one per habitat (schools/<habitat>.school), are compiled in, so
+# a program reads them without holding a school and without a file beside it.
+set(EVO_STORED_SCHOOL_TEXTS "")
+foreach(habitat meadow maze rift open)
+    file(READ schools/${habitat}.school school_text)
+    string(APPEND EVO_STORED_SCHOOL_TEXTS "    R\"school(${school_text})school\",\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS schools/${habitat}.school)
+endforeach()
+configure_file(src/stored_school_texts.cpp.in stored_school_texts.cpp @ONLY)
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/graduates.cpp src/lessons.cpp src/open_terrain.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
+# stored_school_texts.cpp is written into the build tree and includes its header from src.
+target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.
@@ -21,14 +33,21 @@ if(BUILD_TESTING)
         SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
-    # The graduates case reads the stored schools of the release in the source tree.
-    target_compile_definitions(kinetra_evo_tests PRIVATE EVO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 # Schools the founders and shows their meadow in a window, or runs it without one
 # (--seconds) and prints its census; without the runtime only the latter.
 add_executable(kinetra_evo src/main.cpp)
 target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab)
 kinetra_i4sim_bundle_blueprints(kinetra_evo)
+# Holds the school of every habitat again and replaces the stored records, which the next
+# build compiles in. No build runs it: it is for a change of the rules a school is held
+# under, and takes about eight minutes in a Release build and far longer in a Debug build.
+set(evo_hold_schools "")
+foreach(habitat meadow maze rift open)
+    list(APPEND evo_hold_schools COMMAND kinetra_evo --habitat ${habitat}
+        --hold-school ${CMAKE_CURRENT_SOURCE_DIR}/schools/${habitat}.school)
+endforeach()
+add_custom_target(kinetra_evo_hold_schools ${evo_hold_schools} USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/presentation.cpp src/presentation/recording.cpp
@@ -83,6 +102,11 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/hold-school"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/hold_school.cmake")
     set_tests_properties(kinetra_evo_arguments:hold-school PROPERTIES LABELS unit TIMEOUT 120)
+    # The schools of the release: a row per habitat, each with eight graduates and 48 duels.
+    add_test(NAME kinetra_evo_arguments:stored-schools COMMAND kinetra_evo --stored-schools)
+    set_tests_properties(kinetra_evo_arguments:stored-schools PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION
+        "\n +meadow +8 +900 +48 [^\n]+\n +maze +8 +900 +48 [^\n]+\n +rift +8 +900 +48 [^\n]+\n +open +8 +900 +48 ")
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
@@ -95,6 +119,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:duel-and-school kinetra_evo
     "^--duel founds a meadow of its two creatures" --duel a b --school demo --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:duel-missing-file kinetra_evo
     "^Cannot read no-such-file.evo" --duel no-such-file.evo EVO1-AAAA --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:stored-schools-and-seed kinetra_evo
+    "^--stored-schools takes no other option" --stored-schools --seed 3)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-alone kinetra_evo
     "^--classes and --exam-seconds are for --hold-school FILE" --classes 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-and-hunters kinetra_evo

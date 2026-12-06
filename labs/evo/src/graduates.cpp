@@ -93,6 +93,18 @@ std::optional<Graduate> hold_class(const Course &course, std::uint32_t seed,
     return graduate;
 }
 
+ExamTotals exam_totals(const SchoolRecord &record) {
+    ExamTotals totals;
+    for (const auto &graduate : record.graduates) {
+        totals.won += graduate.won;
+        totals.level += graduate.level;
+        totals.lost += graduate.lost;
+        totals.eaten += graduate.eaten;
+        totals.pupil_eaten += graduate.pupil_eaten;
+    }
+    return totals;
+}
+
 void write(std::ostream &out, const SchoolRecord &record) {
     out << magic << ' ' << version << '\n'
         << "habitat " << habitat_name(record.course.habitat) << '\n'
