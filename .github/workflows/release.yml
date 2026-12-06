@@ -9,7 +9,7 @@
 # - A push to main only proves that the zip still builds, so that a version's tag is not the
 #   first to find out. The "changes" job skips that build when nothing that goes into the
 #   zip changed in the push: tools/release/needs_build.sh, the decision CI uses too (only
-#   Markdown, docs/ or .agents/ in Lab, apart from README.md, docs/media/ and the
+#   Markdown, docs/, .agents/ or the issue forms in Lab, apart from README.md, docs/media/ and the
 #   blueprints, and in a moved Kinetra range also .claude/, .codex/config.toml, .github/ or
 #   tools/, apart from its README.md and docs/media/).
 # - workflow_dispatch builds the zip of the chosen branch. Like a push to main it keeps the
