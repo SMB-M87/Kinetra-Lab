@@ -1,0 +1,112 @@
+# Evo: reference
+
+Every option of `kinetra_evo`, what the window draws, and the files the lab writes. The [Evo guide](README.md) explains the rules and how to start.
+
+## Table of contents
+
+- [Examples](#examples)
+- [Options](#options)
+- [What the window draws](#what-the-window-draws)
+- [Films](#films)
+- [Stored generations](#stored-generations)
+- [Stored worlds](#stored-worlds)
+- [The census](#the-census)
+
+[Evo](README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
+
+## Examples
+
+```sh
+cmake --preset release
+cmake --build --preset release --target kinetra_evo
+./build-release/kinetra_evo --seed 1                              # the window
+./build-release/kinetra_evo --seed 1 --unschooled                 # the same meadow without school
+./build-release/kinetra_evo --seed 1 --seconds 300 --report 30    # no window: a census
+./build-release/kinetra_evo --seed 1 --habitat maze --seconds 300 # census in a maze
+./build-release/kinetra_evo --school demo --seed 7 --habitat rift --experience
+./build-release/kinetra_evo --school demo --seed 7 --habitat rift --tools --experience
+./build-release/kinetra_evo --school all --seed 7 --habitat open --settle
+./build-release/kinetra_evo --seed 1 --school i4sim --seconds 300 # i4sim's tribe only
+./build-release/kinetra_evo --seed 1 --hunters demo               # with eight hunters, pupils of Demo
+./build-release/kinetra_evo --seed 1 --seconds 600 --save generations   # keep a generation a minute
+./build-release/kinetra_evo --load generations/evo-seed1-600s.evo       # look at one again
+./build-release/kinetra_evo --graduates --habitat open --settle --seed 4 --seconds 600 --save-world open.world  # store a world whole
+./build-release/kinetra_evo --load-world open.world                           # and go on with it in the window
+./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain   # a film
+./build-release/kinetra_evo --seed 1 --seconds 900 --code | tail -1 > mine.evo  # a creature's code
+./build-release/kinetra_evo --seed 7 --duel mine.evo friends.evo --seconds 300  # who outlives whom
+./build-release/kinetra_evo --tournament mine.evo alex.evo sam.evo --seed 7 --seconds 120 --habitat maze
+./build-release/kinetra_evo --habitat maze --hold-school maze.school        # the maze's school: eight classes, graduates and their exam
+./build-release/kinetra_evo --stored-schools                                # the schools of this release, a row per habitat
+./build-release/kinetra_evo --open-world                                    # the world of the release, as the launcher's OPEN WORLD
+./build-release/kinetra_evo --graduates --habitat open --settle --seed 4    # that world from its beginning, founded by the graduates
+./build-release/kinetra_evo --seed 1 --patches                              # food in three patches that move
+./build-release/kinetra_evo --seed 7 --duel mine.evo mine.evo --handicap deaf --seconds 600  # against its deaf twin
+./build-release/kinetra_evo --seed 1 --hunters demo --settle                # camps and fire, then huts, fields, carts, kilns and engines
+./build-release/kinetra_evo --seed 1 --hunters demo --settle --crafts 1     # camps and fire alone
+```
+
+## Options
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `--seed N` | Seed of the teacher runs, the pupils and the meadow | 1 |
+| `--school NAME` | Choose `demo`, `dotio`, `i4sim` or `all`. Each school contributes one founder and one tribe | all |
+| `--unschooled` | No school: the founder is a random brain | off |
+| `--hunters NAME` | Add hunters, mutated copies of a pupil of `demo`, `dotio` or `i4sim`, or of a `random` brain. They belong to that school's tribe | no hunters |
+| `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
+| `--habitat NAME` | `meadow` gives scattered rocks, `maze` gives alternating passages, `rift` gives a breakable gate to a second biome, and `open` reveals new terrain as the camera or creatures travel | meadow |
+| `--frames N` | Close the window after N frames | no limit |
+| `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
+| `--report N` | Simulated seconds between two lines of the census | 30 |
+| `--record FILE.gif` | Film the run into an animated GIF and exit; `--seconds` is then the simulated time filmed | 120 seconds |
+| `--speed N` | With `--record`: simulated seconds per second of film, 1 to 1000 | 4 |
+| `--save DIR` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo` | off |
+| `--save-every N` | Simulated seconds between two stored generations | 60 |
+| `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
+| `--save-world FILE` | With `--seconds`: store the whole world at the end of the run. Not with `--duel` or `--load` | off |
+| `--open-world` | Go on with the stored open world of this release, as `--load-world` does with a file | a new world |
+| `--admit-graduates` | With `--open-world --seconds N --save-world FILE`, top up depleted schools after the run and before saving the next release world | ordinary play and saves follow the simulation |
+| `--load-world FILE` | Go on with a stored world, in the window, in a film or with `--seconds N` for N more seconds without one. The seed, habitat, founders and shape are the stored world's, so it takes none of the options that set them; `--imitation` and `--experience` apply | a new world |
+| `--imitation` | Creatures imitate their best fed neighbor during their life (not inherited) | off |
+| `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |
+| `--tools` | Add loose stones and wedge crafting to the rift. Combine with `--experience` for learning where to place a wedge | off |
+| `--patches` | Food grows in three patches that wilt and sprout elsewhere; a creature smells food only as far as it sees, and hears calls across most of the meadow. In any habitat | off |
+| `--settle` | Wood and stone appear, fed grazers carry them to camps of their tribe, and a line that finds fire keeps fires burning, which keep hunters off. By its fire a camp then finds building, farming, the wheel, smelting and the engine. In any habitat, with or without hunters and patches, and in a duel; not with `--tools` | off |
+| `--crafts N` | With `--settle`: how many crafts of the ladder the world has, from 1 (fire alone) to 7. Use 4 for the wheel or 6 for the engine | 7 |
+| `--diligence X` | With `--settle`: the founders' diligence, from 0 (never works) to 1 (works however hungry) | 0.675 |
+| `--drift X` | With `--settle`: the standard deviation of the step a child's diligence takes from its parent's, from 0 (no line ever differs) to 1 | 0.05 |
+| `--handicap NAME` | `deaf` or `mute`: with `--duel` the second creature's line, tribe 1, hears no call or never calls; in any other run every creature. Not kept in a code or a stored generation | none |
+| `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
+| `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
+| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches` | off |
+| `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
+| `--hold-school FILE` | Hold the school of `--habitat`: a class per seed from `--seed` on, each `--seconds` long (900 unless given), examine each graduate and write the school's record to `FILE`. Takes `--school` or `--unschooled` for the founders and nothing else | off |
+| `--classes N` | With `--hold-school`: the number of classes, 1 to 1,000 | 8 |
+| `--exam-seconds N` | With `--hold-school`: the length of each of the exam's duels in simulated seconds | 600 |
+| `--graduates` | Found the world from the graduates of the stored schools, a tribe per habitat's school, instead of the labs' pupils. No school is held, and the census counts the living per habitat's school. Not with `--school`, `--unschooled`, `--load` or `--duel` | the labs' pupils |
+| `--stored-schools` | Print the schools of this release, a row per habitat: its graduates and what their exams came to. Takes no other option | off |
+
+## What the window draws
+
+Grazers are discs in their tribe's color, brighter with more energy, with a light dot where they face. Hunters are rings in their tribe's color around a dark core. A creature that calls has a pale circle around it, wider and brighter the louder it calls. Food is green, a patch is richer ground under it, and rocks and maze walls are gray. The two lines at the bottom left show the living grazers per tribe as `T0`, `T1` and `T2` when present, then the hunters, the grazers caught and the creatures calling. The graph at the bottom right shows the number of creatures over the last ten simulated minutes, with the hunters among them in red at the foot of each bar. In a settling world, wood lies as brown sticks and stone as pale squares, and a creature shows what it carries above its body. A camp is a round of trodden ground inside a ring in its tribe's color, with its pile as a row of wood above a row of stone, its hearth as a ring of stones and its fire as a flame that flickers; the ground in a fire's light is warmer. A hut is a brown house on a round of trodden ground, which is its shelter. A field is a round of dark soil inside a fence, with a sprout for each seed in it. A cart is a small bed between two wheels: at the edge of the camp's ground while it waits, and behind the grazer that pulls it. A kiln is a brick stack whose mouth glows while it works, under puffs of smoke; the ground its smoke lies on is gray inside a gray ring. Metal is a row of pale bars above the pile, and an engine is a pale body on a dark flywheel at the upper edge of its field. A creature that knows fire carries a spark on its back, so a find can be seen spreading. Three more lines count the camps, fires, huts, fields, carts out, kilns, engines, pieces of metal and pieces delivered, then the grazers that know each craft and their mean diligence, and name the latest event of the chronicle. A click on a creature makes the camera follow it and shows the reach of its senses, a line to the food it smells and its brain at work. Every sense, hidden unit and output (FWD, LEFT and CALL) is a square (orange positive, blue negative), and lines show the heavier weights. A build without the runtime needs `--seconds`.
+
+**Reading a call.** Select a caller to see lines to the living creatures that heard it at their last decision. A pale ring marks each listener and an arrow shows where it is moving. The brain panel counts the listeners under HEARD BY. Each listener uses the loudest call it received. You can pause to inspect the links.
+
+## Films
+
+`--record` draws the run as the window shows it, twenty frames per second of film at half the window's size, and writes each frame into a GIF with the lab's own writer: a color table per frame, and only the pixels that changed. Four simulated minutes at speed 12 are 401 frames of 640 by 400 pixels in about 6 MB and take some eight seconds to film (measured on 2026-12-05 with software rendering). The window is on screen while it films; where there is no display, SDL's offscreen driver films just the same (`SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`), which is how the tests run it.
+
+## Stored generations
+
+Storage is off unless `--save` asks for it. A stored generation is a text file with a line per creature: its number, parent, generation, tribe, role, food (or prey), children, energy, age and its genome, every float as the eight hexadecimal digits of its bits, so a file reads back bit for bit on every platform. A hundred creatures are about 310 kB. `--load` puts exactly those brains, one creature each and unmutated, in a fresh meadow, grazers first and hunters after: new places, new food and the energy of a newborn, because what is kept is who the creatures were, not where they stood. A file with brains of another layout is refused with the reason, so generations stored before the hunter senses and the call (format versions 1 and 2) no longer load. The layout line names the senses, hidden units and outputs. A handicap is not stored: pass `--handicap` again to a run that loads the file. Know-how is not stored either: a loaded generation knows nothing, as founders do, and has to find fire again. The lab keeps this storage itself until Lab has saved user data (issue 475).
+
+## Stored worlds
+
+A stored generation holds brains for a fresh meadow; a stored world holds the world. `--save-world FILE` ends a run without a window by writing all of it as text: the creatures with their brains, places, senses, traits and what they carry, the founders a rescue draws from, the food, the patches, the loose material, the camps with their piles, fires, huts, fields, carts, kilns, metal, engines and mines, the chronicle, the tally, the rocks, the walls, the rift's state, the squares of open terrain that were revealed, and the state of the six random streams. Floats are the hexadecimal digits of their bits and a random stream as the C++ standard prescribes for its engine: its last 624 words, oldest first. libstdc++ writes an engine otherwise, as the 624 words of its batch and its place in it, which libc++ cannot read, so `random_state.cpp` turns that into the standard's words, by undoing the twist that made the batch, and reads either form. A file is therefore the same, and goes on the same way, whichever standard library wrote or reads it. `--load-world FILE` goes on with it, in the window, in a film or without a window, and `World::restored()` is tested to go on tick for tick as the world that was never stored, in every habitat. A world of 107 creatures is about 590 kB. A world with a hand-lit fire is saved as version 3 with the extra count. Worlds without one use version 2. Evo reads both versions.
+
+A stored world does not hold the settings. They are the rules of the program that reads it, which is what lets the open world of a release live on under the rules of the release after ([issue 575](https://github.com/SMB-M87/Kinetra-Lab/issues/575)). Only what is the world's own shape is in the file and replaces the reader's: its habitat, the half extents it started with, whether it settles and has tools, and its patches. `--load-world` therefore takes the lab's own rules, those of `--patches` for a world with patches, and `--imitation` and `--experience` on top; a duel and a run from `--load`, which live by rules of their own, cannot be stored as a world.
+
+## The census
+
+The census of a run without a window lists the creatures and the grazers by school, the food, the mean and largest generation, and the mean energy. It also shows births, deaths by starvation and age, pieces eaten and rescues since the start, and last the living hunters, the grazers they caught and the creatures calling.
