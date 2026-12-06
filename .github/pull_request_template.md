@@ -24,6 +24,14 @@ Only for a change with a design choice: Problem, Decisions, Test plan.
 
 Closes #
 
+<!-- Only for a change a viewer can see; a version's text and video are written from it: -->
+
+## Release video
+
+- **Title card**
+- **Plain narration**
+- **Programmer narration**
+
 ## Verification
 
 ## Review notes
