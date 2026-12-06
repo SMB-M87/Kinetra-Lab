@@ -339,6 +339,12 @@ class World {
     /// goes on another way than the untouched one, and the same touches give the same world.
     int scatter_food(kinetra::Vec2 center);
 
+    /// Appends living copies of the given founders at the world's usual start positions.
+    /// Consumes the same placement stream as initial founders and counts each arrival in
+    /// tally().rescued. Throws std::runtime_error before adding any if the population limit
+    /// or the supply of creature IDs cannot fit the whole group.
+    void admit_founders(std::span<const Founder> arrivals);
+
     /// Writes the world as it stands, whole, as text: its creatures with their brains, places
     /// and traits, its founders, the food and the material, the camps and what stands there,
     /// the chronicle, the terrain, the tally and the state of its random streams. Every float
@@ -546,6 +552,7 @@ class World {
     /// Whether a founder of `role` was given.
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
+    Creature make_founder_creature(const Founder &founder, bool mutate);
     /// Grazers caught this tick, by index into creatures_; they die at its end.
     std::vector<bool> caught_;
 };

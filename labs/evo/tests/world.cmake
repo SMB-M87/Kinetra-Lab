@@ -42,3 +42,26 @@ execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/first.world" --se
 if(result EQUAL 0 OR NOT output MATCHES "^--load-world and --open-world go on with a stored world")
     message(FATAL_ERROR "A seed for a stored world was not refused:\n${output}")
 endif()
+
+# The release tool advances the embedded world, then admits graduates before writing it.
+execute_process(COMMAND "${PROGRAM}" --open-world --seconds 1 --admit-graduates
+        --save-world "${TEST_DIR}/release.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nAdmitted [0-9]+ school graduates at tick ([0-9]+)\n")
+    message(FATAL_ERROR "The release world was not advanced and saved with its graduates:\n${output}")
+endif()
+set(release_tick "${CMAKE_MATCH_1}")
+if(NOT output MATCHES "\nStored the world at tick ${release_tick} in ")
+    message(FATAL_ERROR "The release world was not saved at the admission tick:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/release.world" --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "^Loaded the open world of seed 4 at tick ${release_tick} with ")
+    message(FATAL_ERROR "The release world could not continue from its saved tick:\n${output}")
+endif()
+
+execute_process(COMMAND "${PROGRAM}" --open-world --seconds 1 --admit-graduates
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(result EQUAL 0 OR NOT output MATCHES "^--admit-graduates requires --open-world and --save-world FILE")
+    message(FATAL_ERROR "Admission outside release preparation was not refused:\n${output}")
+endif()

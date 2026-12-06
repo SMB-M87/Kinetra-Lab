@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 namespace evo {
@@ -375,7 +376,10 @@ Creature World::founder_creature(bool mutate, Role role) {
             chosen = &founder;
             break;
         }
-    const auto &founder = *chosen;
+    return make_founder_creature(*chosen, mutate);
+}
+
+Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     Creature creature;
     creature.position = free_point(settings_.creature_radius);
     // It faces the middle of the meadow; straight along +X when it stands there.
@@ -388,11 +392,27 @@ Creature World::founder_creature(bool mutate, Role role) {
     creature.learned = creature.brain;
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
-    creature.role = role;
+    creature.role = founder.role;
     creature.handicap = founder.handicap;
     creature.know_how = founder.know_how;
     creature.diligence = settings_.diligence;
     return creature;
+}
+
+void World::admit_founders(std::span<const Founder> arrivals) {
+    if (arrivals.empty())
+        return;
+    const auto limit = static_cast<std::size_t>(settings_.population_limit);
+    if (creatures_.size() > limit || arrivals.size() > limit - creatures_.size())
+        throw std::runtime_error("The release world has no room for all its school graduates");
+    if (arrivals.size() > std::numeric_limits<std::uint32_t>::max() - next_id_)
+        throw std::runtime_error("The release world has no creature IDs left for its school graduates");
+
+    creatures_.reserve(creatures_.size() + arrivals.size());
+    for (const auto &founder : arrivals) {
+        creatures_.push_back(make_founder_creature(founder, false));
+        ++tally_.rescued;
+    }
 }
 
 std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const {

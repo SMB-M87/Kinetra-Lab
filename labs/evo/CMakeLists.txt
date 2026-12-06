@@ -65,14 +65,14 @@ endforeach()
 add_custom_target(kinetra_evo_hold_schools ${evo_hold_schools} USES_TERMINAL VERBATIM)
 # Stores the open world of the release again, which the next build compiles in. No build runs
 # them: a release runs one of them once. `found` begins the world with the stored schools'
-# graduates; `advance` lets the stored world live on under today's rules. Both for ten
-# simulated minutes, a few seconds in a Release build.
+# graduates; `advance` lets the stored world live on under today's rules and tops up
+# its depleted schools before storing. Both simulate ten minutes in a few Release build seconds.
 set(evo_open_world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world)
 add_custom_target(kinetra_evo_found_open_world
     COMMAND kinetra_evo --graduates --habitat open --settle --seed 4 --seconds 600 --save-world ${evo_open_world}
     USES_TERMINAL VERBATIM)
 add_custom_target(kinetra_evo_advance_open_world
-    COMMAND kinetra_evo --open-world --seconds 600 --save-world ${evo_open_world}
+    COMMAND kinetra_evo --open-world --seconds 600 --admit-graduates --save-world ${evo_open_world}
     USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
