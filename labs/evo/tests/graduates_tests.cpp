@@ -1,4 +1,5 @@
 #include "evo/graduates.h"
+#include "evo/school_summaries.h"
 
 #include "evo/code.h"
 #include "evo/trials.h"
@@ -11,6 +12,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -287,4 +289,55 @@ TEST_CASE("a world of graduates has a founder per graduate, a tribe per school, 
     REQUIRE(count.tribes.size() == evo::habitats.size());
     for (const auto living : count.tribes)
         CHECK(living == 12);
+}
+
+namespace {
+/// Lines `text` takes in the launcher's text panel: 41 columns, wrapped at a space where one is,
+/// a line break starting a new line, as kinetra's LaunchMenu wraps it.
+std::size_t panel_lines(std::string_view text) {
+    constexpr std::size_t columns = 41;
+    std::size_t lines = 0;
+    while (!text.empty()) {
+        const auto line_end = std::min(text.find('\n'), text.size());
+        auto length = std::min(line_end, columns);
+        if (length < line_end && text[length] != ' ') {
+            const auto space = text.rfind(' ', length);
+            if (space != 0 && space != std::string_view::npos)
+                length = space;
+        }
+        text.remove_prefix(length);
+        while (text.starts_with(' '))
+            text.remove_prefix(1);
+        if (text.starts_with('\n'))
+            text.remove_prefix(1);
+        ++lines;
+    }
+    return lines;
+}
+} // namespace
+
+TEST_CASE("the schools' reports name the labs' schools, then the habitats', and fit the launcher's panel") {
+    const auto reports = evo::school_summaries();
+    std::vector<std::string> names;
+    for (const auto &report : reports) {
+        names.push_back(report.name);
+        CAPTURE(report.name);
+        CHECK_MESSAGE(panel_lines(report.text) <= 17, "the launcher's panel shows seventeen lines");
+        CHECK(report.text.find("tribe") != std::string::npos);
+    }
+    CHECK(names == std::vector<std::string>{"LAB: DEMO", "LAB: DOTIO", "LAB: I4SIM", "HABITAT: MEADOW",
+                                            "HABITAT: MAZE", "HABITAT: RIFT", "HABITAT: OPEN WORLD"});
+}
+
+TEST_CASE("a habitat's report counts its exam from the stored school") {
+    const auto reports = evo::school_summaries();
+    const auto &maze = evo::stored_school(evo::Habitat::maze);
+    const auto totals = evo::exam_totals(maze);
+    const auto &text = reports[4].text;
+    CAPTURE(text);
+    CHECK(text.find("won " + std::to_string(totals.won) + " of " + std::to_string(totals.duels())) !=
+          std::string::npos);
+    CHECK(text.find("tribe 1, blue") != std::string::npos);
+    CHECK(text.find(std::to_string(maze.course.class_seconds / 60) + " simulated minutes") !=
+          std::string::npos);
 }

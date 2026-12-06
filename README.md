@@ -87,7 +87,7 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. EVO in the launcher offers a meadow or a maze, each with or without hunters, a rift with or without tools, and on its second page a meadow with camps ([habitat page](docs/media/launcher-evo-habitats.png)); a duel, a creature's code and a film come from `kinetra_evo`. [Evo guide](labs/evo/README.md)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. EVO in the launcher offers HABITATS, SCHOOLS and OPEN WORLD ([page](docs/media/launcher-evo.png)): a meadow or a maze, each with or without hunters, a rift with or without tools, and a meadow with camps ([habitats](docs/media/launcher-evo-habitats.png)); where the creatures learned, with each school's report ([schools](docs/media/launcher-evo-schools.png)); and the world of the release; a duel, a creature's code and a film come from `kinetra_evo`. [Evo guide](labs/evo/README.md)
 
 | Scene | Clip |
 | --- | --- |

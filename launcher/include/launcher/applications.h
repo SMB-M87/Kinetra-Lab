@@ -12,9 +12,10 @@ namespace launcher {
 /// The bundled applications in menu order; the value is the registration index.
 enum class Variant { demo, dotio, i4sim, evo };
 
-/// What Evo's row offers, in the order of its configuration page; the value is the
-/// configuration index. The meadow and maze have hunter variants, the rift has a tools variant,
-/// and grazers can settle in the meadow with camps or in the open world.
+/// What Evo's row starts; the value is the configuration index. The habitats are the rows of
+/// its HABITATS page in this order, and the open world is a row of its configuration page. The
+/// meadow and maze have hunter variants, the rift has a tools variant, and grazers can settle in
+/// the meadow with camps or in the open world.
 enum class EvoHabitat {
     meadow,
     meadow_with_hunters,
@@ -25,8 +26,18 @@ enum class EvoHabitat {
     meadow_with_camps,
     open_world
 };
-/// Number of options on Evo's configuration page.
+/// Number of Evo's configurations: the habitats and the open world.
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::open_world) + 1;
+/// The rows of Evo's configuration page, in order: HABITATS and SCHOOLS open a page of their own,
+/// OPEN WORLD starts the world of the release (SMB-M87/Kinetra-Lab#577).
+enum class EvoPage { habitats, schools, open_world };
+/// Number of rows of Evo's configuration page.
+inline constexpr auto evo_page_rows = static_cast<std::size_t>(EvoPage::open_world) + 1;
+/// Number of rows of Evo's HABITATS page: every configuration but the open world.
+inline constexpr auto evo_habitat_rows = static_cast<std::size_t>(EvoHabitat::open_world);
+/// Number of rows of Evo's SCHOOLS page: the three labs' schools and the four habitats'
+/// (evo::school_summaries()). A row shows its report and starts nothing.
+inline constexpr std::size_t evo_school_rows = 7;
 
 /// Choices that apply to every launch of one program run.
 struct Options {
@@ -56,7 +67,8 @@ inline const kinetra::LauncherBindings bindings{std::nullopt, false};
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
-/// Evo with its first habitat, the meadow without hunters.
+/// Evo with its first habitat, the meadow without hunters, whose HABITATS page its settings
+/// panel returns to.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 
 } // namespace launcher

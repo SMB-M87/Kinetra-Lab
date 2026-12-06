@@ -105,18 +105,25 @@ void draw_caption(Canvas &canvas, std::string_view text, float center, float top
 } // namespace
 
 struct Tour::PanelMirror {
-    bool statistics{}, debug{}, frame_times{};
+    bool statistics{}, debug{}, frame_times{}, leading{};
+    /// Rows the session puts before the shared ones; a shared row's index is this much later.
+    std::size_t leading_rows;
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
 
-    PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport)
-        : overlay(kinetra_lab::settings_rows(
-              statistics, debug, frame_times, std::vector<std::string>(sim_lines, "LINE"),
-              // settings_rows adds the two lines every application shares.
-              std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"))) {
+    PanelMirror(std::size_t sim_lines, std::size_t debug_lines, std::size_t leading_count, Vec2 viewport)
+        : leading_rows(leading_count), overlay(rows(sim_lines, debug_lines)) {
         camera.viewport = viewport;
         overlay.update(input.tap(Key::control).next_frame(), camera);
+    }
+    std::vector<kinetra::SettingsRow> rows(std::size_t sim_lines, std::size_t debug_lines) {
+        auto shared = kinetra_lab::settings_rows(
+            statistics, debug, frame_times, std::vector<std::string>(sim_lines, "LINE"),
+            // settings_rows adds the two lines every application shares.
+            std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"));
+        shared.insert(shared.begin(), leading_rows, kinetra::ToggleRow{"ROW", &leading});
+        return shared;
     }
     /// Screen position of panel point {x, y}.
     Vec2 screen(float x, float y) const { return overlay.screen_point(camera.viewport, {x, y}); }
@@ -514,7 +521,8 @@ void Tour::click_menu_page_row(std::size_t row, std::size_t rows) {
 void Tour::click_menu_footer(kinetra::FooterButton button, std::size_t rows) {
     if (!in_menu() && !session().status().starts_with("Loadscreen"))
         throw std::runtime_error("The tour clicked a menu footer while a session runs outside i4sim's "
-                                 "blueprint screen");
+                                 "blueprint screen: " +
+                                 session().title() + ", under the caption \"" + shown_caption_ + "\"");
     // i4sim's blueprint screen is a menu with LAUNCHER on every page; a menu with as many
     // rows puts its footer where i4sim's is.
     const auto x = in_menu()
@@ -558,16 +566,17 @@ void Tour::step_row(std::string_view label, bool up, int times) {
     }
 }
 
-void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines) {
+void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines, std::size_t leading_rows) {
     tap({Key::control});
-    panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, viewport());
+    panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, leading_rows, viewport());
 }
 
 void Tour::click_setting(std::string_view label) {
     if (!panel_)
         throw std::logic_error("The tour clicked a settings row without an open panel");
     // On the row's label, right of its mark.
-    const Vec2 point = panel_->screen(64, panel_->overlay.row_y(kinetra_lab::settings_row(label)) + 3);
+    const Vec2 point = panel_->screen(
+        64, panel_->overlay.row_y(panel_->leading_rows + kinetra_lab::settings_row(label)) + 3);
     click_at(point);
     panel_->click(point);
 }

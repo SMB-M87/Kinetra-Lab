@@ -48,7 +48,8 @@ using kinetra::Vec2;
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3, dotio_sim_lines = 3, dotio_debug_lines = 3,
                       i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 3, evo_debug_lines = 2;
 /// Rows of the launcher's menu, of Dotio's difficulty page and of Evo's habitat page.
-constexpr std::size_t launcher_rows = 4, difficulty_rows = 3, habitat_rows = launcher::evo_habitat_count;
+constexpr std::size_t launcher_rows = 4, difficulty_rows = 3, evo_page_rows = launcher::evo_page_rows,
+                      habitat_rows = launcher::evo_habitat_rows, school_rows = launcher::evo_school_rows;
 /// The launcher's rows, from the top.
 constexpr std::size_t demo_row = 0, dotio_row = 1, i4sim_row = 2, evo_row = 3;
 /// The two showcase scenes and the floor the tour loads, as file names in the catalog.
@@ -867,6 +868,11 @@ void i4sim_part(Tour &tour) {
 constexpr auto evo_meadow = static_cast<std::size_t>(launcher::EvoHabitat::meadow),
                evo_hunted_maze = static_cast<std::size_t>(launcher::EvoHabitat::maze_with_hunters),
                evo_camps = static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps);
+constexpr auto evo_habitats_row = static_cast<std::size_t>(launcher::EvoPage::habitats),
+               evo_schools_row = static_cast<std::size_t>(launcher::EvoPage::schools);
+/// Rows of Evo's SCHOOLS page the pointer rests on: Demo's school, and the meadow's
+/// (evo::school_summaries()).
+constexpr std::size_t evo_lab_school_row = 0, evo_habitat_school_row = 3;
 /// Clicks on UPS's [+] that make a meadow run eight times as fast, each doubling it.
 constexpr int evo_fast = 3;
 /// One click more, sixteen times as fast: seven minutes of a settling meadow in half a minute.
@@ -988,9 +994,9 @@ Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const ev
 }
 
 /// Leaves the running habitat through HABITATS in the settings panel, to Evo's page of the
-/// launcher.
-void evo_to_habitats(Tour &tour) {
-    tour.open_settings(evo_sim_lines, evo_debug_lines);
+/// launcher. A settling world's panel starts with LIGHT FIRE WITH HAND, a row the others lack.
+void evo_to_habitats(Tour &tour, bool settling = false) {
+    tour.open_settings(evo_sim_lines, evo_debug_lines, settling ? 1 : 0);
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
@@ -1001,6 +1007,9 @@ void evo_part(Tour &tour) {
     tour.say("The fourth world is Evo.");
     tour.click_menu_page_row(evo_row, launcher_rows);
     tour.pause(0.6, 0.9);
+    // Evo's page: HABITATS, SCHOOLS and OPEN WORLD; the habitats are a page of their own.
+    tour.click_menu_page_row(evo_habitats_row, evo_page_rows);
+    tour.pause(0.5, 0.8);
     const auto habitats = tour.menu_layout(habitat_rows);
     tour.move_to(habitats.row_center(evo_hunted_maze) + Vec2{50, 2});
     tour.pause(0.3, 0.5);
@@ -1178,9 +1187,25 @@ void evo_part(Tour &tour) {
              "children. Nobody wrote that rule. Evolution found it.");
     tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
     tour.listen();
-    tour.caption("HABITATS, THEN BACK TO THE LAUNCHER");
-    evo_to_habitats(tour);
+    tour.caption("HABITATS, BACK, AND SCHOOLS: WHERE EVO'S CREATURES LEARNED");
+    evo_to_habitats(tour, true);
     tour.click_menu_footer(kinetra::FooterButton::launcher, habitat_rows);
+    tour.pause(0.5, 0.8);
+    tour.click_menu_page_row(evo_schools_row, evo_page_rows);
+    if (!tour.in_menu() || tour.menu().page_title() != "SCHOOLS")
+        throw std::runtime_error("BACK and SCHOOLS did not open Evo's page of schools");
+    tour.say("Under schools, Evo shows where its creatures learned: from the other three labs, and "
+             "in each habitat, whose best creatures found the open world.");
+    const auto schools = tour.menu_layout(school_rows);
+    for (const auto school : {evo_lab_school_row, evo_habitat_school_row}) {
+        tour.move_to(schools.row_center(school) + Vec2{40, 2});
+        tour.pause(2.4, 3.0);
+    }
+    tour.listen();
+    tour.caption("BACK, THEN THE LAUNCHER");
+    tour.click_menu_footer(kinetra::FooterButton::launcher, school_rows);
+    tour.pause(0.4, 0.6);
+    tour.click_menu_footer(kinetra::FooterButton::launcher, evo_page_rows);
     tour.wait(0.9);
     tour.caption("");
     tour.keep_corner_free(0);
