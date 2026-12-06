@@ -107,6 +107,11 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:stored-schools PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
         "\n +meadow +8 +900 +48 [^\n]+\n +maze +8 +900 +48 [^\n]+\n +rift +8 +900 +48 [^\n]+\n +open +8 +900 +48 ")
+    # A world of graduates: no lab's school, and a census column per habitat's school.
+    add_test(NAME kinetra_evo_arguments:graduates COMMAND kinetra_evo --graduates --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION
+        "^Graduates: 32 of the schools of the meadow \\(tribe 0\\), the maze \\(tribe 1\\), the rift \\(tribe 2\\) and the open world \\(tribe 3\\)\n +seconds +creatures +meadow +maze +rift +open +food [^\n]+\n +0 +48 +12 +12 +12 +12 +160 ")
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
@@ -121,6 +126,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:duel-missing-file kinetra_e
     "^Cannot read no-such-file.evo" --duel no-such-file.evo EVO1-AAAA --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:stored-schools-and-seed kinetra_evo
     "^--stored-schools takes no other option" --stored-schools --seed 3)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:graduates-and-school kinetra_evo
+    "^--graduates founds a world of the stored schools' graduates" --graduates --school demo --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-alone kinetra_evo
     "^--classes and --exam-seconds are for --hold-school FILE" --classes 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-and-hunters kinetra_evo

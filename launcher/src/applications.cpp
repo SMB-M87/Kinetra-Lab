@@ -3,6 +3,7 @@
 #include "demo/zoom.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/graduates.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
 #include "i4sim/presentation/session.h"
@@ -33,6 +34,9 @@ struct EvoStart {
     bool hunters;
     bool tools{};
     bool settling{};
+    /// The world of the release: founded by the graduates of the stored schools on the open
+    /// world's own seed, whatever the launcher's.
+    bool release{};
 };
 /// Indexed by EvoHabitat.
 constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
@@ -42,7 +46,7 @@ constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"RIFT", evo::Habitat::rift, false},
                                 {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
                                 {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
-                                {"OPEN WORLD", evo::Habitat::open, false, false, true}};
+                                {"OPEN WORLD", evo::Habitat::open, false, false, true, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 
 /// Evo's founders once they went to school: they follow from the seed alone, and the schools
@@ -59,14 +63,18 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
     const auto &start = evo_starts[index];
-    if (kept.grazers.empty())
-        kept.grazers = school::grazer_founders(seed, school::Schools::all);
-    auto founders = kept.grazers;
     evo::WorldSettings settings;
     settings.habitat = start.habitat;
     settings.tools = start.tools;
     settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
+    // The graduates are compiled in, so the world of the release starts without a school.
+    if (start.release)
+        return evo::create_session(evo::open_world_seed, evo::graduate_founders(evo::stored_schools()),
+                                   settings);
+    if (kept.grazers.empty())
+        kept.grazers = school::grazer_founders(seed, school::Schools::all);
+    auto founders = kept.grazers;
     if (start.hunters) {
         if (!kept.hunter)
             kept.hunter = school::hunter_founder(seed, school::HunterSchool::demo);
