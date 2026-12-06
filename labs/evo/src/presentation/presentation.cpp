@@ -473,10 +473,14 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy));
     kinetra::hud::draw_line(runtime, line, 2, kinetra::hud::statistics_color);
-    std::snprintf(line, sizeof line, "TIME %.0f S  BIRTHS %lu  STARVED %lu  AGED %lu  EATEN %lu  SEED %u%s",
+    // A world a hand scattered food in says so, beside the numbers that are no longer the lab's own.
+    const auto touched = tally.scattered > 0
+                             ? "  TOUCHED: FOOD " + std::to_string(tally.scattered) + " BY HAND"
+                             : std::string();
+    std::snprintf(line, sizeof line, "TIME %.0f S  BIRTHS %lu  STARVED %lu  AGED %lu  EATEN %lu  SEED %u%s%s",
                   world.seconds(), static_cast<unsigned long>(tally.births),
                   static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
-                  static_cast<unsigned long>(tally.eaten), application.seed(),
+                  static_cast<unsigned long>(tally.eaten), application.seed(), touched.c_str(),
                   application.paused ? "  PAUSED" : "");
     kinetra::hud::draw_line(runtime, line, 1, kinetra::hud::statistics_color);
     if (world.rift_gate()) {

@@ -20,6 +20,8 @@ namespace evo {
 struct Commands {
     /// A world point that was clicked: selects the creature there, or none.
     std::optional<kinetra::Vec2> select{};
+    /// A world point the hand scatters food at (World::scatter_food), also while paused.
+    std::optional<kinetra::Vec2> scatter{};
     /// Wheel steps of zoom, positive inward.
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.

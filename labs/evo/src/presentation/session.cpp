@@ -20,7 +20,8 @@ class EvoSession final : public Session {
     // Declared after the application whose flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                   {"CLICK  FOLLOW A CREATURE", "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA"},
+                                   {"CLICK  FOLLOW A CREATURE", "RIGHT CLICK  SCATTER FOOD", "SPACE  PAUSE",
+                                    "WASD / ARROWS  FREE CAMERA"},
                                    {}),
         &application_.debug,
         {"HABITATS", kinetra::SessionRequest::configurations}};
@@ -56,6 +57,12 @@ class EvoSession final : public Session {
                         commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
                     else
                         commands.select = camera.screen_to_world(input.mouse);
+                }
+                // The hand: food where the pointer is, unless a panel lies under it.
+                if (input.right_clicked) {
+                    const kinetra::Aabb pointer{input.mouse, input.mouse};
+                    if (!application_.selected() || !brain_panel(camera.viewport).bounds.overlaps(pointer))
+                        commands.scatter = camera.screen_to_world(input.mouse);
                 }
             }
         }

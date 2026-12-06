@@ -255,3 +255,19 @@ TEST_CASE("the debug menu has the run rows, and its rows act on the application"
     CHECK(application.layers.goals);
     CHECK(application.layers.terrain);
 }
+
+TEST_CASE("the hand scatters food where it is asked, also while paused, and the status says so") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.paused = true;
+    const auto before = application.world().food().size();
+    CHECK(application.status().find("scattered") == std::string::npos);
+    evo::Commands hand;
+    hand.scatter = kinetra::Vec2{2, 1};
+    application.advance(1, hand, camera);
+    CHECK(application.world().ticks() == 0);
+    CHECK(application.world().food().size() > before);
+    CHECK(application.status().find(" scattered " + std::to_string(application.world().tally().scattered)) !=
+          std::string::npos);
+}

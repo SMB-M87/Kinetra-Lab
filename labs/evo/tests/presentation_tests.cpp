@@ -574,3 +574,26 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     recording.speed = 0;
     CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
 }
+
+TEST_CASE("a right click in the window scatters food under the pointer, and the run says it was touched") {
+    kinetra::Runtime runtime("Evo hand", 1280, 800);
+    auto session = evo::create_session(1, wanderers(1), {});
+    auto &application = session->application();
+    application.paused = true;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto before = application.world().food().size();
+    // The middle of the window lies over the meadow: food falls there, though the run is paused.
+    const kinetra::Vec2 middle = runtime.camera.viewport / 2;
+    const auto aimed = runtime.camera.screen_to_world(middle);
+    input.move_to(middle).click(kinetra::MouseButton::right);
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(application.world().ticks() == 0);
+    REQUIRE(application.world().food().size() > before);
+    CHECK(kinetra::distance(application.world().food().back(), aimed) <=
+          application.world().settings().hand_radius);
+    CHECK(session->status().find(" scattered ") != std::string::npos);
+}
