@@ -40,7 +40,7 @@ env:
 jobs:
   # Decides whether this pull request, or a push to main, can change the build or the tests,
   # with the decision of the release workflow (tools/release/needs_build.sh): not when Lab
-  # changed only Markdown, docs/ or .agents/, apart from README.md, docs/media/ and the
+  # changed only Markdown, docs/, .agents/ or the issue forms, apart from README.md, docs/media/ and the
   # blueprints, which a test reads or the build copies, and a moved Kinetra pointer brings
   # only Markdown, docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart
   # from Kinetra's README.md and docs/media/, which a test reads. Then the build and test

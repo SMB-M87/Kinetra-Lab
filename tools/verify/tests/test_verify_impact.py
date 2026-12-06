@@ -100,10 +100,13 @@ class ParseTests(unittest.TestCase):
 class PatternTests(unittest.TestCase):
     def test_build_free_patterns_come_from_needs_build(self):
         self.assertEqual(set(PATTERNS), set(vi.PATTERN_NAMES))
-        for path in ("docs/roadmap.md", "AGENTS.md", ".agents/skills/x/SKILL.md", "docs/design/a.png"):
+        for path in ("docs/roadmap.md", "AGENTS.md", ".agents/skills/x/SKILL.md", "docs/design/a.png",
+                     ".github/ISSUE_TEMPLATE/bug.yml", ".github/pull_request_template.md"):
             with self.subTest(path=path):
                 self.assertEqual(plan_for([path]).level, "Docs")
-        for path in ("README.md", "docs/media/clip.gif", "labs/i4sim/blueprints/README.md"):
+        # Lab's CI and its configuration under .github/ are build input; only GitHub's forms are not.
+        for path in ("README.md", "docs/media/clip.gif", "labs/i4sim/blueprints/README.md",
+                     ".github/workflows/ci.yml", ".github/dependabot.yml"):
             with self.subTest(path=path):
                 self.assertNotEqual(plan_for([path]).level, "Docs")
 

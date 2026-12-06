@@ -5,7 +5,8 @@
 #
 # Usage: tools/release/needs_build.sh <base> <head>
 #   Run from a Lab checkout of <head> with full history. Prints "false" only when every
-#   changed Lab path is Markdown, docs/ or .agents/, except the three below, and, for a
+#   changed Lab path is Markdown, docs/, .agents/ or an issue form (.github/ISSUE_TEMPLATE/),
+#   except the three below, and, for a
 #   moved external/Kinetra pointer, every path of that Kinetra range is Markdown, docs/,
 #   .agents/, .claude/, .codex/config.toml, .github/ or tools/, except the two below.
 #   Prints "true" otherwise and on any doubt: a missing or unrelated base, a failed
@@ -15,7 +16,7 @@
 # always build: kinetra_capture_tests reads README.md and checks docs/media/, in Lab and in
 # Kinetra (the shared-UI GIFs), and the labs/i4sim/blueprints/ directory, its README
 # included, is copied next to every executable and into the zip. Lab's .github/ is not among
-# the paths because it is Lab's own CI; Kinetra's .claude/ and .codex/config.toml hold agent
+# the paths because it is Lab's own CI, apart from GitHub's issue forms, which no workflow reads; Kinetra's .claude/ and .codex/config.toml hold agent
 # session settings, its .github/ is Kinetra's CI, and its tools/ hold helpers that no
 # build step runs (CI's docs check, which runs on every pull
 # request, uses check_docs.py). The zip's own README comes from
@@ -31,7 +32,7 @@ fi
 base="$1"
 head="$2"
 # ^$ keeps the empty line of an empty diff out of the paths that are left.
-docs='(\.md$|^docs/|^\.agents/|^$)'
+docs='(\.md$|^docs/|^\.agents/|^\.github/ISSUE_TEMPLATE/|^$)'
 read_anyway='(^README\.md$|^docs/media/|^labs/i4sim/blueprints/)'
 kinetra_unread='(\.md$|^docs/|^\.agents/|^\.claude/|^\.codex/config\.toml$|^\.github/|^tools/|^$)'
 kinetra_read_anyway='(^README\.md$|^docs/media/)'
@@ -71,7 +72,7 @@ has_match() {
 }
 
 keep_outside "^external/Kinetra\$|$docs" "$files"
-[[ -z "$left" ]] || build "Lab files outside Markdown, docs/ and .agents/ changed"
+[[ -z "$left" ]] || build "Lab files outside Markdown, docs/, .agents/ and the issue forms changed"
 if has_match "$read_anyway" "$files"; then
     build "README.md, docs/media/ or labs/i4sim/blueprints/ changed, which a test reads or the build copies"
 fi
