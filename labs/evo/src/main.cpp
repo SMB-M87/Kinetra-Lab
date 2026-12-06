@@ -176,14 +176,8 @@ Schools schools_of(const std::string &name) {
 }
 
 evo::Habitat habitat_of(std::string_view name) {
-    if (name == "meadow")
-        return evo::Habitat::meadow;
-    if (name == "maze")
-        return evo::Habitat::maze;
-    if (name == "rift")
-        return evo::Habitat::rift;
-    if (name == "open")
-        return evo::Habitat::open;
+    if (const auto habitat = evo::habitat_named(name))
+        return *habitat;
     throw std::invalid_argument("Unknown habitat " + std::string(name) + ": meadow, maze, rift or open");
 }
 
@@ -205,20 +199,6 @@ std::string_view handicap_name(evo::Handicap handicap) {
         return "mute";
     }
     throw std::invalid_argument("Unknown handicap");
-}
-
-std::string_view habitat_name(evo::Habitat habitat) {
-    switch (habitat) {
-    case evo::Habitat::meadow:
-        return "meadow";
-    case evo::Habitat::maze:
-        return "maze";
-    case evo::Habitat::rift:
-        return "rift";
-    case evo::Habitat::open:
-        return "open";
-    }
-    throw std::invalid_argument("Unknown habitat");
 }
 
 /// The founders of a run for `seed` (evo::school::founders); prints what each school did, and
@@ -425,7 +405,7 @@ void print_tournament(const std::vector<std::string> &given, const TournamentRul
     for (std::size_t index = 0; index < entries.size(); ++index)
         standings.push_back({index + 1});
     std::cout << "Tournament: " << entries.size() << " grazers, " << rules.seconds << " s per leg, seed "
-              << rules.seed << " (" << habitat_name(rules.habitat)
+              << rules.seed << " (" << evo::habitat_name(rules.habitat)
               << (rules.patches ? ", food in patches" : "") << ")\n";
     for (std::size_t left = 0; left < entries.size(); ++left) {
         for (std::size_t right = left + 1; right < entries.size(); ++right) {
@@ -663,7 +643,7 @@ int main(int argc, char **argv) {
         start.settings.diligence = diligence.value_or(start.settings.diligence);
         start.settings.diligence_drift = drift.value_or(start.settings.diligence_drift);
         if (habitat != evo::Habitat::meadow)
-            std::cout << "Habitat: " << habitat_name(habitat) << '\n';
+            std::cout << "Habitat: " << evo::habitat_name(habitat) << '\n';
         if (patches)
             std::cout << "Food: in " << start.settings.food_patches << " patches\n";
         if (settle)

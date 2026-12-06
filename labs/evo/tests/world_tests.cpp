@@ -824,3 +824,17 @@ TEST_CASE("imitating a better fed neighbor spreads foraging, and is not inherite
         CHECK(eaten(seed, 0.03f) > eaten(seed, 0) * 5 / 4);
     }
 }
+
+TEST_CASE("a habitat's name is the word the program and the lab's files use, and reads back") {
+    CHECK(evo::habitat_name(evo::Habitat::meadow) == "meadow");
+    CHECK(evo::habitat_name(evo::Habitat::maze) == "maze");
+    CHECK(evo::habitat_name(evo::Habitat::rift) == "rift");
+    CHECK(evo::habitat_name(evo::Habitat::open) == "open");
+    for (const auto habitat :
+         {evo::Habitat::meadow, evo::Habitat::maze, evo::Habitat::rift, evo::Habitat::open})
+        CHECK(evo::habitat_named(evo::habitat_name(habitat)) == habitat);
+    CHECK_FALSE(evo::habitat_named("desert"));
+    CHECK_FALSE(evo::habitat_named("Maze"));
+    CHECK_FALSE(evo::habitat_named(""));
+    CHECK_THROWS_AS(evo::habitat_name(static_cast<evo::Habitat>(99)), std::invalid_argument);
+}

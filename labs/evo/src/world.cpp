@@ -64,6 +64,27 @@ kinetra::ConvexShape wall(kinetra::Vec2 low, kinetra::Vec2 high) {
 }
 } // namespace
 
+std::string_view habitat_name(Habitat habitat) {
+    switch (habitat) {
+    case Habitat::meadow:
+        return "meadow";
+    case Habitat::maze:
+        return "maze";
+    case Habitat::rift:
+        return "rift";
+    case Habitat::open:
+        return "open";
+    }
+    throw std::invalid_argument("Unknown habitat");
+}
+
+std::optional<Habitat> habitat_named(std::string_view name) {
+    for (const auto habitat : {Habitat::meadow, Habitat::maze, Habitat::rift, Habitat::open})
+        if (name == habitat_name(habitat))
+            return habitat;
+    return std::nullopt;
+}
+
 void validate(const WorldSettings &s) {
     const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
     const auto share = [](float value) { return value >= 0 && value <= 1; };
