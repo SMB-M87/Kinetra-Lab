@@ -193,8 +193,18 @@ jobs:
             fi
           } > notes.md
           gh release delete tour-preview --cleanup-tag --yes || true
+          # A release deleted on GitHub's page leaves its tag, and the delete above then finds no
+          # release and leaves it too. gh release create keeps a tag that exists and ignores
+          # --target, so the preview would name an old commit (#568). Delete the tag itself.
+          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/tour-preview" > /dev/null 2>&1 || true
           gh release create tour-preview "${files[@]}" \
             --prerelease \
             --target "${GITHUB_SHA}" \
             --title "Kinetra-Lab tour preview" \
             --notes-file notes.md
+          # A version's tag takes the preview only when its tag names the tagged commit.
+          tagged=$(gh api "repos/$GH_REPO/commits/tour-preview" --jq .sha)
+          if [[ $tagged != "$GITHUB_SHA" ]]; then
+            echo "::error title=Stale preview tag::tour-preview names ${tagged::7}, not ${GITHUB_SHA::7}."
+            exit 1
+          fi
