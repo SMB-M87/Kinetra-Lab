@@ -1,33 +1,58 @@
 #!/bin/bash
+# Records the footage of the v0.2.0 video with the directed Evo build (director.patch): every
+# shot is 1920x1080 at 30 frames per second, with a JSON line per frame of where its subject
+# and the camps nearby are on screen. Usage: shoot.sh KINETRA_EVO [SHOT...]
 set -eu
-
-export SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
+export SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=${LP_NUM_THREADS:-3}
 bin=$1
+shift
 dir=$KINETRA_FILM_WORK
-take(){
-    local name=$1
-    shift
+wanted=" $* "
+take() {
+    local name=$1 spec=$2
+    shift 2
+    [[ $wanted == "  " || $wanted == *" $name "* ]] || return 0
     local fifo="$dir/$name.fifo"
+    rm -f "$fifo"
     mkfifo "$fifo"
-    ffmpeg -y -hide_banner -loglevel error -f image2pipe -framerate 20 -vcodec pam -i "$fifo" -c:v libx264 -preset ultrafast -crf 13 -threads 2 -pix_fmt yuv420p "$dir/$name.mp4" &
+    ffmpeg -y -hide_banner -loglevel error -f image2pipe -framerate 30 -vcodec pam -i "$fifo" \
+        -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p "$dir/$name.mp4" &
     local encoder=$!
-    if ! EVO_SHOT="$name" "$bin" "$@" --record "$fifo" >"$dir/$name.log" 2>&1; then
+    if ! EVO_FILM="fps=30 $spec track=$dir/$name.jsonl" "$bin" "$@" --record "$fifo" > "$dir/$name.log" 2>&1; then
         kill "$encoder" || true
         cat "$dir/$name.log"
         exit 1
     fi
     wait "$encoder"
     rm "$fifo"
+    echo "shot $name" >&2
 }
-take open --open-world --seconds 48 --speed 3
-take brain --open-world --brain --seconds 21 --speed 1
-take hand --open-world --seconds 14 --speed 1
-take rift --school demo --seed 7 --habitat rift --experience --tools --seconds 108 --speed 8
-"$bin" --seed 1 --settle --seconds 1650 --save-world "$dir/industrial.world" >"$dir/census.log"
-take industry --load-world "$dir/industrial.world" --seconds 70 --speed 4
-take camp --open-world --seconds 60 --speed 4
-take firehand --open-world --seconds 9 --speed 1
-take patches --seed 1 --patches --seconds 104 --speed 8
+world() { # name seconds evo-args...
+    local name=$1 seconds=$2
+    shift 2
+    [[ -f $dir/$name.world ]] || "$bin" "$@" --seconds "$seconds" --save-world "$dir/$name.world" > "$dir/$name.census" 2>&1
+}
+world industrial 1650 --seed 1 --settle
+world early 85 --seed 1 --settle
+world continued 600 --open-world
 
-"$bin" --open-world --seconds 600 --save-world "$dir/continued.world" >"$dir/continuation.log"
-take continued --load-world "$dir/continued.world" --seconds 60 --speed 3
+# The cold open: a cart puller at an industrial camp, the camera pulls back to reveal the camp.
+take cold "follow=miner zoom=0:78,120:78,420:38 smooth=3 frames=480" --load-world "$dir/industrial.world" --seconds 32 --speed 2
+# One grazer, close, then the whole meadow.
+take meadow "follow=grazer zoom=0:64,300:64,560:24 smooth=2 frames=720" --seed 3 --hunters demo --seconds 20 --speed 1
+# The first fire of seed 1, at 101.3 simulated seconds.
+take fire "follow=camp_fire tribe=0 subject=carrier_far subject_at=200 offset=6,1 zoom=0:44,480:60,700:60 smooth=4 frames=760" --load-world "$dir/early.world" --seconds 26 --speed 1
+# A grazer that knows every craft.
+take knower "follow=knower zoom=0:62 smooth=3 speed=0:1.5 frames=480" --load-world "$dir/industrial.world" --seconds 24 --speed 1
+# The industrial camp: kiln, field, engine, huts and mine.
+take industry "follow=camp_industry zoom=0:30,540:44 smooth=4 frames=540" --load-world "$dir/industrial.world" --seconds 54 --speed 3
+# The open world at minute ten, and the same world at minute twenty.
+take open "follow=camp_fire zoom=0:40,120:40,480:11 smooth=2 frames=660" --open-world --seconds 36 --speed 2
+take later "follow=camp_fire zoom=0:11,420:13 smooth=2 frames=480" --load-world "$dir/continued.world" --seconds 28 --speed 2
+# The brain inspector: a click selects the creature and locks the camera on it, then it is named.
+take brain "follow=carrier zoom=0:40,60:52 smooth=3 select=24 name=54 type=66 frames=780" --open-world --seconds 26 --speed 1
+# The hand.
+take hand "follow=carrier zoom=0:56 smooth=3 feed=50,150 frames=300" --open-world --seconds 10 --speed 1
+# The rift with tools, and food in patches.
+take rift "follow=none zoom=0:15 frames=420" --school demo --seed 7 --habitat rift --experience --tools --seconds 112 --speed 8
+take patches "follow=none zoom=0:15 frames=360" --seed 1 --patches --seconds 96 --speed 8

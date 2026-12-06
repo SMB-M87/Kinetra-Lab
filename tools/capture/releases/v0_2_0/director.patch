@@ -1,0 +1,461 @@
+diff --git a/labs/evo/include/evo/film/director.inc b/labs/evo/include/evo/film/director.inc
+new file mode 100644
+index 0000000..6811907
+--- /dev/null
++++ b/labs/evo/include/evo/film/director.inc
+@@ -0,0 +1,395 @@
++// Film director for the release video (tools/capture/releases/v0_2_0): applied as a patch for
++// the render only. Reads EVO_FILM ("key=value key=value ..."), moves the camera after each
++// advance so that it follows a subject smoothly, eases the zoom and the speed between keys,
++// clicks where a shot asks, writes 1920x1080 frames as PAM, and logs per frame where the
++// subject and the nearby camps are on screen, so the editor can attach labels to them.
++#pragma once
++
++#include "evo/application.h"
++#include "evo/presentation/presentation.h"
++#include "evo/presentation/recording.h"
++
++#include <kinetra/view/synthetic_input.h>
++
++#include <algorithm>
++#include <bit>
++#include <cmath>
++#include <cstdlib>
++#include <fstream>
++#include <iostream>
++#include <map>
++#include <optional>
++#include <ostream>
++#include <sstream>
++#include <string>
++#include <vector>
++
++namespace evo::film {
++
++class Director {
++    struct Key {
++        double frame, value;
++    };
++    Application &app_;
++    std::map<std::string, std::string> spec_;
++    bool active_{};
++    int fps_{30};
++    std::vector<Key> zoom_, speed_;
++    std::string follow_{"none"};
++    int tribe_{-1};
++    double smooth_{2.5};
++    std::optional<std::uint32_t> subject_;
++    std::optional<kinetra::Vec2> point_;
++    std::optional<std::size_t> camp_;
++    std::ofstream track_;
++    std::size_t events_seen_{};
++    kinetra::Vec2 offset_{};
++
++    static std::vector<Key> keys(const std::string &text) {
++        std::vector<Key> out;
++        std::stringstream in(text);
++        std::string item;
++        while (std::getline(in, item, ',')) {
++            const auto colon = item.find(':');
++            if (colon == std::string::npos)
++                out.push_back({0, std::stod(item)});
++            else
++                out.push_back({std::stod(item.substr(0, colon)), std::stod(item.substr(colon + 1))});
++        }
++        return out;
++    }
++    static double eased(const std::vector<Key> &k, double frame, double fallback) {
++        if (k.empty())
++            return fallback;
++        if (frame <= k.front().frame)
++            return k.front().value;
++        for (std::size_t i = 1; i < k.size(); ++i)
++            if (frame <= k[i].frame) {
++                double u = (frame - k[i - 1].frame) / std::max(1.0, k[i].frame - k[i - 1].frame);
++                u = u * u * (3 - 2 * u);
++                // Zoom eases in log space, so a push-in feels even.
++                return std::exp(std::log(k[i - 1].value) + (std::log(k[i].value) - std::log(k[i - 1].value)) * u);
++            }
++        return k.back().value;
++    }
++    std::vector<int> frames_of(const std::string &key) const {
++        std::vector<int> out;
++        if (!spec_.count(key))
++            return out;
++        std::stringstream in(spec_.at(key));
++        std::string item;
++        while (std::getline(in, item, ','))
++            out.push_back(std::stoi(item));
++        return out;
++    }
++    bool at(const std::string &key, std::size_t frame) const {
++        const auto list = frames_of(key);
++        return std::find(list.begin(), list.end(), static_cast<int>(frame)) != list.end();
++    }
++    const Creature *find(std::uint32_t id) const {
++        for (const auto &c : app_.world().creatures())
++            if (c.id == id)
++                return &c;
++        return nullptr;
++    }
++    const Camp *own_camp(const Creature &c) const {
++        const Camp *best = nullptr;
++        float d = 1e9f;
++        for (const auto &camp : app_.world().camps())
++            if (camp.tribe == c.tribe) {
++                const float e = kinetra::length(camp.center - c.position);
++                if (e < d) {
++                    d = e;
++                    best = &camp;
++                }
++            }
++        return best;
++    }
++    double score(const Creature &c) const { return score(c, follow_); }
++    double score(const Creature &c, const std::string &follow_) const {
++        if (tribe_ >= 0 && c.tribe != tribe_)
++            return -1;
++        const bool grazer = c.role == Role::grazer;
++        const int carried = c.carried[0] + c.carried[1];
++        const Camp *camp = own_camp(c);
++        const double near = camp ? kinetra::length(camp->center - c.position) : 1e9;
++        const double age = std::min<double>(c.age, 600) / 600;
++        if (follow_ == "carrier")
++            return grazer && carried > 0 && camp && camp->fire && near < 14 ? 10 + carried + age - near / 20 : -1;
++        if (follow_ == "carrier_any")
++            return grazer && carried > 0 && camp && near < 20 ? 10 + carried + age - near / 10 : -1;
++        if (follow_ == "carrier_far")
++            return grazer && carried > 0 && camp && near > 5 && near < 16 ? 10 + carried + near / 10 : -1;
++        if (follow_ == "miner")
++            return grazer && c.cart && camp && camp->mine ? 10 + carried + age - near / 20 : -1;
++        if (follow_ == "cart")
++            return grazer && c.cart ? 10 + carried + age - near / 40 : -1;
++        if (follow_ == "knower")
++            return grazer ? std::popcount(c.know_how) * 5 + age + c.children : -1;
++        if (follow_ == "children")
++            return grazer ? c.children + age : -1;
++        if (follow_ == "elder")
++            return grazer ? c.energy + age * 3 : -1;
++        if (follow_ == "hunter")
++            return c.role == Role::hunter ? 10 + age : -1;
++        if (follow_ == "grazer")
++            return grazer ? 1 + c.energy + age : -1;
++        return -1;
++    }
++    const Creature *pick(std::optional<kinetra::Vec2> near) const { return pick(near, follow_); }
++    const Creature *pick(std::optional<kinetra::Vec2> near, const std::string &mode) const {
++        const Creature *best = nullptr;
++        double best_score = -1;
++        for (const auto &c : app_.world().creatures()) {
++            double s = score(c, mode);
++            if (s < 0)
++                continue;
++            if (near)
++                s -= kinetra::length(c.position - *near) / 4;
++            if (!best || s > best_score) {
++                best = &c;
++                best_score = s;
++            }
++        }
++        return best;
++    }
++    std::optional<std::size_t> pick_camp() const {
++        std::optional<std::size_t> best;
++        int best_score = -1;
++        const auto camps = app_.world().camps();
++        for (std::size_t i = 0; i < camps.size(); ++i) {
++            const auto &camp = camps[i];
++            if (tribe_ >= 0 && camp.tribe != tribe_)
++                continue;
++            int s = 0;
++            if (follow_ == "camp_cold")
++                s = camp.hearth && !camp.fire ? 1 : 0;
++            else if (follow_ == "camp_fire")
++                s = int(camp.fire) * 4 + int(camp.hut_count) + int(camp.field.has_value()) * 2;
++            else
++                s = int(camp.fire) + int(camp.field.has_value()) * 2 + int(camp.engine) * 4 +
++                    int(camp.mine.has_value()) * 8 + int(camp.kiln.has_value()) * 3;
++            if (s > best_score) {
++                best = i;
++                best_score = s;
++            }
++        }
++        return best;
++    }
++    std::optional<kinetra::Vec2> target(std::size_t frame) {
++        if (follow_ == "point" && point_)
++            return *point_;
++        if (follow_.rfind("camp", 0) == 0) {
++            const auto camps = app_.world().camps();
++            if (!camp_ || *camp_ >= camps.size())
++                camp_ = pick_camp();
++            if (camp_ && *camp_ < camps.size()) {
++                // A camp shot may still name a creature to label: the one that best fits
++                // `subject`, kept while it lives.
++                const std::size_t from = spec_.count("subject_at") ? std::stoul(spec_.at("subject_at")) : 0;
++                if (spec_.count("subject") && frame >= from && !(subject_ && find(*subject_)))
++                    if (const auto *n = pick(camps[*camp_].center, spec_.at("subject")))
++                        subject_ = n->id;
++                return camps[*camp_].center + offset_;
++            }
++            return std::nullopt;
++        }
++        if (follow_ == "none")
++            return std::nullopt;
++        const Creature *c = subject_ ? find(*subject_) : nullptr;
++        if (!c) {
++            const auto *n = pick(point_);
++            if (n) {
++                subject_ = n->id;
++                c = n;
++                std::cerr << "film: frame " << frame << " follows creature " << n->id << '\n';
++            }
++        }
++        if (c)
++            point_ = c->position;
++        return c ? std::optional(c->position + offset_) : std::nullopt;
++    }
++    static void vec(std::ostream &o, const kinetra::Camera2D &cam, kinetra::Vec2 p) {
++        const auto s = cam.world_to_screen(p);
++        o << '[' << std::lround(s.x) << ',' << std::lround(s.y) << ']';
++    }
++
++  public:
++    Director(Application &app, const Recording &) : app_(app) {
++        const char *text = std::getenv("EVO_FILM");
++        if (!text)
++            return;
++        active_ = true;
++        std::stringstream in(text);
++        std::string item;
++        while (in >> item) {
++            const auto eq = item.find('=');
++            spec_[item.substr(0, eq)] = eq == std::string::npos ? "1" : item.substr(eq + 1);
++        }
++        if (spec_.count("fps"))
++            fps_ = std::stoi(spec_["fps"]);
++        if (spec_.count("zoom"))
++            zoom_ = keys(spec_["zoom"]);
++        if (spec_.count("speed"))
++            speed_ = keys(spec_["speed"]);
++        if (spec_.count("follow"))
++            follow_ = spec_["follow"];
++        if (spec_.count("tribe"))
++            tribe_ = std::stoi(spec_["tribe"]);
++        if (spec_.count("smooth"))
++            smooth_ = std::stod(spec_["smooth"]);
++        if (spec_.count("at")) {
++            const auto c = spec_["at"].find(',');
++            point_ = kinetra::Vec2{std::stof(spec_["at"].substr(0, c)), std::stof(spec_["at"].substr(c + 1))};
++        }
++        if (spec_.count("offset")) {
++            const auto c = spec_["offset"].find(',');
++            offset_ = kinetra::Vec2{std::stof(spec_["offset"].substr(0, c)), std::stof(spec_["offset"].substr(c + 1))};
++        }
++        if (spec_.count("track"))
++            track_.open(spec_["track"]);
++        app_.statistics = spec_.count("stats") && spec_["stats"] == "1";
++        events_seen_ = app_.world().chronicle().size();
++    }
++    bool active() const { return active_; }
++    std::size_t frames(std::size_t fallback) const {
++        return active_ && spec_.count("frames") ? std::stoul(spec_.at("frames")) : fallback;
++    }
++    double frame_seconds(double fallback) const { return active_ ? 1.0 / fps_ : fallback; }
++
++    void before(std::size_t frame, const kinetra::Camera2D &camera, kinetra::SyntheticInput &input) {
++        if (!active_)
++            return;
++        if (!speed_.empty()) {
++            double s = eased(speed_, static_cast<double>(frame), 1);
++            app_.ups = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(Application::real_time_ups * s)));
++        }
++        const Creature *c = subject_ ? find(*subject_) : nullptr;
++        const auto panel = brain_panel(camera.viewport);
++        if (c && at("select", frame))
++            input.move_to(camera.world_to_screen(c->position)).click();
++        if (at("name", frame) && app_.selected())
++            input.move_to((panel.name_button.min + panel.name_button.max) * 0.5f).click();
++        if (at("type", frame))
++            input.type(spec_.count("named") ? spec_["named"] : "Pip").tap(kinetra::Key::enter);
++        if (at("lock", frame) && app_.selected())
++            input.move_to((panel.camera_button.min + panel.camera_button.max) * 0.5f).click();
++        if (at("feed", frame)) {
++            const auto p = c ? c->position + kinetra::Vec2{1.5f, 1.0f} : camera.position;
++            input.move_to(camera.world_to_screen(p)).click(kinetra::MouseButton::right);
++        }
++        if (at("light", frame) && camp_) {
++            app_.light_fires = true;
++            input.move_to(camera.world_to_screen(app_.world().camps()[*camp_].center)).click(kinetra::MouseButton::right);
++        }
++    }
++
++    void after(std::size_t frame, kinetra::Camera2D &camera) {
++        if (!active_)
++            return;
++        // While the brain panel's lock follows, the application moves the camera.
++        if (!app_.camera_locked()) {
++            if (const auto goal = target(frame)) {
++                const double rate = 1 - std::exp(-smooth_ / fps_);
++                if (frame == 0 || spec_.count("snap"))
++                    camera.position = *goal;
++                else
++                    camera.position += (*goal - camera.position) * static_cast<float>(rate);
++            }
++        } else if (const auto *s = app_.selected()) {
++            subject_ = s->id;
++        }
++        if (!zoom_.empty())
++            camera.pixels_per_unit = static_cast<float>(eased(zoom_, static_cast<double>(frame), 20));
++        if (!track_.is_open())
++            return;
++        auto &o = track_;
++        const auto &world = app_.world();
++        o << "{\"f\":" << frame << ",\"tick\":" << world.ticks() << ",\"ppu\":" << camera.pixels_per_unit;
++        if (const Creature *c = subject_ ? find(*subject_) : nullptr) {
++            o << ",\"sub\":{\"id\":" << c->id << ",\"p\":";
++            vec(o, camera, c->position);
++            o << ",\"tribe\":" << int(c->tribe) << ",\"wood\":" << int(c->carried[0]) << ",\"stone\":"
++              << int(c->carried[1]) << ",\"cart\":" << int(c->cart) << ",\"know\":" << int(c->know_how)
++              << ",\"energy\":" << c->energy << ",\"age\":" << c->age << ",\"children\":" << c->children
++              << ",\"gen\":" << c->generation << ",\"hunter\":" << int(c->role == Role::hunter)
++              << ",\"wedge\":" << int(c->crafting.materials == Materials::wedge) << '}';
++        }
++        o << ",\"camps\":[";
++        bool first = true;
++        const auto view_w = camera.viewport.x, view_h = camera.viewport.y;
++        for (std::size_t i = 0; i < world.camps().size(); ++i) {
++            const auto &camp = world.camps()[i];
++            const auto s = camera.world_to_screen(camp.center);
++            if (s.x < -200 || s.y < -200 || s.x > view_w + 200 || s.y > view_h + 200)
++                continue;
++            o << (first ? "" : ",") << "{\"i\":" << i << ",\"p\":";
++            first = false;
++            vec(o, camera, camp.center);
++            o << ",\"tribe\":" << int(camp.tribe) << ",\"fire\":" << int(camp.fire) << ",\"hearth\":"
++              << int(camp.hearth) << ",\"huts\":" << camp.hut_count << ",\"wood\":" << camp.stock[0]
++              << ",\"stone\":" << camp.stock[1] << ",\"engine\":" << int(camp.engine) << ",\"metal\":" << camp.metal
++              << ",\"carts\":" << camp.carts;
++            if (camp.hut_count) {
++                o << ",\"hut\":";
++                vec(o, camera, camp.huts[0]);
++            }
++            if (camp.field) {
++                o << ",\"field\":";
++                vec(o, camera, camp.field->center);
++            }
++            if (camp.kiln) {
++                o << ",\"kiln\":";
++                vec(o, camera, camp.kiln->center);
++                o << ",\"smoke\":" << int(camp.kiln->working);
++            }
++            if (camp.mine) {
++                o << ",\"mine\":";
++                vec(o, camera, camp.mine->center);
++                o << ",\"left\":" << camp.mine->remaining;
++            }
++            o << '}';
++        }
++        o << "],\"hunters\":[";
++        first = true;
++        for (const auto &c : world.creatures()) {
++            if (c.role != Role::hunter)
++                continue;
++            const auto s = camera.world_to_screen(c.position);
++            if (s.x < 0 || s.y < 0 || s.x > view_w || s.y > view_h)
++                continue;
++            o << (first ? "" : ",");
++            first = false;
++            vec(o, camera, c.position);
++        }
++        const auto census = evo::census(world);
++        o << "],\"pop\":" << census.population << ",\"tribes\":[";
++        for (std::size_t i = 0; i < census.tribes.size(); ++i)
++            o << (i ? "," : "") << census.tribes[i];
++        o << "],\"fires\":" << census.fires << ",\"campcount\":" << census.camps << ",\"knowing\":[";
++        for (std::size_t i = 0; i < census.knowing.size(); ++i)
++            o << (i ? "," : "") << census.knowing[i];
++        const auto &t = world.tally();
++        o << "],\"t\":{\"births\":" << t.births << ",\"caught\":" << t.caught << ",\"delivered\":" << t.delivered
++          << ",\"fires\":" << t.fires_lit << ",\"wedges\":" << t.wedges_crafted << ",\"useful\":" << t.useful_wedges
++          << ",\"scattered\":" << t.scattered << ",\"hand_fires\":" << t.hand_fires << ",\"mined\":" << t.mined
++          << "},\"ev\":[";
++        const auto chronicle = world.chronicle();
++        first = true;
++        for (std::size_t i = events_seen_; i < chronicle.size(); ++i) {
++            o << (first ? "" : ",") << "[" << int(chronicle[i].kind) << "," << int(chronicle[i].tribe) << ","
++              << int(chronicle[i].craft) << "]";
++            first = false;
++        }
++        events_seen_ = chronicle.size();
++        o << "],\"gate\":" << int(world.rift_gate().has_value()) << ",\"beyond\":" << int(world.beyond_rift().has_value())
++          << ",\"sel\":" << int(app_.selected() != nullptr) << ",\"lock\":" << int(app_.camera_locked()) << "}\n";
++    }
++
++    void write(std::ostream &out, const std::uint8_t *rgba, int width, int height) {
++        out << "P7\nWIDTH " << width << "\nHEIGHT " << height << "\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
++        out.write(reinterpret_cast<const char *>(rgba), static_cast<std::streamsize>(width) * height * 4);
++    }
++};
++
++} // namespace evo::film
+diff --git a/labs/evo/src/main.cpp b/labs/evo/src/main.cpp
+index ee69017..533b947 100644
+--- a/labs/evo/src/main.cpp
++++ b/labs/evo/src/main.cpp
+@@ -11,6 +11,7 @@
+ #include "kinetra_lab/arguments.h"
+ #ifdef EVO_RUNTIME
+ #include "evo/presentation/recording.h"
++#include <cstdlib>
+ #include "evo/presentation/session.h"
+ #include <kinetra/runtime/session.h>
+ #endif
+@@ -932,7 +933,7 @@ int main(int argc, char **argv) {
+             return 0;
+         }
+ #ifdef EVO_RUNTIME
+-        kinetra::Runtime runtime("Evo");
++        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? 1920 : 1280, std::getenv("EVO_FILM") ? 1080 : 800);
+         auto session = stored ? evo::create_session(std::move(*stored))
+                               : evo::create_session(seed, start.founders, start.settings);
+         if (record) {
+diff --git a/labs/evo/src/presentation/recording.cpp b/labs/evo/src/presentation/recording.cpp
+index 8804cc1..108786b 100644
+--- a/labs/evo/src/presentation/recording.cpp
++++ b/labs/evo/src/presentation/recording.cpp
+@@ -6,6 +6,7 @@
+ #include <kinetra/view/synthetic_input.h>
+ 
+ #include <cmath>
++#include "evo/film/director.inc"
+ #include <optional>
+ #include <stdexcept>
+ 
+@@ -38,16 +39,24 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording
+     kinetra::SyntheticInput input;
+     std::optional<film::GifWriter> gif;
+     std::size_t written = 0;
+-    for (std::size_t frame = 0; frame <= frames; ++frame) {
++    film::Director director(application, recording);
++    for (std::size_t frame = 0; frame <= director.frames(frames); ++frame) {
+         if (!runtime.poll(false))
+             break;
+         if (recording.brain && !application.selected())
+             if (const auto *creature = most_children(application.world()))
+                 input.move_to(runtime.camera.world_to_screen(creature->position)).click();
++        director.before(frame, runtime.camera, input);
+         // The first frame shows the meadow as it starts.
+-        session.advance(frame == 0 ? 0 : frame_seconds, input.next_frame(), runtime.camera);
++        session.advance(frame == 0 ? 0 : director.frame_seconds(frame_seconds), input.next_frame(), runtime.camera);
++        director.after(frame, runtime.camera);
+         session.render(runtime);
+         const auto &pixels = runtime.reader().frame();
++        if (director.active()) {
++            director.write(out, pixels.rgba.data(), pixels.width, pixels.height);
++            ++written;
++            continue;
++        }
+         const int width = pixels.width / recording.shrink, height = pixels.height / recording.shrink;
+         if (!gif)
+             gif.emplace(out, width, height, 100 / recording.frames_per_second);

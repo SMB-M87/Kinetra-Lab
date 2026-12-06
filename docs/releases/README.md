@@ -14,7 +14,7 @@ Every version of Kinetra-Lab is a release with a text that says what changed, a 
 
 | Version | Released | What it adds | Text | Video |
 | --- | --- | --- | --- | --- |
-| v0.2.0 | Not tagged yet | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | [Video preview](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/tour-preview): the four schools, their open world, and the changes since v0.1.0 |
+| v0.2.0 | Not tagged yet | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | [Video preview](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/tour-preview): three and a half minutes on what is new, told by Kinetra ([how it is made](../../tools/capture/releases/v0_2_0/README.md)) |
 | [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
 Every version from `v0.2.0` on has a discussion that its release links: the place to say what you think of it or to ask about it, where an agent also posts its review of the release ([how](../../tools/release/README.md#versions)). Its video's description gets the link of that discussion when it is uploaded.
