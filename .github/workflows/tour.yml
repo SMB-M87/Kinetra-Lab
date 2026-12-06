@@ -4,7 +4,8 @@
 #
 # - workflow_dispatch renders the chosen branch and refreshes the pre-release "tour-preview":
 #   the video to watch and approve before a version is tagged. Its "version" input names the
-#   version in the title and the description.
+#   version in the title and the description, and in the pre-release's name: "Kinetra-Lab v0.2.0
+#   tour preview", or "Kinetra-Lab tour preview" without one.
 # - A tag v* adds the same files to the version's release, next to the Windows zip that
 #   release.yml publishes there. It takes them from tour-preview when that was rendered from
 #   the tagged commit for this version, so the version gets the video that was approved;
@@ -237,7 +238,7 @@ jobs:
           gh release create tour-preview "${files[@]}" \
             --prerelease \
             --target "${GITHUB_SHA}" \
-            --title "Kinetra-Lab tour preview" \
+            --title "Kinetra-Lab ${VERSION:+$VERSION }tour preview" \
             --notes-file notes.md
           # A version's tag takes the preview only when its tag names the tagged commit.
           tagged=$(gh api "repos/$GH_REPO/commits/tour-preview" --jq .sha)
