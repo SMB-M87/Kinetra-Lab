@@ -5,9 +5,9 @@ file(REMOVE_RECURSE "${TEST_DIR}")
 file(MAKE_DIRECTORY "${TEST_DIR}")
 set(record "${TEST_DIR}/maze.school")
 execute_process(COMMAND "${PROGRAM}" --unschooled --habitat maze --seed 6 --classes 2 --seconds 30
-        --exam-seconds 20 --hold-school "${record}"
+        --exam-seconds 10 --hold-school "${record}"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
-if(NOT result EQUAL 0 OR NOT output MATCHES "^School of the maze: 2 classes of 30 s from seed 6; each graduate takes 6 duels of 20 s")
+if(NOT result EQUAL 0 OR NOT output MATCHES "^School of the maze: 2 classes of 30 s from seed 6; each graduate takes 6 duels of 10 s")
     message(FATAL_ERROR "The school was not held:\n${output}")
 endif()
 # A row per class, with its seed and the line of founders without school.
@@ -22,7 +22,7 @@ if(output MATCHES "School:")
     message(FATAL_ERROR "Founders without school went to a lab's school:\n${output}")
 endif()
 file(READ "${record}" text)
-if(NOT text MATCHES "^evo-school 1\nhabitat maze\nclass-seconds 30\nduel-seconds 20\nforage-seconds 60\ngraduates 2\ng 6 0 [^\n]+ EVO1-[A-Za-z0-9_-]+\ng 7 0 [^\n]+ EVO1-[A-Za-z0-9_-]+\n$")
+if(NOT text MATCHES "^evo-school 1\nhabitat maze\nclass-seconds 30\nduel-seconds 10\nforage-seconds 60\ngraduates 2\ng 6 0 [^\n]+ EVO1-[A-Za-z0-9_-]+\ng 7 0 [^\n]+ EVO1-[A-Za-z0-9_-]+\n$")
     message(FATAL_ERROR "The record is not a school of two graduates:\n${text}")
 endif()
 string(REGEX MATCH "EVO1-[A-Za-z0-9_-]+" code "${text}")

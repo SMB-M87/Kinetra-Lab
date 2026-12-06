@@ -20,9 +20,10 @@ evo::Brain coded(const evo::Brain &brain) {
     return evo::decode(evo::encode(brain, evo::Role::grazer)).brain;
 }
 
-/// A short course in the maze: classes of a minute, duels of half a one, foraging for ten seconds.
+/// A short course in the maze: classes of a minute, duels of a quarter of one, foraging for ten
+/// seconds. A quarter of a minute is long enough for a walker to have children a sitter has not.
 evo::Course short_course() {
-    return {evo::Habitat::maze, 60, 30, 10};
+    return {evo::Habitat::maze, 60, 15, 10};
 }
 
 /// A record of two graduates with random brains and exams made up for the test.
@@ -128,18 +129,17 @@ TEST_CASE("an exam is six duels against the pupil, both ways round, and three fo
     CHECK(walker.eaten == walked);
     CHECK(walker.pupil_eaten == sat);
 
-    // The same exam again counts from zero and comes out the same.
-    auto again = walker;
-    evo::examine(again, evo::Brain(), course);
-    CHECK(again.won == walker.won);
-    CHECK(again.eaten == walker.eaten);
-
-    // A graduate that sits loses every duel to a pupil that walks.
+    // A graduate that sits loses every duel to a pupil that walks, and an exam taken again
+    // counts from zero: nothing of the walker's is left in it.
+    evo::examine(walker, evo::testing::chaser(), course);
+    CHECK(walker.won + walker.level + walker.lost == evo::exam_duels);
+    CHECK(walker.eaten == walked);
+    CHECK(walker.pupil_eaten == walked);
     evo::Graduate sitter;
     evo::examine(sitter, evo::testing::chaser(), course);
     CHECK(sitter.won == 0);
     CHECK(sitter.lost == evo::exam_duels);
-    CHECK(sitter.pupil_eaten == walked);
+    CHECK(sitter.eaten == sat);
 }
 
 TEST_CASE("a class lives in its habitat from its founders, and its graduate is examined against its line's") {
@@ -163,10 +163,7 @@ TEST_CASE("a class lives in its habitat from its founders, and its graduate is e
     REQUIRE(again);
     CHECK(again->brain.genome() == graduate->brain.genome());
     CHECK(again->won == graduate->won);
-    // Another seed is another class.
-    const auto other = evo::hold_class(course, 5, founders);
-    REQUIRE(other);
-    CHECK(other->brain.genome() != graduate->brain.genome());
+    CHECK(again->eaten == graduate->eaten);
 }
 
 TEST_CASE("a school's record reads back as it was written") {

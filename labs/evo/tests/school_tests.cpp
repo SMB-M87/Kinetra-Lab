@@ -269,7 +269,7 @@ TEST_CASE("a founder that went to school is the pupil its school's recipe gives,
 TEST_CASE(
     "a habitat's school holds a class per seed, from that seed's founders, and reports each as it ends") {
     // Founders without school and a short course, so the case does not wait for the labs.
-    const evo::Course course{evo::Habitat::maze, 30, 20, 10};
+    const evo::Course course{evo::Habitat::maze, 30, 10, 10};
     std::vector<std::uint32_t> seeds;
     std::size_t graduated = 0;
     const auto record =
