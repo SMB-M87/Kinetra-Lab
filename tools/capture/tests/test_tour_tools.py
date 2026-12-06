@@ -246,6 +246,28 @@ class TrackTests(unittest.TestCase):
         self.assertEqual(stored, samples)
 
 
+class PronunciationTests(unittest.TestCase):
+    @staticmethod
+    def phonemize(text: str) -> str:
+        """A stand-in for the model's own reading: the text in brackets."""
+        return f"[{text}]"
+
+    def test_a_name_is_spoken_as_given_and_the_rest_as_the_model_reads_it(self):
+        spoken = tour_voice.with_pronunciations("This is Kinetra Lab, called Kinetra.", self.phonemize, {"Kinetra": "KN"})
+        self.assertEqual(spoken, "[This is] KN [Lab, called] KN[.]")
+
+    def test_a_possessive_and_a_hyphen_stay_with_the_name(self):
+        self.assertEqual(tour_voice.with_pronunciations("Kinetra's engine", self.phonemize, {"Kinetra": "KN"}), "KNz [engine]")
+        self.assertEqual(tour_voice.with_pronunciations("Kinetra-Lab", self.phonemize, {"Kinetra": "KN"}), "KN[-Lab]")
+
+    def test_text_without_a_name_is_left_to_the_model(self):
+        self.assertIsNone(tour_voice.with_pronunciations("No name, not even kinetra or Kinetrax.", self.phonemize, {"Kinetra": "KN"}))
+        self.assertIsNone(tour_voice.with_pronunciations("Kinetra.", self.phonemize, {}))
+
+    def test_kinetra_is_said_as_the_user_chose(self):
+        self.assertEqual(tour_voice.PRONUNCIATIONS["Kinetra"], "kinˈeːtɹɑ")
+
+
 class VoiceToolTests(unittest.TestCase):
     def test_the_tool_writes_the_track_and_reports_every_line(self):
         made: list[tuple[Path, Path, str]] = []

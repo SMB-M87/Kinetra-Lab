@@ -20,6 +20,7 @@ when spoken faster; the message names the line, whose text or place tour_script.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import wave
 from array import array
@@ -38,6 +39,12 @@ DEFAULT_VOICE = "af_heart"
 FASTEST_SPEED = 1.15
 # Silence kept between the end of a line and the start of the next, in seconds.
 BREATH_SECONDS = 0.15
+
+# How the voice says a name that the model says otherwise, in Kokoro's phonemes. The transcript
+# and the description keep the written name. Kinetra as the user says it, "Kineeeetra" with the
+# closed e of the French "nez", chosen by ear from five samples on 2026-12-06 (issue 541); the
+# model's own reading is "KAIN-tra".
+PRONUNCIATIONS = {"Kinetra": "kinˈeːtɹɑ"}
 
 # Speaks `text` at `speed` (1 is the voice's own pace): 16-bit mono samples and their rate.
 Synthesizer = Callable[[str, float], tuple[array, int]]
@@ -115,6 +122,30 @@ def write_wav(path: Path, track: array, rate: int) -> None:
         out.writeframes(data.tobytes())
 
 
+def with_pronunciations(text: str, phonemize: Callable[[str], str], pronunciations: dict[str, str] = PRONUNCIATIONS) -> str | None:
+    """`text` as phonemes, with each name of `pronunciations` spoken as given; None when it names
+    none of them, so the model reads the text as it is. The rest of the text is phonemized by
+    `phonemize` in pieces between the names, and a possessive "'s" stays with its name."""
+    if not pronunciations:
+        return None
+    names = "|".join(re.escape(name) for name in sorted(pronunciations, key=len, reverse=True))
+    pieces = re.split(rf"\b({names})('s)?\b", text)
+    if len(pieces) == 1:
+        return None
+    spoken = []
+    for index in range(0, len(pieces), 3):
+        between = pieces[index]
+        if between.strip():
+            before = " " if between[:1].isspace() else ""
+            after = " " if between[-1:].isspace() else ""
+            spoken.append(before + phonemize(between.strip()) + after)
+        elif between:
+            spoken.append(" ")
+        if index + 1 < len(pieces):
+            spoken.append(pronunciations[pieces[index + 1]] + ("z" if pieces[index + 2] else ""))
+    return "".join(spoken).strip()
+
+
 def kokoro_synthesizer(model: Path, voices: Path, voice: str) -> Synthesizer:
     """A synthesizer that speaks with the Kokoro model in `model` and the voice `voice`."""
     try:
@@ -133,7 +164,11 @@ def kokoro_synthesizer(model: Path, voices: Path, voice: str) -> Synthesizer:
         raise TranscriptError(f"the model has no voice {voice}")
 
     def synthesize(text: str, speed: float) -> tuple[array, int]:
-        samples, rate = kokoro.create(text, voice=voice, speed=speed, lang="en-us")
+        phonemes = with_pronunciations(text, lambda piece: kokoro.tokenizer.phonemize(piece, "en-us"))
+        if phonemes is None:
+            samples, rate = kokoro.create(text, voice=voice, speed=speed, lang="en-us")
+        else:
+            samples, rate = kokoro.create(phonemes, voice=voice, speed=speed, lang="en-us", is_phonemes=True)
         clipped = numpy.clip(samples, -1.0, 1.0)
         return array("h", (clipped * 32767).astype("<i2").tobytes()), int(rate)
 
