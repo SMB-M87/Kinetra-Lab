@@ -1,0 +1,10 @@
+// Written by labs/evo/CMakeLists.txt from labs/evo/schools/<habitat>.school: change those
+// files, not this one.
+#include "stored_school_texts.h"
+
+namespace evo::detail {
+
+const std::array<std::string_view, habitats.size()> stored_school_texts{
+@EVO_STORED_SCHOOL_TEXTS@};
+
+} // namespace evo::detail

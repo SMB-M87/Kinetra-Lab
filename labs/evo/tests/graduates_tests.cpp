@@ -7,7 +7,6 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <fstream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -216,19 +215,44 @@ TEST_CASE("read_school refuses what is no record of a school, and says why") {
     check_refused(changed(text, first_code, hunter), "graduate 1 is no grazer");
 }
 
-TEST_CASE("the maze's school of the release reads: eight examined graduates of classes 1 to 8") {
-    std::ifstream file(EVO_SOURCE_DIR "/schools/maze.school");
-    REQUIRE(file);
-    const auto record = evo::read_school(file);
-    CHECK(record.course.habitat == evo::Habitat::maze);
-    CHECK(record.course.class_seconds == evo::Course{}.class_seconds);
-    CHECK(record.course.duel_seconds == evo::Course{}.duel_seconds);
-    REQUIRE(record.graduates.size() == 8);
-    for (std::size_t index = 0; index < record.graduates.size(); ++index) {
-        const auto &graduate = record.graduates[index];
-        CAPTURE(index);
-        CHECK(graduate.seed == index + 1);
-        CHECK(graduate.won + graduate.level + graduate.lost == evo::exam_duels);
-        CHECK(graduate.generation > 0);
+TEST_CASE("the exams of a school add up to its totals") {
+    const auto totals = evo::exam_totals(sample_record());
+    CHECK(totals.won == 9);
+    CHECK(totals.level == 1);
+    CHECK(totals.lost == 2);
+    CHECK(totals.duels() == 12);
+    CHECK(totals.eaten == 1855);
+    CHECK(totals.pupil_eaten == 4000000222);
+    CHECK(evo::exam_totals({}).duels() == 0);
+}
+
+TEST_CASE("every habitat has a stored school: eight examined graduates of the classes 1 to 8") {
+    const auto &schools = evo::stored_schools();
+    // A new habitat brings a school with it: one per habitat, in the habitats' order.
+    REQUIRE(schools.size() == evo::habitats.size());
+    for (std::size_t place = 0; place < schools.size(); ++place) {
+        const auto &school = schools[place];
+        CAPTURE(evo::habitat_name(evo::habitats[place]));
+        CHECK(school.course.habitat == evo::habitats[place]);
+        CHECK(&evo::stored_school(evo::habitats[place]) == &school);
+        // Held as the program holds a school unless told otherwise.
+        CHECK(school.course.class_seconds == evo::Course{}.class_seconds);
+        CHECK(school.course.duel_seconds == evo::Course{}.duel_seconds);
+        CHECK(school.course.forage_seconds == evo::Course{}.forage_seconds);
+        REQUIRE(school.graduates.size() == 8);
+        for (std::size_t index = 0; index < school.graduates.size(); ++index) {
+            const auto &graduate = school.graduates[index];
+            CAPTURE(index);
+            CHECK(graduate.seed == index + 1);
+            CHECK(graduate.won + graduate.level + graduate.lost == evo::exam_duels);
+            CHECK(graduate.generation > 0);
+        }
+        // What the release says of its schools: the graduates outlive the pupils they began as.
+        const auto totals = evo::exam_totals(school);
+        CHECK(totals.won * 2 > totals.duels());
+        CHECK(totals.eaten > totals.pupil_eaten);
     }
+    // The same schools every time they are asked for.
+    CHECK(&evo::stored_schools() == &schools);
+    CHECK_THROWS_AS(evo::stored_school(static_cast<evo::Habitat>(99)), std::invalid_argument);
 }
