@@ -114,6 +114,7 @@ void Application::restart() {
         world_ = World(settings_, seed_, founders_);
     }
     clear_selection();
+    return_to_overview_ = false;
     names_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
@@ -135,8 +136,14 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
                   {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
     zoom.observe(camera);
-    if (commands.pan != kinetra::Vec2{})
+    // An enclosed habitat has an overview to return to; the open world has none.
+    const bool from_overview =
+        !world_.open_terrain() && camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
+    const bool was_locked = camera_locked_;
+    if (commands.pan != kinetra::Vec2{}) {
         camera_locked_ = false;
+        return_to_overview_ = false;
+    }
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
     if (commands.toggle_pause)
@@ -151,6 +158,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         fire_lit_by_hand_ = world_.light_camp_fire(*commands.light_fire);
     if (commands.toggle_camera_lock && selected_)
         camera_locked_ = !camera_locked_;
+    if (camera_locked_ && !was_locked)
+        return_to_overview_ = from_overview;
     // A single tick runs in a paused meadow: exactly one, whatever time has passed.
     const bool single_tick = paused && std::exchange(step_requested_, false);
     const auto mode = !paused       ? kinetra::RunMode::running
@@ -181,6 +190,12 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             camera.position = creature->position;
     } else {
         clear_selection();
+    }
+    // Unlocked in the brain panel, by a click beside every creature or by its death.
+    if (!camera_locked_ && std::exchange(return_to_overview_, false)) {
+        camera.pixels_per_unit = fit_zoom(camera.viewport);
+        camera.position = overview_position(camera.pixels_per_unit);
+        zoom.observe(camera);
     }
     if (world_.open_terrain()) {
         constexpr float limit = OpenTerrain::coordinate_limit - OpenTerrain::tile_size;

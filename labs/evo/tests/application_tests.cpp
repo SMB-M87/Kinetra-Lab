@@ -141,6 +141,58 @@ TEST_CASE("the camera keeps following a creature until released, and can lock on
     CHECK(camera.position == application.selected()->position);
 }
 
+TEST_CASE("a lock taken from the overview gives the overview back when it ends") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    const auto overview = camera.position;
+    const float fit = camera.pixels_per_unit;
+    const auto at_overview = [&] { return camera.position == overview && camera.pixels_per_unit == fit; };
+
+    // Released in the brain panel, after zooming in on the creature.
+    application.advance(0, {.select = application.world().creatures().front().position}, camera);
+    application.advance(0.5, {.zoom_steps = 4}, camera);
+    REQUIRE(application.camera_locked());
+    REQUIRE_FALSE(at_overview());
+    application.advance(0, {.toggle_camera_lock = true}, camera);
+    CHECK_FALSE(application.camera_locked());
+    CHECK(application.selected() != nullptr);
+    CHECK(at_overview());
+
+    // Released by a click on empty ground.
+    application.advance(0, {.toggle_camera_lock = true}, camera);
+    application.advance(0.5, {}, camera);
+    REQUIRE_FALSE(at_overview());
+    application.advance(0, {.select = application.world().bounds().max * 2}, camera);
+    CHECK(application.selected() == nullptr);
+    CHECK(at_overview());
+
+    // A user who panned took the camera: a later lock leaves it where the creature was.
+    application.advance(0, {.select = application.world().creatures().front().position}, camera);
+    application.advance(0.1, {.pan = {1, 0}}, camera);
+    application.advance(0, {.toggle_camera_lock = true}, camera);
+    application.advance(0.5, {}, camera);
+    const auto followed = camera.position;
+    application.advance(0, {.toggle_camera_lock = true}, camera);
+    CHECK(camera.position == followed);
+    CHECK_FALSE(at_overview());
+}
+
+TEST_CASE("in the open world a lock that ends leaves the camera where the creature was") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::open;
+    evo::Application application(1, wanderers(), settings);
+    auto camera = window();
+    application.advance(0, {}, camera);
+    const auto start = camera.position;
+    application.advance(0, {.select = application.world().creatures().front().position}, camera);
+    application.advance(0.5, {}, camera);
+    const auto followed = camera.position;
+    REQUIRE(followed != start);
+    application.advance(0, {.toggle_camera_lock = true}, camera);
+    CHECK(camera.position == followed);
+}
+
 TEST_CASE("panning an open habitat reveals more land even with the simulation paused") {
     evo::WorldSettings settings;
     settings.habitat = evo::Habitat::open;
@@ -170,6 +222,8 @@ TEST_CASE("a selection ends when its creature dies") {
     settings.rest_cost = 1;
     evo::Application application(1, wanderers(), settings);
     auto camera = window();
+    application.advance(0, {}, camera);
+    const auto overview = camera.position;
     evo::Commands click;
     click.select = application.world().creatures()[0].position;
     application.advance(0, click, camera);
@@ -179,6 +233,8 @@ TEST_CASE("a selection ends when its creature dies") {
     CHECK(application.world().creatures().empty());
     CHECK(application.selected() == nullptr);
     CHECK_FALSE(application.camera_locked());
+    // The lock was taken from the overview, so the overview comes back.
+    CHECK(camera.position == overview);
 }
 
 TEST_CASE("space pauses, pan moves the camera and the wheel zooms within its limits") {
