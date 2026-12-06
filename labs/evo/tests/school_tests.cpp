@@ -3,6 +3,7 @@
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
 #include "evo/school/i4sim_teacher.h"
+#include "evo/trials.h"
 #include "evo/world.h"
 
 #include <doctest/doctest.h>
@@ -14,27 +15,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-
-namespace {
-/// Pieces of food that thirty copies of `brain` eat in a minute in a meadow without birth,
-/// death or mutation, where 60 pieces lie and 6 more grow every second: 420 at most.
-std::uint64_t forage(const evo::Brain &brain, std::uint32_t seed) {
-    evo::WorldSettings settings;
-    settings.founders = 30;
-    settings.rest_cost = settings.speed_cost = 0;
-    settings.lifespan = 1e9f;
-    settings.breed_energy = settings.energy_limit = 1e9f;
-    settings.mutation_chance = 0;
-    settings.rescue_below = 0;
-    settings.food_per_second = 6;
-    settings.food_at_start = 60;
-    const std::vector<evo::Founder> founders{{brain, 0}};
-    evo::World world(settings, seed, founders);
-    for (int tick = 0; tick < 60 * 60; ++tick)
-        world.tick();
-    return world.tally().eaten;
-}
-} // namespace
 
 TEST_CASE("watching a Demo showcase gives lessons within the senses' and the action's range") {
     const auto lessons = evo::school::watch_demo({"crossing", 1, 8});
@@ -93,7 +73,8 @@ TEST_CASE("a pupil of Demo's agents imitates them, and forages better than befor
         const auto report = evo::teach(taught, lessons, schooling, random);
         CHECK(report.after < report.before / 3);
         // The agents head for their next waypoint; a creature's attractor is food.
-        const auto before = forage(untaught, 1), after = forage(taught, 1);
+        const auto before = evo::forage(untaught, evo::Habitat::meadow, 1),
+                   after = evo::forage(taught, evo::Habitat::meadow, 1);
         CAPTURE(pupil);
         CHECK(after > before);
         CHECK(after > 250);

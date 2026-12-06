@@ -4,6 +4,7 @@
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
 #include "evo/school/i4sim_teacher.h"
+#include "evo/trials.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
 #ifdef EVO_RUNTIME
@@ -288,9 +289,6 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
 /// 0.03 let random brains eat the most (README).
 constexpr float imitation_rate = 0.03f;
 
-/// Creatures per grazer and per hunter code at the start of a duel.
-constexpr int duel_grazers = 24, duel_hunters = 8;
-
 /// The text of a creature code given as itself, or as the path of a file that holds it.
 std::string code_text(const std::string &given) {
     if (given.starts_with("EVO"))
@@ -299,24 +297,6 @@ std::string code_text(const std::string &given) {
     if (!file)
         throw std::runtime_error("Cannot read " + given + ": give a creature code or a file that holds one");
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-/// A duel: the first creature founds tribe 0, the second's tribe 1, as exact copies,
-/// without school and without rescue, so a line that dies out has lost.
-Start duel_start(const std::array<evo::Decoded, 2> &duelists) {
-    Start start;
-    start.settings.founders = start.settings.hunters = 0;
-    for (std::size_t side = 0; side < duelists.size(); ++side) {
-        const auto &decoded = duelists[side];
-        start.founders.push_back({decoded.brain, static_cast<std::uint8_t>(side), decoded.role});
-        (decoded.role == evo::Role::hunter ? start.settings.hunters : start.settings.founders) +=
-            decoded.role == evo::Role::hunter ? duel_hunters : duel_grazers;
-    }
-    if (start.settings.founders == 0)
-        throw std::invalid_argument("Two hunters cannot duel: a duel needs a grazer");
-    start.settings.mutate_founders = false;
-    start.settings.rescue_below = start.settings.hunter_rescue_below = 0;
-    return start;
 }
 
 Start read_duel(const std::array<std::string, 2> &given) {
@@ -329,45 +309,20 @@ Start read_duel(const std::array<std::string, 2> &given) {
                                         " duelist: " + error.what());
         }
     }
-    auto start = duel_start(duelists);
+    auto duel = evo::duel_between(duelists);
     std::cout << "Duel: tribe 0 (red) against tribe 1 (blue)\n";
-    return start;
-}
-
-enum class DuelOutcome { first, draw, second };
-
-struct DuelResult {
-    std::array<std::size_t, 2> living{}, started{};
-
-    /// The side with more living for each it started with wins.
-    DuelOutcome outcome() const {
-        // Cross-multiplied, so equal shares are a draw without a division.
-        const auto first = living[0] * started[1], second = living[1] * started[0];
-        return first > second ? DuelOutcome::first : first < second ? DuelOutcome::second : DuelOutcome::draw;
-    }
-};
-
-/// Count the living of each side of a duel, against how many it started with.
-DuelResult duel_result(const evo::World &world, const Start &start) {
-    DuelResult result;
-    for (const auto &founder : start.founders)
-        result.started[founder.tribe] =
-            static_cast<std::size_t>(founder.role == evo::Role::hunter ? duel_hunters : duel_grazers);
-    for (const auto &creature : world.creatures())
-        if (creature.tribe < result.living.size())
-            ++result.living[creature.tribe];
-    return result;
+    return {std::move(duel.founders), duel.settings};
 }
 
 void print_verdict(const evo::World &world, const Start &start) {
-    const auto result = duel_result(world, start);
+    const auto result = evo::duel_result(world, start.founders);
     const auto outcome = result.outcome();
     std::cout << "Duel after " << std::fixed << std::setprecision(0) << world.seconds() << " s: tribe 0 "
               << result.living[0] << " of " << result.started[0] << ", tribe 1 " << result.living[1] << " of "
               << result.started[1] << ": "
-              << (outcome == DuelOutcome::first    ? "tribe 0 wins"
-                  : outcome == DuelOutcome::second ? "tribe 1 wins"
-                                                   : "a draw")
+              << (outcome == evo::DuelOutcome::first    ? "tribe 0 wins"
+                  : outcome == evo::DuelOutcome::second ? "tribe 1 wins"
+                                                        : "a draw")
               << '\n';
 }
 
@@ -391,36 +346,33 @@ struct Standing {
     }
 };
 
-void score_leg(DuelOutcome outcome, Standing &first, Standing &second) {
+void score_leg(evo::DuelOutcome outcome, Standing &first, Standing &second) {
     switch (outcome) {
-    case DuelOutcome::first:
+    case evo::DuelOutcome::first:
         ++first.wins;
         ++second.losses;
         break;
-    case DuelOutcome::draw:
+    case evo::DuelOutcome::draw:
         ++first.draws;
         ++second.draws;
         break;
-    case DuelOutcome::second:
+    case evo::DuelOutcome::second:
         ++first.losses;
         ++second.wins;
         break;
     }
 }
 
-DuelResult tournament_leg(const evo::Decoded &first, const evo::Decoded &second,
-                          const TournamentRules &rules) {
-    auto start = duel_start({first, second});
+evo::DuelResult tournament_leg(const evo::Decoded &first, const evo::Decoded &second,
+                               const TournamentRules &rules) {
+    auto duel = evo::duel_between({first, second});
     if (rules.patches)
-        start.settings = evo::with_patches(start.settings);
-    start.settings.habitat = rules.habitat;
-    start.settings.imitation_rate = rules.imitation_rate;
-    start.settings.experience_rate = rules.experience_rate;
-    start.settings.tools = rules.tools;
-    evo::World world(start.settings, rules.seed, start.founders);
-    while (world.seconds() < static_cast<double>(rules.seconds))
-        world.tick();
-    return duel_result(world, start);
+        duel.settings = evo::with_patches(duel.settings);
+    duel.settings.habitat = rules.habitat;
+    duel.settings.imitation_rate = rules.imitation_rate;
+    duel.settings.experience_rate = rules.experience_rate;
+    duel.settings.tools = rules.tools;
+    return evo::fight(duel, rules.seed, static_cast<double>(rules.seconds));
 }
 
 std::vector<evo::Decoded> tournament_entries(const std::vector<std::string> &given) {
