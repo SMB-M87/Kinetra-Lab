@@ -1,6 +1,7 @@
 // A world stored whole and restored: World::store() and World::restored(). The file is text,
 // a key word and its values per line, in the order store() writes them.
 #include "evo/world.h"
+#include "random_state.h"
 #include "record_lines.h"
 
 #include <algorithm>
@@ -424,9 +425,10 @@ void World::store(std::ostream &out) const {
             .whole(tribe)
             .whole(static_cast<unsigned>(craft));
     }
-    // A stream is written as the standard prescribes for its engine: the same on every platform.
+    // A stream is written as the standard prescribes for its engine, whichever library holds
+    // it: the same on every platform.
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
-        out << "stream " << *stream << '\n';
+        out << "stream " << random_state::text_of(*stream) << '\n';
     out << "end\n";
 }
 
@@ -541,13 +543,16 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     World world(settings, Restored{});
     for (auto *stream : {&world.placement_, &world.mutation_, &world.exploration_, &world.tool_choice_,
                          &world.discovery_, &world.trait_}) {
-        std::string word;
-        if (!(in >> word) || word != "stream" || !(in >> *stream))
+        std::string line;
+        std::getline(in, line);
+        constexpr std::string_view key = "stream ";
+        const auto engine = line.starts_with(key)
+                                ? random_state::engine_of(std::string_view(line).substr(key.size()))
+                                : std::nullopt;
+        if (!engine)
             record::refuse(kind, "a random stream is missing or malformed");
+        *stream = *engine;
     }
-    // The rest of the last stream's line, then the line that ends the file.
-    std::string rest;
-    std::getline(in, rest);
     record::keyed_line(in, kind, "end");
 
     world.seed_ = seed;

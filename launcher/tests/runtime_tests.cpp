@@ -4,6 +4,7 @@
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
 #include "evo/graduates.h"
+#include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
 #include "kinetra_lab/session.h"
@@ -414,9 +415,11 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
                       "the start kept the camera of what ran before");
         const auto &application = dynamic_cast<evo::Session &>(*session).application();
-        // The open world is the world of the release: its own seed, whatever the launcher's.
+        // The open world is the world of the release: its own seed, whatever the launcher's,
+        // and it goes on from where the release stored it.
         const bool release = row == EvoHabitat::open_world;
         CHECK(application.seed() == (release ? evo::open_world_seed : seed));
+        CHECK((application.world().ticks() > 0) == release);
         CHECK(application.world().settings().habitat == habitat);
         CHECK(application.world().settings().tools == tools);
         CHECK(application.world().settings().settling == settling);
@@ -428,13 +431,10 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         CHECK(application.world().stones().empty() == !tools);
         const auto count = evo::census(application.world());
         // A pupil of Demo's, of Dotio's and of i4sim's AI each founded a tribe; in the world
-        // of the release the graduates of each habitat's school did, as many of each.
+        // of the release the graduates of each habitat's school did, and each still lives.
         REQUIRE(count.tribes.size() == (release ? evo::habitats.size() : 3));
         for (const auto living : count.tribes)
             CHECK(living > 0);
-        if (release)
-            CHECK(std::ranges::all_of(count.tribes,
-                                      [&](std::size_t living) { return living == count.tribes[0]; }));
         CHECK(count.hunters == (hunters ? static_cast<std::size_t>(evo::school::default_hunters) : 0));
         SyntheticInput input;
         session->advance(0, input.next_frame(), runtime.camera);
@@ -442,13 +442,16 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     }
     CHECK_THROWS_AS(registration.create(runtime.camera, launcher::evo_habitat_count), std::out_of_range);
 
-    // The world of the release is the open, settling world of the stored schools' graduates.
-    evo::WorldSettings open;
-    open.habitat = evo::Habitat::open;
-    open.settling = true;
-    const auto released = evo_status_after(
-        evo::create_session(evo::open_world_seed, evo::graduate_founders(evo::stored_schools()), open), 5,
-        runtime.camera);
+    // The world of the release is the stored open world, which settles and has the founders
+    // of the stored schools' graduates.
+    const auto stored = evo::stored_open_world();
+    CHECK(stored.settings().settling);
+    CHECK(std::ranges::equal(stored.founders(), evo::graduate_founders(evo::stored_schools()),
+                             [](const evo::Founder &one, const evo::Founder &other) {
+                                 return one.tribe == other.tribe &&
+                                        one.brain.genome() == other.brain.genome();
+                             }));
+    const auto released = evo_status_after(evo::create_session(stored), 5, runtime.camera);
     CHECK(evo_status_after(
               registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world)), 5,
               runtime.camera) == released);

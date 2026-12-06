@@ -9,8 +9,21 @@ foreach(habitat meadow maze rift open)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS schools/${habitat}.school)
 endforeach()
 configure_file(src/stored_school_texts.cpp.in stored_school_texts.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/graduates.cpp src/lessons.cpp src/open_terrain.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
+# So is the open world of the release (worlds/open.world), in pieces below the 65,536
+# characters a string literal may hold in every C++ compiler.
+file(READ worlds/open.world evo_open_world_text)
+string(LENGTH "${evo_open_world_text}" evo_open_world_length)
+set(EVO_STORED_OPEN_WORLD "")
+set(evo_open_world_at 0)
+while(evo_open_world_at LESS evo_open_world_length)
+    string(SUBSTRING "${evo_open_world_text}" ${evo_open_world_at} 60000 evo_open_world_piece)
+    string(APPEND EVO_STORED_OPEN_WORLD "            R\"world(${evo_open_world_piece})world\",\n")
+    math(EXPR evo_open_world_at "${evo_open_world_at} + 60000")
+endwhile()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
+configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/graduates.cpp src/lessons.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
@@ -30,9 +43,11 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/open_world_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
+    # The cases of the random streams' text test a helper of the logic library's own.
+    target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 endif()
 # Schools the founders and shows their meadow in a window, or runs it without one
 # (--seconds) and prints its census; without the runtime only the latter.
@@ -48,6 +63,17 @@ foreach(habitat meadow maze rift open)
         --hold-school ${CMAKE_CURRENT_SOURCE_DIR}/schools/${habitat}.school)
 endforeach()
 add_custom_target(kinetra_evo_hold_schools ${evo_hold_schools} USES_TERMINAL VERBATIM)
+# Stores the open world of the release again, which the next build compiles in. No build runs
+# them: a release runs one of them once. `found` begins the world with the stored schools'
+# graduates; `advance` lets the stored world live on under today's rules. Both for ten
+# simulated minutes, a few seconds in a Release build.
+set(evo_open_world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world)
+add_custom_target(kinetra_evo_found_open_world
+    COMMAND kinetra_evo --graduates --habitat open --settle --seed 4 --seconds 600 --save-world ${evo_open_world}
+    USES_TERMINAL VERBATIM)
+add_custom_target(kinetra_evo_advance_open_world
+    COMMAND kinetra_evo --open-world --seconds 600 --save-world ${evo_open_world}
+    USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/presentation.cpp src/presentation/recording.cpp
@@ -117,6 +143,11 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
         "^Graduates: 32 of the schools of the meadow \\(tribe 0\\), the maze \\(tribe 1\\), the rift \\(tribe 2\\) and the open world \\(tribe 3\\)\n +seconds +creatures +meadow +maze +rift +open +food [^\n]+\n +0 +48 +12 +12 +12 +12 +160 ")
+    # The stored world of the release goes on, with a census column per habitat's school.
+    add_test(NAME kinetra_evo_arguments:open-world COMMAND kinetra_evo --open-world --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:open-world PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION
+        "^Loaded the open world of seed 4 at tick [0-9]+ with [0-9]+ creatures from this release\n +seconds +creatures +meadow +maze +rift +open +food ")
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
@@ -127,6 +158,10 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetr
     "^--save-world stores a world that lives by the lab's own rules" --duel a b --seconds 5 --save-world duel.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-world-missing kinetra_evo
     "^Cannot read no-such-file.world" --load-world no-such-file.world --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-seed kinetra_evo
+    "^--load-world and --open-world go on with a stored world" --open-world --seed 7 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-load-world kinetra_evo
+    "^--open-world is the stored world of the release" --open-world --load-world a.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:code-without-seconds kinetra_evo
