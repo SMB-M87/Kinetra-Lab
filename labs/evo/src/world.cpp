@@ -705,6 +705,7 @@ Census census(const World &world) {
         count.smoking += camp.kiln && camp.kiln->working ? 1u : 0u;
         count.engines += camp.engine ? 1u : 0u;
         count.metal += static_cast<std::size_t>(camp.metal);
+        count.mines += static_cast<std::size_t>(camp.mine.has_value());
     }
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));

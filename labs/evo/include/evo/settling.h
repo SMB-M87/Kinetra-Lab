@@ -27,20 +27,22 @@ struct Loose {
 /// Fire keeps hunters off and warms. Building raises huts, which shelter without a fire.
 /// Farming lays out a field, where a seed sown becomes food. The wheel makes carts, which
 /// carry more. Smelting builds a kiln, which makes metal from stone and wood and smokes. The
-/// engine is made of metal and sows the field without a grazer.
+/// engine is made of metal and sows the field without a grazer. Mining opens a vein of stone.
 enum class Craft : std::uint8_t {
     fire = 1,
     building = 2,
     farming = 4,
     wheel = 8,
     smelting = 16,
-    engine = 32
+    engine = 32,
+    mining = 64
 };
-inline constexpr std::size_t craft_count = 6;
+inline constexpr std::size_t craft_count = 7;
 /// The crafts as a ladder, from the first to find to the last: a creature tries at a craft
 /// only once it knows the one before it.
 inline constexpr std::array<Craft, craft_count> ladder{Craft::fire,  Craft::building, Craft::farming,
-                                                       Craft::wheel, Craft::smelting, Craft::engine};
+                                                       Craft::wheel, Craft::smelting, Craft::engine,
+                                                       Craft::mining};
 
 /// Pieces of material a creature carries at most on foot, of both kinds together; with a
 /// cart it carries WorldSettings::cart_load.
@@ -67,6 +69,16 @@ struct Kiln {
     /// Whether it worked in the last tick, and so smokes: no food grows within
     /// WorldSettings::smoke_reach of it.
     bool working{};
+};
+
+/// A finite stone vein opened by a camp. Its workers carry the output by hand or cart.
+struct Mine {
+    /// The entrance in world coordinates.
+    kinetra::Vec2 center;
+    /// Unmined pieces of stone.
+    int remaining{};
+    /// Simulated time in seconds when another piece can be mined.
+    double ready_at{};
 };
 
 /// A camp: the place the grazers of one tribe carry material to. Its pile and its hearth lie
@@ -99,6 +111,8 @@ struct Camp {
     bool engine{};
     float engine_due{};
     int engine_sowings{};
+    /// The camp's mine, once opened.
+    std::optional<Mine> mine;
 };
 
 /// What a chronicle keeps of a settling world.
