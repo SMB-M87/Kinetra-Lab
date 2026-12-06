@@ -88,7 +88,8 @@ void validate(const WorldSettings &s) {
                           std::isfinite(s.imitation_rate) && share(s.experience_rate);
     if (!sizes || !motion || !counts || !energy || !mutation || s.food_patches < 0)
         throw std::invalid_argument("Invalid world settings");
-    if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift)
+    if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift &&
+        s.habitat != Habitat::open)
         throw std::invalid_argument("Unknown habitat");
     if (s.tools && s.habitat != Habitat::rift)
         throw std::invalid_argument("--tools requires --habitat rift");
@@ -161,6 +162,12 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     if (!has_founder(Role::hunter) && settings_.hunters > 0)
         throw std::invalid_argument("A world with hunters needs a hunter founder");
     const auto half = settings_.half_extents;
+    if (settings_.habitat == Habitat::open) {
+        open_.emplace(seed, 2 * settings_.creature_radius,
+                      settings_.rocks > 0 ? settings_.rock_radius_min : 0.f,
+                      settings_.rocks > 0 ? settings_.rock_radius_max : 0.f);
+        explore(bounds_);
+    }
     if (settings_.habitat == Habitat::maze) {
         const auto scale = [half](kinetra::Vec2 point) {
             return kinetra::Vec2{half.x * point.x, half.y * point.y};
@@ -174,7 +181,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     }
     // Rocks keep a creature's width from each other and from the walls, so a creature put
     // back at one surface is never inside another. A rock that finds no such place is left out.
-    const int rock_count = walls_.empty() ? settings_.rocks : 0;
+    const int rock_count = walls_.empty() && !open_ ? settings_.rocks : 0;
     const float clearance = 2 * settings_.creature_radius;
     for (int rock = 0; rock < rock_count; ++rock) {
         const float radius =
@@ -194,7 +201,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
             }
         }
     }
-    add_boundary_obstacles();
+    if (!open_)
+        add_boundary_obstacles();
     // Each patch starts a share of its life further on than the one before, so they wilt in
     // turn and not all at once. In 64 bits, because the product can pass an int.
     for (int patch = 0; patch < settings_.food_patches; ++patch) {
@@ -259,16 +267,32 @@ kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region) {
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
         point = {kinetra::uniform_between(placement_, region.min.x + margin, region.max.x - margin),
                  kinetra::uniform_between(placement_, region.min.y + margin, region.max.y - margin)};
-        const bool in_rock = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
-            return kinetra::distance(point, rock.position) < rock.radius + margin;
-        });
-        const bool in_wall = std::any_of(walls_.begin(), walls_.end(), [&](kinetra::Aabb bounds) {
-            return bounds.expanded({margin, margin}).overlaps({point, point});
-        });
-        if (!in_rock && !in_wall)
+        if (open_)
+            explore(kinetra::Aabb{point, point}.expanded({margin, margin}));
+        if (clear(point, margin))
             return point;
     }
     return walls_.empty() ? point : region.center();
+}
+
+void World::explore(kinetra::Aabb view) {
+    if (open_)
+        open_->reveal(view);
+}
+
+kinetra::Vec2 World::resource_point(float margin) {
+    if (!open_ || creatures_.empty())
+        return free_point(margin);
+    const auto index = kinetra::uniform_index(placement_, static_cast<int>(creatures_.size()));
+    const auto center = creatures_[static_cast<std::size_t>(index)].position;
+    return free_point(margin, {center - settings_.half_extents, center + settings_.half_extents});
+}
+
+bool World::far_from_creatures(kinetra::Vec2 point) const {
+    constexpr float resource_reach = 2 * OpenTerrain::tile_size;
+    return std::none_of(creatures_.begin(), creatures_.end(), [&](const Creature &creature) {
+        return kinetra::distance(point, creature.position) < resource_reach;
+    });
 }
 
 Creature World::founder_creature(bool mutate, Role role) {
@@ -349,13 +373,35 @@ Senses World::senses_of(const Creature &creature) const {
     sensor.max_speed = settings_.max_speed;
     sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
     sensor.attractor = attractor_of(creature);
-    auto felt = sense(sensor, near, obstacles_, settings_.sense);
+    std::vector<kinetra::ConvexShape> local_obstacles;
+    if (open_) {
+        const float radius = settings_.creature_radius;
+        const float sight = (1 + settings_.sense.radii) * radius;
+        const auto area = kinetra::Aabb{creature.position, creature.position}.expanded({sight, sight});
+        open_->each(area, [&](const OpenTile &tile) {
+            if (tile.rock.radius > 0)
+                local_obstacles.push_back(round_shape(tile.rock.position, tile.rock.radius));
+        });
+    }
+    const auto shapes = open_ ? std::span<const kinetra::ConvexShape>(local_obstacles)
+                              : std::span<const kinetra::ConvexShape>(obstacles_);
+    auto felt = sense(sensor, near, shapes, settings_.sense);
     if (creature.handicap == Handicap::deaf)
         felt[senses::heard_forward] = felt[senses::heard_left] = felt[senses::heard_loud] = 0;
     return felt;
 }
 
 void World::decide() {
+    if (open_) {
+        const float sight = (1 + settings_.sense.radii) * settings_.creature_radius;
+        // A camp's building sites lie inside its firelight.
+        const float build = settings_.fire_glow;
+        const float reach = settings_.settling ? std::max(sight, build) : sight;
+        for (const auto &creature : creatures_)
+            explore(kinetra::Aabb{creature.position, creature.position}.expanded({reach, reach}));
+        for (const auto &camp : camps_)
+            explore(kinetra::Aabb{camp.center, camp.center}.expanded({build, build}));
+    }
     if (work_sites_)
         for (auto &creature : creatures_)
             work(creature);
@@ -429,17 +475,26 @@ void World::move(Creature &creature) {
     }
     // Rocks and walls stop a creature: it is put back at their surface and keeps only the
     // part of its velocity along it.
-    for (const auto &rock : rocks_) {
+    const auto stop_at_rock = [&](const Neighbor &rock) {
         const auto offset = creature.position - rock.position;
         const float away = kinetra::length(offset), least = rock.radius + radius;
         if (away >= least)
-            continue;
+            return;
         const auto normal = away > 0 ? offset / away : kinetra::Vec2{1, 0};
         creature.position = rock.position + normal * least;
         const float inward = kinetra::dot(creature.velocity, normal);
         if (inward < 0)
             creature.velocity -= normal * inward;
+    };
+    if (open_) {
+        explore({creature.position, creature.position});
+        if (const auto *tile = open_->at(creature.position); tile && tile->rock.radius > 0)
+            stop_at_rock(tile->rock);
+        creature.facing = facing(creature.velocity, settings_.max_speed, creature.facing);
+        return;
     }
+    for (const auto &rock : rocks_)
+        stop_at_rock(rock);
     const auto inset = kinetra::Vec2{radius, radius};
     const auto low = bounds_.min + inset, high = bounds_.max - inset;
     if (rift_gate_) {
@@ -558,7 +613,15 @@ void World::grow_food() {
     food_due_ += settings_.food_per_second * settings_.tick_seconds;
     while (food_due_ >= 1) {
         food_due_ -= 1;
-        if (food_.size() < static_cast<std::size_t>(settings_.food_limit))
+        const auto limit = static_cast<std::size_t>(settings_.food_limit);
+        if (open_ && !creatures_.empty() && food_.size() >= limit) {
+            // Redistribute abandoned food when it would otherwise keep new land barren.
+            const auto distant =
+                std::ranges::find_if(food_, [this](auto piece) { return far_from_creatures(piece); });
+            if (distant != food_.end())
+                food_.erase(distant);
+        }
+        if (food_.size() < limit)
             grow_piece();
     }
 }
@@ -572,7 +635,7 @@ void World::grow_piece() {
             food_.push_back(point);
     };
     if (patches_.empty()) {
-        grow(free_point(settings_.food_radius));
+        grow(resource_point(settings_.food_radius));
         return;
     }
     auto &patch = patches_[next_patch_];
@@ -580,7 +643,7 @@ void World::grow_piece() {
     grow(patch_point(patch));
     // A wilted patch leaves its pieces behind and sprouts somewhere else.
     if (++patch.grown >= settings_.patch_pieces)
-        patch = {free_point(settings_.patch_radius)};
+        patch = {resource_point(settings_.patch_radius)};
 }
 
 kinetra::Vec2 World::patch_point(const Patch &patch) {

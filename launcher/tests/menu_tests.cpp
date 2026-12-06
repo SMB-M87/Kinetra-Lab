@@ -68,14 +68,14 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
 }
 
-TEST_CASE("Evo offers its seven configurations in order and starts with the meadow") {
+TEST_CASE("Evo offers its habitats in order and starts with the meadow") {
     using launcher::EvoHabitat;
     const launcher::Options options{0, 42, dotio::default_difficulty};
     const auto registrations = launcher::applications(options);
     const auto &choice = registrations[evo_row].choice;
     REQUIRE(choice.configurations == std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE",
                                                               "MAZE WITH HUNTERS", "RIFT", "RIFT WITH TOOLS",
-                                                              "MEADOW WITH CAMPS"});
+                                                              "MEADOW WITH CAMPS", "OPEN WORLD"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow)] == "MEADOW");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_hunters)] == "MEADOW WITH HUNTERS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
@@ -83,6 +83,7 @@ TEST_CASE("Evo offers its seven configurations in order and starts with the mead
     CHECK(choice.configurations[std::size_t(EvoHabitat::rift)] == "RIFT");
     CHECK(choice.configurations[std::size_t(EvoHabitat::rift_with_tools)] == "RIFT WITH TOOLS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_camps)] == "MEADOW WITH CAMPS");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::open_world)] == "OPEN WORLD");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::meadow));
     const auto selection = launcher::selection(Variant::evo, options);
     CHECK(selection.application == evo_row);
@@ -201,7 +202,7 @@ TEST_CASE("picking works at resized viewports") {
                 (!menu.update(click_at(input, menu.layout(viewport).row_center(evo_row)), viewport) &&
                  menu.configuring()),
                 "a click on Evo skipped its habitats");
-            // The habitats fill a page and one row more; NEXT shows it.
+            // NEXT goes to the remaining habitats.
             const auto page_size = kinetra::MenuLayout::page_size;
             if (habitat >= page_size)
                 CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(

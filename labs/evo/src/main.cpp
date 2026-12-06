@@ -33,13 +33,14 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift] [--tools] [--patches] [--settle [--crafts N] [--diligence X] [--drift X]] [--handicap "
+    "meadow|maze|rift|open] [--tools] [--patches] [--settle [--crafts N] [--diligence X] [--drift X]] "
+    "[--handicap "
     "deaf|mute] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
-    "[--seed N] [--habitat meadow|maze|rift] [--imitation] [--experience] [--tools] [--patches]";
+    "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]";
 
 /// The columns of the census, each as wide as its heading needs.
 constexpr std::array<std::string_view, 17> columns{
@@ -180,7 +181,9 @@ evo::Habitat habitat_of(std::string_view name) {
         return evo::Habitat::maze;
     if (name == "rift")
         return evo::Habitat::rift;
-    throw std::invalid_argument("Unknown habitat " + std::string(name) + ": meadow, maze or rift");
+    if (name == "open")
+        return evo::Habitat::open;
+    throw std::invalid_argument("Unknown habitat " + std::string(name) + ": meadow, maze, rift or open");
 }
 
 evo::Handicap handicap_of(std::string_view name) {
@@ -211,6 +214,8 @@ std::string_view habitat_name(evo::Habitat habitat) {
         return "maze";
     case evo::Habitat::rift:
         return "rift";
+    case evo::Habitat::open:
+        return "open";
     }
     throw std::invalid_argument("Unknown habitat");
 }

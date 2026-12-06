@@ -118,10 +118,49 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
         frame();
         REQUIRE(application.selected() != nullptr);
         CHECK(application.selected()->id == target->id);
+        CHECK(application.camera_locked());
         CHECK(lit_pixels(runtime, panel_low, panel_high) > before + 2000);
+        const auto brain = evo::brain_panel(runtime.camera.viewport);
+        input.move_to(brain.camera_button.center()).click();
+        frame();
+        CHECK_FALSE(application.camera_locked());
+        REQUIRE(application.selected() != nullptr);
+        CHECK(application.selected()->id == target->id);
         CHECK(session->status().find("paused") != std::string::npos);
         CHECK(session->title() == "Evo");
     }
+}
+
+TEST_CASE("the open world paints new ground and its optional terrain debug layer") {
+    kinetra::Runtime runtime("Evo open world", 1000, 800);
+    runtime.reader().read_back(true);
+    auto settings = evo::testing::bare(0, 0);
+    settings.habitat = evo::Habitat::open;
+    auto session = evo::create_session(3, {}, settings);
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    const auto frame = [&](double elapsed) {
+        REQUIRE(runtime.poll(false));
+        session->advance(elapsed, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame(0);
+    input.press(kinetra::Key::d);
+    for (int step = 0; step < 16; ++step)
+        session->advance(0.1, input.next_frame(), runtime.camera);
+    input.release(kinetra::Key::d);
+    frame(0);
+    const auto center = runtime.camera.position;
+    CHECK(center.x > application.world().bounds().max.x);
+    CHECK(pixel_at(runtime, center)[1] > 24);
+    const Vec2 low{20, 20}, high{980, 780};
+    const int plain = lit_pixels(runtime, low, high);
+    application.debug = true;
+    application.layers.terrain = true;
+    frame(0);
+    CHECK(lit_pixels(runtime, low, high) > plain + 300);
 }
 
 TEST_CASE("the rift draws its gate, then fits and paints the new biome") {
