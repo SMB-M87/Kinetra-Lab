@@ -39,8 +39,11 @@ std::size_t sector_of(kinetra::Vec2 direction) {
 }
 
 Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
-             std::span<const kinetra::ConvexShape> obstacles, SenseRange range) {
+             std::span<const kinetra::ConvexShape> obstacles, SenseRange range,
+             std::optional<std::uint32_t> *heard_from) {
     Senses out{};
+    if (heard_from)
+        heard_from->reset();
     const float reach = range.radii * sensor.radius;
     if (sensor.attractor) {
         const auto offset = *sensor.attractor - sensor.position;
@@ -64,6 +67,8 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
                 out[senses::heard_forward] = direction.x;
                 out[senses::heard_left] = direction.y;
                 out[senses::heard_loud] = loud;
+                if (heard_from)
+                    *heard_from = neighbor.id;
             }
         }
         if (gap >= reach)

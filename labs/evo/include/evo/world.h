@@ -286,6 +286,9 @@ struct Creature {
     Handicap handicap{Handicap::none};
     /// Pieces of food it ate, or for a hunter grazers it caught, and children it had.
     std::uint32_t eaten{}, children{};
+    /// The caller whose signal supplied the hearing input at the last decision, if any.
+    /// For inspection only. Empty at birth and after restore, until a decision hears a call.
+    std::optional<std::uint32_t> heard_from{};
 };
 
 /// What happened in a world since it began.
@@ -410,8 +413,9 @@ class World {
     bool smoky(kinetra::Vec2 point) const;
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
-    /// given at a decision. A deaf creature's hearing senses are zero.
-    Senses senses_of(const Creature &creature) const;
+    /// given at a decision. If `heard_from` is given, it receives the caller's ID.
+    /// A deaf creature's hearing senses are zero and it has no caller.
+    Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr) const;
     /// The current work target of a grazer, or the nearest food within smell range.
     /// A hunter tracks the nearest grazer within its smell range.
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;

@@ -190,9 +190,10 @@ Founder founder_of(std::istream &in) {
 }
 
 void put(std::ostream &out, const Creature &creature) {
+    // The listener's last caller is inspection state. It is filled again at the next decision.
     const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, exploring,
                  at_rift_gate, crafting, carried, cart, diligence, know_how, id, parent, generation, tribe,
-                 role, handicap, eaten, children] = creature;
+                 role, handicap, eaten, children, heard_from] = creature;
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));

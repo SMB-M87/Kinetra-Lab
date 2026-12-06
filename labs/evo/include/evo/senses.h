@@ -5,6 +5,7 @@
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
 
+#include <cstdint>
 #include <optional>
 #include <span>
 
@@ -18,6 +19,8 @@ struct Neighbor {
     float radius{};
     bool hunter{};
     float call{};
+    /// The caller's identity when the sensing scene has creature IDs.
+    std::optional<std::uint32_t> id{};
 };
 
 /// The body that senses, in world units and seconds. A creature of this lab and an agent of
@@ -62,9 +65,12 @@ std::size_t sector_of(kinetra::Vec2 direction);
 /// with the gap between the two surfaces; one that the sensor overlaps counts as touching,
 /// in the sector of its center. A hunter among the neighbors counts in the neighbor senses and
 /// in the hunter senses alike. Of the neighbors that call, the loudest as heard decides the
-/// hearing senses, also beyond the reach of the others; the first of equals. Obstacle distances are Kinetra's
-/// (kinetra::distance, GJK). Throws std::invalid_argument for an invalid obstacle shape.
+/// hearing senses, also beyond sight. The first of equals wins. If `heard_from` is given,
+/// it receives that neighbor's ID, or no ID when there is no audible, identified caller.
+/// Obstacle distances are Kinetra's (kinetra::distance, GJK). Throws std::invalid_argument
+/// for an invalid obstacle shape.
 Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
-             std::span<const kinetra::ConvexShape> obstacles, SenseRange range = {});
+             std::span<const kinetra::ConvexShape> obstacles, SenseRange range = {},
+             std::optional<std::uint32_t> *heard_from = nullptr);
 
 } // namespace evo
