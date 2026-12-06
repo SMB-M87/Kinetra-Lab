@@ -2,6 +2,7 @@
 
 #include "evo/brain.h"
 #include "evo/crafting.h"
+#include "evo/open_terrain.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
 
@@ -18,8 +19,8 @@
 
 namespace evo {
 
-/// Terrain for a new world: scattered rocks, or walls with alternating passages.
-enum class Habitat { meadow, maze, rift };
+/// Terrain for a new world, from enclosed habitats to a procedurally generated open world.
+enum class Habitat { meadow, maze, rift, open };
 
 /// Separate approaches that must strike the rift gate before it opens.
 inline constexpr int rift_hits_to_open = 12;
@@ -322,8 +323,12 @@ class World {
     std::span<const Neighbor> rocks() const { return rocks_; }
     /// Interior walls in world coordinates.
     std::span<const kinetra::Aabb> walls() const { return walls_; }
-    /// Current playable rectangle in world coordinates.
+    /// Playable walls in enclosed habitats, or the starting rectangle in an open world.
     kinetra::Aabb bounds() const { return bounds_; }
+    /// The open world's generated terrain, or null in an enclosed habitat.
+    const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
+    /// Reveals the squares in the camera's world-space view in the open habitat.
+    void explore(kinetra::Aabb view);
     /// The rift gate's wall segment, present while closed.
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
     /// The new biome's rectangle after the rift opens.
@@ -377,6 +382,7 @@ class World {
     std::vector<Neighbor> rocks_;
     std::vector<kinetra::Aabb> walls_;
     kinetra::Aabb bounds_;
+    std::optional<OpenTerrain> open_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::optional<std::array<kinetra::Vec2, 2>> work_sites_;
     int rift_hits_{};
@@ -399,6 +405,8 @@ class World {
     kinetra::Vec2 free_point(float margin);
     /// Draws a free point within a specific part of the world.
     kinetra::Vec2 free_point(float margin, kinetra::Aabb region);
+    kinetra::Vec2 resource_point(float margin);
+    bool far_from_creatures(kinetra::Vec2 point) const;
     void add_wall(kinetra::Aabb bounds);
     void add_boundary_obstacles();
     void open_rift(kinetra::Aabb gate);

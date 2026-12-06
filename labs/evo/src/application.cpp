@@ -16,6 +16,10 @@ constexpr float closest_zoom = 120;
 constexpr float select_radii = 3;
 } // namespace
 
+kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
+    return {camera.screen_to_world({0, camera.viewport.y}), camera.screen_to_world({camera.viewport.x, 0})};
+}
+
 Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
     : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
     sample();
@@ -48,6 +52,7 @@ void Application::select(kinetra::Vec2 point) {
             selected_ = creature.id;
         }
     }
+    camera_locked_ = selected_.has_value();
 }
 
 void Application::sample() {
@@ -63,7 +68,7 @@ void Application::sample() {
 void Application::restart() {
     ++seed_;
     world_ = World(settings_, seed_, founders_);
-    selected_.reset();
+    clear_selection();
     history_.clear();
     fitted_ = false;
     sample();
@@ -83,12 +88,16 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
                   {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
     zoom.observe(camera);
+    if (commands.pan != kinetra::Vec2{})
+        camera_locked_ = false;
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
     if (commands.toggle_pause)
         paused = !paused;
     if (commands.select)
         select(*commands.select);
+    if (commands.toggle_camera_lock && selected_)
+        camera_locked_ = !camera_locked_;
     // A single tick runs in a paused meadow: exactly one, whatever time has passed.
     const bool single_tick = paused && std::exchange(step_requested_, false);
     const auto mode = !paused       ? kinetra::RunMode::running
@@ -103,13 +112,23 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (world_.ticks() >= next_sample_tick_)
             sample();
     }
-    if (overview && gate_was_closed && world_.beyond_rift()) {
+    if (!camera_locked_ && overview && gate_was_closed && world_.beyond_rift()) {
         camera.pixels_per_unit = fit_zoom(camera.viewport);
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
-    if (selected_ && !selected())
-        selected_.reset();
+    if (const auto *creature = selected()) {
+        if (camera_locked_)
+            camera.position = creature->position;
+    } else {
+        clear_selection();
+    }
+    if (world_.open_terrain()) {
+        constexpr float limit = OpenTerrain::coordinate_limit - OpenTerrain::tile_size;
+        camera.position.x = std::clamp(camera.position.x, -limit, limit);
+        camera.position.y = std::clamp(camera.position.y, -limit, limit);
+        world_.explore(camera_view(camera));
+    }
 }
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
@@ -121,6 +140,13 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
     entries.push_back(frame_rate_setting.entry());
     entries.push_back({.label = "RESTART", .action = [this] { restart(); }, .depth = 1});
     entries.push_back(kinetra_lab::zoom_entry(zoom));
+    entries.push_back(folds_.section("LAYERS"));
+    if (folds_.section_open("LAYERS")) {
+        entries.push_back(kinetra::debug_check("VELOCITY", layers.velocity));
+        entries.push_back(kinetra::debug_check("SENSES", layers.senses));
+        entries.push_back(kinetra::debug_check("GOALS", layers.goals));
+        entries.push_back(kinetra::debug_check("TERRAIN", layers.terrain));
+    }
     return entries;
 }
 

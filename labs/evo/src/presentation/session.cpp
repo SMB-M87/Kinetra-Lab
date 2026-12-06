@@ -20,7 +20,8 @@ class EvoSession final : public Session {
     // Declared after the application whose flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                   {"CLICK  SHOW A BRAIN", "SPACE  PAUSE", "WASD / ARROWS  PAN"}, {}),
+                                   {"CLICK  FOLLOW A CREATURE", "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA"},
+                                   {}),
         &application_.debug,
         {"HABITATS", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
@@ -47,8 +48,14 @@ class EvoSession final : public Session {
             commands.toggle_pause = keys.hit(kinetra::Key::space);
             if (!captured) {
                 commands.zoom_steps = input.wheel;
-                if (input.clicked)
-                    commands.select = camera.screen_to_world(input.mouse);
+                if (input.clicked) {
+                    const auto panel = brain_panel(camera.viewport);
+                    const kinetra::Aabb pointer{input.mouse, input.mouse};
+                    if (application_.selected() && panel.bounds.overlaps(pointer))
+                        commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
+                    else
+                        commands.select = camera.screen_to_world(input.mouse);
+                }
             }
         }
         application_.paused = pause_.update(settings_.visible(), application_.paused);

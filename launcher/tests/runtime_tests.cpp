@@ -404,7 +404,8 @@ TEST_CASE("Evo starts each launcher configuration with three schooled tribes and
           Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true},
           Row{EvoHabitat::rift, evo::Habitat::rift, false},
           Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true},
-          Row{EvoHabitat::meadow_with_camps, evo::Habitat::meadow, true, false, true}}) {
+          Row{EvoHabitat::meadow_with_camps, evo::Habitat::meadow, true, false, true},
+          Row{EvoHabitat::open_world, evo::Habitat::open, false, false, true}}) {
         CAPTURE(static_cast<int>(row));
         runtime.camera.position = {40, -7};
         auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
@@ -419,6 +420,7 @@ TEST_CASE("Evo starts each launcher configuration with three schooled tribes and
         CHECK(application.world().settings().experience_rate ==
               (tools ? evo::experience_learning_rate : 0.f));
         CHECK(application.world().rift_gate().has_value() == (habitat == evo::Habitat::rift));
+        CHECK((application.world().open_terrain() != nullptr) == (habitat == evo::Habitat::open));
         CHECK(application.world().work_sites().has_value() == tools);
         CHECK(application.world().stones().empty() == !tools);
         const auto count = evo::census(application.world());

@@ -19,14 +19,22 @@ namespace evo {
 /// What a frame's input asks of the application, without keys or a window.
 struct Commands {
     /// A world point that was clicked: selects the creature there, or none.
-    std::optional<kinetra::Vec2> select;
+    std::optional<kinetra::Vec2> select{};
     /// Wheel steps of zoom, positive inward.
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
     kinetra::Vec2 pan{};
     /// Space: pauses a running meadow and resumes a paused one.
     bool toggle_pause{};
+    bool toggle_camera_lock{};
 };
+
+struct DebugLayers {
+    bool velocity{}, senses{}, goals{}, terrain{};
+};
+
+/// Visible world rectangle, with Y increasing upward.
+kinetra::Aabb camera_view(const kinetra::Camera2D &camera);
 
 /// One line of a meadow's history, taken once per simulated second.
 struct HistorySample {
@@ -61,6 +69,7 @@ class Application {
     /// The FPS row and the ZOOM row of the debug menu.
     kinetra::FrameRateSetting frame_rate_setting;
     kinetra::ZoomControl zoom;
+    DebugLayers layers;
 
     /// One frame: applies `commands`, fits the camera on the first call, after restart(),
     /// and when a fitted view expands through the rift. Runs the ticks due in `elapsed` at `ups`, none
@@ -78,15 +87,18 @@ class Application {
     std::uint32_t seed() const { return seed_; }
     /// The selected creature while it lives; a selection ends with its creature.
     const Creature *selected() const;
-    void clear_selection() { selected_.reset(); }
+    bool camera_locked() const { return camera_locked_; }
+    void clear_selection() {
+        selected_.reset();
+        camera_locked_ = false;
+    }
     /// The history, oldest first, at most history_limit samples.
     const std::vector<HistorySample> &history() const { return history_; }
     /// The zoom at which the whole meadow fits a window of `viewport` logical pixels, with
     /// room for the statistics below it.
     float fit_zoom(kinetra::Vec2 viewport) const;
 
-    /// The rows of the debug menu as they stand: RUNNING, SINGLE TICK, UPS, FPS, RESTART and
-    /// ZOOM. The rows borrow this application.
+    /// The current rows of the debug menu. They borrow this application.
     std::vector<kinetra::DebugEntry> debug_entries();
     /// One line on the run, for tests and diagnostics.
     std::string status() const;
@@ -97,7 +109,8 @@ class Application {
     WorldSettings settings_;
     World world_;
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
-    bool step_requested_{}, fitted_{};
+    bool step_requested_{}, fitted_{}, camera_locked_{};
+    kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};

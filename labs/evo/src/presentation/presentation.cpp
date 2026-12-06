@@ -18,6 +18,8 @@ using kinetra::Color;
 using kinetra::Runtime;
 using kinetra::Vec2;
 
+constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 44;
+
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
     eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
@@ -234,9 +236,18 @@ void draw_meadow(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
     const auto bounds = world.bounds();
-    const float edge = 4 / runtime.camera.pixels_per_unit;
-    renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
-    renderer.box(bounds.center(), bounds.half_extents(), 0, floor_color);
+    if (const auto *terrain = world.open_terrain()) {
+        const auto view = camera_view(runtime.camera);
+        renderer.box(view.center(), view.half_extents(), 0, floor_color);
+        terrain->each(view, [&](const OpenTile &tile) {
+            if (tile.shaded)
+                renderer.box(tile.area.center(), tile.area.half_extents(), 0, scaled(floor_color, 1.12f));
+        });
+    } else {
+        const float edge = 4 / runtime.camera.pixels_per_unit;
+        renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
+        renderer.box(bounds.center(), bounds.half_extents(), 0, floor_color);
+    }
     if (const auto beyond = world.beyond_rift())
         renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);
     if (const auto gate = world.rift_gate()) {
@@ -249,6 +260,11 @@ void draw_meadow(Runtime &runtime, const World &world) {
     draw_camp_grounds(runtime, world);
     for (const auto &rock : world.rocks())
         renderer.circle(rock.position, rock.radius, rock_color);
+    if (const auto *terrain = world.open_terrain())
+        terrain->each(camera_view(runtime.camera), [&](const OpenTile &tile) {
+            if (tile.rock.radius > 0)
+                renderer.circle(tile.rock.position, tile.rock.radius, rock_color);
+        });
     for (const auto &wall : world.walls())
         renderer.box(wall.center(), wall.half_extents(), 0, rock_color);
     for (const auto piece : world.food())
@@ -296,30 +312,34 @@ void draw_meadow(Runtime &runtime, const World &world) {
 
 /// The brain of `creature` at work, in a panel at the right edge: its senses, hidden units
 /// and action as squares, and its heavier weights as lines.
-void draw_brain(Runtime &runtime, const World &world, const Creature &creature) {
-    constexpr float width = 250, row = 13, node = 9, top = 150, pad = 12;
+void draw_brain(Runtime &runtime, const World &world, const Creature &creature, bool locked) {
+    constexpr float row = brain_row, node = 9, pad = brain_pad;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
         "GOAL F", "GOAL L", "GOAL N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",
         "NB 3",   "NB 4",   "NB 5",   "NB 6",   "NB 7",   "ROCK 0", "ROCK 1", "ROCK 2",
         "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6", "ROCK 7", "HUNT 0", "HUNT 1", "HUNT 2",
         "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7", "HEAR F", "HEAR L", "HEAR N"};
-    const auto viewport = runtime.camera.viewport;
-    const Vec2 corner{viewport.x - width - pad, top};
-    const float height = row * static_cast<float>(senses::count) + 2 * pad + 24;
-    kinetra::overlay::draw_rectangle(runtime, corner, {width, height},
-                                     scaled(kinetra::overlay::panel_color, 0.9f));
-    kinetra::overlay::draw_outline(runtime, corner, {width, height}, 1, kinetra::overlay::border_color);
+    const auto panel = brain_panel(runtime.camera.viewport);
+    const auto corner = panel.bounds.min, size = panel.bounds.max - corner;
+    kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(kinetra::overlay::panel_color, 0.9f));
+    kinetra::overlay::draw_outline(runtime, corner, size, 1, kinetra::overlay::border_color);
     char title[64];
     std::snprintf(title, sizeof title, "%s %u  GEN %u  E %.1f",
                   creature.role == Role::hunter ? "HUNTER" : "BRAIN", creature.id, creature.generation,
                   static_cast<double>(creature.energy));
     kinetra::draw_text(runtime, title, corner + Vec2{pad, 8}, 1, kinetra::overlay::text_color);
+    const auto button = panel.camera_button;
+    const auto button_size = button.max - button.min;
+    const auto button_color = locked ? attractor_color : kinetra::overlay::border_color;
+    kinetra::overlay::draw_outline(runtime, button.min, button_size, 1, button_color);
+    kinetra::draw_text(runtime, locked ? "UNLOCK CAMERA" : "LOCK CAMERA", button.min + Vec2{8, 6}, 1,
+                       locked ? attractor_color : kinetra::overlay::text_color);
 
     const auto felt = world.senses_of(creature);
     const auto thought = creature.learned.think(felt);
     const auto &genome = creature.learned.genome();
-    const float first = corner.y + pad + 24;
+    const float first = corner.y + brain_header + 12;
     const float sense_x = corner.x + 64, hidden_x = corner.x + 150, action_x = corner.x + 215;
     const auto sense_at = [&](std::size_t s) { return Vec2{sense_x, first + row * static_cast<float>(s)}; };
     const float hidden_step =
@@ -371,6 +391,43 @@ void draw_selection(Runtime &runtime, const World &world, const Creature &creatu
                                 attractor_color);
     kinetra::draw_debug_circle(runtime, creature.position, radius * (1 + settings.sense.radii), range_color);
     kinetra::draw_debug_circle(runtime, creature.position, radius * 1.5f, selection_color);
+}
+
+void draw_debug_layers(Runtime &runtime, const World &world, const DebugLayers &layers) {
+    const auto view = camera_view(runtime.camera);
+    const auto &settings = world.settings();
+    const float radius = settings.creature_radius;
+    const float reach = (1 + settings.sense.radii) * radius;
+    if (layers.terrain) {
+        if (const auto *terrain = world.open_terrain()) {
+            terrain->each(view, [&](const OpenTile &tile) {
+                kinetra::draw_debug_box(runtime, tile.area.center(), tile.area.half_extents(), 0,
+                                        graph_color);
+            });
+        } else {
+            for (const auto wall : world.walls())
+                kinetra::draw_debug_box(runtime, wall.center(), wall.half_extents(), 0, graph_color);
+            for (const auto &rock : world.rocks())
+                kinetra::draw_debug_circle(runtime, rock.position, rock.radius, graph_color);
+        }
+    }
+    if (!layers.velocity && !layers.senses && !layers.goals)
+        return;
+    const auto visible = view.expanded({reach, reach});
+    for (const auto &creature : world.creatures()) {
+        if (!visible.overlaps({creature.position, creature.position}))
+            continue;
+        if (layers.velocity)
+            kinetra::draw_debug_arrow(runtime, creature.position,
+                                      kinetra::arrow_vector(creature.velocity, settings.max_speed, reach),
+                                      reach, graph_color, kinetra::velocity_arrow);
+        if (layers.senses)
+            kinetra::draw_debug_circle(runtime, creature.position, reach, range_color);
+        if (layers.goals)
+            if (const auto goal = world.attractor_of(creature))
+                runtime.renderer().line(creature.position, *goal, 1 / runtime.camera.pixels_per_unit,
+                                        attractor_color);
+    }
 }
 
 /// The population over the history as bars at the bottom right, newest on the right.
@@ -505,11 +562,20 @@ Color tribe_color(std::uint8_t tribe) {
     return tribe_colors[tribe % tribe_colors.size()];
 }
 
+BrainPanel brain_panel(Vec2 viewport) {
+    const Vec2 corner{std::max(brain_pad, viewport.x - brain_width - brain_pad), brain_top};
+    const Vec2 size{brain_width, brain_header + brain_row * static_cast<float>(senses::count) + brain_pad};
+    const Vec2 button = corner + Vec2{brain_pad, 21};
+    return {{corner, corner + size}, {button, button + Vec2{96, 18}}};
+}
+
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu) {
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, world);
+    if (application.debug)
+        draw_debug_layers(runtime, world, application.layers);
     const auto *chosen = application.selected();
     if (chosen)
         draw_selection(runtime, world, *chosen);
@@ -518,7 +584,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_history(runtime, application);
     }
     if (chosen)
-        draw_brain(runtime, world, *chosen);
+        draw_brain(runtime, world, *chosen, application.camera_locked());
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
     if (menu.visible)

@@ -1,6 +1,6 @@
 # Evo: the Evolution lab (#263). Creatures with a small neural network go to school with the
 # other labs' AI and then evolve in a meadow of their own.
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/lessons.cpp src/senses.cpp src/settling.cpp src/world.cpp)
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/lessons.cpp src/open_terrain.cpp src/senses.cpp src/settling.cpp src/world.cpp)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab/debug.h is headless: the menu rows that every Lab application shares.

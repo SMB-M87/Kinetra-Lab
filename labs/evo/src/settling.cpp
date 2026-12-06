@@ -166,6 +166,14 @@ std::optional<std::size_t> World::wanted_piece(kinetra::Vec2 position, float rea
 
 bool World::clear(kinetra::Vec2 center, float radius) const {
     const kinetra::Vec2 reach{radius, radius};
+    if (open_) {
+        bool on_rock = false;
+        open_->each({center - reach, center + reach}, [&](const OpenTile &tile) {
+            on_rock |= tile.rock.radius > 0 &&
+                       kinetra::distance(center, tile.rock.position) < tile.rock.radius + radius;
+        });
+        return !on_rock;
+    }
     const bool on_rock = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
         return kinetra::distance(center, rock.position) < rock.radius + radius;
     });
@@ -178,8 +186,8 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
 bool World::camp_fits(kinetra::Vec2 center) const {
     // The light of its fire stays inside the outer walls; rocks and inner walls may stand in it.
     const float glow = settings_.fire_glow;
-    if (center.x - glow < bounds_.min.x || center.x + glow > bounds_.max.x ||
-        center.y - glow < bounds_.min.y || center.y + glow > bounds_.max.y)
+    if (!open_ && (center.x - glow < bounds_.min.x || center.x + glow > bounds_.max.x ||
+                   center.y - glow < bounds_.min.y || center.y + glow > bounds_.max.y))
         return false;
     const bool crowded = std::any_of(camps_.begin(), camps_.end(), [&](const Camp &camp) {
         return kinetra::distance(center, camp.center) < settings_.camp_spacing;
@@ -553,10 +561,19 @@ void World::grow_materials() {
         material_due_ -= 1;
         const auto kind =
             material_turns_++ % material_turn == material_turn - 1 ? Material::stone : Material::wood;
-        const auto loose = std::count_if(materials_.begin(), materials_.end(),
-                                         [kind](const Loose &piece) { return piece.kind == kind; });
+        auto loose = std::count_if(materials_.begin(), materials_.end(),
+                                   [kind](const Loose &piece) { return piece.kind == kind; });
+        if (open_ && !creatures_.empty() && loose >= settings_.material_limit) {
+            const auto distant = std::ranges::find_if(materials_, [&](const Loose &piece) {
+                return piece.kind == kind && far_from_creatures(piece.position);
+            });
+            if (distant != materials_.end()) {
+                materials_.erase(distant);
+                --loose;
+            }
+        }
         if (loose < settings_.material_limit)
-            materials_.push_back({free_point(settings_.creature_radius), kind});
+            materials_.push_back({resource_point(settings_.creature_radius), kind});
     }
 }
 

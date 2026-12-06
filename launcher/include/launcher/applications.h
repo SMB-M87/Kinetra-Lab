@@ -14,7 +14,7 @@ enum class Variant { demo, dotio, i4sim, evo };
 
 /// What Evo's row offers, in the order of its configuration page; the value is the
 /// configuration index. The meadow and maze have hunter variants, the rift has a tools variant,
-/// and the last is a meadow with hunters where the grazers settle: camps, fire and what follows.
+/// and grazers can settle in the meadow with camps or in the open world.
 enum class EvoHabitat {
     meadow,
     meadow_with_hunters,
@@ -22,10 +22,11 @@ enum class EvoHabitat {
     maze_with_hunters,
     rift,
     rift_with_tools,
-    meadow_with_camps
+    meadow_with_camps,
+    open_world
 };
 /// Number of options on Evo's configuration page.
-inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::meadow_with_camps) + 1;
+inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::open_world) + 1;
 
 /// Choices that apply to every launch of one program run.
 struct Options {

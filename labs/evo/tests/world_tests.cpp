@@ -117,6 +117,75 @@ TEST_CASE("creatures stay between the walls and out of the rocks") {
     }
 }
 
+TEST_CASE("creatures in an open habitat travel beyond the starting area and find fresh resources") {
+    auto settings = bare(1, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.food_at_start = settings.food_limit = 10;
+    settings.food_per_second = 6;
+    settings.breed_energy = 100;
+    settings.energy_limit = 120;
+    settings.settling = true;
+    const std::vector<evo::Founder> founders{{straight_ahead(), 0}};
+    evo::World world(settings, 43, founders);
+    REQUIRE(world.open_terrain() != nullptr);
+    CHECK(world.walls().empty());
+    CHECK_FALSE(world.rift_gate().has_value());
+    const auto start = world.creatures().front().position;
+    run(world, 1800);
+    REQUIRE(world.creatures().size() == 1);
+    const auto position = world.creatures().front().position;
+    CHECK_FALSE(world.bounds().overlaps({position, position}));
+    CHECK(kinetra::distance(start, position) > 80);
+    CHECK(world.open_terrain()->at(position) != nullptr);
+    CHECK(std::ranges::any_of(world.food(), [&](auto point) {
+        return !world.bounds().overlaps({point, point}) && kinetra::distance(point, position) < 70;
+    }));
+    CHECK(std::ranges::any_of(world.materials(), [&](const auto &piece) {
+        return !world.bounds().overlaps({piece.position, piece.position});
+    }));
+}
+
+TEST_CASE("open terrain is the same when surveyed in a different order") {
+    const kinetra::Vec2 southwest{-141, -58}, northeast{170, 109};
+    evo::OpenTerrain first(17, 1, 2, 4), second(17, 1, 2, 4);
+    first.reveal({southwest, southwest});
+    first.reveal({northeast, northeast});
+    second.reveal({northeast, northeast});
+    second.reveal({southwest, southwest});
+    for (const auto point : {southwest, northeast}) {
+        const auto *tile = first.at(point);
+        const auto *other = second.at(point);
+        REQUIRE(tile != nullptr);
+        REQUIRE(other != nullptr);
+        CHECK(tile->rock.radius > 0);
+        CHECK(tile->rock.position == other->rock.position);
+        CHECK(tile->rock.radius == other->rock.radius);
+        CHECK(tile->shaded == other->shaded);
+    }
+}
+
+TEST_CASE("camera exploration leaves open-world movement and rock collisions unchanged") {
+    auto settings = bare(8, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.rocks = 1;
+    settings.rest_cost = settings.speed_cost = 0;
+    const std::vector<evo::Founder> founders{{straight_ahead(), 0}};
+    evo::World observed(settings, 43, founders), headless(settings, 43, founders);
+    observed.explore({{-190, -190}, {190, 190}});
+    for (int tick = 0; tick < 720; ++tick) {
+        observed.tick();
+        headless.tick();
+        for (const auto &creature : headless.creatures()) {
+            const auto *tile = headless.open_terrain()->at(creature.position);
+            REQUIRE(tile != nullptr);
+            CHECK(kinetra::distance(creature.position, tile->rock.position) >=
+                  (tile->rock.radius + settings.creature_radius) * 0.9999f);
+        }
+    }
+    CHECK(fingerprint(observed) == fingerprint(headless));
+}
+
 TEST_CASE("the maze keeps creatures and food on free floor and its walls enter the senses") {
     evo::WorldSettings settings;
     settings.habitat = evo::Habitat::maze;

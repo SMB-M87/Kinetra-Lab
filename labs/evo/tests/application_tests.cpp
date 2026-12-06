@@ -75,9 +75,54 @@ TEST_CASE("a click selects the creature under it, and a click on nothing none") 
     application.advance(0, click, camera);
     REQUIRE(application.selected() != nullptr);
     CHECK(application.selected()->id == target.id);
+    CHECK(application.camera_locked());
+    CHECK(camera.position == target.position);
     click.select = kinetra::Vec2{500, 500};
     application.advance(0, click, camera);
     CHECK(application.selected() == nullptr);
+    CHECK_FALSE(application.camera_locked());
+}
+
+TEST_CASE("the camera keeps following a creature until released, and can lock on again") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    const auto start = application.world().creatures().front().position;
+    application.advance(0, {.select = start}, camera);
+    application.advance(0.5, {}, camera);
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected()->position != start);
+    CHECK(camera.position == application.selected()->position);
+    const auto id = application.selected()->id;
+    const auto followed = camera.position;
+    application.advance(0.25, {.pan = {1, 0}}, camera);
+    CHECK_FALSE(application.camera_locked());
+    CHECK(camera.position.x > followed.x);
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected()->id == id);
+    application.advance(0, {.toggle_camera_lock = true}, camera);
+    CHECK(application.camera_locked());
+    CHECK(camera.position == application.selected()->position);
+}
+
+TEST_CASE("panning an open habitat reveals more land even with the simulation paused") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::open;
+    evo::Application application(1, wanderers(), settings);
+    auto camera = window();
+    application.paused = true;
+    application.advance(0, {}, camera);
+    const auto *terrain = application.world().open_terrain();
+    REQUIRE(terrain != nullptr);
+    const auto seen = terrain->size();
+    const auto zoom = camera.pixels_per_unit;
+    for (int frame = 0; frame < 24; ++frame)
+        application.advance(0.1, {.pan = {1, -1}}, camera);
+    CHECK(application.world().ticks() == 0);
+    CHECK(terrain->size() > seen);
+    CHECK(camera.position.x > application.world().bounds().max.x);
+    CHECK(camera.position.y < application.world().bounds().min.y);
+    CHECK(camera.pixels_per_unit == zoom);
+    CHECK(terrain->at(camera.position) != nullptr);
 }
 
 TEST_CASE("a selection ends when its creature dies") {
@@ -96,6 +141,7 @@ TEST_CASE("a selection ends when its creature dies") {
     application.advance(3, {}, camera);
     CHECK(application.world().creatures().empty());
     CHECK(application.selected() == nullptr);
+    CHECK_FALSE(application.camera_locked());
 }
 
 TEST_CASE("space pauses, pan moves the camera and the wheel zooms within its limits") {
@@ -167,4 +213,13 @@ TEST_CASE("the debug menu has the run rows, and its rows act on the application"
     CHECK(application.seed() == 2);
     CHECK(application.status().find("seed 2") != std::string::npos);
     CHECK(application.status().find("paused") != std::string::npos);
+    entries[kinetra_lab::debug_row(rows, "LAYERS")].action();
+    entries = application.debug_entries();
+    const auto layer_rows = kinetra::debug_row_labels(entries);
+    for (const auto *label : {"VELOCITY", "SENSES", "GOALS", "TERRAIN"})
+        entries[kinetra_lab::debug_row(layer_rows, label)].action();
+    CHECK(application.layers.velocity);
+    CHECK(application.layers.senses);
+    CHECK(application.layers.goals);
+    CHECK(application.layers.terrain);
 }
