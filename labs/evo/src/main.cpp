@@ -435,11 +435,12 @@ std::string_view line_name(std::uint8_t tribe, Schools schools) {
 }
 
 /// Holds a habitat's school, prints each class's graduate with its exam as the class ends, and
-/// writes the school's record to `path`.
+/// then writes the school's record to `path`, replacing a record that was there.
 void hold_school(const evo::Course &course, std::uint32_t first_seed, int classes, Schools schools,
                  const std::string &path) {
-    std::ofstream file(path);
-    if (!file)
+    // A school takes minutes: refuse a path that cannot be written before any class, and
+    // leave a record that is there as it is until the new one is whole.
+    if (!std::ofstream(path, std::ios::app))
         throw std::runtime_error("Cannot write " + path);
     std::cout << "School of the " << evo::habitat_name(course.habitat)
               << (course.habitat == evo::Habitat::open ? " world: " : ": ") << classes << " classes of "
@@ -477,6 +478,7 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
               << " duels against the pupils they began as, with " << totals.level << " level and "
               << totals.lost << " lost, and ate " << totals.eaten << " pieces of food where those pupils ate "
               << totals.pupil_eaten << '\n';
+    std::ofstream file(path);
     evo::write(file, record);
     file.flush();
     if (!file)
