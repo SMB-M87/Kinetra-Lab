@@ -2,9 +2,6 @@
 
 #include "record_lines.h"
 
-#include <bit>
-#include <charconv>
-#include <cmath>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -22,22 +19,10 @@ constexpr std::uint64_t most_creatures = 1'000'000;
     record::refuse("snapshot", what);
 }
 
-void put_float(std::ostream &out, float value) {
-    constexpr std::string_view digits = "0123456789abcdef";
-    const auto bits = std::bit_cast<std::uint32_t>(value);
-    for (int shift = 28; shift >= 0; shift -= 4)
-        out.put(digits[(bits >> shift) & 0xf]);
-}
+using record::put_float;
 
 float float_of(std::string_view text, const std::string &what) {
-    std::uint32_t bits = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), bits, 16);
-    if (text.size() != 8 || error != std::errc{} || end != text.data() + text.size())
-        refuse(what + " is not eight hexadecimal digits");
-    const float value = std::bit_cast<float>(bits);
-    if (!std::isfinite(value))
-        refuse(what + " is not finite");
-    return value;
+    return record::float_of(text, "snapshot", what);
 }
 
 std::uint64_t number(std::istringstream &line, const std::string &what, std::uint64_t most) {
