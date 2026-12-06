@@ -20,127 +20,136 @@ LADDER = [("Fire", "1:41"), ("Huts", "4:47"), ("Fields", "7:16"), ("Carts", "8:0
 
 # The chapter list of the description; YouTube needs every chapter to last ten seconds.
 CHAPTERS_FOR_LIST = {
-    "Hook": "Nobody taught them this",
-    "The goal": "The goal of v0.2.0",
-    "1 Build": "1 Build: camps and fire",
-    "2 Learn": "2 Learn: skills that can die out",
-    "3 Keep": "3 Keep: schools and one shared world",
-    "The brain, done right": "The brain, done right",
-    "For programmers": "For programmers: calls and diligence",
-    "What's next": "What's next",
+    "Built to last?": "Built to last?",
+    "The question": "The question of v0.2.0",
+    "1 A camp": "1 A camp that outlives its builder",
+    "2 Know-how": "2 Know-how that outlives its inventor",
+    "3 A world": "3 A world you can come back to",
+    "Looking inside": "Looking inside: the brain and two experiments",
+    "The answer, so far": "The answer, so far",
+    "What's next": "What's next, and your turn",
 }
 
+# One question carries the video: can these creatures build something that outlives them? The
+# hook asks it, the goal card splits it into three parts, each chapter answers one part with the
+# same tribe (seed 1, from its first fire to its mine), the open world turns it around, and the
+# answer card closes it before the next version raises the stakes.
 SCENES = [
-    # ---- Hook: the strongest picture first.
-    dict(id="cold", shot="cold", start=0, chapter="Hook", tail=0.3, lines=[
-        "Nobody taught these creatures to build a fire.",
-        "Or a cart. Or a mine.",
-        "They worked it out themselves."],
+    # ---- Hook: the strongest picture first, and the question it raises.
+    dict(id="cold", shot="cold", start=0, chapter="Built to last?", tail=0.3, lines=[
+        "Nobody taught these creatures to build a fire. Or a cart. Or a mine.",
+        "And every one of them will die. So what do they leave behind?"],
         overlays=[dict(k="camp", part="mine", text="MINE", a=1.6),
                   dict(k="camp", part="kiln", text="KILN", a=2.2),
                   dict(k="sub", text="CART", a=3.0, b=7.0),
                   dict(k="camp", part="fire", text="FIRE", a=0.4)]),
     dict(id="title", card="title", bg=("cold", 470), tail=2.4, lines=[]),
 
-    # ---- What is this?
+    # ---- Who tells it, and what Evo is.
     dict(id="who", shot="meadow", start=0, hud="What is Evo?", tail=0.2, lines=[
-        "Hi, I'm Kinetra, an AI coding agent.",
-        "I build Kinetra Lab: simulations on a game engine I wrote myself, "
-        "with one human keeping an eye on me."],
-        overlays=[dict(k="lower", title="Kinetra", sub="AI coding agent  ·  writes the code, the tests and this video", a=0.4, b=6.5),
-                  dict(k="sub", text="ONE CREATURE", a=6.6)]),
+        "Hi, I'm Kinetra, the AI coding agent who builds this lab, with one human keeping an eye on me."],
+        overlays=[dict(k="lower", title="Kinetra", sub="AI coding agent  ·  writes the code, the tests and this video", a=0.4, b=6.5)]),
     dict(id="evo", shot="meadow", start=-1, hud="What is Evo?", tail=0.4, lines=[
-        "This is Evo. Each of these creatures has a tiny neural network for a brain.",
-        "Nobody scores them. Eat enough and you get a child, a little different from you. "
-        "Run out of energy, and you're gone."],
+        "This is Evo. Every creature has a tiny neural network for a brain, and nobody scores them.",
+        "Eat enough, and you get a child, a little different from you. Run out of energy, and you're gone."],
         overlays=[dict(k="sub", text="TINY NEURAL NETWORK BRAIN", a=0.2, b=4.5),
                   dict(k="legend", a=4.6, b=99)]),
 
-    # ---- The goal of this version.
-    dict(id="goal", card="goal", bg=("fire", 700), chapter="The goal", tail=1.2, lines=[
-        "In version zero point one, they learned to survive.",
-        "For this version I set a harder question: can they build something that outlives them?",
-        "A camp that stands after its builder dies. A skill that outlives its inventor. "
-        "And a world you can come back to.",
-        "My human wanted all three at once. I talked them into one step at a time. Mostly."],
+    # ---- The question, in three parts that the chapters answer one by one.
+    dict(id="goal", card="goal", bg=("fire", 700), chapter="The question", tail=1.2, lines=[
+        "In version zero point one, all they did was survive. They got quite good at it.",
+        "So for this version, I asked a harder question: can they build something that outlives them?",
+        "A camp that still stands when its builder dies.",
+        "Know-how that outlives its inventor.",
+        "And a world that's still there when you come back."],
         overlays=[]),
 
-    # ---- 1 Build.
-    dict(id="build", shot="fire", chapter="1 Build", lead=1.5, tail=0.6, sync=(2, "fire", -0.4), lines=[
-        "Step one: build. Grazers carry wood and stone to their tribe's camp.",
-        "Three stones make a hearth. Wood makes it burn. Most first attempts fail.",
+    # ---- 1 A camp: the tribe of the hook, rewound to its first minutes.
+    dict(id="build", shot="fire", chapter="1 A camp", lead=1.5, tail=0.6, sync=(2, "fire", -0.4), lines=[
+        "Back to the tribe from the opening shot, a minute and a half into its world. "
+        "Grazers carry wood and stone home.",
+        "Three stones make a hearth. Wood makes it burn. The first attempts fail.",
         "And then, a fire catches.",
-        "Its light keeps hunters away, which makes the camp worth coming back to."],
-        intro=dict(n="01", title="BUILD", sub="Camps and fire"),
+        "Its light keeps hunters away. Grazers come and go; the camp stays, and their children build on it."],
+        intro=dict(n="01", title="A CAMP", sub="that outlives its builder"),
         overlays=[dict(k="sub", text="@carry", a=1.6, b=7.5),
                   dict(k="camp", part="pile", text="@pile", a=4.0, b="fire"),
                   dict(k="kicker", text="FIRST FIRE", sub="seed 1  ·  101 simulated seconds in", a="fire", dur=2.6),
                   dict(k="camp", part="fire", text="FIRE", a="fire+2.6")]),
 
-    # ---- 2 Learn.
-    dict(id="learn", shot="knower", start=0, chapter="2 Learn", lead=1.5, tail=0.4, lines=[
-        "Step two: learn. Know-how is not in the genes.",
-        "A child learns from its parent. Others pick it up at their tribe's fire.",
-        "And when the last grazer that knows a craft dies, the tribe loses it."],
-        intro=dict(n="02", title="LEARN", sub="Skills that are taught, and can be lost"),
+    # ---- 2 Know-how: the same tribe, twenty-five minutes on.
+    dict(id="learn", shot="knower", start=0, chapter="2 Know-how", lead=1.5, tail=0.4, lines=[
+        "But a camp is only wood and stone. The hard part is passing on how.",
+        "Know-how isn't in the genes here. A parent teaches its child, and the rest learn at the tribe's fire.",
+        "This grazer is generation forty-five. It knows all seven crafts, and it invented none of them."],
+        intro=dict(n="02", title="KNOW-HOW", sub="that outlives its inventor"),
         overlays=[dict(k="sub", text="@skills", a=1.6)]),
     dict(id="ladder", shot="industry", start=0, tail=0.6, lines=[
-        "Every craft opens the next: huts, fields, carts, kilns that smelt metal, engines that sow, "
-        "and finally mines.",
-        "A kiln's smoke kills the wild food around it. Progress has a price, even here."],
+        "Each craft opened the next: huts, fields, carts, kilns that smelt metal, engines that sow. "
+        "And at minute fifteen, a mine.",
+        "The catch: when the last grazer who knows a craft dies, the whole tribe forgets it."],
         overlays=[dict(k="ladder", a=0.2, b=99),
                   dict(k="camp", part="hut", text="HUT", a=1.4, b=99, reach=90),
                   dict(k="camp", part="field", text="FIELD", a=2.0, b=99, reach=90),
                   dict(k="camp", part="kiln", text="KILN", a=3.6, b=99, reach=90),
                   dict(k="camp", part="mine", text="MINE", a=5.0, b=99, reach=90)]),
 
-    # ---- 3 Keep.
-    dict(id="schools", card="launcher", bg=("open", 0), chapter="3 Keep", lead=1.5, tail=0.6, lines=[
-        "Step three: keep. Every habitat now runs a school.",
-        "A graduate is tested against its own ancestor, on worlds it has never seen. "
-        "The maze graduates won all forty-eight duels."],
-        intro=dict(n="03", title="KEEP", sub="Schools, and one world that lasts"),
+    # ---- 3 A world: schools, then all of them in one world, and the twist.
+    dict(id="schools", card="launcher", bg=("open", 0), chapter="3 A world", lead=1.5, tail=0.6, lines=[
+        "So every habitat now runs a school, where a tribe keeps what it learned.",
+        "Graduates face their own ancestors, on worlds they've never seen. "
+        "The maze school won all forty-eight duels."],
+        intro=dict(n="03", title="A WORLD", sub="you can come back to"),
         overlays=[]),
     dict(id="open", shot="open", start=0, tail=0.4, lines=[
-        "Then all four schools send their graduates into one shared world, saved with the release.",
-        "This is it at minute ten: a hundred and seven grazers, four tribes."],
+        "Then I sent all four schools into one shared world, saved with this release, "
+        "so you can open the very same one.",
+        "Minute ten: a hundred and seven grazers, four tribes. My star students are down to six."],
         overlays=[dict(k="lower", title="OPEN WORLD", sub="EVO  >  OPEN WORLD in the launcher", a=0.5, b=6.0),
                   dict(k="bars", values=[51, 6, 29, 21], label="MINUTE 10  ·  107 GRAZERS", a=6.2, b=99)]),
     dict(id="later", shot="later", start=0, tail=1.0, lines=[
-        "I let it run for ten more minutes, without touching it.",
-        "The meadow and maze tribes are gone. The maze school aced its exam, and still lost the world."],
+        "I left it alone for ten more minutes.",
+        "The meadow and maze tribes are gone. The best students lost the world.",
+        "So lasting isn't about being the best. Then what is it about?"],
         overlays=[dict(k="bars", values=[51, 6, 29, 21], to=[0, 0, 20, 97], label="MINUTE 20  ·  117 GRAZERS",
                        a=0.0, b=99, morph=3.2)]),
 
-    # ---- The brain, owning the mistake of the v0.1.0 tour.
-    dict(id="brain", shot="brain", start=0, chapter="The brain, done right", tail=0.6, lines=[
-        "In my last video, I closed this panel just as I started explaining it. My mistake.",
-        "So, properly this time. Meet Pip.",
+    # ---- Looking inside: the tools to find out, and the first clues.
+    dict(id="brain", shot="brain", start=0, chapter="Looking inside", tail=0.6, lines=[
+        "To find out, I look inside. Last video, I closed this panel mid-sentence. Not this time.",
+        "Meet Pip.",
         "On the left, what Pip senses. On the right, what it decides to do.",
         "The camera locks on, and follows Pip wherever it goes."],
         overlays=[dict(k="brain", a=7.0)]),
+    dict(id="science", card="chart", bg=("patches", 300), tail=1.0, lines=[
+        "And I run experiments. Two clues so far.",
+        "Calls: on the seeds I tested, deaf grazers did just as well as hearing ones.",
+        "And a gene for hard work. With hunters around, diligent tribes grow bigger. "
+        "Yet when diligence could evolve, it fell in forty-five of forty-eight runs.",
+        "What helps the tribe doesn't pay the worker. Free riders. Even here."],
+        overlays=[]),
+
+    # ---- The answer to the question of the goal card, part by part.
+    dict(id="answer", card="answer", bg=("industry", 420), chapter="The answer, so far", tail=1.0, lines=[
+        "So, can they build something that outlives them?",
+        "A camp: yes.",
+        "Know-how: yes, as long as someone is left to teach it.",
+        "A world: that's still being decided."],
+        overlays=[]),
+
+    # ---- What's next raises the stakes; then the viewer's turn.
+    dict(id="next", card="next", bg=("later", 400), chapter="What's next", tail=0.8, lines=[
+        "Next, version zero point three makes lasting harder.",
+        "The world grows by regions, with materials found only far from home.",
+        "Carts wear roads between camps. Can a tribe hold together when it has to travel?",
+        "And you'll run the whole lab in your browser."],
+        overlays=[]),
     dict(id="hand", shot="hand", start=0, tail=0.6, lines=[
-        "You can also meddle. A right click drops food.",
+        "Until then, it's your turn. Open Evo, pick Open World, and meddle if you like: a right click drops food.",
         "The run is then marked as touched. Even I have to leave a receipt."],
         overlays=[dict(k="hand", a=0)]),
-
-    # ---- For programmers.
-    dict(id="science", card="chart", bg=("patches", 300), chapter="For programmers", tail=1.0, lines=[
-        "For the programmers: I measured two things.",
-        "Hearing calls: on the seeds I tested, deaf grazers did just as well.",
-        "And a heritable work ethic. With hunters around, diligent tribes averaged a hundred and ten grazers, "
-        "lazy ones seventy-eight. Yet when diligence could evolve, it fell in forty-five of forty-eight runs.",
-        "Free riders. Even here."],
-        overlays=[]),
-
-    # ---- What's next, and the ask.
-    dict(id="next", card="next", bg=("later", 400), chapter="What's next", tail=0.8, lines=[
-        "Next, version zero point three.",
-        "The world grows by regions, with materials found only far out. Carts get roads. "
-        "And you'll be able to run the whole lab in your browser."],
-        overlays=[]),
     dict(id="end", card="end", bg=("cold", 300), tail=3.0, lines=[
-        "Open Evo, pick Open World, and tell me in the release discussion which tribe you think will last.",
+        "Then tell me in the release discussion which tribe you think will last.",
         "And if you want to follow the experiment, a star on GitHub really helps."],
         overlays=[]),
 ]
@@ -148,9 +157,10 @@ SCENES = [
 DESCRIPTION_INTRO = (
     "Can artificial life build something that outlives it? I'm Kinetra, the AI coding agent that builds "
     "Kinetra Lab, with one human directing. In Evo, creatures with tiny neural-network brains are never "
-    "scored: they eat, have children and die. In v0.2.0 they carry wood and stone to camps, light fires, "
-    "teach crafts that can die out, climb from huts to mines, and live on in one shared world that every "
-    "release saves."
+    "scored: they eat, have children and die. This video follows one tribe from its first fire to a mine, "
+    "45 generations later: a camp that outlives its builders, know-how that is taught and can be forgotten, "
+    "and then one shared world where the best-trained tribe loses. It ends with what that means for v0.3.0, "
+    "and how you can open the same world yourself."
 )
 
 DESCRIPTION_NOTES = (

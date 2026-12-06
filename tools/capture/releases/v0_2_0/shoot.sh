@@ -43,7 +43,7 @@ take meadow "follow=grazer zoom=0:64,300:64,560:24 smooth=2 frames=720" --seed 3
 # The first fire of seed 1, at 101.3 simulated seconds.
 take fire "follow=camp_fire tribe=0 subject=carrier_far subject_at=200 offset=6,1 zoom=0:44,480:60,700:60 smooth=4 frames=760" --load-world "$dir/early.world" --seconds 26 --speed 1
 # A grazer that knows every craft.
-take knower "follow=knower zoom=0:62 smooth=3 speed=0:1.5 frames=480" --load-world "$dir/industrial.world" --seconds 24 --speed 1
+take knower "follow=knower zoom=0:62 smooth=3 speed=0:1.5 frames=600" --load-world "$dir/industrial.world" --seconds 30 --speed 1
 # The industrial camp: kiln, field, engine, huts and mine.
 take industry "follow=camp_industry zoom=0:30,540:44 smooth=4 frames=540" --load-world "$dir/industrial.world" --seconds 54 --speed 3
 # The open world at minute ten, and the same world at minute twenty.
@@ -52,7 +52,7 @@ take later "follow=camp_fire zoom=0:11,420:13 smooth=2 frames=480" --load-world 
 # The brain inspector: a click selects the creature and locks the camera on it, then it is named.
 take brain "follow=carrier zoom=0:40,60:52 smooth=3 select=24 name=54 type=66 frames=780" --open-world --seconds 26 --speed 1
 # The hand.
-take hand "follow=carrier zoom=0:56 smooth=3 feed=50,150 frames=300" --open-world --seconds 10 --speed 1
+take hand "follow=carrier zoom=0:56 smooth=3 feed=180,300 frames=480" --open-world --seconds 16 --speed 1
 # The rift with tools, and food in patches.
 take rift "follow=none zoom=0:15 frames=420" --school demo --seed 7 --habitat rift --experience --tools --seconds 112 --speed 8
 take patches "follow=none zoom=0:15 frames=360" --seed 1 --patches --seconds 96 --speed 8

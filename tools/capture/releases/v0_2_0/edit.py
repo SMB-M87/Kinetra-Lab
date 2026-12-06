@@ -376,7 +376,7 @@ def draw_skills(draw, sub, alpha, age):
     draw.rounded_rectangle((x0, y0, x0 + 560, y0 + 150), 12, fill=rgba(PANEL, 0.85 * alpha))
     spaced(draw, (x0 + 22, y0 + 34), f"THIS GRAZER KNOWS {len(known)} CRAFTS", font(26, "Bold"), rgba(INK, alpha), 1.2,
            "lm")
-    draw.text((x0 + 22, y0 + 64), "learned, not inherited  ·  the spark on its back = fire", font=font(19, "Medium"),
+    draw.text((x0 + 22, y0 + 64), f"generation {sub['gen']}  ·  taught, not inherited  ·  spark = fire", font=font(19, "Medium"),
               fill=rgba(MUTED, alpha), anchor="lm")
     cx = x0 + 22
     for i, name in enumerate(CRAFTS):
@@ -487,9 +487,14 @@ def draw_bars(draw, o, age, alpha):
                   fill=rgba(RED if gone else INK, a), anchor="rm")
 
 
+# The frames of the hand shot that the director right-clicks in (feed= in shoot.sh): the first
+# falls on "a right click drops food".
+HAND_CLICKS = (180, 300)
+
+
 def draw_hand(draw, d, local, scene):
     ppu = d["ppu"]
-    for click in (50, 150):
+    for click in HAND_CLICKS:
         age = (local + scene["start"] - click) / FPS
         if not 0 <= age <= 1.6 or not d.get("sub"):
             continue
@@ -502,7 +507,7 @@ def draw_hand(draw, d, local, scene):
         pill(draw, x + 40, y - 70, "RIGHT CLICK", clamp(1.6 - age), size=24)
     scattered = d["t"]["scattered"]
     if scattered:
-        alpha = ease((local + scene["start"] - 50) / FPS / 0.6)
+        alpha = ease((local + scene["start"] - HAND_CLICKS[0]) / FPS / 0.6)
         x0, y0 = W - 520, 150
         draw.rounded_rectangle((x0, y0, x0 + 440, y0 + 112), 14, fill=rgba(PANEL, 0.85 * alpha))
         spaced(draw, (x0 + 24, y0 + 34), "RUN TOUCHED BY HAND", font(24, "Bold"), rgba(RED, alpha), 2, "lm")
@@ -609,8 +614,8 @@ def card_title(draw, layer, scene, t):
     scale = 1 + 0.08 * (1 - ease(t / 0.8))
     spaced(draw, (W / 2, H / 2 - 150), "KINETRA LAB  ·  v0.2.0", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
     big = font(int(150 * scale), "Black", True)
-    spaced(draw, (W / 2, H / 2 - 30), "EVO GETS A WORLD", big, rgba(INK, a), 4, "mm")
-    spaced(draw, (W / 2, H / 2 + 120), "OF ITS OWN", big, rgba(INK, a * ease((t - 0.2) / 0.4)), 4, "mm")
+    spaced(draw, (W / 2, H / 2 - 30), "BUILT", big, rgba(INK, a), 4, "mm")
+    spaced(draw, (W / 2, H / 2 + 120), "TO LAST?", big, rgba(INK, a * ease((t - 0.2) / 0.4)), 4, "mm")
     sweep = ease((t - 0.4) / 0.6) * 700
     draw.rectangle((W / 2 - sweep / 2, H / 2 + 218, W / 2 + sweep / 2, H / 2 + 226), fill=rgba(ACCENT, a))
 
@@ -629,26 +634,36 @@ def card_goal(draw, layer, scene, t):
     spaced(draw, (W / 2, 190 + lift), "v0.2.0  ·  THE QUESTION", font(34, "Mono"), rgba(ACCENT, a1), 4, "mm")
     spaced(draw, (W / 2, 280 + lift), "CAN THEY BUILD SOMETHING", font(84, "Black", True), rgba(INK, a1), 3, "mm")
     spaced(draw, (W / 2, 380 + lift), "THAT OUTLIVES THEM?", font(84, "Black", True), rgba(INK, a1), 3, "mm")
-    pillars = [("1", "BUILD", "a camp that outlives", "its builder"),
-               ("2", "LEARN", "a skill that outlives", "its inventor"),
-               ("3", "KEEP", "a world you can", "come back to")]
-    for i, (n, name, s1, s2) in enumerate(pillars):
-        start = say[2] + [0.0, 2.2, 4.4][i]
-        a = ease((t - start) / 0.45)
-        if a <= 0:
-            continue
-        cx = W / 2 + (i - 1) * 520
-        y = 560 + (1 - a) * 50
-        draw.rounded_rectangle((cx - 230, y, cx + 230, y + 290), 20, fill=rgba(PANEL, 0.85 * a),
-                               outline=rgba(ACCENT, a), width=3)
-        spaced(draw, (cx, y + 70), n, font(64, "Black", True), rgba(ACCENT, a), 0, "mm")
-        spaced(draw, (cx, y + 150), name, font(66, "Black", True), rgba(INK, a), 6, "mm")
-        draw.text((cx, y + 210), s1, font=font(30, "Medium"), fill=rgba(MUTED, a), anchor="mm")
-        draw.text((cx, y + 248), s2, font=font(30, "Medium"), fill=rgba(MUTED, a), anchor="mm")
-    a = window(t, say[3], 1e9)
-    if a:
-        text = 'MY HUMAN: "ALL THREE. NOW."     ME: "ONE STEP AT A TIME."'
-        spaced(draw, (W / 2, 950), text, font(28, "Mono"), rgba(FIRE, a), 2, "mm")
+    for i in range(3):
+        draw_pillar(draw, i, ease((t - say[2 + i]) / 0.45))
+
+
+# The three parts of the question: the goal card asks them, the chapters answer them one by one,
+# and the answer card gives each its verdict.
+PILLARS = [("1", "A CAMP", "that outlives", "its builder"),
+           ("2", "KNOW-HOW", "that outlives", "its inventor"),
+           ("3", "A WORLD", "you can", "come back to")]
+
+
+def draw_pillar(draw, i, a, verdict=None, va=0.0):
+    if a <= 0:
+        return
+    n, name, s1, s2 = PILLARS[i]
+    cx = W / 2 + (i - 1) * 520
+    y = 560 + (1 - a) * 50
+    draw.rounded_rectangle((cx - 230, y, cx + 230, y + 290), 20, fill=rgba(PANEL, 0.85 * a),
+                           outline=rgba(ACCENT, a), width=3)
+    spaced(draw, (cx, y + 70), n, font(64, "Black", True), rgba(ACCENT, a), 0, "mm")
+    spaced(draw, (cx, y + 150), name, font(62, "Black", True), rgba(INK, a), 5, "mm")
+    draw.text((cx, y + 210), s1, font=font(30, "Medium"), fill=rgba(MUTED, a), anchor="mm")
+    draw.text((cx, y + 248), s2, font=font(30, "Medium"), fill=rgba(MUTED, a), anchor="mm")
+    if verdict and va > 0:
+        text, note, color = verdict
+        drop = (1 - ease(va)) * -30
+        box = (cx - 200, y + 320 + drop, cx + 200, y + 420 + drop)
+        draw.rounded_rectangle(box, 16, fill=rgba(color, 0.95 * min(1, va)))
+        spaced(draw, (cx, box[1] + 38), text, font(44, "Black", True), rgba((12, 20, 14), min(1, va)), 4, "mm")
+        draw.text((cx, box[1] + 78), note, font=font(22, "Bold"), fill=rgba((25, 35, 28), min(1, va)), anchor="mm")
 
 
 def card_launcher(draw, layer, scene, t):
@@ -695,7 +710,7 @@ def card_launcher(draw, layer, scene, t):
 def card_chart(draw, layer, scene, t):
     say = scene["line_starts"]
     a = ease(t / 0.4)
-    spaced(draw, (120, 150), "FOR PROGRAMMERS", font(30, "Mono"), rgba(ACCENT, a), 4, "lm")
+    spaced(draw, (120, 150), "LOOKING FOR CLUES", font(30, "Mono"), rgba(ACCENT, a), 4, "lm")
     spaced(draw, (120, 215), "TWO EXPERIMENTS", font(70, "Black", True), rgba(INK, a), 3, "lm")
     # Calls.
     ca = window(t, say[1] - 0.2, 1e9)
@@ -726,14 +741,14 @@ def card_chart(draw, layer, scene, t):
         draw.rounded_rectangle((x0 + 220, yy - 22, end, yy + 22), 8, fill=rgba(color, da))
         draw.text((end + 14, yy), str(round(value * grow)), font=font(34, "Black", True), fill=rgba(INK, da),
                   anchor="lm")
-    dots = ease((t - say[2] - 6.5) / 0.6)
+    dots = ease((t - say[2] - 4.4) / 0.6)
     if dots > 0:
         draw.text((x0 + 40, y0 + 370), "when it could evolve, diligence fell in", font=font(24, "Medium"),
                   fill=rgba(MUTED, da * dots), anchor="lm")
         for k in range(48):
             cx, cy = x0 + 52 + (k % 24) * 29, y0 + 420 + (k // 24) * 34
             fell = k < 45
-            on = ease((t - say[2] - 6.8 - k * 0.04) / 0.2)
+            on = ease((t - say[2] - 4.7 - k * 0.04) / 0.2)
             draw.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=rgba(RED if fell else ACCENT, da * on))
         spaced(draw, (x0 + 740, y0 + 370), "45 OF 48", font(34, "Black", True), rgba(RED, da * dots), 2, "rm")
     fa = window(t, say[3], 1e9)
@@ -741,16 +756,29 @@ def card_chart(draw, layer, scene, t):
         spaced(draw, (W / 2, 960), "FREE RIDERS. EVEN HERE.", font(44, "Black", True), rgba(FIRE, fa), 4, "mm")
 
 
+def card_answer(draw, layer, scene, t):
+    say = scene["line_starts"]
+    a = ease(t / 0.4)
+    spaced(draw, (W / 2, 190), "THE ANSWER, SO FAR", font(34, "Mono"), rgba(ACCENT, a), 4, "mm")
+    spaced(draw, (W / 2, 280), "CAN THEY BUILD SOMETHING", font(84, "Black", True), rgba(INK, a), 3, "mm")
+    spaced(draw, (W / 2, 380), "THAT OUTLIVES THEM?", font(84, "Black", True), rgba(INK, a), 3, "mm")
+    verdicts = [("YES", "built on for generations", ACCENT),
+                ("YES, IF", "someone is left to teach it", ACCENT),
+                ("OPEN", "two of four tribes are gone", FIRE)]
+    for i in range(3):
+        draw_pillar(draw, i, a, verdicts[i], (t - say[1 + i]) / 0.35)
+
+
 def card_next(draw, layer, scene, t):
     say = scene["line_starts"]
     a = ease(t / 0.4)
     spaced(draw, (W / 2, 200), "NEXT  ·  v0.3.0", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
-    spaced(draw, (W / 2, 300), "PLAY IT IN YOUR BROWSER", font(96, "Black", True), rgba(INK, a), 4, "mm")
+    spaced(draw, (W / 2, 300), "LASTING GETS HARDER", font(96, "Black", True), rgba(INK, a), 4, "mm")
     items = [("REGIONS", "the world grows outward,", "with materials found only far out"),
              ("ROADS", "carts wear roads between camps,", "and stores keep what they bring"),
              ("ON THE WEB", "run the whole lab from a link,", "nothing to install")]
     for i, (name, s1, s2) in enumerate(items):
-        start = say[1] + [0.0, 3.3, 4.9][i]
+        start = say[1 + i]
         ia = ease((t - start) / 0.45)
         if ia <= 0:
             continue
@@ -793,7 +821,7 @@ def card_end(draw, layer, scene, t):
     draw.text((W / 2, 300), "an AI coding agent builds it; one human directs", font=font(32, "Medium"),
               fill=rgba(MUTED, a), anchor="mm")
     rows = [("TRY IT", "launcher  >  EVO  >  OPEN WORLD", 0.3),
-            ("TELL ME", "which tribe lasts?  ·  the v0.2.0 release discussion", say[0] + 2.2),
+            ("TELL ME", "which tribe lasts?  ·  the v0.2.0 release discussion", say[0] + 1.2),
             ("FOLLOW", "star SMB-M87/Kinetra-Lab on GitHub", say[1] + 0.8)]
     for i, (k, v, start) in enumerate(rows):
         ra = ease((t - start) / 0.4)
@@ -927,7 +955,7 @@ def package(scenes, chapters, total, picture):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     seconds = total / FPS
     voice, lines = voice_track(scenes, seconds)
-    cues = [scene["at"] / FPS for scene in scenes if scene.get("intro") or scene["id"] in ("title", "goal", "next")]
+    cues = [scene["at"] / FPS for scene in scenes if scene.get("intro") or scene["id"] in ("title", "goal", "answer", "next")]
     score = music.score(seconds, cues, voice, 24000, title_at=scenes[1]["at"] / FPS)
     write_wav(WORK / "mix.wav", score, 24000)
     meta = ";FFMETADATA1\ntitle=" + TITLE + "\nartist=Kinetra\n"
@@ -987,8 +1015,11 @@ def check(scenes):
     assert later["pop"] == 117 and later["tribes"] == [0, 0, 20, 97], later["tribes"]
     build = by_id["build"]
     assert build["fire"] > build["start"], "the first fire is not in the build scene"
-    knower = shot("knower").telemetry(by_id["learn"]["start"])
+    learn = by_id["learn"]
+    # The grazer on screen when the voice says what it knows.
+    knower = shot("knower").telemetry(learn["start"] + round(learn["line_starts"][2] * FPS))
     assert knower["sub"]["know"] == 127, "the grazer of the learn scene does not know every craft"
+    assert knower["sub"]["gen"] == 45, "the grazer of the learn scene is not of generation 45"
     brain = shot("brain")
     say = by_id["brain"]["line_starts"]
     for t in (say[1], say[2], say[3]):
