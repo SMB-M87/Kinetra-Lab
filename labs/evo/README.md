@@ -38,6 +38,9 @@ The lab has schools at Demo, Dotio and i4sim. Their pupils can live in a meadow,
 | Meadow | The starting world, 64 by 40 units on the default settings, with food that grows |
 | Generation | Births between a founder and a creature |
 | Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
+| Habitat's school, class | A habitat has no teacher, so its school is evolution in it: a class is one run of the habitat on one seed for a fixed time, founded by that seed's pupils of the labs' schools. A habitat's school is its classes of seeds 1 to 8 |
+| Graduate, exam | The living grazer of a class with the most children at its end, as a creature code. Its exam sets it against the pupil its line began as: duels both ways round and foraging trials, on seeds no class ran on |
+| School's record | A habitat's school as a text file: its course and a line per graduate with its exam and its code. The maze's is [schools/maze.school](schools/maze.school) |
 | Patch | A round place where food grows in a run with `--patches`. After a set number of pieces it wilts and sprouts again somewhere else |
 | Material | Wood and stone: loose pieces that appear in a settling world (`--settle`). A creature carries two at most, and six with a cart |
 | Camp | The place the grazers of a tribe carry material to: a pile, a hearth of stones and a fire, and around it up to three huts, a field and its carts. A tribe founds its camps 16 units apart |
@@ -62,11 +65,11 @@ flowchart TD
     Presentation --> Logic
     Presentation --> Runtime[Kinetra::Runtime]
     Presentation --> Film[kinetra_evo_film: GIF writer]
-    School[kinetra_evo_school: watch_demo, watch_dotio, watch_i4sim] --> Logic
+    School[kinetra_evo_school: watch_demo, watch_dotio, watch_i4sim, hold_school] --> Logic
     School -->|reads, never changes| Demo[kinetra_demo_logic]
     School -->|reads, never changes| Dotio[kinetra_dotio_logic]
     School -->|reads, never changes| I4sim[kinetra_i4sim_logic]
-    Logic[kinetra_evo_logic: Brain, sense, teach, World, Application] --> Sim[Kinetra::Simulation]
+    Logic[kinetra_evo_logic: Brain, sense, teach, World, trials, graduates, Application] --> Sim[Kinetra::Simulation]
 ```
 
 *Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees other labs, and the presentation never sees the school.
@@ -78,11 +81,14 @@ flowchart TD
 | [lessons.h](include/evo/lessons.h) | `Lesson`, `teach()` and `mean_error()`: the school |
 | [world.h](include/evo/world.h) | `WorldSettings`, `Role`, `Handicap`, `Patch`, `Creature`, `World`, `with_patches()` and `census()`: the meadow and its rules |
 | [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
+| [trials.h](include/evo/trials.h) | `duel_between()`, `fight()` and `forage()`: a duel of two codes and a foraging trial of one brain, the two measurements of the lab |
+| [graduates.h](include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [settling.h](include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](src/settling.cpp) |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo showcase, and the lab's curriculum of five showcases |
 | [school/founders.h](include/evo/school/founders.h) | `grazer_founders()`, `hunter_founder()` and `founders()`: the founders of a run from its seed and its schools, for `kinetra_evo` and for the launcher's row |
+| [school/habitat_school.h](include/evo/school/habitat_school.h) | `hold_school()`: the classes of a habitat's school, each founded by its seed's pupils of the labs' schools |
 | [application.h](include/evo/application.h) | `Application`: a meadow in a session, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
 | [presentation/session.h](include/evo/presentation/session.h) | `create_session()`: the session with Lab's settings panel and debug menu |
 | [presentation/presentation.h](include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph and a selected creature's brain |
@@ -202,6 +208,27 @@ Measured on 2026-12-05: 30 random brains that neither breed, die nor pay to live
 **Codes and duels.** `--code` ends a run without a window by printing the code of the living creature with the most children. The code has about 600 characters, starts with `EVO1-` and uses only letters, digits, `-` and `_`, so it fits in a chat message or a file. It holds the brain's layout, the role, the genes at one byte each, and a checksum, so a mistyped character is refused rather than read as another brain. One byte per gene keeps a gene to within half a step of 1/127 of the largest gene. A decoded brain therefore decides almost, but not exactly, as the original did, and it gives the same code again. `--duel A B` founds a meadow with 24 exact copies of each grazer code, or 8 of a hunter code, as tribe 0 (red) and tribe 1 (blue). It uses no school and no rescue, so a line that dies out has lost. After `--seconds`, the side with more living for each creature it started with wins. Each code can be given as itself or as the path of a file that holds it. A duel opens in the window too, without `--seconds`.
 
 What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
+
+**Habitats as schools.** A lab's school has a teacher to imitate; a habitat has none. Its school is therefore evolution in the habitat itself ([issue 574](https://github.com/SMB-M87/Kinetra-Lab/issues/574)). A *class* is the habitat as it runs on one seed, founded by that seed's pupils of the labs' schools, for 900 simulated seconds, which is twenty to thirty generations in the maze. Its *graduate* is the living grazer with the most children at the end, the oldest of equals, and it leaves the class as a creature code. `--hold-school FILE` holds the classes of seeds 1 to 8 (`--seed` and `--classes` choose others) and writes the school's record.
+
+Each graduate takes an *exam* against the pupil its line began as: the founder of its tribe in its class. On the seeds 101, 102 and 103, which no class ran on, the two duel in the habitat for 600 seconds, once each way round, and each forages alone for 60 seconds as the labs' schools measure a pupil. Both are examined as their codes hold them, because the record's code is what a later world is founded from. A record is a text file: `evo-school 1`, the habitat and the course's three durations, and a line per graduate with its class's seed, its tribe, generation and children, the duels it won, drew and lost, the food it and its pupil ate, and its code. `read_school()` refuses a file that is not one, with the reason.
+
+What the maze's school is worth, measured on 2026-12-06 with `--habitat maze --hold-school` (seeds 1 to 8, pupils of all three labs' schools; about two minutes in a Release build). The record is [schools/maze.school](schools/maze.school).
+
+| Class | Line | Generation | Children | Duels won of 6 | Food eaten in the trials | Its pupil ate |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Demo | 22 | 5 | 6 | 1,155 | 222 |
+| 2 | Demo | 18 | 6 | 6 | 1,166 | 216 |
+| 3 | Demo | 22 | 4 | 6 | 1,184 | 261 |
+| 4 | Demo | 28 | 4 | 6 | 1,176 | 1,043 |
+| 5 | Demo | 28 | 4 | 6 | 1,060 | 319 |
+| 6 | Demo | 25 | 4 | 6 | 1,067 | 54 |
+| 7 | Demo | 22 | 5 | 6 | 1,107 | 1,144 |
+| 8 | Demo | 19 | 3 | 6 | 698 | 79 |
+
+The graduates won all 48 duels against the pupils they began as, and ate 8,613 pieces of food where those pupils ate 3,338; the three trials of one creature offer 1,260 pieces. In every class the line of Demo's pupil took the maze, so the eight graduates are eight lines of one school. The two pupils that already foraged well, of the seeds 4 and 7, ate as much as their graduates and still lost every duel: what a class adds for them does not show in a minute alone.
+
+The same school in the meadow gives much the same exam: 48 of 48 duels, and 9,494 pieces against 3,979. Whether a graduate of the maze is better *in the maze* than a graduate of the meadow was measured too, with the graduates of the same seed duelling in both habitats on the exam's seeds: the maze's graduates won 23 duels and the meadow's 25, in the maze and in the meadow alike, and the same graduate of a pair won in both habitats (six duels to none in seven pairs, five to one in the eighth). So a class makes a line that outlives its pupil anywhere, and this measurement shows nothing that the maze teaches and the meadow does not. That is an open point below.
 
 **Settling: camps, wood, stone and fire.** With `--settle`, loose pieces appear at random free points, three every two seconds: two of wood and then one of stone, and no more of a kind than 24 lying loose. A grazer works while it holds enough energy, which its diligence sets (below); for a founder that is 1.3 units. It walks to a piece it sees, which is as far as its neighbor senses reach, 6 units, and picks it up, if the camps of its tribe have room for more of that kind than its grazers already carry. A camp has room for wood until its pile holds twelve pieces, and for the stones of its hearth and of its next hut. With two pieces, or with one and no other wanted piece in sight, a grazer carries them to the nearest camp of its tribe that takes a kind it carries. There it lays down what the camp has room for and carries the rest on to a camp that has room; what no camp of its tribe has room for it lays down all the same. If no camp of its tribe lies within 16 units, it founds one where it stands, provided a camp fits there: the light of its fire inside the outer walls, clear of rocks and inner walls, and 16 units from every other camp. The first of a tribe carries full hands toward the middle of the world until one fits. A grazer that gets hungry goes back to food and keeps what it carries; one that dies drops it where it died.
 
@@ -335,6 +362,10 @@ Made by the agent, as the issue leaves them to it:
 | Camps belong to a tribe, lie 16 units apart, and are left with their tribe | Several camps keep a walk short and show where a tribe lives. A tribe with nobody left should hold no ground |
 | `--settle` and `--tools` do not go together yet | Tools give a grazer stones of their own to carry. One pair of hands for both is a step of its own |
 | `--handicap` is the second creature's in a duel and every creature's in any other run | The twin duel shows what a brain makes of calls as it is. A whole run without hearing gives lines that never leaned on it, to set against lines that did |
+| A habitat's school is evolution in it, with one graduate per class: the living grazer with the most children | A habitat has no teacher to imitate. A class's population is close kin, so a sample of it would say one thing several times, and eight classes give eight lines of their own. Children are what the habitat itself rewards; the best fed or the oldest is a moment's luck |
+| A graduate is examined against the founder of its tribe in its class, in duels both ways round and in foraging trials, as their codes hold them | The duel asks who takes the habitat when both live in it, the trial who finds more food alone. A census of each alone mostly shows how many the food can feed. The code is what a later world is founded from, so the exam measures that and not the brain that lived |
+| The exam's seeds are 101 to 103, and classes are seeds 1 to 8 | A graduate is not examined in the world it grew up in |
+| A school's record holds the exam beside the codes | The launcher's report and the open world read what a school was worth without holding it again |
 
 **Tournaments.** `--tournament` takes three or more grazer codes or code files and a duration in simulated seconds. Every pair duels twice at the same seed and habitat, swapping which entry starts as tribe 0. Both legs keep the ordinary duel rules, including exact copies of the founders and no rescue. A win earns three points, and a draw earns one for each entry. Equal scores share a place. The pair results show survivor counts in entry order for both legs. Entry numbers follow the command-line order. Hunters are eligible for `--duel` against a grazer.
 
@@ -358,6 +389,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --seconds 900 --code | tail -1 > mine.evo  # a creature's code
 ./build-release/kinetra_evo --seed 7 --duel mine.evo friends.evo --seconds 300  # who outlives whom
 ./build-release/kinetra_evo --tournament mine.evo alex.evo sam.evo --seed 7 --seconds 120 --habitat maze
+./build-release/kinetra_evo --habitat maze --hold-school maze.school        # the maze's school: eight classes, graduates and their exam
 ./build-release/kinetra_evo --seed 1 --patches                              # food in three patches that move
 ./build-release/kinetra_evo --seed 7 --duel mine.evo mine.evo --handicap deaf --seconds 600  # against its deaf twin
 ./build-release/kinetra_evo --seed 1 --hunters demo --settle                # camps and fire, then huts, fields, carts, kilns and engines
@@ -397,6 +429,9 @@ The program first prints what the school did. Five simulated minutes without a w
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
 | `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches` | off |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
+| `--hold-school FILE` | Hold the school of `--habitat`: a class per seed from `--seed` on, each `--seconds` long (900 unless given), examine each graduate and write the school's record to `FILE`. Takes `--school` or `--unschooled` for the founders and nothing else | off |
+| `--classes N` | With `--hold-school`: the number of classes, 1 to 1,000 | 8 |
+| `--exam-seconds N` | With `--hold-school`: the length of each of the exam's duels in simulated seconds | 600 |
 
 **The maze.** Each school can start in any habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, the habitats start with the same brains. Starting positions can differ because terrain affects placement.
 
@@ -454,6 +489,7 @@ The census of a run without a window lists the creatures and the grazers by scho
 - **A change of the meadow's rules** changes the recorded fingerprint in `world_tests.cpp`: run the case, check that the change is the one meant, and record the new value.
 - **A change of the patch regime** (`with_patches()` in `world.cpp`) changes what `--patches` means in the program and in a tournament at once; the measurements above were made with three patches, smell at one sense range and hearing at 80 body radii, so measure again.
 - **A new craft** is a bit in `Craft` and a place in `ladder` in `settling.h`, with `craft_count` raised; what it takes and gives as fields of `WorldSettings`, with their checks in `World`'s constructor; when a camp wants one in `World::wants()`, its cost in `cost_of()` and what it makes in `raise()`, all in `settling.cpp`; a count in `Tally` and `Census`; and its name in `main.cpp` and in the window's lines. If it takes a material in a new way, say so in `takes()` and `demand_of()`, or nobody brings it. Give it an effect that a census can show, and measure it across seeds against the ladder that ends before it (`--crafts`).
+- **A change of the meadow's rules or of a lab's school** makes the stored schools out of date: their graduates were trained and examined under the rules before. Hold them again (`--habitat maze --hold-school labs/evo/schools/maze.school`) and replace the table above. A new habitat gets a school the same way; nothing in `hold_school()` knows the habitats by name.
 - **Mathematics stays in Kinetra**: `python3 tools/math_check/check_math.py` reads this folder too.
 
 ## Tests
@@ -466,6 +502,8 @@ ctest --preset dev -R '^kinetra_evo'
 cmake --build --preset graphics --target kinetra_evo_presentation_tests kinetra_evo
 ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 ```
+
+The school cases of a habitat (`graduates_tests.cpp`, and one in `school_tests.cpp`) cover the graduate of a class: the living grazer with the most children, the oldest of equals, as its code holds it, and none where only hunters live; an exam of six duels and three trials each, which a walker wins from a sitter and a sitter loses, with the food of the trials' own sum; a class that pairs its graduate with the founder of its own line and is the same class every time; a school that holds a class per seed from that seed's founders and reports each; a record that reads back as written, also with Windows line ends, and thirteen kinds of damaged record refused with what is wrong; and the stored maze school, which reads as eight examined graduates. The trial cases (`trials_tests.cpp`) cover the duel and the foraging trial the exam is made of. `kinetra_evo_arguments:hold-school` runs the program: two short classes, the record it writes, a graduate from it in a duel, and a record that cannot be written. What a school is worth is measured, not asserted: the table above.
 
 The experience test covers reward after a meal and the birth genome. The rift tests cover sustained contact, expansion, the food cache, crossing the gap, and the camera and rendering of the second biome.
 
@@ -486,6 +524,9 @@ The settling tests (`settling_tests.cpp`) cover pieces that appear in turn up to
 - Work pays the tribe and not the worker, so lines grow lazier (measured above). What would make work pay the one that does it is open: a share of what it brings, a hut of its own, or a field whose food goes to the sower's kin first.
 - A tribe learns only at its own fires. Whether tribes should learn from each other, by watching or by trade, is open.
 
+- What a habitat teaches that another does not: graduates of the maze and of the meadow are level, in both habitats (measured above). Before every habitat's school gives a tribe of its own to the open world ([issue 575](https://github.com/SMB-M87/Kinetra-Lab/issues/575)), it needs a habitat whose school shows in an exam, or an exam that asks for what a habitat demands: the rift's gate, hunters, a settling world.
+- In every class of the maze and of the meadow the line of Demo's pupil took the habitat, so a school's eight graduates are of one lab's school. A class per lab's school (`--school dotio`) would give the others' lines; whether they then pass the exam is not measured.
+- Hunters do not go to a habitat's school yet, and know-how, which is in no code, is not passed on by one. A school's graduates were trained under the rules of their day: whether a release trains them again is open, as is imitating a habitat's champions beside evolving.
 - The window stands still while the founders are at school, in the launcher and in this program: nothing on screen says so ([issue 550](https://github.com/SMB-M87/Kinetra-Lab/issues/550)).
 - A stored generation holds the creatures, not the meadow: a run cannot be continued from the tick it was stored at. The window and a film cannot store yet, only a run without a window.
 - A film is half the window's size, at which the small text of the brain panel cannot be read; a film at full size, or a larger panel while filming, is due.

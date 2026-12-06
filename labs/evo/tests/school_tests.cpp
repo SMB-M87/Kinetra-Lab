@@ -2,7 +2,9 @@
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
+#include "evo/school/habitat_school.h"
 #include "evo/school/i4sim_teacher.h"
+#include "evo/trials.h"
 #include "evo/world.h"
 
 #include <doctest/doctest.h>
@@ -14,27 +16,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-
-namespace {
-/// Pieces of food that thirty copies of `brain` eat in a minute in a meadow without birth,
-/// death or mutation, where 60 pieces lie and 6 more grow every second: 420 at most.
-std::uint64_t forage(const evo::Brain &brain, std::uint32_t seed) {
-    evo::WorldSettings settings;
-    settings.founders = 30;
-    settings.rest_cost = settings.speed_cost = 0;
-    settings.lifespan = 1e9f;
-    settings.breed_energy = settings.energy_limit = 1e9f;
-    settings.mutation_chance = 0;
-    settings.rescue_below = 0;
-    settings.food_per_second = 6;
-    settings.food_at_start = 60;
-    const std::vector<evo::Founder> founders{{brain, 0}};
-    evo::World world(settings, seed, founders);
-    for (int tick = 0; tick < 60 * 60; ++tick)
-        world.tick();
-    return world.tally().eaten;
-}
-} // namespace
 
 TEST_CASE("watching a Demo showcase gives lessons within the senses' and the action's range") {
     const auto lessons = evo::school::watch_demo({"crossing", 1, 8});
@@ -93,7 +74,8 @@ TEST_CASE("a pupil of Demo's agents imitates them, and forages better than befor
         const auto report = evo::teach(taught, lessons, schooling, random);
         CHECK(report.after < report.before / 3);
         // The agents head for their next waypoint; a creature's attractor is food.
-        const auto before = forage(untaught, 1), after = forage(taught, 1);
+        const auto before = evo::forage(untaught, evo::Habitat::meadow, 1),
+                   after = evo::forage(taught, evo::Habitat::meadow, 1);
         CAPTURE(pupil);
         CHECK(after > before);
         CHECK(after > 250);
@@ -282,4 +264,38 @@ TEST_CASE("a founder that went to school is the pupil its school's recipe gives,
     CHECK(reported[0].report.before == taught.before);
     CHECK(reported[0].report.after == taught.after);
     CHECK(reported[0].report.after < reported[0].report.before);
+}
+
+TEST_CASE(
+    "a habitat's school holds a class per seed, from that seed's founders, and reports each as it ends") {
+    // Founders without school and a short course, so the case does not wait for the labs.
+    const evo::Course course{evo::Habitat::maze, 30, 10, 10};
+    std::vector<std::uint32_t> seeds;
+    std::size_t graduated = 0;
+    const auto record =
+        evo::school::hold_school(course, 6, 2, evo::school::Schools::none,
+                                 [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
+                                     seeds.push_back(seed);
+                                     graduated += graduate.has_value();
+                                 });
+    CHECK(seeds == std::vector<std::uint32_t>{6, 7});
+    CHECK(record.course.habitat == evo::Habitat::maze);
+    CHECK(record.course.class_seconds == 30);
+    REQUIRE(record.graduates.size() == 2);
+    CHECK(graduated == 2);
+    CHECK(record.graduates[0].seed == 6);
+    CHECK(record.graduates[1].seed == 7);
+    for (const auto &graduate : record.graduates) {
+        CHECK(graduate.tribe == 0);
+        CHECK(graduate.won + graduate.level + graduate.lost == evo::exam_duels);
+    }
+    // A class is the class evo::hold_class holds from the founders of its own seed.
+    const auto founders = evo::school::grazer_founders(7, evo::school::Schools::none);
+    const auto alone = evo::hold_class(course, 7, founders);
+    REQUIRE(alone);
+    CHECK(alone->brain.genome() == record.graduates[1].brain.genome());
+    CHECK(alone->eaten == record.graduates[1].eaten);
+
+    CHECK_THROWS_WITH_AS(evo::school::hold_school(course, 1, 0, evo::school::Schools::none),
+                         "A school needs at least one class", std::invalid_argument);
 }

@@ -15,12 +15,19 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace evo {
 
 /// Terrain for a new world, from enclosed habitats to a procedurally generated open world.
 enum class Habitat { meadow, maze, rift, open };
+
+/// The name of `habitat` as the program's arguments and the lab's files spell it: `meadow`,
+/// `maze`, `rift` or `open`. Throws std::invalid_argument for a value outside the enumeration.
+std::string_view habitat_name(Habitat habitat);
+/// The habitat that `name` spells, or nothing for any other word.
+std::optional<Habitat> habitat_named(std::string_view name);
 
 /// Separate approaches that must strike the rift gate before it opens.
 inline constexpr int rift_hits_to_open = 12;

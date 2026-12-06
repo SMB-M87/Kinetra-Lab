@@ -1,5 +1,7 @@
 #include "evo/archive.h"
 
+#include "record_lines.h"
+
 #include <bit>
 #include <charconv>
 #include <cmath>
@@ -17,7 +19,7 @@ constexpr int version = 3;
 constexpr std::uint64_t most_creatures = 1'000'000;
 
 [[noreturn]] void refuse(const std::string &what) {
-    throw std::runtime_error("Invalid snapshot: " + what);
+    record::refuse("snapshot", what);
 }
 
 void put_float(std::ostream &out, float value) {
@@ -38,27 +40,12 @@ float float_of(std::string_view text, const std::string &what) {
     return value;
 }
 
-/// The next word of `line` as a whole number of at most `most`.
 std::uint64_t number(std::istringstream &line, const std::string &what, std::uint64_t most) {
-    std::string word;
-    line >> word;
-    std::uint64_t value = 0;
-    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), value);
-    if (word.empty() || error != std::errc{} || end != word.data() + word.size() || value > most)
-        refuse(what + " is missing or out of range");
-    return value;
+    return record::number(line, "snapshot", what, most);
 }
 
-/// The next line of `in`, which must start with the word `key`, without that word.
 std::istringstream keyed_line(std::istream &in, std::string_view key) {
-    std::string text, word;
-    if (!std::getline(in, text))
-        refuse("the line '" + std::string(key) + "' is missing");
-    std::istringstream line(text);
-    line >> word;
-    if (word != key)
-        refuse("expected '" + std::string(key) + "' and found '" + word + "'");
-    return line;
+    return record::keyed_line(in, "snapshot", key);
 }
 } // namespace
 
