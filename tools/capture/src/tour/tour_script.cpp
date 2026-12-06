@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
@@ -872,9 +873,18 @@ constexpr int evo_fast = 3;
 constexpr int evo_faster = evo_fast + 1;
 /// Pixels at the window's right edge that Evo's population graph takes, below the meadow.
 constexpr float evo_graph_room = 320;
-/// A creature the tour selects is no older than this, in seconds, so it lives while its brain
-/// is on screen: a creature dies of age at 90.
-constexpr float evo_young = 25;
+/// Seconds the brain panel is on screen in the tour, with room to spare: from the choice of a
+/// creature, through the three lines that explain its brain, to the click on HABITATS. The
+/// creature the tour selects lives at least this long (lasting_evo_creature).
+constexpr float evo_brain_seconds = 60;
+/// Clicks the tour gives a creature before it stops: a click selects the creature nearest to
+/// it, which for a moment can be one that passes over the one the pointer follows.
+constexpr int evo_select_tries = 3;
+/// Notches of the wheel that bring the selected creature close: from the whole meadow to
+/// about 34 by 19 units, in which the circle of its sight is a third of the window's height.
+constexpr int evo_close_notches = 9;
+/// Seconds the pointer follows a hunter of the maze.
+constexpr double evo_hunter_seconds = 4;
 
 /// Screen position of the living creature of `role` that `rank` puts highest, or nothing when
 /// `rank` returns nothing for all of them.
@@ -907,21 +917,62 @@ Vec2 evo_tribe_point(Tour &tour, std::uint8_t tribe, Vec2 near) {
         .value_or(near);
 }
 
-/// Screen position of the grazer the tour selects: the best fed one no older than evo_young,
-/// away from the window's edges, where the panels are. Throws std::runtime_error when the meadow
-/// holds none.
-Vec2 evo_subject_point(Tour &tour) {
+/// The creature `id` of the running habitat, or null when it lives no more.
+const evo::Creature *evo_creature(Tour &tour, std::uint32_t id) {
+    const auto creatures = evo_application(tour).world().creatures();
+    const auto found = std::ranges::find(creatures, id, &evo::Creature::id);
+    return found == creatures.end() ? nullptr : &*found;
+}
+
+/// The grazer whose brain the tour explains: the best fed one in the middle of the window,
+/// away from the panels at its edges, that lives for evo_brain_seconds more. Throws
+/// std::runtime_error when the meadow holds none.
+std::uint32_t evo_subject(Tour &tour) {
     const Vec2 viewport = tour.viewport();
-    const auto point = evo_creature_point(
-        tour, evo::Role::grazer, [&](const evo::Creature &creature) -> std::optional<float> {
+    const auto subject = lasting_evo_creature(
+        evo_application(tour).world(), evo_brain_seconds,
+        [&](const evo::Creature &creature) -> std::optional<float> {
             const Vec2 screen = tour.camera().world_to_screen(creature.position);
             const bool central = screen.x > .25f * viewport.x && screen.x < .75f * viewport.x &&
                                  screen.y > .25f * viewport.y && screen.y < .7f * viewport.y;
-            return creature.age <= evo_young && central ? std::optional(creature.energy) : std::nullopt;
+            return creature.role == evo::Role::grazer && central ? std::optional(creature.energy)
+                                                                 : std::nullopt;
         });
-    if (!point)
-        throw std::runtime_error("Evo's meadow holds no young grazer in the middle of the window to select");
-    return *point;
+    if (!subject)
+        throw std::runtime_error("Evo's meadow holds no grazer in the middle of the window that lives long "
+                                 "enough for the tour to explain its brain: " +
+                                 evo_application(tour).status());
+    return *subject;
+}
+
+/// Stops the tour unless the brain panel shows creature `id`: the voice explains that brain, so
+/// it has to be on screen. `when` names the moment for the message.
+void require_evo_brain(Tour &tour, std::uint32_t id, std::string_view when) {
+    const auto *selected = evo_application(tour).selected();
+    if (selected && selected->id == id)
+        return;
+    throw std::runtime_error("The tour explains the brain of creature " + std::to_string(id) + ", and " +
+                             std::string(when) + " the panel shows " +
+                             (selected ? "creature " + std::to_string(selected->id) : "no brain") + ": " +
+                             evo_application(tour).status());
+}
+
+/// Clicks on creature `id` until Evo has selected it, which opens its brain panel and locks
+/// the camera on it. Throws std::runtime_error when the creature is gone, or when
+/// evo_select_tries clicks each selected another one.
+void select_evo_creature(Tour &tour, std::uint32_t id) {
+    for (int tries = 0; tries < evo_select_tries; ++tries) {
+        tour.click_on([&] {
+            const auto *creature = evo_creature(tour, id);
+            if (!creature)
+                throw std::runtime_error("The tour was about to click creature " + std::to_string(id) +
+                                         " of Evo, and it died: " + evo_application(tour).status());
+            return tour.camera().world_to_screen(creature->position);
+        });
+        if (const auto *selected = evo_application(tour).selected(); selected && selected->id == id)
+            return;
+    }
+    require_evo_brain(tour, id, "after " + std::to_string(evo_select_tries) + " clicks on it");
 }
 
 /// Screen position of what `pick` chooses at a camp of the settling meadow, taken from the
@@ -1013,19 +1064,29 @@ void evo_part(Tour &tour) {
     tour.say("For programmers. A click shows a brain at work. Thirty-two senses go in: the "
              "direction of its food, its speed and its hunger, and how near bodies, walls and "
              "hunters are in eight sectors around it.");
-    tour.click_on([&] { return evo_subject_point(tour); });
+    // The voice explains the brain in the panel for three lines; a tour in which the panel
+    // closed, or shows another creature, stops at the end of the line.
+    const auto subject = evo_subject(tour);
+    select_evo_creature(tour, subject);
+    // The click locked the camera on the creature. The tour keeps the lock and comes closer,
+    // so the creature stays in the middle with what it senses around it.
+    tour.pause(0.4, 0.7);
+    tour.scroll(evo_close_notches);
     tour.listen();
+    require_evo_brain(tour, subject, "after the line about its senses");
     tour.caption("32 SENSES, 12 HIDDEN UNITS, 3 OUTPUTS: FORWARD, LEFT AND CALL");
     tour.say("Twelve hidden units lead to three outputs: forward, left, and a call. The four "
              "hundred and thirty-five weights are the genome. A child gets them, each changed "
              "with a chance of eight percent.");
     tour.term("GENOME: THE 435 WEIGHTS OF A BRAIN, WHICH A CHILD INHERITS");
     tour.listen();
+    require_evo_brain(tour, subject, "after the line about its outputs and genome");
     tour.caption("SCHOOL: GRADIENT DESCENT ON WHAT A TEACHER SENSED AND DID");
     tour.say("School is gradient descent on lessons: what a teacher sensed, and what it did next. "
              "No teacher ever saw food. They headed for a waypoint, and in the meadow food takes "
              "the waypoint's place.");
     tour.listen();
+    require_evo_brain(tour, subject, "after the line about school");
     tour.caption("HABITATS IN THE SETTINGS LEADS TO EVO'S OTHER HABITATS");
     evo_to_habitats(tour);
     tour.click_menu_page_row(evo_hunted_maze, habitat_rows);
@@ -1037,21 +1098,18 @@ void evo_part(Tour &tour) {
     tour.caption("A MAZE WITH HUNTERS: THE RINGS CATCH THE DISCS");
     tour.say("Back to plain language. This is a maze, with hunters: the rings. They went to school "
              "too, and what they learned as walking to a waypoint is now chasing prey.");
-    tour.click_on(
-        [&] {
-            return evo_creature_point(
-                       tour, evo::Role::hunter,
-                       [&](const evo::Creature &hunter) {
-                           return std::optional(-kinetra::length(
-                               tour.camera().world_to_screen(hunter.position) - tour.pointer()));
-                       })
-                .value_or(tour.pointer());
-        },
-        2.5);
+    // The pointer follows a hunter and leaves it unclicked: a click locks the camera on it, and
+    // the maze, which fits the window, would slide out of it and stay there.
+    tour.play(evo_hunter_seconds, [&](int) {
+        tour.aim_at(evo_creature_point(tour, evo::Role::hunter, [&](const evo::Creature &hunter) {
+                        return std::optional(-kinetra::length(tour.camera().world_to_screen(hunter.position) -
+                                                              tour.pointer()));
+                    }).value_or(tour.pointer()));
+    });
     tour.listen();
     tour.say("No teacher ever met a hunter, so no pupil knows how to flee. If fleeing comes, it "
              "comes from evolution.");
-    tour.click_at(at(tour, .5f, .04f));
+    tour.move_to(at(tour, .5f, .04f));
     tour.listen();
     tour.caption("PALE CIRCLES: CREATURES THAT CALL");
     tour.say("The pale circles are calls. No teacher calls either, so what a call means is left to "
@@ -1212,6 +1270,28 @@ Vec2 nearest_demo_agent(Tour &tour, Vec2 near) {
 
 const evo::Application &evo_application(Tour &tour) {
     return dynamic_cast<evo::Session &>(tour.session()).application();
+}
+
+std::optional<std::uint32_t>
+lasting_evo_creature(const evo::World &world, float seconds,
+                     const std::function<std::optional<float>(const evo::Creature &)> &rank) {
+    if (!(seconds >= 0))
+        throw std::invalid_argument("lasting_evo_creature needs a time of zero seconds or more");
+    // The world draws from generators it holds, so a copy that runs on is its future.
+    evo::World later = world;
+    for (auto ticks = static_cast<long>(seconds / world.settings().tick_seconds); ticks > 0; --ticks)
+        later.tick();
+    std::optional<std::uint32_t> best;
+    float best_rank = 0;
+    for (const auto &creature : world.creatures()) {
+        if (std::ranges::find(later.creatures(), creature.id, &evo::Creature::id) == later.creatures().end())
+            continue;
+        if (const auto value = rank(creature); value && (!best || *value > best_rank)) {
+            best = creature.id;
+            best_rank = *value;
+        }
+    }
+    return best;
 }
 
 std::span<const std::string_view> tour_parts() {

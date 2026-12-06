@@ -14,9 +14,11 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -29,7 +31,9 @@ class Application;
 }
 namespace evo {
 class Application;
-}
+class World;
+struct Creature;
+} // namespace evo
 
 namespace capture {
 /// Receives every frame of the tour, in order.
@@ -280,6 +284,17 @@ std::span<const std::string_view> tour_parts();
 /// The Evo application of the tour's running session. Throws std::bad_cast when another
 /// application runs, and std::logic_error in the launcher menu.
 const evo::Application &evo_application(Tour &tour);
+
+/// The id of the creature of `world` that `rank` puts highest among those that are still alive
+/// `seconds` from now, or nothing when `rank` returns nothing for every one of them. `rank` sees
+/// the creatures as they are now. The future is that of a copy of the world run on by its own
+/// ticks (WorldSettings::tick_seconds), which is what `world` itself does when nothing but time
+/// reaches it: selecting a creature and moving the camera change no enclosed habitat. It does
+/// not hold for the open world, where the camera reveals terrain. Throws std::invalid_argument
+/// for negative `seconds`.
+std::optional<std::uint32_t>
+lasting_evo_creature(const evo::World &world, float seconds,
+                     const std::function<std::optional<float>(const evo::Creature &)> &rank);
 
 /// Throws std::invalid_argument naming the first of `names` that tour_parts() does not hold.
 void require_tour_parts(std::span<const std::string> names);
