@@ -26,13 +26,21 @@ struct Loose {
 ///
 /// Fire keeps hunters off and warms. Building raises huts, which shelter without a fire.
 /// Farming lays out a field, where a seed sown becomes food. The wheel makes carts, which
-/// carry more.
-enum class Craft : std::uint8_t { fire = 1, building = 2, farming = 4, wheel = 8 };
-inline constexpr std::size_t craft_count = 4;
+/// carry more. Smelting builds a kiln, which makes metal from stone and wood and smokes. The
+/// engine is made of metal and sows the field without a grazer.
+enum class Craft : std::uint8_t {
+    fire = 1,
+    building = 2,
+    farming = 4,
+    wheel = 8,
+    smelting = 16,
+    engine = 32
+};
+inline constexpr std::size_t craft_count = 6;
 /// The crafts as a ladder, from the first to find to the last: a creature tries at a craft
 /// only once it knows the one before it.
-inline constexpr std::array<Craft, craft_count> ladder{Craft::fire, Craft::building, Craft::farming,
-                                                       Craft::wheel};
+inline constexpr std::array<Craft, craft_count> ladder{Craft::fire,  Craft::building, Craft::farming,
+                                                       Craft::wheel, Craft::smelting, Craft::engine};
 
 /// Pieces of material a creature carries at most on foot, of both kinds together; with a
 /// cart it carries WorldSettings::cart_load.
@@ -48,6 +56,17 @@ struct Field {
     int seeds{};
     /// Seconds until the next seed ripens into a piece of food, while seeds wait.
     float ripe_due{};
+};
+
+/// A camp's kiln: it makes metal while the camp's fire burns and it has stone and wood.
+struct Kiln {
+    /// Its center in world coordinates.
+    kinetra::Vec2 center;
+    /// Seconds of work until its next piece of metal.
+    float smelt_due{};
+    /// Whether it worked in the last tick, and so smokes: no food grows within
+    /// WorldSettings::smoke_reach of it.
+    bool working{};
 };
 
 /// A camp: the place the grazers of one tribe carry material to. Its pile and its hearth lie
@@ -72,6 +91,14 @@ struct Camp {
     std::optional<Field> field;
     /// Carts that wait here for a grazer to take one.
     int carts{};
+    /// Its kiln, once one is built, and the pieces of metal it made that are not used yet.
+    std::optional<Kiln> kiln;
+    int metal{};
+    /// Whether an engine stands by its field; seconds until its next sowing, and its sowings
+    /// since it last wore out a piece of metal.
+    bool engine{};
+    float engine_due{};
+    int engine_sowings{};
 };
 
 /// What a chronicle keeps of a settling world.
@@ -83,7 +110,8 @@ enum class EventKind : std::uint8_t {
     /// A fire was lit, and a fire went out for want of wood.
     fire_lit,
     fire_out,
-    /// A hut was raised (Event::craft is building) or a field laid out (farming).
+    /// A hut was raised (Event::craft is building), a field laid out (farming), a kiln built
+    /// (smelting) or an engine made (engine).
     built,
     /// A camp was left: the last grazer of its tribe died.
     camp_left,

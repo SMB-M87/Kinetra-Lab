@@ -58,6 +58,13 @@ bool World::sheltered(kinetra::Vec2 point) const {
     });
 }
 
+bool World::smoky(kinetra::Vec2 point) const {
+    return std::any_of(camps_.begin(), camps_.end(), [&](const Camp &camp) {
+        return camp.kiln && camp.kiln->working &&
+               kinetra::distance(camp.kiln->center, point) <= settings_.smoke_reach;
+    });
+}
+
 bool World::can_settle(const Creature &creature) const {
     return settings_.settling && creature.role == Role::grazer &&
            creature.energy >= settings_.breed_energy * (1 - creature.diligence);
@@ -83,7 +90,14 @@ std::optional<std::size_t> World::home_of(const Creature &creature) const {
 int World::stones_wanted(const Camp &camp) const {
     if (!camp.hearth)
         return settings_.hearth_stones;
-    return settings_.crafts > 1 && wants(camp, Craft::building) ? settings_.hut_stone : 0;
+    // The most that one piece of work can take: a hut, a kiln, or what a kiln keeps to smelt.
+    int wanted = settings_.crafts > 1 && wants(camp, Craft::building) ? settings_.hut_stone : 0;
+    // A kiln's stones are wanted once a cart was made here: until then nobody could try at one.
+    if (settings_.crafts > 4 && (camp.shows & bit(Craft::wheel)) != 0 && wants(camp, Craft::smelting))
+        wanted = std::max(wanted, settings_.kiln_stone);
+    if (camp.kiln && camp.metal < settings_.metal_limit)
+        wanted = std::max(wanted, settings_.smelt_stones);
+    return wanted;
 }
 
 bool World::takes(const Camp &camp, std::size_t kind) const {
@@ -175,6 +189,7 @@ std::optional<kinetra::Vec2> World::free_site(const Camp &camp, float radius) co
     for (const auto direction : sites) {
         const auto site = camp.center + direction * settings_.site_distance;
         const bool taken = (camp.field && kinetra::distance(camp.field->center, site) < site_taken) ||
+                           (camp.kiln && kinetra::distance(camp.kiln->center, site) < site_taken) ||
                            std::any_of(huts.begin(), huts.end(), [&](kinetra::Vec2 hut) {
                                return kinetra::distance(hut, site) < site_taken;
                            });
@@ -204,10 +219,33 @@ bool World::wants(const Camp &camp, Craft craft) const {
             }));
         return fleet < room;
     }
+    case Craft::smelting:
+        return !camp.kiln && free_site(camp, hut_ground).has_value();
+    case Craft::engine:
+        // An engine sows a field, so a camp without one has no use for it.
+        return camp.field && !camp.engine;
     case Craft::fire:
         break;
     }
     return false;
+}
+
+World::Cost World::cost_of(Craft craft) const {
+    switch (craft) {
+    case Craft::building:
+        return {settings_.hut_wood, settings_.hut_stone, 0};
+    case Craft::farming:
+        return {settings_.field_wood, 0, 0};
+    case Craft::wheel:
+        return {settings_.cart_wood, 0, 0};
+    case Craft::smelting:
+        return {settings_.kiln_wood, settings_.kiln_stone, 0};
+    case Craft::engine:
+        return {settings_.engine_wood, 0, settings_.engine_metal};
+    case Craft::fire:
+        break;
+    }
+    return {settings_.fire_wood, 0, 0};
 }
 
 bool World::hunter_in_sight(const Creature &creature) const {
@@ -392,16 +430,15 @@ void World::use_camp(Camp &camp, Creature &creature) {
         const bool knowing = knows(creature, craft);
         if ((!knowing && !knows(creature, ladder[rung - 1])) || !wants(camp, craft))
             continue;
-        const int wood_cost = craft == Craft::building  ? settings_.hut_wood
-                              : craft == Craft::farming ? settings_.field_wood
-                                                        : settings_.cart_wood;
-        const int stone_cost = craft == Craft::building ? settings_.hut_stone : 0;
-        if (camp.stock[wood] < wood_cost + reserve || camp.stock[stone] < stone_cost)
+        const Cost cost = cost_of(craft);
+        if (camp.stock[wood] < cost.wood + reserve || camp.stock[stone] < cost.stone ||
+            camp.metal < cost.metal)
             continue;
         // As with fire: the work takes its material whether it succeeds or not, and a try
         // that succeeds teaches the craft.
-        camp.stock[wood] -= wood_cost;
-        camp.stock[stone] -= stone_cost;
+        camp.stock[wood] -= cost.wood;
+        camp.stock[stone] -= cost.stone;
+        camp.metal -= cost.metal;
         if (!knowing) {
             ++tally_.tries;
             if (kinetra::uniform_unit(discovery_) >= settings_.craft_chance)
@@ -435,6 +472,19 @@ void World::raise(Camp &camp, Craft craft) {
     case Craft::wheel:
         ++camp.carts;
         ++tally_.carts;
+        break;
+    case Craft::smelting:
+        if (const auto site = free_site(camp, hut_ground)) {
+            camp.kiln = Kiln{*site, settings_.smelt_seconds};
+            ++tally_.kilns;
+            chronicle_.push_back({ticks_, EventKind::built, camp.tribe, craft});
+        }
+        break;
+    case Craft::engine:
+        camp.engine = true;
+        camp.engine_due = settings_.engine_seconds;
+        ++tally_.engines;
+        chronicle_.push_back({ticks_, EventKind::built, camp.tribe, craft});
         break;
     case Craft::fire:
         break;
@@ -471,6 +521,54 @@ void World::burn_fires() {
     }
 }
 
+void World::smelt() {
+    // A kiln works by the camp's fire, on a stone and on a piece of wood beyond the fire's
+    // reserve, until the camp holds all the metal it keeps. While it works, it smokes.
+    const int reserve = settings_.pile_limit / 2;
+    for (auto &camp : camps_) {
+        if (!camp.kiln)
+            continue;
+        auto &kiln = *camp.kiln;
+        kiln.working = camp.fire && camp.metal < settings_.metal_limit && camp.stock[stone] > 0 &&
+                       camp.stock[wood] > reserve;
+        if (!kiln.working)
+            continue;
+        kiln.smelt_due -= settings_.tick_seconds;
+        if (kiln.smelt_due > 0)
+            continue;
+        --camp.stock[stone];
+        --camp.stock[wood];
+        ++camp.metal;
+        ++tally_.smelted;
+        kiln.smelt_due += settings_.smelt_seconds;
+    }
+}
+
+void World::run_engines() {
+    for (auto &camp : camps_) {
+        if (!camp.engine || !camp.field || !camp.fire || camp.metal == 0)
+            continue;
+        camp.engine_due -= settings_.tick_seconds;
+        if (camp.engine_due > 0)
+            continue;
+        // It waits while the field has no room for a sowing.
+        auto &field = *camp.field;
+        if (field.seeds + settings_.sow_seeds > settings_.field_seeds) {
+            camp.engine_due = 0;
+            continue;
+        }
+        if (field.seeds == 0)
+            field.ripe_due = settings_.ripen_seconds;
+        field.seeds += settings_.sow_seeds;
+        camp.engine_due += settings_.engine_seconds;
+        ++tally_.engine_sown;
+        if (++camp.engine_sowings >= settings_.engine_wear) {
+            camp.engine_sowings = 0;
+            --camp.metal;
+        }
+    }
+}
+
 void World::ripen_fields() {
     for (auto &camp : camps_) {
         if (!camp.field || camp.field->seeds == 0)
@@ -489,7 +587,9 @@ void World::ripen_fields() {
         }
         food_.push_back(disc_point(field.center, settings_.field_radius));
         --field.seeds;
-        field.ripe_due += settings_.ripen_seconds;
+        // An engine that runs brings the next seed on sooner.
+        const bool engine = camp.engine && camp.fire && camp.metal > 0;
+        field.ripe_due += settings_.ripen_seconds * (engine ? settings_.engine_ripen : 1);
         ++tally_.ripened;
     }
 }
