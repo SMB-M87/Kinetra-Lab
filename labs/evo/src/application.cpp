@@ -39,6 +39,20 @@ float Application::fit_zoom(kinetra::Vec2 viewport) const {
     return std::min(across, down);
 }
 
+std::string creature_name(std::string_view text) {
+    constexpr std::size_t limit = 24;
+    std::string name;
+    name.reserve(std::min(text.size(), limit));
+    for (const char c : text) {
+        if (name.size() == limit)
+            break;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ' ||
+            c == '-')
+            name.push_back(c);
+    }
+    return name;
+}
+
 const Creature *Application::selected() const {
     if (!selected_)
         return nullptr;
@@ -46,6 +60,27 @@ const Creature *Application::selected() const {
         if (creature.id == *selected_)
             return &creature;
     return nullptr;
+}
+
+std::string_view Application::selected_name() const {
+    if (selected_) {
+        const auto found = names_.find(*selected_);
+        if (found != names_.end())
+            return found->second;
+    }
+    return {};
+}
+
+void Application::rename_selected(std::string_view text) {
+    const auto *creature = selected();
+    if (!creature)
+        return;
+    const auto name = creature_name(text);
+    const auto start = name.find_first_not_of(' ');
+    if (start == std::string::npos)
+        names_.erase(creature->id);
+    else
+        names_.insert_or_assign(creature->id, name.substr(start, name.find_last_not_of(' ') - start + 1));
 }
 
 void Application::select(kinetra::Vec2 point) {
@@ -79,6 +114,7 @@ void Application::restart() {
         world_ = World(settings_, seed_, founders_);
     }
     clear_selection();
+    names_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
     fitted_ = false;
@@ -128,6 +164,12 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         world_.tick();
         if (world_.ticks() >= next_sample_tick_)
             sample();
+    }
+    if (ticks > 0) {
+        std::erase_if(names_, [&](const auto &entry) {
+            return std::ranges::none_of(world_.creatures(),
+                                        [&](const Creature &creature) { return creature.id == entry.first; });
+        });
     }
     if (!camera_locked_ && overview && gate_was_closed && world_.beyond_rift()) {
         camera.pixels_per_unit = fit_zoom(camera.viewport);

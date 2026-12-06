@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace evo {
@@ -40,6 +41,9 @@ struct DebugLayers {
 
 /// Visible world rectangle, with Y increasing upward.
 kinetra::Aabb camera_view(const kinetra::Camera2D &camera);
+
+/// Up to 24 displayable letters, digits, spaces or hyphens from typed text.
+std::string creature_name(std::string_view text);
 
 /// One line of a meadow's history, taken once per simulated second.
 struct HistorySample {
@@ -101,6 +105,12 @@ class Application {
     std::uint32_t seed() const { return seed_; }
     /// The selected creature while it lives; a selection ends with its creature.
     const Creature *selected() const;
+    /// The selected creature's name, or an empty view. Valid until the name changes, the
+    /// creature dies or the run restarts.
+    std::string_view selected_name() const;
+    /// Gives the selected creature a name for this run. Filters text like creature_name()
+    /// and trims spaces. A blank name clears it. Does nothing without a live selection.
+    void rename_selected(std::string_view text);
     bool camera_locked() const { return camera_locked_; }
     void clear_selection() {
         selected_.reset();
@@ -129,6 +139,7 @@ class Application {
     std::optional<bool> fire_lit_by_hand_;
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
+    std::unordered_map<std::uint32_t, std::string> names_;
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};
 

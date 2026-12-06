@@ -182,6 +182,55 @@ TEST_CASE("selecting a caller shows its listener and where it moves") {
     CHECK_FALSE(is_color(pixel_at(runtime, ignored), signal, 0.6f));
 }
 
+TEST_CASE("the brain panel names a followed creature and Escape cancels the draft") {
+    kinetra::Runtime runtime("Evo names", 1280, 800);
+    runtime.reader().read_back(true);
+    const std::vector<evo::Founder> founders{{evo::Brain{}, 0}};
+    auto session = evo::create_session(4, founders, evo::testing::bare(1, 0));
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    const auto frame = [&](double elapsed = 0) {
+        REQUIRE(runtime.poll(false));
+        session->advance(elapsed, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    const auto target = application.world().creatures().front().position;
+    input.move_to(runtime.camera.world_to_screen(target)).click();
+    frame();
+    REQUIRE(application.selected() != nullptr);
+    REQUIRE(application.camera_locked());
+    const auto tag = runtime.camera.world_to_screen(target);
+    const auto low = tag + Vec2{7, -23}, high = tag + Vec2{68, -11};
+    const int before = lit_pixels(runtime, low, high);
+    const auto name_button = evo::brain_panel(runtime.camera.viewport).name_button.center();
+
+    input.move_to(name_button).click();
+    frame();
+    CHECK_FALSE(session->close_on_escape());
+    CHECK(application.paused);
+    input.tap(kinetra::Key::w).type("Nova-8X");
+    frame(0.5);
+    input.tap(kinetra::Key::backspace);
+    frame();
+    CHECK(application.world().ticks() == 0);
+    CHECK(runtime.camera.position == target);
+    input.tap(kinetra::Key::enter);
+    frame();
+    CHECK_FALSE(application.paused);
+    CHECK(application.selected_name() == "Nova-8");
+    CHECK(lit_pixels(runtime, low, high) > before);
+
+    input.move_to(name_button).click();
+    frame();
+    input.type(" later").tap(kinetra::Key::escape);
+    frame();
+    CHECK(session->close_on_escape());
+    CHECK_FALSE(application.paused);
+    CHECK(application.selected_name() == "Nova-8");
+}
+
 TEST_CASE("a session of a restored world draws that world where it stands") {
     kinetra::Runtime runtime("Evo presentation", 1280, 800);
     runtime.reader().read_back(true);
