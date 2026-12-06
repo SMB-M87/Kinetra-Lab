@@ -155,6 +155,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      discussions: write
+    # tour.yml's publish job writes to the same release: one at a time, so that only one of
+    # them opens the version's discussion.
+    concurrency:
+      group: publish-${{ github.ref_name }}
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -192,3 +198,30 @@ jobs:
               gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
             fi
           fi
+
+      # The version's discussion (tools/release/README.md#versions). The tool is Kinetra's, at
+      # the commit the tag records; it warns and exits 0 whatever goes wrong, and the step may
+      # fail besides, so no release waits for its discussion.
+      - name: Find the Kinetra commit the tag records
+        id: kinetra
+        continue-on-error: true
+        run: echo "commit=$(git ls-tree HEAD external/Kinetra | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        with:
+          repository: SMB-M87/Kinetra
+          ref: ${{ steps.kinetra.outputs.commit }}
+          path: kinetra
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Open the version's discussion
+        continue-on-error: true
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          # The discussion holds the release's text; one too long for it gets this text,
+          # without the list of pull requests, and a link to the release.
+          tools/release/release_text.sh "$tag" > short.md || echo "The text of $tag is in its release." > short.md
+          python3 -B kinetra/tools/discussion.py announce --repo "$GITHUB_REPOSITORY" --tag "$tag" \
+            --category Announcements --short-body-file short.md

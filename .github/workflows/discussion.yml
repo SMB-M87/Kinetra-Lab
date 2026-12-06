@@ -1,0 +1,91 @@
+# Writes in this repository's Discussions for an agent: an agent's cloud session reads
+# discussions but cannot write them, and may start this workflow. Kinetra's tools/discussion.py,
+# at the commit Lab records, does
+# the work with the workflow's own token, so a post appears as github-actions[bot] and never
+# under a person's name. The run's log and summary name who started it and link the post.
+# See external/Kinetra/tools/README.md#discussionpy and Kinetra's docs/github.md.
+#
+# Start it from a session, with the text in a file:
+#   gh api -X POST repos/<owner>/<repo>/actions/workflows/discussion.yml/dispatches \
+#     -f ref=main -f inputs[action]=comment -f inputs[target]=v0.2.0 -F inputs[text]=@review.md
+# Kinetra has the same file; keep the two the same, apart from where the tool comes from.
+name: Discussion
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "categories lists them; open starts a discussion; comment replies in one"
+        type: choice
+        options: [categories, open, comment]
+        default: categories
+      category:
+        description: "open: the category, by name or slug"
+        required: false
+        default: ""
+      title:
+        description: "open: the discussion's title"
+        required: false
+        default: ""
+      target:
+        description: "comment: a discussion's number, or the tag of the release that links it"
+        required: false
+        default: ""
+      reply_to:
+        description: "comment: the node ID of the comment answered (empty: a new comment)"
+        required: false
+        default: ""
+      text:
+        description: "open, comment: the text, in Markdown"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  discussions: write
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .gitmodules
+          persist-credentials: false
+
+      - name: Find the Kinetra commit Lab records
+        id: kinetra
+        run: echo "commit=$(git ls-tree HEAD external/Kinetra | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: SMB-M87/Kinetra
+          ref: ${{ steps.kinetra.outputs.commit }}
+          path: kinetra
+          sparse-checkout: tools
+          persist-credentials: false
+
+      # The inputs reach the tool as environment variables and a file, never as part of a
+      # command, so a text cannot run as code.
+      - name: Post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          CATEGORY: ${{ inputs.category }}
+          TITLE: ${{ inputs.title }}
+          TARGET: ${{ inputs.target }}
+          REPLY_TO: ${{ inputs.reply_to }}
+          TEXT: ${{ inputs.text }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '%s\n' "$TEXT" > "$RUNNER_TEMP/text.md"
+          args=("$ACTION" --repo "$GITHUB_REPOSITORY")
+          case "$ACTION" in
+            open) args+=(--category "$CATEGORY" --title "$TITLE" --body-file "$RUNNER_TEMP/text.md" --run-url "$RUN_URL") ;;
+            comment) args+=(--target "$TARGET" --body-file "$RUNNER_TEMP/text.md" --run-url "$RUN_URL") ;;
+          esac
+          if [ "$ACTION" = comment ] && [ -n "$REPLY_TO" ]; then
+            args+=(--reply-to "$REPLY_TO")
+          fi
+          python3 -B kinetra/tools/discussion.py "${args[@]}"
