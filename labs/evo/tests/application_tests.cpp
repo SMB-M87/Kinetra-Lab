@@ -84,6 +84,42 @@ TEST_CASE("a click selects the creature under it, and a click on nothing none") 
     CHECK_FALSE(application.camera_locked());
 }
 
+TEST_CASE("creature names follow the selection and last for the current run") {
+    evo::WorldSettings rules;
+    rules.founders = 2;
+    evo::Application application(1, wanderers(), rules);
+    auto camera = window();
+    application.paused = true;
+    const auto first = application.world().creatures()[0].position;
+    const auto second = application.world().creatures()[1].position;
+    application.advance(0, {.select = first}, camera);
+    REQUIRE(application.selected() != nullptr);
+    application.rename_selected("  Nova-7  ");
+    CHECK(application.selected_name() == "Nova-7");
+    CHECK(application.camera_locked());
+
+    application.advance(0, {.select = second}, camera);
+    CHECK(application.selected_name().empty());
+    application.rename_selected("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    CHECK(application.selected_name() == "ABCDEFGHIJKLMNOPQRSTUVWX");
+    application.rename_selected("");
+    CHECK(application.selected_name().empty());
+    application.advance(0, {.select = first}, camera);
+    CHECK(application.selected_name() == "Nova-7");
+
+    std::stringstream file;
+    application.world().store(file);
+    evo::Application restored(evo::World::restored(file, rules));
+    restored.advance(0, {.select = first}, camera);
+    REQUIRE(restored.selected() != nullptr);
+    CHECK(restored.selected_name().empty());
+
+    application.restart();
+    application.advance(0, {.select = application.world().creatures()[0].position}, camera);
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected_name().empty());
+}
+
 TEST_CASE("the camera keeps following a creature until released, and can lock on again") {
     evo::Application application(1, wanderers());
     auto camera = window();
