@@ -2,6 +2,7 @@
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
+#include "evo/school/habitat_school.h"
 #include "evo/school/i4sim_teacher.h"
 #include "evo/trials.h"
 #include "evo/world.h"
@@ -263,4 +264,38 @@ TEST_CASE("a founder that went to school is the pupil its school's recipe gives,
     CHECK(reported[0].report.before == taught.before);
     CHECK(reported[0].report.after == taught.after);
     CHECK(reported[0].report.after < reported[0].report.before);
+}
+
+TEST_CASE(
+    "a habitat's school holds a class per seed, from that seed's founders, and reports each as it ends") {
+    // Founders without school and a short course, so the case does not wait for the labs.
+    const evo::Course course{evo::Habitat::maze, 30, 20, 10};
+    std::vector<std::uint32_t> seeds;
+    std::size_t graduated = 0;
+    const auto record =
+        evo::school::hold_school(course, 6, 2, evo::school::Schools::none,
+                                 [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
+                                     seeds.push_back(seed);
+                                     graduated += graduate.has_value();
+                                 });
+    CHECK(seeds == std::vector<std::uint32_t>{6, 7});
+    CHECK(record.course.habitat == evo::Habitat::maze);
+    CHECK(record.course.class_seconds == 30);
+    REQUIRE(record.graduates.size() == 2);
+    CHECK(graduated == 2);
+    CHECK(record.graduates[0].seed == 6);
+    CHECK(record.graduates[1].seed == 7);
+    for (const auto &graduate : record.graduates) {
+        CHECK(graduate.tribe == 0);
+        CHECK(graduate.won + graduate.level + graduate.lost == evo::exam_duels);
+    }
+    // A class is the class evo::hold_class holds from the founders of its own seed.
+    const auto founders = evo::school::grazer_founders(7, evo::school::Schools::none);
+    const auto alone = evo::hold_class(course, 7, founders);
+    REQUIRE(alone);
+    CHECK(alone->brain.genome() == record.graduates[1].brain.genome());
+    CHECK(alone->eaten == record.graduates[1].eaten);
+
+    CHECK_THROWS_WITH_AS(evo::school::hold_school(course, 1, 0, evo::school::Schools::none),
+                         "A school needs at least one class", std::invalid_argument);
 }

@@ -3,6 +3,7 @@
 #include "evo/lessons.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
+#include "evo/school/habitat_school.h"
 #include "evo/school/i4sim_teacher.h"
 #include "evo/trials.h"
 #include "evo/world.h"
@@ -41,7 +42,9 @@ constexpr const char *usage =
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
-    "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]";
+    "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
+    "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
+    "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]";
 
 /// The columns of the census, each as wide as its heading needs.
 constexpr std::array<std::string_view, 17> columns{
@@ -422,6 +425,70 @@ void print_tournament(const std::vector<std::string> &given, const TournamentRul
     print_standings(standings);
 }
 
+/// The lab's school a tribe's founder went to, as a census column names it; the one tribe of
+/// founders without school is `none`.
+std::string_view line_name(std::uint8_t tribe, Schools schools) {
+    if (schools == Schools::none)
+        return "none";
+    return tribe == evo::school::demo_tribe ? "demo" : tribe == evo::school::dotio_tribe ? "dotio" : "i4sim";
+}
+
+/// Holds a habitat's school, prints each class's graduate with its exam as the class ends, and
+/// writes the school's record to `path`.
+void hold_school(const evo::Course &course, std::uint32_t first_seed, int classes, Schools schools,
+                 const std::string &path) {
+    std::ofstream file(path);
+    if (!file)
+        throw std::runtime_error("Cannot write " + path);
+    std::cout << "School of the " << evo::habitat_name(course.habitat)
+              << (course.habitat == evo::Habitat::open ? " world: " : ": ") << classes << " classes of "
+              << course.class_seconds << " s from seed " << first_seed << "; each graduate takes "
+              << evo::exam_duels << " duels of " << course.duel_seconds
+              << " s against the pupil it began as, and " << evo::exam_seeds.size() << " foraging trials of "
+              << course.forage_seconds << " s\n";
+    constexpr std::array<std::string_view, 9> headings{"class", "line", "generation", "children", "won",
+                                                       "level", "lost", "ate",        "pupil ate"};
+    const auto cell = [](const auto &value) { std::cout << std::setw(11) << value; };
+    for (const auto heading : headings)
+        cell(heading);
+    std::cout << '\n';
+    const auto record =
+        evo::school::hold_school(course, first_seed, classes, schools,
+                                 [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
+                                     cell(seed);
+                                     if (!graduate) {
+                                         std::cout << "  no grazer lived to graduate\n";
+                                         return;
+                                     }
+                                     cell(line_name(graduate->tribe, schools));
+                                     cell(graduate->generation);
+                                     cell(graduate->children);
+                                     cell(graduate->won);
+                                     cell(graduate->level);
+                                     cell(graduate->lost);
+                                     cell(graduate->eaten);
+                                     cell(graduate->pupil_eaten);
+                                     std::cout << std::endl;
+                                 });
+    std::uint64_t won = 0, level = 0, lost = 0, eaten = 0, pupil_eaten = 0;
+    for (const auto &graduate : record.graduates) {
+        won += graduate.won;
+        level += graduate.level;
+        lost += graduate.lost;
+        eaten += graduate.eaten;
+        pupil_eaten += graduate.pupil_eaten;
+    }
+    std::cout << "Exam: the graduates won " << won << " of " << won + level + lost
+              << " duels against the pupils they began as, with " << level << " level and " << lost
+              << " lost, and ate " << eaten << " pieces of food where those pupils ate " << pupil_eaten
+              << '\n';
+    evo::write(file, record);
+    file.flush();
+    if (!file)
+        throw std::runtime_error("Cannot write " + path);
+    std::cout << "Wrote " << record.graduates.size() << " graduates to " << path << '\n';
+}
+
 /// Prints the code of the living creature with the most children, the oldest of equals.
 void print_code(const evo::World &world) {
     const evo::Creature *best = nullptr;
@@ -505,7 +572,9 @@ int main(int argc, char **argv) {
         auto habitat = evo::Habitat::meadow;
         std::optional<std::string> record;
         std::optional<int> speed;
-        std::optional<std::string> load, keep;
+        std::optional<std::string> load, keep, school_file;
+        std::optional<int> classes;
+        std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint64_t> keep_every;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
@@ -530,6 +599,13 @@ int main(int argc, char **argv) {
             else if (option == "--save-every" && i + 1 < argc)
                 keep_every = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid save interval",
                                                                          1, 10'000'000);
+            else if (option == "--hold-school" && i + 1 < argc)
+                school_file = argv[++i];
+            else if (option == "--classes" && i + 1 < argc)
+                classes = kinetra_lab::number_argument<int>(argv[++i], "Invalid number of classes", 1, 1000);
+            else if (option == "--exam-seconds" && i + 1 < argc)
+                exam_seconds = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid exam seconds",
+                                                                           1, 10'000'000);
             else if (option == "--brain")
                 brain = true;
             else if (option == "--unschooled" && !schools)
@@ -590,6 +666,23 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("--tournament needs at least three grazer codes or code files");
             print_tournament(*tournament, {seed, *seconds, habitat, imitation ? imitation_rate : 0.f,
                                            experience ? evo::experience_learning_rate : 0.f, tools, patches});
+            return 0;
+        }
+        if ((classes || exam_seconds) && !school_file)
+            throw std::invalid_argument("--classes and --exam-seconds are for --hold-school FILE");
+        if (school_file) {
+            if (duel || load || hunters || hunter_count || frames || record || report || speed || brain ||
+                keep || keep_every || code || handicap || settle || tools || patches || imitation ||
+                experience)
+                throw std::invalid_argument(
+                    "--hold-school only takes --habitat, --seed, --classes, --seconds, "
+                    "--exam-seconds and --school or --unschooled");
+            evo::Course course;
+            course.habitat = habitat;
+            course.class_seconds = seconds.value_or(course.class_seconds);
+            course.duel_seconds = exam_seconds.value_or(course.duel_seconds);
+            hold_school(course, seed, classes.value_or(evo::school::default_classes),
+                        schools.value_or(Schools::all), *school_file);
             return 0;
         }
         if (seconds && frames)
