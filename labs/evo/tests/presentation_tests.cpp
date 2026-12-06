@@ -131,6 +131,33 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     }
 }
 
+TEST_CASE("a session of a restored world draws that world where it stands") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    evo::World world(evo::WorldSettings{}, 3, wanderers(1));
+    for (int tick = 0; tick < 240; ++tick)
+        world.tick();
+    std::stringstream file;
+    world.store(file);
+    auto session = evo::create_session(evo::World::restored(file, {}));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(application.world().ticks() == 240);
+    REQUIRE(application.world().creatures().size() == world.creatures().size());
+    // A creature is drawn where the stored world left it, in its tribe's color.
+    const auto &creature = application.world().creatures()[0];
+    CHECK(creature.position == world.creatures()[0].position);
+    const auto body =
+        pixel_at(runtime, creature.position -
+                              creature.facing * (application.world().settings().creature_radius * 0.6f));
+    CHECK(body[0] + body[1] + body[2] > 60);
+}
+
 TEST_CASE("the open world paints new ground and its optional terrain debug layer") {
     kinetra::Runtime runtime("Evo open world", 1000, 800);
     runtime.reader().read_back(true);

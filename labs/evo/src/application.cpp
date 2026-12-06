@@ -25,6 +25,12 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
     sample();
 }
 
+Application::Application(World world)
+    : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
+      settings_(world.settings()), world_(std::move(world)) {
+    sample();
+}
+
 float Application::fit_zoom(kinetra::Vec2 viewport) const {
     const auto bounds = world_.bounds();
     const auto size = bounds.max - bounds.min;

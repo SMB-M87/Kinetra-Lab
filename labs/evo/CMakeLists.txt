@@ -93,6 +93,11 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/duel"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/duel.cmake")
     set_tests_properties(kinetra_evo_duel PROPERTIES LABELS unit TIMEOUT 120)
+    # A run stores its world, and a second run goes on from the file as the first would have.
+    add_test(NAME kinetra_evo_arguments:world COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/world"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/world.cmake")
+    set_tests_properties(kinetra_evo_arguments:world PROPERTIES LABELS unit TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:tournament COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tournament"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tournament.cmake")
@@ -116,6 +121,12 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
 endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds kinetra_evo
+    "^--save-world FILE is for a run without a window" --save-world open.world)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetra_evo
+    "^--save-world stores a world that lives by the lab's own rules" --duel a b --seconds 5 --save-world duel.world)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:load-world-missing kinetra_evo
+    "^Cannot read no-such-file.world" --load-world no-such-file.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:code-without-seconds kinetra_evo
