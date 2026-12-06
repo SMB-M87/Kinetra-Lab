@@ -7,6 +7,8 @@
 #include <kinetra/runtime/settings_view.h>
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace evo {
 
@@ -15,7 +17,7 @@ namespace evo {
 kinetra::Color tribe_color(std::uint8_t tribe);
 
 struct BrainPanel {
-    kinetra::Aabb bounds, camera_button;
+    kinetra::Aabb bounds, camera_button, name_button;
 };
 
 /// Screen rectangles shared by the rendered panel and its pointer controls.
@@ -27,7 +29,8 @@ kinetra::SettingsOverlay make_settings(Application &application);
 /// Draws one frame of `application`: the meadow and everything in it, the selected
 /// creature's senses and brain, the statistics lines and the population graph while
 /// Application::statistics is on, the frame times, the debug menu and the settings panel.
+/// `name_draft`, when present, is the text being entered in the selected creature's name field.
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu);
+            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft = std::nullopt);
 
 } // namespace evo

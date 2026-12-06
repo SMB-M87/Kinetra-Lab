@@ -20,7 +20,7 @@ using kinetra::Color;
 using kinetra::Runtime;
 using kinetra::Vec2;
 
-constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 44;
+constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76;
 
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
@@ -314,8 +314,8 @@ void draw_meadow(Runtime &runtime, const World &world) {
 
 /// The brain of `creature` at work, in a panel at the right edge: its senses, hidden units
 /// and action as squares, and its heavier weights as lines.
-void draw_brain(Runtime &runtime, const World &world, const Creature &creature, bool locked,
-                std::size_t listeners) {
+void draw_brain(Runtime &runtime, const Application &application, const Creature &creature,
+                std::size_t listeners, std::optional<std::string_view> name_draft) {
     constexpr float row = brain_row, node = 9, pad = brain_pad;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
@@ -334,6 +334,7 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature, 
     kinetra::draw_text(runtime, title, corner + Vec2{pad, 8}, 1, kinetra::overlay::text_color);
     const auto button = panel.camera_button;
     const auto button_size = button.max - button.min;
+    const bool locked = application.camera_locked();
     const auto button_color = locked ? attractor_color : kinetra::overlay::border_color;
     kinetra::overlay::draw_outline(runtime, button.min, button_size, 1, button_color);
     kinetra::draw_text(runtime, locked ? "UNLOCK CAMERA" : "LOCK CAMERA", button.min + Vec2{8, 6}, 1,
@@ -342,7 +343,18 @@ void draw_brain(Runtime &runtime, const World &world, const Creature &creature, 
         kinetra::draw_text(runtime, "HEARD BY " + std::to_string(listeners),
                            {button.max.x + 12, button.min.y + 6}, 1, call_color);
 
-    const auto felt = world.senses_of(creature);
+    const auto field = panel.name_button;
+    const auto name = name_draft.value_or(application.selected_name());
+    const auto label = !name_draft && name.empty() ? std::string("NAME CREATURE")
+                                                   : "NAME  " + std::string(name) + (name_draft ? "_" : "");
+    const auto field_color = name_draft ? attractor_color : kinetra::overlay::border_color;
+    kinetra::overlay::draw_outline(runtime, field.min, field.max - field.min, 1, field_color);
+    kinetra::draw_text(runtime, label, field.min + Vec2{8, 6}, 1, kinetra::overlay::text_color);
+    if (name_draft)
+        kinetra::draw_text(runtime, "ENTER SAVE   ESC CANCEL", field.min + Vec2{0, 22}, 1,
+                           kinetra::overlay::dim_color);
+
+    const auto felt = application.world().senses_of(creature);
     const auto thought = creature.learned.think(felt);
     const auto &genome = creature.learned.genome();
     const float first = corner.y + brain_header + 12;
@@ -602,7 +614,10 @@ BrainPanel brain_panel(Vec2 viewport) {
     const Vec2 corner{std::max(brain_pad, viewport.x - brain_width - brain_pad), brain_top};
     const Vec2 size{brain_width, brain_header + brain_row * static_cast<float>(senses::count) + brain_pad};
     const Vec2 button = corner + Vec2{brain_pad, 21};
-    return {{corner, corner + size}, {button, button + Vec2{96, 18}}};
+    const Vec2 name = corner + Vec2{brain_pad, 44};
+    return {{corner, corner + size},
+            {button, button + Vec2{96, 18}},
+            {name, name + Vec2{brain_width - 2 * brain_pad, 18}}};
 }
 
 kinetra::SettingsOverlay make_settings(Application &application) {
@@ -619,7 +634,7 @@ kinetra::SettingsOverlay make_settings(Application &application) {
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu) {
+            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft) {
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, world);
@@ -630,13 +645,16 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (chosen) {
         listeners = draw_call_listeners(runtime, world, *chosen);
         draw_selection(runtime, world, *chosen);
+        const auto name = application.selected_name();
+        if (!name.empty())
+            kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, {8, -20});
     }
     if (application.statistics) {
         draw_statistics(runtime, application);
         draw_history(runtime, application);
     }
     if (chosen)
-        draw_brain(runtime, world, *chosen, application.camera_locked(), listeners);
+        draw_brain(runtime, application, *chosen, listeners, name_draft);
     if (application.light_fires) {
         const auto text = application.fire_feedback();
         const float left = runtime.camera.viewport.x - kinetra::text_width(text) - 12;
