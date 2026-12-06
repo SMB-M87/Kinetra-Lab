@@ -1,0 +1,81 @@
+diff --git a/labs/evo/src/presentation/recording.cpp b/labs/evo/src/presentation/recording.cpp
+index 8804cc1b..e53e9cb8 100644
+--- a/labs/evo/src/presentation/recording.cpp
++++ b/labs/evo/src/presentation/recording.cpp
+@@ -6,6 +6,10 @@
+ #include <kinetra/view/synthetic_input.h>
+ 
+ #include <cmath>
++#include <cstdlib>
++#include <iostream>
++#include <string>
++#include "evo/presentation/presentation.h"
+ #include <optional>
+ #include <stdexcept>
+ 
+@@ -38,16 +42,65 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording
+     kinetra::SyntheticInput input;
+     std::optional<film::GifWriter> gif;
+     std::size_t written = 0;
++    const std::string scene = std::getenv("EVO_SHOT") ? std::getenv("EVO_SHOT") : "";
++    const Camp* focus = nullptr;
++    std::optional<kinetra::Vec2> aim;
+     for (std::size_t frame = 0; frame <= frames; ++frame) {
+         if (!runtime.poll(false))
+             break;
+         if (recording.brain && !application.selected())
+             if (const auto *creature = most_children(application.world()))
+                 input.move_to(runtime.camera.world_to_screen(creature->position)).click();
++        const auto panel = brain_panel(runtime.camera.viewport);
++        if (scene == "brain" && frame == 30 && application.selected())
++            input.move_to((panel.name_button.min + panel.name_button.max) * 0.5f).click();
++        if (scene == "brain" && frame == 45)
++            input.type("Pip").tap(kinetra::Key::enter);
++        if (scene == "brain" && frame == 75 && application.selected())
++            input.move_to((panel.camera_button.min + panel.camera_button.max) * 0.5f).click();
++        if (scene == "hand" && (frame == 36 || frame == 95 || frame == 160))
++            input.move_to(runtime.camera.viewport * 0.5f).click(kinetra::MouseButton::right);
++        if (scene == "firehand" && frame == 55 && aim) {
++            application.light_fires = true;
++            input.move_to(runtime.camera.world_to_screen(*aim)).click(kinetra::MouseButton::right);
++        }
+         // The first frame shows the meadow as it starts.
+         session.advance(frame == 0 ? 0 : frame_seconds, input.next_frame(), runtime.camera);
++        if (scene == "industry" || scene == "camp" || scene == "firehand") {
++            focus = nullptr;
++            int best = -1;
++            for (const auto& camp : application.world().camps()) {
++                int score = scene == "firehand" ? int(camp.hearth && !camp.fire) :
++                    int(camp.fire) + int(camp.field.has_value()) * 2 + int(camp.engine) * 4 + int(camp.mine.has_value()) * 8;
++                if (score > best) { focus = &camp; best = score; }
++            }
++            if (focus) {
++                runtime.camera.pixels_per_unit = scene == "camp" ? 22 : 32;
++                if (!aim || (scene != "firehand" && scene != "industry")) aim = focus->center;
++                runtime.camera.position = *aim;
++                if (scene == "industry" && frame == 0) {
++                    const auto log = [&](auto pos, const char* name) {
++                        auto screen = runtime.camera.world_to_screen(pos);
++                        std::cerr << name << " " << screen.x << " " << screen.y << '\n';
++                    };
++                    if(focus->mine) log(focus->mine->center,"mine");
++                    if(focus->kiln) log(focus->kiln->center,"kiln");
++                    if(focus->field) log(focus->field->center,"field");
++                }
++            }
++        }
+         session.render(runtime);
+         const auto &pixels = runtime.reader().frame();
++        if (!scene.empty()) {
++            out << "P7\nWIDTH " << pixels.width << "\nHEIGHT " << pixels.height
++                << "\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
++            out.write(reinterpret_cast<const char*>(pixels.rgba.data()), pixels.rgba.size());
++            if (frame == 90 && scene == "brain")
++                std::cerr << "Selected " << application.selected_name() << " locked=" << application.camera_locked() << '\n';
++            if (frame == frames) std::cerr << "Hand fires " << application.world().tally().hand_fires << " food " << application.world().tally().scattered << " / " << application.status() << '\n';
++            ++written;
++            continue;
++        }
+         const int width = pixels.width / recording.shrink, height = pixels.height / recording.shrink;
+         if (!gif)
+             gif.emplace(out, width, height, 100 / recording.frames_per_second);
