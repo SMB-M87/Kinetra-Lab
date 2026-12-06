@@ -662,6 +662,8 @@ TEST_CASE("a creature that calls pays for it, and the census counts it") {
     const auto &caller = world.creatures()[0], &silent = world.creatures()[1];
     CHECK(caller.action.call == doctest::Approx(0.8f));
     CHECK(silent.action.call == 0);
+    CHECK_FALSE(caller.heard_from.has_value());
+    CHECK(silent.heard_from == caller.id);
     CHECK(evo::census(world).calling == 1);
     // One second of calling at 0.8 costs 0.8 of call_cost more than silence.
     CHECK(silent.energy - caller.energy == doctest::Approx(0.8f * world.settings().call_cost).epsilon(0.01));
@@ -692,6 +694,9 @@ TEST_CASE("a deaf creature hears no call and a mute one makes none") {
     CHECK(caller.energy < listener.energy);
     CHECK(listener.felt[evo::senses::heard_loud] > 0);
     CHECK(mute.felt[evo::senses::heard_loud] > 0);
+    CHECK(listener.heard_from == caller.id);
+    CHECK(mute.heard_from == caller.id);
+    CHECK_FALSE(deaf.heard_from.has_value());
     for (const auto &felt : {deaf.felt, world.senses_of(deaf)}) {
         CHECK(felt[evo::senses::heard_forward] == 0);
         CHECK(felt[evo::senses::heard_left] == 0);
