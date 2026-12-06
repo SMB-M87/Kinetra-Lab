@@ -21,8 +21,8 @@ The launcher lets a user try every Lab application without restarting, and gives
 
 | File | Responsibility |
 | --- | --- |
-| [include/launcher/applications.h](include/launcher/applications.h) | `Variant`, `EvoHabitat`, `Options`, Lab's `LauncherBindings`, and the `applications()` and `selection()` declarations |
-| [src/applications.cpp](src/applications.cpp) | Registrations, Demo scenarios, Dotio difficulties, Evo habitats and the founders it keeps, camera resets and session factories |
+| [include/launcher/applications.h](include/launcher/applications.h) | `Variant`, `EvoHabitat`, `EvoPage`, `Options`, Lab's `LauncherBindings`, and the `applications()` and `selection()` declarations |
+| [src/applications.cpp](src/applications.cpp) | Registrations, Demo scenarios, Dotio difficulties, Evo's pages and the founders it keeps, camera resets and session factories |
 | [previews](previews/) and [EmbedPreviews.cmake](EmbedPreviews.cmake) | Captured stills and their build-time embedding |
 | [src/main.cpp](src/main.cpp) | Arguments, the world seed and the call to `kinetra::run_launcher` |
 
@@ -40,12 +40,16 @@ stateDiagram-v2
     Configuration --> Running: confirm
     Running --> Menu: LAUNCHER, Escape or M on the i4sim blueprint screen
     Running --> Configuration: SCENARIOS, DIFFICULTY or HABITATS in the settings panel
+    Configuration --> Page: Evo's HABITATS or SCHOOLS
+    Page --> Configuration: BACK or M
+    Page --> Running: a habitat
+    Running --> Page: HABITATS in a habitat's settings panel
     Configuration --> Menu: LAUNCHER or M
     Running --> [*]: Settings EXIT or window closed
     Menu --> [*]: EXIT or window closed
 ```
 
-*Takeaway:* sessions leave through their own requests; the launcher binds no keys.
+*Takeaway:* sessions leave through their own requests; the launcher binds no keys. Only Evo's configuration page has pages below it.
 
 1. `main` reads the arguments and takes the world seed from `--seed`, or draws a random one, and prints it, so `--seed` can start the same world again.
 2. `launcher::applications(options)` builds the registrations. Each factory resets the camera and creates a fresh session from the options.
@@ -53,7 +57,7 @@ stateDiagram-v2
 
 Moving the pointer or using the arrow keys on the application list updates the preview with a capture and a short description of the highlighted lab ([screenshot](../docs/media/launcher.png)). Demo scenarios, Dotio difficulties and Evo habitats appear on their own pages after confirmation. The first button of Demo's, Dotio's and Evo's settings panel, SCENARIOS, DIFFICULTY or HABITATS in place of LAUNCHER, returns to that page with the running choice selected (`kinetra::SessionRequest::configurations`); the page's LAUNCHER button, or M, returns to the application list.
 
-EVO offers eight configurations (`EvoHabitat`). Choose a meadow or maze with or without hunters, RIFT for the breakable gate, RIFT WITH TOOLS for crafting and learning from experience, MEADOW WITH CAMPS for a meadow with hunters where the grazers settle: they carry wood and stone to camps, find fire and then huts, fields and carts, and later kilns and engines (`kinetra_evo --hunters demo --settle`), or OPEN WORLD for the world of the release: terrain that expands as you move, with settling enabled, where a tribe per school that Evo held in its own habitats lives. It is one world, the same for everyone: the release stored it after its first ten simulated minutes, and OPEN WORLD goes on from there whatever the launcher's seed (`kinetra_evo --open-world`). The stored world is compiled in, so OPEN WORLD starts at once, and RESTART in its debug menu goes back to the world as it was stored. The creatures of the other rows are the ones of `kinetra_evo --school all`, and with hunters of `--hunters demo`: before the first habitat shows, a pupil goes to school with the AI of Demo, of Dotio and of i4sim, and for a habitat with hunters one more with Demo (`evo::school::grazer_founders`, `hunter_founder`). That takes about two seconds in a Release build and half a minute in a Debug build, in which the window stands still. The founders follow from the seed alone, so the registration keeps them and a later start of Evo in the same run is immediate. For a custom school, duel, tournament, imitation, saved population or recording, use the command line of [`kinetra_evo`](../labs/evo/README.md#run-it).
+EVO offers eight configurations (`EvoHabitat`), in Kinetra's pages (`kinetra::LaunchChoice::entries`): its configuration page has three rows (`EvoPage`, [page](../docs/media/launcher-evo.png)). HABITATS opens the seven habitats ([page](../docs/media/launcher-evo-habitats.png)), SCHOOLS opens a row per school with its report and starts nothing ([page](../docs/media/launcher-evo-schools.png), `evo::school_summaries()`), and OPEN WORLD starts the world of the release. Choose a meadow or maze with or without hunters, RIFT for the breakable gate, RIFT WITH TOOLS for crafting and learning from experience, MEADOW WITH CAMPS for a meadow with hunters where the grazers settle: they carry wood and stone to camps, find fire and then huts, fields and carts, and later kilns and engines (`kinetra_evo --hunters demo --settle`), or OPEN WORLD for the world of the release: terrain that expands as you move, with settling enabled, where a tribe per school that Evo held in its own habitats lives. It is one world, the same for everyone: the release stored it after its first ten simulated minutes, and OPEN WORLD goes on from there whatever the launcher's seed (`kinetra_evo --open-world`). The stored world is compiled in, so OPEN WORLD starts at once, and RESTART in its debug menu goes back to the world as it was stored. The creatures of the other rows are the ones of `kinetra_evo --school all`, and with hunters of `--hunters demo`: before the first habitat shows, a pupil goes to school with the AI of Demo, of Dotio and of i4sim, and for a habitat with hunters one more with Demo (`evo::school::grazer_founders`, `hunter_founder`). That takes about two seconds in a Release build and half a minute in a Debug build, in which the window stands still. The founders follow from the seed alone, so the registration keeps them and a later start of Evo in the same run is immediate. For a custom school, duel, tournament, imitation, saved population or recording, use the command line of [`kinetra_evo`](../labs/evo/README.md#run-it).
 
 Selecting an application always creates a new session, so returning to the menu discards the old run. A factory that throws reports the error and ends the program.
 
@@ -81,7 +85,7 @@ To refresh a preview, pass the lab's preview scene (`demo-preview`, `dotio-previ
 
 | CTest | Covers | Needs |
 | --- | --- | --- |
-| `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo habitats, defaults, and configuration picking at resized viewports | Runtime build, no window |
+| `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo's pages of habitats and schools, defaults, and configuration picking at resized viewports | Runtime build, no window |
 | `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY, HABITATS and EXIT requests; Evo's eight configurations, including the Rift's gate, tools and experience settings, the world of the release with a tribe per habitat's school on the open world's seed, and repeat starts from cached founders | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
 | `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed`, or one with a plus sign, stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
 | `kinetra_launcher:frames-text`, `kinetra_launcher:agents-too-many` | A `--frames` that is text and an `--agents` above 300 stop `kinetra` with `Argument outside supported range` before a window opens | Runtime build, no window |

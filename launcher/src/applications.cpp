@@ -6,6 +6,7 @@
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
+#include "evo/school_summaries.h"
 #include "i4sim/presentation/session.h"
 #include "preview_pixels.h"
 
@@ -27,7 +28,7 @@ void reset(kinetra::Camera2D &camera, float zoom) {
     camera.pixels_per_unit = zoom;
 }
 
-/// A row of Evo's configuration page.
+/// One of Evo's configurations: a habitat, or the world of the release.
 struct EvoStart {
     const char *label;
     evo::Habitat habitat;
@@ -83,6 +84,25 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     }
     return evo::create_session(seed, std::move(founders), settings);
 }
+/// Evo's configuration page: HABITATS, the habitats on the seed; SCHOOLS, where its creatures
+/// learned, which starts nothing; and OPEN WORLD, the world of the release.
+std::vector<kinetra::LaunchEntry> evo_pages() {
+    std::vector<kinetra::LaunchEntry> pages(evo_page_rows);
+    auto &habitat_page = pages[static_cast<std::size_t>(EvoPage::habitats)];
+    habitat_page.name = "HABITATS";
+    for (std::size_t habitat = 0; habitat < evo_habitat_rows; ++habitat)
+        habitat_page.entries.push_back({.configuration = habitat});
+    auto &school_page = pages[static_cast<std::size_t>(EvoPage::schools)];
+    school_page.name = "SCHOOLS";
+    for (auto &report : evo::school_summaries())
+        school_page.entries.push_back({.name = std::move(report.name), .text = std::move(report.text)});
+    if (school_page.entries.size() != evo_school_rows)
+        throw std::logic_error("Evo's SCHOOLS page has " + std::to_string(school_page.entries.size()) +
+                               " rows, and evo_school_rows says " + std::to_string(evo_school_rows));
+    pages[static_cast<std::size_t>(EvoPage::open_world)].configuration =
+        static_cast<std::size_t>(EvoHabitat::open_world);
+    return pages;
+}
 } // namespace
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
@@ -124,9 +144,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     std::vector<std::string> habitats;
     for (const auto &start : evo_starts)
         habitats.emplace_back(start.label);
+    kinetra::LaunchChoice evo{
+        "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
+        std::move(habitats), 0, evo_preview};
+    evo.entries = evo_pages();
     result.push_back(
-        {{"EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
-          std::move(habitats), 0, evo_preview},
+        {std::move(evo),
          [options, kept = std::make_shared<EvoFounders>()](
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
