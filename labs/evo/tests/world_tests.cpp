@@ -663,7 +663,10 @@ TEST_CASE("a creature that calls pays for it, and the census counts it") {
     CHECK(caller.action.call == doctest::Approx(0.8f));
     CHECK(silent.action.call == 0);
     CHECK_FALSE(caller.heard_from.has_value());
-    CHECK(silent.heard_from == caller.id);
+    const auto &settings = world.settings();
+    const float hearing_distance = (settings.sense.hearing_radii + 2) * settings.creature_radius;
+    REQUIRE(kinetra::distance(caller.position, silent.position) >= hearing_distance);
+    CHECK_FALSE(silent.heard_from.has_value());
     CHECK(evo::census(world).calling == 1);
     // One second of calling at 0.8 costs 0.8 of call_cost more than silence.
     CHECK(silent.energy - caller.energy == doctest::Approx(0.8f * world.settings().call_cost).epsilon(0.01));
