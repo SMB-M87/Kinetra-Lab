@@ -52,6 +52,10 @@ output=${2:-$repository/.docs/kinetra-lab-tour.mp4}
 tool="$build/kinetra_capture"
 tools=$repository/tools/capture
 
+if [[ $version == v0.2.0 && $silent == false ]]; then
+    exec bash "$tools/releases/v0_2_0/film.sh" "$build" "$output" "$voice"
+fi
+
 if [[ ! -x $tool ]]; then
     echo "capture_tour: $tool not found; build it with: cmake --build --preset graphics --target kinetra_capture" >&2
     exit 1

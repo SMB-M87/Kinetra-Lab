@@ -147,7 +147,11 @@ def main(arguments: list[str]) -> int:
     options = parser.parse_args(arguments)
     try:
         transcript = load_transcript(options.transcript)
-        text = title(options.version) + "\n" if options.text == "title" else description(transcript, options.version)
+        if options.version == "v0.2.0" and transcript.get("version") == options.version and "youtube" in transcript:
+            check_chapters(transcript)
+            text = transcript["youtube"][options.text].rstrip() + "\n"
+        else:
+            text = title(options.version) + "\n" if options.text == "title" else description(transcript, options.version)
     except TranscriptError as error:
         print(f"tour_text: {error}", file=sys.stderr)
         return 1
