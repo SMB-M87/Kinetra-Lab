@@ -27,7 +27,7 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
 
 Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
-      settings_(world.settings()), world_(std::move(world)) {
+      settings_(world.settings()), began_(world), world_(std::move(world)) {
     sample();
 }
 
@@ -72,8 +72,12 @@ void Application::sample() {
 }
 
 void Application::restart() {
-    ++seed_;
-    world_ = World(settings_, seed_, founders_);
+    if (began_) {
+        world_ = *began_;
+    } else {
+        ++seed_;
+        world_ = World(settings_, seed_, founders_);
+    }
     clear_selection();
     history_.clear();
     fitted_ = false;

@@ -59,8 +59,8 @@ class Application {
     /// A session's meadow for `seed` from `founders`; throws as World does.
     Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings = {});
     /// A session of `world` as it stands, such as World::restored() gave: it goes on from the
-    /// world's tick, and its seed, founders and settings are the world's, which restart()
-    /// makes the next world from.
+    /// world's tick, its seed, founders and settings are the world's, and restart() goes
+    /// back to the world as it was given.
     explicit Application(World world);
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
@@ -84,7 +84,8 @@ class Application {
     std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Asks a paused meadow for exactly one tick at the next advance().
     void request_single_tick() { step_requested_ = true; }
-    /// Starts the meadow again from its founders with the next seed.
+    /// Starts the meadow again: from its founders with the next seed, or, for a session of
+    /// a world that already stood, as that world stood.
     void restart();
 
     const World &world() const { return world_; }
@@ -111,6 +112,8 @@ class Application {
     std::uint32_t seed_;
     std::vector<Founder> founders_;
     WorldSettings settings_;
+    /// The world a session of a standing world began with; restart() goes back to it.
+    std::optional<World> began_;
     World world_;
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     bool step_requested_{}, fitted_{}, camera_locked_{};
