@@ -39,6 +39,6 @@ if(result EQUAL 0 OR NOT output MATCHES "^Invalid world: its brains have another
 endif()
 execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/first.world" --seed 9 --seconds 5
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
-if(result EQUAL 0 OR NOT output MATCHES "^--load-world goes on with a stored world")
+if(result EQUAL 0 OR NOT output MATCHES "^--load-world and --open-world go on with a stored world")
     message(FATAL_ERROR "A seed for a stored world was not refused:\n${output}")
 endif()

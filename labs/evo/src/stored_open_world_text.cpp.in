@@ -1,0 +1,11 @@
+// Written by labs/evo/CMakeLists.txt from labs/evo/worlds/open.world: change that file, not
+// this one.
+#include "evo/open_world.h"
+
+namespace evo {
+
+std::string_view stored_open_world_text() {
+    return R"world(@EVO_STORED_OPEN_WORLD@)world";
+}
+
+} // namespace evo

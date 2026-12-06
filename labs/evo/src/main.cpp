@@ -1,6 +1,7 @@
 #include "evo/archive.h"
 #include "evo/code.h"
 #include "evo/lessons.h"
+#include "evo/open_world.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
 #include "evo/school/habitat_school.h"
@@ -25,6 +26,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -47,8 +49,8 @@ constexpr const char *usage =
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
     "       kinetra_evo --stored-schools\n"
-    "       kinetra_evo --load-world FILE [--seconds N [--report N] [--save-world FILE] | --frames N | "
-    "--record FILE.gif] [--imitation] [--experience]\n"
+    "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] | "
+    "--frames N | --record FILE.gif] [--imitation] [--experience]\n"
     "       and with --seconds N: [--save-world FILE]";
 
 /// The columns of the census around those of its tribes, each as wide as its heading needs.
@@ -620,12 +622,9 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     return world;
 }
 
-/// The world stored in `path`, to go on under the rules of this program: those of
+/// The world stored in `file`, to go on under the rules of this program: those of
 /// with_patches() when the stored world has patches, and what `adjust` sets.
-template <class Adjust> evo::World load_world(const std::string &path, Adjust adjust) {
-    std::ifstream file(path);
-    if (!file)
-        throw std::runtime_error("Cannot read " + path);
+template <class Adjust> evo::World restored_world(std::istream &file, Adjust adjust) {
     // Once for its shape, which decides the rules, and once more under them.
     const bool patches = evo::World::restored(file, {}).settings().food_patches > 0;
     auto rules = patches ? evo::with_patches({}) : evo::WorldSettings{};
@@ -651,6 +650,7 @@ int main(int argc, char **argv) {
         std::uint32_t seed = 1;
         bool seed_given = false, habitat_given = false;
         std::optional<std::string> keep_world, from_world;
+        bool open_world = false;
         std::optional<std::uint64_t> seconds;
         std::optional<std::uint64_t> report;
         int frames = 0;
@@ -681,6 +681,8 @@ int main(int argc, char **argv) {
                 keep_world = argv[++i];
             else if (option == "--load-world" && i + 1 < argc)
                 from_world = argv[++i];
+            else if (option == "--open-world")
+                open_world = true;
             else if (option == "--seconds" && i + 1 < argc)
                 seconds =
                     kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid seconds", 1, 10'000'000);
@@ -768,9 +770,9 @@ int main(int argc, char **argv) {
         if ((crafts || diligence || drift) && !settle)
             throw std::invalid_argument("--crafts, --diligence and --drift are for --settle");
         if (tournament) {
-            if (keep_world || from_world || graduates || duel || load || schools || hunters || hunter_count ||
-                frames || record || report || speed || brain || keep || keep_every || code || handicap ||
-                settle)
+            if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
+                hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
+                handicap || settle)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -784,9 +786,9 @@ int main(int argc, char **argv) {
         if ((classes || exam_seconds) && !school_file)
             throw std::invalid_argument("--classes and --exam-seconds are for --hold-school FILE");
         if (school_file) {
-            if (keep_world || from_world || graduates || duel || load || hunters || hunter_count || frames ||
-                record || report || speed || brain || keep || keep_every || code || handicap || settle ||
-                tools || patches || imitation || experience)
+            if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
+                hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
+                handicap || settle || tools || patches || imitation || experience)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -805,11 +807,15 @@ int main(int argc, char **argv) {
         if (keep_world && (duel || load))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
                                         "not one of --duel or --load");
-        if (from_world &&
+        if (from_world && open_world)
+            throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
+                                        "one of a file: pass one of them");
+        if ((from_world || open_world) &&
             (seed_given || habitat_given || schools || graduates || load || duel || hunters || hunter_count ||
              settle || tools || patches || handicap || crafts || diligence || drift))
-            throw std::invalid_argument("--load-world goes on with a stored world, which has its own seed, "
-                                        "habitat, founders and shape: it only takes --seconds, --report, "
+            throw std::invalid_argument("--load-world and --open-world go on with a stored world, which has "
+                                        "its own seed, habitat, founders and shape: they only take "
+                                        "--seconds, --report, "
                                         "--save, --save-every, --save-world, --code, --frames, --record, "
                                         "--speed, --brain, --imitation and --experience");
         if (!record && (speed || brain))
@@ -847,12 +853,21 @@ int main(int argc, char **argv) {
         // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;
         Start start;
-        if (from_world) {
-            stored = load_world(*from_world, lives_on);
+        if (from_world || open_world) {
+            if (from_world) {
+                std::ifstream file(*from_world);
+                if (!file)
+                    throw std::runtime_error("Cannot read " + *from_world);
+                stored = restored_world(file, lives_on);
+            } else {
+                std::istringstream file{std::string(evo::stored_open_world_text())};
+                stored = restored_world(file, lives_on);
+            }
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
-                      << stored->creatures().size() << " creatures from " << *from_world << '\n';
+                      << stored->creatures().size() << " creatures from "
+                      << (from_world ? *from_world : "this release") << '\n';
         } else {
             start = duel        ? read_duel(*duel)
                     : load      ? loaded(*load)
