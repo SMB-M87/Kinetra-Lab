@@ -106,6 +106,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         paused = !paused;
     if (commands.select)
         select(*commands.select);
+    if (commands.scatter)
+        world_.scatter_food(*commands.scatter);
     if (commands.toggle_camera_lock && selected_)
         camera_locked_ = !camera_locked_;
     // A single tick runs in a paused meadow: exactly one, whatever time has passed.
@@ -164,7 +166,9 @@ std::string Application::status() const {
     const auto count = census(world_);
     return "evo seed " + std::to_string(seed_) + " tick " + std::to_string(world_.ticks()) + " creatures " +
            std::to_string(count.population) + " food " + std::to_string(count.food) + " births " +
-           std::to_string(world_.tally().births) + (paused ? " paused" : "");
+           std::to_string(world_.tally().births) +
+           (world_.tally().scattered > 0 ? " scattered " + std::to_string(world_.tally().scattered) : "") +
+           (paused ? " paused" : "");
 }
 
 } // namespace evo

@@ -31,7 +31,7 @@ if(NOT result EQUAL 0)
     message(FATAL_ERROR "The world that went on from its file is not the world that ran the whole time")
 endif()
 # A file that is no world, and options that are the stored world's own.
-file(WRITE "${TEST_DIR}/broken.world" "evo-world 1\nsenses 1 2 3\n")
+file(WRITE "${TEST_DIR}/broken.world" "evo-world 2\nsenses 1 2 3\n")
 execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/broken.world" --seconds 5
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(result EQUAL 0 OR NOT output MATCHES "^Invalid world: its brains have another layout")

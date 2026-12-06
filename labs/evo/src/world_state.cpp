@@ -17,7 +17,7 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
-constexpr int version = 1;
+constexpr int version = 2;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -146,12 +146,12 @@ class Line {
 template <class Counts, class Visit> void each_count(Counts &tally, Visit visit) {
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
-           kilns, smelted, engines, engine_sown, smothered, mines, mined] = tally;
+           kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered] = tally;
     for (auto *count :
          {&births,         &starved,     &aged,          &eaten,     &caught,    &rescued, &stones_collected,
           &wedges_crafted, &wedges_used, &useful_wedges, &gathered,  &delivered, &tries,   &found,
           &fires_lit,      &huts,        &fields,        &carts,     &sown,      &ripened, &kilns,
-          &smelted,        &engines,     &engine_sown,   &smothered, &mines,     &mined})
+          &smelted,        &engines,     &engine_sown,   &smothered, &mines,     &mined,   &scattered})
         visit(*count);
 }
 
