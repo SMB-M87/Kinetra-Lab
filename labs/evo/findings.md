@@ -1,0 +1,217 @@
+# Evo: findings
+
+What the Evo lab measured, with the commands to measure it again. The [Evo guide](README.md) explains the rules; this page says what came of them. Each measurement names its date: a later change of the rules can change its numbers.
+
+## Table of contents
+
+- [School](#school)
+- [Hunters](#hunters)
+- [Calls](#calls)
+- [Food in patches](#food-in-patches)
+- [Deaf and mute lines](#deaf-and-mute-lines)
+- [Imitation within a lifetime](#imitation-within-a-lifetime)
+- [Evolution against its start](#evolution-against-its-start)
+- [Habitat schools](#habitat-schools)
+- [The world of the release](#the-world-of-the-release)
+- [The crafts](#the-crafts)
+- [Industry](#industry)
+- [Diligence](#diligence)
+- [Stone tools](#stone-tools)
+
+[Evo](README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
+
+## School
+
+**What a pupil is worth.** A pupil of Demo's Crossing showcase, put in a meadow without birth and death, eats about 390 of the 420 pieces of food that a minute offers thirty creatures; the same three random brains before school eat between 10 and 240 (measured on 2026-12-05; `kinetra_evo:a pupil of Demo's agents imitates them, and forages better than before school` keeps the relation). The agents never saw food: they learned to head for their waypoint past each other, and food takes the waypoint's place. The curriculum is Crossing, Doorway, Bottleneck, Swarm and Chaos; Circle and Corridor teach worse foragers (about 100 and 50 pieces) and are left out.
+
+**What imitation is worth.** On Dotio's lessons, every pupil of seeds 1 to 8 ended between 0.0290 and 0.0307, just below the 0.0310 of always predicting zero: an enemy that wanders gives its senses little to go by (measured on 2026-12-05 with 32 senses).
+
+**Comparing the schools.** In one controlled run with seed 1, each school started with the same random brain. Thirty exact copies of each pupil then had 60 seconds to forage on each terrain, with up to 420 pieces available and with births, deaths and mutation disabled. The table counts pieces eaten.
+
+| Pupil | Meadow | Maze |
+| --- | ---: | ---: |
+| Before school | 209 | 116 |
+| Demo, full curriculum | 72 | 18 |
+| Dotio | 218 | 185 |
+| i4sim | 71 | 112 |
+
+The table was measured with the 21 senses of the time, before the hunter senses changed every random brain. On the unseen H-shaped hall, the i4sim pupil's error over both action outputs is about that of always predicting zero acceleration (0.00927): with seeds 1 to 8, four pupils came out below it and four above, between 0.0085 and 0.0134. On the floors it was taught, every one of them beat zero by 10 to 20 % (measured on 2026-12-05 with 29 senses). In a separate three-school maze with normal evolution and seed 1, Demo, Dotio and i4sim had 90, 41 and 45 creatures alive at 60 seconds. The controlled trial isolates foraging. The mixed run includes mutation and competition.
+
+In earlier two-school meadow runs with seeds 1, 2 and 3, Demo's tribe took the whole meadow within 200 simulated seconds. Dotio's enemies spend much of their time wandering between walls, while Demo's agents spend more time moving toward an attractor.
+
+## Hunters
+
+At 2 units per catch, hunters outnumbered grazers within a minute and then ate the meadow empty. At 0.6, hunters and grazers lived side by side for 20 minutes on seeds 1 to 3 without a rescue. At each 200-second count, the hunters numbered between 5 and 21 and the grazers between 11 and 115. Which school makes the best hunter? Each cell sums seeds 1 to 3 over 600 seconds with all three grazer schools. It counts the grazers caught, with the mean number of living hunters in brackets:
+
+| Hunters' school | Meadow | Maze |
+| --- | ---: | ---: |
+| Demo | 5,441 (15.0) | 4,486 (13.4) |
+| Dotio | 4,241 (13.5) | 3,260 (10.3) |
+| i4sim | 4,555 (14.0) | 3,408 (11.8) |
+| None (random brain) | 2,856 (10.5) | 1,515 (6.4) |
+
+Every school catches more than a random hunter: 1.5 to 1.9 times as many in the meadow, and 2.2 to 3 times in the maze. Demo's agents, which head straight for their waypoint, make the best hunters. Dotio's enemies, which chase a player, rank only third: as with food, they spend most of their lessons wandering.
+
+## Calls
+
+What came of it in 30 simulated minutes with seeds 1 to 4 (measured on 2026-12-05): calling did not die out. At each five-minute count after the tenth minute, 31 to 100 % of the creatures called without hunters, and 15 to 91 % with Demo's hunters. No benefit showed. From minute 10 to 30, a meadow whose creatures could hear held as many grazers as one that was deaf to every call (114, 117, 125 and 105 against 114, 121, 123 and 101 on average). With hunters, it held 48 to 59 grazers against 51 to 57. A range of 60 body radii, farther than a creature smells food, changed neither. A count of the living cannot show more than that, because food limits the meadow whatever its creatures do; the deaf and mute lines below measure it creature against creature.
+
+## Food in patches
+
+What patches do to a meadow (measured on 2026-12-05, seeds 1 to 8 with all three schools, 30 simulated minutes, counted every minute from the tenth): the same food feeds more creatures, 149 to 179 grazers against 104 to 125 in the open meadow, and nearly all of it is still eaten, 13.8 of the 14 pieces that grow each second. A creature at a patch has food within reach and moves less: on seeds 1 to 4, between the fifth and the fifteenth minute, it travelled at 0.37 of its top speed on average and used 0.083 units of energy a second, against 0.62 and 0.110 in the open meadow. A patch world is also less steady. In two of the eight runs the grazers once fell below six, and 12 and 15 founders walked in; the open meadow needed none.
+
+## Deaf and mute lines
+
+Three measurements used `--handicap`, each on 2026-12-05, in the open meadow and among patches.
+
+A whole world without hearing, over seeds 1 to 8 and 30 simulated minutes, counted every minute from the tenth:
+
+| Grazers, lowest to highest seed (mean) | Hearing | Deaf |
+| --- | ---: | ---: |
+| Meadow | 104 to 125 (116) | 96 to 130 (109) |
+| Patches | 149 to 179 (163) | 138 to 179 (164) |
+
+Calling died out in neither: over those twenty minutes, 6 to 96 % of a run's creatures called, and a deaf world's creatures called less in only 10 of the 16 pairs of runs.
+
+A champion against its twin. The living creature with the most children after 15 minutes (`--code`, seeds 1 to 6) duelled an exact copy of itself that was left as it is, deaf or mute, for ten minutes at duel seeds 101 to 106:
+
+| Duels won of 36 | Champion | Twin | Level |
+| --- | ---: | ---: | ---: |
+| Meadow, twin as it is | 17 | 19 | 0 |
+| Meadow, deaf twin | 27 | 9 | 0 |
+| Meadow, mute twin | 27 | 9 | 0 |
+| Patches, twin as it is | 20 | 15 | 1 |
+| Patches, deaf twin | 22 | 14 | 0 |
+| Patches, mute twin | 19 | 15 | 2 |
+
+In the meadow the handicap decides the duel for some brains and not for others: three of the six champions beat their deaf twin six times out of six, in most of those duels to its last creature, and the other three won three of six each; four beat their mute twin six times out of six, and two lost to it, 2 to 4 and 1 to 5. The three level duels among patches ended with no creature alive: a duel has no rescue, and a patch world can crash.
+
+Lines that evolved apart. For seeds 1 to 24, the champion of a run with hearing duelled the champion of the same run without it (`--handicap deaf` from the start), which stayed deaf in the duel, at duel seeds 700 and 701:
+
+| Pairs of 24 | Hearing line won both duels | Deaf line won both | Neither |
+| --- | ---: | ---: | ---: |
+| Meadow | 9 | 11 | 4 |
+| Patches | 8 | 7 | 9 |
+
+Read together: a brain that evolves among callers comes to lean on what it hears, so that taking its ears, or the voices of its kin, often makes it lose to itself. That is a habit and not a profit: a line that never heard does as well as one that did, in the meadow and among patches. Among patches the habit is weaker too. Food in patches alone does not make a call pay. The likely reason is the caller: a patch grows no faster for company, so a creature that has found one gains nothing by being heard, and whatever its call tells others is by accident.
+
+```sh
+./build-release/kinetra_evo --seed 1 --patches --seconds 900 --code | tail -1 > hearing.evo
+./build-release/kinetra_evo --seed 1 --patches --handicap deaf --seconds 900 --code | tail -1 > deaf.evo
+./build-release/kinetra_evo --patches --duel hearing.evo hearing.evo --handicap mute --seed 101 --seconds 600  # its mute twin
+./build-release/kinetra_evo --patches --duel hearing.evo deaf.evo --handicap deaf --seed 700 --seconds 600     # evolved apart
+```
+
+## Imitation within a lifetime
+
+Measured on 2026-12-05: 30 random brains that neither breed, die nor pay to live ate 443 to 729 pieces in two minutes without imitation (seeds 1 to 6). With imitation at rates from 0.01 to 0.3, they ate 687 to 874, more on every seed. A rate of 0.03 ate the most, and the test keeps the relation. In an ordinary run where evolution has already shaped the lines, imitation brought no gain on seeds 1 to 3 over 600 seconds. The grazers' numbers stayed the same, and slightly more food was left standing: 43, 37 and 44 pieces against 33, 27 and 31. The most energetic neighbor is often just the luckiest, so copying it helps a beginner but not an expert.
+
+## Evolution against its start
+
+What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
+
+## Habitat schools
+
+The four stored schools, as `--stored-schools` prints them. Measured on 2026-12-06, pupils of all three labs' schools, about two minutes a school in a Release build:
+
+| School | Graduates | Duels won against their pupils | Food eaten in the trials | Their pupils ate | Generation of the graduates |
+| --- | --- | --- | --- | --- | --- |
+| Meadow | 8 | 48 of 48 | 9,494 | 3,979 | 23 to 28 |
+| Maze | 8 | 48 of 48 | 8,613 | 3,338 | 18 to 28 |
+| Rift | 8 | 48 of 48 | 9,068 | 3,979 | 18 to 30 |
+| Open world | 8 | 48 of 48 | 8,426 | 3,655 | 17 to 27 |
+
+The pupils of the meadow and of the rift ate the same: a rift is a meadow until its gate breaks, and no pupil breaks it in a minute. `cmake --build --preset release --target kinetra_evo_hold_schools` holds the four schools again and replaces the records, in about eight minutes.
+
+The maze's school, class by class:
+
+| Class | Line | Generation | Children | Duels won of 6 | Food eaten in the trials | Its pupil ate |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Demo | 22 | 5 | 6 | 1,155 | 222 |
+| 2 | Demo | 18 | 6 | 6 | 1,166 | 216 |
+| 3 | Demo | 22 | 4 | 6 | 1,184 | 261 |
+| 4 | Demo | 28 | 4 | 6 | 1,176 | 1,043 |
+| 5 | Demo | 28 | 4 | 6 | 1,060 | 319 |
+| 6 | Demo | 25 | 4 | 6 | 1,067 | 54 |
+| 7 | Demo | 22 | 5 | 6 | 1,107 | 1,144 |
+| 8 | Demo | 19 | 3 | 6 | 698 | 79 |
+
+The graduates won all 48 duels against the pupils they began as, and ate 8,613 pieces of food where those pupils ate 3,338; the three trials of one creature offer 1,260 pieces. In every class the line of Demo's pupil took the maze, so the eight graduates are eight lines of one school. The two pupils that already foraged well, of the seeds 4 and 7, ate as much as their graduates and still lost every duel: what a class adds for them does not show in a minute alone.
+
+Whether a graduate of the maze is better *in the maze* than a graduate of the meadow was measured too, with the graduates of the same seed duelling in both habitats on the exam's seeds: the maze's graduates won 23 duels and the meadow's 25, in the maze and in the meadow alike, and the same graduate of a pair won in both habitats (six duels to none in seven pairs, five to one in the eighth). So a class makes a line that outlives its pupil anywhere, and this measurement shows nothing that the maze teaches and the meadow does not. An exam that does is [issue 592](https://github.com/SMB-M87/Kinetra-Lab/issues/592).
+
+## The world of the release
+
+What becomes of the four tribes, measured on 2026-12-06 with `--graduates --habitat open --settle --seconds 1800` on the seeds 1 to 12: the schools do not share a world for long. After ten minutes two or three tribes are left on eleven of the seeds, and after thirty one tribe has the world on eight seeds of twelve and two tribes share it on four. Which school's tribe is the largest differs with the seed: the meadow's on six, the maze's on four and the open world's on two, and on seed 4 the open world's and the rift's still live side by side, 70 and 48 grazers. That is the measurement of the schools once more: their graduates are level, so the seed decides. Seed 4 is the world's seed because on it the four tribes live together longest: all four at ten minutes, three at fifteen.
+
+## The crafts
+
+**What the crafts are worth.** Measured on 2026-12-05 with the program on seeds 1 to 8, fifteen minutes each, counted every half minute from the fifth, with every line as diligent as the founders (`--drift 0`) and the ladder up to the wheel, which was all of it then. Grazers are given from the lowest seed to the highest, with the mean of the eight:
+
+| Run | Grazers without hunters | Grazers with `--hunters demo` | Caught in a run with hunters |
+| --- | --- | --- | --- |
+| No `--settle` | 103 to 119 (112) | 48 to 63 (56) | 2,164 to 2,695 (2,434) |
+| `--settle --crafts 1`: fire | 101 to 124 (112) | 65 to 99 (82) | 1,291 to 2,440 (1,818) |
+| `--settle --crafts 2`: and huts | 110 to 119 (115) | 68 to 103 (86) | 1,254 to 2,431 (1,728) |
+| `--settle --crafts 3`: and fields | 116 to 138 (126) | 56 to 98 (87) | 1,125 to 2,242 (1,761) |
+| `--settle --crafts 4`: and carts | 118 to 137 (127) | 56 to 103 (89) | 1,076 to 2,272 (1,726) |
+
+- **Fire is found in every run**, after 36 to 113 seconds without hunters and 38 to 254 with them, and at the end every living grazer knew it. A run ended with two to eight camps. In 63 of the 64 settling runs every camp's fire burned at the end.
+- **Fire is what pays against hunters.** With fire alone a meadow with hunters held more grazers on every one of the eight seeds, almost half more on average, and fewer were caught on every seed, a quarter fewer on average.
+- **Fields feed more grazers.** Without hunters a world with fields held a tenth more grazers than one with fire and huts, and more on every one of the eight seeds. With hunters the mean barely moves over the whole count; from the tenth minute, when most runs had their fields, it is 94 against 89.
+- **Huts and carts add little that a census shows.** The means rise by a few grazers, inside the spread between seeds. With hunters a world with huts held more grazers than one with fire alone on six of the eight seeds, and fewer were caught on five.
+- **The ladder is climbed in every run without hunters**: building after 87 to 199 seconds, farming after 102 to 434 and the wheel after 121 to 594, from 4 to 8 finds in 17 to 88 tries. At the end every grazer knew all four crafts, and every camp had its three huts and its field. With hunters building was found in all eight runs, and farming and the wheel in seven. On seed 2 the hunters kept the grazers near fifty, twenty founders had to walk in, and the run ended with fire and huts only.
+- Controls from a scratch program that links the lab's libraries, on the same seeds and counted every second: grazers that carry but never find fire (a chance of zero) numbered 106 without hunters and 61 with them, so the gain is the fire's and not the carrying's. Lines that knew fire from the start numbered 82 with hunters, as many as lines that had to find it. Lines that knew all four crafts from the start numbered 125 without hunters and 101 with them, against 89 for lines that had to find them: with hunters about, what the later crafts are worth depends on how early they are found.
+
+```sh
+kinetra_evo --seed 1 --seconds 900 --hunters demo                      # a census without camps
+kinetra_evo --seed 1 --seconds 900 --hunters demo --settle --drift 0 --crafts 1  # the same seed with camps and fire
+kinetra_evo --seed 1 --seconds 900 --hunters demo --settle --drift 0 --crafts 4  # and with huts, fields and carts
+```
+
+## Industry
+
+**What industry is worth.** Measured on 2026-12-05 on seeds 1 to 8 with a scratch program that links the lab's libraries, counted every second. First with lines that know every craft of their world from the start and are all as diligent as their founders, fifteen minutes, counted from the fifth; then with lines that find the crafts themselves and whose diligence evolves, as the program's default is, thirty minutes, counted from the tenth. Grazers are the mean of the eight seeds, with the lowest and the highest:
+
+| World | Knowing from the start: without hunters | With `--hunters demo` | Finding it themselves: without hunters | With `--hunters demo` |
+| --- | --- | --- | --- | --- |
+| `--crafts 4`: up to the wheel | 125 (114 to 135) | 101 (79 to 119) | 133 (114 to 153) | 85 (74 to 113) |
+| `--crafts 5`: and a kiln, which has no use yet | 122 (108 to 134) | 102 (79 to 118) | not measured | not measured |
+| `--crafts 6`: and an engine | 127 (108 to 141) | 107 (90 to 122) | 133 (118 to 150) | 93 (77 to 120) |
+
+- **Industry moves food from the meadow to the fields.** With lines that knew it from the start, the fields ripened 1,901 pieces in a run without hunters where they ripened 1,133 without engines, and smoke cost the meadow 1,266 pieces, of some 13,000 eaten in a run. With hunters the fields ripened 1,713 against 1,175, and 863 pieces were lost.
+- **It does not feed more grazers than a census can tell.** The means rise by two grazers without hunters and by five with them, inside the spread between seeds: more grazers on four of the eight seeds without hunters and on five with them.
+- **With hunters it may help, and the count is too small to say.** Lines that found the crafts themselves numbered 93 with the whole ladder against 85 up to the wheel, more on six of the eight seeds, with 3,468 caught against 3,889. A field's food lies in the light of the fire, where no hunter catches the grazer that eats it. Eight seeds do not settle it.
+- **The engine is reached in every run**, with and without hunters: smelting after 259 to 616 seconds without hunters and 366 to 1,247 with them, the engine after 373 to 791 and 380 to 1,600.
+- **A kiln alone costs a little**: it smokes while it fills its store and then stands still, and the means do not move.
+- **Diligence fell further.** Without hunters and with the whole ladder, every one of the eight runs ended with a mean diligence of 0.06 to 0.14; up to the wheel, two of the eight stayed at 0.8 or higher. With hunters there was no such difference (0.10 to 0.73 against 0.04 to 0.55).
+
+```sh
+kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle             # the whole ladder
+kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle --crafts 4  # the same seed without a kiln or an engine
+```
+
+## Diligence
+
+**Whether work pays.** Measured on 2026-12-05 with the program on seeds 1 to 8, thirty minutes each with the ladder up to the wheel (`--crafts 4`, all of it then), counted every half minute from the fifth. Grazers are the mean of the eight seeds, without hunters and with `--hunters demo`; diligence is the mean of the living at the end, from the lowest seed to the highest:
+
+| Founders' diligence | Grazers when it is fixed (`--drift 0`) | Grazers when it evolves | Diligence after thirty minutes, without hunters | With hunters |
+| --- | --- | --- | --- | --- |
+| 0.3 | 130 and 78 | 122 and 71 | 0.05 to 0.10 (0.08) | 0.06 to 0.38 (0.18) |
+| 0.675 | 135 and 101 | 131 and 84 | 0.07 to 0.85 (0.34) | 0.04 to 0.55 (0.23) |
+| 0.95 | 131 and 110 | 131 and 98 | 0.09 to 0.80 (0.44) | 0.26 to 0.80 (0.50) |
+
+- **Work pays the tribe.** With hunters and a fixed diligence, a meadow of diligent grazers held 110 of them and a meadow of lazy ones 78, more on seven of the eight seeds, with half as many caught (2,343 against 4,350). Without hunters it makes no difference that a census shows.
+- **Work does not pay the worker.** When diligence evolves it falls, from every start: 45 of the 48 runs ended below the diligence of their founders. A fire keeps hunters off every grazer in its light and a field feeds whoever comes to eat, so a grazer that leaves the carrying to others has the same shelter and food and more time to eat.
+- **And the meadow pays for it.** With hunters, lines that started at 0.675 and grew lazier numbered 84 where the same lines held to 0.675 numbered 101, fewer on seven of the eight seeds, and at the end 35 of their 48 camps had a fire burning, against 53 of 53.
+- This is what evolution shows here: a tribe is better off when all work, and inside a tribe the one that works less has more children. Nothing in the rules says so.
+
+```sh
+kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle --crafts 4                   # diligence evolves from 0.675
+kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle --crafts 4 --drift 0         # the same lines, all as diligent as their founders
+kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle --crafts 4 --diligence 0.95  # from diligent founders
+```
+
+## Stone tools
+
+In the controlled site-choice test, feedback increased useful choices on all four seeds. In three pairs of 75-second Demo runs (seeds 1, 2 and 7), useful placements were 6 of 11 with experience enabled and 8 of 16 with it off. Opening was faster on seed 1 and slower on seeds 2 and 7. These runs include movement exploration as well as site learning.
