@@ -58,6 +58,19 @@ void OpenTerrain::reveal(kinetra::Aabb area) {
                 tiles_.emplace(std::pair{x, y}, generate({y, x}));
 }
 
+std::vector<kinetra::GridCell> OpenTerrain::revealed() const {
+    std::vector<kinetra::GridCell> cells;
+    cells.reserve(tiles_.size());
+    for (const auto &tile : tiles_)
+        cells.push_back({.row = tile.first.second, .column = tile.first.first});
+    return cells;
+}
+
+void OpenTerrain::reveal(kinetra::GridCell cell) {
+    if (!tiles_.contains({cell.column, cell.row}))
+        tiles_.emplace(std::pair{cell.column, cell.row}, generate(cell));
+}
+
 const OpenTile *OpenTerrain::at(kinetra::Vec2 point) const {
     const auto grid = cell(point);
     const auto found = tiles_.find({grid.column, grid.row});

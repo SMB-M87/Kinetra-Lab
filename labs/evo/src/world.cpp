@@ -173,7 +173,7 @@ WorldSettings with_patches(WorldSettings settings) {
 }
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
-    : settings_(settings), founders_(founders.begin(), founders.end()),
+    : settings_(settings), seed_(seed), founders_(founders.begin(), founders.end()),
       bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
       mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
       tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream) {
@@ -238,6 +238,21 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::hunter));
     if (settings_.tools)
         set_up_crafting();
+}
+
+World::World(const WorldSettings &settings, Restored)
+    : settings_(settings), bounds_{-settings.half_extents, settings.half_extents} {
+    validate(settings_);
+}
+
+void World::rebuild_obstacles() {
+    obstacles_.clear();
+    for (const auto &rock : rocks_)
+        obstacles_.push_back(round_shape(rock.position, rock.radius));
+    for (const auto &bounds : walls_)
+        obstacles_.push_back(wall(bounds.min, bounds.max));
+    if (!open_)
+        add_boundary_obstacles();
 }
 
 void World::add_wall(kinetra::Aabb bounds) {

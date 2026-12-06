@@ -25,6 +25,15 @@ class WedgeMemory {
     /// Updates the chosen site's estimate after a placement, with `rate` in [0, 1].
     void observe(WedgeSite site, bool advanced, float rate);
 
+    /// A memory that holds `values`, as values() of another gave them.
+    static WedgeMemory of(std::array<float, 2> values) {
+        WedgeMemory memory;
+        memory.value_ = values;
+        return memory;
+    }
+    /// The estimate per site, indexed by WedgeSite: what a stored world keeps of a memory.
+    const std::array<float, 2> &values() const { return value_; }
+
   private:
     std::array<float, 2> value_{};
 };
