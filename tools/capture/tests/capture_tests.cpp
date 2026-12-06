@@ -2,10 +2,10 @@
 // PNG writer (png.h), the scene list and the menu rows the scripts click (scenes.h), the showcase
 // cycle measurement (showcase.h), the busiest stretch of the captured i4sim floor (busy_stretch.h),
 // the scripted Dotio player (dotio_player.h), and the tour's frame drawing (canvas.h), pointer
-// motion (pointer_path.h), row lookup and part names (tour.h), chapters and spoken lines
-// (narration.h), and the recorder of the shared-UI clips (clip_recorder.h); also the switch
-// that lets a captured session run every due tick (stage.h).
-// No Runtime is created; the tick case gets Demo, Dotio and i4sim sessions, which need none.
+// motion (pointer_path.h), row lookup, part names and the creature that lasts (tour.h), chapters and spoken
+// lines (narration.h), and the recorder of the shared-UI clips (clip_recorder.h); also the switch that lets a
+// captured session run every due tick (stage.h). No Runtime is created; the tick case gets Demo, Dotio and
+// i4sim sessions, which need none.
 #include "capture/dotio_player.h"
 #include "capture/png.h"
 #include "capture/scenes/busy_stretch.h"
@@ -24,6 +24,7 @@
 #include "demo/presentation/session.h"
 #include "dotio/application.h"
 #include "dotio/presentation/session.h"
+#include "evo/world.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
@@ -41,6 +42,8 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <optional>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -980,6 +983,56 @@ std::uint64_t dotio_frame_ticks(dotio::Session &session) {
     return session.application().ticks_run();
 }
 } // namespace
+
+TEST_CASE("lasting_evo_creature takes the highest ranked creature that outlives the given time") {
+    // A meadow in which living costs nothing, so its founders all reach old age, run until
+    // they are near the end of their lives with the children of those that ate beside them.
+    evo::WorldSettings settings;
+    settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
+    std::mt19937 random(7);
+    const std::vector<evo::Founder> founders{{.brain = evo::Brain::random(random, 0.6f)}};
+    evo::World world(settings, 7, founders);
+    constexpr float lived = 80, explained = 30;
+    const auto ticks = [&](float seconds) { return static_cast<int>(seconds / settings.tick_seconds); };
+    for (int tick = 0; tick < ticks(lived); ++tick)
+        world.tick();
+    const auto by_age = [](const evo::Creature &creature) { return std::optional(creature.age); };
+    const auto creature = [&](std::uint32_t id) -> const evo::Creature * {
+        const auto found = std::ranges::find(world.creatures(), id, &evo::Creature::id);
+        return found == world.creatures().end() ? nullptr : &*found;
+    };
+
+    // With no time to outlive, the highest ranked creature is taken: a founder.
+    const auto oldest = capture::lasting_evo_creature(world, 0, by_age);
+    REQUIRE(oldest);
+    REQUIRE(creature(*oldest));
+    CHECK(creature(*oldest)->age + explained > settings.lifespan);
+    // Asked for one that lasts, it passes that founder over, which dies of age first.
+    const auto lasting = capture::lasting_evo_creature(world, explained, by_age);
+    REQUIRE(lasting);
+    REQUIRE(creature(*lasting));
+    CHECK(*lasting != *oldest);
+    CHECK(creature(*lasting)->age + explained < settings.lifespan);
+    // It is the highest ranked of those that last: nothing older is alive at the end.
+    const float chosen_age = creature(*lasting)->age;
+    std::vector<std::uint32_t> older;
+    for (const auto &other : world.creatures())
+        if (other.age > chosen_age)
+            older.push_back(other.id);
+    CHECK_FALSE(older.empty());
+
+    // The world itself, run on, bears the forecast out; asking changed nothing in it.
+    for (int tick = 0; tick < ticks(explained); ++tick)
+        world.tick();
+    CHECK(creature(*lasting));
+    CHECK_FALSE(creature(*oldest));
+    for (const auto id : older)
+        CHECK_FALSE(creature(id));
+
+    CHECK_FALSE(capture::lasting_evo_creature(world, 5,
+                                              [](const evo::Creature &) { return std::optional<float>(); }));
+    CHECK_THROWS_AS(capture::lasting_evo_creature(world, -1, by_age), std::invalid_argument);
+}
 
 TEST_CASE("a captured session runs every tick that falls due, not what its tick budget guesses") {
     // The budget is the ticks that fit in a share of the frame at the cost earlier ticks took

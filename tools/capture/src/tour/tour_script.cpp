@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
@@ -1212,6 +1213,28 @@ Vec2 nearest_demo_agent(Tour &tour, Vec2 near) {
 
 const evo::Application &evo_application(Tour &tour) {
     return dynamic_cast<evo::Session &>(tour.session()).application();
+}
+
+std::optional<std::uint32_t>
+lasting_evo_creature(const evo::World &world, float seconds,
+                     const std::function<std::optional<float>(const evo::Creature &)> &rank) {
+    if (!(seconds >= 0))
+        throw std::invalid_argument("lasting_evo_creature needs a time of zero seconds or more");
+    // The world draws from generators it holds, so a copy that runs on is its future.
+    evo::World later = world;
+    for (auto ticks = static_cast<long>(seconds / world.settings().tick_seconds); ticks > 0; --ticks)
+        later.tick();
+    std::optional<std::uint32_t> best;
+    float best_rank = 0;
+    for (const auto &creature : world.creatures()) {
+        if (std::ranges::find(later.creatures(), creature.id, &evo::Creature::id) == later.creatures().end())
+            continue;
+        if (const auto value = rank(creature); value && (!best || *value > best_rank)) {
+            best = creature.id;
+            best_rank = *value;
+        }
+    }
+    return best;
 }
 
 std::span<const std::string_view> tour_parts() {
