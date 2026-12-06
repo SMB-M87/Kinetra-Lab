@@ -9,8 +9,17 @@ foreach(habitat meadow maze rift open)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS schools/${habitat}.school)
 endforeach()
 configure_file(src/stored_school_texts.cpp.in stored_school_texts.cpp @ONLY)
-# So is the open world of the release (worlds/open.world).
-file(READ worlds/open.world EVO_STORED_OPEN_WORLD)
+# So is the open world of the release (worlds/open.world), in pieces below the 65,536
+# characters a string literal may hold in every C++ compiler.
+file(READ worlds/open.world evo_open_world_text)
+string(LENGTH "${evo_open_world_text}" evo_open_world_length)
+set(EVO_STORED_OPEN_WORLD "")
+set(evo_open_world_at 0)
+while(evo_open_world_at LESS evo_open_world_length)
+    string(SUBSTRING "${evo_open_world_text}" ${evo_open_world_at} 60000 evo_open_world_piece)
+    string(APPEND EVO_STORED_OPEN_WORLD "            R\"world(${evo_open_world_piece})world\",\n")
+    math(EXPR evo_open_world_at "${evo_open_world_at} + 60000")
+endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
 add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/graduates.cpp src/lessons.cpp src/open_terrain.cpp src/open_world.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp

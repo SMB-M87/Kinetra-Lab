@@ -2,10 +2,22 @@
 // this one.
 #include "evo/open_world.h"
 
+#include <string>
+
 namespace evo {
 
 std::string_view stored_open_world_text() {
-    return R"world(@EVO_STORED_OPEN_WORLD@)world";
+    static const std::string text = [] {
+        // The file in pieces: one string literal of its whole length is more than C++
+        // compilers are required to take, and Clang's -Wpedantic refuses it.
+        const char *const pieces[]{
+@EVO_STORED_OPEN_WORLD@        };
+        std::string whole;
+        for (const char *piece : pieces)
+            whole += piece;
+        return whole;
+    }();
+    return text;
 }
 
 } // namespace evo
