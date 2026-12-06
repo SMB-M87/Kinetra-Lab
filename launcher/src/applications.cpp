@@ -3,7 +3,7 @@
 #include "demo/zoom.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
-#include "evo/graduates.h"
+#include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
 #include "i4sim/presentation/session.h"
@@ -34,8 +34,8 @@ struct EvoStart {
     bool hunters;
     bool tools{};
     bool settling{};
-    /// The world of the release: founded by the graduates of the stored schools on the open
-    /// world's own seed, whatever the launcher's.
+    /// The world of the release: the stored open world, which the graduates of the stored
+    /// schools founded on the open world's own seed, whatever the launcher's.
     bool release{};
 };
 /// Indexed by EvoHabitat.
@@ -68,10 +68,10 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.tools = start.tools;
     settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
-    // The graduates are compiled in, so the world of the release starts without a school.
+    // The world of the release is compiled in, so it starts without a school and goes on
+    // from where the release stored it.
     if (start.release)
-        return evo::create_session(evo::open_world_seed, evo::graduate_founders(evo::stored_schools()),
-                                   settings);
+        return evo::create_session(evo::stored_open_world(settings));
     if (kept.grazers.empty())
         kept.grazers = school::grazer_founders(seed, school::Schools::all);
     auto founders = kept.grazers;
