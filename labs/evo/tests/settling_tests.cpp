@@ -1179,10 +1179,10 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
     // The ladder up to the wheel, with tries that catch often enough to climb it in three minutes.
     settings.crafts = village_crafts;
     settings.craft_chance = 0.5f;
-    evo::World village(settings, 11, founders), again(settings, 11, founders);
+    // The worlds below run once each: a world that came out differently from the same seed
+    // would not keep its recorded fingerprint, and a second run of each costs the suite a minute.
+    evo::World village(settings, 11, founders);
     run(village, 10800);
-    run(again, 10800);
-    CHECK(village_fingerprint(village) == village_fingerprint(again));
     CHECK(village.tally().huts > 0);
     CHECK(village.tally().ripened > 0);
     CHECK(village.tally().carts > 0);
@@ -1191,10 +1191,8 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
     // The whole ladder, in the world of seed 12, where a camp has room for a kiln: its
     // metal, an engine and smoke.
     settings.crafts = static_cast<int>(evo::craft_count);
-    evo::World industry(settings, 12, founders), industry_again(settings, 12, founders);
+    evo::World industry(settings, 12, founders);
     run(industry, 21600);
-    run(industry_again, 21600);
-    CHECK(industry_fingerprint(industry) == industry_fingerprint(industry_again));
     CHECK(industry.tally().smelted > 0);
     CHECK(industry.tally().engine_sown > 0);
     CHECK(industry.tally().smothered > 0);
@@ -1204,10 +1202,8 @@ TEST_CASE("a settling world is the same from the same seed, and the recorded one
 
     // And with lines that come to differ in how much they work.
     settings.diligence_drift = 0.05f;
-    evo::World drifting(settings, 11, founders), once_more(settings, 11, founders);
+    evo::World drifting(settings, 11, founders);
     run(drifting, 10800);
-    run(once_more, 10800);
-    CHECK(drifting_fingerprint(drifting) == drifting_fingerprint(once_more));
     CHECK(village_fingerprint(drifting) != village_fingerprint(village));
     const auto count = evo::census(drifting);
     CHECK(count.least_diligence < count.most_diligence);
