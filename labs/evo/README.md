@@ -318,7 +318,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 - **A change that cannot read the stored open world** (a new format version, a brain of another layout) fails `kinetra_evo:the stored open world is…`, on purpose: a release cannot lose its world unnoticed. Either let the reader take the version before as well, or found the world anew with `kinetra_evo_found_open_world` and say so in the release.
 - **A change of the meadow's rules or of a lab's school** leaves the stored schools as they are: their graduates were trained and examined under the rules before, and no test says so. `cmake --build --preset release --target kinetra_evo_hold_schools` holds them again; replace the tables in the [findings](findings.md#habitat-schools) with what `--stored-schools` then prints.
 - **A new habitat** brings a school with it: add it to `evo::habitats` in `world.h` and to the two lists of habitats in `CMakeLists.txt`, and hold its school (`--habitat NAME --hold-school labs/evo/schools/NAME.school`). The case over the stored schools fails until it has one. Nothing in `hold_school()` knows the habitats by name.
-- **Mathematics stays in Kinetra**: `python3 tools/math_check/check_math.py` reads this folder too.
+- **Mathematics goes to Kinetra once it settles**: `python3 tools/math_check/check_math.py` reads this folder too. A mechanism still being found may start here, as an `exception` line in the allowlist, by [Evo's own rules](../../.agents/README.md#evos-own-rules), which also say how large a pull request may be and when claims are measured.
 
 ## Tests
 

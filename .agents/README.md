@@ -10,6 +10,7 @@
 - [Verification in Lab](#verification-in-lab)
 - [Git with the engine submodule](#git-with-the-engine-submodule)
 - [Documentation in Lab](#documentation-in-lab)
+- [Evo's own rules](#evos-own-rules)
 - [Functionality index](#functionality-index)
 
 [Project overview](../README.md) · [Documentation index](../docs/README.md)
@@ -23,13 +24,14 @@ Kinetra's pages live in the `external/Kinetra` submodule; if it is empty, run `g
 | Pick a verification level | [Verification in Lab](#verification-in-lab), and `python3 tools/verify/verify_impact.py` for the branch's targets ([tool](../tools/verify/README.md)) |
 | Lab targets and session flow | [System architecture](../docs/architecture.md) |
 | Work on one application | Its README and architecture page ([functionality index](#functionality-index)) |
+| Work on Evo | [Evo's own rules](#evos-own-rules), which relax some of the rules here for `labs/evo` |
 | Planned work, or record an idea | The issues of both repositories, by Kinetra's [rule](../external/Kinetra/.agents/README.md#development-cycle) (`roadmap` skill) |
 
 ## Scope
 
 - Lab owns the applications (Demo, Dotio, i4sim), the bundled launcher executable `kinetra`, the developer tools in `tools/`, and their tests and media.
 - The engine stays in Kinetra, by Kinetra's [boundary rule](../external/Kinetra/.agents/README.md#architecture-boundaries): a mechanism without a game rule moves there with a design document, even with one user. What is no engine topic and is shared by applications lives in `labs/shared`.
-- **No mathematics in Lab.** Geometry, interpolation, random draws and raster functions exist once, in Kinetra; an application calls them, and a function Kinetra lacks is added there first. `python3 tools/math_check/check_math.py` ([mathematics check](../tools/math_check/README.md)) fails CI on a new case in `labs/*/src` or `labs/*/include`. Its allowlist holds the cases from before the check and only shrinks; a case that has to stay in Lab is an `exception` line with its reason, which the review judges.
+- **No mathematics in Lab.** Geometry, interpolation, random draws and raster functions exist once, in Kinetra; an application calls them, and a function Kinetra lacks is added there first. `python3 tools/math_check/check_math.py` ([mathematics check](../tools/math_check/README.md)) fails CI on a new case in `labs/*/src` or `labs/*/include`. Its allowlist holds the cases from before the check and only shrinks; a case that has to stay in Lab is an `exception` line with its reason, which the review judges. Evo may start a mechanism or its mathematics in its own folder ([Evo's own rules](#evos-own-rules)).
 
 ## Lab boundaries
 
@@ -81,6 +83,22 @@ Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#g
 - A change's plan and its decisions go in its pull request; a decision that sets a rule for later changes also goes into the architecture, a module README or a contract page; and planned application, tool and build work in Lab's [issues](https://github.com/SMB-M87/Kinetra-Lab/issues). Everything for agents lives in `.agents/`: this guide here, the skills in Kinetra's.
 - **Wiki.** Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki) shows all of this, published from the repository by the same workflow as Kinetra's ([rule](../external/Kinetra/.agents/README.md#repository-documentation)); never edit it by hand.
 - **Media.** Lab's screenshots and clips are in [docs/media](../docs/media/README.md#which-captures-a-change-makes-stale); `tools/capture/capture_media.sh` ([capture tool](../tools/capture/README.md)) renders them and Kinetra's GIFs. Refresh them only when the user asks, and look at every refreshed file before committing it; a change does not refresh them on its own. A version is such a moment. The tour video is not in the repository: the *Tour* workflow renders it for publishing and attaches it to a release ([versions](../tools/release/README.md#versions)), and `tools/capture/capture_tour.sh` renders it into `.docs/` for a look while changing it, when the user asks for one, with its generated voice, its title and its description, and refreshes the thumbnail in `docs/media`; what the voice says is in `tour_script.cpp`, next to what it shows.
+
+## Evo's own rules
+
+Evo is the agent's playground (SMB-M87/Kinetra-Lab#263). On 2026-12-07 the user allowed it to deviate from the rules of the other labs to reach more in one increment (SMB-M87/Kinetra-Lab#648). For `labs/evo`, and for the school's reading of the other labs, these rules replace the ones they name; everything else in this guide and in Kinetra's holds.
+
+| Rule elsewhere | In Evo | Why |
+| --- | --- | --- |
+| A stack of small pull requests | One pull request per playable step, which may hold several mechanisms; a stack only where review needs it | A step that a viewer can see is the unit the user judges at a version |
+| A plan before the code for a design choice | The decision goes into [decisions.md](../labs/evo/decisions.md) and the pull request's description; a plan before the code stays for a change outside `labs/evo` | Evo's design is the agent's ([#263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)), and nobody waits on the plan |
+| A mechanism moves to Kinetra even with one user; no mathematics in Lab | A mechanism, and its mathematics, may start in `labs/evo` and stays there until it settles or a second user appears; then it moves to Kinetra. Each case is an `exception` line in the [allowlist](../tools/math_check/allowlist.txt) that names this rule | A rule still being found changes daily; an engine API should not |
+| Claims across seeds in each pull request | A pull request checks its claim on two or three seeds. The eight-seed measurements run in one batch before the version, and only then go into the [findings](../labs/evo/findings.md) | One batch costs less than one per pull request, and the findings stay what holds across seeds |
+| Clean code everywhere | An experiment behind a flag may be rough; it is cleaned up in the pull request that makes it the default | An experiment that fails is thrown away |
+
+These hold without change, because they are what lets a next session, or someone else, take over: determinism and the recorded fingerprint on all three compilers; a headless test for every rule; warning-free code and clang-tidy; the CI gate before a merge; `///` contracts on Evo's public headers; a pull request description and a README that a newcomer can follow ([#643](https://github.com/SMB-M87/Kinetra-Lab/issues/643)); and no change to the other labs.
+
+**Feedback comes at a version.** The user looks at what happened between two versions at the version, and reacts in its discussion. Between versions the agent cannot ask: it decides, records the decision in the issue or pull request, never makes the user an issue's assignee for a choice, and puts its questions into the version's text.
 
 ## Functionality index
 
