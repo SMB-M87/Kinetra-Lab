@@ -33,7 +33,7 @@ tools/capture/setup_voice.sh                       # once: the voice
 tools/capture/capture_tour.sh --version v0.2.0     # or: tools/capture/releases/v0_2_0/film.sh BUILD OUT.mp4 VOICE
 ```
 
-It needs ffmpeg, the voice of `setup_voice.sh`, and the Inter and JetBrains Mono fonts (`fonts-inter`, `fonts-jetbrains-mono`). On four cores the footage takes about three minutes, the voice one and the edit ten. Set `KINETRA_FILM_WORK` to a directory to keep the footage and the voice between runs; `edit.py --preview SCENE...` then renders only those scenes into `preview.mp4` there. The [*Tour* workflow](../../../../.github/workflows/tour.yml) runs it for a run with the version `v0.2.0` and for the tag.
+It needs ffmpeg, the voice of `setup_voice.sh`, and the Inter and JetBrains Mono fonts (`fonts-inter`, `fonts-jetbrains-mono`). On four cores the footage takes about four minutes, the voice one and the edit about twenty. Set `KINETRA_FILM_WORK` to a directory to keep the footage and the voice between runs; `edit.py --preview SCENE...` then renders only those scenes into `preview.mp4` there. The [*Tour* workflow](../../../../.github/workflows/tour.yml) runs it for a run with the version `v0.2.0` and for the tag.
 
 Next to the video it writes the title, the description with its chapter list, the transcript (`tour_text.py` reads the upload texts from its `youtube` key), subtitles as `.srt` for the upload, and the thumbnail.
 
