@@ -14,7 +14,7 @@ Every version of Kinetra-Lab is a release with a text that says what changed, a 
 
 | Version | Released | What it adds | Text | Video |
 | --- | --- | --- | --- | --- |
-| v0.2.0 | Not tagged yet | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | [Video preview](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/tour-preview): seven minutes on what is new, told by Kinetra as one story ([how it is made](../../tools/capture/releases/v0_2_0/README.md)) |
+| [v0.2.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.0) | 2026-12-07 | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | [Built to last?](https://youtu.be/CdoDxhUaR70), seven minutes on what is new, told by Kinetra as one story ([how it is made](../../tools/capture/releases/v0_2_0/README.md)) |
 | [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
 Every version from `v0.2.0` on has a discussion that its release links: the place to say what you think of it or to ask about it, where an agent also posts its review of the release ([how](../../tools/release/README.md#versions)). Its video's description gets the link of that discussion when it is uploaded.
@@ -27,6 +27,7 @@ Every video that was published, newest first. A row is added by the pull request
 
 | Published | Video | Version | What it shows |
 | --- | --- | --- | --- |
+| 2026-12 | [Kinetra-Lab v0.2.0: can artificial life build something that outlives it?](https://youtu.be/CdoDxhUaR70) | v0.2.0 | Seven minutes, told by Kinetra as one story: one tribe of Evo from its first fire to a mine, where the brains come from, three ways to outlive a creature, simulated time, the habitats' schools and one shared world, the open questions that become the next experiments, and what a viewer can do. Every part starts in plain language, with a line for programmers |
 | 2026-12 | [Kinetra-Lab v0.1.0: the full tour](https://youtu.be/ou5pp4i-V_s) | v0.1.0 | The launcher and all four labs with a voice and chapters, fifteen minutes: Demo's scenarios, Dotio, i4sim's floors and Evo's creatures, the tools that look inside them, and how the project is made. Every part starts in plain language; the chapters for programmers can be skipped |
 | 2026-11 | [Kinetra-Lab tour](https://youtu.be/jkPwx831MOU) | Before v0.1.0 | The launcher, Demo's Terrain, Dotio and one i4sim floor, five minutes without a voice or chapters. The README linked it until the tour of v0.1.0 |
 
