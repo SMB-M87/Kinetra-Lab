@@ -8,6 +8,7 @@
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/spatial_grid.h>
 
 #include <array>
 #include <cstddef>
@@ -474,6 +475,27 @@ class World {
     /// how genes change, which moves a creature tries, which work site it chooses, and
     /// whether a try at a craft succeeds.
     std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_;
+    /// Indexes of where the food lies at the start of a tick and where the creatures stand at
+    /// a decision, so that a creature looks only at what is near it instead of at everything.
+    /// They are used only while they hold a superset of what a scan of everything would find:
+    /// the food index from the start of the tick until its creatures have moved (food only goes
+    /// meanwhile), the creature index during the decision (nobody moves). Candidates come in
+    /// ascending index, as a scan meets them, so every result is the scan's, tie for tie. Not
+    /// part of a stored world: each is rebuilt when it is needed.
+    kinetra::SpatialGrid food_index_, creature_index_;
+    bool food_indexed_{}, creatures_indexed_{};
+    std::vector<kinetra::Aabb> index_boxes_;
+    /// The candidates of the last query; scratch, so that a query allocates nothing.
+    mutable std::vector<std::size_t> nearby_;
+
+    /// Rebuilds food_index_ from food_, or creature_index_ from the creatures' positions.
+    void index_food();
+    void index_creatures();
+    /// The indices of the food, or of the creatures, within `reach` of `center` along each
+    /// axis, ascending, into nearby_; only while the index holds (food_indexed_,
+    /// creatures_indexed_).
+    const std::vector<std::size_t> &food_near(kinetra::Vec2 center, float reach) const;
+    const std::vector<std::size_t> &creatures_near(kinetra::Vec2 center, float reach) const;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);

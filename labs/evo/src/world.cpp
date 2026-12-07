@@ -424,24 +424,62 @@ std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const
     if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
         return target;
     if (creature.role == Role::hunter) {
-        for (const auto &prey : creatures_) {
+        const auto consider = [&](const Creature &prey) {
             const float away = kinetra::distance(prey.position, creature.position);
             // A hunter smells no grazer that stands in the light of a fire or by a hut.
             if (prey.role == Role::grazer && away < nearest && !sheltered(prey.position)) {
                 nearest = away;
                 attractor = prey.position;
             }
-        }
+        };
+        if (creatures_indexed_)
+            for (const auto index : creatures_near(creature.position, nearest))
+                consider(creatures_[index]);
+        else
+            for (const auto &prey : creatures_)
+                consider(prey);
         return attractor;
     }
-    for (const auto &piece : food_) {
+    const auto consider = [&](kinetra::Vec2 piece) {
         const float away = kinetra::distance(piece, creature.position);
         if (away < nearest) {
             nearest = away;
             attractor = piece;
         }
-    }
+    };
+    if (food_indexed_)
+        for (const auto index : food_near(creature.position, nearest))
+            consider(food_[index]);
+    else
+        for (const auto piece : food_)
+            consider(piece);
     return attractor;
+}
+
+void World::index_food() {
+    index_boxes_.clear();
+    for (const auto piece : food_)
+        index_boxes_.push_back({piece, piece});
+    food_index_.rebuild(index_boxes_);
+    food_indexed_ = true;
+}
+
+void World::index_creatures() {
+    index_boxes_.clear();
+    for (const auto &creature : creatures_)
+        index_boxes_.push_back({creature.position, creature.position});
+    creature_index_.rebuild(index_boxes_);
+    creatures_indexed_ = true;
+}
+
+const std::vector<std::size_t> &World::food_near(kinetra::Vec2 center, float reach) const {
+    food_index_.query(kinetra::Aabb{center, center}.expanded({reach, reach}), nearby_);
+    return nearby_;
+}
+
+const std::vector<std::size_t> &World::creatures_near(kinetra::Vec2 center, float reach) const {
+    creature_index_.query(kinetra::Aabb{center, center}.expanded({reach, reach}), nearby_);
+    return nearby_;
 }
 
 Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from) const {
@@ -449,11 +487,18 @@ Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *
     const float reach =
         std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
     std::vector<Neighbor> near;
-    for (const auto &other : creatures_)
-        if (&other != &creature &&
-            kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
+    const float within = reach + 2 * settings_.creature_radius;
+    const auto consider = [&](const Creature &other) {
+        if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
             near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
                             other.action.call, other.id});
+    };
+    if (creatures_indexed_)
+        for (const auto index : creatures_near(creature.position, within))
+            consider(creatures_[index]);
+    else
+        for (const auto &other : creatures_)
+            consider(other);
     Sensor sensor;
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
@@ -500,6 +545,8 @@ void World::decide() {
     if (settings_.settling)
         for (auto &creature : creatures_)
             settle(creature);
+    // Nobody moves while the world decides, so the creatures are indexed once for every sense.
+    index_creatures();
     for (auto &creature : creatures_) {
         creature.felt = senses_of(creature, &creature.heard_from);
         creature.action = creature.learned.decide(creature.felt);
@@ -508,6 +555,7 @@ void World::decide() {
     }
     if (settings_.imitation_rate > 0)
         imitate();
+    creatures_indexed_ = false;
     if (settings_.experience_rate > 0)
         for (auto &creature : creatures_) {
             creature.exploring = kinetra::uniform_unit(exploration_) < exploration_chance;
@@ -527,11 +575,18 @@ void World::imitate() {
     const float sight = (settings_.sense.radii + 2) * settings_.creature_radius;
     for (auto &pupil : creatures_) {
         const Creature *model = nullptr;
-        for (const auto &other : creatures_)
+        const auto consider = [&](const Creature &other) {
             if (&other != &pupil && other.role == pupil.role &&
                 other.energy > (model ? model->energy : pupil.energy) &&
                 kinetra::distance(other.position, pupil.position) < sight)
                 model = &other;
+        };
+        if (creatures_indexed_)
+            for (const auto index : creatures_near(pupil.position, sight))
+                consider(creatures_[index]);
+        else
+            for (const auto &other : creatures_)
+                consider(other);
         if (model)
             pupil.learned.learn(model->felt, model->action, settings_.imitation_rate);
     }
@@ -613,6 +668,11 @@ void World::move(Creature &creature) {
 
 void World::eat(Creature &creature) {
     const float touch = settings_.creature_radius + settings_.food_radius;
+    // Most creatures touch no food in a tick. The index, from the start of the tick, holds
+    // every piece still lying, so finding nothing in it is exact; otherwise the scan below
+    // eats as it always did, in its order.
+    if (food_indexed_ && food_near(creature.position, touch).empty())
+        return;
     for (std::size_t piece = 0; piece < food_.size();) {
         if (creature.energy >= settings_.energy_limit ||
             kinetra::distance(food_[piece], creature.position) >= touch) {
@@ -778,6 +838,8 @@ void World::rescue() {
 }
 
 void World::tick() {
+    // Food only goes until the creatures have moved and eaten, so this index holds until then.
+    index_food();
     if (ticks_ % static_cast<std::uint64_t>(settings_.decision_ticks) == 0)
         decide();
     const float dt = settings_.tick_seconds;
@@ -805,6 +867,7 @@ void World::tick() {
         creature.energy -= (rest + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
         creature.age += dt;
     }
+    food_indexed_ = false;
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();
