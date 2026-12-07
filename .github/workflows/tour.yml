@@ -80,7 +80,8 @@ jobs:
             rm -rf dist
           fi
 
-      - name: Install the build tools, software OpenGL and ffmpeg
+      # The fonts are for the motion graphics of a version's video (tools/capture/releases).
+      - name: Install the build tools, software OpenGL, ffmpeg and the fonts
         if: steps.preview.outputs.taken != 'true'
         timeout-minutes: 15
         env:
@@ -91,7 +92,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential ccache cmake ninja-build nlohmann-json3-dev zlib1g-dev \
             libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 \
-            ffmpeg python3 python3-venv curl
+            ffmpeg python3 python3-venv curl fonts-inter fonts-jetbrains-mono
 
       - name: Build the capture tool
         if: steps.preview.outputs.taken != 'true'
