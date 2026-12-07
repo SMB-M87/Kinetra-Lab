@@ -362,6 +362,36 @@ def draw_overlays(draw, layer, scene, t, d, local, recent=()):
             draw_bars(draw, o, t - a, window(t, a, b, 0.5))
         elif k == "hand":
             draw_hand(draw, d, local, scene)
+        elif k == "clock":
+            draw_clock(draw, scene, t, d, local, alpha)
+
+
+def mmss(seconds: float) -> str:
+    return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+
+
+def draw_clock(draw, scene, t, d, local, alpha):
+    """Their time and yours side by side, and how much faster theirs runs, from the telemetry."""
+    s = shot(scene["shot"])
+    at = scene["start"] + local
+    back = s.telemetry(max(0, at - 15))
+    speed = max(1.0, (d["tick"] - back["tick"]) / 60 / ((at - max(0, at - 15)) / FPS)) if at else 1.0
+    x0, y0, w, h = W / 2 - 600, H - 250, 1200, 170
+    draw.rounded_rectangle((x0, y0, x0 + w, y0 + h), 22, fill=rgba(PANEL, 0.9 * alpha))
+    for i, (label, value, color) in enumerate([("THEIR TIME", mmss(d["tick"] / 60), ACCENT),
+                                               ("YOUR TIME", mmss(t), INK)]):
+        cx = x0 + 60 + i * 400
+        draw.text((cx, y0 + 46), label, font=font(24, "Bold"), fill=rgba(MUTED, alpha), anchor="lm")
+        spaced(draw, (cx, y0 + 112), value, font(78, "Black", True), rgba(color, alpha), 2, "lm")
+    draw.text((x0 + 860, y0 + 46), "SPEED", font=font(24, "Bold"), fill=rgba(MUTED, alpha), anchor="lm")
+    spaced(draw, (x0 + 860, y0 + 112), f"× {speed:.0f}", font(78, "Black", True), rgba(FIRE, alpha), 2, "lm")
+    say = scene["line_starts"]
+    pa = window(t, say[1], 1e9) * alpha
+    if pa:
+        draw.rounded_rectangle((W / 2 - 860, y0 - 60, W / 2 + 860, y0 - 10), 12, fill=rgba(PANEL, 0.85 * pa))
+        draw.text((W / 2, y0 - 34), "for programmers: 60 ticks per simulated second  ·  deterministic: Kinetra's "
+                  "random.h and math.h, no angles  ·  sensing is all pairs, O(n²)", font=font(24, "Medium"),
+                  fill=rgba(INK, pa), anchor="mm")
 
 
 def draw_skills(draw, sub, alpha, age):
@@ -539,8 +569,8 @@ def draw_brain(draw, scene, t, d, z):
     if d.get("sub") and d["sel"]:
         alpha = window(t, say[1] + 0.9, say[2] - 0.2)
         callout(draw, to_zoomed(d["sub"]["p"], z), "PIP", alpha, radius=34 * (1 + 0.6 * z), direction=(1, 1))
-    left = window(t, say[2], say[3] + 0.4)
-    right = window(t, say[2] + 1.6, say[3] + 0.4)
+    left = window(t, say[2], say[4] + 0.4)
+    right = window(t, say[2] + 3.4, say[4] + 0.4)
     x0, y0 = to_zoomed((PANEL_BOX[0], PANEL_BOX[1]), z)
     x1, y1 = to_zoomed((PANEL_BOX[2], PANEL_BOX[3]), z)
     if left:
@@ -553,7 +583,7 @@ def draw_brain(draw, scene, t, d, z):
         draw.rounded_rectangle((tx - box_w, (iy0 + iy1) / 2 - 120, tx, (iy0 + iy1) / 2 + 120), 14,
                                fill=rgba(PANEL, 0.88 * left))
         cx, cy = tx - box_w + 28, (iy0 + iy1) / 2 - 80
-        spaced(draw, (cx, cy), "WHAT PIP SENSES", font(32, "Black", True), rgba(ACCENT, left), 2, "lm")
+        spaced(draw, (cx, cy), "WHAT PIP SENSES  ·  32", font(32, "Black", True), rgba(ACCENT, left), 2, "lm")
         for i, row in enumerate(["food: ahead, left, near", "its speed and hunger",
                                  "neighbours, rocks, hunters", "calls it hears"]):
             draw.text((cx, cy + 50 + i * 40), row, font=font(26, "Medium"), fill=rgba(INK, left), anchor="lm")
@@ -568,7 +598,16 @@ def draw_brain(draw, scene, t, d, z):
         spaced(draw, (bx1 - 442, ty - 10), "WHAT PIP DOES", font(32, "Black", True), rgba(FIRE, right), 2, "lm")
         draw.text((bx1 - 442, ty + 38), "forward  ·  turn  ·  call", font=font(26, "Medium"), fill=rgba(INK, right),
                   anchor="lm")
-    lock = window(t, say[3], 1e9)
+    middle = window(t, say[3], say[4] + 0.4)
+    if middle:
+        mx, my = to_zoomed(((PANEL_BOX[0] + PANEL_BOX[2]) / 2, PANEL_BOX[1] + 60), z)
+        bx0, by0 = max(30, mx - 560), 120
+        draw.line((mx, my, mx, by0 + 120), fill=rgba(INK, middle), width=3)
+        draw.rounded_rectangle((bx0, by0, bx0 + 520, by0 + 120), 14, fill=rgba(PANEL, 0.9 * middle))
+        spaced(draw, (bx0 + 28, by0 + 40), "12 HIDDEN NEURONS", font(32, "Black", True), rgba(INK, middle), 2, "lm")
+        draw.text((bx0 + 28, by0 + 86), "435 weights: they are Pip's genes", font=font(26, "Medium"),
+                  fill=rgba(MUTED, middle), anchor="lm")
+    lock = window(t, say[4], 1e9)
     if lock and d["lock"]:
         pill(draw, 96, H - 150, "CAMERA LOCKED ON PIP", lock, size=28)
 
@@ -680,7 +719,7 @@ def card_launcher(draw, layer, scene, t):
     layer.paste(frame.convert("RGBA"), (int(x), int(y)), mask)
     draw.rounded_rectangle((x, y, x + 960, y + 540), 16, outline=rgba((60, 75, 80), a), width=2)
     spaced(draw, (x, y - 40), "IN THE LAUNCHER: EVO", font(26, "Mono"), rgba(ACCENT, a), 3, "lm")
-    hot = window(t, say[1] - 0.5, 1e9)
+    hot = window(t, say[0] + 2.0, 1e9)
     if hot:
         # The SCHOOLS row of the screenshot, scaled with the crop (1.2 times).
         draw.rounded_rectangle((x + 140, y + 292, x + 820, y + 380), 8, outline=rgba(ACCENT, hot), width=5)
@@ -690,21 +729,36 @@ def card_launcher(draw, layer, scene, t):
     for i, (name, sub) in enumerate(rows):
         ra = ease((t - 0.4 - i * 0.35) / 0.4)
         yy = 300 + i * 150
-        hot = name == "SCHOOLS" and t > say[1] - 0.5
+        hot = name == "SCHOOLS" and t > say[0] + 2.0
         draw.rounded_rectangle((rx, yy, rx + 620, yy + 118), 14, fill=rgba(PANEL, 0.85 * ra),
                                outline=rgba(ACCENT if hot else (60, 75, 80), ra), width=3 if hot else 2)
         spaced(draw, (rx + 28, yy + 42), name, font(40, "Black", True), rgba(INK, ra), 3, "lm")
         draw.text((rx + 28, yy + 86), sub, font=font(26, "Medium"), fill=rgba(MUTED, ra), anchor="lm")
-    sa = window(t, say[1] + 3.6, 1e9)
+    sa = window(t, say[2] + 4.2, 1e9)
     if sa:
-        y0 = 800 + (1 - ease((t - say[1] - 3.6) / 0.4)) * 30
+        y0 = 800 + (1 - ease((t - say[2] - 4.2) / 0.4)) * 30
         draw.rounded_rectangle((rx, y0 - 30, rx + 620, y0 + 170), 16, fill=rgba(ACCENT, sa))
         dark = (12, 20, 14)
         spaced(draw, (rx + 28, y0 + 40), "48 / 48", font(92, "Black", True), rgba(dark, sa), 2, "lm")
-        draw.text((rx + 30, y0 + 112), "duels won by the maze graduates", font=font(28, "Bold"), fill=rgba(dark, sa),
-                  anchor="lm")
+        draw.text((rx + 30, y0 + 112), "duels won, by every school's graduates", font=font(28, "Bold"),
+                  fill=rgba(dark, sa), anchor="lm")
         draw.text((rx + 30, y0 + 146), "against their own ancestor, on unseen seeds", font=font(22, "Medium"),
                   fill=rgba((30, 45, 30), sa), anchor="lm")
+    # How a habitat's school works, under the screenshot.
+    ca = window(t, say[1], 1e9)
+    if ca:
+        steps = [("8 CLASSES", "of 15 simulated minutes"), ("20-30", "generations each"),
+                 ("1 GRADUATE", "the most children")]
+        for i, (big, small) in enumerate(steps):
+            sa2 = ease((t - say[1] - i * 1.0) / 0.4)
+            cx = 120 + i * 330
+            draw.rounded_rectangle((cx, 830, cx + 300, 950), 14, fill=rgba(PANEL, 0.85 * sa2 * ca))
+            spaced(draw, (cx + 22, 870), big, font(36, "Black", True), rgba(ACCENT, sa2 * ca), 2, "lm")
+            draw.text((cx + 22, 914), small, font=font(24, "Medium"), fill=rgba(INK, sa2 * ca), anchor="lm")
+    la = window(t, say[3] + 1.0, 1e9)
+    if la:
+        draw.text((W - 120, 1010), "maze graduates = meadow graduates, in both habitats  ·  every maze class: Demo's line",
+                  font=font(24, "Bold"), fill=rgba(FIRE, la), anchor="rm")
 
 
 def card_chart(draw, layer, scene, t):
@@ -756,6 +810,130 @@ def card_chart(draw, layer, scene, t):
         spaced(draw, (W / 2, 960), "FREE RIDERS. EVEN HERE.", font(44, "Black", True), rgba(FIRE, fa), 4, "mm")
 
 
+_GIFS = {}
+
+
+def gif_frame(name: str, t: float) -> Image.Image:
+    """A frame of one of the labs' clips in docs/media, looping."""
+    if name not in _GIFS:
+        clip = Image.open(MEDIA / f"{name}.gif")
+        frames, durations = [], []
+        for i in range(clip.n_frames):
+            clip.seek(i)
+            frames.append(clip.convert("RGB"))
+            durations.append(clip.info.get("duration", 66) / 1000)
+        _GIFS[name] = (frames, durations, sum(durations))
+    frames, durations, total = _GIFS[name]
+    t = t % total
+    for frame, d in zip(frames, durations):
+        if t < d:
+            return frame
+        t -= d
+    return frames[-1]
+
+
+def card_origins(draw, layer, scene, t):
+    say = scene["line_starts"]
+    a = ease(t / 0.4)
+    spaced(draw, (W / 2, 150), "WHERE THEIR BRAINS COME FROM", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
+    spaced(draw, (W / 2, 235), "SCHOOL, IN THE OTHER LABS", font(84, "Black", True), rgba(INK, a), 3, "mm")
+    teachers = [("demo-clip", "DEMO", "agents walk to a goal", "past each other"),
+                ("dotio-clip", "DOTIO", "enemies on patrol", "and on the chase"),
+                ("i4sim-clip", "I4SIM", "shuttles crossing", "a factory floor")]
+    tw, th = 520, 292
+    for i, (clip, name, s1, s2) in enumerate(teachers):
+        ta = ease((t - say[1 + i]) / 0.45)
+        if ta <= 0:
+            continue
+        x = W / 2 + (i - 1) * 580 - tw / 2
+        y = 320 + (1 - ta) * 40
+        frame = gif_frame(clip, t - say[1 + i]).resize((tw, th), Image.LANCZOS)
+        mask = Image.new("L", (tw, th), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, tw, th), 14, fill=int(255 * ta))
+        layer.paste(frame.convert("RGBA"), (int(x), int(y)), mask)
+        color = TRIBE_RGB[i]
+        tribe = window(t, say[6], 1e9)
+        draw.rounded_rectangle((x, y, x + tw, y + th), 14, outline=rgba(color if tribe else (60, 75, 80), ta),
+                               width=6 if tribe else 2)
+        spaced(draw, (x + 4, y + th + 40), name, font(44, "Black", True), rgba(INK, ta), 4, "lm")
+        draw.text((x + 4, y + th + 84), f"{s1} {s2}", font=font(26, "Medium"), fill=rgba(MUTED, ta), anchor="lm")
+        if tribe:
+            draw.ellipse((x + tw - 44, y + th + 22, x + tw - 8, y + th + 58), fill=rgba(color, tribe))
+            draw.text((x + tw - 56, y + th + 40), f"TRIBE {i}", font=font(24, "Bold"), fill=rgba(color, tribe),
+                      anchor="rm")
+    la = window(t, say[4], say[6] - 0.2)
+    if la:
+        draw.rounded_rectangle((260, 800, W - 260, 960), 18, fill=rgba(PANEL, 0.9 * la), outline=rgba(ACCENT, la),
+                               width=3)
+        spaced(draw, (W / 2, 845), "60,000 LESSONS:  COPY THE TEACHER'S NEXT MOVE", font(40, "Black", True),
+               rgba(INK, la), 2, "mm")
+        draw.text((W / 2, 905), "for programmers: 32 senses in, the teacher's change of velocity out,"
+                  " a step of gradient descent per lesson", font=font(24, "Medium"), fill=rgba(MUTED, la), anchor="mm")
+        food = window(t, say[5], 1e9)
+        if food:
+            spaced(draw, (W / 2, 1000), "IN EVO, FOOD TAKES THE PLACE OF THE GOAL", font(34, "Black", True),
+                   rgba(FIRE, food * la), 3, "mm")
+    ea = window(t, say[6] + 2.6, 1e9)
+    if ea:
+        spaced(draw, (W / 2, 880), "THEN: NO TEACHER.  NO SCORE.", font(64, "Black", True), rgba(INK, ea), 4, "mm")
+        draw.text((W / 2, 950), "only who eats, and who has children", font=font(32, "Medium"), fill=rgba(MUTED, ea),
+                  anchor="mm")
+
+
+def card_memory(draw, layer, scene, t):
+    say = scene["line_starts"]
+    a = ease((t - say[0]) / 0.4)
+    spaced(draw, (W / 2, 190), "HOW ANYTHING PASSES ON", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
+    spaced(draw, (W / 2, 280), "THREE WAYS TO OUTLIVE YOU", font(90, "Black", True), rgba(INK, a), 3, "mm")
+    columns = [("GENES", ACCENT, ["the brain you're born with", "copied to your children,", "with small mutations"],
+                "not what you learned"),
+               ("KNOW-HOW", FIRE, ["the crafts: taught by a parent,", "or at the tribe's fire"],
+                "lost with the last who knows"),
+               ("THE WORLD", TRIBE_RGB[1], ["saved whole: every creature,", "every camp, every fire"],
+                "part three")]
+    for i, (name, color, rows, note) in enumerate(columns):
+        ca = ease((t - say[1 + i]) / 0.45)
+        if ca <= 0:
+            continue
+        cx = W / 2 + (i - 1) * 560
+        y = 400 + (1 - ca) * 50
+        draw.rounded_rectangle((cx - 255, y, cx + 255, y + 470), 22, fill=rgba(PANEL, 0.88 * ca),
+                               outline=rgba(color, ca), width=4)
+        spaced(draw, (cx, y + 80), name, font(66, "Black", True), rgba(color, ca), 5, "mm")
+        for k, row in enumerate(rows):
+            draw.text((cx, y + 170 + k * 44), row, font=font(30, "Medium"), fill=rgba(INK, ca), anchor="mm")
+        draw.rounded_rectangle((cx - 210, y + 380, cx + 210, y + 440), 14, fill=rgba(color, 0.2 * ca))
+        draw.text((cx, y + 410), note, font=font(28, "Bold"), fill=rgba(color, ca), anchor="mm")
+
+
+def card_you(draw, layer, scene, t):
+    say = scene["line_starts"]
+    a = ease(t / 0.4)
+    spaced(draw, (W / 2, 170), "YOUR TURN", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
+    spaced(draw, (W / 2, 260), "YOU AND THE WORLD", font(96, "Black", True), rgba(INK, a), 4, "mm")
+    columns = [("NOW", ACCENT, ["right click: drop food", "light a fire with the hand", "name a creature"], 0.2),
+               ("PLANNED", TRIBE_RGB[1], ["in your browser  ·  v0.3", "records and replays  ·  v0.7"], say[0]),
+               ("MY IDEAS", FIRE, ["droughts, floods, hunters", "a creature's family tree", "issues 616 and 617"],
+                say[1])]
+    for i, (name, color, rows, start) in enumerate(columns):
+        ca = ease((t - start) / 0.45)
+        if ca <= 0:
+            continue
+        cx = W / 2 + (i - 1) * 560
+        y = 360 + (1 - ca) * 40
+        draw.rounded_rectangle((cx - 255, y, cx + 255, y + 400), 22, fill=rgba(PANEL, 0.88 * ca),
+                               outline=rgba(color, ca), width=4)
+        spaced(draw, (cx, y + 70), name, font(56, "Black", True), rgba(color, ca), 5, "mm")
+        for k, row in enumerate(rows):
+            draw.text((cx, y + 160 + k * 52), row, font=font(30, "Medium"), fill=rgba(INK, ca), anchor="mm")
+    qa = ease((t - say[2]) / 0.45)
+    if qa > 0:
+        y = 830 + (1 - qa) * 20
+        draw.rounded_rectangle((W / 2 - 620, y, W / 2 + 620, y + 130), 20, fill=rgba(ACCENT, qa))
+        spaced(draw, (W / 2, y + 65), "WHAT WOULD YOU DO IN THIS WORLD?", font(50, "Black", True),
+               rgba((12, 20, 14), qa), 3, "mm")
+
+
 def card_answer(draw, layer, scene, t):
     say = scene["line_starts"]
     a = ease(t / 0.4)
@@ -772,25 +950,33 @@ def card_answer(draw, layer, scene, t):
 def card_next(draw, layer, scene, t):
     say = scene["line_starts"]
     a = ease(t / 0.4)
-    spaced(draw, (W / 2, 200), "NEXT  ·  v0.3.0", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
-    spaced(draw, (W / 2, 300), "LASTING GETS HARDER", font(96, "Black", True), rgba(INK, a), 4, "mm")
-    items = [("REGIONS", "the world grows outward,", "with materials found only far out"),
-             ("ROADS", "carts wear roads between camps,", "and stores keep what they bring"),
-             ("ON THE WEB", "run the whole lab from a link,", "nothing to install")]
-    for i, (name, s1, s2) in enumerate(items):
-        start = say[1 + i]
-        ia = ease((t - start) / 0.45)
-        if ia <= 0:
+    spaced(draw, (W / 2, 170), "WHERE IT GOES FROM HERE", font(34, "Mono"), rgba(ACCENT, a), 6, "mm")
+    spaced(draw, (W / 2, 260), "OPEN QUESTIONS", font(96, "Black", True), rgba(INK, a), 4, "mm")
+    rows = [("Can different tribes live side by side?", "regions far apart, materials far from home, roads", "v0.3"),
+            ("Why call, if nobody gains?", "calls that pay the caller", "v0.4"),
+            ("Why work, if it doesn't pay you?", "work that pays the worker", "v0.5"),
+            ("What does a habitat really teach?", "an exam that shows it", "LATER")]
+    for i, (question, experiment, version) in enumerate(rows):
+        ra = ease((t - say[1 + i]) / 0.45)
+        if ra <= 0:
             continue
-        cx = W / 2 + (i - 1) * 540
-        y = 440 + (1 - ia) * 50
-        draw.rounded_rectangle((cx - 245, y, cx + 245, y + 330), 20, fill=rgba(PANEL, 0.85 * ia),
-                               outline=rgba((60, 75, 80), ia), width=2)
-        icon(draw, i, cx, y + 95, ia)
-        spaced(draw, (cx, y + 190), name, font(52, "Black", True), rgba(INK, ia), 4, "mm")
-        draw.text((cx, y + 250), s1, font=font(26, "Medium"), fill=rgba(MUTED, ia), anchor="mm")
-        draw.text((cx, y + 286), s2, font=font(26, "Medium"), fill=rgba(MUTED, ia), anchor="mm")
-    draw.text((W / 2, 900), "planned, not promised: the roadmap is on GitHub", font=font(26, "Medium"),
+        y = 360 + i * 135 + (1 - ra) * 30
+        draw.rounded_rectangle((180, y, W - 180, y + 112), 16, fill=rgba(PANEL, 0.88 * ra),
+                               outline=rgba((60, 75, 80), ra), width=2)
+        draw.text((220, y + 38), question, font=font(38, "Bold"), fill=rgba(INK, ra), anchor="lm")
+        draw.text((220, y + 82), "→  " + experiment, font=font(28, "Medium"), fill=rgba(MUTED, ra), anchor="lm")
+        tag = font(32, "Black", True)
+        w = draw.textlength(version, font=tag) + 48
+        draw.rounded_rectangle((W - 220 - w, y + 30, W - 220, y + 82), 12,
+                               fill=rgba(ACCENT if version != "LATER" else (60, 75, 80), ra))
+        draw.text((W - 220 - w / 2, y + 56), version, font=tag, fill=rgba((12, 20, 14), ra), anchor="mm")
+    wa = ease((t - say[5]) / 0.45)
+    if wa > 0:
+        y = 920 + (1 - wa) * 20
+        draw.rounded_rectangle((W / 2 - 430, y, W / 2 + 430, y + 90), 18, fill=rgba(ACCENT, wa))
+        spaced(draw, (W / 2, y + 45), "v0.3  ·  THE WHOLE LAB IN YOUR BROWSER", font(36, "Black", True),
+               rgba((12, 20, 14), wa), 2, "mm")
+    draw.text((W / 2, H - 50), "planned, not promised: the roadmap is on GitHub", font=font(24, "Medium"),
               fill=rgba(MUTED, a), anchor="mm")
 
 
@@ -821,7 +1007,7 @@ def card_end(draw, layer, scene, t):
     draw.text((W / 2, 300), "an AI coding agent builds it; one human directs", font=font(32, "Medium"),
               fill=rgba(MUTED, a), anchor="mm")
     rows = [("TRY IT", "launcher  >  EVO  >  OPEN WORLD", 0.3),
-            ("TELL ME", "which tribe lasts?  ·  the v0.2.0 release discussion", say[0] + 1.2),
+            ("TELL ME", "your ideas, and which tribe lasts  ·  v0.2.0 discussion", say[0] + 1.2),
             ("FOLLOW", "star SMB-M87/Kinetra-Lab on GitHub", say[1] + 0.8)]
     for i, (k, v, start) in enumerate(rows):
         ra = ease((t - start) / 0.4)
@@ -863,7 +1049,7 @@ def footage_frame(scene, img, local) -> Image.Image:
     z = 0.0
     if scene["id"] == "brain":
         say = scene["line_starts"]
-        z = smooth((t - say[2] + 0.6) / 0.8) * (1 - smooth((t - say[3] - 0.2) / 0.8))
+        z = smooth((t - say[2] + 0.6) / 0.8) * (1 - smooth((t - say[4] - 0.2) / 0.8))
         img = brain_zoom(img, z)
     img = img.convert("RGBA")
     img.alpha_composite(vignette())
@@ -955,7 +1141,7 @@ def package(scenes, chapters, total, picture):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     seconds = total / FPS
     voice, lines = voice_track(scenes, seconds)
-    cues = [scene["at"] / FPS for scene in scenes if scene.get("intro") or scene["id"] in ("title", "goal", "answer", "next")]
+    cues = [scene["at"] / FPS for scene in scenes if scene.get("intro") or scene["id"] in ("title", "origins", "goal", "answer", "next", "you")]
     score = music.score(seconds, cues, voice, 24000, title_at=scenes[1]["at"] / FPS)
     write_wav(WORK / "mix.wav", score, 24000)
     meta = ";FFMETADATA1\ntitle=" + TITLE + "\nartist=Kinetra\n"
@@ -1017,15 +1203,15 @@ def check(scenes):
     assert build["fire"] > build["start"], "the first fire is not in the build scene"
     learn = by_id["learn"]
     # The grazer on screen when the voice says what it knows.
-    knower = shot("knower").telemetry(learn["start"] + round(learn["line_starts"][2] * FPS))
+    knower = shot("knower").telemetry(learn["start"] + round((learn["line_starts"][0] + 1.5) * FPS))
     assert knower["sub"]["know"] == 127, "the grazer of the learn scene does not know every craft"
     assert knower["sub"]["gen"] == 45, "the grazer of the learn scene is not of generation 45"
     brain = shot("brain")
     say = by_id["brain"]["line_starts"]
-    for t in (say[1], say[2], say[3]):
+    for t in (say[1], say[2], say[3], say[4]):
         d = brain.telemetry(round(t * FPS))
         assert d["sel"], f"no creature is selected at {t:.1f} s of the brain scene"
-    assert brain.telemetry(round(say[3] * FPS))["lock"], "the camera is not locked when the voice says so"
+    assert brain.telemetry(round(say[4] * FPS))["lock"], "the camera is not locked when the voice says so"
     hand = shot("hand").telemetry(len(shot("hand")) - 1)
     assert hand["t"]["scattered"] > 0
 
