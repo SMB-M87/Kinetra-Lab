@@ -17,6 +17,7 @@ import importlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import wave
@@ -574,6 +575,15 @@ def srt_time(seconds: float) -> str:
     return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
 
 
+def measure_loudness(video: Path) -> tuple[float, float]:
+    """Integrated loudness (LUFS) and true peak (dBTP) of a file's audio, by EBU R128."""
+    run = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-map", "0:a:0", "-af",
+                          "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, check=True)
+    summary = run.stderr[run.stderr.rindex("Summary:"):]
+    return (float(re.search(r"I:\s+(-?[\d.]+) LUFS", summary)[1]),
+            float(re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", summary)[1]))
+
+
 def package(scenes, captions, picture: Path, out: Path, stem: str) -> None:
     seconds = sum(s["frames"] for s in scenes) / FPS
     voice = voice_track(scenes, seconds)
@@ -581,11 +591,20 @@ def package(scenes, captions, picture: Path, out: Path, stem: str) -> None:
     mix = music.score(seconds, cues, voice, 24000, title_at=0.0)
     base.write_wav(WORK / "mix.wav", mix, 24000)
     video = out / f"{stem}.mp4"
-    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(picture), "-i",
-                    str(WORK / "mix.wav"), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                    "-af", f"loudnorm=I={LOUDNESS}:LRA=9:TP=-1.5", "-ar", "48000", "-ac", "2", "-c:a", "aac",
-                    "-b:a", "192k", "-metadata:s:a:0", "language=eng", "-movflags", "+faststart",
-                    "-t", f"{seconds:.3f}", str(video)], check=True)
+    # loudnorm in one pass falls short on a long short with quiet stretches (10 came out at -14.9):
+    # measure the master and correct it once with a plain gain, within the true-peak limit.
+    gain = 0.0
+    for _ in range(2):
+        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(picture), "-i",
+                        str(WORK / "mix.wav"), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                        "-af", f"loudnorm=I={LOUDNESS}:LRA=9:TP=-1.5,volume={gain:.2f}dB", "-ar", "48000", "-ac", "2",
+                        "-c:a", "aac", "-b:a", "192k", "-metadata:s:a:0", "language=eng", "-movflags", "+faststart",
+                        "-t", f"{seconds:.3f}", str(video)], check=True)
+        loudness, peak = measure_loudness(video)
+        if abs(loudness - LOUDNESS) <= 0.3:
+            break
+        gain += min(LOUDNESS - loudness, -1.0 - peak)
+    assert abs(loudness - LOUDNESS) <= 0.5 and peak <= -1.0, f"{stem}: master at {loudness} LUFS, peak {peak} dBTP"
     (out / f"{stem}.srt").write_text("\n".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n"
                                                for i, (a, b, text) in enumerate(captions, 1)))
     print(f"cut: {video} ({seconds:.1f} s)", flush=True)
