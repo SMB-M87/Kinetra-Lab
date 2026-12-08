@@ -18,11 +18,12 @@ SCENES = sc.explainer(
         ("setup", ["One lure runs a figure eight. Thirty agents swarm around it, and right at the crossing stands "
                    "a pillar."],
          [sc.label("30 AGENTS", "one lure, one figure eight", "L0+0.6")]),
+        # The swarm reaches the pillar again just after the setup.
+        ("pillar", ["At the crossing, the swarm flows around the pillar, and closes behind it."],
+         [sc.label("THE PILLAR", "at the crossing of the eight", "L0+0.3")]),
         ("sunflower", ["Their places around the lure are laid out like the seeds of a sunflower: a spiral that packs "
                        "them evenly."],
          [sc.label("SUNFLOWER", "a spiral of even places", "L0+1.4", color="FIRE")]),
-        ("pillar", ["At the crossing, the swarm flows around the pillar, and closes behind it."],
-         [sc.label("THE PILLAR", "at the crossing of the eight", "L0+0.8")]),
     ],
     end="What should a swarm do when its leader runs into a wall?")
 
