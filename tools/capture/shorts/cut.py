@@ -591,19 +591,21 @@ def package(scenes, captions, picture: Path, out: Path, stem: str) -> None:
     mix = music.score(seconds, cues, voice, 24000, title_at=0.0)
     base.write_wav(WORK / "mix.wav", mix, 24000)
     video = out / f"{stem}.mp4"
-    # loudnorm in one pass falls short on a long short with quiet stretches (10 came out at -14.9):
-    # measure the master and correct it once with a plain gain, within the true-peak limit.
+    # loudnorm in one pass falls short on a long short with quiet stretches and loud voice peaks (10
+    # came out at -14.9 with its true peak at -1.4): measure the master and correct it with a gain,
+    # the peaks it lifts caught by a limiter at -2 dBFS.
     gain = 0.0
-    for _ in range(2):
+    for _ in range(3):
         subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(picture), "-i",
                         str(WORK / "mix.wav"), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                        "-af", f"loudnorm=I={LOUDNESS}:LRA=9:TP=-1.5,volume={gain:.2f}dB", "-ar", "48000", "-ac", "2",
+                        "-af", (f"loudnorm=I={LOUDNESS}:LRA=9:TP=-1.5,volume={gain:.2f}dB,"
+                               "alimiter=limit=0.794:attack=5:release=50:level=disabled"), "-ar", "48000", "-ac", "2",
                         "-c:a", "aac", "-b:a", "192k", "-metadata:s:a:0", "language=eng", "-movflags", "+faststart",
                         "-t", f"{seconds:.3f}", str(video)], check=True)
         loudness, peak = measure_loudness(video)
         if abs(loudness - LOUDNESS) <= 0.3:
             break
-        gain += min(LOUDNESS - loudness, -1.0 - peak)
+        gain += LOUDNESS - loudness
     assert abs(loudness - LOUDNESS) <= 0.5 and peak <= -1.0, f"{stem}: master at {loudness} LUFS, peak {peak} dBTP"
     (out / f"{stem}.srt").write_text("\n".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n"
                                                for i, (a, b, text) in enumerate(captions, 1)))
