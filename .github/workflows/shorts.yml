@@ -126,9 +126,11 @@ jobs:
           # The posting schedule: every render writes the same text, for all ten shorts.
           notes=dist/shorts-week-1-release.md
           # A draft is not found by its tag (GET releases/tags/... returns only published
-          # ones), so it is looked up in the list. Never published by this workflow.
+          # ones), and the list may give a draft's tag as "untagged-...", so it is looked up
+          # in the list by its tag or its title, the oldest first. Never published here.
           id=$(gh api "repos/$GH_REPO/releases?per_page=100" \
-            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -1)
+            --jq "[.[] | select(.draft and (.tag_name == \"$TAG\" or .name == \"$TITLE\"))]
+                  | sort_by(.created_at) | .[0].id // empty")
           if [[ -z $id ]]; then
             id=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="$TITLE" \
               -f target_commitish="$GITHUB_SHA" -F draft=true -F prerelease=false \
