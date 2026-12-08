@@ -131,9 +131,10 @@ def comparison(*, panels: tuple[dict, dict], hook_at: int, hook: str, beats: lis
 
 
 def seam_label(ys: tuple[int, int], text: str, sub: str | None, a, b=99, color: str = "ACCENT") -> dict:
-    """A label just above the seam between two stacked clips, at the right, clear of the lower
-    clip's panel label and of the upper clip's corner."""
-    return label(text, sub, a, b, color, x=2000, y=ys[1] - 150)
+    """A label at the right of two stacked clips. A red one, about the clip with the rule off,
+    sits in the lower clip under its panel label; any other just above the seam, in the upper
+    clip, about the scene as it ships or about both."""
+    return label(text, sub, a, b, color, x=2000, y=ys[1] + 140 if color == "RED" else ys[1] - 150)
 
 
 # ---------------------------------------------------------------- crops of the 960 x 540 clips
