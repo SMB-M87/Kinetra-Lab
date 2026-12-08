@@ -190,7 +190,7 @@ TEST_CASE("the tool writes Kinetra's scenes into their own subdirectory") {
 }
 
 TEST_CASE("the scenes are the expected list, each once") {
-    std::set<std::string> names;
+    std::set<std::string> names, gallery_names;
     for (const auto &scene : capture::scenes()) {
         CHECK_MESSAGE(names.insert(std::string(scene.name)).second, scene.name << " appears twice");
         CHECK(scene.script != nullptr);
@@ -199,56 +199,58 @@ TEST_CASE("the scenes are the expected list, each once") {
         // gallery holds only clips, named for the part of the shared UI they show.
         if (scene.gallery == capture::Gallery::lab)
             CHECK((scene.kind == capture::SceneKind::clip) == scene.name.ends_with("-clip"));
-        else
+        else if (scene.gallery == capture::Gallery::kinetra)
             CHECK((scene.kind == capture::SceneKind::clip && scene.name.starts_with("ui-")));
+        if (scene.gallery != capture::Gallery::shorts)
+            gallery_names.insert(std::string(scene.name));
     }
-    CHECK(names == std::set<std::string>{"launcher",
-                                         "launcher-demo-scenarios",
-                                         "launcher-difficulty",
-                                         "launcher-evo",
-                                         "launcher-evo-habitats",
-                                         "launcher-evo-schools",
-                                         "demo",
-                                         "demo-debug",
-                                         "demo-aids",
-                                         "demo-preview",
-                                         "demo-clip",
-                                         "demo-debug-clip",
-                                         "demo-gravity-clip",
-                                         "demo-maze-clip",
-                                         "demo-doorway-clip",
-                                         "demo-corridor-clip",
-                                         "demo-crossing-clip",
-                                         "demo-circle-clip",
-                                         "demo-bottleneck-clip",
-                                         "demo-chaos-clip",
-                                         "demo-fleet-clip",
-                                         "demo-swarm-clip",
-                                         "dotio",
-                                         "dotio-preview",
-                                         "dotio-debug",
-                                         "dotio-settings",
-                                         "dotio-aids",
-                                         "dotio-clip",
-                                         "dotio-debug-clip",
-                                         "i4sim",
-                                         "i4sim-debug",
-                                         "i4sim-aids",
-                                         "i4sim-preview",
-                                         "i4sim-clip",
-                                         "i4sim-debug-clip",
-                                         "i4sim-showcase-junction-crossing-clip",
-                                         "i4sim-showcase-corridor-passing-clip",
-                                         "i4sim-showcase-corridor-recovery-clip",
-                                         "i4sim-showcase-predictive-passing-clip",
-                                         "i4sim-showcase-h-crossing-clip",
-                                         "i4sim-showcase-make-way-clip",
-                                         "evo-preview",
-                                         "ui-launcher",
-                                         "ui-settings",
-                                         "ui-debug-menu",
-                                         "ui-inspector",
-                                         "ui-debug-layers"});
+    CHECK(gallery_names == std::set<std::string>{"launcher",
+                                                 "launcher-demo-scenarios",
+                                                 "launcher-difficulty",
+                                                 "launcher-evo",
+                                                 "launcher-evo-habitats",
+                                                 "launcher-evo-schools",
+                                                 "demo",
+                                                 "demo-debug",
+                                                 "demo-aids",
+                                                 "demo-preview",
+                                                 "demo-clip",
+                                                 "demo-debug-clip",
+                                                 "demo-gravity-clip",
+                                                 "demo-maze-clip",
+                                                 "demo-doorway-clip",
+                                                 "demo-corridor-clip",
+                                                 "demo-crossing-clip",
+                                                 "demo-circle-clip",
+                                                 "demo-bottleneck-clip",
+                                                 "demo-chaos-clip",
+                                                 "demo-fleet-clip",
+                                                 "demo-swarm-clip",
+                                                 "dotio",
+                                                 "dotio-preview",
+                                                 "dotio-debug",
+                                                 "dotio-settings",
+                                                 "dotio-aids",
+                                                 "dotio-clip",
+                                                 "dotio-debug-clip",
+                                                 "i4sim",
+                                                 "i4sim-debug",
+                                                 "i4sim-aids",
+                                                 "i4sim-preview",
+                                                 "i4sim-clip",
+                                                 "i4sim-debug-clip",
+                                                 "i4sim-showcase-junction-crossing-clip",
+                                                 "i4sim-showcase-corridor-passing-clip",
+                                                 "i4sim-showcase-corridor-recovery-clip",
+                                                 "i4sim-showcase-predictive-passing-clip",
+                                                 "i4sim-showcase-h-crossing-clip",
+                                                 "i4sim-showcase-make-way-clip",
+                                                 "evo-preview",
+                                                 "ui-launcher",
+                                                 "ui-settings",
+                                                 "ui-debug-menu",
+                                                 "ui-inspector",
+                                                 "ui-debug-layers"});
 }
 
 TEST_CASE("a launcher preview is a screenshot at a whole multiple of the launcher's still") {
@@ -268,8 +270,36 @@ TEST_CASE("a launcher preview is a screenshot at a whole multiple of the launche
     CHECK(previews == 4);
 }
 
+TEST_CASE("the shorts' clips come in pairs, each named for its showcase and the rule on or off") {
+    // A pair records from the same step (shorts.h), so a short can stack the two frame for frame.
+    std::set<std::string> on, off;
+    for (const auto &scene : capture::scenes()) {
+        if (scene.gallery != capture::Gallery::shorts)
+            continue;
+        CAPTURE(scene.name);
+        CHECK(scene.kind == capture::SceneKind::clip);
+        CHECK(scene.name.starts_with("short-"));
+        const std::string name(scene.name);
+        if (name.ends_with("-on-clip"))
+            on.insert(name.substr(0, name.size() - std::string_view("-on-clip").size()));
+        else if (name.ends_with("-off-clip"))
+            off.insert(name.substr(0, name.size() - std::string_view("-off-clip").size()));
+        else
+            FAIL_CHECK("a shorts clip is named -on-clip or -off-clip");
+    }
+    CHECK(on == off);
+    // Every Demo showcase but Maze and Chaos, whose two steerings look alike at a glance, and
+    // every i4sim showcase scene.
+    CHECK(on.size() == 14);
+}
+
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
-    CHECK(capture::select_scenes({}).size() == capture::scenes().size());
+    std::size_t gallery_scenes = 0;
+    for (const auto &scene : capture::scenes())
+        gallery_scenes += scene.gallery != capture::Gallery::shorts;
+    CHECK(capture::select_scenes({}).size() == gallery_scenes);
+    const std::vector<std::string> shorts{"short-demo-rally-on-clip"};
+    CHECK(capture::select_scenes(shorts).size() == 1);
     const std::vector<std::string> names{"i4sim", "launcher"};
     const auto selected = capture::select_scenes(names);
     REQUIRE(selected.size() == 2);

@@ -2,6 +2,7 @@
 
 #include "capture/dotio_player.h"
 #include "capture/scenes/busy_stretch.h"
+#include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
 #include "capture/scenes/ui_clips.h"
 #include "capture/stage.h"
@@ -619,71 +620,84 @@ Scene ui_clip(std::string_view name, void (*script)(Stage &)) {
 } // namespace
 
 const std::vector<Scene> &scenes() {
-    static const std::vector<Scene> all{
-        shot("launcher", launcher_page),
-        shot("launcher-demo-scenarios", launcher_demo_scenarios),
-        shot("launcher-difficulty", launcher_difficulty),
-        shot("launcher-evo", launcher_evo),
-        shot("launcher-evo-habitats", launcher_evo_habitats),
-        shot("launcher-evo-schools", launcher_evo_schools),
-        shot("demo", demo),
-        shot("demo-debug", demo_debug),
-        shot("demo-aids", demo_aids),
-        preview("demo-preview", demo_preview),
-        clip("demo-clip", demo_clip),
-        clip("demo-debug-clip", demo_debug_clip),
-        clip("demo-gravity-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::gravity, demo_gravity_frames); }),
-        clip("demo-maze-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::maze, demo_maze_frames); }),
-        clip("demo-doorway-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::doorway, demo_doorway_frames); }),
-        clip("demo-corridor-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::corridor, demo_corridor_frames); }),
-        clip("demo-crossing-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::crossing, demo_crossing_frames); }),
-        clip("demo-circle-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::circle, demo_circle_frames); }),
-        clip("demo-bottleneck-clip",
-             [](Stage &stage) {
-                 demo_scenario_clip(stage, demo::Scenario::bottleneck, demo_bottleneck_frames);
-             }),
-        clip("demo-chaos-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::chaos, demo_free_frames); }),
-        clip("demo-fleet-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::fleet, demo_free_frames); }),
-        clip("demo-swarm-clip",
-             [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::swarm, demo_free_frames); }),
-        shot("dotio", dotio),
-        preview("dotio-preview", dotio_preview, shot_width, shot_height),
-        shot("dotio-debug", dotio_debug),
-        shot("dotio-settings", dotio_settings),
-        shot("dotio-aids", dotio_aids),
-        clip("dotio-clip", dotio_clip),
-        clip("dotio-debug-clip", dotio_debug_clip),
-        shot("i4sim", i4sim),
-        shot("i4sim-debug", i4sim_debug),
-        shot("i4sim-aids", i4sim_aids),
-        preview("i4sim-preview", i4sim_preview),
-        clip("i4sim-clip", i4sim_clip),
-        clip("i4sim-debug-clip", i4sim_debug_clip),
-        clip("i4sim-showcase-junction-crossing-clip",
-             [](Stage &stage) { i4sim_showcase(stage, "junction-crossing"); }),
-        clip("i4sim-showcase-corridor-passing-clip",
-             [](Stage &stage) { i4sim_showcase(stage, "corridor-passing"); }),
-        clip("i4sim-showcase-corridor-recovery-clip",
-             [](Stage &stage) { i4sim_showcase(stage, "corridor-recovery"); }),
-        clip("i4sim-showcase-predictive-passing-clip",
-             [](Stage &stage) { i4sim_showcase(stage, "predictive-passing"); }),
-        clip("i4sim-showcase-h-crossing-clip", [](Stage &stage) { i4sim_showcase(stage, "h-crossing"); }),
-        clip("i4sim-showcase-make-way-clip", [](Stage &stage) { i4sim_showcase(stage, "make-way"); }),
-        preview("evo-preview", evo_preview),
-        ui_clip("ui-launcher", ui_launcher),
-        ui_clip("ui-settings", ui_settings),
-        ui_clip("ui-debug-menu", ui_debug_menu),
-        ui_clip("ui-inspector", ui_inspector),
-        ui_clip("ui-debug-layers", ui_debug_layers),
-    };
+    static const std::vector<Scene> all = [] {
+        std::vector<Scene> list{
+            shot("launcher", launcher_page),
+            shot("launcher-demo-scenarios", launcher_demo_scenarios),
+            shot("launcher-difficulty", launcher_difficulty),
+            shot("launcher-evo", launcher_evo),
+            shot("launcher-evo-habitats", launcher_evo_habitats),
+            shot("launcher-evo-schools", launcher_evo_schools),
+            shot("demo", demo),
+            shot("demo-debug", demo_debug),
+            shot("demo-aids", demo_aids),
+            preview("demo-preview", demo_preview),
+            clip("demo-clip", demo_clip),
+            clip("demo-debug-clip", demo_debug_clip),
+            clip("demo-gravity-clip",
+                 [](Stage &stage) {
+                     demo_scenario_clip(stage, demo::Scenario::gravity, demo_gravity_frames);
+                 }),
+            clip("demo-maze-clip",
+                 [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::maze, demo_maze_frames); }),
+            clip("demo-doorway-clip",
+                 [](Stage &stage) {
+                     demo_scenario_clip(stage, demo::Scenario::doorway, demo_doorway_frames);
+                 }),
+            clip("demo-corridor-clip",
+                 [](Stage &stage) {
+                     demo_scenario_clip(stage, demo::Scenario::corridor, demo_corridor_frames);
+                 }),
+            clip("demo-crossing-clip",
+                 [](Stage &stage) {
+                     demo_scenario_clip(stage, demo::Scenario::crossing, demo_crossing_frames);
+                 }),
+            clip("demo-circle-clip",
+                 [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::circle, demo_circle_frames); }),
+            clip("demo-bottleneck-clip",
+                 [](Stage &stage) {
+                     demo_scenario_clip(stage, demo::Scenario::bottleneck, demo_bottleneck_frames);
+                 }),
+            clip("demo-chaos-clip",
+                 [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::chaos, demo_free_frames); }),
+            clip("demo-fleet-clip",
+                 [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::fleet, demo_free_frames); }),
+            clip("demo-swarm-clip",
+                 [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::swarm, demo_free_frames); }),
+            shot("dotio", dotio),
+            preview("dotio-preview", dotio_preview, shot_width, shot_height),
+            shot("dotio-debug", dotio_debug),
+            shot("dotio-settings", dotio_settings),
+            shot("dotio-aids", dotio_aids),
+            clip("dotio-clip", dotio_clip),
+            clip("dotio-debug-clip", dotio_debug_clip),
+            shot("i4sim", i4sim),
+            shot("i4sim-debug", i4sim_debug),
+            shot("i4sim-aids", i4sim_aids),
+            preview("i4sim-preview", i4sim_preview),
+            clip("i4sim-clip", i4sim_clip),
+            clip("i4sim-debug-clip", i4sim_debug_clip),
+            clip("i4sim-showcase-junction-crossing-clip",
+                 [](Stage &stage) { i4sim_showcase(stage, "junction-crossing"); }),
+            clip("i4sim-showcase-corridor-passing-clip",
+                 [](Stage &stage) { i4sim_showcase(stage, "corridor-passing"); }),
+            clip("i4sim-showcase-corridor-recovery-clip",
+                 [](Stage &stage) { i4sim_showcase(stage, "corridor-recovery"); }),
+            clip("i4sim-showcase-predictive-passing-clip",
+                 [](Stage &stage) { i4sim_showcase(stage, "predictive-passing"); }),
+            clip("i4sim-showcase-h-crossing-clip", [](Stage &stage) { i4sim_showcase(stage, "h-crossing"); }),
+            clip("i4sim-showcase-make-way-clip", [](Stage &stage) { i4sim_showcase(stage, "make-way"); }),
+            preview("evo-preview", evo_preview),
+            ui_clip("ui-launcher", ui_launcher),
+            ui_clip("ui-settings", ui_settings),
+            ui_clip("ui-debug-menu", ui_debug_menu),
+            ui_clip("ui-inspector", ui_inspector),
+            ui_clip("ui-debug-layers", ui_debug_layers),
+        };
+        const auto shorts = short_scenes();
+        list.insert(list.end(), shorts.begin(), shorts.end());
+        return list;
+    }();
     return all;
 }
 
@@ -691,7 +705,8 @@ std::vector<const Scene *> select_scenes(std::span<const std::string> names) {
     std::vector<const Scene *> selected;
     if (names.empty()) {
         for (const auto &scene : scenes())
-            selected.push_back(&scene);
+            if (scene.gallery != Gallery::shorts)
+                selected.push_back(&scene);
         return selected;
     }
     for (const auto &name : names) {
