@@ -17,7 +17,7 @@ SCENES = sc.comparison(
         ("setup", ["On top, reciprocal avoidance. Below, legacy steering, where forces push agents apart."], []),
         ("watch", ["In the middle, the top groups slip past each other. Below, they meet head-on, and push, until "
                    "they squeeze through."],
-         [sc.seam_label(STACK_Y, "HEAD-ON", "legacy steering pushes", "L0+2.2", color="RED")]),
+         [sc.seam_label(STACK_Y, "HEAD-ON", "legacy steering pushes", "L0+0.3", color="RED")]),
         ("numbers", ["Over thirty seeds of every showcase, the old steering touched more than four times as often, "
                      "and finished over a third fewer trips."],
          [sc.seam_label(STACK_Y, "4× THE TOUCHES", "and 37 % fewer trips a minute", "L0+1.0", color="FIRE")]),
