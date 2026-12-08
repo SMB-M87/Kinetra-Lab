@@ -1,0 +1,157 @@
+# Renders the vertical shorts of tools/capture/shorts and attaches them to the DRAFT release
+# "Shorts week 1" (tag shorts-week-1), from which the user downloads them on a phone and posts
+# them by hand on X and YouTube Shorts. See tools/capture/shorts/README.md.
+#
+# - Only workflow_dispatch: nothing renders on a push or a tag. Run it on the branch that holds
+#   the shorts' pipeline (the workflow runs from the chosen ref).
+# - The "shorts" input names the shorts to render ("01", "01 02 05", or "all"); each renders in a
+#   job of its own, side by side.
+# - The release stays a draft and is never published: a draft is seen only by people with push
+#   access, and its tag is not created until it is published. A second run replaces the files
+#   of the shorts it rendered and the whole text (the posting schedule); the files of shorts it
+#   did not render stay.
+#
+name: Shorts
+
+on:
+  workflow_dispatch:
+    inputs:
+      shorts:
+        description: "Shorts to render, such as 01 or 01 02 05, or all"
+        required: true
+        default: "01"
+
+permissions:
+  contents: read
+
+env:
+  TAG: shorts-week-1
+  TITLE: Shorts week 1
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      shorts: ${{ steps.list.outputs.shorts }}
+    steps:
+      - name: List the shorts to render
+        id: list
+        env:
+          WANTED: ${{ inputs.shorts }}
+        run: |
+          if [[ $WANTED == all ]]; then
+            WANTED=$(seq -w 1 10 | tr '\n' ' ')
+          fi
+          json="["
+          for n in $WANTED; do
+            if [[ ! $n =~ ^(0[1-9]|10)$ ]]; then
+              echo "::error title=Not a short::\"$n\" is not one of 01 to 10."
+              exit 1
+            fi
+            json+="\"$n\","
+          done
+          echo "shorts=${json%,}]" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-24.04
+    # A short renders in some fifteen minutes after the build; the limit leaves room.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        short: ${{ fromJSON(needs.plan.outputs.shorts) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install the build tools, software OpenGL, ffmpeg and the fonts
+        timeout-minutes: 15
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ccache cmake ninja-build nlohmann-json3-dev zlib1g-dev \
+            libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 \
+            ffmpeg python3 python3-venv curl fonts-inter fonts-jetbrains-mono
+
+      - name: Configure
+        run: cmake --preset graphics
+
+      - name: Set up the voice
+        timeout-minutes: 15
+        run: tools/capture/setup_voice.sh
+
+      - name: Render short ${{ matrix.short }}
+        run: tools/capture/shorts/film.sh build-graphics dist "${{ matrix.short }}"
+
+      - name: List the files
+        run: ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ matrix.short }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: render
+    # The shorts that rendered are attached even when another failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    # Two runs write the same draft: one at a time.
+    concurrency:
+      group: shorts-publish
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: short-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach the shorts to the draft release
+        run: |
+          ls -l dist
+          # The posting schedule: every render writes the same text, for all ten shorts.
+          notes=dist/shorts-week-1-release.md
+          # A draft is not found by its tag (GET releases/tags/... returns only published
+          # ones), so it is looked up in the list. Never published by this workflow.
+          id=$(gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -1)
+          if [[ -z $id ]]; then
+            id=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="$TITLE" \
+              -f target_commitish="$GITHUB_SHA" -F draft=true -F prerelease=false \
+              -F body=@"$notes" --jq .id)
+          else
+            gh api -X PATCH "repos/$GH_REPO/releases/$id" -f name="$TITLE" -F draft=true \
+              -f target_commitish="$GITHUB_SHA" -F body=@"$notes" > /dev/null
+          fi
+          for file in dist/[0-9][0-9]-*; do
+            name=${file##*/}
+            # A file of an earlier run with this name is replaced.
+            for old in $(gh api "repos/$GH_REPO/releases/$id/assets?per_page=100" \
+                --jq ".[] | select(.name == \"$name\") | .id"); do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$old"
+            done
+            case $name in
+              *.mp4) type=video/mp4 ;;
+              *.png) type=image/png ;;
+              *) type=text/plain ;;
+            esac
+            gh api -X POST "https://uploads.github.com/repos/$GH_REPO/releases/$id/assets?name=$name" \
+              -H "Content-Type: $type" --input "$file" --jq .name
+          done
+          url=$(gh api "repos/$GH_REPO/releases/$id" --jq .html_url)
+          echo "::notice title=Draft release::$url"
+          echo "Draft release: $url" >> "$GITHUB_STEP_SUMMARY"
