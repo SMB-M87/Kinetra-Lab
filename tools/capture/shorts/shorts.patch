@@ -1,0 +1,70 @@
+# Applied after tools/capture/releases/v0_2_0/director.patch: a window size from EVO_FILM_SIZE, a camera
+# kept inside the world (keep_in), and the food eaten and the subject's goal in the telemetry.
+--- a/labs/evo/include/evo/film/director.inc
++++ b/labs/evo/include/evo/film/director.inc
+@@ -301,6 +301,18 @@
+         }
+         if (!zoom_.empty())
+             camera.pixels_per_unit = static_cast<float>(eased(zoom_, static_cast<double>(frame), 20));
++        if (spec_.count("keep_in")) {
++            // A tall frame (the shorts) shows more than the meadow is high: keep the view inside
++            // the world's bounds, centered on an axis where the view is the larger.
++            const auto b = app_.world().bounds();
++            const float hw = camera.viewport.x / camera.pixels_per_unit / 2;
++            const float hh = camera.viewport.y / camera.pixels_per_unit / 2;
++            const auto keep = [](float v, float lo, float hi, float half) {
++                return hi - lo <= 2 * half ? (lo + hi) / 2 : std::clamp(v, lo + half, hi - half);
++            };
++            camera.position.x = keep(camera.position.x, b.min.x, b.max.x, hw);
++            camera.position.y = keep(camera.position.y, b.min.y, b.max.y, hh);
++        }
+         if (!track_.is_open())
+             return;
+         auto &o = track_;
+@@ -313,7 +325,13 @@
+               << int(c->carried[1]) << ",\"cart\":" << int(c->cart) << ",\"know\":" << int(c->know_how)
+               << ",\"energy\":" << c->energy << ",\"age\":" << c->age << ",\"children\":" << c->children
+               << ",\"gen\":" << c->generation << ",\"hunter\":" << int(c->role == Role::hunter)
+-              << ",\"wedge\":" << int(c->crafting.materials == Materials::wedge) << '}';
++              << ",\"wedge\":" << int(c->crafting.materials == Materials::wedge) << ",\"ate\":" << c->eaten;
++            // The shorts draw the subject's goal: the food it heads for (World::attractor_of).
++            if (const auto goal = app_.world().attractor_of(*c)) {
++                o << ",\"goal\":";
++                vec(o, camera, *goal);
++            }
++            o << '}';
+         }
+         o << ",\"camps\":[";
+         bool first = true;
+@@ -370,7 +388,7 @@
+         for (std::size_t i = 0; i < census.knowing.size(); ++i)
+             o << (i ? "," : "") << census.knowing[i];
+         const auto &t = world.tally();
+-        o << "],\"t\":{\"births\":" << t.births << ",\"caught\":" << t.caught << ",\"delivered\":" << t.delivered
++        o << "],\"t\":{\"eaten\":" << t.eaten << ",\"births\":" << t.births << ",\"caught\":" << t.caught << ",\"delivered\":" << t.delivered
+           << ",\"fires\":" << t.fires_lit << ",\"wedges\":" << t.wedges_crafted << ",\"useful\":" << t.useful_wedges
+           << ",\"scattered\":" << t.scattered << ",\"hand_fires\":" << t.hand_fires << ",\"mined\":" << t.mined
+           << "},\"ev\":[";
+--- a/labs/evo/src/main.cpp
++++ b/labs/evo/src/main.cpp
+@@ -12,6 +12,7 @@
+ #ifdef EVO_RUNTIME
+ #include "evo/presentation/recording.h"
+ #include <cstdlib>
++#include <cstring>
+ #include "evo/presentation/session.h"
+ #include <kinetra/runtime/session.h>
+ #endif
+@@ -933,7 +934,11 @@
+             return 0;
+         }
+ #ifdef EVO_RUNTIME
+-        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? 1920 : 1280, std::getenv("EVO_FILM") ? 1080 : 800);
++        // The shorts (tools/capture/shorts) film other sizes: EVO_FILM_SIZE=1080x1920.
++        const char *film_size = std::getenv("EVO_FILM_SIZE");
++        const int film_w = film_size ? std::atoi(film_size) : 1920;
++        const int film_h = film_size && std::strchr(film_size, 'x') ? std::atoi(std::strchr(film_size, 'x') + 1) : 1080;
++        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? film_w : 1280, std::getenv("EVO_FILM") ? film_h : 800);
+         auto session = stored ? evo::create_session(std::move(*stored))
+                               : evo::create_session(seed, start.founders, start.settings);
+         if (record) {
