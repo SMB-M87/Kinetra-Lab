@@ -17,7 +17,8 @@ SCENES = sc.comparison(
     hook="Same four robots, same swap. Below, the steering this factory started with.",
     beats=[
         ("setup", ["Top: Improved, i4sim's default. Bottom: Original, priority steering alone, as in the reference "
-                   "it came from."], []),
+                   "it came from.", sc.I4SIM_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
         ("watch", ["Watch the middle bar. On top, they untangle and arrive. Below, the four knot up, and take far "
                    "longer to get out."],
          [sc.seam_label(STACK_Y, "THE KNOT", "priority steering alone", "L0+1.4", color="RED")]),
@@ -29,6 +30,7 @@ SCENES = sc.comparison(
 CAPTIONS = {}
 
 CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
     dict(say="Improved is the default: priority steering's collision force, then seek-and-avoid with exact "
              "rectangular clearance",
          quote=("labs/i4sim/README.md", "| Improved (default) | Priority steering's collision force, then "

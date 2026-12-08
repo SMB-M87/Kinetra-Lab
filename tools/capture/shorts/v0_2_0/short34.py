@@ -20,8 +20,10 @@ SCENES = sc.comparison(
         ("watch", ["On top, with corridor traffic on, one of them reverses to its room and lets the other through. "
                    "Below, with it off, nobody moves. For the rest of the clip."],
          [sc.seam_label(STACK_Y, "ONE BACKS OUT", "corridor retreat", "L0+0.3", color="ACCENT")]),
-        ("rule", ["The rule: both stuck for six tenths of a second, then the shortest safe way out wins."],
-         [sc.seam_label(STACK_Y, "STUCK 0.6 SECONDS", "then the shortest safe way out", "L0+1.0", color="FIRE")]),
+        ("rule", ["The rule: both stuck for six tenths of a second, then the shortest safe way out wins.",
+                  sc.I4SIM_AIDS_LINE],
+         [sc.seam_label(STACK_Y, "STUCK 0.6 SECONDS", "then the shortest safe way out", "L0+1.0", "L1", color="FIRE"),
+          sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
     ],
     end="Should robots negotiate, or follow a rule like this?")
 
@@ -29,6 +31,7 @@ CAPTIONS = {"The rule: both stuck for six tenths of a second, then the shortest 
             "The rule: both stuck for 0.6 seconds, then the shortest safe way out wins."}
 
 CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
     sc.I4SIM_OFF_BY_DEFAULT,
     dict(say="they start inside the corridor, facing each other; one backs out",
          quote=("labs/i4sim/blueprints/README.md", "Corridor retreat: movers meet head-on inside the corridor and one "

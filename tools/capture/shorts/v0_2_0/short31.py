@@ -15,7 +15,8 @@ SCENES = sc.comparison(
     hook="Same crossing, same robots. Below, I switched off the gate.",
     beats=[
         ("setup", ["Top: junction traffic on, so one waits for the other. Bottom: the same scene, with that one "
-                   "rule off."], []),
+                   "rule off.", sc.I4SIM_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
         ("watch", ["Below, both drive in together, and block each other. And there they stay."],
          [sc.seam_label(STACK_Y, "DEADLOCK", "both inside, nobody leaves", "L0+1.4", color="RED")]),
         ("why", ["Nobody crashes: the safety stop holds them short of a touch. But nothing moves, either."],
@@ -26,6 +27,7 @@ SCENES = sc.comparison(
 CAPTIONS = {}
 
 CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
     sc.I4SIM_SAFETY, sc.I4SIM_OFF_BY_DEFAULT,
     dict(say="without the gate, two movers entering a one-cell crossing together block each other",
          quote=("labs/i4sim/README.md", "Two movers entering a one-cell crossing or corridor together block each "

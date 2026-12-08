@@ -14,8 +14,9 @@ SCENES = sc.comparison(
     panels=sc.traffic_panels("MAKE WAY"), hook_at=140,
     hook="Same lane, same parked robot. Below, it doesn't know to make way.",
     beats=[
-        ("setup", ["Top: make way on, so the parked one steps aside. Bottom: the same scene, with that rule off."],
-         []),
+        ("setup", ["Top: make way on, so the parked one steps aside. Bottom: the same scene, with that rule off.",
+                   sc.I4SIM_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
         ("watch", ["Below, the parked mover never moves. The other one waits behind it, in the lane, for good."],
          [sc.seam_label(STACK_Y, "STUCK FOR GOOD", "the parked one never moves", "L0+1.2", color="RED")]),
         ("why", ["Parked means: off the road. Make way is what turns that back into: on the road, for a moment."],
@@ -26,6 +27,7 @@ SCENES = sc.comparison(
 CAPTIONS = {}
 
 CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
     sc.I4SIM_SAFETY, sc.I4SIM_OFF_BY_DEFAULT,
     dict(say="with make way, the parked one yields into the side bay; it is this showcase's rule",
          quote=("labs/i4sim/blueprints/showcase/make-way.json", '"makeWay": true'),),

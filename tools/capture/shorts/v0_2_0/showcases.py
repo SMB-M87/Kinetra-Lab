@@ -99,6 +99,26 @@ I4SIM_OFF_BY_DEFAULT = dict(say="each traffic rule is off by default, a switch i
                             quote=("labs/i4sim/README.md", "Each is off by default, in DEBUG → TRAFFIC"))
 
 
+# ---------------------------------------------------------------- the AIDS layer
+
+# Some comparisons show the AIDS layer for every body (shorts.cpp): what steering took into
+# account in the last tick. In Demo the trails stand out at this size, in i4sim the pink frame
+# of the neighbor each mover answers.
+DEMO_AIDS_LINE = "The grey lines are my aids layer: the trail each agent leaves behind."
+I4SIM_AIDS_LINE = "The pink frames are my aids layer: whom each robot is answering, right now."
+DEMO_AIDS_CLAIM = dict(say="the aids layer draws each agent's trail; it changes no motion",
+                       quote=("labs/demo/README.md", "FORCES and AIDS are recorded only while shown, change no motion"))
+I4SIM_AIDS_CLAIM = dict(say="the aids layer shows whom each mover answers, what its steering took into account",
+                        quote=("labs/i4sim/README.md", "The AIDS layer shows what its steering took into account in "
+                                                       "the last tick"))
+
+
+def aids_label(ys: tuple[int, int], lab: str, a, b=99) -> dict:
+    """The label that names the AIDS layer, above the seam."""
+    sub = "grey: the trail each one leaves" if lab == "demo" else "pink: whom each robot answers"
+    return seam_label(ys, "AIDS LAYER", sub, a, b)
+
+
 # ---------------------------------------------------------------- the two forms
 
 
@@ -147,7 +167,7 @@ I4SIM_CROPS = {
     "corridor-passing": ("600:340:180:75", 612),
     "corridor-recovery": ("600:340:180:75", 612),
     "predictive-passing": ("600:300:180:110", 540),
-    "h-crossing": ("600:390:180:72", 702),
+    "h-crossing": ("600:366:180:72", 658),  # above the description line
     "make-way": ("880:400:40:80", 490),
 }
 

@@ -16,7 +16,9 @@ SCENES = sc.comparison(
     hook="Same door, same agents, same start. The bottom one runs my old steering.",
     beats=[
         ("setup", ["On top, reciprocal avoidance: each agent takes half of every dodge.",
-                   "Below, legacy steering: forces push the agents apart, and nobody shares the dodge."], []),
+                   "Below, legacy steering: forces push the agents apart, and nobody shares the dodge.",
+                   sc.DEMO_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "demo", "L2", "L2+3.5")]),
         ("watch", ["Watch the door. On top they slip through. Below, they jostle, and fall behind."],
          [sc.seam_label(STACK_Y, "JOSTLE", "legacy steering in the door", "L0+1.6", color="RED")]),
         ("numbers", ["Over thirty seeds of every showcase, the old steering touched more than four times as often, "
@@ -28,6 +30,7 @@ SCENES = sc.comparison(
 CAPTIONS = {}
 
 CLAIMS = sc.LEGACY_CLAIMS + [
+    sc.DEMO_AIDS_CLAIM,
     sc.LEGACY_NUMBERS,
     dict(say="under legacy steering the doorway's agents jostle",
          quote=("labs/demo/README.md", "the doorway's six agents jostle under legacy steering")),

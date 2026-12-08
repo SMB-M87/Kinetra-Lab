@@ -14,7 +14,9 @@ SCENES = sc.comparison(
     panels=sc.DEMO_PANELS, hook_at=170,
     hook="Same corridor, same twelve agents. The bottom one runs my old steering.",
     beats=[
-        ("setup", ["On top, reciprocal avoidance. Below, legacy steering, where forces push agents apart."], []),
+        ("setup", ["On top, reciprocal avoidance. Below, legacy steering, where forces push agents apart.",
+                   sc.DEMO_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "demo", "L1", "L1+3.5")]),
         ("watch", ["In the middle, the top groups slip past each other. Below, they meet head-on, and push, until "
                    "they squeeze through."],
          [sc.seam_label(STACK_Y, "HEAD-ON", "legacy steering pushes", "L0+0.3", color="RED")]),
@@ -26,7 +28,7 @@ SCENES = sc.comparison(
 
 CAPTIONS = {}
 
-CLAIMS = sc.LEGACY_CLAIMS + [sc.LEGACY_NUMBERS]
+CLAIMS = sc.LEGACY_CLAIMS + [sc.DEMO_AIDS_CLAIM, sc.LEGACY_NUMBERS]
 
 
 def check(c, by_id) -> None:

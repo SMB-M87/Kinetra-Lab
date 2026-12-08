@@ -14,7 +14,9 @@ SCENES = sc.comparison(
     panels=sc.traffic_panels("CORRIDOR TRAFFIC"), hook_at=220,
     hook="Same corridor, same robots. Below, I switched off the one rule that keeps them moving.",
     beats=[
-        ("setup", ["Top: corridor traffic on, so they take turns. Bottom: the same scene, with that rule off."], []),
+        ("setup", ["Top: corridor traffic on, so they take turns. Bottom: the same scene, with that rule off.",
+                   sc.I4SIM_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
         ("watch", ["Below, both drive in at once, and meet nose to nose in the middle. Neither can pass."],
          [sc.seam_label(STACK_Y, "NOSE TO NOSE", "in a one-lane corridor", "L0+1.6", color="RED")]),
         ("why", ["The safety stop keeps them from touching. So they wait, for good, while the top pair has long "
@@ -26,6 +28,7 @@ SCENES = sc.comparison(
 CAPTIONS = {}
 
 CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
     sc.I4SIM_SAFETY, sc.I4SIM_OFF_BY_DEFAULT,
     dict(say="without the rule, two movers entering a corridor together block each other",
          quote=("labs/i4sim/README.md", "Two movers entering a one-cell crossing or corridor together block each "

@@ -14,7 +14,8 @@ SCENES = sc.comparison(
     panels=sc.traffic_panels("PREDICTIVE PASS"), hook_at=70,
     hook="Same robots, same collision course. Only the top pair plans its pass.",
     beats=[
-        ("setup", ["Top: predictive passing on. Bottom: off. Same start, same floor."], []),
+        ("setup", ["Top: predictive passing on. Bottom: off. Same start, same floor.", sc.I4SIM_AIDS_LINE],
+         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
         ("watch", ["Below, they drive nose to nose and brake in front of each other, then squeeze past. On top, "
                    "they pick their sides early, on lanes checked to be clear."],
          [sc.seam_label(STACK_Y, "NOSE TO NOSE", "then a squeeze", "L0+1.4", "L0+4.6", color="RED"),
@@ -27,6 +28,7 @@ SCENES = sc.comparison(
 CAPTIONS = {}
 
 CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
     sc.I4SIM_OFF_BY_DEFAULT,
     dict(say="without it, two head-on movers on an open floor brake in front of each other",
          quote=("labs/i4sim/README.md", "Two head-on movers on an open floor brake in front of each other")),
