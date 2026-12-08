@@ -166,6 +166,10 @@ def layout(script) -> list[dict]:
     t, out = 0.0, []
     for raw in script.SCENES:
         scene = dict(raw)
+        if "cue" in scene:
+            # The scene goes on from the one before, and its first line starts at footage frame `cue`.
+            assert scene.get("start") == "on" and out, f"{scene['id']}: a cue needs start='on'"
+            scene["lead"] = max(0.2, (scene["cue"] - out[-1]["start"] - out[-1]["frames"]) / FPS)
         starts, cursor = [], scene.get("lead", 0.4)
         for text in scene["lines"]:
             starts.append(cursor)
@@ -330,7 +334,9 @@ def draw_tag_on_subject(draw, d, o, alpha):
         return
     sx, sy = sub["p"]
     ring(draw, (sx, sy), max(34, d["ppu"] * 0.9), ACCENT, alpha)
-    tag(draw, sx - 220, sy + 110, o["text"], o.get("sub"), alpha)
+    # Below the subject, or above it where the label would reach the apps' buttons or the captions.
+    y = sy + 110 if sy + 110 + 130 < 1340 else sy - 110 - 122
+    tag(draw, sx - 220, max(y, 220), o["text"], o.get("sub"), alpha)
 
 
 def mmss(seconds: float) -> str:
