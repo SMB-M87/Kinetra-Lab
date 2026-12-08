@@ -67,6 +67,9 @@ enum class Gallery {
     lab,
     /// Kinetra's docs/media (external/Kinetra/docs/media): the shared UI, captured from Demo.
     kinetra,
+    /// No README: the clips only the vertical shorts film (tools/capture/shorts), rendered by
+    /// name and never by capture_media.sh.
+    shorts,
 };
 
 /// The subdirectory of the tool's output that holds `gallery`'s files: the output itself for
@@ -88,10 +91,12 @@ struct Scene {
 };
 
 /// Every scene, in the order the galleries show them: the launcher pages, then Demo, Dotio
-/// and i4sim with their screenshots and clips, then the shared UI for Kinetra's README.
+/// and i4sim with their screenshots and clips, then the shared UI for Kinetra's README, then
+/// the shorts' clips (shorts.h).
 const std::vector<Scene> &scenes();
 
-/// The scenes named in `names`, in that order, or all scenes when `names` is empty.
+/// The scenes named in `names`, in that order, or, when `names` is empty, every scene of
+/// docs/media: all but the shorts' clips, which are rendered only by name.
 /// Throws std::invalid_argument for a name that is not a scene.
 std::vector<const Scene *> select_scenes(std::span<const std::string> names);
 } // namespace capture

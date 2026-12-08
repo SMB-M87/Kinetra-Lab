@@ -19,7 +19,7 @@ endif()
 # A composition root, like the launcher: the scenes start sessions through
 # launcher::applications.
 add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp
-    src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/showcase.cpp src/scenes/ui_clips.cpp
+    src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/ui_clips.cpp
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

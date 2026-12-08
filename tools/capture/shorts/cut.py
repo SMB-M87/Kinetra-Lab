@@ -172,11 +172,16 @@ def layout(script) -> list[dict]:
             # The scene goes on from the one before, and its first line starts at footage frame `cue`.
             assert scene.get("start") == "on" and out, f"{scene['id']}: a cue needs start='on'"
             scene["lead"] = max(0.2, (scene["cue"] - out[-1]["start"] - out[-1]["frames"]) / FPS)
-        starts, cursor = [], scene.get("lead", 0.4)
+        # A number among the lines is a pause of that many seconds, a beat before the next line.
+        starts, texts, cursor = [], [], scene.get("lead", 0.4)
         for text in scene["lines"]:
+            if isinstance(text, (int, float)):
+                cursor += text
+                continue
             starts.append(cursor)
+            texts.append(text)
             cursor += wav_seconds(text) + GAP
-        scene["line_starts"] = starts
+        scene["lines"], scene["line_starts"] = texts, starts
         scene["seconds"] = cursor - GAP + scene.get("tail", 0.4)
         scene["frames"] = round(scene["seconds"] * FPS)
         scene["at"] = round(t * FPS)
@@ -189,6 +194,8 @@ def layout(script) -> list[dict]:
             scene["start"] = out[-1]["start"] + out[-1]["frames"]  # on from where the scene before ended
         elif scene.get("panel") and "start" not in scene:
             scene["start"] = scene["at"]  # a lab's clip runs on from scene to scene
+        elif scene.get("stack") and "start" not in scene:
+            scene["start"] = 0
         t += scene["frames"] / FPS
         out.append(scene)
     for scene in out:
@@ -396,6 +403,15 @@ def ov_label(draw, img, scene, o, t, alpha, age, d):
     tag(draw, o["x"], o["y"], o["text"], o.get("sub"), alpha, getattr(base, o.get("color", "ACCENT")))
 
 
+def ov_timer(draw, img, scene, o, t, alpha, age, d):
+    """A label that counts up from footage frame o["from"]: o["text"] with {t} as m:ss, and o.get("sub").
+    Before that frame it waits; footage plays at FPS frames a second, as fast as the simulation."""
+    seconds = (scene["start"] + t * FPS - o["from"]) / FPS
+    if seconds >= 0:
+        tag(draw, o["x"], o["y"], o["text"].format(t=mmss(seconds)), o.get("sub"), alpha,
+            getattr(base, o.get("color", "RED")))
+
+
 def ov_header(draw, img, scene, o, t, alpha, age, d):
     """A small header at the top: where the picture comes from (o["text"], o.get("sub"))."""
     spaced(draw, (SAFE_LEFT, 120), o["text"], font(34, "Mono"), rgba(ACCENT, alpha), 5, "lm")
@@ -422,17 +438,24 @@ def stack_hold(scene, name: str) -> int:
     return f.hold_at(scene["hold_tick"]) if scene.get("hold_tick") else len(f) - 1
 
 
-STACK_Y = (150, 960)  # the top of the upper and of the lower panel
+STACK_Y = (150, 960)  # the top of the upper and of the lower panel; a script may set its own
+
+
+def stack_y() -> tuple[int, int]:
+    return getattr(SCRIPT, "STACK_Y", STACK_Y)
 
 
 def stack_frame(scene, top, bottom, local) -> Image.Image:
-    """Two shots one above the other, frame for frame, each with its panel label (scene["panels"])."""
+    """Two shots one above the other, frame for frame, each with its panel label (scene["panels"]).
+    A scene shows them from footage frame scene["start"] (0, or "on" from the scene before)."""
     t = local / FPS
+    at = scene.get("start", 0) + local
     img = Image.new("RGBA", (W, H), (6, 10, 12, 255))
     push = scene.get("push")
     zoom = 1 + 0.04 * smooth((t - resolve(push, scene)) / 6) if push else 1
     data = []
-    for frame, name, y in ((top, scene["stack"][0], STACK_Y[0]), (bottom, scene["stack"][1], STACK_Y[1])):
+    ys = stack_y()
+    for frame, name, y in ((top, scene["stack"][0], ys[0]), (bottom, scene["stack"][1], ys[1])):
         f = footage(name)
         if zoom > 1:
             cw, ch = f.w / zoom, f.h / zoom
@@ -440,11 +463,11 @@ def stack_frame(scene, top, bottom, local) -> Image.Image:
                                                                   (f.w + cw) / 2, (f.h + ch) / 2))
         frame = frame.convert("RGBA")
         img.paste(frame if f.w == W else frame.resize((W, round(f.h * W / f.w))), (0, y))
-        data.append(f.telemetry(min(local, stack_hold(scene, name))))
+        data.append(f.telemetry(min(at, stack_hold(scene, name))))
     draw = ImageDraw.Draw(img)
-    draw.rectangle((0, STACK_Y[1] - 10, W, STACK_Y[1]), fill=rgba(INK, 0.5))
+    draw.rectangle((0, ys[1] - 10, W, ys[1]), fill=rgba(INK, 0.5))
     a = ease(t / 0.4)
-    for y, d, panel in zip(STACK_Y, data, scene.get("panels", ())):
+    for y, d, panel in zip(ys, data, scene.get("panels", ())):
         draw_panel_label(draw, y, panel, d, a)
     draw_overlays(draw, img, scene, t, data)
     return img
@@ -520,11 +543,13 @@ def pictures(scene, only: int | None = None):
             yield draw(scene, next(frames).copy(), local, f.telemetry((start + local) % len(f)
                                                                        if scene.get("panel") else start + local))
     elif scene.get("stack"):
-        names = scene["stack"]
+        names, start = scene["stack"], scene.get("start", 0)
         if only is not None:
-            top, bottom = (iter([footage(n).still(min(only, stack_hold(scene, n)))]) for n in names)
+            top, bottom = (iter([footage(n).still(min(start + only, stack_hold(scene, n)))]) for n in names)
         else:
-            top, bottom = (footage(n).frames(0, scene["frames"], stack_hold(scene, n)) for n in names)
+            # Past a shot's hold frame the scene shows that frame.
+            top, bottom = (footage(n).frames(min(start, stack_hold(scene, n)), scene["frames"], stack_hold(scene, n))
+                           for n in names)
         for local in span:
             yield stack_frame(scene, next(top), next(bottom), local)
     else:

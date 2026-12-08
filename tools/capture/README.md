@@ -39,7 +39,7 @@ It changes nothing an application or the launcher does: it calls the same `Sessi
 | Scene | One capture with a name (its file name in `docs/media`), a kind, a window size and a script |
 | Screenshot, clip | A scene that writes `<scene>.png` (1920 × 1080, launcher previews 960 × 540), or numbered frames at 960 × 540 that the script turns into `<scene>.gif` |
 | Launcher preview | A screenshot the script scales by a whole factor to a lab's 480 × 270 still in the launcher |
-| Gallery | Lab's `docs/media` or Kinetra's `external/Kinetra/docs/media`; Kinetra's scenes go into the `kinetra/` subdirectory of the output |
+| Gallery | Lab's `docs/media` or Kinetra's `external/Kinetra/docs/media`; Kinetra's scenes go into the `kinetra/` subdirectory of the output. A third, *shorts*, has no folder: its clips (`short-*-clip`, `scenes/shorts.h`) are only for the [shorts](shorts/README.md), rendered by name and never by `capture_media.sh` |
 | Step, clip frame | One `advance` by 1/60 s, as one frame of a 60 Hz display; a clip frame is four steps, so clips play at 15 frames per second |
 | Stage | The driver of one session: steps, keys, clicks on overlay rows, frames written |
 | Scripted player | Dotio's player in the captures: it reads the running world between frames and answers with a pointer and the fire button |
@@ -129,7 +129,7 @@ flowchart LR
 - **Determinism.** Same code, same pixels: seed 42, fixed steps, every due tick, software rendering. Two runs of every scene on a busy machine give the same files, and two renders of the tour the same frames ([verification](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-captures#verification), [Dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-dotio-captures#verification)). Dotio's reactive player is reproducible because its world draws from its seed (`capture_seed`) and orders separation by pool slot.
 - **Input only.** A script changes a session through `kinetra::Input` alone; the scripted player and the tour only read.
 - **One Runtime at a time.** Each scene creates and destroys its own `Runtime`, and a session is released before the next starts, because Dotio's world is a singleton.
-- **Names are file names.** A scene's name is its file name in its gallery; Lab's clip names end in `-clip`, Kinetra's are `ui-*`. Each README and media guide refers to these names, which a test checks.
+- **Names are file names.** A scene's name is its file name in its gallery; Lab's clip names end in `-clip`, Kinetra's are `ui-*`, the shorts' `short-*-clip`, in pairs `-on-clip` and `-off-clip` that click as many debug-menu rows. Each README and media guide refers to these names, which a test checks.
 - **Captions**, terms and chapter titles use only characters of the engine's bitmap font; a chapter title with another one stops the tour (`drawable`). Spoken lines and summaries are printable ASCII.
 - **The voice follows the picture.** A line starts at the frame the tour gave it and ends before the next one starts, or the voice tool fails; nothing shifts a line to make it fit.
 
