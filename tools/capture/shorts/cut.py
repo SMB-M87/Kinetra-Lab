@@ -34,7 +34,7 @@ sys.path.append(str(HERE.parent / "releases" / "v0_2_0"))
 import edit as base  # noqa: E402  the v0.2.0 edit: fonts, colors, easing, labels, timeline rules
 import music  # noqa: E402
 from catalog import REPO as REPO_URL, short as catalog_short  # noqa: E402
-from edit import ACCENT, FIRE, INK, MUTED, PANEL, RED, ease, font, rgba, smooth, spaced, text_width, window  # noqa: E402
+from edit import ACCENT, FIRE, INK, MUTED, PANEL, ease, font, rgba, smooth, spaced, text_width, window  # noqa: E402
 from speak import line_path  # noqa: E402
 
 W, H, FPS = 1080, 1920, 30
@@ -67,6 +67,8 @@ class Footage:
                                 "stream=width,height", "-of", "csv=p=0", str(self.path)],
                                capture_output=True, text=True, check=True).stdout.strip().split(",")
         self.w, self.h = int(probe[0]), int(probe[1])
+        # A lab's capture (shoot.py's CAPTURES) has a frame number and no more in its telemetry.
+        self.evo = "tick" in self.track[0]
 
     def __len__(self):
         return len(self.track)
@@ -95,12 +97,22 @@ class Footage:
             data = proc.stdout.read(size) if last is None or proc.poll() is None else b""
             if len(data) == size:
                 last = Image.frombuffer("RGB", (self.w, self.h), data, "raw", "RGB", 0, 1).copy()
-                # Evo's SETTINGS button does not belong in the film.
-                ImageDraw.Draw(last).rectangle((0, 0, 72, 28), fill=last.getpixel((90, 40)))
+                if self.evo:
+                    # Evo's SETTINGS button does not belong in the film.
+                    ImageDraw.Draw(last).rectangle((0, 0, 72, 28), fill=last.getpixel((90, 40)))
             yield last
         proc.stdout.close()
         proc.kill()
         proc.wait()
+
+    def looped(self, start: int, count: int):
+        """`count` frames from `start`, starting over at the first frame when the footage ends."""
+        start %= len(self)
+        while count > 0:
+            n = min(count, len(self) - start)
+            yield from self.frames(start, n)
+            count -= n
+            start = 0
 
     def still(self, frame: int) -> Image.Image:
         return next(self.frames(frame, 1))
@@ -161,13 +173,22 @@ def layout(script) -> list[dict]:
         scene["line_starts"] = starts
         scene["seconds"] = cursor - GAP + scene.get("tail", 0.4)
         scene["frames"] = round(scene["seconds"] * FPS)
+        scene["at"] = round(t * FPS)
         if scene.get("start") == "loop":
             # The end plays the frames just before the one the short opens with, so it loops.
-            scene["start"] = script.LOOP_FRAME - scene["frames"]
-            assert scene["start"] >= 0, "the loop needs more footage before LOOP_FRAME"
-        scene["at"] = round(t * FPS)
+            scene["start"] = getattr(script, "LOOP_FRAME", 0) - scene["frames"]
+            # A lab's clip loops by itself; a shot needs footage before LOOP_FRAME.
+            assert scene["start"] >= 0 or scene.get("panel"), "the loop needs more footage before LOOP_FRAME"
+        elif scene.get("start") == "on":
+            scene["start"] = out[-1]["start"] + out[-1]["frames"]  # on from where the scene before ended
+        elif scene.get("panel") and "start" not in scene:
+            scene["start"] = scene["at"]  # a lab's clip runs on from scene to scene
         t += scene["frames"] / FPS
         out.append(scene)
+    for scene in out:
+        if scene.get("start") == "last":
+            # The frames after the last scene's: a short that opens on where it ends, so it loops.
+            scene["start"] = out[-1]["start"] + out[-1]["frames"]
     return out
 
 
@@ -238,7 +259,8 @@ def draw_hook(draw, script, alpha: float, age: float) -> None:
     f1, f2 = font(64, "Black", True), font(92, "Black", True)
     y = 250 - 30 * (1 - ease(age / 0.4))
     w = max(text_width(top, f1, 3), text_width(bottom, f2, 2))
-    while w > SAFE_RIGHT - SAFE_LEFT - 40:
+    while w > SAFE_RIGHT - SAFE_LEFT - 40 and f2.size > 40:
+        f1 = font(f1.size - 2, "Black", True) if text_width(top, f1, 3) > SAFE_RIGHT - SAFE_LEFT - 40 else f1
         f2 = font(f2.size - 4, "Black", True)
         w = max(text_width(top, f1, 3), text_width(bottom, f2, 2))
     box = (SAFE_LEFT, y - 70, SAFE_LEFT + w + 40, y + 150)
@@ -315,108 +337,69 @@ def mmss(seconds: float) -> str:
     return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
 
 
-def draw_panel_labels(draw, y0, title, sub, d, alpha, color):
-    eaten = d["t"]["eaten"]
-    box = (SAFE_LEFT, y0 + 24, SAFE_LEFT + 560, y0 + 196)
-    safe(box, title)
-    draw.rounded_rectangle(box, 16, fill=rgba(PANEL, 0.84 * alpha))
-    draw.rounded_rectangle((box[0], box[1], box[0] + 8, box[3]), 4, fill=rgba(color, alpha))
-    spaced(draw, (box[0] + 30, box[1] + 38), title, font(40, "Black", True), rgba(INK, alpha), 3, "lm")
-    draw.text((box[0] + 30, box[1] + 78), sub, font=font(26, "Medium"), fill=rgba(MUTED, alpha), anchor="lm")
-    spaced(draw, (box[0] + 30, box[1] + 134), f"{eaten}", font(64, "Black", True), rgba(color, alpha), 2, "lm")
-    draw.text((box[0] + 50 + text_width(f"{eaten}", font(64, "Black", True), 2), box[1] + 140), "FOOD EATEN",
-              font=font(26, "Bold"), fill=rgba(INK, alpha), anchor="lm")
-    clock = f"SIM {mmss(d['tick'] / 60)}"
-    cbox = (SAFE_RIGHT - 230, y0 + 24, SAFE_RIGHT, y0 + 84)
-    if cbox[3] < SAFE_BOTTOM:
-        draw.rounded_rectangle(cbox, 12, fill=rgba(PANEL, 0.8 * alpha))
-        spaced(draw, (cbox[0] + 115, cbox[1] + 30), clock, font(30, "Mono"), rgba(INK, alpha), 2, "mm")
-
-
-def draw_seeds(draw, alpha, age, measurement):
-    if alpha <= 0:
-        return
-    x0, y0, w, h = SAFE_LEFT, 690, SAFE_RIGHT - SAFE_LEFT, 250
-    safe((x0, y0, x0 + w, y0 + h), "seed tally")
-    draw.rounded_rectangle((x0, y0, x0 + w, y0 + h), 20, fill=rgba(PANEL, 0.92 * alpha), outline=rgba(INK, 0.4 * alpha),
-                           width=2)
-    spaced(draw, (x0 + 30, y0 + 44), "8 SEEDS · 30 S EACH", font(30, "Mono"), rgba(ACCENT, alpha), 2, "lm")
-    seeds = sorted(measurement["after"], key=int)
-    step = (w - 60) / len(seeds)
-    for i, s in enumerate(seeds):
-        gain = measurement["after"][s] - measurement["before"][s]
-        on = ease((age - i * 0.12) / 0.25) * alpha
-        cx, cy = x0 + 30 + step * (i + 0.5), y0 + 130
-        color = ACCENT if gain > 0 else RED
-        draw.ellipse((cx - 30, cy - 30, cx + 30, cy + 30), fill=rgba(color, on))
-        draw.text((cx, cy), s, font=font(30, "Black", True), fill=rgba(PANEL, on), anchor="mm")
-        draw.text((cx, cy + 60), f"{gain:+d}", font=font(22, "Bold"), fill=rgba(INK, on), anchor="mm")
-    won = sum(1 for s in seeds if measurement["after"][s] > measurement["before"][s])
-    draw.text((x0 + w - 30, y0 + 44), f"SCHOOL WON {won} OF {len(seeds)}", font=font(30, "Black", True),
-              fill=rgba(INK, alpha * ease((age - 1.2) / 0.3)), anchor="rm")
-
-
-def card_teacher(scene, t) -> Image.Image:
-    """Demo's crowd at the Crossing, from its clip in docs/media, as the teacher."""
-    img = blurred(*scene["bg"]).copy().convert("RGBA")
-    draw = ImageDraw.Draw(img)
-    say = scene["line_starts"]
-    a = ease(t / 0.35)
-    spaced(draw, (SAFE_LEFT, 250), "THE TEACHER", font(40, "Mono"), rgba(ACCENT, a), 6, "lm")
-    spaced(draw, (SAFE_LEFT, 340), "DEMO'S CROWD", font(100, "Black", True), rgba(INK, a), 3, "lm")
-    draw.text((SAFE_LEFT, 420), "a crowd simulation: no food anywhere", font=font(36, "Medium"), fill=rgba(MUTED, a),
-              anchor="lm")
-    # The Crossing clip, cropped to the square where the streams cross.
-    frame = base.gif_frame("demo-crossing-clip", t).crop((250, 20, 890, 500))
-    pw = W - 2 * 40
-    ph = round(pw * frame.height / frame.width)
-    panel = frame.resize((pw, ph), Image.LANCZOS)
-    y = 480 + (1 - a) * 40
-    mask = Image.new("L", (pw, ph), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw, ph), 22, fill=int(255 * a))
-    img.paste(panel.convert("RGBA"), (40, int(y)), mask)
-    draw.rounded_rectangle((40, y, 40 + pw, y + ph), 22, outline=rgba(ACCENT, a), width=4)
-    goal = window(t, say[0] + 2.2, say[1])
-    if goal:
-        # The routes end in their waypoints: dots at the clip's right edge (803, 227 to 312) and
-        # top (437 to 522, 65), fixed for the whole scenario.
-        sx = pw / frame.width
-        for gx, gy in ((803, 227), (803, 270), (803, 312)):
-            ring(draw, (40 + (gx - 250) * sx, y + (gy - 20) * sx), 26, FIRE, goal, 5)
-        tag(draw, 330, y + ph - 160, "GOAL", "where each agent walks", goal, FIRE)
-    lessons = window(t, say[1], 1e9)
-    if lessons:
-        tag(draw, SAFE_LEFT + 20, y + 30, "60,000 LESSONS", "copy the teacher's next move", lessons)
-    return img
-
-
 # ---------------------------------------------------------------- one frame
+
+
+def overlay(name: str):
+    """The drawing function of an overlay kind: the script's OVERLAYS first, then this module's."""
+    fn = getattr(SCRIPT, "OVERLAYS", {}).get(name) or globals().get("ov_" + name)
+    if fn is None:
+        raise SystemExit(f"cut: no overlay '{name}'")
+    return fn
+
+
+def draw_overlays(draw, img, scene, t, d) -> None:
+    """Every overlay of the scene at `t`: fn(draw, img, scene, o, t, alpha, age, d), d the telemetry or None."""
+    for o in scene["overlays"]:
+        a, b = resolve(o.get("a", 0), scene), resolve(o.get("b", 1e9), scene)
+        alpha = window(t, a, b, o.get("fade", 0.35))
+        if alpha > 0 or o.get("always"):
+            overlay(o["k"])(draw, img, scene, o, t, alpha, t - a, d)
 
 
 def footage_frame(scene, img, local, d) -> Image.Image:
     t = local / FPS
     img = img.convert("RGBA")
+    if img.size != (W, H):
+        img = img.resize((W, H), Image.BILINEAR)
     img.alpha_composite(vignette())
-    draw = ImageDraw.Draw(img)
-    for o in scene["overlays"]:
-        a, b = resolve(o.get("a", 0), scene), resolve(o.get("b", 1e9), scene)
-        alpha = window(t, a, b)
-        if o["k"] == "hook":
-            draw_hook(draw, SCRIPT, alpha, t - a)
-        elif o["k"] == "lower":
-            draw_lower(draw, alpha, t - a)
-        elif o["k"] == "goal":
-            draw_goal(draw, d, alpha, t)
-        elif o["k"] == "tag":
-            draw_tag_on_subject(draw, d, o, alpha)
-        elif o["k"] == "end":
-            draw_end(draw, alpha, t - a)
+    draw_overlays(ImageDraw.Draw(img), img, scene, t, d)
     return img
 
 
+def ov_hook(draw, img, scene, o, t, alpha, age, d):
+    draw_hook(draw, SCRIPT, alpha, age)
+
+
+def ov_lower(draw, img, scene, o, t, alpha, age, d):
+    draw_lower(draw, alpha, age)
+
+
+def ov_goal(draw, img, scene, o, t, alpha, age, d):
+    draw_goal(draw, d, alpha, t)
+
+
+def ov_tag(draw, img, scene, o, t, alpha, age, d):
+    draw_tag_on_subject(draw, d, o, alpha)
+
+
+def ov_label(draw, img, scene, o, t, alpha, age, d):
+    """A fixed label: o["x"], o["y"], o["text"], o.get("sub"), o.get("color")."""
+    tag(draw, o["x"], o["y"], o["text"], o.get("sub"), alpha, getattr(base, o.get("color", "ACCENT")))
+
+
+def ov_header(draw, img, scene, o, t, alpha, age, d):
+    """A small header at the top: where the picture comes from (o["text"], o.get("sub"))."""
+    spaced(draw, (SAFE_LEFT, 120), o["text"], font(34, "Mono"), rgba(ACCENT, alpha), 5, "lm")
+    if o.get("sub"):
+        draw.text((SAFE_LEFT, 170), o["sub"], font=font(32, "Medium"), fill=rgba(MUTED, alpha), anchor="lm")
+
+
+def ov_end(draw, img, scene, o, t, alpha, age, d):
+    draw_end(draw, alpha, age)
+
+
 def draw_end(draw, alpha, age):
-    if alpha <= 0:
-        return
     x0, y0 = SAFE_LEFT, 1060
     box = (x0, y0, SAFE_RIGHT, y0 + 220)
     safe(box, "end card")
@@ -425,62 +408,130 @@ def draw_end(draw, alpha, age):
     draw.text((x0 + 34, y0 + 150), REPO_URL, font=font(42, "Mono"), fill=rgba(INK, alpha), anchor="lm")
 
 
-def stack_hold(name: str) -> int:
-    """A stacked shot stops at the measured moment (SECONDS simulated seconds) and holds it."""
-    return footage(name).hold_at(SCRIPT.SECONDS * 60)
+def stack_hold(scene, name: str) -> int:
+    """The frame a stacked shot stops at and holds: the first at scene["hold_tick"], or its last."""
+    f = footage(name)
+    return f.hold_at(scene["hold_tick"]) if scene.get("hold_tick") else len(f) - 1
 
 
-def stack_frame(scene, top, bottom, local, measurement) -> Image.Image:
+STACK_Y = (150, 960)  # the top of the upper and of the lower panel
+
+
+def stack_frame(scene, top, bottom, local) -> Image.Image:
+    """Two shots one above the other, frame for frame, each with its panel label (scene["panels"])."""
     t = local / FPS
     img = Image.new("RGBA", (W, H), (6, 10, 12, 255))
-    names = scene["stack"]
-    pushes = 1 + 0.04 * smooth((t - resolve("L1", scene)) / 6)
-    layout_y = (150, 960)
+    push = scene.get("push")
+    zoom = 1 + 0.04 * smooth((t - resolve(push, scene)) / 6) if push else 1
     data = []
-    for frame, name, y in ((top, names[0], layout_y[0]), (bottom, names[1], layout_y[1])):
+    for frame, name, y in ((top, scene["stack"][0], STACK_Y[0]), (bottom, scene["stack"][1], STACK_Y[1])):
         f = footage(name)
-        at = min(local, stack_hold(name))
-        if pushes > 1:
-            cw, ch = f.w / pushes, f.h / pushes
+        if zoom > 1:
+            cw, ch = f.w / zoom, f.h / zoom
             frame = frame.resize((f.w, f.h), Image.BILINEAR, box=((f.w - cw) / 2, (f.h - ch) / 2,
                                                                   (f.w + cw) / 2, (f.h + ch) / 2))
-        img.paste(frame.convert("RGBA"), (0, y))
-        data.append(f.telemetry(at))
+        frame = frame.convert("RGBA")
+        img.paste(frame if f.w == W else frame.resize((W, round(f.h * W / f.w))), (0, y))
+        data.append(f.telemetry(min(local, stack_hold(scene, name))))
     draw = ImageDraw.Draw(img)
-    draw.rectangle((0, layout_y[1] - 10, W, layout_y[1]), fill=rgba(INK, 0.5))
+    draw.rectangle((0, STACK_Y[1] - 10, W, STACK_Y[1]), fill=rgba(INK, 0.5))
     a = ease(t / 0.4)
-    draw_panel_labels(draw, layout_y[0], "BEFORE SCHOOL", "a random brain", data[0], a, RED)
-    draw_panel_labels(draw, layout_y[1], "AFTER SCHOOL", "the same brain, taught by the crowd", data[1], a, ACCENT)
-    for o in scene["overlays"]:
-        if o["k"] == "seeds":
-            av = resolve(o["a"], scene)
-            draw_seeds(draw, window(t, av, 1e9), t - av, measurement)
+    for y, d, panel in zip(STACK_Y, data, scene.get("panels", ())):
+        draw_panel_label(draw, y, panel, d, a)
+    draw_overlays(draw, img, scene, t, data)
     return img
+
+
+def draw_panel_label(draw, y0, panel, d, alpha):
+    """A panel's title, subtitle and, when it has one, a number from its telemetry with its unit."""
+    color = getattr(base, panel.get("color", "ACCENT"))
+    count = panel.get("count")
+    box = (SAFE_LEFT, y0 + 24, SAFE_LEFT + 560, y0 + (196 if count else 120))
+    safe(box, panel["title"])
+    draw.rounded_rectangle(box, 16, fill=rgba(PANEL, 0.84 * alpha))
+    draw.rounded_rectangle((box[0], box[1], box[0] + 8, box[3]), 4, fill=rgba(color, alpha))
+    spaced(draw, (box[0] + 30, box[1] + 38), panel["title"], font(40, "Black", True), rgba(INK, alpha), 3, "lm")
+    draw.text((box[0] + 30, box[1] + 78), panel.get("sub", ""), font=font(26, "Medium"), fill=rgba(MUTED, alpha),
+              anchor="lm")
+    if count:
+        value = str(count(d))
+        big = font(64, "Black", True)
+        spaced(draw, (box[0] + 30, box[1] + 134), value, big, rgba(color, alpha), 2, "lm")
+        draw.text((box[0] + 50 + text_width(value, big, 2), box[1] + 140), panel["unit"], font=font(26, "Bold"),
+                  fill=rgba(INK, alpha), anchor="lm")
+    if panel.get("clock", True) and "tick" in d:
+        cbox = (SAFE_RIGHT - 230, y0 + 24, SAFE_RIGHT, y0 + 84)
+        if cbox[3] < SAFE_BOTTOM:
+            draw.rounded_rectangle(cbox, 12, fill=rgba(PANEL, 0.8 * alpha))
+            spaced(draw, (cbox[0] + 115, cbox[1] + 30), f"SIM {mmss(d['tick'] / 60)}", font(30, "Mono"),
+                   rgba(INK, alpha), 2, "mm")
+
+
+def card(scene, t) -> Image.Image:
+    name = "card_" + scene["card"]
+    fn = getattr(SCRIPT, "CARDS", {}).get(scene["card"]) or globals().get(name)
+    return fn(scene, t)
 
 
 # ---------------------------------------------------------------- render, sound and files
 
 
-def render(scenes, captions, measurement, target: Path, cover_at: float, cover: Path) -> None:
+PANEL_Y = 600  # the top of a panel scene's clip
+
+
+def panel_frame(scene, img, local, d) -> Image.Image:
+    """A lab's wide clip across the upright frame, on its own blurred copy, with the scene's overlays."""
+    t = local / FPS
+    f = footage(scene["panel"])
+    y = scene.get("panel_y", PANEL_Y)
+    back = img.resize((round(f.w * H / f.h), H), Image.BILINEAR).crop((0, 0, W, H)) if f.w * H / f.h >= W else \
+        img.resize((W, H), Image.BILINEAR)
+    small = back.resize((W // 8, H // 8), Image.BILINEAR).filter(ImageFilter.GaussianBlur(5))
+    out = Image.blend(small.resize((W, H), Image.BICUBIC), Image.new("RGB", (W, H), (6, 10, 12)), 0.7).convert("RGBA")
+    out.paste(img.convert("RGBA") if f.w == W else img.convert("RGBA").resize((W, round(f.h * W / f.w)),
+                                                                             Image.LANCZOS), (0, y))
+    draw = ImageDraw.Draw(out)
+    draw.rectangle((0, y - 4, W, y - 1), fill=rgba(INK, 0.35))
+    draw.rectangle((0, y + round(f.h * W / f.w), W, y + round(f.h * W / f.w) + 3), fill=rgba(INK, 0.35))
+    draw_overlays(draw, out, scene, t, d)
+    return out
+
+
+def pictures(scene, only: int | None = None):
+    """The scene's frames, without captions; with `only`, just that one frame (for a look)."""
+    span = range(scene["frames"]) if only is None else [only]
+    if scene.get("shot") or scene.get("panel"):
+        name = scene.get("shot") or scene["panel"]
+        f, start = footage(name), scene.get("start", 0)
+        draw = footage_frame if scene.get("shot") else panel_frame
+        if only is not None:
+            frames = iter([f.still((start + only) % len(f) if scene.get("panel") else start + only)])
+        else:
+            frames = f.looped(start, scene["frames"]) if scene.get("panel") else f.frames(start, scene["frames"])
+        for local in span:
+            yield draw(scene, next(frames).copy(), local, f.telemetry((start + local) % len(f)
+                                                                       if scene.get("panel") else start + local))
+    elif scene.get("stack"):
+        names = scene["stack"]
+        if only is not None:
+            top, bottom = (iter([footage(n).still(min(only, stack_hold(scene, n)))]) for n in names)
+        else:
+            top, bottom = (footage(n).frames(0, scene["frames"], stack_hold(scene, n)) for n in names)
+        for local in span:
+            yield stack_frame(scene, next(top), next(bottom), local)
+    else:
+        for local in span:
+            yield card(scene, local / FPS)
+
+
+def render(scenes, captions, target: Path, cover_at: float, cover: Path) -> None:
     enc = subprocess.Popen(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                             "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset",
                             "medium", "-crf", "17", "-pix_fmt", "yuv420p", "-threads", "3", str(target)],
                            stdin=subprocess.PIPE)
     last = None
     for scene in scenes:
-        if scene.get("shot"):
-            f = footage(scene["shot"])
-            frames = f.frames(scene["start"], scene["frames"])
-        elif scene.get("stack"):
-            top, bottom = (footage(n).frames(0, scene["frames"], stack_hold(n)) for n in scene["stack"])
-        for local in range(scene["frames"]):
-            t = local / FPS
-            if scene.get("shot"):
-                out = footage_frame(scene, next(frames).copy(), local, f.telemetry(scene["start"] + local))
-            elif scene.get("stack"):
-                out = stack_frame(scene, next(top), next(bottom), local, measurement)
-            else:
-                out = globals()["card_" + scene["card"]](scene, t)
+        for local, out in enumerate(pictures(scene)):
             now = (scene["at"] + local) / FPS
             if abs(now - cover_at) < 0.5 / FPS:
                 # The cover is the hook's frame without its caption.
@@ -537,59 +588,35 @@ def package(scenes, captions, picture: Path, out: Path, stem: str) -> None:
 # ---------------------------------------------------------------- checks before the render
 
 
-def check(script, scenes, measurement) -> None:
+def check(script, scenes) -> None:
     """Every claim of the voice against the findings, the code or the measurement, and the
-    footage against what the voice says it shows. A failure stops the render."""
+    footage against what the voice says it shows (the script's check). A failure stops the render."""
     for claim in script.CLAIMS:
         if "quote" in claim:
             path, *quotes = claim["quote"]
             text = (REPO / path).read_text()
             for quote in quotes:
                 assert quote in text, f"claim '{claim['say']}': {path} no longer says: {quote}"
-    script.check_measurement(measurement)
     seconds = sum(s["seconds"] for s in scenes)
-    assert 20 <= seconds <= 60, f"the short lasts {seconds:.1f} s"
-    by_id = {s["id"]: s for s in scenes}
-    # The meadows on screen are the measured ones: the same food eaten at 30 simulated seconds.
-    ticks = script.SECONDS * 60
-    for name, side in (("before", "before"), ("after", "after")):
-        d = next(d for d in footage(name).track if d["tick"] >= ticks)
-        assert d["tick"] == ticks, f"{name}: no frame at tick {ticks}"
-        assert d["t"]["eaten"] == measurement[side][str(script.SEED)], \
-            f"{name}: {d['t']['eaten']} eaten on screen, {measurement[side][str(script.SEED)]} measured"
-    # When the voice says "thirty seconds in", both meadows show the thirtieth second.
-    proof = by_id["proof"]
-    line, offset = proof["sync"]
-    at = round((proof["line_starts"][line] + offset) * FPS)
-    for name, side in zip(proof["stack"], ("before", "after")):
-        shown = footage(name).telemetry(min(at, stack_hold(name)))
-        assert shown["tick"] == ticks, f"{name} is not at {script.SECONDS} s when the voice says so"
-        assert shown["t"]["eaten"] == measurement[side][str(script.SEED)], f"{name} shows another number"
-        last = footage(name).telemetry(min(proof["frames"], stack_hold(name)))
-        assert last == shown, f"{name} moves on after the voice said its number"
-    # The swap shows the pupil's goal while the label says it is food.
-    swap = by_id["swap"]
-    a = round(resolve(swap["overlays"][0]["a"], swap) * FPS)
-    shown = [footage("pupil").telemetry(swap["start"] + k) for k in range(a, swap["frames"])]
-    with_goal = sum(1 for d in shown if d.get("sub", {}).get("goal"))
-    assert with_goal >= 0.9 * len(shown), f"the pupil has a goal in only {with_goal} of {len(shown)} frames"
-    # The hook and the end follow a living grazer.
-    for scene in (by_id["hook"], by_id["end"]):
-        assert all(footage("pupil").telemetry(scene["start"] + k).get("sub") for k in range(scene["frames"])), \
-            f"{scene['id']}: the subject is lost"
+    shortest, longest = getattr(script, "LENGTH", (20, 60))
+    assert shortest <= seconds <= longest, f"the short lasts {seconds:.1f} s"
+    script.check(sys.modules[__name__], {s["id"]: s for s in scenes})
 
 
-def compose(scene, local, captions, measurement) -> Image.Image:
+def measurement() -> dict:
+    path = WORK / "measurement.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def subject_lives(scene) -> bool:
+    """Whether the shot's subject is on screen in every frame of the scene."""
+    f = footage(scene["shot"])
+    return all(f.telemetry(scene["start"] + k).get("sub") for k in range(scene["frames"]))
+
+
+def compose(scene, local, captions) -> Image.Image:
     """One frame of the short, for a look: as render() draws it, without the crossfade."""
-    t = local / FPS
-    if scene.get("shot"):
-        f = footage(scene["shot"])
-        out = footage_frame(scene, f.still(scene["start"] + local).copy(), local, f.telemetry(scene["start"] + local))
-    elif scene.get("stack"):
-        top, bottom = (footage(n).still(min(local, stack_hold(n))) for n in scene["stack"])
-        out = stack_frame(scene, top, bottom, local, measurement)
-    else:
-        out = globals()["card_" + scene["card"]](scene, t)
+    out = next(pictures(scene, local))
     now = (scene["at"] + local) / FPS
     draw = ImageDraw.Draw(out)
     for a, b, text in captions:
@@ -598,11 +625,11 @@ def compose(scene, local, captions, measurement) -> Image.Image:
     return out.convert("RGB")
 
 
-def contact_sheet(scenes, captions, measurement, path: Path, per_scene: int = 4) -> None:
+def contact_sheet(scenes, captions, path: Path, per_scene: int = 4) -> None:
     """Frames from every scene side by side, a row per scene, for a look before the render."""
     tiles = []
     for scene in scenes:
-        row = [compose(scene, round((k + 0.5) * scene["frames"] / per_scene), captions, measurement)
+        row = [compose(scene, round((k + 0.5) * scene["frames"] / per_scene), captions)
                for k in range(per_scene)]
         tiles.append(row)
     tw, th = W // 4, H // 4
@@ -621,20 +648,21 @@ def main() -> None:
     number, out = sys.argv[1], Path(sys.argv[2])
     if number == "--sheet":
         number, out = out.name, None
+    # A script's drawing functions `import cut` and get this module, not a second copy.
+    sys.modules["cut"] = sys.modules[__name__]
     SCRIPT = importlib.import_module(f"short{number}")
     entry = catalog_short(number)
     stem = f"{number}-{entry['slug']}"
     scenes = layout(SCRIPT)
-    measurement = json.loads((WORK / "measurement.json").read_text())
-    check(SCRIPT, scenes, measurement)
+    check(SCRIPT, scenes)
     captions = caption_times(scenes)
     if out is None:
-        contact_sheet(scenes, captions, measurement, WORK / "sheet.png")
+        contact_sheet(scenes, captions, WORK / "sheet.png")
         print(f"cut: {WORK / 'sheet.png'}")
         return
     out.mkdir(parents=True, exist_ok=True)
     picture = WORK / "picture.mp4"
-    render(scenes, captions, measurement, picture, cover_at=1.6, cover=out / f"{stem}-cover.png")
+    render(scenes, captions, picture, cover_at=getattr(SCRIPT, "COVER_AT", 1.6), cover=out / f"{stem}-cover.png")
     package(scenes, captions, picture, out, stem)
 
 

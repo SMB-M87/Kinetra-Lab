@@ -42,7 +42,7 @@ undo() {
 git -C "$repo" apply "$script/../releases/v0_2_0/director.patch"
 git -C "$repo" apply "$script/shorts.patch"
 trap undo EXIT
-cmake --build "$build" --target kinetra_evo --parallel 3
+cmake --build "$build" --target kinetra_evo kinetra_capture --parallel 3
 "$python" -m pip install --quiet Pillow==11.3.0
 
 for short in "$@"; do
