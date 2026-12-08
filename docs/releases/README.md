@@ -1,6 +1,6 @@
 # Releases and videos
 
-Every version of Kinetra-Lab is a release with a text that says what changed, a video that shows it and a zip to try it, so that someone who was not there can follow the project and learn from it. Nothing is released between two versions. This page lists them, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
+Every version of Kinetra-Lab is a release with a text that says what changed and a zip to try it, and a video that shows it, posted on YouTube with the version's shorts, so that someone who was not there can follow the project and learn from it. Nothing is released between two versions. This page lists them, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
 
 ## Table of contents
 

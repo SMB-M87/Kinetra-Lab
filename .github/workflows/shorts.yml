@@ -1,32 +1,39 @@
-# Renders the vertical shorts of tools/capture/shorts and attaches them to the DRAFT release
-# "Shorts week 1" (tag shorts-week-1), from which the user downloads them on a phone and posts
-# them by hand on X and YouTube Shorts. See tools/capture/shorts/README.md.
+# Renders a version's vertical shorts (tools/capture/shorts/<version>/) and attaches them to the
+# version's DRAFT release "Video vX.Y.Z", beside its tour video, from which the user downloads
+# them on a phone and posts them by hand on X and YouTube Shorts. See
+# tools/capture/shorts/README.md and tools/release/README.md#versions.
 #
-# - Only workflow_dispatch: nothing renders on a push or a tag. Run it on the branch that holds
-#   the shorts' pipeline (the workflow runs from the chosen ref).
-# - The "shorts" input names the shorts to render ("01", "01 02 05", or "all"); each renders in a
-#   job of its own, side by side.
+# - workflow_dispatch renders the chosen version's shorts from the chosen branch: "shorts" names
+#   them ("01", "01 02 05", or "all"). Each renders in a job of its own, side by side. Run by
+#   hand while a version is prepared, to watch the shorts before the tag.
+# - A tag v* renders all of that version's shorts from the tagged commit, so the draft holds the
+#   shorts of what was released; a version without a folder of shorts gets none.
 # - The release stays a draft and is never published: a draft is seen only by people with push
-#   access, and its tag is not created until it is published. A second run replaces the files
-#   of the shorts it rendered and the whole text (the posting schedule); the files of shorts it
-#   did not render stay.
+#   access, and its tag is not created until it is published. A run replaces the files of the
+#   shorts it rendered and the shorts' section of the text (the posting schedule); the tour's
+#   files and section and the files of shorts it did not render stay.
 #
 name: Shorts
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version whose shorts to render, such as v0.2.0 (tools/capture/shorts/v0_2_0)"
+        required: true
+        default: "v0.2.0"
       shorts:
         description: "Shorts to render, such as 01 or 01 02 05, or all"
         required: true
-        default: "01"
+        default: "all"
 
 permissions:
   contents: read
 
 env:
-  TAG: shorts-week-1
-  TITLE: Shorts week 1
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
 
 jobs:
   plan:
@@ -35,18 +42,35 @@ jobs:
     outputs:
       shorts: ${{ steps.list.outputs.shorts }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/capture/shorts
+
       - name: List the shorts to render
         id: list
         env:
-          WANTED: ${{ inputs.shorts }}
+          WANTED: ${{ github.ref_type == 'tag' && 'all' || inputs.shorts }}
         run: |
-          if [[ $WANTED == all ]]; then
-            WANTED=$(seq -w 1 10 | tr '\n' ' ')
+          if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a version::\"$VERSION\" is not of the form v1.2.3."
+            exit 1
           fi
+          folder="tools/capture/shorts/${VERSION//./_}"
+          have=$(cd "$folder" 2> /dev/null && ls short[0-9][0-9].py 2> /dev/null | sed 's/short\(..\)\.py/\1/' | tr '\n' ' ' || true)
+          if [[ -z $have ]]; then
+            if [[ $GITHUB_REF_TYPE == tag ]]; then
+              echo "::notice title=No shorts::$VERSION has no shorts in $folder; nothing to render."
+              echo "shorts=[]" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error title=No shorts::$VERSION has no shorts in $folder."
+            exit 1
+          fi
+          [[ $WANTED != all ]] || WANTED=$have
           json="["
           for n in $WANTED; do
-            if [[ ! $n =~ ^(0[1-9]|10)$ ]]; then
-              echo "::error title=Not a short::\"$n\" is not one of 01 to 10."
+            if [[ " $have " != *" $n "* ]]; then
+              echo "::error title=Not a short::\"$n\" is not one of $VERSION's shorts: $have"
               exit 1
             fi
             json+="\"$n\","
@@ -55,6 +79,7 @@ jobs:
 
   render:
     needs: plan
+    if: needs.plan.outputs.shorts != '[]'
     runs-on: ubuntu-24.04
     # A short renders in some fifteen minutes after the build; the limit leaves room.
     timeout-minutes: 90
@@ -86,7 +111,7 @@ jobs:
         run: tools/capture/setup_voice.sh
 
       - name: Render short ${{ matrix.short }}
-        run: tools/capture/shorts/film.sh build-graphics dist "${{ matrix.short }}"
+        run: tools/capture/shorts/film.sh build-graphics dist "$VERSION" "${{ matrix.short }}"
 
       - name: List the files
         run: ls -l dist
@@ -101,59 +126,33 @@ jobs:
   publish:
     needs: render
     # The shorts that rendered are attached even when another failed.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.render.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
-    # Two runs write the same draft: one at a time.
+    # tour.yml writes the same draft: one at a time.
     concurrency:
-      group: shorts-publish
+      group: video-draft
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/release
+
       - uses: actions/download-artifact@v4
         with:
           pattern: short-*
           path: dist
           merge-multiple: true
 
-      - name: Attach the shorts to the draft release
+      - name: Attach the shorts to the version's video draft
         run: |
           ls -l dist
-          # The posting schedule: every render writes the same text, for all ten shorts.
-          notes=dist/shorts-week-1-release.md
-          # A draft is not found by its tag (GET releases/tags/... returns only published
-          # ones), and the list may give a draft's tag as "untagged-...", so it is looked up
-          # in the list by its tag or its title, the oldest first. Never published here.
-          id=$(gh api "repos/$GH_REPO/releases?per_page=100" \
-            --jq "[.[] | select(.draft and (.tag_name == \"$TAG\" or .name == \"$TITLE\"))]
-                  | sort_by(.created_at) | .[0].id // empty")
-          if [[ -z $id ]]; then
-            id=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="$TITLE" \
-              -f target_commitish="$GITHUB_SHA" -F draft=true -F prerelease=false \
-              -F body=@"$notes" --jq .id)
-          else
-            gh api -X PATCH "repos/$GH_REPO/releases/$id" -f name="$TITLE" -F draft=true \
-              -f target_commitish="$GITHUB_SHA" -F body=@"$notes" > /dev/null
-          fi
-          for file in dist/[0-9][0-9]-*; do
-            name=${file##*/}
-            # A file of an earlier run with this name is replaced.
-            for old in $(gh api "repos/$GH_REPO/releases/$id/assets?per_page=100" \
-                --jq ".[] | select(.name == \"$name\") | .id"); do
-              gh api -X DELETE "repos/$GH_REPO/releases/assets/$old"
-            done
-            case $name in
-              *.mp4) type=video/mp4 ;;
-              *.png) type=image/png ;;
-              *) type=text/plain ;;
-            esac
-            gh api -X POST "https://uploads.github.com/repos/$GH_REPO/releases/$id/assets?name=$name" \
-              -H "Content-Type: $type" --input "$file" --jq .name
-          done
-          url=$(gh api "repos/$GH_REPO/releases/$id" --jq .html_url)
-          echo "::notice title=Draft release::$url"
-          echo "Draft release: $url" >> "$GITHUB_STEP_SUMMARY"
+          # The shorts' section of the text: every render writes the same, for all the shorts.
+          url=$(tools/release/video_draft.sh put "$VERSION" shorts dist/shorts-release.md dist/[0-9][0-9]-* | tail -1)
+          echo "::notice title=Video draft::$url"
+          echo "Video draft: $url" >> "$GITHUB_STEP_SUMMARY"
