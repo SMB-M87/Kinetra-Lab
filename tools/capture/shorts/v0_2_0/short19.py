@@ -16,11 +16,11 @@ SCENES = sc.comparison(
     beats=[
         ("setup", ["On top, reciprocal avoidance: each takes half of every dodge, and the jam turns into a spiral.",
                    "Below, legacy steering: forces push them apart."], []),
-        ("watch", ["Below, there's no spiral. They bunch up in the middle, and come out late."],
-         [sc.seam_label(STACK_Y, "NO SPIRAL", "a knot in the middle", "L0+1.0", color="RED")]),
         ("numbers", ["Over thirty seeds of every showcase, the old steering touched more than four times as often, "
                      "and finished over a third fewer trips."],
          [sc.seam_label(STACK_Y, "4× THE TOUCHES", "and 37 % fewer trips a minute", "L0+1.0", color="FIRE")]),
+        ("watch", ["Watch the bottom again: no spiral. They bunch up in the middle, and come out late."],
+         [sc.seam_label(STACK_Y, "NO SPIRAL", "a knot in the middle", "L0+0.3", color="RED")]),
     ],
     end="Spiral or knot: which one would you ship?")
 
