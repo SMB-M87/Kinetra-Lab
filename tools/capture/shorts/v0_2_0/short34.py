@@ -15,14 +15,13 @@ SCENES = sc.comparison(
     panels=sc.traffic_panels("CORRIDOR TRAFFIC"), hook_at=110,
     hook="Two robots stuck nose to nose. On top, one rule gets them out.",
     beats=[
-        ("setup", ["They start inside a one-lane corridor, facing each other. Top: corridor traffic on. Bottom: "
-                   "off."], []),
-        ("watch", ["On top, after a moment, one of them reverses to its room and lets the other through. Below, "
-                   "nobody moves. For the rest of the clip."],
-         [sc.seam_label(STACK_Y, "ONE BACKS OUT", "corridor retreat", "L0+1.0", color="ACCENT"),
-          ]),
+        ("setup", ["They start inside a one-lane corridor, facing each other."], []),
+        # The top pair parts about three seconds in, as this line begins.
+        ("watch", ["On top, with corridor traffic on, one of them reverses to its room and lets the other through. "
+                   "Below, with it off, nobody moves. For the rest of the clip."],
+         [sc.seam_label(STACK_Y, "ONE BACKS OUT", "corridor retreat", "L0+0.3", color="ACCENT")]),
         ("rule", ["The rule: both stuck for six tenths of a second, then the shortest safe way out wins."],
-         [sc.seam_label(STACK_Y, "0.6 S, THEN SHORTEST", "safe way out wins", "L0+1.0", color="FIRE")]),
+         [sc.seam_label(STACK_Y, "STUCK 0.6 SECONDS", "then the shortest safe way out", "L0+1.0", color="FIRE")]),
     ],
     end="Should robots negotiate, or follow a rule like this?")
 
