@@ -13,7 +13,6 @@ Writes NN-slug.mp4, NN-slug-cover.png and NN-slug.srt into OUTPUT-DIRECTORY.
 """
 from __future__ import annotations
 
-import importlib
 import json
 import math
 import os
@@ -31,6 +30,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 sys.path.append(str(HERE.parent / "releases" / "v0_2_0"))
+
+import shorts_version  # noqa: E402  the version's catalog and scripts
 
 import edit as base  # noqa: E402  the v0.2.0 edit: fonts, colors, easing, labels, timeline rules
 import music  # noqa: E402
@@ -677,7 +678,7 @@ def main() -> None:
         number, out = out.name, None
     # A script's drawing functions `import cut` and get this module, not a second copy.
     sys.modules["cut"] = sys.modules[__name__]
-    SCRIPT = importlib.import_module(f"short{number}")
+    SCRIPT = shorts_version.script(number)
     entry = catalog_short(number)
     stem = f"{number}-{entry['slug']}"
     scenes = layout(SCRIPT)

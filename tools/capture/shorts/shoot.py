@@ -12,7 +12,6 @@ Usage: shoot.py KINETRA_EVO SHORT   (KINETRA_FILM_WORK set by film.sh; kinetra_c
 """
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import subprocess
@@ -97,7 +96,8 @@ def capture(tool: str, name: str, scene: str, crop: str) -> None:
 def main() -> None:
     evo, number = sys.argv[1], sys.argv[2]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    script = importlib.import_module(f"short{number}")
+    import shorts_version
+    script = shorts_version.script(number)
     for name, seconds, args in getattr(script, "WORLDS", []):
         world(evo, name, seconds, args)
     if hasattr(script, "measure"):
