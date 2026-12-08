@@ -19,10 +19,11 @@ SCENES = sc.explainer(
          [sc.label("2.4 UNITS", "the exit", "L0+0.6", "L1"),
           sc.label("0.9 UNITS", "each agent", "L0+2.4", "L1"),
           sc.label("TWO ABREAST", "never three", "L1+0.3", color="FIRE")]),
-        ("funnel", ["Watch the crowd funnel into the gap, without anyone in charge of the queue."],
-         [sc.label("NO QUEUE", "nobody in charge", "L0+1.0")]),
+        # The clip's crowd stands on the far side after the setup and funnels back after that.
         ("back", ["On the far side they find their places. Then all sixteen come back."],
          [sc.label("AND BACK", "the showcase repeats", "L0+0.8")]),
+        ("funnel", ["Watch the crowd funnel into the gap, without anyone in charge of the queue."],
+         [sc.label("NO QUEUE", "nobody in charge", "L0+1.0")]),
     ],
     end="Wider door, or fewer agents: which would you change?")
 
