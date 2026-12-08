@@ -11,5 +11,7 @@ namespace capture {
 /// help lists them. Each pair of a comparison (`-on-clip` and `-off-clip`) starts its session,
 /// opens the debug menu, clicks the same number of rows and closes it again before it
 /// records, so both clips start at the same step and differ only in the rule switched off.
+/// Doorway, Corridor, Crossing and every i4sim pair also turn the AIDS layer on for every
+/// body, which draws and changes nothing else.
 std::vector<Scene> short_scenes();
 } // namespace capture
