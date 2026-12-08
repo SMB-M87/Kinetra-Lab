@@ -172,11 +172,16 @@ def layout(script) -> list[dict]:
             # The scene goes on from the one before, and its first line starts at footage frame `cue`.
             assert scene.get("start") == "on" and out, f"{scene['id']}: a cue needs start='on'"
             scene["lead"] = max(0.2, (scene["cue"] - out[-1]["start"] - out[-1]["frames"]) / FPS)
-        starts, cursor = [], scene.get("lead", 0.4)
+        # A number among the lines is a pause of that many seconds, a beat before the next line.
+        starts, texts, cursor = [], [], scene.get("lead", 0.4)
         for text in scene["lines"]:
+            if isinstance(text, (int, float)):
+                cursor += text
+                continue
             starts.append(cursor)
+            texts.append(text)
             cursor += wav_seconds(text) + GAP
-        scene["line_starts"] = starts
+        scene["lines"], scene["line_starts"] = texts, starts
         scene["seconds"] = cursor - GAP + scene.get("tail", 0.4)
         scene["frames"] = round(scene["seconds"] * FPS)
         scene["at"] = round(t * FPS)
@@ -396,6 +401,15 @@ def ov_tag(draw, img, scene, o, t, alpha, age, d):
 def ov_label(draw, img, scene, o, t, alpha, age, d):
     """A fixed label: o["x"], o["y"], o["text"], o.get("sub"), o.get("color")."""
     tag(draw, o["x"], o["y"], o["text"], o.get("sub"), alpha, getattr(base, o.get("color", "ACCENT")))
+
+
+def ov_timer(draw, img, scene, o, t, alpha, age, d):
+    """A label that counts up from footage frame o["from"]: o["text"] with {t} as m:ss, and o.get("sub").
+    Before that frame it waits; footage plays at FPS frames a second, as fast as the simulation."""
+    seconds = (scene["start"] + t * FPS - o["from"]) / FPS
+    if seconds >= 0:
+        tag(draw, o["x"], o["y"], o["text"].format(t=mmss(seconds)), o.get("sub"), alpha,
+            getattr(base, o.get("color", "RED")))
 
 
 def ov_header(draw, img, scene, o, t, alpha, age, d):

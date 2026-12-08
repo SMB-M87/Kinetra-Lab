@@ -19,7 +19,9 @@ import speak  # noqa: E402  the v0.2.0 voice step
 
 def main() -> None:
     script = shorts_version.script(sys.argv[1])
-    speak.SCENES = script.SCENES
+    # A number among a scene's lines is a pause (cut.py), nothing to speak.
+    speak.SCENES = [dict(scene, lines=[line for line in scene["lines"] if isinstance(line, str)])
+                    for scene in script.SCENES]
     speak.main()
 
 
