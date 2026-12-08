@@ -1,34 +1,38 @@
-"""Short 16, "Corridor, old steering": Corridor twice, reciprocal avoidance above, legacy below.
+"""Short 16, "Guess which one is my old code: the crossing": Crossing twice, from the same step.
 
-Under legacy steering the two groups meet head-on in the middle of the corridor and push until
-they squeeze through; above, they slip past each other.
+Two groups of six cross at right angles. Under legacy steering, here the lower clip, one agent
+is pushed onto the corner of a block and left behind while the others go on; under reciprocal
+avoidance both groups cross and arrive together. The AIDS layer's grey trails show the detour.
 """
 import showcases as sc
 
-CAPTURES = sc.pair("demo", "corridor", sc.DEMO_CROP)
+CAPTURES = sc.pair("demo", "crossing", sc.DEMO_CROP)
 STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
 
-HOOK = ("SAME CORRIDOR, OLD STEERING", "WATCH THE MIDDLE")
+HOOK = ("ONE OF THESE IS MY OLD CODE", "WHO GETS LEFT BEHIND?")
 
 SCENES = sc.comparison(
-    panels=sc.DEMO_PANELS, hook_at=170,
-    hook="Same corridor, same twelve agents. The bottom one runs my old steering.",
+    panels=sc.DEMO_PANELS, hook_at=260, reveal=2,
+    hook=["Two groups cross. One of them leaves somebody behind.", 0.3, "Which one is my old code?"],
     beats=[
-        ("setup", ["On top, reciprocal avoidance. Below, legacy steering, where forces push agents apart.",
-                   sc.DEMO_AIDS_LINE],
-         [sc.aids_label(STACK_Y, "demo", "L1", "L1+3.5")]),
-        ("watch", ["In the middle, the top groups slip past each other. Below, they meet head-on, and push, until "
-                   "they squeeze through."],
-         [sc.seam_label(STACK_Y, "HEAD-ON", "legacy steering pushes", "L0+0.3", color="RED")]),
-        ("numbers", ["Over thirty seeds of every showcase, the old steering touched more than four times as often, "
-                     "and finished over a third fewer trips."],
-         [sc.seam_label(STACK_Y, "4× THE TOUCHES", "and 37 % fewer trips a minute", "L0+1.0", color="FIRE")]),
+        ("setup", ["Same crossing, same agents, same start.", "Only the steering differs."], []),
+        ("watch", ["Count them as they arrive.", 1.2, "One's missing."], []),
+        ("reveal", ["Bottom: my old code. It pushed one agent onto the corner of a block,",
+                    "and left it to find its own way round.", "Top: the new code. Everyone arrives together."],
+         [sc.seam_label(STACK_Y, "LEFT BEHIND", "pushed onto a corner", "L0+0.4", color="RED")]),
+        ("aids", ["The grey trails show where each one has been.", 0.3, "Including the scenic route."],
+         [sc.aids_label(STACK_Y, "demo", "L0+0.3")]),
     ],
-    end="Pushing through, or sharing the dodge: which looks more human to you?")
+    end="Would you have waited for the straggler?")
 
 CAPTIONS = {}
 
-CLAIMS = sc.LEGACY_CLAIMS + [sc.DEMO_AIDS_CLAIM, sc.LEGACY_NUMBERS]
+CLAIMS = sc.LEGACY_CLAIMS + [
+    sc.DEMO_AIDS_CLAIM,
+    dict(say="two groups of six cross at right angles",
+         quote=("labs/demo/README.md", "| Corridor, Crossing | Two groups of six swap ends through a corridor, or "
+                                       "cross at right angles")),
+]
 
 
 def check(c, by_id) -> None:

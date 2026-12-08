@@ -1,42 +1,40 @@
-"""Short 15, "Twelve agents, one corridor": Demo's Corridor, two groups of six swap ends.
+"""Short 15, "Guess which one is my old code: the corridor": Corridor twice, from the same step.
 
-One idea: two groups pass through each other in a corridor without a plan for who goes first;
-the showcase repeats on its own. The picture is Demo's own Corridor clip from the gallery.
+Two groups of six swap ends through a corridor. Under legacy steering, here the upper clip,
+they meet head-on in the middle and push until they squeeze through; under reciprocal
+avoidance they slip past each other. The AIDS layer's pink rings mark the encounters.
 """
 import showcases as sc
 
-CAPTURES = [("clip", "demo-corridor-clip", sc.DEMO_CROP)]
+CAPTURES = sc.pair("demo", "corridor", sc.DEMO_CROP)
+STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
 
-HOOK = ("TWELVE AGENTS, ONE CORRIDOR", "BOTH ENDS AT ONCE")
-HEADER = sc.header("DEMO · CORRIDOR", "the lab's own debug view: lines are routes")
+HOOK = ("ONE OF THESE IS MY OLD CODE", "WATCH THE MIDDLE")
 
-SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=110,
-    hook="Twelve agents, one corridor, and both ends start at once.",
+SCENES = sc.comparison(
+    panels=sc.DEMO_PANELS, hook_at=170, reveal=2, old_on_top=True,
+    hook=["Two groups meet in a corridor.", 0.3, "One of these runs my old code."],
     beats=[
-        ("setup", ["Two groups of six swap ends, through a corridor seven units wide and twenty-eight long."],
-         [sc.label("6 + 6 SWAP ENDS", "7 units wide, 28 long", "L0+0.6")]),
-        ("pass", ["Nobody decides who goes first. In the middle they slip between each other, each one dodging "
-                  "only the agents it meets."],
-         [sc.label("NO PLAN", "only the agents it meets", "L0+1.0", color="FIRE")]),
-        ("again", ["Then a pause, and back again. A showcase repeats on its own, as long as you watch."],
-         [sc.label("REPEATS", "no input needed", "L0+1.0")]),
+        ("setup", ["Same corridor, same twelve agents, same start.", "A, or B?"], []),
+        ("watch", ["Watch the middle.", 0.6, "One side slips past.", 0.3, "The other side... negotiates."], []),
+        ("reveal", ["The pushy one, on top, is my old code.", "Forces shove them apart until they squeeze through.",
+                    "Below: the new code. Everyone takes half of the dodge."],
+         [sc.seam_label(STACK_Y, "HEAD-ON", "my old code pushes", "L0+0.4", color="RED", at="upper")]),
+        ("aids", ["The pink rings are encounters: two agents that have noticed each other.", 0.3,
+                  "Like eye contact in a hallway."],
+         [sc.aids_label(STACK_Y, "demo", "L0+0.3", sub="pink rings: two agents meet")]),
     ],
-    end="How many agents could this corridor take before it jams?")
+    end="Which one walks more like people do?")
 
-CAPTIONS = {"Two groups of six swap ends, through a corridor seven units wide and twenty-eight long.":
-            "Two groups of six swap ends, through a corridor 7 units wide and 28 long."}
+CAPTIONS = {}
 
-CLAIMS = [
-    dict(say="two groups of six swap ends through a corridor 7 units wide and 28 long",
-         quote=("labs/demo/src/world/scenarios.cpp", "/// Two groups of six swap ends through a corridor 7 units wide "
-                                                     "and 28 long.")),
-    dict(say="each avoids only its neighbours",
-         quote=("external/Kinetra/docs/engine/navigation.md", "Cooperative neighbors share pairwise corrections "
-                                                              "equally")),
-    dict(say="a showcase repeats on its own", quote=("labs/demo/README.md", "so the motion repeats without input")),
+CLAIMS = sc.LEGACY_CLAIMS + [
+    sc.DEMO_AIDS_CLAIM,
+    dict(say="two groups of six swap ends through a corridor",
+         quote=("labs/demo/README.md", "| Corridor, Crossing | Two groups of six swap ends through a corridor")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 400, "clip")
+    sc.same_length(c, "on", "off")
+    sc.long_enough(c, 880, "on")

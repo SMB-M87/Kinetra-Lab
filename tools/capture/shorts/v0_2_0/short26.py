@@ -1,44 +1,41 @@
-"""Short 26, "A swarm on a figure eight": Demo's Swarm, thirty agents around one lure.
+"""Short 26, "Who waits at the crossing?": i4sim's Junction crossing.
 
-One idea: the agents' places around the lure are a sunflower spiral, which packs them evenly,
-and the pillar at the crossing of the eight splits the swarm. The picture is Demo's own Swarm
-clip from the gallery, in which the lure crosses its pillar.
+One idea: a one-cell crossing is a gate: first come, first served, and only with a free exit on
+the far side; the other mover waits at a stop line until the first has passed. The picture is
+i4sim's own showcase clip from the gallery.
 """
 import showcases as sc
 
-CAPTURES = [("clip", "demo-swarm-clip", sc.DEMO_CROP)]
+CAPTURES = [sc.i4sim_capture("clip", "junction-crossing")]
 
-HOOK = ("THIRTY AGENTS", "ONE MOVING POINT")
-HEADER = sc.header("DEMO · SWARM", "the lab's own debug view")
+HOOK = ("TWO ROBOTS, ONE CROSSING", "SOMEBODY HAS TO WAIT")
+HEADER = sc.header("I4SIM · JUNCTION CROSSING", "the factory simulation's own debug view")
 
 SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=200,
-    hook="Thirty agents chase one moving point around a figure eight.",
+    panel_y=440, header=HEADER, hook_at=180,
+    hook=["Two robots, one crossing.", 0.3, "Somebody has to wait."],
     beats=[
-        ("setup", ["One lure runs a figure eight. Thirty agents swarm around it, and right at the crossing stands "
-                   "a pillar."],
-         [sc.label("30 AGENTS", "one lure, one figure eight", "L0+0.6")]),
-        # The swarm reaches the pillar again just after the setup.
-        ("pillar", ["At the crossing, the swarm flows around the pillar, and closes behind it."],
-         [sc.label("THE PILLAR", "at the crossing of the eight", "L0+0.3")]),
-        ("sunflower", ["Their places around the lure are laid out like the seeds of a sunflower: a spiral that packs "
-                       "them evenly."],
-         [sc.label("SUNFLOWER", "a spiral of even places", "L0+1.4", color="FIRE")]),
+        ("setup", ["This is i4sim, my factory simulation.", "Two movers head for the same crossing, one cell wide."],
+         [sc.label("ONE-CELL CROSSING", "two movers", "L1+0.4")]),
+        ("gate", ["The crossing is a gate. First come, first served,", "and only if the exit on the far side is free."],
+         [sc.label("FIRST COME", "first served", "L0+0.8", "L1"),
+          sc.label("FREE EXIT", "or nobody enters", "L1+0.2", color="FIRE")]),
+        ("wait", ["So the other one waits at a stop line until the first has passed.", 0.3, "No honking."],
+         [sc.label("STOP LINE", "wait until it has passed", "L0+0.6")]),
     ],
-    end="What should a swarm do when its leader runs into a wall?")
+    end="First come, first served: fair, or too simple for a factory?")
 
 CAPTIONS = {}
 
 CLAIMS = [
-    dict(say="thirty agents swarm around one lure on a figure eight whose crossing holds a pillar",
-         quote=("labs/demo/src/world/scenarios.cpp", "/// Thirty agents swarm around one lure on a figure eight, whose "
-                                                     "crossing holds a pillar.")),
-    dict(say="a sunflower spiral packs their places evenly",
-         quote=("labs/demo/src/world/scenarios.cpp", "// A sunflower spiral packs the slots evenly")),
-    dict(say="the clip shows the lure cross its pillar",
-         quote=("tools/capture/src/scenes/scenes.cpp", "Swarm's lure crosses its pillar")),
+    dict(say="one mover waits until the other has crossed",
+         quote=("labs/i4sim/blueprints/README.md", "Junction traffic: one mover waits until the other has crossed")),
+    dict(say="the crossing is a gate: first come, first served, and only with a free exit",
+         quote=("labs/i4sim/README.md", "first come, first served, and only with a free exit pocket")),
+    dict(say="the others wait at stop lines",
+         quote=("docs/factory-simulation-architecture.md", "Non-admitted approaches get temporary stop lines enforced")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 350, "clip")
+    sc.long_enough(c, 340, "clip")

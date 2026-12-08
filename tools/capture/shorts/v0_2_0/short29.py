@@ -1,34 +1,46 @@
-"""Short 29, "Rally, old steering": Rally twice, reciprocal avoidance above, legacy below.
+"""Short 29, "I deleted one rule: the corridor": Corridor passing twice, corridor traffic on and off.
 
-Under legacy steering the forty agents arrive at their block of slots in a heap that never
-quite settles; above, the block fills and stands still.
+Without the rule both movers enter the corridor and meet nose to nose in the middle, where they
+stay: neither can pass, neither backs out (corridor recovery is part of the rule), and SAFETY
+STOP keeps them from touching. A counter runs from the moment they stand stuck.
 """
 import showcases as sc
 
-CAPTURES = sc.pair("demo", "rally", sc.DEMO_CROP)
-STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
+CAPTURES = sc.i4sim_pair("corridor-passing")
+STACK_Y = sc.stack_y(sc.I4SIM_CROPS["corridor-passing"][1])
 
-HOOK = ("FORTY AGENTS, OLD STEERING", "WATCH THEM PARK")
+HOOK = ("I DELETED ONE RULE", "ONE LANE, TWO ROBOTS")
 
 SCENES = sc.comparison(
-    panels=sc.DEMO_PANELS, hook_at=560,
-    hook="Forty agents park in a block. Below, my old steering can't make them stand still.",
+    panels=sc.traffic_panels("CORRIDOR TRAFFIC"), hook_at=220, keep=(1, sc.stuck_timer(STACK_Y, 60, "L1")),
+    hook=["One lane. Two robots.", 0.3, "I deleted the rule that says who goes first."],
     beats=[
-        ("setup", ["On top, reciprocal avoidance. Below, legacy steering, where forces push agents apart."], []),
-        ("watch", ["Both crowds weave through the pillars. On top, the block fills, and stands. Below, they keep "
-                   "pushing each other out of their places."],
-         [sc.seam_label(STACK_Y, "NEVER SETTLES", "pushing out of place", "L0+2.6", color="RED")]),
-        ("numbers", ["Over thirty seeds of every showcase, the old steering touched more than four times as often, "
-                     "and finished over a third fewer trips."],
-         [sc.seam_label(STACK_Y, "4× THE TOUCHES", "and 37 % fewer trips a minute", "L0+1.0", color="FIRE")]),
+        ("setup", ["Top: corridor traffic on, so they take turns.", "Bottom: rule deleted. Same robots, same start."],
+         []),
+        ("watch", ["Bottom: they both drive in at once,", "and meet nose to nose in the middle.", 0.6,
+                   "Neither backs out. Why would it? Nobody told it to."], []),
+        ("aids", ["The pink frames show whom each robot is watching.", 0.3,
+                  "Up top, they've long since swapped ends."],
+         [sc.aids_label(STACK_Y, "i4sim", "L0+0.3")]),
     ],
-    end="Have you ever parked like the bottom crowd?")
+    end="So who should back up?")
 
 CAPTIONS = {}
 
-CLAIMS = sc.LEGACY_CLAIMS + [sc.LEGACY_NUMBERS]
+CLAIMS = [
+    sc.I4SIM_AIDS_CLAIM,
+    sc.I4SIM_OFF_BY_DEFAULT,
+    dict(say="without the rule, two movers entering a corridor together block each other",
+         quote=("labs/i4sim/README.md", "Two movers entering a one-cell crossing or corridor together block each "
+                                        "other.")),
+    dict(say="neither backs out: backing out (corridor recovery) is part of corridor traffic",
+         quote=("labs/i4sim/README.md", "Corridor recovery backs one of two movers already facing each other inside "
+                                        "out to its entrance room.")),
+    dict(say="the showcase as it ships has corridor traffic on",
+         quote=("labs/i4sim/blueprints/showcase/corridor-passing.json", '"corridorTraffic": true')),
+]
 
 
 def check(c, by_id) -> None:
     sc.same_length(c, "on", "off")
-    sc.long_enough(c, 880, "on")
+    sc.long_enough(c, 780, "on")

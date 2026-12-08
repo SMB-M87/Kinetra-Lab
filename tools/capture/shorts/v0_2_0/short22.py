@@ -1,42 +1,35 @@
-"""Short 22, "Forty agents, forty destinations": Demo's Chaos, each agent to its own random point.
+"""Short 22, "Guess which one is my old code: the fleets": Fleet twice, from the same step.
 
-One idea: no two agents share a destination, and the randomness is seeded, so the same seed
-gives the same chaos. The picture is Demo's own Chaos clip from the gallery.
+Under legacy steering, here the upper clip, the agents seek points along their legs instead of
+tracking their slots, and the arrows come apart where the fleets meet: over the measurement,
+agents stood more than twice as far from their slots (0.76 units against 0.32).
 """
 import showcases as sc
 
-CAPTURES = [("clip", "demo-chaos-clip", sc.DEMO_CROP)]
+CAPTURES = sc.pair("demo", "fleet", sc.DEMO_CROP)
+STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
 
-HOOK = ("FORTY AGENTS", "FORTY DESTINATIONS")
-HEADER = sc.header("DEMO · CHAOS", "the lab's own debug view: lines are routes")
+HOOK = ("TWO FLEETS, HEAD-ON", "ONE OF THEM IS MY OLD CODE")
 
-SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=90,
-    hook="Forty agents, and every one of them is going somewhere else.",
+SCENES = sc.comparison(
+    panels=sc.DEMO_PANELS, hook_at=300, reveal=2, old_on_top=True,
+    hook=["Two fleets meet head-on. One of them falls apart.", 0.3, "Which one is my old code?"],
     beats=[
-        ("setup", ["Five pillars, forty agents. Each walks to a random point of its own, and when it gets there, "
-                   "picks the next."],
-         [sc.label("40 AGENTS", "5 pillars", "L0+0.6", "L0+3.4"),
-          sc.label("OWN POINT EACH", "then the next", "L0+3.4", color="FIRE")]),
-        ("lines", ["Every line is a route, and every crossing of two lines is a dodge that has to happen."],
-         [sc.label("LINES = ROUTES", "every crossing, a dodge", "L0+0.6")]),
-        ("seed", ["Random, but seeded: the same seed gives the same chaos, every time."],
-         [sc.label("SEEDED", "the same chaos, every run", "L0+0.6")]),
+        ("setup", ["Same fleets, same lap, same start.", "Only the steering differs."], []),
+        ("watch", ["Watch the arrows where they meet.", 1.0, "Still arrows?"], []),
+        ("reveal", ["The top one is my old code. It chases one point after another,",
+                    "so the arrows scatter, and straggle back.", "Below, every agent tracks its own slot."],
+         [sc.seam_label(STACK_Y, "SCATTER", "my old code chases points", "L0+0.4", color="RED", at="upper")]),
+        ("numbers", ["Over thirty seeds, my old code kept its agents more than twice as far from their places."],
+         [sc.seam_label(STACK_Y, "0.76 vs 0.32", "units from the slot, old against new", "L0+1.0", color="FIRE")]),
     ],
-    end="What would you measure in this mess?")
+    end="Tight formation, or loose flock: which do you want in a game?")
 
 CAPTIONS = {}
 
-CLAIMS = [
-    dict(say="forty agents travel to random points between five pillars, each on its own",
-         quote=("labs/demo/src/world/scenarios.cpp", "/// Forty agents travel to random points between five pillars, "
-                                                     "each on its own.")),
-    dict(say="random points, seeded", quote=("labs/demo/README.md", "`RoamScript` (seeded random points of an area)",
-                                             "Of the showcases only Chaos draws from the seed (its roaming points)")),
-    dict(say="the lines are routes",
-         quote=("tools/capture/src/scenes/scenes.cpp", "session starts, so their routes and velocity vectors show")),
-]
+CLAIMS = sc.LEGACY_CLAIMS + [sc.LEGACY_SEEKS, sc.SLOT_CLAIM]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 350, "clip")
+    sc.same_length(c, "on", "off")
+    sc.long_enough(c, 880, "on")

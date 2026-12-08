@@ -1,46 +1,43 @@
-"""Short 35, "Agreeing on sides": i4sim's Predictive passing.
+"""Short 35, "Make way": i4sim's Make way showcase.
 
-One idea: two movers on a head-on course across an open floor are paired early and each given a
-lane on its own side, checked against walls and every other mover; they move into their lanes,
-pass, and go on to their goals. The picture is i4sim's own showcase clip from the gallery.
+One idea: a parked mover that blocks a lane steps aside. The stall detector notices the mover
+that cannot get through, the parked one yields into the side bay below the lane and parks again
+afterwards, on the way out and on the way back. The picture is i4sim's own showcase clip.
 """
 import showcases as sc
 
-CAPTURES = [sc.i4sim_capture("clip", "predictive-passing")]
+CAPTURES = [sc.i4sim_capture("clip", "make-way")]
 
-HOOK = ("COLLISION COURSE", "THEY AGREE ON SIDES")
-HEADER = sc.header("I4SIM · PREDICTIVE PASSING", "the factory simulation's own debug view")
+HOOK = ("A PARKED ROBOT", "IS IN THE WAY")
+HEADER = sc.header("I4SIM · MAKE WAY", "the factory simulation's own debug view")
 
 SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=70,
-    hook="Two robots on a collision course agree on sides, long before they meet.",
+    panel_y=560, header=HEADER, hook_at=70,
+    hook=["A robot is parked in the lane.", 0.3, "Somebody needs to get past."],
     beats=[
-        ("setup", ["Two movers drive straight at each other across an open floor."],
-         [sc.label("HEAD-ON", "on an open floor", "L0+0.6")]),
-        ("plan", ["Early on, they are paired, and each gets a lane on its own side, checked against the walls and "
-                  "everyone else."],
-         [sc.label("A LANE EACH", "checked before they take it", "L0+1.0")]),
-        ("pass", ["They move into their lanes, pass each other, and only then head on to their goals."],
-         [sc.label("PASS, THEN GO ON", "back to the original goal", "L0+1.0", color="FIRE")]),
+        ("setup", ["The lane is one cell wide.", 0.3, "One of them has to give."],
+         [sc.label("PARKED IN THE LANE", "one cell wide", "L0+0.4")]),
+        ("stall", ["The stall detector notices the one that can't get through.",
+                   "So the parked one rolls into the side bay below,", 0.3, "and clears the lane."],
+         [sc.label("STALL DETECTED", "someone can't get through", "L0+0.6", "L1", color="FIRE"),
+          sc.label("INTO THE BAY", "the lane is clear", "L1+0.3")]),
+        ("back", ["When the other has passed, it comes back and parks again.", 0.3,
+                  "On the way back? Same again."],
+         [sc.label("AND BACK", "it parks again", "L0+1.0")]),
     ],
-    end="Should robots just drive on the right, like us?")
+    end="Should a parked robot move for anyone, or only for urgent loads?")
 
 CAPTIONS = {}
 
 CLAIMS = [
-    dict(say="movers on a head-on course agree on sides",
-         quote=("labs/i4sim/blueprints/README.md", "Predictive passing: movers on a head-on course agree on sides")),
-    dict(say="paired early on checked side lanes",
-         quote=("labs/i4sim/README.md", "pairs them early on checked side lanes")),
-    dict(say="each lane is checked against the walls and every other mover",
-         quote=("docs/factory-simulation-architecture.md", "Every formation/crossing sweep checks static grid clearance "
-                                                           "with 2 mm footprint",
-                "inflation, all other mover footprints in the snapshot")),
-    dict(say="they move into their lanes, pass, then go on to their goals",
-         quote=("docs/factory-simulation-architecture.md", "Pairs commit to two stages",
-                "then both reach exit points beyond the encounter before replanning to their")),
+    dict(say="a mover drives through a one-cell lane where another is parked; the stall detector notices, the parked "
+             "one yields into the side bay below and parks again, on the way out and back",
+         quote=("labs/i4sim/blueprints/README.md", "Make way: a mover drives through a one-cell lane in which another "
+                                                   "mover is parked; the stall detector notices the stalled mover and "
+                                                   "the parked one yields into the side bay below the lane, then parks "
+                                                   "again, on the way out and on the way back")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 400, "clip")
+    sc.long_enough(c, 370, "clip")

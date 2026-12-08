@@ -1,36 +1,45 @@
-"""Short 18, "Crossing, old steering": Crossing twice, reciprocal avoidance above, legacy below.
+"""Short 18, "Sixteen agents, one exit": Demo's Bottleneck, a room left through one narrow exit.
 
-Under legacy steering one agent of the vertical group is caught on the corner of a block and
-left behind while the others go on; above, both groups cross and arrive together.
+One idea: an exit 2.4 units wide for agents 0.9 units across lets at most two through side by
+side, so the crowd funnels. The picture is Demo's own Bottleneck clip from the gallery.
 """
 import showcases as sc
 
-CAPTURES = sc.pair("demo", "crossing", sc.DEMO_CROP)
-STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
+CAPTURES = [("clip", "demo-bottleneck-clip", sc.DEMO_CROP)]
 
-HOOK = ("SAME CROSSING, OLD STEERING", "WHO GETS LEFT BEHIND?")
+HOOK = ("SIXTEEN AGENTS", "ONE NARROW EXIT")
+HEADER = sc.header("DEMO · BOTTLENECK", "the lab's own debug view: lines are routes")
 
-SCENES = sc.comparison(
-    panels=sc.DEMO_PANELS, hook_at=260,
-    hook="Same crossing, same start. Below, my old steering leaves one behind.",
+SCENES = sc.explainer(
+    panel_y=440, header=HEADER, hook_at=60,
+    hook=["Sixteen agents. One room.", 0.3, "One very narrow way out."],
     beats=[
-        ("setup", ["On top, reciprocal avoidance. Below, legacy steering, where forces push agents apart.",
-                   sc.DEMO_AIDS_LINE],
-         [sc.aids_label(STACK_Y, "demo", "L1", "L1+3.5")]),
-        ("watch", ["Both groups cross. On top, everyone arrives together. Below, one agent is pushed onto the corner "
-                   "of a block, and has to find its own way round."],
-         [sc.seam_label(STACK_Y, "LEFT BEHIND", "pushed onto a corner", "L0+2.6", color="RED")]),
-        ("numbers", ["Over thirty seeds of every showcase, the old steering touched more than four times as often, "
-                     "and finished over a third fewer trips."],
-         [sc.seam_label(STACK_Y, "4× THE TOUCHES", "and 37 % fewer trips a minute", "L0+1.0", color="FIRE")]),
+        ("setup", ["The exit is two point four units wide. Each agent is nine tenths of a unit across.",
+                   "So two fit side by side.", 0.3, "Three don't. I checked."],
+         [sc.label("2.4 UNITS", "the exit", "L0+0.6", "L1"),
+          sc.label("0.9 UNITS", "each agent", "L0+2.4", "L1"),
+          sc.label("TWO ABREAST", "never three", "L1+0.3", color="FIRE")]),
+        # The clip's crowd stands on the far side after the setup and funnels back after that.
+        ("back", ["On the far side, they find their places.", "Then, of course, all sixteen come back."],
+         [sc.label("AND BACK", "the showcase repeats", "L1+0.2")]),
+        ("funnel", ["Watch them funnel into the gap.", "Nobody is in charge of the queue.", 0.4, "There is no queue."],
+         [sc.label("NO QUEUE", "nobody in charge", "L1+0.2")]),
     ],
-    end="Would you wait for the straggler?")
+    end="Wider door, or fewer agents: what would you change?")
 
-CAPTIONS = {}
+CAPTIONS = {"The exit is two point four units wide. Each agent is nine tenths of a unit across.":
+            "The exit is 2.4 units wide. Each agent is 0.9 units across."}
 
-CLAIMS = sc.LEGACY_CLAIMS + [sc.DEMO_AIDS_CLAIM, sc.LEGACY_NUMBERS]
+CLAIMS = [
+    dict(say="sixteen agents leave a room through one exit 2.4 units wide, and come back",
+         quote=("labs/demo/src/world/scenarios.cpp", "/// Sixteen agents leave a room through one exit 2.4 units wide, "
+                                                     "and come back.")),
+    dict(say="each agent is 0.9 units across: Bottleneck's radius is 0.45",
+         quote=("labs/demo/src/world/scenarios.cpp", "Layout bottleneck() {\n    Layout layout;\n    "
+                                                     "layout.radius = 0.45f;")),
+]
+assert 2 * 0.9 <= 2.4 < 3 * 0.9  # two abreast fit, three do not
 
 
 def check(c, by_id) -> None:
-    sc.same_length(c, "on", "off")
-    sc.long_enough(c, 880, "on")
+    sc.long_enough(c, 400, "clip")

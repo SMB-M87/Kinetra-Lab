@@ -1,43 +1,46 @@
-"""Short 33, "One lane, no rule": Corridor passing twice, corridor traffic on and off.
+"""Short 33, "Four robots, no map": i4sim's H crossing.
 
-Without the rule both movers enter the corridor and meet nose to nose in the middle, where they
-stay: neither can pass, and SAFETY STOP keeps them from touching.
+One idea: four movers swap diagonal corners of the original H floor through its two-cell bar
+without path planning: each steers straight at its goal, slides along the walls in its way and
+avoids the others by steering alone. That works on an open floor only. The picture is i4sim's
+own showcase clip from the gallery.
 """
 import showcases as sc
 
-CAPTURES = sc.i4sim_pair("corridor-passing")
-STACK_Y = sc.stack_y(sc.I4SIM_CROPS["corridor-passing"][1])
+CAPTURES = [sc.i4sim_capture("clip", "h-crossing")]
 
-HOOK = ("SAME CORRIDOR", "RULE SWITCHED OFF")
+HOOK = ("FOUR ROBOTS SWAP CORNERS", "NONE OF THEM PLANS A ROUTE")
+HEADER = sc.header("I4SIM · H CROSSING", "the factory simulation's own debug view")
 
-SCENES = sc.comparison(
-    panels=sc.traffic_panels("CORRIDOR TRAFFIC"), hook_at=220,
-    hook="Same corridor, same robots. Below, I switched off the one rule that keeps them moving.",
+SCENES = sc.explainer(
+    panel_y=440, header=HEADER, hook_at=60,
+    hook=["Four robots swap corners.", 0.3, "Not one of them plans a route."],
     beats=[
-        ("setup", ["Top: corridor traffic on, so they take turns. Bottom: the same scene, with that rule off.",
-                   sc.I4SIM_AIDS_LINE],
-         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
-        ("watch", ["Below, both drive in at once, and meet nose to nose in the middle. Neither can pass."],
-         [sc.seam_label(STACK_Y, "NOSE TO NOSE", "in a one-lane corridor", "L0+1.6", color="RED")]),
-        ("why", ["The safety stop keeps them from touching. So they wait, for good, while the top pair has long "
-                 "since swapped ends."],
-         [sc.seam_label(STACK_Y, "WAITING FOR GOOD", "no touch, no progress", "L0+1.0", color="FIRE")]),
+        ("setup", ["This is the H from the original factory.",
+                   "Four movers swap diagonal corners, through a bar two cells wide."],
+         [sc.label("THE H", "from the original factory", "L0+0.4", "L1"),
+          sc.label("DIAGONAL SWAP", "through a two-cell bar", "L1+0.2")]),
+        ("steer", ["No path planning. Each one steers straight at its goal,",
+                   "slides along any wall in its way, and dodges the others."],
+         [sc.label("NO PATH PLANNING", "steering alone", "L0+0.4", color="FIRE")]),
+        ("limit", ["Works great on an open floor.", 0.3, "Put it in a dead end, and it stays there."],
+         [sc.label("OPEN FLOORS ONLY", "a pocket traps it", "L1", color="RED")]),
     ],
-    end="One rule, or one robot that knows to reverse?")
+    end="Do robots need maps, or just good reflexes?")
 
 CAPTIONS = {}
 
 CLAIMS = [
-    sc.I4SIM_AIDS_CLAIM,
-    sc.I4SIM_SAFETY, sc.I4SIM_OFF_BY_DEFAULT,
-    dict(say="without the rule, two movers entering a corridor together block each other",
-         quote=("labs/i4sim/README.md", "Two movers entering a one-cell crossing or corridor together block each "
-                                        "other.")),
-    dict(say="the showcase turns corridor traffic on", quote=("labs/i4sim/blueprints/showcase/corridor-passing.json",
-                                                              '"corridorTraffic": true')),
+    dict(say="the four corner movers of the original H swap diagonal corners through its two-cell bar without "
+             "path planning; each steers straight at its goal, slides along walls and avoids the others",
+         quote=("labs/i4sim/blueprints/README.md", "the four corner movers of the original `H` layout swap diagonal "
+                                                   "corners through its two-cell middle bar without path planning; "
+                                                   "each steers straight at its goal, slides along the walls in its "
+                                                   "way and avoids the others by steering alone")),
+    dict(say="without planning, steering suits open floors only and cannot leave a dead end (a pocket)",
+         quote=("labs/i4sim/README.md", "which suits open floors only: steering cannot leave a concave pocket")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.same_length(c, "on", "off")
-    sc.long_enough(c, 780, "on")
+    sc.long_enough(c, 480, "clip")

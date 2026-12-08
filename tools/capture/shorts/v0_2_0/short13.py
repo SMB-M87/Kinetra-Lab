@@ -13,16 +13,16 @@ HEADER = sc.header("DEMO · DOORWAY", "the lab's own debug view: lines are route
 
 SCENES = sc.explainer(
     panel_y=440, header=HEADER, hook_at=70,
-    hook="Two groups, one door, and no traffic light.",
+    hook=["Two groups. One door.", 0.4, "And I didn't give them a traffic light."],
     beats=[
-        ("setup", ["Three agents on each side of a wall, and one opening between them.",
-                   "Both groups set off at the same moment."],
+        ("setup", ["Three agents on each side of a wall, and one opening.",
+                   "Both groups go at the same moment. Nobody waits for a turn."],
          [sc.label("3 + 3 AGENTS", "one opening", "L0+0.6", "L1"),
           sc.label("SAME MOMENT", "nobody waits for a turn", "L1+0.2", color="FIRE")]),
-        ("pass", ["In the door, each agent takes half of every dodge, and trusts the one it meets to take the "
-                  "other half."],
+        ("pass", ["In the door, each agent takes half of every dodge,",
+                  "and trusts the other one to take the other half.", 0.3, "Polite. In a mathematical way."],
          [sc.label("HALF EACH", "every pair shares the dodge", "L0+0.8")]),
-        ("again", ["When all six have arrived, they turn together, and do it all again."],
+        ("again", ["When all six have arrived, they turn around together.", 0.3, "And do it all again."],
          [sc.label("TURN TOGETHER", "the showcase repeats on its own", "L0+0.6")]),
     ],
     end="Would you have put in a traffic light?")

@@ -1,45 +1,47 @@
-"""Short 28, "Forty agents, one meeting point": Demo's Rally, and the flow field it was made for.
+"""Short 28, "One lane, two directions": i4sim's Corridor passing.
 
-One idea: forty agents heading for one place plan forty routes; in an experiment they share one
-flow field instead, and routes planned fall by two thirds and touches almost to zero. The
-picture is Rally as it runs today, with a route each (flow fields are off by default), from
-kinetra_capture's shorts gallery, since the gallery has no Rally clip.
+One idea: a one-lane corridor is one zone, held by one mover at a time; the other waits in the
+room outside, far enough back to leave the exit free, and enters once the first is fully out.
+The picture is i4sim's own showcase clip from the gallery.
 """
 import showcases as sc
 
-CAPTURES = [("clip", "short-demo-rally-on-clip", sc.DEMO_CROP)]
+CAPTURES = [sc.i4sim_capture("clip", "corridor-passing")]
 
-HOOK = ("FORTY AGENTS, SIX PILLARS", "ONE MEETING POINT")
-HEADER = sc.header("DEMO · RALLY", "the lab's own debug view: lines are routes")
+HOOK = ("ONE LANE", "TRAFFIC FROM BOTH ENDS")
+HEADER = sc.header("I4SIM · CORRIDOR PASSING", "the factory simulation's own debug view")
 
 SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=60,
-    hook="Forty agents, six pillars, and they all want the same place.",
+    panel_y=440, header=HEADER, hook_at=150,
+    hook=["A corridor exactly one robot wide.", 0.3, "And traffic from both ends."],
     beats=[
-        ("setup", ["Forty agents cross between six pillars to a block of slots, and back home again."],
-         [sc.label("40 AGENTS", "to one block of slots", "L0+0.6")]),
-        ("routes", ["Right now, each plans its own route: forty routes to almost the same spot."],
-         [sc.label("40 ROUTES", "one per agent", "L0+0.8", color="FIRE")]),
-        ("fields", ["In an experiment, they share one flow field instead.",
-                    "Routes planned per minute fell by two thirds, and touches almost to zero."],
-         [sc.label("ONE FLOW FIELD", "shared by the crowd", "L0+0.4", "L1"),
-          sc.label("−67 % ROUTES", "touches 8.53 → 0.03 a run", "L1+0.3")]),
+        ("setup", ["Two movers want to get through, in opposite directions.", 0.3, "They'll have to take turns."],
+         [sc.label("ONE ROBOT WIDE", "they must take turns", "L1")]),
+        ("zone", ["The whole corridor is one zone, and one mover holds it.",
+                  "The other waits in the room outside, far enough back to leave the exit free."],
+         [sc.label("ONE ZONE", "held by one mover", "L0+0.6", "L1"),
+          sc.label("EXIT KEPT FREE", "the other waits back", "L1+0.4", color="FIRE")]),
+        ("clear", ["Only when the first is fully out does the next one go in.", 0.3, "Very British."],
+         [sc.label("FULLY OUT", "then the next", "L0+0.6")]),
     ],
-    end="One map for the whole crowd, or a route each?")
+    end="And when a third robot shows up?")
 
 CAPTIONS = {}
 
 CLAIMS = [
-    dict(say="forty agents cross between six pillars to a block of slots and back home",
-         quote=("labs/demo/README.md", "| Rally | Forty agents cross between six pillars to a block of slots and back "
-                                       "home")),
-    dict(say="today each plans its own route: flow fields are off by default",
-         quote=("labs/demo/README.md", "Off, the default until step 13, Demo plays as before, bit for bit.")),
-    dict(say="with one flow field, routes planned per minute fell by two thirds and touches almost to zero",
-         quote=("labs/demo/README.md", "| Routes planned per minute | 998 → 329, −67 %",
-                "| Contact episodes | 8.53 → 0.03, −99.6 %")),
+    dict(say="opposing movers take turns through a one-lane corridor",
+         quote=("labs/i4sim/blueprints/README.md", "Corridor traffic: opposing movers take turns through a one-lane "
+                                                   "corridor")),
+    dict(say="the corridor is one zone, held by one mover",
+         quote=("docs/factory-simulation-architecture.md", "Corridor admission is exclusive for the entire run.")),
+    dict(say="the other waits far enough back to leave the exit free",
+         quote=("docs/factory-simulation-architecture.md", "enough into the entrance rooms to leave a full mover-length "
+                                                           "exit pocket")),
+    dict(say="once the first is fully out the next may enter",
+         quote=("docs/factory-simulation-architecture.md", "After it fully clears the\ncorridor, the next request may "
+                                                           "enter")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 880, "clip")
+    sc.long_enough(c, 780, "clip")

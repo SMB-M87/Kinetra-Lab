@@ -1,40 +1,37 @@
-"""Short 25, "Fleet, old steering": Fleet twice, reciprocal avoidance above, legacy below.
+"""Short 25, "Guess which one is my old code: the parking lot": Rally twice, from the same step.
 
-Under legacy steering the agents seek points along their legs instead of tracking their slots,
-and the arrows come apart where the fleets meet: over the measurement, agents stood more than
-twice as far from their slots (0.76 units against 0.32).
+Under legacy steering, here the upper clip, the forty agents arrive at their block of slots in a
+heap that never quite settles; under reciprocal avoidance the block fills and stands still.
 """
 import showcases as sc
 
-CAPTURES = sc.pair("demo", "fleet", sc.DEMO_CROP)
+CAPTURES = sc.pair("demo", "rally", sc.DEMO_CROP)
 STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
 
-HOOK = ("SAME FLEETS, OLD STEERING", "WATCH THE ARROWS")
+HOOK = ("FORTY AGENTS PARK", "ONE CROWD IS MY OLD CODE")
 
 SCENES = sc.comparison(
-    panels=sc.DEMO_PANELS, hook_at=300,
-    hook="Two fleets meet head-on. Below, my old steering breaks the formation.",
+    panels=sc.DEMO_PANELS, hook_at=560, reveal=2, old_on_top=True,
+    hook=["Forty agents try to park.", 0.3, "One crowd runs my old code."],
     beats=[
-        ("setup", ["On top, each agent tracks its slot beside the lure. Below, legacy steering: it seeks one point "
-                   "after another."], []),
-        ("watch", ["Where they meet, the top arrows bend and close again. Below, they scatter, and straggle "
-                   "back."],
-         [sc.seam_label(STACK_Y, "SCATTER", "legacy steering seeks points", "L0+1.6", color="RED")]),
-        ("numbers", ["Measured over thirty seeds, the old steering kept its agents more than twice as far from "
-                     "their slots."],
-         [sc.seam_label(STACK_Y, "0.76 vs 0.32", "units from the slot, old against new", "L0+1.0", color="FIRE")]),
+        ("setup", ["Same pillars, same slots, same start.", "Guess which one."], []),
+        ("watch", ["Both weave through the pillars.", "Then one block fills up, and stands still.", 0.4,
+                   "The other one... doesn't."], []),
+        ("reveal", ["The restless one, on top, is my old code.", "Forces keep pushing them out of their places.",
+                    "Below, the new code parks, and stays parked."],
+         [sc.seam_label(STACK_Y, "NEVER SETTLES", "my old code, still pushing", "L0+0.4", color="RED", at="upper")]),
+        ("numbers", ["Over thirty seeds of every showcase, my old code bumped four times as often,",
+                     "and finished a third fewer trips."],
+         [sc.seam_label(STACK_Y, *sc.NUMBERS_LABEL, "L0+1.0", color="FIRE")]),
     ],
-    end="A tight formation, or a natural flock: which do you want in a game?")
+    end="Ever parked like the top crowd?")
 
 CAPTIONS = {}
 
 CLAIMS = sc.LEGACY_CLAIMS + [
-    dict(say="legacy steering seeks points along its legs instead of tracking its slot",
-         quote=("labs/demo/README.md", "**Legacy steering** seeks a point and has no preferred velocity, so its "
-                                       "agents keep their legs, to their assigned slots.")),
-    dict(say="more than twice as far from their slots: 0.76 against 0.32 units",
-         quote=("labs/demo/README.md", "the formation error is 0.32 against 0.76 units, +140 %",
-                "30 seeds of 60 s")),
+    sc.LEGACY_NUMBERS,
+    dict(say="forty agents cross between six pillars to a block of slots",
+         quote=("labs/demo/README.md", "| Rally | Forty agents cross between six pillars to a block of slots")),
 ]
 
 

@@ -1,48 +1,46 @@
-"""Short 32, "One lane, two directions": i4sim's Corridor passing.
+"""Short 32, "I deleted one rule: the pass": Predictive passing twice, on and off.
 
-One idea: a one-lane corridor is one zone, held by one mover at a time; the other waits in the
-room outside, far enough back to leave the exit free, and enters once the first is fully out.
-The picture is i4sim's own showcase clip from the gallery.
+Without predictive passing the two movers drive nose to nose and brake in front of each other
+before steering squeezes them past; with it, they take their side lanes early. Nobody stands
+stuck here, so this one has no counter.
 """
 import showcases as sc
 
-CAPTURES = [sc.i4sim_capture("clip", "corridor-passing")]
+CAPTURES = sc.i4sim_pair("predictive-passing")
+STACK_Y = sc.stack_y(sc.I4SIM_CROPS["predictive-passing"][1])
 
-HOOK = ("ONE LANE", "TRAFFIC FROM BOTH ENDS")
-HEADER = sc.header("I4SIM · CORRIDOR PASSING", "the factory simulation's own debug view")
+HOOK = ("I DELETED ONE RULE", "PLAN THE PASS, OR BRAKE?")
 
-SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=150,
-    hook="A corridor one robot wide, and traffic from both ends.",
+SCENES = sc.comparison(
+    panels=sc.traffic_panels("PREDICTIVE PASS"), hook_at=70,
+    hook=["Same robots, same collision course.", 0.3, "I deleted one rule from the bottom pair."],
     beats=[
-        ("setup", ["Two movers want to pass each other through a corridor exactly one robot wide. They have to take "
-                   "turns."],
-         [sc.label("ONE ROBOT WIDE", "they must take turns", "L0+1.4")]),
-        ("zone", ["The whole corridor is one zone. One mover holds it. The other waits in the room outside, far "
-                  "enough back to leave the exit free."],
-         [sc.label("ONE ZONE", "held by one mover", "L0+0.6", "L0+3.4"),
-          sc.label("EXIT KEPT FREE", "the other waits back", "L0+3.4", color="FIRE")]),
-        ("clear", ["Only when the first is fully out may the next one enter."],
-         [sc.label("FULLY OUT", "then the next", "L0+0.6")]),
+        ("setup", ["Top: predictive passing. They pick their sides early.", "Bottom: no plan. Just reflexes.",
+                   "The pink frames show whom each robot is watching."],
+         [sc.aids_label(STACK_Y, "i4sim", "L2", "L2+3.6")]),
+        ("watch", ["Bottom: nose to nose.", 0.4, "Brake.", 0.4, "Squeeze past.",
+                   "Top: they just pass, on lanes they checked first."],
+         [sc.seam_label(STACK_Y, "NOSE TO NOSE", "then a squeeze", "L0", "L3", color="RED"),
+          sc.seam_label(STACK_Y, "SIDES PICKED EARLY", "lanes checked first", "L3+0.2", at="upper")]),
+        ("why", ["On an open floor, both get through.", "In a busy factory, that brake is where the jams begin."],
+         [sc.seam_label(STACK_Y, "THE BRAKE", "where jams begin", "L1+0.4", color="FIRE")]),
     ],
-    end="And when a third robot shows up?")
+    end="Plan ahead, or trust your reflexes?")
 
 CAPTIONS = {}
 
 CLAIMS = [
-    dict(say="opposing movers take turns through a one-lane corridor",
-         quote=("labs/i4sim/blueprints/README.md", "Corridor traffic: opposing movers take turns through a one-lane "
-                                                   "corridor")),
-    dict(say="the corridor is one zone, held by one mover",
-         quote=("docs/factory-simulation-architecture.md", "Corridor admission is exclusive for the entire run.")),
-    dict(say="the other waits far enough back to leave the exit free",
-         quote=("docs/factory-simulation-architecture.md", "enough into the entrance rooms to leave a full mover-length "
-                                                           "exit pocket")),
-    dict(say="once the first is fully out the next may enter",
-         quote=("docs/factory-simulation-architecture.md", "After it fully clears the\ncorridor, the next request may "
-                                                           "enter")),
+    sc.I4SIM_AIDS_CLAIM,
+    sc.I4SIM_OFF_BY_DEFAULT,
+    dict(say="without it, two head-on movers on an open floor brake in front of each other",
+         quote=("labs/i4sim/README.md", "Two head-on movers on an open floor brake in front of each other")),
+    dict(say="with it they are paired early on checked side lanes",
+         quote=("labs/i4sim/README.md", "pairs them early on checked side lanes")),
+    dict(say="the showcase as it ships has predictive passing on",
+         quote=("labs/i4sim/blueprints/showcase/predictive-passing.json", '"predictivePassing": true')),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 780, "clip")
+    sc.same_length(c, "on", "off")
+    sc.long_enough(c, 800, "on")

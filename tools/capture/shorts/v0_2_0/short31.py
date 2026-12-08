@@ -1,42 +1,47 @@
-"""Short 31, "The crossing without its gate": Junction crossing twice, junction traffic on and off.
+"""Short 31, "Agreeing on sides": i4sim's Predictive passing.
 
-Without the gate both movers enter the one-cell crossing together and block each other, and
-they stay so: SAFETY STOP keeps them from touching, and nothing moves.
+One idea: two movers on a head-on course across an open floor are paired early and each given a
+lane on its own side, checked against walls and every other mover; they move into their lanes,
+pass, and go on to their goals. The picture is i4sim's own showcase clip from the gallery.
 """
 import showcases as sc
 
-CAPTURES = sc.i4sim_pair("junction-crossing")
-STACK_Y = sc.stack_y(sc.I4SIM_CROPS["junction-crossing"][1])
+CAPTURES = [sc.i4sim_capture("clip", "predictive-passing")]
 
-HOOK = ("SAME CROSSING", "GATE SWITCHED OFF")
+HOOK = ("COLLISION COURSE", "THEY AGREE ON SIDES")
+HEADER = sc.header("I4SIM · PREDICTIVE PASSING", "the factory simulation's own debug view")
 
-SCENES = sc.comparison(
-    panels=sc.traffic_panels("JUNCTION TRAFFIC"), hook_at=220,
-    hook="Same crossing, same robots. Below, I switched off the gate.",
+SCENES = sc.explainer(
+    panel_y=440, header=HEADER, hook_at=70,
+    hook=["Two robots on a collision course.", 0.3, "They sort it out before they meet."],
     beats=[
-        ("setup", ["Top: junction traffic on, so one waits for the other. Bottom: the same scene, with that one "
-                   "rule off.", sc.I4SIM_AIDS_LINE],
-         [sc.aids_label(STACK_Y, "i4sim", "L1", "L1+3.8")]),
-        ("watch", ["Below, both drive in together, and block each other. And there they stay."],
-         [sc.seam_label(STACK_Y, "DEADLOCK", "both inside, nobody leaves", "L0+1.4", color="RED")]),
-        ("why", ["Nobody crashes: the safety stop holds them short of a touch. But nothing moves, either."],
-         [sc.seam_label(STACK_Y, "SAFETY STOP", "no touch, no progress", "L0+0.8", color="FIRE")]),
+        ("setup", ["They drive straight at each other, across an open floor."],
+         [sc.label("HEAD-ON", "on an open floor", "L0+0.6")]),
+        ("plan", ["Early on, they're paired up, and each gets a lane on its own side,",
+                  "checked against the walls and everyone else."],
+         [sc.label("A LANE EACH", "checked before they take it", "L0+1.0")]),
+        ("pass", ["They move into their lanes, pass,", "and only then head on to their goals.", 0.3,
+                  "Very civilised."],
+         [sc.label("PASS, THEN GO ON", "back to the original goal", "L1", color="FIRE")]),
     ],
-    end="Gates on the floor, or smarter robots: which would you build?")
+    end="Should robots just drive on the right, like we do?")
 
 CAPTIONS = {}
 
 CLAIMS = [
-    sc.I4SIM_AIDS_CLAIM,
-    sc.I4SIM_SAFETY, sc.I4SIM_OFF_BY_DEFAULT,
-    dict(say="without the gate, two movers entering a one-cell crossing together block each other",
-         quote=("labs/i4sim/README.md", "Two movers entering a one-cell crossing or corridor together block each "
-                                        "other.")),
-    dict(say="the showcase turns junction traffic on", quote=("labs/i4sim/blueprints/showcase/junction-crossing.json",
-                                                              '"junctionTraffic": true')),
+    dict(say="movers on a head-on course agree on sides",
+         quote=("labs/i4sim/blueprints/README.md", "Predictive passing: movers on a head-on course agree on sides")),
+    dict(say="paired early on checked side lanes",
+         quote=("labs/i4sim/README.md", "pairs them early on checked side lanes")),
+    dict(say="each lane is checked against the walls and every other mover",
+         quote=("docs/factory-simulation-architecture.md", "Every formation/crossing sweep checks static grid clearance "
+                                                           "with 2 mm footprint",
+                "inflation, all other mover footprints in the snapshot")),
+    dict(say="they move into their lanes, pass, then go on to their goals",
+         quote=("docs/factory-simulation-architecture.md", "Pairs commit to two stages",
+                "then both reach exit points beyond the encounter before replanning to their")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.same_length(c, "on", "off")
-    sc.long_enough(c, 1000, "on")
+    sc.long_enough(c, 400, "clip")

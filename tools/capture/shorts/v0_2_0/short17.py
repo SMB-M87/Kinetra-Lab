@@ -1,39 +1,42 @@
-"""Short 17, "Two streets cross": Demo's Crossing, two groups of six at right angles.
+"""Short 17, "Guess which one is my old code: the circle": Circle twice, from the same step.
 
-One idea: the agents' routes are straight lines, so the crossing is settled by avoidance alone,
-not by the plan. The picture is Demo's own Crossing clip from the gallery.
+Short 02 explains the Circle; this one shows it under legacy steering, here the upper clip,
+where the sixteen agents bunch up in the middle and come out late, against the spiral of
+reciprocal avoidance.
 """
 import showcases as sc
 
-CAPTURES = [("clip", "demo-crossing-clip", sc.DEMO_CROP)]
+CAPTURES = sc.pair("demo", "circle", sc.DEMO_CROP)
+STACK_Y = sc.stack_y(sc.DEMO_HEIGHT)
 
-HOOK = ("TWO STREETS, TWO GROUPS", "ONE CROSSING")
-HEADER = sc.header("DEMO · CROSSING", "the lab's own debug view: lines are routes")
+HOOK = ("SIXTEEN AGENTS, ONE CIRCLE", "WHICH ONE IS MY OLD CODE?")
 
-SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=60,
-    hook="Two groups reach the same crossing at the same time.",
+SCENES = sc.comparison(
+    panels=sc.DEMO_PANELS, hook_at=190, reveal=2, old_on_top=True,
+    hook=["Sixteen agents cross one circle.", 0.3, "One of these is my old code."],
     beats=[
-        ("setup", ["Two streets, nine units wide, cross between four blocks. One group of six drives each street."],
-         [sc.label("2 STREETS × 6", "9 units wide", "L0+0.8")]),
-        ("plan", ["Their routes are straight lines, right through each other. The plan settles nothing."],
-         [sc.label("STRAIGHT ROUTES", "the plan ignores the others", "L0+0.6", color="FIRE")]),
-        ("avoid", ["So it's all avoidance: each agent finds a gap in the other group, and threads through it."],
-         [sc.label("FIND THE GAP", "avoidance alone", "L0+0.8")]),
+        # The crowds reach the middle as this beat's second line begins, and again during the reveal.
+        ("setup", ["Everyone heads for the far side, through the middle.", "One crowd turns into a spiral.", 0.4,
+                   "The other, into a knot."], []),
+        ("watch", ["Which one is my old code?", 1.0, "Last chance."], []),
+        ("reveal", ["The knot, on top, is my old code. Forces push them apart, and nobody shares the dodge.",
+                    "The spiral is the new code: everyone keeps a little to the right."],
+         [sc.seam_label(STACK_Y, "THE KNOT", "my old code", "L0+0.4", color="RED", at="upper"),
+          sc.seam_label(STACK_Y, "THE SPIRAL", "a little to the right", "L1+0.2", at="lower")]),
     ],
-    end="Should one group have priority, or is this fairer?")
+    end="Spiral or knot: which one would you ship?")
 
 CAPTIONS = {}
 
-CLAIMS = [
-    dict(say="two streets 9 units wide cross between four blocks, one group per street",
-         quote=("labs/demo/src/world/scenarios.cpp", "/// Two streets 9 units wide cross between four blocks; one group "
-                                                     "per street drives across.")),
-    dict(say="groups of six", quote=("labs/demo/README.md", "Two groups of six swap ends through a corridor, or cross "
-                                                            "at right angles")),
-    dict(say="their routes are straight", quote=("labs/demo/README.md", "Crossing and Circle plan straight routes")),
+CLAIMS = sc.LEGACY_CLAIMS + [
+    dict(say="sixteen agents cross one circle", quote=("labs/demo/README.md", "| Circle, Bottleneck | Sixteen agents "
+                                                                             "cross a circle")),
+    dict(say="the spiral comes from reciprocal avoidance's passing preference: a little to the right",
+         quote=("external/Kinetra/docs/engine/navigation.md", "A small right-hand passing preference starts near "
+                                                              "forward neighbors")),
 ]
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 320, "clip")
+    sc.same_length(c, "on", "off")
+    sc.long_enough(c, 880, "on")

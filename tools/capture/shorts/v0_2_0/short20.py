@@ -1,45 +1,51 @@
-"""Short 20, "Sixteen agents, one exit": Demo's Bottleneck, a room left through one narrow exit.
+"""Short 20, "How often do they bump?": Chaos, and the touches counted over thirty seeds.
 
-One idea: an exit 2.4 units wide for agents 0.9 units across lets at most two through side by
-side, so the crowd funnels. The picture is Demo's own Bottleneck clip from the gallery.
+One idea: a measurement. The standard experiment runs every showcase for 60 seconds on 30 seeds
+and counts every contact episode between two agents: Chaos has 1.43 a run. A tuning search for
+the avoidance values cut Chaos's worst held-out seed from 5 to 2; the guarantee in the works
+aims at zero. The picture is the Chaos clip from the gallery.
 """
 import showcases as sc
 
-CAPTURES = [("clip", "demo-bottleneck-clip", sc.DEMO_CROP)]
+CAPTURES = [("clip", "demo-chaos-clip", sc.DEMO_CROP)]
 
-HOOK = ("SIXTEEN AGENTS", "ONE NARROW EXIT")
-HEADER = sc.header("DEMO · BOTTLENECK", "the lab's own debug view: lines are routes")
+HOOK = ("FORTY STRANGERS", "HOW OFTEN DO THEY BUMP?")
+HEADER = sc.header("DEMO · CHAOS", "counted by the lab's experiment harness")
 
 SCENES = sc.explainer(
-    panel_y=440, header=HEADER, hook_at=60,
-    hook="Sixteen agents, one room, and a single narrow way out.",
+    panel_y=440, header=HEADER, hook_at=180,
+    hook=["Forty strangers cross one room.", 0.3, "How often do they bump into each other?"],
     beats=[
-        ("setup", ["The exit is two point four units wide. Each agent is nine tenths of a unit across.",
-                   "So two fit through side by side, never three."],
-         [sc.label("2.4 UNITS", "the exit", "L0+0.6", "L1"),
-          sc.label("0.9 UNITS", "each agent", "L0+2.4", "L1"),
-          sc.label("TWO ABREAST", "never three", "L1+0.3", color="FIRE")]),
-        # The clip's crowd stands on the far side after the setup and funnels back after that.
-        ("back", ["On the far side they find their places. Then all sixteen come back."],
-         [sc.label("AND BACK", "the showcase repeats", "L0+0.8")]),
-        ("funnel", ["Watch the crowd funnel into the gap, without anyone in charge of the queue."],
-         [sc.label("NO QUEUE", "nobody in charge", "L0+1.0")]),
+        ("measure", ["I ran it for a minute, on thirty different seeds,", "and counted every touch between two agents."],
+         [sc.label("30 SEEDS × 60 SECONDS", "every touch counted", "L0+0.8")]),
+        ("result", ["About one and a half a minute.", 0.4, "Forty agents, all crossing,", "and almost always: nothing."],
+         [sc.label("1.43 A MINUTE", "touches between two agents", "L0+0.4", color="FIRE")]),
+        ("tuning", ["Then I let a search tune the steering.", "The worst seed went from five touches to two.",
+                    0.3, "The goal is zero. I'm working on it."],
+         [sc.label("WORST SEED 5 → 2", "after tuning", "L1+0.2", "L2"),
+          sc.label("GOAL: ZERO", "in every run", "L2+0.2")]),
     ],
-    end="Wider door, or fewer agents: which would you change?")
+    end="One bump a minute: fine, or not fine?")
 
-CAPTIONS = {"The exit is two point four units wide. Each agent is nine tenths of a unit across.":
-            "The exit is 2.4 units wide. Each agent is 0.9 units across."}
+CAPTIONS = {}
 
 CLAIMS = [
-    dict(say="sixteen agents leave a room through one exit 2.4 units wide, and come back",
-         quote=("labs/demo/src/world/scenarios.cpp", "/// Sixteen agents leave a room through one exit 2.4 units wide, "
-                                                     "and come back.")),
-    dict(say="each agent is 0.9 units across: Bottleneck's radius is 0.45",
-         quote=("labs/demo/src/world/scenarios.cpp", "Layout bottleneck() {\n    Layout layout;\n    "
-                                                     "layout.radius = 0.45f;")),
+    dict(say="forty agents cross one room, each on its own",
+         quote=("labs/demo/src/world/scenarios.cpp", "/// Forty agents travel to random points between five pillars, "
+                                                     "each on its own.")),
+    dict(say="every showcase, 30 seeds of 60 seconds", quote=("labs/demo/README.md", "| [standard.json]"
+                                                                                     "(experiments/standard.json) | "
+                                                                                     "Every showcase and `terrain-48` "
+                                                                                     "(the default crowd), 30 seeds of "
+                                                                                     "60 s")),
+    dict(say="Chaos: 1.43 touches between two agents a run (a minute)",
+         quote=("labs/demo/README.md", "On the standard experiment, 2026-12-04, 2.16 episodes per run: 1.88 between two "
+                                       "agents (Swarm 8.4, Bottleneck 8.07, Chaos 1.43")),
+    dict(say="tuning cut Chaos's worst seed from five to two", quote=("labs/demo/README.md", "Chaos 5 → 2")),
+    dict(say="the goal is zero", quote=("labs/demo/README.md", "The guarantee's acceptance is zero agent-pair episodes "
+                                                               "in every run.")),
 ]
-assert 2 * 0.9 <= 2.4 < 3 * 0.9  # two abreast fit, three do not
 
 
 def check(c, by_id) -> None:
-    sc.long_enough(c, 400, "clip")
+    sc.long_enough(c, 350, "clip")
