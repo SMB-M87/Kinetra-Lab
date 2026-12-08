@@ -1,6 +1,6 @@
 # Shorts
 
-Vertical videos of 20 to 60 seconds for X and YouTube Shorts, one idea each, told by Kinetra in the first person, that bring viewers to the repository and its release. One MP4 per short works on both platforms: 1080 × 1920, 30 frames per second, H.264 `yuv420p` with fast start, AAC, the master at -14 LUFS, with every spoken word burned in as a caption because X plays without sound. Every version has its own shorts, ten or more when it has that much to show (v0.2.0 has 40: ten about the release and two about nearly every showcase of Demo and i4sim), written in the pull request that prepares it, in a folder of their own (`v0_2_0/`). The *Shorts* workflow renders them on a runner into the version's draft release *Video vX.Y.Z*, beside its tour; the draft's text holds the posting schedule with every text to post, and the public release holds no video ([versions](../../release/README.md#versions)).
+Vertical videos of 20 to 60 seconds for X and YouTube Shorts, one idea each, told by Kinetra in the first person, that bring viewers to the repository and its release. One MP4 per short works on both platforms: 1080 × 1920, 30 frames per second, H.264 `yuv420p` with fast start, AAC, the master at -14 LUFS, with every spoken word burned in as a caption because X plays without sound. Every version has its own shorts, ten or more when it has that much to show (v0.2.0 has 36: ten about the release and one or two about every showcase of Demo and i4sim), written in the pull request that prepares it, in a folder of their own (`v0_2_0/`). The *Shorts* workflow renders them on a runner into the version's draft release *Video vX.Y.Z*, beside its tour; the draft's text holds the posting schedule with every text to post, and the public release holds no video ([versions](../../release/README.md#versions)).
 
 They are made the way the [video of v0.2.0](../releases/v0_2_0/README.md) is made, and from its parts: Evo films itself with that video's director, the edit imports its drawing, its timeline rules and its score, and the voice is its Kokoro voice. What is new is the upright frame, the captions, two meadows or two runs of a showcase stacked frame for frame, the other labs' own scenes from the [capture tool](../README.md) on the upright frame, the zones the apps' buttons cover, and the checks of every claim that run with the render.
 
@@ -43,7 +43,7 @@ To publish, run the [*Shorts* workflow](../../../.github/workflows/shorts.yml) b
 | Cue | A footage frame at which a scene's first line starts, so the voice names a moment when it is on screen (`cue`); `start="on"` goes on where the scene before ended, `start="last"` opens on the frames after the last scene's, so the short loops |
 | Safe zone | Where text may go: above the lowest 20 % of the frame and left of the right edge, where the apps draw their buttons |
 | Claim | A sentence of the voice that states a fact; each names a quote from the findings, the README or the code, or the measurement of the run |
-| Showcase short | One of 11 to 40: an *explainer* shows the gallery's clip of one showcase as a panel and says what it is about; a *comparison* stacks the showcase as it runs above the same showcase with one rule switched off, both from the same step. Their shared parts and facts are in `v0_2_0/showcases.py` |
+| Showcase short | One of 11 to 36: an *explainer* shows the gallery's clip of one showcase as a panel and says what it is about; a *comparison* stacks the showcase as it runs and the same showcase with one rule switched off, both from the same step, in one of two series (*Guess which one is my old code*, *I deleted one rule*). Their shared parts and facts are in `v0_2_0/showcases.py` |
 | Measurement | What a script measures itself, whose numbers the voice says: headless runs before the edit (`measure`, short 01: food eaten on eight seeds, before and after school), or the telemetry of its own shots (the times of short 08, the tribes of 09, the life of 10, the two takes of 05) |
 
 ## How it works
@@ -64,12 +64,12 @@ flowchart LR
 
 *Takeaway:* a short is a script; the footage, the numbers and the voice are made from it, and nothing renders until every claim holds.
 
-- **The showcase pairs.** A comparison takes its two clips from the capture tool's *shorts* gallery (`tools/capture/src/scenes/shorts.cpp`), which no README shows: `short-<lab>-<scene>-on-clip` and `-off-clip` start the same session, click the same number of debug-menu rows and record as many frames, so they differ only in the rule. Demo's pairs switch AVOIDANCE from RECIPROCAL to LEGACY, Demo's earlier steering; i4sim's switch the scene's TRAFFIC rule off, or H crossing's PROFILE to ORIGINAL. Doorway, Corridor, Crossing and the i4sim pairs also turn on the AIDS layer for every body, without SENSING: the trails in Demo, and in i4sim the pink frame of the neighbor each mover answers, which the voice names. A stacked scene shows them from its `start` frame, like a single shot; `STACK_Y` in a script sets where the two panels sit (`showcases.stack_y` fits two clips of one height under the hook).
+- **The showcase pairs.** A comparison takes its two clips from the capture tool's *shorts* gallery (`tools/capture/src/scenes/shorts.cpp`), which no README shows: `short-<lab>-<scene>-on-clip` and `-off-clip` start the same session, click the same number of debug-menu rows and record as many frames, so they differ only in the rule. Demo's pairs switch AVOIDANCE from RECIPROCAL to LEGACY, Demo's earlier steering; i4sim's switch the scene's TRAFFIC rule off, or H crossing's PROFILE to ORIGINAL. Doorway, Corridor, Crossing and the i4sim pairs also turn on the AIDS layer for every body, without SENSING: the trails and the pink rings of encounters in Demo, and in i4sim the pink frame of the neighbor each mover watches, which the voice names. A stacked scene shows them from its `start` frame, like a single shot; `STACK_Y` in a script sets where the two panels sit (`showcases.stack_y` fits two clips of one height under the hook).
 - **The director.** `film.sh` applies the v0.2.0 video's `director.patch` and then `shorts.patch`, builds `kinetra_evo`, and takes both off again when it ends, so Evo's code stays as it is. `shorts.patch` adds three things: the window's size from `EVO_FILM_SIZE` (Evo films 1080 × 1920 itself instead of a wide frame cut down), `keep_in`, which keeps the camera inside the world because an upright frame is taller than the meadow, and in the telemetry the food eaten and the subject's goal: the food it heads for, `World::attractor_of`.
 - **The shots.** `shoot.py` films each shot of the script as the v0.2.0 `shoot.sh` does, through a pipe into ffmpeg with a JSON line per frame, after the worlds the shots go on from (`WORLDS`, run without a window and stored), and runs the script's measurement. A capture is `kinetra_capture`'s scene, cropped, scaled to the frame's width and played at 30 frames per second; its telemetry is a frame number.
-- **The timeline.** A scene lasts as long as its lines, one after another with a short pause. A scene is footage of one shot, two shots stacked, a lab's capture as a panel, or a card. `start` puts a frame of the footage under the scene; `start="loop"` ends the short on the frame before the one it opens with, so a platform that loops it shows one movement; a capture loops by itself. A `cue` holds a scene's first line until its footage frame, so a time-lapse or a life can be told in one take.
+- **The timeline.** A scene lasts as long as its lines, one after another with a short pause; a number among the lines is a longer pause of that many seconds, a beat before the next line. A scene is footage of one shot, two shots stacked, a lab's capture as a panel, or a card. `start` puts a frame of the footage under the scene; `start="loop"` ends the short on the frame before the one it opens with, so a platform that loops it shows one movement; a capture loops by itself. A `cue` holds a scene's first line until its footage frame, so a time-lapse or a life can be told in one take.
 - **Captions** are the spoken lines in pieces of a few words, each shown while its share of the line's letters is spoken, in the safe zone; the same pieces go into the `.srt`.
-- **Labels** follow their subject from the telemetry: the pupil, its goal, the food eaten in each stacked meadow, a fire's light, the ladder of crafts, the tribes' census, a creature's age and energy. The generic ones are `cut.py`'s (`ov_hook`, `ov_label`, `ov_tag` and more); what only one short draws is in its script. A label, the hook, the lower third and the end card are refused when their box leaves the safe zone.
+- **Labels** follow their subject from the telemetry: the pupil, its goal, the food eaten in each stacked meadow, a fire's light, the ladder of crafts, the tribes' census, a creature's age and energy. The generic ones are `cut.py`'s (`ov_hook`, `ov_label`, `ov_tag`, `ov_timer`, a label that counts up from a footage frame, and more); what only one short draws is in its script. A label, the hook, the lower third and the end card are refused when their box leaves the safe zone.
 - **Sound.** The v0.2.0 `music.py` score with its groove from the first frame, ducked under the voice, brought to -14 LUFS by `loudnorm`; the master is measured after (EBU R128) and corrected with a gain, its lifted peaks caught by a limiter at -2 dBFS, when it is more than 0.3 LU off; and a master off by more than 0.5 LU, or with a true peak above -1 dBTP, stops the render.
 - **The cover** is the hook's frame, without its caption, at 1080 × 1920.
 - **What the voice claims, `cut.py` checks** before it renders: each quote is still in its file and the length is within bounds, and then the script's own `check` holds the footage to what the voice says: in short 01 the stacked meadows show the measured numbers when the voice says them, in 08 every time on either clock is the telemetry's and on screen when said, in 09 the minute each tribe is gone, in 10 every moment of the creature's life, in 05 that two takes gave the same telemetry, in 04 and 06 that the fire and the work the voice speaks of are in the picture. The texts of the posts are checked by `catalog.py`: titles of at most 60 characters, X posts of at most 240 that end with a question and carry one or two hashtags.
@@ -89,26 +89,26 @@ flowchart LR
 | 09 *Four tribes* | native, with bars | The release's open world from minute ten to twenty, the census of each tribe from the telemetry |
 | 10 *The life of* | native, one take | Founder number ten of seed 1, from second 0 to its death at 90, and its tribe's first fire after it |
 
-**The showcase shorts.** Each showcase has an explainer and a comparison, posted on one day ([schedule](v0_2_0/catalog.py)); 02 and 07 were already the explainers of Circle and Corridor retreat. Maze and Chaos have no comparison, because legacy steering hardly differs in the picture there; they get a second explainer instead.
+**The showcase shorts.** 11 to 36 give each showcase an explainer, a comparison or both; 02 and 07 were already the explainers of Circle and Corridor retreat. The comparisons come in two series, each with a question for the comments. *Guess which one is my old code* (Demo) shows the clips as A and B until a beat reveals which runs legacy steering; the old code is above in some and below in others. *I deleted one rule* (i4sim) shows the showcase as it ships above and the same robots with one traffic rule off below, with a counter that runs while they stand stuck. The voice is dry and a little playful, in the first person, with pauses (a number among a scene's lines); the facts it says are checked like every other short's. The posting order is in the [schedule](v0_2_0/catalog.py).
 
-| Showcase | Explainer | Comparison: above as it runs, below with |
+| Showcase | Explainer | Comparison |
 | --- | --- | --- |
-| Demo · Maze | 11 *A maze with loops on purpose* | 12 *One click, one route* (an explainer of the player's route) |
-| Demo · Doorway | 13 *Two groups, one door* | 14 legacy steering: they jostle in the door and fall behind |
-| Demo · Corridor | 15 *Twelve agents, one corridor* | 16 legacy steering: head-on, they push each other |
-| Demo · Crossing | 17 *Two groups, one crossing* | 18 legacy steering: one agent stays behind at a corner |
-| Demo · Circle | 02 *Sixteen strangers* | 19 legacy steering: a knot in the middle |
-| Demo · Bottleneck | 20 *Sixteen agents, one narrow exit* | 21 legacy steering: the pile-up |
-| Demo · Chaos | 22 *Forty agents, forty destinations* | 23 *How often do they bump?* (an explainer of the measured touches) |
-| Demo · Fleet | 24 *Two fleets, one track* | 25 legacy steering: the formation scatters |
-| Demo · Swarm | 26 *Thirty agents chase one point* | 27 legacy steering: the comet tail |
-| Demo · Rally | 28 *Forty agents, six pillars* | 29 legacy steering: they never settle |
-| i4sim · Junction crossing | 30 *Who waits?* | 31 junction traffic off: deadlock in the crossing |
-| i4sim · Corridor passing | 32 *One lane, traffic from both ends* | 33 corridor traffic off: nose to nose for good |
-| i4sim · Corridor retreat | 07 *Who backs out* | 34 corridor traffic off: nobody backs out |
-| i4sim · Predictive passing | 35 *Agree on sides before they meet* | 36 predictive pass off: brake nose to nose, then squeeze past |
-| i4sim · H crossing | 37 *Swap corners without a map* | 38 the original profile: a knot in the middle |
-| i4sim · Make way | 39 *A parked robot steps aside* | 40 make way off: nobody gets through |
+| Demo · Maze | 11 *I broke my own maze*, 12 *One click* (the player's route) | |
+| Demo · Doorway | 13 *Two groups, one door* | 14 guess: they jostle in the door (old code below) |
+| Demo · Corridor | | 15 guess: head-on, they push (old code above) |
+| Demo · Crossing | | 16 guess: one agent left behind at a corner (old code below) |
+| Demo · Circle | 02 *Sixteen strangers* | 17 guess: spiral or knot (old code above) |
+| Demo · Bottleneck | 18 *Sixteen agents, one narrow exit* | 19 guess: the pile-up at the door (old code below) |
+| Demo · Chaos | 20 *How often do they bump?* (the measured touches) | |
+| Demo · Fleet | 21 *Two fleets, one track* | 22 guess: the arrows scatter (old code above) |
+| Demo · Swarm | | 23 guess: ball or comet (old code below) |
+| Demo · Rally | 24 *Forty agents, one parking lot* | 25 guess: they never settle (old code above) |
+| i4sim · Junction crossing | 26 *Who waits?* | 27 deleted: deadlock in the crossing |
+| i4sim · Corridor passing | 28 *One lane, traffic from both ends* | 29 deleted: nose to nose for good |
+| i4sim · Corridor retreat | 07 *Who backs out* | 30 deleted: nobody backs out |
+| i4sim · Predictive passing | 31 *Agree on sides* | 32 deleted: brake nose to nose, then squeeze past |
+| i4sim · H crossing | 33 *Four robots, no map* | 34 the original profile: a knot in the middle |
+| i4sim · Make way | 35 *A parked robot steps aside* | 36 deleted: the parked robot never moves |
 
 **Short 01's measurement** (2026-12-08, `kinetra_evo --seed N --unschooled` and `--school demo`, `--seconds 30`): food eaten in 30 simulated seconds, before and after school. School gains on five seeds and loses on three; the short shows seed 5, the largest gain, and says that it was picked.
 

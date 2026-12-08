@@ -27,8 +27,9 @@ def main() -> None:
            "Times are Dutch time (CET). Week 1, one or two a day: the strangest proof first, game AI on day two "
            "for the developers who star repositories, the surprising result at an evening peak mid-week, "
            "time-lapses at the weekend, and the documentary last, when people have time. Weeks 2 and 3, two a "
-           "day: one showcase of Demo or i4sim a day, its explainer at lunch (11:00 on holidays and weekends) "
-           "and its comparison, the same scene with one rule switched off, in the evening.", "",
+           "day at lunch and in the evening (11:00 and 17:00 on holidays and weekends): the robot conflicts "
+           "first, since 07 drew the most views of week 1, then the two series by turns, *I deleted one rule* "
+           "(i4sim) and *Guess which one is my old code* (Demo), each showcase's explainer close by.", "",
            "| Day | Time | Short | Why then |", "| --- | --- | --- | --- |"]
     for day, time, n, why in SCHEDULE:
         s = short(n)
