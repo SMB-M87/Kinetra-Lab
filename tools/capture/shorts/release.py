@@ -24,9 +24,11 @@ def main() -> None:
            "with its cover and its subtitles (`.srt`: upload them on YouTube; on X the captions burned into the "
            "picture are enough).", "",
            "### Posting schedule", "",
-           "Times are Dutch time (CET). One or two a day: the strangest proof first, game AI on day two for the "
-           "developers who star repositories, the surprising result at an evening peak mid-week, time-lapses at "
-           "the weekend, and the documentary last, when people have time.", "",
+           "Times are Dutch time (CET). Week 1, one or two a day: the strangest proof first, game AI on day two "
+           "for the developers who star repositories, the surprising result at an evening peak mid-week, "
+           "time-lapses at the weekend, and the documentary last, when people have time. Weeks 2 and 3, two a "
+           "day: one showcase of Demo or i4sim a day, its explainer at lunch (11:00 on holidays and weekends) "
+           "and its comparison, the same scene with one rule switched off, in the evening.", "",
            "| Day | Time | Short | Why then |", "| --- | --- | --- | --- |"]
     for day, time, n, why in SCHEDULE:
         s = short(n)
