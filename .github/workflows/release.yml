@@ -2,10 +2,11 @@
 # licenses) and publishes it with a version, so trying Kinetra-Lab needs no compiler. See
 # tools/release/README.md.
 #
-# - A tag v* publishes the zip in the version's release, where tour.yml adds the version's
-#   video. Nothing else publishes: a release is a version, with its text, its video and its
-#   zip (the user's decision of 2026-12-05; before it, every push to main refreshed a
-#   pre-release "main-build").
+# - A tag v* publishes the zip in the version's release, with its text and its discussion.
+#   Nothing else publishes: a release is a version, with its text and its zip (the user's
+#   decision of 2026-12-05; before it, every push to main refreshed a pre-release
+#   "main-build"). The version's videos go to its draft "Video vX.Y.Z" (tour.yml and
+#   shorts.yml), out of the public's sight until the user posts them.
 # - A push to main only proves that the zip still builds, so that a version's tag is not the
 #   first to find out. The "changes" job skips that build when nothing that goes into the
 #   zip changed in the push: tools/release/needs_build.sh, the decision CI uses too (only
@@ -156,8 +157,8 @@ jobs:
     permissions:
       contents: write
       discussions: write
-    # tour.yml's publish job writes to the same release: one at a time, so that only one of
-    # them opens the version's discussion.
+    # The runs of one tag write the same release: one at a time, so that only one of them
+    # opens the version's discussion.
     concurrency:
       group: publish-${{ github.ref_name }}
       cancel-in-progress: false
@@ -187,10 +188,9 @@ jobs:
             echo "::warning title=No release text::docs/releases/$tag.md is not in the tagged commit; the release gets GitHub's list of pull requests."
             notes=(--generate-notes)
           fi
-          # tour.yml adds the tour video to the same release. Whichever comes first creates
-          # it; when both try at once, the one that loses adds its file to the other's. A
-          # release that exists was made by tour.yml, or by hand with the tag on GitHub's
-          # page, where it has no text yet: it gets the version's text and title too.
+          # A release that exists was made by an earlier run of this tag, by tour.yml before
+          # v0.3.0, or by hand with the tag on GitHub's page, where it has no text yet: it gets
+          # the version's zip, text and title.
           if gh release view "$tag" > /dev/null 2>&1 ||
               ! gh release create "$tag" "${PACKAGE}.zip" --title "Kinetra-Lab $tag" "${notes[@]}"; then
             gh release upload "$tag" "${PACKAGE}.zip" --clobber

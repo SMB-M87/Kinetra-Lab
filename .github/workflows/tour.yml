@@ -1,15 +1,18 @@
-# Renders the tour video with its voice, its title and its description, and attaches them to a
-# GitHub release. From there the video is downloaded, on a phone too, and uploaded to YouTube
-# by hand. See tools/release/README.md#versions and tools/capture/README.md#the-tour-video.
+# Renders the tour video with its voice, its title and its description, and attaches them to
+# the version's DRAFT release "Video vX.Y.Z", beside the version's shorts (shorts.yml). From
+# there the user downloads the video, on a phone too, and uploads it to YouTube by hand. The
+# public release holds only the zip and the text (release.yml). See
+# tools/release/README.md#versions and tools/capture/README.md#the-tour-video.
 #
-# - workflow_dispatch renders the chosen branch and refreshes the pre-release "tour-preview":
-#   the video to watch and approve before a version is tagged. Its "version" input names the
-#   version in the title and the description, and in the pre-release's name: "Kinetra-Lab v0.2.0
-#   tour preview", or "Kinetra-Lab tour preview" without one.
-# - A tag v* adds the same files to the version's release, next to the Windows zip that
-#   release.yml publishes there. It takes them from tour-preview when that was rendered from
-#   the tagged commit for this version, so the version gets the video that was approved;
-#   otherwise it renders the tagged commit.
+# - workflow_dispatch renders the chosen branch into the draft of its "version" input: the
+#   preview to watch and approve before the version is tagged ("Video preview" without one). For
+#   a version whose published release already holds the tour, such as v0.2.0, it copies that
+#   video into the draft instead: a released version keeps the video that was approved.
+# - A tag v* keeps the draft's tour when it was rendered from the tagged commit, so the version
+#   gets the video that was approved; otherwise it renders the tagged commit into the draft.
+# - The draft is never published: a draft is seen only by people with push access, and its tag
+#   is not created until it is published. The public pre-release "tour-preview" of the versions
+#   before is removed by the first run by hand.
 #
 # A render plays the whole tour offscreen with software OpenGL; with the build and the voice a
 # run takes some forty minutes on a hosted runner. Two renders of one commit give the same
@@ -39,50 +42,74 @@ env:
   VIDEO: kinetra-lab-tour
 
 jobs:
-  render:
+  # Whether to render: the draft may already hold this commit's tour, or the version may be
+  # released with its tour. Listing drafts needs write access; nothing here runs the code.
+  source:
     runs-on: ubuntu-24.04
-    # A run takes some forty minutes; the limit leaves room for a slow runner.
-    timeout-minutes: 120
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      kept: ${{ steps.source.outputs.kept }}
+      copied: ${{ steps.source.outputs.copied }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
     steps:
       - name: Check the version
-        env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
         run: |
           if [[ -n $VERSION && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error title=Not a version::\"$VERSION\" is not of the form v1.2.3."
             exit 1
           fi
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/release
+
+      # On a tag, the draft's tour counts as this version's video when it was rendered from this
+      # commit: the draft is the version's own, so its texts name this version. Any doubt renders.
+      # By hand, a version that is already released keeps its published video.
+      - name: Keep the approved tour, or copy the released one
+        id: source
+        run: |
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            if [[ $(tools/release/video_draft.sh commit "$VERSION" tour) == "$GITHUB_SHA" ]]; then
+              echo "::notice title=Preview kept::The draft's tour was rendered from ${GITHUB_SHA::7}; it is $VERSION's video."
+              echo "kept=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice title=Tour rendered::The draft has no tour of ${GITHUB_SHA::7}; the tagged commit is rendered."
+            fi
+          elif [[ -n $VERSION && $(gh release view "$VERSION" --json isDraft --jq .isDraft 2> /dev/null) == false ]] &&
+              gh release download "$VERSION" --dir dist --pattern "$VIDEO*" && [[ -f dist/$VIDEO.mp4 ]]; then
+            echo "::notice title=Tour copied::$VERSION is released with its tour; its files are copied into the draft."
+            echo "copied=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: steps.source.outputs.copied == 'true'
+        with:
+          name: ${{ env.VIDEO }}
+          path: dist/${{ env.VIDEO }}*
+          if-no-files-found: error
+          retention-days: 7
+
+  render:
+    needs: source
+    if: needs.source.outputs.kept != 'true' && needs.source.outputs.copied != 'true'
+    runs-on: ubuntu-24.04
+    # A run takes some forty minutes; the limit leaves room for a slow runner.
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+    steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      # The preview counts as this version's video when its tag is on this commit and its texts
-      # are the ones this commit writes for this version. Any doubt renders.
-      - name: Take the approved preview of this commit and version
-        id: preview
-        if: github.ref_type == 'tag'
-        run: |
-          texts=tools/capture/tour_text.py
-          if [[ $(gh api "repos/$GH_REPO/commits/tour-preview" --jq .sha) == "$(git rev-parse HEAD)" ]] &&
-              gh release download tour-preview --dir dist --pattern "$VIDEO*" &&
-              cmp <(python3 "$texts" title "dist/$VIDEO-transcript.json" --version "$VERSION") "dist/$VIDEO-title.txt" &&
-              cmp <(python3 "$texts" description "dist/$VIDEO-transcript.json" --version "$VERSION") \
-                "dist/$VIDEO-description.txt"; then
-            echo "::notice title=Preview taken::tour-preview was rendered from ${GITHUB_SHA::7} for $VERSION; its files become the version's."
-            echo "taken=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice title=Tour rendered::tour-preview is not of ${GITHUB_SHA::7} and $VERSION; the tagged commit is rendered."
-            rm -rf dist
-          fi
-
       # The fonts are for the motion graphics of a version's video (tools/capture/releases).
       - name: Install the build tools, software OpenGL, ffmpeg and the fonts
-        if: steps.preview.outputs.taken != 'true'
         timeout-minutes: 15
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -95,18 +122,15 @@ jobs:
             ffmpeg python3 python3-venv curl fonts-inter fonts-jetbrains-mono
 
       - name: Build the capture tool
-        if: steps.preview.outputs.taken != 'true'
         run: |
           cmake --preset graphics
           cmake --build --preset graphics --target kinetra_capture
 
       - name: Set up the voice
-        if: steps.preview.outputs.taken != 'true'
         timeout-minutes: 15
         run: tools/capture/setup_voice.sh
 
       - name: Render the tour
-        if: steps.preview.outputs.taken != 'true'
         run: tools/capture/capture_tour.sh ${VERSION:+--version "$VERSION"} build-graphics "dist/$VIDEO.mp4"
 
       - name: List the files
@@ -120,24 +144,27 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: render
+    needs: [source, render]
+    # After a render, or without one when the released tour was copied.
+    if: >-
+      !cancelled() && needs.source.result == 'success' && needs.source.outputs.kept != 'true' &&
+      (needs.render.result == 'success' || needs.source.outputs.copied == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
-      discussions: write
-    # release.yml's publish job writes to the same release: one at a time, so that only one
-    # of them opens the version's discussion.
+    # shorts.yml writes the same draft: one at a time.
     concurrency:
-      group: publish-${{ github.ref_name }}
+      group: video-draft
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      # Checked by the render job's first step.
+      # Checked by the source job's first step.
       VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+      COPIED: ${{ needs.source.outputs.copied }}
     steps:
-      # Only what writes the release's text: the script and the versions' pages.
+      # Only what writes the draft and its text: the scripts and the versions' pages.
       - uses: actions/checkout@v7
         with:
           sparse-checkout: |
@@ -148,68 +175,17 @@ jobs:
         with:
           name: ${{ env.VIDEO }}
 
-      - name: Add the tour to the version's release
-        if: github.ref_type == 'tag'
-        run: |
-          tag="$GITHUB_REF_NAME"
-          files=("$VIDEO.mp4" "$VIDEO-title.txt" "$VIDEO-description.txt" "$VIDEO-transcript.json" "$VIDEO-thumbnail.png")
-          # The version's own text (tools/release/README.md#versions); without one, GitHub's
-          # list of pull requests.
-          if tools/release/release_text.sh --pull-requests "$tag" > notes.md; then
-            notes=(--notes-file notes.md)
-          else
-            echo "::warning title=No release text::docs/releases/$tag.md is not in the tagged commit; the release gets GitHub's list of pull requests."
-            notes=(--generate-notes)
-          fi
-          # release.yml creates the release with the Windows zip in a few minutes. When this job
-          # comes first, it creates the release; when both try at once, the one that loses adds
-          # its files to the other's release. A release that exists was made by release.yml, or
-          # by hand with the tag on GitHub's page, where it has no text yet: it gets the
-          # version's text and title too.
-          if gh release view "$tag" > /dev/null 2>&1 ||
-              ! gh release create "$tag" "${files[@]}" --title "Kinetra-Lab $tag" "${notes[@]}"; then
-            gh release upload "$tag" "${files[@]}" --clobber
-            if [[ ${notes[0]} == --notes-file ]]; then
-              gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
-            fi
-          fi
-
-      # The version's discussion (tools/release/README.md#versions). The tool is Kinetra's, at
-      # the commit the tag records; it warns and exits 0 whatever goes wrong, and the step may
-      # fail besides, so no release waits for its discussion.
-      - name: Find the Kinetra commit the tag records
-        if: github.ref_type == 'tag'
-        id: kinetra
-        continue-on-error: true
-        run: echo "commit=$(git ls-tree HEAD external/Kinetra | awk '{print $3}')" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v7
-        if: github.ref_type == 'tag'
-        continue-on-error: true
-        with:
-          repository: SMB-M87/Kinetra
-          ref: ${{ steps.kinetra.outputs.commit }}
-          path: kinetra
-          sparse-checkout: tools
-          persist-credentials: false
-
-      - name: Open the version's discussion
-        if: github.ref_type == 'tag'
-        continue-on-error: true
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          # The discussion holds the release's text; one too long for it gets this text,
-          # without the list of pull requests, and a link to the release.
-          tools/release/release_text.sh "$tag" > short.md || echo "The text of $tag is in its release." > short.md
-          python3 -B kinetra/tools/discussion.py announce --repo "$GITHUB_REPOSITORY" --tag "$tag" \
-            --category Announcements --short-body-file short.md
-
-      - name: Refresh the tour-preview pre-release
-        if: github.ref_type != 'tag'
+      - name: Add the tour to the version's video draft
         run: |
           files=("$VIDEO.mp4" "$VIDEO-title.txt" "$VIDEO-description.txt" "$VIDEO-transcript.json" "$VIDEO-thumbnail.png")
           {
-            echo "The tour video of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}, to watch before a version is tagged. Download \`$VIDEO.mp4\` below; the title and the description for the upload follow, and are attached as text files too."
+            echo "## Tour"
+            echo
+            if [[ $COPIED == true ]]; then
+              echo "The tour video of $VERSION, copied from its release. Download \`$VIDEO.mp4\` below; the title and the description for the upload follow, and are attached as text files too."
+            else
+              echo "The tour video of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}${VERSION:+, for $VERSION}. Download \`$VIDEO.mp4\` below; the title and the description for the upload follow, and are attached as text files too."
+            fi
             echo
             echo "**Title**"
             echo
@@ -222,27 +198,23 @@ jobs:
             echo '```text'
             cat "$VIDEO-description.txt"
             echo '```'
-            # The text the version's release would get, to read with the video.
-            if [[ -n $VERSION ]] && tools/release/release_text.sh "$VERSION" > text.md 2> /dev/null; then
+            # The text the version's release gets, to read with the video before the tag.
+            if [[ -n $VERSION && $GITHUB_REF_TYPE != tag && $COPIED != true ]] &&
+                tools/release/release_text.sh "$VERSION" > text.md 2> /dev/null; then
               echo
               echo "**Release text of $VERSION** (\`docs/releases/$VERSION.md\`)"
               echo
               cat text.md
             fi
           } > notes.md
-          gh release delete tour-preview --cleanup-tag --yes || true
-          # A release deleted on GitHub's page leaves its tag, and the delete above then finds no
-          # release and leaves it too. gh release create keeps a tag that exists and ignores
-          # --target, so the preview would name an old commit (#568). Delete the tag itself.
+          url=$(tools/release/video_draft.sh put "$VERSION" tour notes.md "${files[@]}" | tail -1)
+          echo "::notice title=Video draft::$url"
+          echo "Video draft: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # The versions before v0.3.0 waited for approval in a public pre-release; its place is the
+      # draft now. A release deleted on GitHub's page leaves its tag, so the tag goes as well.
+      - name: Remove the public pre-release tour-preview
+        if: github.ref_type != 'tag'
+        run: |
+          gh release delete tour-preview --cleanup-tag --yes 2> /dev/null || true
           gh api -X DELETE "repos/$GH_REPO/git/refs/tags/tour-preview" > /dev/null 2>&1 || true
-          gh release create tour-preview "${files[@]}" \
-            --prerelease \
-            --target "${GITHUB_SHA}" \
-            --title "Kinetra-Lab ${VERSION:+$VERSION }tour preview" \
-            --notes-file notes.md
-          # A version's tag takes the preview only when its tag names the tagged commit.
-          tagged=$(gh api "repos/$GH_REPO/commits/tour-preview" --jq .sha)
-          if [[ $tagged != "$GITHUB_SHA" ]]; then
-            echo "::error title=Stale preview tag::tour-preview names ${tagged::7}, not ${GITHUB_SHA::7}."
-            exit 1
-          fi
