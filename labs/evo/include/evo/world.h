@@ -630,6 +630,26 @@ class World {
     /// Pushes overlapping creatures apart after the moves of a tick (WorldSettings::bodies),
     /// in up to `part_passes` passes, until no pair overlaps by more than Kinetra's slop.
     void part();
+    /// What part() keeps over its passes: where parted_ holds each creature, who takes part
+    /// in a pass and who touched another in it, the farthest a creature was pushed from where
+    /// parted_ holds it, and whether a pair still pressed into each other.
+    struct Parting {
+        std::vector<kinetra::Vec2> bounds;
+        std::vector<bool> active, touched;
+        float touch{}, pushed{};
+        bool pressed{};
+    };
+    /// How far apart part()'s lists hold pairs: below the cells of parted_.
+    static constexpr float parting_listed = touch_cell * 0.98f;
+    /// Takes the pair of `first` and `second` if they are both in the pass and touch: pushes
+    /// them apart and counts them as touched.
+    void part_pair(Parting &parting, std::size_t first, std::size_t second);
+    /// Takes the pairs of `first` that a lookup in parted_ finds.
+    void part_by_lookup(Parting &parting, std::size_t first);
+    /// Whether part()'s lists still hold every pair a lookup would find, at the current push.
+    bool part_lists_hold(const Parting &parting) const;
+    /// One pass of part(): from the lists while they hold, by lookups after.
+    void part_pass(Parting &parting);
     /// Accelerates `creature` as it decided and lets it travel for a tick.
     void move(Creature &creature);
     /// Moves `creature` by `step` as far as the maze's walls let it, then puts it back at the

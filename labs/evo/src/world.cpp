@@ -109,6 +109,17 @@ void each_near(const Grid *grid, std::vector<std::size_t> &found, std::size_t co
         visit(index);
 }
 
+/// A creature as a body for parting: controlled, round, without bounce or friction.
+kinetra::Body parting_body(const Creature &creature, float radius) {
+    kinetra::Body body;
+    body.motion = kinetra::Motion::controlled;
+    body.position = creature.position;
+    body.velocity = creature.velocity;
+    body.radius = radius;
+    body.restitution = body.friction = 0;
+    return body;
+}
+
 kinetra::ConvexShape round_shape(kinetra::Vec2 center, float radius) {
     kinetra::ConvexShape shape;
     shape.points[0] = center;
@@ -712,112 +723,107 @@ void World::move(Creature &creature) {
 }
 
 void World::part() {
-    const float radius = settings_.creature_radius, touch = 2 * radius;
-    std::vector<kinetra::Vec2> bounds;
+    Parting parting;
+    parting.touch = 2 * settings_.creature_radius;
+    auto &bounds = parting.bounds;
     bounds.reserve(creatures_.size());
     for (const auto &creature : creatures_)
         bounds.push_back(creature.position);
     parted_.rebuild(bounds);
-    // A creature stands at most `pushed` from where the grid holds it, so a pair that
-    // touches now stood within `touch` and twice that apart there.
-    float pushed = 0;
-    const kinetra::ContactSettings contacts;
-    const auto body_of = [&](const Creature &creature) {
-        kinetra::Body body;
-        body.motion = kinetra::Motion::controlled;
-        body.position = creature.position;
-        body.velocity = creature.velocity;
-        body.radius = radius;
-        body.restitution = body.friction = 0;
-        return body;
-    };
     // The first pass takes every pair once, the lower index first, in index order, each as
     // it stands after the pushes before it. A later pass takes only the pairs with a creature
     // that touched another in the pass before: only those can have been pushed into another.
-    std::vector<bool> active(creatures_.size()), touched(creatures_.size());
+    parting.active.resize(creatures_.size());
+    parting.touched.resize(creatures_.size());
     for (std::size_t index = 0; index < creatures_.size(); ++index)
-        active[index] = !caught_[index];
-    bool pressed = false;
-    // A pair of two active creatures is taken from the lower of them.
-    const auto take = [&](std::size_t first, std::size_t second) {
-        if (second == first || caught_[second] || (active[second] && second < first))
-            return;
-        auto &one = creatures_[first], &other = creatures_[second];
-        // Most pairs found are apart; collide() decides the rest.
-        if (kinetra::distance(one.position, other.position) > touch * 1.001f)
-            return;
-        auto a = body_of(one), b = body_of(other);
-        const auto contact = kinetra::collide(a, b, contacts);
-        if (!contact)
-            return;
-        kinetra::resolve_contact(a, b, *contact, contacts);
-        pressed = pressed || contact->penetration > contacts.penetration_slop;
-        touched[first] = touched[second] = true;
-        for (auto [creature, body, index] : {std::tuple{&one, &a, first}, {&other, &b, second}}) {
-            creature->velocity = body->velocity;
-            travel(*creature, body->position - creature->position);
-            pushed = std::max(pushed, kinetra::distance(creature->position, bounds[index]));
-        }
-    };
-    // The lookup of `first`: the creatures the index holds in the square around it as it
-    // stands now, widened for rounding as each_near() widens it, in index order.
-    const auto look_up = [&](std::size_t first) {
-        each_near(&parted_, found_at_tick_, creatures_.size(), creatures_[first].position, touch + 2 * pushed,
-                  [&](std::size_t second) { take(first, second); });
-    };
+        parting.active[index] = !caught_[index];
     // The index can list every pair that close at once, without a lookup per creature
-    // (#649): of the creatures up to `listed` from one where the index holds them, those
-    // inside its lookup's square are the ones the lookup finds, in the same order, as long as
-    // that square, widened by how far the creature was pushed from where the index holds it,
-    // stays within `listed`. Once pushes carry it beyond that, a lookup takes over.
-    constexpr float listed = touch_cell * 0.98f;
-    auto &starts = near_starts_, &near = near_at_tick_;
-    parted_.neighbors_within(listed, starts, near);
+    // (#649): of the creatures up to `parting_listed` from one where the index holds them,
+    // those inside its lookup's square are the ones the lookup finds, in the same order, as
+    // long as that square, widened by how far the creature was pushed from where the index
+    // holds it, stays within `parting_listed` (part_lists_hold()). Once pushes carry it beyond
+    // that, a lookup takes over.
+    parted_.neighbors_within(parting_listed, near_starts_, near_at_tick_);
+    crowded_at_tick_.clear();
+    for (std::size_t index = 0; index < creatures_.size(); ++index)
+        if (near_starts_[index + 1] > near_starts_[index])
+            crowded_at_tick_.push_back(static_cast<std::uint32_t>(index));
+    part_pass(parting);
+    for (int pass = 1;; ++pass) {
+        if (!parting.pressed)
+            return;
+        std::swap(parting.active, parting.touched);
+        if (pass == part_passes)
+            return;
+        parting.pressed = false;
+        parting.touched.assign(parting.touched.size(), false);
+        part_pass(parting);
+    }
+}
+
+void World::part_pair(Parting &parting, std::size_t first, std::size_t second) {
+    // A pair of two active creatures is taken from the lower of them.
+    if (second == first || caught_[second] || (parting.active[second] && second < first))
+        return;
+    auto &one = creatures_[first], &other = creatures_[second];
+    // Most pairs found are apart; collide() decides the rest.
+    if (kinetra::distance(one.position, other.position) > parting.touch * 1.001f)
+        return;
+    const kinetra::ContactSettings contacts;
+    const float radius = settings_.creature_radius;
+    auto a = parting_body(one, radius), b = parting_body(other, radius);
+    const auto contact = kinetra::collide(a, b, contacts);
+    if (!contact)
+        return;
+    kinetra::resolve_contact(a, b, *contact, contacts);
+    parting.pressed = parting.pressed || contact->penetration > contacts.penetration_slop;
+    parting.touched[first] = parting.touched[second] = true;
+    for (auto [creature, body, index] : {std::tuple{&one, &a, first}, {&other, &b, second}}) {
+        creature->velocity = body->velocity;
+        travel(*creature, body->position - creature->position);
+        parting.pushed =
+            std::max(parting.pushed, kinetra::distance(creature->position, parting.bounds[index]));
+    }
+}
+
+void World::part_by_lookup(Parting &parting, std::size_t first) {
+    // The creatures the index holds in the square around `first` as it stands now, widened
+    // for rounding as each_near() widens it, in index order.
+    each_near(&parted_, found_at_tick_, creatures_.size(), creatures_[first].position,
+              parting.touch + 2 * parting.pushed,
+              [&](std::size_t second) { part_pair(parting, first, second); });
+}
+
+bool World::part_lists_hold(const Parting &parting) const {
+    return widened(widened(parting.touch + 2 * parting.pushed) + parting.pushed) <= parting_listed;
+}
+
+void World::part_pass(Parting &parting) {
     // Only the creatures with a neighbor listed are looked at while the lists hold; a creature
     // without one finds nobody to take. The lists stop holding only when a push grows
     // `pushed`, and then every creature from the one after the last taken on is looked up,
     // as each would have been at its turn.
-    auto &crowded = crowded_at_tick_;
-    crowded.clear();
-    for (std::size_t index = 0; index < creatures_.size(); ++index)
-        if (starts[index + 1] > starts[index])
-            crowded.push_back(static_cast<std::uint32_t>(index));
-    const auto lists_hold = [&] { return widened(widened(touch + 2 * pushed) + pushed) <= listed; };
-    const auto pass_over = [&]() {
-        std::size_t next = 0;
-        for (const auto first : crowded) {
-            if (!lists_hold())
-                break;
-            next = first + 1;
-            if (!active[first])
-                continue;
-            // The square each_near() would look in, as look_up() widens it.
-            const float wide = widened(touch + 2 * pushed);
-            const auto square = point_bounds(creatures_[first].position).expanded({wide, wide});
-            for (auto entry = starts[first]; entry < starts[first + 1]; ++entry) {
-                const auto second = near[entry];
-                const auto at = bounds[second];
-                if (at.x >= square.min.x && at.x <= square.max.x && at.y >= square.min.y &&
-                    at.y <= square.max.y)
-                    take(first, second);
-            }
+    std::size_t next = 0;
+    for (const auto first : crowded_at_tick_) {
+        if (!part_lists_hold(parting))
+            break;
+        next = first + 1;
+        if (!parting.active[first])
+            continue;
+        // The square each_near() would look in, as part_by_lookup() widens it.
+        const float wide = widened(parting.touch + 2 * parting.pushed);
+        const auto square = point_bounds(creatures_[first].position).expanded({wide, wide});
+        for (auto entry = near_starts_[first]; entry < near_starts_[first + 1]; ++entry) {
+            const auto second = near_at_tick_[entry];
+            const auto at = parting.bounds[second];
+            if (at.x >= square.min.x && at.x <= square.max.x && at.y >= square.min.y && at.y <= square.max.y)
+                part_pair(parting, first, second);
         }
-        if (!lists_hold())
-            for (std::size_t first = next; first < creatures_.size(); ++first)
-                if (active[first])
-                    look_up(first);
-    };
-    pass_over();
-    for (int pass = 1;; ++pass) {
-        if (!pressed)
-            return;
-        std::swap(active, touched);
-        if (pass == part_passes)
-            return;
-        pressed = false;
-        touched.assign(touched.size(), false);
-        pass_over();
     }
+    if (!part_lists_hold(parting))
+        for (std::size_t first = next; first < creatures_.size(); ++first)
+            if (parting.active[first])
+                part_by_lookup(parting, first);
 }
 
 void World::travel(Creature &creature, kinetra::Vec2 step) {
