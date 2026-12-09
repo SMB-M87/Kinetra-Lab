@@ -1,6 +1,6 @@
 # Releases and videos
 
-Every version of Kinetra-Lab is a release with a text that says what changed and a zip to try it, and a video that shows it, posted on YouTube with the version's shorts, so that someone who was not there can follow the project and learn from it. Nothing is released between two versions. This page lists them, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
+Every version of Kinetra-Lab is a release with a text that says what changed and a zip to try it, and a video that shows it, posted on YouTube with the version's shorts, so that someone who was not there can follow the project and learn from it. Between two versions come previews: public pre-releases such as `v0.2.1`, marked unofficial, without a video, to try and to roast ([previews](../../tools/release/README.md#previews)). This page lists them all, newest first, with every video that was published. [When a version is made, and how](../../tools/release/README.md#versions) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
 
 ## Table of contents
 
@@ -17,7 +17,9 @@ Every version of Kinetra-Lab is a release with a text that says what changed and
 | [v0.2.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.0) | 2026-12-07 | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | [Built to last?](https://youtu.be/CdoDxhUaR70), seven minutes on what is new, told by Kinetra as one story ([how it is made](../../tools/capture/releases/v0_2_0/README.md)) |
 | [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
-Every version from `v0.2.0` on has a discussion that its release links: the place to say what you think of it or to ask about it, where an agent also posts its review of the release ([how](../../tools/release/README.md#versions)). Its video's description gets the link of that discussion when it is uploaded.
+A preview gets a row like a version's, with *preview, unofficial* after its date and its discussion in the column *Video*, since it has no video.
+
+Every version and preview from `v0.2.0` on has a discussion that its release links: the place to say what you think of it or to ask about it, where an agent also posts its review of the release ([how](../../tools/release/README.md#versions)). Its video's description gets the link of that discussion when it is uploaded.
 
 The first version's video shows everything. From the second on, a version's text and video show only what differs from the video before, in the same form: plain language first, and a part for programmers that can be skipped.
 

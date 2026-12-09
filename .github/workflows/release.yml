@@ -5,7 +5,8 @@
 # - A tag v* publishes the zip in the version's release, with its text and its discussion.
 #   Nothing else publishes: a release is a version, with its text and its zip (the user's
 #   decision of 2026-12-05; before it, every push to main refreshed a pre-release
-#   "main-build"). The version's videos go to its draft "Video vX.Y.Z" (tour.yml and
+#   "main-build"). A tag whose patch number is not 0, a preview such as v0.2.1, is
+#   published as a pre-release (the user's decision of 2026-12-09). The version's videos go to its draft "Video vX.Y.Z" (tour.yml and
 #   shorts.yml), out of the public's sight until the user posts them.
 # - A push to main only proves that the zip still builds, so that a version's tag is not the
 #   first to find out. The "changes" job skips that build when nothing that goes into the
@@ -191,9 +192,18 @@ jobs:
           # A release that exists was made by an earlier run of this tag, by tour.yml before
           # v0.3.0, or by hand with the tag on GitHub's page, where it has no text yet: it gets
           # the version's zip, text and title.
+          # A patch number other than 0 is a preview or a repair: a pre-release, never the
+          # latest official version (tools/release/README.md#previews).
+          kind=()
+          if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
+            kind=(--prerelease)
+          fi
           if gh release view "$tag" > /dev/null 2>&1 ||
-              ! gh release create "$tag" "${PACKAGE}.zip" --title "Kinetra-Lab $tag" "${notes[@]}"; then
+              ! gh release create "$tag" "${PACKAGE}.zip" --title "Kinetra-Lab $tag" "${kind[@]}" "${notes[@]}"; then
             gh release upload "$tag" "${PACKAGE}.zip" --clobber
+            if [[ ${#kind[@]} -gt 0 ]]; then
+              gh release edit "$tag" "${kind[@]}"
+            fi
             if [[ ${notes[0]} == --notes-file ]]; then
               gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
             fi
