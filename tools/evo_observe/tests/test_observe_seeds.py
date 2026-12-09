@@ -1,0 +1,130 @@
+"""Tests of tools/evo_observe/observe_seeds.py, against a stand-in for kinetra_evo.
+
+Run: python3 -B -m unittest discover -s tools/evo_observe/tests -v   (CTest: kinetra_evo_observe_seeds)
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "tools" / "evo_observe"))
+
+import observe_seeds as runner  # noqa: E402
+
+# Writes two observations of two tribes to the --observe directory: on every seed tribe 0
+# lives on, tribe 1 dies out on odd seeds. Seed 13 fails and seed 14 hangs.
+STAND_IN = """
+import json, sys, time
+from pathlib import Path
+args = sys.argv[1:]
+seed = int(args[args.index("--seed") + 1])
+directory = Path(args[args.index("--observe") + 1])
+print("arguments", " ".join(args))
+if seed == 13:
+    sys.exit(3)
+if seed == 14:
+    time.sleep(30)
+lines = []
+for minute, seconds in enumerate((60.0, 120.0)):
+    for tribe, school in ((0, "meadow"), (1, "maze")):
+        living = 0 if tribe == 1 and seed % 2 == 1 and minute == 1 else 10 + seed + minute
+        lines.append({"tick": 3600 * (minute + 1), "seconds": seconds, "tribe": tribe, "school": school,
+                      "role": "grazer", "living": living, "births": 2, "founded": 0, "starved": 1, "aged": 1,
+                      "caught": 0, "energy": 2.0, "generation": 3.0, "max_generation": 4 + minute,
+                      "knowing": {"fire": minute * tribe, "building": 0}})
+    lines.append({"tick": 3600, "seconds": seconds, "tribe": 0, "school": "meadow", "role": "hunter",
+                  "living": 5, "births": 0, "founded": 0, "starved": 0, "aged": 0, "caught": 0,
+                  "energy": 1.0, "generation": 0.0, "max_generation": 0})
+(directory / "tribes.jsonl").write_text("".join(json.dumps(line) + "\\n" for line in lines))
+"""
+
+
+class SeedTests(unittest.TestCase):
+    def test_seeds_are_ranges_and_lists(self):
+        self.assertEqual(runner.parse_seeds("1-3"), [1, 2, 3])
+        self.assertEqual(runner.parse_seeds("5,1-2,2"), [1, 2, 5])
+        for text in ("", "3-1", "a", "1,,2", "-2"):
+            with self.assertRaises(ValueError, msg=text):
+                runner.parse_seeds(text)
+
+
+class RunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.program = self.root / "stand_in"
+        self.program.write_text(f"#!{sys.executable}\n{STAND_IN}")
+        self.program.chmod(self.program.stat().st_mode | stat.S_IXUSR)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def run_runner(self, *arguments: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            status = runner.main(["--program", str(self.program), "--output", str(self.root / "out"), *arguments])
+        return status, out.getvalue()
+
+    def test_every_seed_runs_observed_and_is_summed_up(self):
+        status, text = self.run_runner("--seeds", "1-2", "--seconds", "120", "--jobs", "2")
+        self.assertEqual(status, 0, text)
+        out = self.root / "out"
+        census = (out / "seed-2" / "census.txt").read_text()
+        self.assertIn(f"--seed 2 --seconds 120 --report 120 --observe {out / 'seed-2'} --graduates --habitat open "
+                      "--settle", census)
+        runs = [json.loads(line) for line in (out / "runs.jsonl").read_text().splitlines()]
+        self.assertEqual([(run["seed"], run["status"], run["returncode"]) for run in runs],
+                         [(1, "done", 0), (2, "done", 0)])
+        rows = [json.loads(line) for line in (out / "summary.jsonl").read_text().splitlines()]
+        # Hunters are left out: a row per seed and grazer tribe.
+        self.assertEqual([(row["seed"], row["school"]) for row in rows],
+                         [(1, "meadow"), (1, "maze"), (2, "meadow"), (2, "maze")])
+        maze_one, maze_two = rows[1], rows[3]
+        self.assertEqual((maze_one["living"], maze_one["peak"], maze_one["gone_at"]), (0, 11, 120.0))
+        self.assertEqual((maze_two["living"], maze_two["gone_at"]), (13, None))
+        self.assertEqual(maze_two["crafts"], ["fire"])
+        self.assertEqual(rows[0]["crafts"], [])
+        self.assertEqual((rows[0]["births"], rows[0]["starved"], rows[0]["max_generation"]), (4, 2, 5))
+        summary = (out / "summary.md").read_text()
+        self.assertIn("| 1 | done |", summary)
+        self.assertIn("| maze | 1 of 2 | 6.5 |", summary)
+        self.assertIn("| meadow | 2 of 2 | 12.5 |", summary)
+        self.assertIn("| maze | 1 of 2 | 6.5 |", text)
+
+    def test_world_options_replace_the_release_world(self):
+        status, text = self.run_runner("--seeds", "4", "--seconds", "60", "--", "--habitat", "maze")
+        self.assertEqual(status, 0, text)
+        census = (self.root / "out" / "seed-4" / "census.txt").read_text()
+        self.assertTrue(census.rstrip().endswith("--habitat maze"), census)
+
+    def test_a_failed_or_hung_run_is_reported_and_the_rest_summed_up(self):
+        status, text = self.run_runner("--seeds", "12-14", "--seconds", "60", "--limit", "3")
+        self.assertEqual(status, 1, text)
+        runs = [json.loads(line) for line in (self.root / "out" / "runs.jsonl").read_text().splitlines()]
+        self.assertEqual([(run["seed"], run["status"]) for run in runs],
+                         [(12, "done"), (13, "failed"), (14, "timeout")])
+        self.assertEqual(runs[1]["returncode"], 3)
+        self.assertIn("seed 13 failed", text)
+        self.assertIn("seed 14 timeout", text)
+        self.assertIn("| 14 | timeout |", (self.root / "out" / "summary.md").read_text())
+
+    def test_invalid_input_is_refused(self):
+        self.assertEqual(self.run_runner("--seeds", "3-1")[0], 2)
+        self.assertEqual(self.run_runner("--jobs", "0")[0], 2)
+        missing = runner.main(["--program", str(self.root / "missing"), "--output", str(self.root / "out")])
+        self.assertEqual(missing, 2)
+        self.assertFalse((self.root / "out").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

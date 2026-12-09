@@ -82,6 +82,7 @@ if(BUILD_TESTING)
     add_subdirectory(tools/math_check)
     add_subdirectory(tools/tidy)
     add_subdirectory(tools/coverage)
+    add_subdirectory(tools/evo_observe)
     # tools/cloud_setup.sh in a scratch copy: bash, so not on Windows.
     if(NOT WIN32)
         add_test(NAME kinetra_lab_cloud_setup
