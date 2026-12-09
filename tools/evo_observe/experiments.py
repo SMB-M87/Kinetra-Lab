@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Runs Evo experiments described in files, and distills them into findings.
+
+An experiment file (JSON) names a world's options, seeds and simulated seconds, and optionally a
+control or a sensitivity sweep. Every run is observed as observe_seeds.py observes it, the runs of
+all files share one pool of `--jobs`, and a run that two files describe alike runs once. The
+findings go to `OUTPUT/findings.md` and `OUTPUT/findings.jsonl` (distill.py); each run's own files
+to `OUTPUT/runs/<name>/`. Exit codes: 0 every run done, 1 a run failed or ran out of time (the rest
+are distilled), 2 invalid input.
+
+Example (issue 649):
+    tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/sweep.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import distill  # noqa: E402
+import observe_seeds  # noqa: E402
+
+KEYS = {"name", "world", "seeds", "seconds", "control", "sweep"}
+
+
+@dataclass(frozen=True)
+class Setup:
+    """What makes a run: identical setups are the same runs, since a run is deterministic."""
+    world: tuple[str, ...]
+    seeds: tuple[int, ...]
+    seconds: int
+
+
+@dataclass
+class Experiment:
+    name: str
+    setup: Setup
+    control: tuple[str, Setup] | None = None
+    # A sweep: the quantity it ranks by, and per variant its label and setup.
+    measure: str | None = None
+    variants: list[tuple[str, Setup]] = field(default_factory=list)
+
+
+def vary(world: list[str], option: str, value: str | bool) -> list[str]:
+    """The world with one option set: a text sets `option value`, true adds the bare option, false removes it.
+
+    An option's value is the token after it that does not start with `--`.
+    """
+    result: list[str] = []
+    index = 0
+    while index < len(world):
+        token = world[index]
+        index += 1
+        if token != option:
+            result.append(token)
+            continue
+        if index < len(world) and not world[index].startswith("--"):
+            index += 1
+    if value is True:
+        result.append(option)
+    elif value is not False:
+        result += [option, str(value)]
+    return result
+
+
+def label(option: str, value: str | bool) -> str:
+    if value is True:
+        return option
+    if value is False:
+        return f"without {option}"
+    return f"{option} {value}"
+
+
+def world_of(data: object, where: str) -> list[str]:
+    if not isinstance(data, list) or not all(isinstance(token, str) for token in data):
+        raise ValueError(f"{where}: world is a list of option strings")
+    return list(data)
+
+
+def load(path: Path) -> Experiment:
+    """An experiment from its file; a control file lends only its world (and name), never its seeds."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"{path}: {error}") from error
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: an experiment is a JSON object")
+    unknown = set(data) - KEYS
+    if unknown:
+        raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
+    name = str(data.get("name", path.stem))
+    world = world_of(data.get("world", observe_seeds.DEFAULT_WORLD), str(path))
+    seeds = observe_seeds.parse_seeds(str(data.get("seeds", "1-8")))
+    seconds = data.get("seconds", 7200)
+    if not isinstance(seconds, int) or seconds < 1:
+        raise ValueError(f"{path}: seconds is a positive whole number")
+    setup = Setup(tuple(world), tuple(seeds), seconds)
+    experiment = Experiment(name, setup)
+    if "control" in data and "sweep" in data:
+        raise ValueError(f"{path}: a sweep is its own control; give either control or sweep")
+    control = data.get("control")
+    if isinstance(control, str):
+        other = json.loads((path.parent / control).read_text(encoding="utf-8"))
+        experiment.control = (str(other.get("name", Path(control).stem)),
+                              Setup(tuple(world_of(other.get("world", observe_seeds.DEFAULT_WORLD), control)),
+                                    setup.seeds, seconds))
+    elif isinstance(control, dict):
+        experiment.control = (str(control.get("name", f"{name}-control")),
+                              Setup(tuple(world_of(control.get("world"), f"{path} control")), setup.seeds, seconds))
+    elif control is not None:
+        raise ValueError(f"{path}: control is a file name or an object with a world")
+    sweep = data.get("sweep")
+    if sweep is not None:
+        if not isinstance(sweep, dict) or not isinstance(sweep.get("settings"), dict) or not sweep["settings"]:
+            raise ValueError(f"{path}: sweep is an object with settings, each an option and a list of values")
+        experiment.measure = str(sweep.get("measure", "grazers"))
+        if experiment.measure not in distill.QUANTITIES:
+            raise ValueError(f"{path}: measure is one of {', '.join(distill.QUANTITIES)}")
+        for option, values in sweep["settings"].items():
+            if not option.startswith("--") or not isinstance(values, list) or not values:
+                raise ValueError(f"{path}: sweep setting {option!r} is an option with a list of values")
+            for value in values:
+                if not isinstance(value, (str, bool, int, float)):
+                    raise ValueError(f"{path}: sweep value {value!r} of {option} is a text, number or true/false")
+                text = value if isinstance(value, bool) else str(value)
+                experiment.variants.append((label(option, text), Setup(tuple(vary(world, option, text)),
+                                                                       setup.seeds, seconds)))
+    return experiment
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-") or "run"
+
+
+def directories(experiments: list[Experiment]) -> dict[Setup, str]:
+    """A directory name per distinct setup, after the first experiment that names it."""
+    names: dict[Setup, str] = {}
+
+    def add(setup: Setup, name: str) -> None:
+        if setup in names:
+            return
+        candidate, count = slug(name), 1
+        while candidate in names.values():
+            count += 1
+            candidate = f"{slug(name)}-{count}"
+        names[setup] = candidate
+
+    for experiment in experiments:
+        add(experiment.setup, experiment.name)
+        if experiment.control:
+            add(experiment.control[1], experiment.control[0])
+        for variant, setup in experiment.variants:
+            add(setup, f"{experiment.name}.{variant}")
+    return names
+
+
+def findings_of(experiments: list[Experiment], measured: dict[Setup, dict[str, list[float]]]) -> list[distill.Finding]:
+    findings: list[distill.Finding] = []
+    for experiment in experiments:
+        values = measured[experiment.setup]
+        if experiment.variants:
+            for quantity in distill.QUANTITIES:
+                findings.append(distill.Finding(experiment.name, quantity, values[quantity], setting="base"))
+            swept = [distill.Finding(experiment.name, quantity, measured[setup][quantity], control="base",
+                                     control_values=values[quantity], setting=variant)
+                     for variant, setup in experiment.variants for quantity in distill.QUANTITIES]
+            distill.rank_sweep(swept, experiment.measure or "grazers")
+            findings += swept
+            continue
+        for quantity in distill.QUANTITIES:
+            if experiment.control:
+                name, control = experiment.control
+                findings.append(distill.Finding(experiment.name, quantity, values[quantity], control=name,
+                                                control_values=measured[control][quantity]))
+            else:
+                findings.append(distill.Finding(experiment.name, quantity, values[quantity]))
+    return findings
+
+
+def main(arguments: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--program", type=Path, default=observe_seeds.DEFAULT_PROGRAM, help="kinetra_evo to run")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="runs at once (default: every core)")
+    parser.add_argument("--limit", type=float, default=3600, help="wall seconds a run may take (default 3600)")
+    parser.add_argument("--output", type=Path, required=True, help="directory for the runs and the findings")
+    parser.add_argument("experiments", nargs="+", type=Path, help="experiment files (JSON)")
+    options = parser.parse_args(arguments)
+    try:
+        experiments = [load(path) for path in options.experiments]
+    except (ValueError, OSError, json.JSONDecodeError) as error:
+        print(f"experiments: {error}", file=sys.stderr)
+        return 2
+    if options.jobs < 1 or options.limit <= 0:
+        print("experiments: --jobs and --limit must be positive", file=sys.stderr)
+        return 2
+    if not options.program.is_file():
+        print(f"experiments: no program at {options.program}; build kinetra_evo with the release preset",
+              file=sys.stderr)
+        return 2
+    names = directories(experiments)
+    runs_root = options.output / "runs"
+    work = [(setup, seed) for setup in names for seed in setup.seeds]
+    with ThreadPoolExecutor(max_workers=options.jobs) as pool:
+        done = list(pool.map(lambda item: observe_seeds.run_seed(
+            options.program, item[1], item[0].seconds, list(item[0].world), runs_root / names[item[0]],
+            options.limit), work))
+    failed = []
+    measured: dict[Setup, dict[str, list[float]]] = {}
+    for setup, name in names.items():
+        runs = [run for (of, _), run in zip(work, done) if of == setup]
+        directory = runs_root / name
+        observe_seeds.write_summary(directory, runs)
+        (directory / "setup.json").write_text(json.dumps({"world": list(setup.world), "seeds": list(setup.seeds),
+                                                          "seconds": setup.seconds}) + "\n", encoding="utf-8")
+        measured[setup] = distill.read_observation(directory)
+        failed += [(name, run) for run in runs if run.status != "done"]
+    sweeps = {experiment.name: experiment.measure for experiment in experiments if experiment.measure}
+    distill.write_findings(options.output, findings_of(experiments, measured), sweeps)
+    print((options.output / "findings.md").read_text(encoding="utf-8"), end="")
+    for name, run in failed:
+        print(f"experiments: {name} seed {run.seed} {run.status}; see "
+              f"{runs_root / name / f'seed-{run.seed}' / 'census.txt'}", file=sys.stderr)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

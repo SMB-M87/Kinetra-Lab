@@ -1,0 +1,7 @@
+{
+  "name": "no-drift",
+  "world": ["--graduates", "--habitat", "open", "--settle", "--drift", "0"],
+  "seeds": "1-8",
+  "seconds": 7200,
+  "control": "release.json"
+}
