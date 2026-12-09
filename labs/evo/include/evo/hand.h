@@ -34,9 +34,10 @@ std::string_view hand_tool_label(HandTool tool);
 /// overlay's SETTINGS and DEBUG buttons, right of where DEBUG ends, also while DEBUG is not
 /// shown, so the tools never move. Each tool has a cell of the row, clickable as a whole, and
 /// its button is drawn `inset` inside it, as SETTINGS and DEBUG are. `left`, `height` and
-/// `inset` mirror Kinetra's private `debug_button_right`, `toolbar_height` and
-/// `toolbar_inset` (external/Kinetra/src/runtime/settings_view.cpp); a graphics test reads a
-/// drawn frame to hold that the two rows do not overlap.
+/// `inset` equal kinetra::SettingsOverlay's public `debug_button_right`, `toolbar_height` and
+/// `toolbar_inset`; logic may not include that runtime header, so the presentation holds the
+/// equality with static_asserts (src/presentation/presentation.cpp), and a graphics test reads
+/// a drawn frame to hold that the two rows do not overlap.
 struct HandToolbar {
     static constexpr float left = 112, height = 24, inset = 3, cell_width = 64;
 

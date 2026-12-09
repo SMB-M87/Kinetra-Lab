@@ -1080,6 +1080,15 @@ Limbs limbs(const Pose &pose, float core, float radius, float phase) {
 
 namespace {
 
+// The logic layer may not include the runtime's settings_view.h, so HandToolbar keeps its own
+// numbers; here, where both are visible, they are held to the settings overlay's row (#714).
+static_assert(HandToolbar::left == kinetra::SettingsOverlay::debug_button_right,
+              "the hand's toolbar starts where the DEBUG cell ends");
+static_assert(HandToolbar::height == kinetra::SettingsOverlay::toolbar_height,
+              "the hand's toolbar is as high as the settings overlay's row");
+static_assert(HandToolbar::inset == kinetra::SettingsOverlay::toolbar_inset,
+              "the hand's buttons are drawn at the settings overlay's inset");
+
 /// The color a tool's button is filled with when selected, and its preview ring.
 Color hand_tool_color(HandTool tool) {
     return tool == HandTool::fire ? flame_color : food_color;
