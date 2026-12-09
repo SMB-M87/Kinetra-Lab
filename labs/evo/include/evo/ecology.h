@@ -34,7 +34,8 @@ inline constexpr std::int64_t quanta_per_unit = std::int64_t{1} << 16;
 /// `exp(activation (1/reference_temperature - 1/T))`.
 struct FlowSettings {
     /// Simulated seconds of one day of the star: light at noon times the larger of zero and the
-    /// sine of the day's phase, so the first half of a day, from tick 0, is light.
+    /// sine of the day's phase, so the first half of a day, from tick 0, is light and the
+    /// second half dark.
     int day_seconds{240};
     /// The temperature follows the light's sine around its mean, an eighth of a day later.
     float mean_temperature{293}, temperature_swing{6};
@@ -140,6 +141,10 @@ class Plants {
     /// world's food at the start. Returns where, or nothing when no cell could.
     std::optional<kinetra::Vec2> bear_anywhere(const Fits &fits);
 
+    /// Adds `quanta` of plants to `cell` from outside the books, as an import; their grains
+    /// come from the soil as the cell grows. Throws std::invalid_argument for a negative
+    /// amount and std::out_of_range for a cell outside the layer.
+    void sow(kinetra::GridCell cell, std::int64_t quanta);
     /// Books a piece of fruit at `point` eaten by a creature: its quanta to `eaten`, its grains
     /// dropped at once into the soil of its cell (until bodies hold grains, #653 step 2a).
     void eat_fruit(kinetra::Vec2 point);

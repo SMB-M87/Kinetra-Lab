@@ -91,7 +91,9 @@ Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second)
         return 2 * std::numbers::pi_v<float> * static_cast<float>(phase) / static_cast<float>(day);
     };
     Star star;
-    star.light = std::max(0.f, kinetra::sin(angle(tick % day)));
+    // Night is the second half of the day: dark there exactly, whatever the sine's last bit.
+    const auto phase = tick % day;
+    star.light = phase < day / 2 ? std::max(0.f, kinetra::sin(angle(phase))) : 0.f;
     star.temperature =
         flow.mean_temperature + flow.temperature_swing * kinetra::sin(angle((tick + day - lag) % day));
     star.rate = kinetra::exp(flow.activation * (1 / flow.reference_temperature - 1 / star.temperature));
@@ -197,9 +199,9 @@ void Plants::update_cell(std::size_t index, const Fits &fits) {
         grains = 0;
         return;
     }
-    // Growth takes no more grains than the soil holds: the plants after it hold at most
-    // their grains and the soil's.
-    const auto room = (static_cast<std::int64_t>(grains) + soil + 1) * quanta_per_grain_ - 1 - plants;
+    // Growth takes no more grains than the soil holds: the plants after it make at most
+    // what their grains and the soil's make.
+    const auto room = (static_cast<std::int64_t>(grains) + soil) * quanta_per_grain_ - plants;
     const auto grown = std::clamp(whole(growth(flow_, star_, plants, capacity_, soil)), std::int64_t{0},
                                   std::max(room, std::int64_t{0}));
     const auto burnt = whole(respiration(flow_, star_, plants));
@@ -242,6 +244,14 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
     kinetra::spread(plants_, share, slice, &spread_scratch_);
     kinetra::spread(plant_grains_, share, slice, &grain_scratch_);
     return born_;
+}
+
+void Plants::sow(kinetra::GridCell cell, std::int64_t quanta) {
+    if (quanta < 0)
+        throw std::invalid_argument("Plants cannot be sown in a negative amount");
+    plants_.at(cell) += quanta;
+    ledger_.imported += quanta;
+    ledger_.plants += quanta;
 }
 
 void Plants::eat_fruit(kinetra::Vec2 point) {
