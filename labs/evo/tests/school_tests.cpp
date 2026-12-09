@@ -12,8 +12,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -256,6 +258,129 @@ TEST_CASE("the school watches Dotio at every difficulty") {
                });
     };
     CHECK_FALSE(same(medium, hard));
+}
+
+namespace {
+/// Whether two lists of lessons are the same, bit for bit.
+bool same_lessons(std::span<const evo::Lesson> first, std::span<const evo::Lesson> second) {
+    return std::ranges::equal(first, second, [](const evo::Lesson &one, const evo::Lesson &other) {
+        return one.senses == other.senses && one.action.forward == other.action.forward &&
+               one.action.left == other.action.left && one.objects == other.objects;
+    });
+}
+} // namespace
+
+TEST_CASE(
+    "a subject's cells are the lab's own scene first, then variations drawn from a stream of their own") {
+    using namespace evo::school;
+    const auto cells = demo_cells("terrain", 0, 7);
+    REQUIRE(cells.size() == cells_per_subject);
+    // The first cell is the lab's own scene on the run's seed.
+    CHECK(cells[0].scenario == "terrain");
+    CHECK(cells[0].seed == 7);
+    CHECK(cells[0].seconds == demo_seconds);
+    CHECK(cells[0].speed == 1);
+    CHECK(cells[0].separation == 1);
+    CHECK(cells[0].horizon == 1);
+    CHECK(cells[0].agents == 0);
+    for (std::size_t index = 1; index < cells.size(); ++index) {
+        const auto &cell = cells[index];
+        CHECK(cell.seed != 7);
+        for (const float drawn : {cell.speed, cell.separation, cell.horizon})
+            CHECK(std::ranges::find(variation_factors, drawn) != variation_factors.end());
+        CHECK(std::ranges::find(terrain_agents, cell.agents) != terrain_agents.end());
+    }
+    // The same seed and place give the same cells; another seed or place others.
+    const auto seeds = [](const std::vector<DemoCourse> &drawn) {
+        std::vector<std::uint32_t> result;
+        for (const auto &cell : drawn)
+            result.push_back(cell.seed);
+        return result;
+    };
+    CHECK(seeds(demo_cells("terrain", 0, 7)) == seeds(cells));
+    CHECK(seeds(demo_cells("terrain", 0, 8))[1] != seeds(cells)[1]);
+    CHECK(seeds(demo_cells("terrain", 1, 7))[1] != seeds(cells)[1]);
+    // An authored scene keeps its own agents, whatever was drawn.
+    for (const auto &cell : demo_cells("crossing", 5, 7))
+        CHECK(cell.agents == 0);
+
+    const auto games = dotio_cells(DotioDifficulty::hard, 7);
+    REQUIRE(games.size() == cells_per_subject);
+    CHECK(games[0].seed == 7);
+    CHECK(games[0].speed == 1);
+    CHECK(games[0].enemies == 1);
+    CHECK(games[1].difficulty == DotioDifficulty::hard);
+    CHECK(games[1].seed == dotio_cells(DotioDifficulty::hard, 7)[1].seed);
+    CHECK(games[1].seed != dotio_cells(DotioDifficulty::easy, 7)[1].seed);
+
+    const auto floors = i4sim_cells("3840x2400.json", 8, 7);
+    REQUIRE(floors.size() == cells_per_subject);
+    CHECK(floors[0].seed == 7);
+    CHECK(floors[0].speed == 1);
+    CHECK(floors[2].blueprint == "3840x2400.json");
+    CHECK(std::ranges::find(variation_factors, static_cast<float>(floors[2].speed)) !=
+          variation_factors.end());
+}
+
+TEST_CASE("a subject's first cell teaches the start of what the lab's own scene taught before the matrix") {
+    using namespace evo::school;
+    // Before the matrix a subject was the lab's own scene, watched longer: its first cell is
+    // the start of that, lesson for lesson.
+    const auto before = watch_demo({"crossing", 3, 2 * demo_seconds});
+    const auto first = watch_demo(demo_cells("crossing", 5, 3)[0]);
+    REQUIRE(!first.empty());
+    REQUIRE(first.size() < before.size());
+    CHECK(same_lessons(first, std::span(before).first(first.size())));
+
+    const auto factory = watch_i4sim({"showcase/junction-crossing.json", 3, 2 * i4sim_seconds});
+    const auto opening = watch_i4sim(i4sim_cells("showcase/junction-crossing.json", 3, 3)[0]);
+    REQUIRE(!opening.empty());
+    REQUIRE(opening.size() < factory.size());
+    CHECK(same_lessons(opening, std::span(factory).first(opening.size())));
+}
+
+TEST_CASE(
+    "a variation of a lab's scene teaches otherwise, within range, and a factor out of range is refused") {
+    using namespace evo::school;
+    const auto in_range = [](const evo::Lessons &lessons) {
+        return !lessons.empty() && std::ranges::all_of(lessons, [](const evo::Lesson &lesson) {
+            return std::abs(lesson.action.forward) <= 1 && std::abs(lesson.action.left) <= 1 &&
+                   std::ranges::all_of(lesson.senses, [](float value) { return std::isfinite(value); });
+        });
+    };
+    DemoCourse demo{"crossing", 1, 6};
+    const auto own = watch_demo(demo);
+    demo.speed = 1.25f;
+    demo.separation = 0.75f;
+    const auto faster = watch_demo(demo);
+    CHECK(in_range(faster));
+    CHECK_FALSE(same_lessons(own, faster));
+    demo.horizon = 0;
+    CHECK_THROWS_AS(watch_demo(demo), std::invalid_argument);
+    // The sandbox starts with the agents it is given, beside those it spawns around the camera.
+    DemoCourse terrain{"terrain", 1, 1};
+    const auto own_agents = watch_demo(terrain);
+    terrain.agents = 48;
+    CHECK_FALSE(same_lessons(own_agents, watch_demo(terrain)));
+
+    I4simCourse factory{"showcase/junction-crossing.json", 1, 6};
+    const auto movers = watch_i4sim(factory);
+    factory.speed = 0.75;
+    const auto slower = watch_i4sim(factory);
+    CHECK(in_range(slower));
+    CHECK_FALSE(same_lessons(movers, slower));
+    factory.speed = -1;
+    CHECK_THROWS_AS(watch_i4sim(factory), std::invalid_argument);
+
+    DotioCourse game{1, 10};
+    const auto enemies = watch_dotio(game);
+    game.speed = 1.25f;
+    game.enemies = 1.25f;
+    const auto livelier = watch_dotio(game);
+    CHECK(in_range(livelier));
+    CHECK_FALSE(same_lessons(enemies, livelier));
+    game.enemies = std::numeric_limits<float>::infinity();
+    CHECK_THROWS_AS(watch_dotio(game), std::invalid_argument);
 }
 
 namespace {

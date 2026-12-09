@@ -42,11 +42,17 @@ std::string_view blueprint_name(I4simShowcase showcase) {
 /// A simulation of the blueprint at `path` as a session of it starts: its scenario applied
 /// when it has one, running.
 std::unique_ptr<i4sim::Simulation> start(const std::filesystem::path &path,
-                                         const std::optional<i4sim::Scenario> &scenario, std::uint32_t seed) {
+                                         const std::optional<i4sim::Scenario> &scenario, std::uint32_t seed,
+                                         double speed) {
     // Large: a factory floor, its movers and their planner.
     auto simulation = std::make_unique<i4sim::Simulation>(i4sim::load_blueprint(path), seed);
     if (scenario)
         i4sim::apply_scenario(*scenario, *simulation);
+    if (speed != 1) {
+        auto motion = simulation->motion_settings();
+        motion.speed *= speed;
+        simulation->configure_motion(motion);
+    }
     simulation->run();
     return simulation;
 }
@@ -125,9 +131,11 @@ void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange ra
 Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
         throw std::invalid_argument("An i4sim course needs a positive number of seconds");
+    if (!(course.speed > 0) || !std::isfinite(course.speed))
+        throw std::invalid_argument("An i4sim course's speed factor must be finite and positive");
     const auto path = i4sim::default_blueprint_directory() / course.blueprint;
     const auto scenario = i4sim::load_scenario(path);
-    auto simulation = start(path, scenario, course.seed);
+    auto simulation = start(path, scenario, course.seed, course.speed);
     const bool restarts = scenario && scenario->repeat == i4sim::ScenarioRepeat::restart;
     i4sim::RestartTimer restart;
 
@@ -162,7 +170,7 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
         }
         // A scene that cannot drive back starts again once its movers stand, as its session does.
         if (restarts && restart.due(*simulation)) {
-            simulation = start(path, scenario, course.seed);
+            simulation = start(path, scenario, course.seed, course.speed);
             restart = {};
             std::ranges::fill(facings, kinetra::Vec2{1, 0});
         }

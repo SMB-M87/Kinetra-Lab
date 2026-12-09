@@ -19,6 +19,10 @@ struct DotioCourse {
     double seconds{60};
     /// The difficulty Dotio's session runs at.
     DotioDifficulty difficulty{DotioDifficulty::medium};
+    /// Factors of the difficulty's movement and of its limit of enemies awake at once,
+    /// positive; one keeps the difficulty's own. The limit is rounded to a whole number, and
+    /// the movement kept within what Dotio accepts.
+    float speed{1}, enemies{1};
 };
 
 /// Watches the enemies of a Dotio game at its course's difficulty from outside and returns what

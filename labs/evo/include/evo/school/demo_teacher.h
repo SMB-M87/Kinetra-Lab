@@ -18,6 +18,12 @@ struct DemoCourse {
     std::uint32_t seed{1};
     /// Simulated seconds to watch, positive.
     double seconds{30};
+    /// Factors of the agents' top speed, separation weight and avoidance horizon (Demo's
+    /// `tuning().motion`), positive; one keeps Demo's own.
+    float speed{1}, separation{1}, horizon{1};
+    /// Agents Demo scatters at the start (demo::Simulation's count), from 0 to 300. Only the
+    /// terrain sandbox is populated this way; an authored scene keeps its own agents.
+    int agents{0};
 };
 
 /// Every scenario of Demo with agents, by its command-line name (demo::parse_scenario): the
