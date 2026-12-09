@@ -83,6 +83,14 @@ float widened(float reach) {
     return reach * 1.001f + 0.001f;
 }
 
+/// How far a creature senses others, to their centers: the farther of seeing and hearing,
+/// and a body's width more, since sense() measures from surface to surface.
+float sense_within(const WorldSettings &settings) {
+    const float reach =
+        std::max(settings.sense.radii, settings.sense.hearing_radii) * settings.creature_radius;
+    return reach + 2 * settings.creature_radius;
+}
+
 /// Calls `visit` with the index of each point within `reach` of `center`, and maybe of some
 /// farther ones, in ascending order: with `grid`, the points it holds in the square around
 /// `center`, widened by a margin for rounding, and without it every index below `count`. The
@@ -524,20 +532,26 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
                           Places *places) const {
     std::vector<std::size_t> none;
     // Every body within the farther of seeing and hearing; sense() tells the two apart.
-    const float reach =
-        std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
-    const float within = reach + 2 * settings_.creature_radius;
+    const float within = sense_within(settings_);
     std::vector<Neighbor> own_near;
     auto &near = places ? places->near : own_near;
     near.clear();
-    each_near(places ? &places->creatures : static_cast<const kinetra::PointIndex *>(nullptr),
-              places ? places->found : none, creatures_.size(), creature.position, within,
-              [&](std::size_t index) {
-                  const auto &other = creatures_[index];
-                  if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
-                      near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
-                                      other.action.call, other.id});
-              });
+    const auto consider = [&](std::size_t index) {
+        const auto &other = creatures_[index];
+        if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
+            near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
+                            other.action.call, other.id});
+    };
+    if (places) {
+        // The listed neighbors hold every creature within `within`, in index order, as a
+        // lookup would find them (index_places()).
+        const auto self = static_cast<std::size_t>(&creature - creatures_.data());
+        for (auto entry = places->heard_starts[self]; entry < places->heard_starts[self + 1]; ++entry)
+            consider(places->heard_near[entry]);
+    } else {
+        each_near(static_cast<const kinetra::PointIndex *>(nullptr), none, creatures_.size(),
+                  creature.position, within, consider);
+    }
     Sensor sensor;
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
@@ -648,6 +662,13 @@ void World::index_places() {
     for (const auto &creature : creatures_)
         points.push_back(creature.position);
     places_.creatures.rebuild(points);
+    // senses_near() takes the creatures nearer than sense_within() to one, in index order:
+    // each of them lies within the square a lookup would look in, so the lists hold them all
+    // (#649). The cells stay a little larger than that square, as neighbors_within() needs.
+    const float listed = widened(sense_within(settings_));
+    places_.heard.set_cell(listed / 0.98f);
+    places_.heard.rebuild(points);
+    places_.heard.neighbors_within(listed, places_.heard_starts, places_.heard_near);
     places_.food.rebuild(food_);
     std::vector<kinetra::Aabb> bounds;
     if (!open_)

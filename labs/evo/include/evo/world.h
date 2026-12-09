@@ -598,6 +598,11 @@ class World {
         kinetra::SpatialGrid obstacles{places_cell};
         /// The indices of the last lookup, kept for their storage.
         std::vector<std::size_t> found;
+        /// Each creature's neighbors within the reach of its senses, widened as a lookup
+        /// widens it, from one pass over `heard` (#649): those of creature i are
+        /// heard_near[heard_starts[i]] up to heard_near[heard_starts[i + 1]], ascending.
+        kinetra::PointIndex heard{creatures_cell};
+        std::vector<std::uint32_t> heard_starts, heard_near;
         /// The neighbors and obstacles of the creature being sensed, kept for their storage.
         std::vector<Neighbor> near;
         std::vector<kinetra::ConvexShape> obstacles_near;
