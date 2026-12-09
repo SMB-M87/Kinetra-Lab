@@ -1,13 +1,17 @@
 #include "evo/observatory.h"
 #include "evo/open_world.h"
 
+#include "test_worlds.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -68,6 +72,13 @@ evo::World observed(const std::filesystem::path &directory, double seconds) {
     return world;
 }
 
+/// The number that follows `prefix` in `line`.
+double real_after(const std::string &line, std::string_view prefix) {
+    const auto at = line.find(prefix);
+    REQUIRE(at != std::string::npos);
+    return std::stod(line.substr(at + prefix.size()));
+}
+
 } // namespace
 
 TEST_CASE("an observatory writes every birth, death and event, and the tribes and camps once a minute") {
@@ -103,6 +114,21 @@ TEST_CASE("an observatory writes every birth, death and event, and the tribes an
         living += field(tribes[index], "living");
     CHECK(living == world.creatures().size());
     CHECK(field(tribes.back(), "tick") == world.ticks());
+    // A tribe's `eaten` at the end is what its living ate and what those that died while it was
+    // watched ate; the stored world's genes are today's, so sizes do not spread and a reflex
+    // brain's time constant is one decision (#644).
+    std::uint64_t eaten = 0, eaten_by_living = 0, eaten_by_dead = 0;
+    for (std::size_t index = schools.size(); index < tribes.size(); ++index) {
+        eaten += field(tribes[index], "eaten");
+        CHECK(tribes[index].find("\"size\":1,\"size_spread\":0,\"elongation\":1,") != std::string::npos);
+        CHECK(tribes[index].find("\"time_constant\":1,") != std::string::npos);
+    }
+    for (const auto &creature : world.creatures())
+        eaten_by_living += creature.eaten;
+    for (const auto &line : lineage)
+        if (line.find("\"event\":\"died\"") != std::string::npos)
+            eaten_by_dead += field(line, "eaten");
+    CHECK(eaten == eaten_by_living + eaten_by_dead);
     const auto camps = lines_of(directory / "camps.jsonl");
     CHECK(holding(camps, "\"tick\":" + std::to_string(world.ticks()) + ",") == world.camps().size());
 
@@ -117,6 +143,9 @@ TEST_CASE("an observatory writes every birth, death and event, and the tribes an
     CHECK(run[0].find("\"seed\":4,\"habitat\":\"open\",\"settling\":true") != std::string::npos);
     CHECK(run[0].find("\"tribes\":[\"meadow\",\"maze\",\"rift\",\"open\"]") != std::string::npos);
     CHECK(run[0].find("\"diligence_drift\":0.05,\"body_drift\":0,") != std::string::npos);
+    // A world of pieces keeps no ledger and names no ecology, as before #653.
+    CHECK(run[0].find("ecology") == std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(directory / "ledger.jsonl"));
     std::filesystem::remove_all(directory);
 }
 
@@ -146,5 +175,58 @@ TEST_CASE("an observatory refuses a directory it cannot write") {
     std::ofstream(file) << "not a directory";
     const auto world = evo::stored_open_world();
     CHECK_THROWS_AS(evo::Observatory(file / "inside", world, schools), std::runtime_error);
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("under flow an observatory writes the ledger once a minute: stocks, flows and efficiency (#653)") {
+    const auto directory = empty_directory("ledger");
+    evo::WorldSettings settings;
+    settings.ecology = evo::Ecology::flow;
+    settings.hunters = 4;
+    std::mt19937 random(2);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
+                                             {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter}};
+    evo::World world(settings, 2, founders);
+    const auto start = world.plants()->ledger();
+    {
+        evo::Observatory observatory(directory, world, schools);
+        while (world.seconds() < 130) {
+            world.tick();
+            observatory.observe(world);
+        }
+        observatory.close(world);
+    }
+    const auto run = lines_of(directory / "run.json");
+    REQUIRE(run.size() == 1);
+    CHECK(run[0].find("\"ecology\":\"flow\"") != std::string::npos);
+    // After the first and second minute, and at the close.
+    const auto lines = lines_of(directory / "ledger.jsonl");
+    REQUIRE(lines.size() == 3);
+    const auto &ledger = world.plants()->ledger();
+    double light = 0, eaten = 0, caught = 0;
+    for (const auto &line : lines) {
+        CAPTURE(line);
+        CHECK(line.starts_with("{\"tick\":"));
+        CHECK(line.find("\"stocks\":{\"plants\":") != std::string::npos);
+        CHECK(line.find("\"grains\":{\"soil\":") != std::string::npos);
+        CHECK(line.find("\"efficiency\":{\"grazers\":") != std::string::npos);
+        light += real_after(line, "\"flows\":{\"light\":");
+        eaten += real_after(line, "\"eaten\":");
+        caught += real_after(line, "\"caught\":");
+        // A minute of night took no light: its grazers' efficiency is null.
+        if (real_after(line, "\"flows\":{\"light\":") == 0)
+            CHECK(line.find("\"efficiency\":{\"grazers\":null") != std::string::npos);
+        else
+            CHECK(
+                real_after(line, "\"efficiency\":{\"grazers\":") ==
+                doctest::Approx(real_after(line, "\"eaten\":") / real_after(line, "\"flows\":{\"light\":")));
+    }
+    // The flows of the lines add up to what flowed since the observatory opened.
+    const auto flowed = evo::flows_between(start, ledger);
+    CHECK(flowed.light > 0);
+    CHECK(light == doctest::Approx(flowed.light).epsilon(1e-12));
+    CHECK(eaten == doctest::Approx(flowed.intake[0]).epsilon(1e-12));
+    CHECK(caught == doctest::Approx(flowed.intake[1]).epsilon(1e-12));
+    CHECK(field(lines.back(), "tick") == world.ticks());
     std::filesystem::remove_all(directory);
 }

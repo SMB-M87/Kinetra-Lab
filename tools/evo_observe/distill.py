@@ -21,6 +21,17 @@ QUANTITIES = {
     "starved": "grazers starved over the run",
     "aged": "grazers dead of age over the run",
     "caught": "grazers caught by hunters over the run",
+    "eaten": "food eaten by grazers since the observation began, all tribes",
+    "fires": "fires burning at the last observation, all tribes",
+    "size": "the living grazers' mean size at the last observation",
+    "size_spread": "the largest standard deviation of size within a tribe at the last observation",
+    "boldness": "the living grazers' mean boldness at the last observation",
+    "curiosity": "the living grazers' mean curiosity at the last observation",
+    "sociability": "the living grazers' mean sociability at the last observation",
+    "time_constant": "the living grazers' mean time constant of a hidden unit, in decisions",
+    "mutation_strength": "the living grazers' mean factor of mutation strength at the last observation",
+    "efficiency_grazers": "under --ecology flow: the energy grazers took in over the light plants took",
+    "efficiency_hunters": "under --ecology flow: the energy hunters took in over what grazers took in",
 }
 LEVEL = 0.95
 
@@ -31,11 +42,14 @@ def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def seed_quantities(runs: list[dict], rows: list[dict]) -> dict[str, list[float]]:
-    """Per quantity a value per finished seed, in seed order, from runs.jsonl and summary.jsonl.
+def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None = None) -> dict[str, list[float]]:
+    """Per quantity a value per finished seed, in seed order, from runs.jsonl, summary.jsonl and flows.jsonl.
 
-    A seed that failed or ran out of time is left out: it has no last observation to measure.
+    A seed that failed or ran out of time is left out: it has no last observation to measure. The
+    efficiencies come from flows.jsonl, which only runs of --ecology flow write; a seed without one, or
+    whose level below took in nothing, has none.
     """
+    by_seed = {row["seed"]: row for row in flows or []}
     done = sorted(run["seed"] for run in runs if run["status"] == "done")
     values: dict[str, list[float]] = {name: [] for name in QUANTITIES}
     for seed in done:
@@ -45,12 +59,26 @@ def seed_quantities(runs: list[dict], rows: list[dict]) -> dict[str, list[float]
         values["crafts"].append(float(len({craft for row in tribes for craft in row["crafts"]})))
         for cause in ("starved", "aged", "caught"):
             values[cause].append(float(sum(row[cause] for row in tribes)))
+        for name in ("eaten", "fires"):
+            if any(name in row for row in tribes):
+                values[name].append(float(sum(row.get(name, 0) for row in tribes)))
+        living = sum(row["living"] for row in tribes if "size" in row)
+        for name in ("size", "boldness", "curiosity", "sociability", "time_constant", "mutation_strength"):
+            if living > 0:
+                values[name].append(sum(row[name] * row["living"] for row in tribes if "size" in row) / living)
+        if any("size_spread" in row for row in tribes):
+            values["size_spread"].append(float(max(row.get("size_spread", 0) for row in tribes)))
+        for name in ("efficiency_grazers", "efficiency_hunters"):
+            share = by_seed.get(seed, {}).get(name)
+            if share is not None:
+                values[name].append(float(share))
     return values
 
 
 def read_observation(directory: Path) -> dict[str, list[float]]:
     """seed_quantities of an output directory of observe_seeds."""
-    return seed_quantities(read_jsonl(directory / "runs.jsonl"), read_jsonl(directory / "summary.jsonl"))
+    return seed_quantities(read_jsonl(directory / "runs.jsonl"), read_jsonl(directory / "summary.jsonl"),
+                           read_jsonl(directory / "flows.jsonl"))
 
 
 def t_two_sided(t: float, df: int) -> float:

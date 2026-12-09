@@ -65,12 +65,14 @@ kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
 Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
     : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
     sample();
+    turn_minute();
 }
 
 Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
       settings_(world.settings()), began_(world), world_(std::move(world)) {
     sample();
+    turn_minute();
 }
 
 float Application::fit_zoom(kinetra::Vec2 viewport) const {
@@ -166,8 +168,26 @@ void Application::restart() {
     gait_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
+    minute_start_.reset();
+    minute_flows_.reset();
     fitted_ = false;
     sample();
+    turn_minute();
+}
+
+void Application::turn_minute() {
+    const auto *plants = world_.plants();
+    const auto minute = std::uint64_t{60} * static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
+    if (!plants || minute == 0 || world_.ticks() % minute != 0)
+        return;
+    if (minute_start_) {
+        MinuteFlows flows{.minute = world_.ticks() / minute,
+                          .flows = flows_between(*minute_start_, plants->ledger())};
+        for (const auto &creature : world_.creatures())
+            (creature.role == Role::hunter ? flows.hunters : flows.grazers) += creature.energy;
+        minute_flows_ = flows;
+    }
+    minute_start_ = plants->ledger();
 }
 
 std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
@@ -299,12 +319,16 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         paused = !paused;
     if (commands.select)
         select(*commands.select);
-    if (commands.scatter)
-        world_.scatter_food(*commands.scatter);
-    if (!light_fires)
+    if (commands.pick && (*commands.pick != HandTool::fire || fire_available()))
+        hand_tool = *commands.pick;
+    if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
-    if (commands.light_fire)
-        fire_lit_by_hand_ = world_.light_camp_fire(*commands.light_fire);
+    if (commands.hand) {
+        if (hand_tool == HandTool::fire)
+            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
+        else
+            world_.scatter_food(*commands.hand);
+    }
     if (commands.toggle_camera_lock && selected_)
         camera_locked_ = !camera_locked_;
     if (camera_locked_ && !was_locked)
@@ -334,6 +358,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         world_.tick();
         if (world_.ticks() >= next_sample_tick_)
             sample();
+        turn_minute();
     }
     if (ticks > 0) {
         std::erase_if(names_, [&](const auto &entry) {
@@ -397,9 +422,30 @@ std::string Application::status() const {
            (paused ? " paused" : "");
 }
 
+HandPreview Application::hand_preview(kinetra::Vec2 point) const {
+    if (hand_tool == HandTool::food)
+        return {point, world_.settings().hand_radius, true, {}};
+    if (const auto *camp = world_.hearth_to_light(point))
+        return {camp->center, world_.settings().camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
+    return {point, world_.settings().hand_radius / 2, false, "NO COLD HEARTH HERE"};
+}
+
+std::string Application::touched() const {
+    const auto &tally = world_.tally();
+    std::string text;
+    for (const auto tool : hand_tools) {
+        const auto used = tool == HandTool::fire ? tally.hand_fires : tally.scattered;
+        if (used == 0)
+            continue;
+        text += text.empty() ? "TOUCHED BY HAND: " : "  ";
+        text += std::string(hand_tool_label(tool)) + " " + std::to_string(used);
+    }
+    return text;
+}
+
 std::string_view Application::fire_feedback() const {
     if (!fire_lit_by_hand_)
-        return "RIGHT CLICK A COLD HEARTH";
+        return {};
     return *fire_lit_by_hand_ ? "FIRE LIT" : "FIND A COLD HEARTH";
 }
 

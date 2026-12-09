@@ -22,7 +22,7 @@ while(evo_open_world_at LESS evo_open_world_length)
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/hand.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -94,7 +94,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_evo_presentation_tests PREFIX kinetra_evo_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_evo_presentation
+        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing
         LABELS graphics)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:seed-text kinetra_evo "^Invalid seed" --seed abc)
@@ -173,7 +173,15 @@ if(BUILD_TESTING)
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
+    # A pupil's exam on unseen seeds (#644): Dotio's pupil of seed 1 on seed 101.
+    add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
+    set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS unit TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0268, mean 0\\.0268\n")
 endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-unschooled kinetra_evo
+    "^--school-exam only takes" --school-exam 2 --unschooled)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-zero kinetra_evo
+    "^Invalid exam seed count" --school-exam 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-debug-layers kinetra_evo
     "^--hold-school only takes" --hold-school school.txt --school-debug-layers)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-cells-out-of-range kinetra_evo
@@ -267,11 +275,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-unknown kinetra_evo
     "^Invalid ecology" --unschooled --ecology soup --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-patches kinetra_evo
     "\n--ecology flow grows its food on plants" --unschooled --ecology flow --patches --seconds 1)
-kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-save-world kinetra_evo
-    "^--save-world cannot store a world of --ecology flow yet" --unschooled --ecology flow --seconds 1
-    --save-world x.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-load-world kinetra_evo
-    "^--load-world and --open-world go on with a stored world" --open-world --ecology flow --seconds 1)
+    "^This world is of --ecology pieces, which it keeps" --open-world --ecology flow --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --ecology flow)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-tournament kinetra_evo

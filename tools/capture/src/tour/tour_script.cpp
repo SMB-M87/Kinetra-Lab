@@ -46,7 +46,7 @@ using kinetra::Vec2;
 /// Help lines of each application's SIM CONTROLS and DEBUG CONTROLS sections (the latter
 /// with the two lines every application shares), which place the rows of an open panel.
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3, dotio_sim_lines = 3, dotio_debug_lines = 3,
-                      i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 3, evo_debug_lines = 2;
+                      i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 5, evo_debug_lines = 2;
 /// Rows of the launcher's menu, of Dotio's difficulty page and of Evo's habitat page.
 constexpr std::size_t launcher_rows = 4, difficulty_rows = 3, evo_page_rows = launcher::evo_page_rows,
                       habitat_rows = launcher::evo_habitat_rows, school_rows = launcher::evo_school_rows;
@@ -994,9 +994,9 @@ Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const ev
 }
 
 /// Leaves the running habitat through HABITATS in the settings panel, to Evo's page of the
-/// launcher. A settling world's panel starts with LIGHT FIRE WITH HAND, a row the others lack.
-void evo_to_habitats(Tour &tour, bool settling = false) {
-    tour.open_settings(evo_sim_lines, evo_debug_lines, settling ? 1 : 0);
+/// launcher. Every habitat's panel has the same rows; the hand's tools are on its toolbar.
+void evo_to_habitats(Tour &tour) {
+    tour.open_settings(evo_sim_lines, evo_debug_lines);
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
@@ -1188,7 +1188,7 @@ void evo_part(Tour &tour) {
     tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
     tour.listen();
     tour.caption("HABITATS, BACK, AND SCHOOLS: WHERE EVO'S CREATURES LEARNED");
-    evo_to_habitats(tour, true);
+    evo_to_habitats(tour);
     tour.click_menu_footer(kinetra::FooterButton::launcher, habitat_rows);
     tour.pause(0.5, 0.8);
     tour.click_menu_page_row(evo_schools_row, evo_page_rows);

@@ -194,9 +194,8 @@ class Tour {
 
     /// Opens the settings panel with Ctrl. `sim_lines` and `debug_lines` are the numbers of
     /// help lines of the session's SIM CONTROLS and DEBUG CONTROLS sections, which decide
-    /// where the rows and buttons below an open section are. `leading_rows` are toggle rows the
-    /// session puts before the shared ones, such as Evo's LIGHT FIRE WITH HAND in a settling world.
-    void open_settings(std::size_t sim_lines, std::size_t debug_lines, std::size_t leading_rows = 0);
+    /// where the rows and buttons below an open section are.
+    void open_settings(std::size_t sim_lines, std::size_t debug_lines);
     /// Clicks the row labelled `label` of the open settings panel
     /// (kinetra_lab::settings_row). Throws std::runtime_error when no settings row has it.
     void click_setting(std::string_view label);

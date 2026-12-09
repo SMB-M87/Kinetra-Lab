@@ -71,6 +71,12 @@ inline constexpr float meal = 1, child = 1, warmth_per_second = 0.1f;
 /// other bodies (evo::senses::hunters).
 enum class Role : std::uint8_t { grazer, hunter };
 
+/// The level of the food web that a creature of `role` feeds at, as the ledger of `flow` splits
+/// the creatures' books (#653).
+constexpr Level level_of(Role role) {
+    return role == Role::hunter ? Level::hunters : Level::grazers;
+}
+
 /// What a line of descent lacks, inherited like its tribe and its role: a control for
 /// measuring what calls are worth. A deaf creature hears no call: its three hearing senses
 /// stay zero. A mute one never calls: its Action::call is zero, so it pays nothing for it.
@@ -388,7 +394,7 @@ struct Creature {
     /// Pieces of food it ate, or for a hunter grazers it caught, and children it had.
     std::uint32_t eaten{}, children{};
     /// Grains of the nutrient its body holds under Ecology::flow (#653), always zero under
-    /// pieces; not stored, as a world of flow is not.
+    /// pieces; stored only in a world of flow.
     std::int32_t grains{};
     /// The caller whose signal supplied the hearing input at the last decision, if any.
     /// For inspection only. Empty at birth and after restore, until a decision hears a call.
@@ -470,6 +476,9 @@ class World {
     /// one normal charge of fuel. Returns false if there is no camp within the camp radius,
     /// the camp has no hearth or it is already lit, or the point is not finite.
     bool light_camp_fire(kinetra::Vec2 point);
+    /// The camp whose cold hearth light_camp_fire(point) would light, or nullptr where it
+    /// would return false. Changes nothing, so the hand can show it before a click (#628).
+    const Camp *hearth_to_light(kinetra::Vec2 point) const;
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in
@@ -482,16 +491,17 @@ class World {
     /// the chronicle, the terrain, the tally and the state of its random streams. Every float
     /// is written as the hexadecimal digits of its bits. Not written: the settings, which are
     /// the rules of the program that reads the world, except those that are the world's own
-    /// shape (see restored()). Throws std::logic_error for a world of Ecology::flow, which is
-    /// not stored yet (#653 step 3).
+    /// shape (see restored()). A world of Ecology::flow adds its plant layer, its books and its
+    /// plants' random stream (version 8); its FlowSettings are rules too.
     void store(std::ostream &out) const;
     /// The world store() wrote, to live on under `rules`. The stored world's own shape
     /// replaces that of `rules`: its habitat, the half extents it started with, whether it
     /// settles and has tools, and the number of its patches. A world of minds stays one; a world
     /// of reflex brains becomes one when `rules` ask for minds, each brain the mind that decides
     /// as it did, at rest (Brain::as()). Under the settings it was stored with, the world goes
-    /// on tick for tick as the stored one would have, on every platform. A stored world is of
-    /// Ecology::pieces, whatever `rules` say.
+    /// on tick for tick as the stored one would have, on every platform. A stored world keeps
+    /// its Ecology, whatever `rules` say: a world of flow is refused unless its plants, food
+    /// and bodies hold what its ledger says and the ledger balances.
     /// Throws std::runtime_error that says what is wrong for anything that is not a stored
     /// world of this program's brains (another format, version or layout, a missing or
     /// malformed line, a number out of range, a value that is not finite), and

@@ -84,6 +84,48 @@ double Ledger::body_residual() const {
     return units(eaten) + body_imported - (bodies + body_heat + units(returned) + units(sown));
 }
 
+namespace {
+/// A quotient that holds only when the level below took in something.
+std::optional<double> share_of(double part, double whole) {
+    if (whole <= 0)
+        return std::nullopt;
+    return part / whole;
+}
+
+double units_of(std::int64_t quanta) {
+    return static_cast<double>(quanta) / static_cast<double>(quanta_per_unit);
+}
+} // namespace
+
+std::optional<double> Flows::grazer_efficiency() const {
+    return share_of(intake[static_cast<std::size_t>(Level::grazers)], light);
+}
+
+std::optional<double> Flows::hunter_efficiency() const {
+    return share_of(intake[static_cast<std::size_t>(Level::hunters)],
+                    intake[static_cast<std::size_t>(Level::grazers)]);
+}
+
+Flows flows_between(const Ledger &before, const Ledger &after) {
+    const auto quanta = [&](std::int64_t Ledger::*field) { return units_of(after.*field - before.*field); };
+    Flows flows;
+    flows.light = quanta(&Ledger::light);
+    flows.respired = quanta(&Ledger::respired);
+    flows.died = quanta(&Ledger::died);
+    flows.decayed = units_of((after.heat - after.respired) - (before.heat - before.respired));
+    for (std::size_t level = 0; level < level_count; ++level) {
+        flows.intake.at(level) = after.intake.at(level) - before.intake.at(level);
+        flows.heat.at(level) = after.level_heat.at(level) - before.level_heat.at(level);
+        flows.returned.at(level) = units_of(after.level_returned.at(level) - before.level_returned.at(level));
+    }
+    flows.imported = quanta(&Ledger::imported);
+    flows.explored = quanta(&Ledger::explored);
+    flows.sown = quanta(&Ledger::sown);
+    flows.weathered = after.weathered - before.weathered;
+    flows.lost = after.lost_grains - before.lost_grains;
+    return flows;
+}
+
 Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second) {
     const auto day =
         static_cast<std::uint64_t>(flow.day_seconds) * static_cast<std::uint64_t>(ticks_per_second);
@@ -130,6 +172,53 @@ Plants::Plants(const FlowSettings &flow, float square_size, int ticks_per_second
     fruit_quanta_ = whole(static_cast<double>(food_energy) * static_cast<double>(quanta_per_unit));
     fruit_grains_ = static_cast<std::int32_t>(fruit_quanta_ / quanta_per_grain_);
     star_ = star_at(flow_, 0, ticks_per_second_);
+}
+
+Plants::Plants(const FlowSettings &flow, float square_size, int ticks_per_second, float food_energy,
+               float food_radius, std::uint64_t ticks, PlantsState state)
+    : flow_(flow), ticks_per_second_(ticks_per_second), food_radius_(food_radius), square_size_(square_size),
+      budget_(square_size > 0 ? flow.open_fruit_budget : 0.f), random_(state.random) {
+    quanta_per_grain_ = quanta_per_unit / flow.grains_per_unit;
+    capacity_ = whole(static_cast<double>(flow.plant_capacity) * static_cast<double>(quanta_per_unit));
+    fruit_quanta_ = whole(static_cast<double>(food_energy) * static_cast<double>(quanta_per_unit));
+    fruit_grains_ = static_cast<std::int32_t>(fruit_quanta_ / quanta_per_grain_);
+    if (square_size_ > 0 ? state.squares.size() != state.blocks.size()
+                         : state.blocks.size() != 1 || !state.squares.empty())
+        throw std::invalid_argument(square_size_ > 0 ? "The open world's plants need a square for every block"
+                                                     : "An enclosed world's plants are one block");
+    for (std::size_t number = 0; number < state.squares.size(); ++number)
+        if (!squares_.emplace(state.squares[number], number).second)
+            throw std::invalid_argument("Two blocks of plants on one square");
+    for (const auto &block : state.blocks)
+        if (block.plants.cell_size() != flow.cell_size)
+            throw std::invalid_argument("A block of plants whose cells are not of the layer's size");
+    blocks_ = std::move(state.blocks);
+    for (auto &block : blocks_)
+        std::ranges::fill(block.marks.values(), std::uint8_t{0});
+    ledger_ = state.ledger;
+    fruit_share_ = state.fruit_share;
+    chances_ = state.chances;
+    sleeps_ = state.sleeps;
+    wakes_ = state.wakes;
+    // The star of the last update: tick `ticks - 1`, or the first before any.
+    star_ = star_at(flow_, ticks > 0 ? ticks - 1 : 0, ticks_per_second_);
+}
+
+PlantsState Plants::state() const {
+    PlantsState state;
+    state.blocks = blocks_;
+    for (auto &block : state.blocks)
+        std::ranges::fill(block.marks.values(), std::uint8_t{0});
+    state.squares.resize(squares_.size());
+    for (const auto &[key, number] : squares_)
+        state.squares[number] = key;
+    state.ledger = ledger_;
+    state.fruit_share = fruit_share_;
+    state.chances = chances_;
+    state.sleeps = sleeps_;
+    state.wakes = wakes_;
+    state.random = random_;
+    return state;
 }
 
 void Plants::add_square(kinetra::GridCell square, const std::function<bool(kinetra::Vec2)> &ground,
@@ -200,6 +289,7 @@ void Plants::return_fruit(kinetra::Vec2 point) {
     ledger_.fruit -= fruit_quanta_;
     ledger_.plants += kept;
     ledger_.litter += fruit_quanta_ - kept;
+    ledger_.died += fruit_quanta_ - kept;
     ledger_.fruit_grains -= fruit_grains_;
     ledger_.soil += fruit_grains_;
 }
@@ -364,6 +454,7 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
         litter_grains += grains;
         ledger_.plants -= plants;
         ledger_.litter += plants;
+        ledger_.died += plants;
         ledger_.plant_grains -= grains;
         ledger_.litter_grains += grains;
         plants = 0;
@@ -406,6 +497,8 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     ledger_.plants += grown - burnt - died;
     ledger_.heat += burnt;
     ledger_.litter += died;
+    ledger_.respired += burnt;
+    ledger_.died += died;
     // The plants keep a grain for every quanta_per_grain_ of them: taken from the soil as they
     // grow, while it has them, and left in the litter as they shrink.
     const auto held = static_cast<std::int32_t>(plants / quanta_per_grain_) - grains;
@@ -511,26 +604,31 @@ void Plants::import_fruit(kinetra::Vec2 point) {
     ledger_.fruit_grains += fruit_grains_;
 }
 
-void Plants::book_body(float before, float after, double source, bool imported) {
+void Plants::book_body(float before, float after, double source, bool imported, Level level) {
     const double change = static_cast<double>(after) - static_cast<double>(before);
+    const auto at = static_cast<std::size_t>(level);
     ledger_.bodies += change;
     if (imported)
         ledger_.body_imported += source;
+    else if (source > 0)
+        ledger_.intake.at(at) += source;
     ledger_.body_heat += source - change;
+    ledger_.level_heat.at(at) += source - change;
     ledger_.body_flowed += std::abs(source) + std::abs(change);
 }
 
-void Plants::book_death(float energy, std::int32_t grains, kinetra::Vec2 point) {
+void Plants::book_death(float energy, std::int32_t grains, kinetra::Vec2 point, Level level) {
     // A float times a power of two is exact in double; the litter takes the whole quanta.
     const auto quanta = whole(static_cast<double>(energy) * static_cast<double>(quanta_per_unit));
     const auto place = place_of(point);
     blocks_[place.block].litter.values()[place.index] += quanta;
     blocks_[place.block].litter_grains.values()[place.index] += grains;
     ledger_.returned += quanta;
+    ledger_.level_returned.at(static_cast<std::size_t>(level)) += quanta;
     ledger_.litter += quanta;
     ledger_.body_grains -= grains;
     ledger_.litter_grains += grains;
-    book_body(energy, 0, -static_cast<double>(quanta) / static_cast<double>(quanta_per_unit), false);
+    book_body(energy, 0, -static_cast<double>(quanta) / static_cast<double>(quanta_per_unit), false, level);
 }
 
 Ledger Plants::audited(std::size_t food, const std::vector<float> &energies,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "evo/hand.h"
 #include "evo/world.h"
 
 #include <kinetra/simulation/clock.h>
@@ -23,10 +24,11 @@ namespace evo {
 struct Commands {
     /// A world point that was clicked: selects the creature there, or none.
     std::optional<kinetra::Vec2> select{};
-    /// A world point the hand scatters food at (World::scatter_food), also while paused.
-    std::optional<kinetra::Vec2> scatter{};
-    /// A world point where the hand tries to relight a hearth, also while paused.
-    std::optional<kinetra::Vec2> light_fire{};
+    /// A world point the hand is used at with the selected tool (Application::hand_tool),
+    /// also while paused.
+    std::optional<kinetra::Vec2> hand{};
+    /// A tool the toolbar or a digit key picks (picked_tool()); applied before `hand`.
+    std::optional<HandTool> pick{};
     /// Wheel steps of zoom, positive inward.
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
@@ -89,6 +91,15 @@ struct HistorySample {
     std::uint16_t hunters{};
 };
 
+/// What the flows panel draws under Ecology::flow (#653 step 3): the flows of one whole
+/// simulated minute of the world, which minute it was (counted from the world's start, the
+/// first is 1), and the energy the grazers and hunters held at its end.
+struct MinuteFlows {
+    std::uint64_t minute{};
+    Flows flows;
+    double grazers{}, hunters{};
+};
+
 /// A meadow that runs in a session: the world, its clock and speed, the camera's fit, pan
 /// and zoom, the selected creature, the history the window graphs and the rows of the debug
 /// menu. Headless: it needs no window, so it is tested without one.
@@ -113,10 +124,21 @@ class Application {
     /// The settings panel's flags, the pause, the ticks per second the meadow runs at (the
     /// UPS row), and the most ticks one advance() may run.
     bool statistics{true}, debug{}, frame_times{}, paused{};
-    /// Whether a right-click relights a hearth in a settling world.
-    bool light_fires{};
-    /// The fire tool's instruction or the last attempt's result for the HUD.
+    /// The hand's selected tool, which a right click uses; FOOD until another is picked.
+    HandTool hand_tool{HandTool::food};
+    /// Whether the world offers the FIRE tool: a settling world, which has hearths.
+    bool fire_available() const { return world_.settings().settling; }
+    /// What the selected tool shows at world point `point` before a right click: for FOOD the
+    /// ring the food scatters in, for FIRE the camp whose cold hearth a click would light, or
+    /// a small ring and "NO COLD HEARTH HERE" where it would light none.
+    HandPreview hand_preview(kinetra::Vec2 point) const;
+    /// The last fire attempt's result for the HUD, FIRE LIT or FIND A COLD HEARTH, while FIRE
+    /// stays selected; empty before an attempt.
     std::string_view fire_feedback() const;
+    /// The statistics' touched counter, naming each tool of the hand as its button does, such
+    /// as "TOUCHED BY HAND: FOOD 12  FIRE 1"; a tool not used is left out, and an untouched run
+    /// gives an empty string.
+    std::string touched() const;
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
     /// The FPS row and the ZOOM row of the debug menu.
@@ -174,6 +196,11 @@ class Application {
     }
     /// The history, oldest first, at most history_limit samples.
     const std::vector<HistorySample> &history() const { return history_; }
+    /// Under Ecology::flow, the flows of the last whole simulated minute that ran in this
+    /// session; nothing before one has, after restart(), and in a world of pieces. A minute
+    /// starts on a whole minute of the world's time, so a world restored mid-minute shows its
+    /// first at the end of the next whole one.
+    const std::optional<MinuteFlows> &minute_flows() const { return minute_flows_; }
     /// The zoom at which the whole meadow fits a window of `viewport` logical pixels, with
     /// room for the statistics below it.
     float fit_zoom(kinetra::Vec2 viewport) const;
@@ -201,6 +228,12 @@ class Application {
     std::unordered_map<std::uint32_t, std::string> names_;
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};
+    /// Under flow, the ledger at the start of the minute running, once one started in this
+    /// session, and the flows of the last whole one.
+    std::optional<Ledger> minute_start_;
+    std::optional<MinuteFlows> minute_flows_;
+    /// At a whole minute of the world's time: closes the minute running and starts the next.
+    void turn_minute();
     /// Ids and places of the living when the last advance() that ran ticks began them, in
     /// the world's order, which is by id (trail_start()).
     std::vector<std::pair<std::uint32_t, kinetra::Vec2>> trail_starts_;
