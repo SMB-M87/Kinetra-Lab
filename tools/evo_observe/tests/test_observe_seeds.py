@@ -46,6 +46,12 @@ for minute, seconds in enumerate((60.0, 120.0)):
                   "living": 5, "births": 0, "founded": 0, "starved": 0, "aged": 0, "caught": 0,
                   "energy": 1.0, "generation": 0.0, "max_generation": 0})
 (directory / "tribes.jsonl").write_text("".join(json.dumps(line) + "\\n" for line in lines))
+# Under --ecology flow a ledger: light 1000 a minute, grazers 10 + seed, hunters 1; the second minute
+# is night.
+if "--ecology" in args and args[args.index("--ecology") + 1] == "flow":
+    ledger = [{"seconds": 60.0, "flows": {"light": 1000.0, "eaten": 10.0 + seed, "caught": 1.0}},
+              {"seconds": 120.0, "flows": {"light": 0.0, "eaten": 0.0, "caught": 0.0}}]
+    (directory / "ledger.jsonl").write_text("".join(json.dumps(line) + "\\n" for line in ledger))
 """
 
 
@@ -100,6 +106,20 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("| maze | 1 of 2 | 6.5 |", summary)
         self.assertIn("| meadow | 2 of 2 | 12.5 |", summary)
         self.assertIn("| maze | 1 of 2 | 6.5 |", text)
+        # A run of pieces keeps no ledger, so there are no flows.
+        self.assertFalse((out / "flows.jsonl").exists())
+        self.assertNotIn("Light taken", summary)
+
+    def test_runs_of_flow_sum_their_ledgers_into_flows(self):
+        status, text = self.run_runner("--seeds", "1-2", "--seconds", "120", "--", "--ecology", "flow")
+        self.assertEqual(status, 0, text)
+        out = self.root / "out"
+        flows = [json.loads(line) for line in (out / "flows.jsonl").read_text().splitlines()]
+        self.assertEqual([(row["seed"], row["light"], row["eaten"], row["caught"]) for row in flows],
+                         [(1, 1000.0, 11.0, 1.0), (2, 1000.0, 12.0, 1.0)])
+        self.assertAlmostEqual(flows[0]["efficiency_grazers"], 0.011)
+        self.assertAlmostEqual(flows[1]["efficiency_hunters"], 1 / 12)
+        self.assertIn("| 1 | 1000 | 11 | 1.0 | 1.10% | 9.09% |", (out / "summary.md").read_text())
 
     def test_world_options_replace_the_release_world(self):
         status, text = self.run_runner("--seeds", "4", "--seconds", "60", "--", "--habitat", "maze")
