@@ -27,13 +27,13 @@ tools/capture/shorts/film.sh build-graphics .docs/shorts v0.2.0 01   # or severa
 
 It needs ffmpeg, Python 3, the voice of `setup_voice.sh`, and the Inter and JetBrains Mono fonts (`fonts-inter`, `fonts-jetbrains-mono`). A short films for one to three minutes and edits in a few minutes on four cores; short 10, the longest, edits in about ten. Set `KINETRA_FILM_WORK` to a directory to keep the footage, the measurement and the voice between runs. The MP4s go into the given directory, never into Git.
 
-To publish, run the [*Shorts* workflow](../../../.github/workflows/shorts.yml) by hand (`version`: `v0.2.0`; `shorts`: `01`, `01 02 05` or `all`): it renders each short in a job of its own and attaches the files to the **draft** release *Video v0.2.0*, which only people with push access see and which it never publishes. A second run replaces the files of the shorts it rendered and the shorts' section of the draft's text; the tour's stay. A version's tag runs it too, for all of that version's shorts, from the tagged commit. The `.srt` files are for YouTube; on X the captions burned into the picture suffice, and an uploaded `.srt` would show them twice.
+To publish, run the [*Shorts* workflow](../../../.github/workflows/shorts.yml) by hand (`version`: `v0.2.0`; `shorts`: `01`, `01 02 05` or `all`): it renders each short in a job of its own and attaches the files to the **draft** release *Video v0.2.0*, which only people with push access see and which it never publishes. A second run replaces the files of the shorts it rendered and the shorts' section of the draft's text; the tour's stay. A version's tag runs it too, for all of that version's shorts, from the tagged commit. The captions are burned into the picture, which serves X and YouTube alike, so the shorts ship without `.srt` files: an uploaded `.srt` would show them twice.
 
 ## Concepts
 
 | Term | Meaning |
 | --- | --- |
-| Short | One idea in 20 to 60 seconds (the documentary up to 2:15, under X's 2:20), with a number and a slug that name its files: `NN-slug.mp4`, `NN-slug-cover.png`, `NN-slug.srt` |
+| Short | One idea in 20 to 60 seconds (the documentary up to 2:15, under X's 2:20), with a number and a slug that name its files: `NN-slug.mp4`, `NN-slug-cover.png` |
 | Version folder | `v0_2_0/`: one version's `catalog.py` and `shortNN.py`. `film.sh` takes the version and sets `KINETRA_SHORTS_VERSION`; `shorts_version.py` puts that folder on the import path |
 | Script | `<version>/shortNN.py`: the shots, the scenes with their lines and overlays, the hook, the claims with where each is checked, and what the short draws and checks of its own (`OVERLAYS`, `CARDS`, `check`) |
 | Catalog | `<version>/catalog.py`: every short's title, hook, layout and the texts of its posts, and the posting schedule |
@@ -58,7 +58,7 @@ flowchart LR
     Shoot --> Cut
     Voice --> Cut
     Music[v0.2.0 music.py] --> Cut
-    Cut --> Files[NN-slug.mp4, cover, .srt]
+    Cut --> Files[NN-slug.mp4, cover]
     Catalog[catalog.py] --> Release[release.py: schedule and post texts]
 ```
 
@@ -68,7 +68,7 @@ flowchart LR
 - **The director.** `film.sh` applies the v0.2.0 video's `director.patch` and then `shorts.patch`, builds `kinetra_evo`, and takes both off again when it ends, so Evo's code stays as it is. `shorts.patch` adds three things: the window's size from `EVO_FILM_SIZE` (Evo films 1080 × 1920 itself instead of a wide frame cut down), `keep_in`, which keeps the camera inside the world because an upright frame is taller than the meadow, and in the telemetry the food eaten and the subject's goal: the food it heads for, `World::attractor_of`.
 - **The shots.** `shoot.py` films each shot of the script as the v0.2.0 `shoot.sh` does, through a pipe into ffmpeg with a JSON line per frame, after the worlds the shots go on from (`WORLDS`, run without a window and stored), and runs the script's measurement. A capture is `kinetra_capture`'s scene, cropped, scaled to the frame's width and played at 30 frames per second; its telemetry is a frame number.
 - **The timeline.** A scene lasts as long as its lines, one after another with a short pause; a number among the lines is a longer pause of that many seconds, a beat before the next line. A scene is footage of one shot, two shots stacked, a lab's capture as a panel, or a card. `start` puts a frame of the footage under the scene; `start="loop"` ends the short on the frame before the one it opens with, so a platform that loops it shows one movement; a capture loops by itself. A `cue` holds a scene's first line until its footage frame, so a time-lapse or a life can be told in one take.
-- **Captions** are the spoken lines in pieces of a few words, each shown while its share of the line's letters is spoken, in the safe zone; the same pieces go into the `.srt`.
+- **Captions** are the spoken lines in pieces of a few words, each shown while its share of the line's letters is spoken, in the safe zone, burned into the picture; no `.srt` is written.
 - **Labels** follow their subject from the telemetry: the pupil, its goal, the food eaten in each stacked meadow, a fire's light, the ladder of crafts, the tribes' census, a creature's age and energy. The generic ones are `cut.py`'s (`ov_hook`, `ov_label`, `ov_tag`, `ov_timer`, a label that counts up from a footage frame, and more); what only one short draws is in its script. A label, the hook, the lower third and the end card are refused when their box leaves the safe zone.
 - **Sound.** The v0.2.0 `music.py` score with its groove from the first frame, ducked under the voice, brought to -14 LUFS by `loudnorm`; the master is measured after (EBU R128) and corrected with a gain, its lifted peaks caught by a limiter at -2 dBFS, when it is more than 0.3 LU off; and a master off by more than 0.5 LU, or with a true peak above -1 dBTP, stops the render.
 - **The cover** is the hook's frame, without its caption, at 1080 × 1920.
