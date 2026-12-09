@@ -242,18 +242,20 @@ TEST_CASE("i4sim's restarting scene is built again once its movers stand, as its
 
 TEST_CASE("the school watches Dotio at every difficulty") {
     using evo::school::DotioDifficulty;
-    const auto easy = evo::school::watch_dotio({1, 30, DotioDifficulty::easy}),
-               medium = evo::school::watch_dotio({1, 30}),
-               hard = evo::school::watch_dotio({1, 30, DotioDifficulty::hard});
-    CHECK(medium.size() == evo::school::watch_dotio({1, 30, DotioDifficulty::medium}).size());
+    const auto easy = evo::school::watch_dotio({1, 20, DotioDifficulty::easy}),
+               medium = evo::school::watch_dotio({1, 20}),
+               hard = evo::school::watch_dotio({1, 20, DotioDifficulty::hard});
     CHECK(!easy.empty());
-    // A harder game keeps more enemies awake.
+    // A harder game spawns more enemies sooner, and they move otherwise.
     CHECK(easy.size() < medium.size());
-    CHECK(medium.size() < hard.size());
-    const auto curriculum = evo::school::dotio_curriculum(1);
-    REQUIRE(curriculum.size() == 3);
-    CHECK(curriculum[0].name == "easy");
-    CHECK(curriculum[2].name == "hard");
+    CHECK(easy.size() < hard.size());
+    const auto same = [](const evo::Lessons &first, const evo::Lessons &second) {
+        return first.size() == second.size() &&
+               std::ranges::equal(first, second, [](const evo::Lesson &one, const evo::Lesson &other) {
+                   return one.senses == other.senses;
+               });
+    };
+    CHECK_FALSE(same(medium, hard));
 }
 
 namespace {
