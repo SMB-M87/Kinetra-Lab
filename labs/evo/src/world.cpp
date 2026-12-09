@@ -854,6 +854,19 @@ void World::hunt(Creature &hunter) {
               });
 }
 
+void World::record_death(const Creature &creature, Cause cause) {
+    deaths_.push_back({.id = creature.id,
+                       .parent = creature.parent,
+                       .generation = creature.generation,
+                       .tribe = creature.tribe,
+                       .role = creature.role,
+                       .cause = cause,
+                       .age = creature.age,
+                       .eaten = creature.eaten,
+                       .children = creature.children,
+                       .know_how = creature.know_how});
+}
+
 void World::breed_and_die() {
     const std::size_t parents = creatures_.size();
     for (std::size_t index = 0; index < parents; ++index) {
@@ -898,6 +911,7 @@ void World::breed_and_die() {
                 creatures_[kept] = creatures_[index];
             ++kept;
         } else {
+            record_death(creatures_[index], Cause::caught);
             drop_materials(creatures_[index]);
             drop_carried(creatures_[index]);
         }
@@ -908,6 +922,7 @@ void World::breed_and_die() {
         if (!starved && creature.age < settings_.lifespan)
             return false;
         ++(starved ? tally_.starved : tally_.aged);
+        record_death(creature, starved ? Cause::starved : Cause::aged);
         drop_materials(creature);
         drop_carried(creature);
         return true;
@@ -1019,6 +1034,7 @@ void World::tick() {
     const float dt = settings_.tick_seconds;
     index_tick();
     caught_.assign(creatures_.size(), false);
+    deaths_.clear();
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
         // A grazer caught earlier in this tick does nothing more.
         if (caught_[index])
