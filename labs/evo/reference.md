@@ -87,7 +87,7 @@ cmake --build --preset release --target kinetra_evo
 | `--handicap NAME` | `deaf` or `mute`: with `--duel` the second creature's line, tribe 1, hears no call or never calls; in any other run every creature. Not kept in a code or a stored generation | none |
 | `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
-| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches` | off |
+| `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches`. Its legs glide, as the school does; a `--duel` founds bodies unless `--movement glide` is given ([issue 713](https://github.com/SMB-M87/Kinetra-Lab/issues/713)) | off |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
 | `--hold-school FILE` | Hold the school of `--habitat`: a class per seed from `--seed` on, each `--seconds` long (900 unless given), examine each graduate and write the school's record to `FILE`. Takes `--school` or `--unschooled`, `--school-cells` and `--school-boids` for the founders and nothing else | off |
 | `--classes N` | With `--hold-school`: the number of classes, 1 to 1,000 | 8 |

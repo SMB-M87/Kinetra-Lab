@@ -30,7 +30,7 @@ endif()
 execute_process(COMMAND "${PROGRAM}" --seed 5 --seconds 10 --patches --handicap deaf
         --duel "${code}" "${TEST_DIR}/creature.evo"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
-if(NOT result EQUAL 0 OR NOT output MATCHES "Handicap: tribe 1 is deaf\nFood: in 3 patches\n"
+if(NOT result EQUAL 0 OR NOT output MATCHES "Handicap: tribe 1 is deaf\nMovement: bodies\nFood: in 3 patches\n"
         OR NOT output MATCHES "Duel after 10 s: tribe 0 [0-9]+ of 24, tribe 1 [0-9]+ of 24: ")
     message(FATAL_ERROR "The duel against a deaf twin failed:\n${output}")
 endif()
