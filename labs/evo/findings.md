@@ -249,5 +249,20 @@ From 1,000 to 3,000 creatures a tick now costs 3.4 to 3.7 times as much, where i
 
 Parting is about a third of a crowded tick: a crowd stands closer than one that walks through itself, so each creature also senses more neighbors. Ten simulated minutes of the world of the release took 2.9 s, where they took 2.6 s without bodies. `--no-bodies` gives the table before.
 
+**Faster lookups, bit for bit.** Measured on 2026-12-09 the same way, with bodies, the build of `main` before ([#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)'s speed step) against the build after, one after the other on the same machine:
+
+| World | Creatures | Before: x real time | After: ticks/s | After: ms/tick | After: x real time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| meadow | 100 | 329 | 31,077 | 0.032 | 518 |
+| meadow | 300 | 84 | 8,601 | 0.116 | 143 |
+| meadow | 1,000 | 22.4 | 2,170 | 0.461 | 36.2 |
+| meadow | 3,000 | 6.2 | 605 | 1.654 | 10.1 |
+| open, settling | 100 | 356 | 34,015 | 0.029 | 567 |
+| open, settling | 300 | 86 | 9,223 | 0.108 | 154 |
+| open, settling | 1,000 | 20.6 | 2,159 | 0.463 | 36.0 |
+| open, settling | 3,000 | 5.3 | 538 | 1.858 | 9.0 |
+
+Ten simulated minutes of the world of the release took 2.3 s before and 1.04 s after, with the same census. Eight seeds by two settings (the release's world and the same without drift) over two simulated hours took 235 s on four cores through `tools/evo_observe/experiments.py`, under the five minutes the issue asked for; a run took 14 to 89 s, by how many creatures its seed fed. The 50 times real time at 1,000 creatures is not reached: 36 times. What a tick spends is now spread out: at a decision, sensing about a third of all (the senses themselves, the attractor's lookup of food and work, the brains), and parting the bodies about a fifth; no single cost is larger than a tenth. The savings that are left change what a creature senses or how bodies part, and with that every recorded result ([decisions](decisions.md)).
+
 Every other measurement on this page was made before creatures had bodies.
 
