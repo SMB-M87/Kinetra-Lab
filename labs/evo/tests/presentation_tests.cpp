@@ -10,6 +10,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/overlay_style.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1000,35 +1001,33 @@ TEST_CASE("a right click in the window scatters food under the pointer, and the 
     CHECK(session->status().find(" scattered ") != std::string::npos);
 }
 
-TEST_CASE("the hand setting changes right click between relighting hearths and scattering food") {
+TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by click (#628)") {
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
     application.paused = true;
+    application.statistics = true;
     const auto &world = application.world();
     const auto cold =
         std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
     REQUIRE(cold != world.camps().end());
     const auto tick = world.ticks();
     const auto scattered = world.tally().scattered;
-    const auto settings = evo::make_settings(application);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     runtime.camera.position = cold->center;
-    const auto switch_tools = [&] {
-        session->advance(0, input.tap(kinetra::Key::control).next_frame(), runtime.camera);
-        input.move_to(settings.row_point(runtime.camera.viewport, 0)).click();
-        session->advance(0, input.next_frame(), runtime.camera);
-        session->advance(0, input.tap(kinetra::Key::control).next_frame(), runtime.camera);
-    };
     const auto use_hand = [&] {
         input.move_to(runtime.camera.world_to_screen(cold->center)).click(kinetra::MouseButton::right);
         session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
     };
 
-    switch_tools();
-    REQUIRE(application.light_fires);
+    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::fire);
+    input.move_to(runtime.camera.world_to_screen(cold->center));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
     use_hand();
     CHECK(cold->fire);
     CHECK(world.tally().hand_fires == 1);
@@ -1039,12 +1038,57 @@ TEST_CASE("the hand setting changes right click between relighting hearths and s
     CHECK(world.tally().hand_fires == 1);
     CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
 
-    switch_tools();
-    CHECK_FALSE(application.light_fires);
+    // A click on FOOD's button picks it and selects no creature under the toolbar.
+    const auto food_button = evo::HandToolbar::button(0);
+    input.move_to((food_button.min + food_button.max) / 2).click();
+    session->advance(0, input.next_frame(), runtime.camera);
+    CHECK(application.hand_tool == evo::HandTool::food);
+    CHECK_FALSE(application.selected());
     use_hand();
     CHECK(world.tally().hand_fires == 1);
     CHECK(world.tally().scattered > scattered);
     CHECK(world.ticks() == tick);
+    CHECK(application.touched() ==
+          "TOUCHED BY HAND: FOOD " + std::to_string(world.tally().scattered) + "  FIRE 1");
+}
+
+TEST_CASE(
+    "the hand's toolbar is drawn on the settings row right of DEBUG, and neither covers the other (#628)") {
+    kinetra::Runtime runtime("Evo toolbar", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.paused = true;
+    application.debug = true;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    input.move_to({640, 500});
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::fire);
+    session->render(runtime);
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto screen_pixel = [&](Vec2 point) {
+        return frame.pixel(static_cast<int>(std::lround(point.x * scale)),
+                           static_cast<int>(std::lround(point.y * scale)));
+    };
+    // Inside each button, left of its text and below its outline.
+    const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
+    // Kinetra draws SETTINGS and DEBUG in its button color up to where the hand's row starts.
+    CHECK(is_color(screen_pixel(inside(0)), kinetra::overlay::button_color));
+    CHECK(is_color(screen_pixel(Vec2{evo::HandToolbar::left - 3 - 2, 12}), kinetra::overlay::button_color));
+    // The selected FIRE is filled orange and FOOD has the button color; drawn after the hand's
+    // row, a settings button that reached into it would cover these pixels.
+    const auto fire = screen_pixel(inside(evo::HandToolbar::button(1).min.x));
+    CHECK(fire[0] > 200);
+    CHECK(fire[2] < 60);
+    const auto food = screen_pixel(inside(evo::HandToolbar::button(0).min.x));
+    CHECK(is_color(food, kinetra::overlay::button_color));
+    // Between DEBUG and FOOD the two insets stay dark: a DEBUG that reached past where the
+    // hand's row starts, or a row that started left of it, would fill them.
+    for (const float x : {evo::HandToolbar::left - 1, evo::HandToolbar::left + 1})
+        CHECK_FALSE(is_color(screen_pixel(Vec2{x, 12}), kinetra::overlay::button_color));
 }
 
 TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {

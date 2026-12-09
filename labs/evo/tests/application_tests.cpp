@@ -1,6 +1,10 @@
 #include "evo/application.h"
+#include "evo/hand.h"
+#include "evo/open_world.h"
 
 #include "kinetra_lab/debug.h"
+
+#include <kinetra/view/synthetic_input.h>
 
 #include "test_worlds.h"
 
@@ -365,12 +369,131 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
     const auto before = application.world().food().size();
     CHECK(application.status().find("scattered") == std::string::npos);
     evo::Commands hand;
-    hand.scatter = kinetra::Vec2{2, 1};
+    hand.hand = kinetra::Vec2{2, 1};
     application.advance(1, hand, camera);
     CHECK(application.world().ticks() == 0);
     CHECK(application.world().food().size() > before);
     CHECK(application.status().find(" scattered " + std::to_string(application.world().tally().scattered)) !=
           std::string::npos);
+}
+
+TEST_CASE(
+    "the hand's toolbar sits on the settings row right of DEBUG, a cell per tool, side by side (#628)") {
+    const auto bounds = evo::HandToolbar::bounds();
+    // Right of where the settings overlay's DEBUG button ends (Kinetra's debug_button_right).
+    CHECK(bounds.min == kinetra::Vec2{112, 0});
+    CHECK(bounds.max.y == 24);
+    // Inside the smallest window Evo is shown in, clear of the brain panel at the right.
+    CHECK(bounds.max.x < 640 - 250);
+    for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
+        const auto button = evo::HandToolbar::button(index);
+        CHECK(button.max - button.min ==
+              kinetra::Vec2{evo::HandToolbar::cell_width, evo::HandToolbar::height});
+        if (index > 0)
+            CHECK(button.min.x == evo::HandToolbar::button(index - 1).max.x);
+    }
+    CHECK(evo::hand_tool_label(evo::HandTool::food) == "FOOD");
+    CHECK(evo::hand_tool_label(evo::HandTool::fire) == "FIRE");
+}
+
+TEST_CASE("a digit key or a click on its button picks a tool, FIRE only where it is offered (#628)") {
+    kinetra::SyntheticInput input;
+    CHECK_FALSE(evo::picked_tool(input.next_frame(), true));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::one).next_frame(), true) == evo::HandTool::food);
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), true) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), false));
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), true));
+
+    const auto center = [](std::size_t index) {
+        const auto button = evo::HandToolbar::button(index);
+        return (button.min + button.max) / 2;
+    };
+    CHECK(evo::picked_tool(input.move_to(center(1)).click().next_frame(), true) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool(input.move_to(center(1)).click().next_frame(), false));
+    CHECK(evo::picked_tool(input.move_to(center(0)).click().next_frame(), false) == evo::HandTool::food);
+    // A right click on a button, or a left click beside the toolbar, picks nothing.
+    CHECK_FALSE(
+        evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(), true));
+    CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), true));
+    // A cell is clickable as a whole, its inset edge included, as the settings row's are.
+    const auto edge = evo::HandToolbar::button(1).min + kinetra::Vec2{1, 1};
+    CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), true) == evo::HandTool::fire);
+    CHECK(evo::over_toolbar(edge));
+    CHECK_FALSE(evo::over_toolbar({400, 300}));
+    CHECK_FALSE(evo::over_toolbar({100, 12}));
+}
+
+TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a settling world (#628)") {
+    evo::Application meadow(1, wanderers());
+    auto camera = window();
+    meadow.advance(0, {}, camera);
+    meadow.paused = true;
+    CHECK(meadow.hand_tool == evo::HandTool::food);
+    CHECK_FALSE(meadow.fire_available());
+    evo::Commands pick_fire;
+    pick_fire.pick = evo::HandTool::fire;
+    pick_fire.hand = kinetra::Vec2{2, 1};
+    meadow.advance(0, pick_fire, camera);
+    CHECK(meadow.hand_tool == evo::HandTool::food);
+    CHECK(meadow.world().tally().scattered > 0);
+    CHECK(meadow.world().tally().hand_fires == 0);
+    const auto food = meadow.hand_preview({2, 1});
+    CHECK(food.center == kinetra::Vec2{2, 1});
+    CHECK(food.radius == meadow.world().settings().hand_radius);
+    CHECK(food.ready);
+    CHECK(food.hint.empty());
+    CHECK(meadow.touched() == "TOUCHED BY HAND: FOOD " + std::to_string(meadow.world().tally().scattered));
+
+    evo::Application settling(evo::stored_open_world());
+    CHECK(settling.touched().empty());
+    settling.advance(0, {}, camera);
+    settling.paused = true;
+    REQUIRE(settling.fire_available());
+    const auto &world = settling.world();
+    const auto cold =
+        std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+    REQUIRE(cold != world.camps().end());
+    const auto center = cold->center;
+    const auto scattered = world.tally().scattered;
+    settling.advance(0, pick_fire, camera);
+    CHECK(settling.hand_tool == evo::HandTool::fire);
+    CHECK(settling.fire_feedback() == "FIND A COLD HEARTH");
+    CHECK(world.tally().scattered == scattered);
+
+    const auto far = settling.hand_preview({100'000, 100'000});
+    CHECK_FALSE(far.ready);
+    CHECK(far.hint == "NO COLD HEARTH HERE");
+    // The preview shows the camp a click would light, and changes nothing.
+    std::ostringstream before;
+    world.store(before);
+    const auto aimed = settling.hand_preview(center + kinetra::Vec2{0.5f, 0});
+    std::ostringstream after;
+    world.store(after);
+    CHECK(after.str() == before.str());
+    CHECK(aimed.ready);
+    CHECK(aimed.center == center);
+    CHECK(aimed.radius == world.settings().camp_radius);
+    CHECK(aimed.hint == "RIGHT CLICK: LIGHT FIRE");
+    CHECK(world.hearth_to_light(center) == &*cold);
+
+    evo::Commands use;
+    use.hand = center;
+    settling.advance(0, use, camera);
+    CHECK(cold->fire);
+    CHECK(world.tally().hand_fires == 1);
+    CHECK(settling.fire_feedback() == "FIRE LIT");
+    CHECK_FALSE(world.hearth_to_light(center));
+    CHECK_FALSE(settling.hand_preview(center).ready);
+
+    evo::Commands pick_food;
+    pick_food.pick = evo::HandTool::food;
+    settling.advance(0, pick_food, camera);
+    CHECK(settling.hand_tool == evo::HandTool::food);
+    CHECK(settling.fire_feedback().empty());
+    settling.advance(0, use, camera);
+    CHECK(world.tally().hand_fires == 1);
+    CHECK(world.tally().scattered > scattered);
+    CHECK(world.ticks() == evo::stored_open_world().ticks());
 }
 
 TEST_CASE("a frame remembers where each creature stood when its ticks began, for the trail at speed (#627)") {

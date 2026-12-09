@@ -866,13 +866,9 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy));
     kinetra::hud::draw_line(runtime, line, 2, kinetra::hud::statistics_color);
-    std::string touched;
-    if (tally.scattered > 0)
-        touched = "  TOUCHED: FOOD " + std::to_string(tally.scattered) + " BY HAND";
-    if (tally.hand_fires > 0) {
-        touched += touched.empty() ? "  TOUCHED: " : "  ";
-        touched += "FIRES " + std::to_string(tally.hand_fires) + " BY HAND";
-    }
+    auto touched = application.touched();
+    if (!touched.empty())
+        touched.insert(0, "  ");
     std::snprintf(line, sizeof line, "TIME %.0f S  BIRTHS %lu  STARVED %lu  AGED %lu  EATEN %lu  SEED %u%s%s",
                   world.seconds(), static_cast<unsigned long>(tally.births),
                   static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
@@ -1082,15 +1078,61 @@ Limbs limbs(const Pose &pose, float core, float radius, float phase) {
     return result;
 }
 
+namespace {
+
+/// The color a tool's button is filled with when selected, and its preview ring.
+Color hand_tool_color(HandTool tool) {
+    return tool == HandTool::fire ? flame_color : food_color;
+}
+
+/// The hand's toolbar on the settings overlay's row: a button per tool with its digit and name,
+/// the selected one filled in the tool's color, FIRE dimmed where the world has no hearths.
+void draw_hand_toolbar(Runtime &runtime, const Application &application) {
+    for (std::size_t index = 0; index < hand_tools.size(); ++index) {
+        const auto tool = hand_tools[index];
+        const auto cell = HandToolbar::button(index);
+        const kinetra::Aabb box{cell.min + Vec2{HandToolbar::inset, HandToolbar::inset},
+                                cell.max - Vec2{HandToolbar::inset, HandToolbar::inset}};
+        const auto size = box.max - box.min;
+        const bool selected = tool == application.hand_tool;
+        const bool offered = tool != HandTool::fire || application.fire_available();
+        kinetra::overlay::draw_rectangle(runtime, box.min, size,
+                                         selected ? hand_tool_color(tool) : kinetra::overlay::button_color);
+        kinetra::overlay::draw_outline(runtime, box.min, size, 1,
+                                       selected ? hand_tool_color(tool) : kinetra::overlay::border_color);
+        const auto label = std::to_string(index + 1) + " " + std::string(hand_tool_label(tool));
+        const Color text = selected  ? kinetra::overlay::panel_color
+                           : offered ? kinetra::overlay::text_color
+                                     : kinetra::overlay::rule_color;
+        kinetra::draw_text(runtime, label,
+                           kinetra::overlay::snapped(
+                               box.min + Vec2{(size.x - kinetra::text_width(label)) / 2, (size.y - 7) / 2}),
+                           1, text);
+    }
+}
+
+/// What the selected tool would do under the pointer: its ring in the world and, for FIRE,
+/// the hint beside it. Not drawn while the pointer is on the toolbar or the brain panel.
+void draw_hand_preview(Runtime &runtime, const Application &application, bool brain_shown) {
+    const auto mouse = runtime.input().mouse;
+    const kinetra::Aabb pointer{mouse, mouse};
+    if (over_toolbar(mouse) || (brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer)))
+        return;
+    const auto preview = application.hand_preview(runtime.camera.screen_to_world(mouse));
+    const auto color = preview.ready ? hand_tool_color(application.hand_tool) : kinetra::overlay::dim_color;
+    kinetra::draw_debug_circle(runtime, preview.center, preview.radius, color);
+    if (!preview.hint.empty())
+        kinetra::draw_text(runtime, preview.hint, kinetra::overlay::snapped(mouse + Vec2{16, 8}), 1, color);
+}
+
+} // namespace
+
 kinetra::SettingsOverlay make_settings(Application &application) {
-    const bool settling = application.world().settings().settling;
     auto rows = kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
-                                           {"CLICK  FOLLOW A CREATURE",
-                                            settling ? "RIGHT CLICK  USE HAND" : "RIGHT CLICK  SCATTER FOOD",
-                                            "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA"},
+                                           {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
+                                            "RIGHT CLICK  USE HAND TOOL", "SPACE  PAUSE",
+                                            "WASD / ARROWS  FREE CAMERA"},
                                            {});
-    if (settling)
-        rows.insert(rows.begin(), kinetra::ToggleRow{"LIGHT FIRE WITH HAND", &application.light_fires});
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
                                     {"HABITATS", kinetra::SessionRequest::configurations});
 }
@@ -1119,8 +1161,11 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_flows(runtime, application);
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
-    if (application.light_fires) {
-        const auto text = application.fire_feedback();
+    if (!settings.visible() && !name_draft) {
+        draw_hand_preview(runtime, application, chosen != nullptr);
+        draw_hand_toolbar(runtime, application);
+    }
+    if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::text_width(text) - 12;
         kinetra::draw_text(runtime, text, {left, 12}, 1, flame_core);
     }

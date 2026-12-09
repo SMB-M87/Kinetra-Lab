@@ -476,6 +476,9 @@ class World {
     /// one normal charge of fuel. Returns false if there is no camp within the camp radius,
     /// the camp has no hearth or it is already lit, or the point is not finite.
     bool light_camp_fire(kinetra::Vec2 point);
+    /// The camp whose cold hearth light_camp_fire(point) would light, or nullptr where it
+    /// would return false. Changes nothing, so the hand can show it before a click (#628).
+    const Camp *hearth_to_light(kinetra::Vec2 point) const;
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in

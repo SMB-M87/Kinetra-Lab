@@ -319,12 +319,16 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         paused = !paused;
     if (commands.select)
         select(*commands.select);
-    if (commands.scatter)
-        world_.scatter_food(*commands.scatter);
-    if (!light_fires)
+    if (commands.pick && (*commands.pick != HandTool::fire || fire_available()))
+        hand_tool = *commands.pick;
+    if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
-    if (commands.light_fire)
-        fire_lit_by_hand_ = world_.light_camp_fire(*commands.light_fire);
+    if (commands.hand) {
+        if (hand_tool == HandTool::fire)
+            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
+        else
+            world_.scatter_food(*commands.hand);
+    }
     if (commands.toggle_camera_lock && selected_)
         camera_locked_ = !camera_locked_;
     if (camera_locked_ && !was_locked)
@@ -418,9 +422,30 @@ std::string Application::status() const {
            (paused ? " paused" : "");
 }
 
+HandPreview Application::hand_preview(kinetra::Vec2 point) const {
+    if (hand_tool == HandTool::food)
+        return {point, world_.settings().hand_radius, true, {}};
+    if (const auto *camp = world_.hearth_to_light(point))
+        return {camp->center, world_.settings().camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
+    return {point, world_.settings().hand_radius / 2, false, "NO COLD HEARTH HERE"};
+}
+
+std::string Application::touched() const {
+    const auto &tally = world_.tally();
+    std::string text;
+    for (const auto tool : hand_tools) {
+        const auto used = tool == HandTool::fire ? tally.hand_fires : tally.scattered;
+        if (used == 0)
+            continue;
+        text += text.empty() ? "TOUCHED BY HAND: " : "  ";
+        text += std::string(hand_tool_label(tool)) + " " + std::to_string(used);
+    }
+    return text;
+}
+
 std::string_view Application::fire_feedback() const {
     if (!fire_lit_by_hand_)
-        return "RIGHT CLICK A COLD HEARTH";
+        return {};
     return *fire_lit_by_hand_ ? "FIRE LIT" : "FIND A COLD HEARTH";
 }
 

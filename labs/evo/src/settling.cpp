@@ -506,15 +506,22 @@ void World::settle(Creature &creature) {
         use_camp(store, creature);
 }
 
-bool World::light_camp_fire(kinetra::Vec2 point) {
+const Camp *World::hearth_to_light(kinetra::Vec2 point) const {
     if (!settings_.settling || !kinetra::finite(point))
-        return false;
+        return nullptr;
     const auto distance = [&](const Camp &camp) { return kinetra::distance(camp.center, point); };
     const auto nearest = std::ranges::min_element(camps_, {}, distance);
     if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius || !nearest->hearth ||
         nearest->fire)
+        return nullptr;
+    return &*nearest;
+}
+
+bool World::light_camp_fire(kinetra::Vec2 point) {
+    const auto *camp = hearth_to_light(point);
+    if (!camp)
         return false;
-    start_fire(*nearest);
+    start_fire(camps_[static_cast<std::size_t>(camp - camps_.data())]);
     ++tally_.hand_fires;
     return true;
 }

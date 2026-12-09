@@ -57,19 +57,16 @@ class EvoSession final : public Session {
             return {};
         }
         commands.zoom_steps = input.wheel;
-        if (input.clicked) {
+        commands.pick = picked_tool(keys, application_.fire_available());
+        const bool on_toolbar = over_toolbar(input.mouse);
+        if (input.clicked && !on_toolbar) {
             if (over_brain)
                 commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
             else
                 commands.select = camera.screen_to_world(input.mouse);
         }
-        if (input.right_clicked && !over_brain) {
-            const auto point = camera.screen_to_world(input.mouse);
-            if (application_.light_fires)
-                commands.light_fire = point;
-            else
-                commands.scatter = point;
-        }
+        if (input.right_clicked && !over_brain && !on_toolbar)
+            commands.hand = camera.screen_to_world(input.mouse);
         return commands;
     }
 
