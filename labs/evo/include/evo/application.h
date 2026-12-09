@@ -46,6 +46,22 @@ kinetra::Aabb camera_view(const kinetra::Camera2D &camera);
 /// Up to 24 displayable letters, digits, spaces or hyphens from typed text.
 std::string creature_name(std::string_view text);
 
+/// Where and which way the window draws a creature (Application::drawn()).
+struct Pose {
+    kinetra::Vec2 position;
+    /// Unit vector of the way it faces.
+    kinetra::Vec2 facing{1, 0};
+};
+
+/// The radius of the wheel that a creature's gait turns like (#652): its phase, in radians, is
+/// the distance it travelled divided by this, so a cycle of legs, fins or sway covers a stride
+/// of 2 pi times it. It follows the body's size: a larger body takes longer strides.
+float gait_radius(const Body &body, float creature_radius);
+/// A gait's phase `phase` after `distance` more at `radius` (gait_radius()), in [-pi, pi]
+/// (kinetra::wrapped_angle). It stands still for a body at rest and turns twice as fast at
+/// twice the speed. Drawing only: no rule reads it.
+float gait_advance(float phase, float distance, float radius);
+
 /// One line of a meadow's history, taken once per simulated second.
 struct HistorySample {
     std::uint16_t population{};
@@ -92,8 +108,9 @@ class Application {
     /// One frame: applies `commands`, fits the camera on the first call, after restart(),
     /// when a fitted view expands through the rift, and when a lock taken from the overview of
     /// an enclosed habitat ends without a pan in between. Runs the ticks due in `elapsed` at
-    /// `ups`, none while paused but a requested single tick. Throws std::invalid_argument for a zero
-    /// `ups` and for a negative or nonfinite `elapsed`.
+    /// `ups`, none while paused but a requested single tick, and moves each gait on (gait_phase());
+    /// a locked camera follows its creature where it is drawn (drawn()). Throws
+    /// std::invalid_argument for a zero `ups` and for a negative or nonfinite `elapsed`.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     /// Ticks the last advance() ran.
     std::uint64_t ticks_run() const { return run_.ticks(); }
@@ -101,6 +118,19 @@ class Application {
     /// if it lived then: the start of the trail the window draws behind a creature that went
     /// far in one frame (#627). Empty after restart() until ticks run.
     std::optional<kinetra::Vec2> trail_start(std::uint32_t id) const;
+    /// Where the window draws `creature`, a living creature of world(): between its pose a tick
+    /// before the last and the pose the last tick left, at the share of the next tick the clock
+    /// has accumulated (kinetra::RunClock::interpolation()), so never ahead of the last tick;
+    /// its facing turns by a normalized blend. Exactly its pose at a share of one (a paused or
+    /// single-stepped frame) and for a creature with no earlier pose, such as one just born.
+    /// The earlier poses are taken just before the last tick of a frame that runs ticks, kept
+    /// through frames that run none, and paired with the living by id (#652).
+    Pose drawn(const Creature &creature) const;
+    /// The share of the next tick at which drawn() blends.
+    float interpolation() const { return static_cast<float>(run_.interpolation()); }
+    /// The phase of the gait of the creature with `id` while it lives (gait_advance()): it
+    /// starts at zero and follows the distance between its drawn positions from frame to frame.
+    std::optional<float> gait_phase(std::uint32_t id) const;
     /// Asks a paused meadow for exactly one tick at the next advance().
     void request_single_tick() { step_requested_ = true; }
     /// Starts the meadow again: from its founders with the next seed, or, for a session of
@@ -154,9 +184,23 @@ class Application {
     /// Ids and places of the living when the last advance() that ran ticks began them, in
     /// the world's order, which is by id (trail_start()).
     std::vector<std::pair<std::uint32_t, kinetra::Vec2>> trail_starts_;
+    /// Ids and poses of the living a tick before the last that ran, by id (drawn()).
+    std::vector<std::pair<std::uint32_t, Pose>> previous_;
+    /// The gait of each living creature, by id: where it was drawn in the last frame and its
+    /// phase. `gait_spare_` keeps its storage for the next frame.
+    struct Stride {
+        std::uint32_t id{};
+        kinetra::Vec2 at;
+        float phase{};
+    };
+    std::vector<Stride> gait_, gait_spare_;
 
     void select(kinetra::Vec2 point);
     void sample();
+    /// Takes the poses of the living as the earlier poses drawn() blends from.
+    void remember_poses();
+    /// Moves each living creature's gait on by how far its drawn position went.
+    void follow_gait();
 };
 
 } // namespace evo
