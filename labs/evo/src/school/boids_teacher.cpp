@@ -93,14 +93,10 @@ void tick(std::vector<Boid> &boids, std::vector<kinetra::FlockMate> &mates, floa
     for (const auto &boid : boids)
         mates.push_back({boid.position, boid.velocity});
     std::vector<kinetra::Vec2> accelerations(boids.size());
-    std::vector<kinetra::FlockMate> others;
     for (std::size_t index = 0; index < boids.size(); ++index) {
-        others.clear();
-        for (std::size_t other = 0; other < mates.size(); ++other)
-            if (other != index)
-                others.push_back(mates[other]);
         const auto &boid = boids[index];
-        const auto flocking = kinetra::flock_forces(boid.position, boid.velocity, others, settings);
+        // The boid itself is among the mates; flock_forces() skips a mate where it stands.
+        const auto flocking = kinetra::flock_forces(boid.position, boid.velocity, mates, settings);
         const auto inside = kinetra::contain(boid.position, boid.velocity, arena, wall_margin, top_speed,
                                              top_acceleration);
         accelerations[index] = kinetra::limited(flocking.acceleration + inside, top_acceleration);

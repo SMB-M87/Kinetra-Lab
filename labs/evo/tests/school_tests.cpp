@@ -27,7 +27,7 @@
 #include <vector>
 
 /// The lessons of watch_boids({3, 6}), recorded (a fingerprint of their numbers as bits).
-constexpr std::uint64_t boids_fingerprint = 0;
+constexpr std::uint64_t boids_fingerprint = 15881426313276606956ull;
 
 TEST_CASE("watching a Demo showcase gives lessons within the senses' and the action's range") {
     const auto lessons = evo::school::watch_demo({"crossing", 1, 8});

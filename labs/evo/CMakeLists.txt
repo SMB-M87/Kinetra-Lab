@@ -164,6 +164,11 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     # The labs' debug layers as a second target of a mind's attention (#633), off by default.
+    # Reynolds' flocks as a subject of Demo's school (#633), off by default: 80,696 lessons of
+    # Demo's scenarios on seed 1, and 14,400 of three flocks of 16 for 30 s.
+    add_test(NAME kinetra_evo_arguments:school-boids COMMAND kinetra_evo --school demo --school-boids --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS unit TIMEOUT 180
+        PASS_REGULAR_EXPRESSION "School: 95096 lessons from Demo, error")
     add_test(NAME kinetra_evo_arguments:school-debug-layers
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS unit TIMEOUT 60
