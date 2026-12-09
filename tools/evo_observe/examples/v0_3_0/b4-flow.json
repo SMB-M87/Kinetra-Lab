@@ -1,0 +1,1 @@
+{"name": "b4-flow", "world": ["--graduates", "--habitat", "open", "--settle", "--ecology", "flow"], "seeds": "1-8", "seconds": 7200, "control": "control.json"}

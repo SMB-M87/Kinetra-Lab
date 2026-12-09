@@ -1,0 +1,1 @@
+{"name": "b5-drift-h", "world": ["--graduates", "--habitat", "open", "--settle", "--hunters", "demo", "--body-drift", "0.2", "--temperament-drift", "0.1", "--evolve-mutation"], "seeds": "1-8", "seconds": 7200, "control": "control-h.json"}

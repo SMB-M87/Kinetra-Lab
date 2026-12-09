@@ -13,6 +13,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - [Evolution against its start](#evolution-against-its-start)
 - [Habitat schools](#habitat-schools)
 - [The world of the release](#the-world-of-the-release)
+- [The v0.3.0 batch](#the-v030-batch)
 - [The crafts](#the-crafts)
 - [Industry](#industry)
 - [Diligence](#diligence)
@@ -144,6 +145,75 @@ Whether a graduate of the maze is better *in the maze* than a graduate of the me
 ## The world of the release
 
 What becomes of the four tribes, measured on 2026-12-06 with `--graduates --habitat open --settle --seconds 1800` on the seeds 1 to 12: the schools do not share a world for long. After ten minutes two or three tribes are left on eleven of the seeds, and after thirty one tribe has the world on eight seeds of twelve and two tribes share it on four. Which school's tribe is the largest differs with the seed: the meadow's on six, the maze's on four and the open world's on two, and on seed 4 the open world's and the rift's still live side by side, 70 and 48 grazers. That is the measurement of the schools once more: their graduates are level, so the seed decides. Seed 4 is the world's seed because on it the four tribes live together longest: all four at ten minutes, three at fifteen.
+
+## The v0.3.0 batch
+
+**Why a batch.** Every step of v0.3.0 added an option (a brain with memory, bodies that push, energy that flows, genes that drift, two ways to teach) and put off the question "should this be the default?" until one measurement could ask them all under the same conditions. The batch ([issue 644](https://github.com/SMB-M87/Kinetra-Lab/issues/644), measured on 2026-12-09) flips one option at a time against today's release world, then the chosen flips together, and a threshold written down beforehand decides each default ([pull request 693](https://github.com/SMB-M87/Kinetra-Lab/pull/693)).
+
+```mermaid
+flowchart LR
+    C["release world<br/>--graduates --habitat open --settle<br/>8 seeds × 2 h, ± hunters"] --> B1[mind?] & B3[body?] & B4[flow?] & B5[drifting genes?] & A[school options?]
+    B1 -->|no| K1[reflex stays]
+    B3 -->|yes| K3[body becomes default]
+    B4 -->|not yet| K4[pieces stays]
+    B5 -->|too costly| K5[drift stays off]
+    A -->|no| K6[cells, boids stay off]
+    K3 & K4 --> W6["W6: the flips together"]
+```
+
+*Takeaway:* of five candidate defaults, only bodies change the release world; the others stay options, each for a measured reason.
+
+How to read the numbers: each run is eight seeds of two simulated hours. "g" is Hedges' g of a run against its control (below −0.5 a clear loss), and "on 3 of 8" counts the seeds on which the run beat the control on the same seed. At two hours one tribe holds the world on almost every seed, so the census counts grazers, meals and catches rather than tribes. Every reproducer below is a file in [`tools/evo_observe/examples/v0_3_0/`](../../tools/evo_observe/examples/v0_3_0/README.md), run with `experiments.py` against `control.json` or `control-h.json` (with `--hunters demo`).
+
+### Minds
+
+**A mind does not beat a reflex brain yet.** A mind has memory (units with a time constant τ) and attention; a reflex brain answers only what it senses now. The extra genes could let evolution find more, but in two hours they cost more than they find. The stored graduates converted to minds held fewer grazers (100 against 109, g −0.71; meals better on 2 of 8 seeds), and so did pupils that the labs' schools taught as minds with attention (69 against 89 with hunters, g −0.59). So the default stays `reflex`, and the schools are held as reflex brains.
+
+**Reward helps a mind, but not enough to count.** Rewarding a mind for food, children and fire (`--reward`) raised its grazers at every rate, best at 0.03 (97 against 59 without reward, g +1.03), but its meals rose on only 4 of 8 seeds, one short of the threshold. With reflex the default there is nothing for a reward to act on, so the release world runs without it.
+
+Reproducers: `b1-mind.json`, `b1-mind-h.json`, `b1s-reflex.json` against `b1s-mind.json` and `b1s-mind-r.json`, `b2-reward.json` (a sweep of 0 to 0.3).
+
+### Bodies
+
+**Bodies that push cost little and keep the school's worth.** Under `--movement body` a creature's push moves a mass that drags and collides, where `glide` moves it as it wants. Grazers stay within 3% (106 against 109, g −0.24), and the school still pays: a Demo pupil beat its unschooled ancestor in 22 of 24 duels under bodies, against 24 of 24 under glide; under bodies some ancestors live on (12 on average against none). Bodies eat 8% less a second on every seed but bear more children (on 6 of 8). So `body` becomes the default (with the user, 2026-12-09); the change of code and fingerprints is #651's last step.
+
+**The hunters pay for it.** With hunters, bodies cut the catches by a third (517 against 819), and the grazers gain (116, g +1.18).
+
+Reproducers: `b3-body.json`, `w6-body-h.json` against `control-h.json`. The duels: `kinetra_evo --school demo --seed N --seconds 1 --code` against `--unschooled --seed N --seconds 1 --code`, then `--duel G U --seed S --seconds 120 --movement body` for N 1–8 and S 11–13.
+
+### Flow
+
+**Flow balances its books but loses the fire.** Under `--ecology flow` food is fruit that plants grow from the light, and energy is conserved through every level. It passes the thresholds on grazers (103 against 109, −6%), tribes and crafts, and its fruit is within 20% of the food that `pieces` offers (the grazers alone take in 12.0 of the 14 a second). But it changes the story the release tells: after two hours **8% of the living know fire against 75%**, and with hunters the catches fall by **74%** (211 against 819), 84% with bodies as well.
+
+**The levels lose almost everything between them.** Grazers take in 0.41% of the light, and hunters 0.13% of what the grazers took in, two orders below Lindeman's ~10% between levels in real ecosystems. Nothing in the rules aims at that figure, so it is a finding, and it explains why the hunters sit at the rescue floor of two. So `pieces` stays the default and `flow` an option (with the user, 2026-12-09); calibrating flow so that fire, hunters and settling hold is v0.4.0.
+
+Reproducers: `b4-flow.json`, `b4-flow-h.json`, `w6-body-flow.json`, `w6-body-flow-h.json`; the efficiencies are in each run's `flows.jsonl`.
+
+### Genes
+
+**Let the body genes drift and every body shrinks.** With `--body-drift 0.2 --temperament-drift 0.1 --evolve-mutation` the mean size falls from 1 to 0.56, near the floor of 0.5, on every seed, with no split within a tribe (the largest spread is 0.07). Kleiber's law makes a small body cheap, and nothing in this world pays for a big one. Small bodies eat more often, and the population triples (320 against 109 grazers).
+
+**Evolution turns its own mutation down.** The mutation-strength factor falls to 0.22 (95% CI 0.20–0.24), with and without hunters: lines that copy themselves faithfully win. Curiosity rises (0.37–0.39 from 0.25) and sociability falls without hunters (0.74) but not with them (0.97). Boldness moves within its wide interval, so "boldness pays against hunters" is not shown.
+
+A tripled world costs 3.2 times the wall time, above the plan's 2, and a world of floor-sized bodies shows less. So the drift stays off in the release world until a cost pays for size (v0.4.0).
+
+```mermaid
+xychart-beta
+    title "Two hours with the genes drifting (mean of 8 seeds, today = 1)"
+    x-axis ["grazers", "size", "mutation strength", "sociability", "curiosity"]
+    y-axis "against today" 0 --> 3
+    bar [2.94, 0.56, 0.22, 0.74, 1.48]
+```
+
+Reproducers: `b5-drift.json`, `b5-drift-h.json`.
+
+### School
+
+**Two ways to teach more lose to the plain lesson.** The matrix of variations (`--school-cells 3`) and Reynolds' flocks as a teacher (`--school-boids`) both make pupils worse on the exam of unseen seeds (`--school-exam 8`: cells +3.0% error for Demo and +5.4% for i4sim, boids +2.4% for Demo) and lose head-to-head against today's pupils (cells: Dotio 3 and i4sim 7 of 16 duels; boids 2 of 16). Both stay off.
+
+**The curriculum by subject stays, and the holding counts the wrong thing.** Today's pupils, taught by subject, beat those of the old curriculum head-to-head in 21 duels to 18 (9 level) and forage 63% better. In a holding the old graduates win more duels against their own pupils (189 against 176 of 192), but only because those pupils are weaker; the graduates of both eat the same. A holding's wins measure the step from pupil to graduate, not the graduate. The one regression is Dotio (1 of 16 head-to-head).
+
+Reproducers: `kinetra_evo --school-exam 8 --seed N [--school-cells 3 | --school-boids]` for N 1–8; the holdings `kinetra_evo --hold-school F --habitat H --seed 11 --classes 8 [option]` for the four habitats.
 
 ## The crafts
 

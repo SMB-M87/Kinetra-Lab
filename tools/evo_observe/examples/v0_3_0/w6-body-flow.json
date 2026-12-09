@@ -1,0 +1,1 @@
+{"name": "w6-body-flow", "world": ["--graduates", "--habitat", "open", "--settle", "--movement", "body", "--ecology", "flow"], "seeds": "1-8", "seconds": 7200, "control": "control.json"}

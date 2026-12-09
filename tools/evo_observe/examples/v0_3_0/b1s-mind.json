@@ -1,0 +1,1 @@
+{"name": "b1s-mind", "world": ["--school", "all", "--habitat", "open", "--settle", "--hunters", "demo", "--brain-kind", "mind"], "seeds": "1-8", "seconds": 7200, "control": "b1s-reflex.json"}
