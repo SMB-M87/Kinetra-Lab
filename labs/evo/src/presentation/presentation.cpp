@@ -41,6 +41,8 @@ constexpr float call_circle = 1.6f, call_spread = 1.6f;
 /// A hunter is a ring in its tribe's color around a dark core, a grazer a full disc: the
 /// ring's outer and the core's radius, in body radii.
 constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
+/// A trail's width in body radii, and its brightness against the tribe's color.
+constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
 constexpr std::array<Color, 8> tribe_colors{{{0.95f, 0.45f, 0.30f},
                                              {0.35f, 0.70f, 0.95f},
@@ -234,7 +236,23 @@ void draw_camps(Runtime &runtime, const World &world) {
     }
 }
 
-void draw_meadow(Runtime &runtime, const World &world) {
+/// A trail behind each creature that went farther than a body's width in the last frame,
+/// from where it stood when the frame's ticks began: at speed a creature crosses the screen
+/// between two frames and would seem to vanish (#627).
+void draw_trails(Runtime &runtime, const Application &application) {
+    const auto &world = application.world();
+    const float radius = world.settings().creature_radius;
+    for (const auto &creature : world.creatures()) {
+        const auto start = application.trail_start(creature.id);
+        if (!start || kinetra::distance(*start, creature.position) <= 2 * radius)
+            continue;
+        runtime.renderer().line(*start, creature.position, trail_width * radius,
+                                scaled(tribe_color(creature.tribe), trail_brightness));
+    }
+}
+
+void draw_meadow(Runtime &runtime, const Application &application) {
+    const auto &world = application.world();
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
     const auto bounds = world.bounds();
@@ -283,6 +301,7 @@ void draw_meadow(Runtime &runtime, const World &world) {
             renderer.box(piece.position, Vec2{.28f, .28f} * settings.creature_radius, 0, cobble_color);
     }
     draw_camps(runtime, world);
+    draw_trails(runtime, application);
     for (const auto &creature : world.creatures()) {
         // Brighter with more energy, full at the energy that breeds.
         const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
@@ -637,7 +656,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
             const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft) {
     runtime.begin(background);
     const auto &world = application.world();
-    draw_meadow(runtime, world);
+    draw_meadow(runtime, application);
     if (application.debug)
         draw_debug_layers(runtime, world, application.layers);
     const auto *chosen = application.selected();

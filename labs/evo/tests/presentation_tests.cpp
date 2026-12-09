@@ -133,6 +133,40 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     }
 }
 
+TEST_CASE("at speed a creature leaves a trail from where the frame found it (#627)") {
+    kinetra::Runtime runtime("Evo trails", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    // A frame at sixty times real time: a simulated second.
+    application.ups = 60 * evo::Application::real_time_ups;
+    REQUIRE(runtime.poll(false));
+    session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto &world = application.world();
+    const evo::Creature *farthest = nullptr;
+    float length = 0;
+    for (const auto &creature : world.creatures())
+        if (const auto start = application.trail_start(creature.id);
+            start && kinetra::distance(*start, creature.position) > length) {
+            length = kinetra::distance(*start, creature.position);
+            farthest = &creature;
+        }
+    REQUIRE(farthest);
+    REQUIRE(length > 2);
+    // Along the trail, in the tribe's color dimmed; another creature or food may lie on a point.
+    const auto start = *application.trail_start(farthest->id);
+    int trailed = 0;
+    for (const float along : {0.3f, 0.4f, 0.5f, 0.6f, 0.7f})
+        trailed += is_color(pixel_at(runtime, start + (farthest->position - start) * along),
+                            evo::tribe_color(farthest->tribe), 0.45f);
+    CHECK(trailed >= 3);
+}
+
 TEST_CASE("selecting a caller shows its listener and where it moves") {
     kinetra::Runtime runtime("Evo calls", 1280, 800);
     runtime.reader().read_back(true);

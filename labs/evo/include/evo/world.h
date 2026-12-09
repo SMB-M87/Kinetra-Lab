@@ -468,6 +468,9 @@ class World {
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;
+    /// Whether each piece of food_ came from the hand (scatter_food()): one per piece, in its
+    /// order. The open world moves food that lies far from every creature, but not these.
+    std::vector<std::uint8_t> food_by_hand_;
     std::vector<Patch> patches_;
     /// The patch that grows the next piece.
     std::size_t next_patch_{};

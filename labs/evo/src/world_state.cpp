@@ -17,7 +17,9 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
-constexpr int original_version = 2, hand_fire_version = 3;
+/// Version 3 adds the tally's fires lit by hand, version 4 marks the food the hand scattered;
+/// a world is written in the lowest version that holds it.
+constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -356,8 +358,13 @@ std::optional<kinetra::Aabb> box_of(Line &line) {
 
 void World::store(std::ostream &out) const {
     // Keep existing snapshots byte for byte when they have no hand-lit fires to record.
+    const bool with_hand_food =
+        std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
     const bool with_hand_fires = tally_.hand_fires > 0;
-    Row(out, magic).whole(with_hand_fires ? hand_fire_version : original_version);
+    Row(out, magic)
+        .whole(with_hand_food    ? hand_food_version
+               : with_hand_fires ? hand_fire_version
+                                 : original_version);
     Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
     Row(out, "habitat").word(habitat_name(settings_.habitat));
     Row(out, "extents").point(settings_.half_extents);
@@ -383,7 +390,8 @@ void World::store(std::ostream &out) const {
     }
     {
         Row tally(out, "tally");
-        each_count(tally_, with_hand_fires, [&](const std::uint64_t &count) { tally.whole(count); });
+        each_count(tally_, with_hand_fires || with_hand_food,
+                   [&](const std::uint64_t &count) { tally.whole(count); });
     }
     // The open terrain is its seed and the squares revealed; a cell gives its square again.
     const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
@@ -403,8 +411,12 @@ void World::store(std::ostream &out) const {
     for (const auto &creature : creatures_)
         put(out, creature);
     Row(out, "food").whole(food_.size());
-    for (const auto piece : food_)
-        Row(out, "p").point(piece);
+    for (std::size_t piece = 0; piece < food_.size(); ++piece) {
+        Row row(out, "p");
+        row.point(food_[piece]);
+        if (with_hand_food)
+            row.whole(food_by_hand_[piece]);
+    }
     Row(out, "patches").whole(patches_.size());
     for (const auto &patch : patches_) {
         const auto &[center, grown] = patch;
@@ -439,9 +451,9 @@ void World::store(std::ostream &out) const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version != original_version && version != hand_fire_version)
-        record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " and " +
-                                 std::to_string(hand_fire_version));
+    if (version < original_version || version > hand_food_version)
+        record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
+                                 std::to_string(hand_food_version));
     {
         Line layout(in, "senses");
         if (layout.whole() != senses::count || layout.whole() != hidden_count ||
@@ -489,7 +501,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     Tally tally;
     {
         Line counts(in, "tally");
-        each_count(tally, version == hand_fire_version,
+        each_count(tally, version >= hand_fire_version,
                    [&](std::uint64_t &count) { count = counts.whole(most64); });
         if (tally.hand_fires > tally.fires_lit)
             counts.refuse("exceeds all fires lit");
@@ -516,8 +528,13 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (auto &creature : creatures)
         creature = creature_of(in);
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
-    for (auto &piece : food)
-        piece = Line(in, "p").point();
+    std::vector<std::uint8_t> food_by_hand(food.size());
+    for (std::size_t piece = 0; piece < food.size(); ++piece) {
+        Line line(in, "p");
+        food[piece] = line.point();
+        if (version >= hand_food_version)
+            food_by_hand[piece] = line.flag() ? 1 : 0;
+    }
     std::vector<Patch> patches(count_of(in, "patches"));
     for (auto &patch : patches) {
         Line line(in, "a");
@@ -594,6 +611,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.founders_ = std::move(founders);
     world.creatures_ = std::move(creatures);
     world.food_ = std::move(food);
+    world.food_by_hand_ = std::move(food_by_hand);
     world.patches_ = std::move(patches);
     world.stones_ = std::move(stones);
     world.materials_ = std::move(materials);
