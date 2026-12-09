@@ -601,14 +601,11 @@ void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind
     meadow.brain_kind = open.brain_kind = brain_kind;
     meadow.reward_rate = open.reward_rate = reward_rate;
     meadow.movement = open.movement = movement;
-    meadow.ecology = ecology;
+    meadow.ecology = open.ecology = ecology;
     open.habitat = evo::Habitat::open;
     open.settling = true;
-    // Plants do not reach the settling open world yet (#653 step 2b): under flow the table
-    // times the meadow alone.
-    std::vector<std::pair<std::string_view, evo::WorldSettings>> worlds{{"meadow", meadow}};
-    if (ecology == evo::Ecology::pieces)
-        worlds.emplace_back("open", open);
+    const std::vector<std::pair<std::string_view, evo::WorldSettings>> worlds{{"meadow", meadow},
+                                                                              {"open", open}};
     std::cout << "Speed of a tick against the population, seed " << seed << ", " << seconds
               << " simulated seconds per row on one thread"
               << (brain_kind == evo::BrainKind::mind ? ", minds" : "")

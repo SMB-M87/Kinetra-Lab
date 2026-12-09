@@ -255,10 +255,6 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-unknown kinetra_evo
     "^Invalid ecology" --unschooled --ecology soup --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-patches kinetra_evo
     "\n--ecology flow grows its food on plants" --unschooled --ecology flow --patches --seconds 1)
-kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-settle kinetra_evo
-    "\n--ecology flow does not settle yet" --unschooled --ecology flow --settle --seconds 1)
-kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-open kinetra_evo
-    "\n--ecology flow needs an enclosed habitat" --unschooled --ecology flow --habitat open --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-save-world kinetra_evo
     "^--save-world cannot store a world of --ecology flow yet" --unschooled --ecology flow --seconds 1
     --save-world x.world)

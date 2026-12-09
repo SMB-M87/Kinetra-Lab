@@ -68,6 +68,24 @@ bool World::smoky(kinetra::Vec2 point) const {
     });
 }
 
+std::vector<PlantMark> World::plant_marks() const {
+    std::vector<PlantMark> marks;
+    for (const auto &camp : camps_) {
+        if (camp.field) {
+            const auto &field = *camp.field;
+            std::uint8_t bits = PlantMark::field;
+            if (field.seeds > 0)
+                bits |= PlantMark::sown;
+            if (camp.engine && camp.fire && camp.metal > 0)
+                bits |= PlantMark::engine;
+            marks.push_back({field.center, settings_.field_radius, bits});
+        }
+        if (camp.kiln && camp.kiln->working)
+            marks.push_back({camp.kiln->center, settings_.smoke_reach, PlantMark::smoke});
+    }
+    return marks;
+}
+
 bool World::can_settle(const Creature &creature) const {
     return settings_.settling && creature.role == Role::grazer &&
            creature.energy >=
@@ -333,7 +351,11 @@ bool World::mine_stone(Creature &creature, int stone_needed) {
     mine.ready_at = seconds() + mining_seconds;
     --mine.remaining;
     ++creature.carried[stone];
+    const float before = creature.energy;
     creature.energy -= mining_energy;
+    // Under flow the work burns into heat.
+    if (plants_)
+        plants_->book_body(before, creature.energy, 0, false);
     ++tally_.mined;
     return true;
 }
@@ -431,7 +453,16 @@ void World::settle(Creature &creature) {
         if (camp.field->seeds == 0)
             camp.field->ripe_due = settings_.ripen_seconds;
         camp.field->seeds += settings_.sow_seeds;
+        const float before = creature.energy;
         creature.energy -= settings_.sow_cost;
+        // Under flow the sower's energy goes into the plants of its field, in whole quanta.
+        if (plants_) {
+            const auto quanta = static_cast<std::int64_t>(static_cast<double>(settings_.sow_cost) *
+                                                          static_cast<double>(quanta_per_unit));
+            const auto sown = plants_->sow_field(camp.field->center, settings_.field_radius, quanta);
+            plants_->book_body(before, creature.energy,
+                               -static_cast<double>(sown) / static_cast<double>(quanta_per_unit), false);
+        }
         ++tally_.sown;
     }
     if (held(creature) == 0) {
@@ -704,8 +735,12 @@ void World::ripen_fields() {
             field.ripe_due = 0;
             continue;
         }
-        food_.push_back(disc_point(field.center, settings_.field_radius));
-        food_by_hand_.push_back(0);
+        // Under flow a seed ripens into the field's plants, which grow faster while it has
+        // seeds: no piece appears from nothing.
+        if (!plants_) {
+            food_.push_back(disc_point(field.center, settings_.field_radius));
+            food_by_hand_.push_back(0);
+        }
         --field.seeds;
         // An engine that runs brings the next seed on sooner.
         const bool engine = camp.engine && camp.fire && camp.metal > 0;

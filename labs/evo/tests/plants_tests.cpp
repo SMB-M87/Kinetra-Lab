@@ -99,15 +99,16 @@ TEST_CASE("an ecology is named pieces or flow, and pieces is the default") {
     CHECK(world.plants() == nullptr);
 }
 
-TEST_CASE("a world of flow refuses patches, settling, the open habitat, odd ticks and storing") {
+TEST_CASE("a world of flow refuses patches, odd ticks, odd open cells and storing") {
     const auto founders = wanderers(2);
     auto patches = evo::with_patches(flow_meadow());
     CHECK_THROWS_AS(evo::World(patches, 1, founders), std::invalid_argument);
-    auto settling = flow_meadow();
-    settling.settling = true;
-    CHECK_THROWS_AS(evo::World(settling, 1, founders), std::invalid_argument);
     auto open = flow_meadow();
     open.habitat = evo::Habitat::open;
+    open.flow.cell_size = 3;
+    CHECK_THROWS_AS(evo::World(open, 1, founders), std::invalid_argument);
+    open.flow.cell_size = 2;
+    open.flow.erosion_rate = -1;
     CHECK_THROWS_AS(evo::World(open, 1, founders), std::invalid_argument);
     auto odd = flow_meadow();
     odd.tick_seconds = 1.f / 60.5f;
@@ -205,6 +206,7 @@ TEST_CASE("a single sown cell spreads to its neighbors and theirs") {
 TEST_CASE("plants without grains in the soil do not grow") {
     evo::FlowSettings flow;
     flow.soil_at_start = 0;
+    flow.weathering = 0;
     flow.decay_rate = 0;
     auto plants = layer(flow, 4);
     const auto start = total(plants);
@@ -264,6 +266,29 @@ TEST_CASE("the books of a flow meadow balance every tick for ten minutes") {
         CHECK(world.plants()->ledger().imported > arrived);
         world.tick();
         check_books(world);
+    }
+}
+
+TEST_CASE("the books of a settling open world of flow balance every tick for ten minutes") {
+    for (const std::uint32_t seed : {1u, 2u, 3u}) {
+        CAPTURE(seed);
+        auto settings = flow_meadow();
+        settings.habitat = evo::Habitat::open;
+        settings.settling = true;
+        settings.hunters = 4;
+        evo::World world(settings, seed, wanderers(seed));
+        check_books(world);
+        for (int tick = 0; tick < 600 * ticks_per_second; ++tick) {
+            world.tick();
+            check_books(world);
+        }
+        const auto &ledger = world.plants()->ledger();
+        CHECK(ledger.explored > 0);
+        CHECK(ledger.grains_explored > 0);
+        CHECK(ledger.weathered > 0);
+        CHECK(ledger.returned > 0);
+        CHECK(world.tally().caught > 0);
+        CHECK(world.plants()->blocks().size() == world.open_terrain()->size());
     }
 }
 

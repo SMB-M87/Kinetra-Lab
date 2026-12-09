@@ -5,9 +5,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <random>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace evo {
@@ -156,9 +158,29 @@ struct PlantBlock {
     kinetra::CellGrid<std::int32_t> plant_grains, soil, litter_grains, fruit;
     /// Whether each cell is ground (1) or rock and wall (0).
     kinetra::CellGrid<std::uint8_t> ground;
+    /// The marks of each cell (PlantMark's bits): the settling that changes it this tick.
+    kinetra::CellGrid<std::uint8_t> marks;
 
     /// Empty cells of `cell_size` over `box`, none of them ground.
     PlantBlock(kinetra::Aabb box, float cell_size);
+};
+
+/// A disc of the layer that settling changes (#653 step 2b): every cell whose center lies
+/// within `radius` of `center` carries `bits`.
+struct PlantMark {
+    /// A field's cells: smoke stops no fruit there.
+    static constexpr std::uint8_t field = 1;
+    /// A field that holds seeds: its cells grow `field_growth` times as fast.
+    static constexpr std::uint8_t sown = 2;
+    /// A field whose engine runs: its cells grow twice as fast again.
+    static constexpr std::uint8_t engine = 4;
+    /// A working kiln's smoke: no fruit, and the soil loses `smoke_loss` grains a second.
+    static constexpr std::uint8_t smoke = 8;
+
+    kinetra::Vec2 center;
+    float radius{};
+    std::uint8_t bits{};
+    bool operator==(const PlantMark &) const = default;
 };
 
 /// The plant layer of a world of `flow` (#653): its blocks of cells (PlantBlock), the star of
@@ -177,6 +199,28 @@ class Plants {
     /// cell of ground starts with `plants_at_start` and `soil_at_start`, booked as the start.
     Plants(const FlowSettings &flow, kinetra::Aabb box, int ticks_per_second, float food_energy,
            float food_radius, std::uint32_t seed, const std::function<bool(kinetra::Vec2)> &ground);
+    /// A layer of `flow` for an open world of squares of `square_size`, as the first
+    /// constructor but with no block yet: add_square() makes one per revealed square.
+    /// `square_size` must be a whole number of cells (World::validate() checks it).
+    Plants(const FlowSettings &flow, float square_size, int ticks_per_second, float food_energy,
+           float food_radius, std::uint32_t seed);
+
+    /// Makes the block of the open world's square `square` (rows and columns of
+    /// `square_size`, as kinetra::grid_cell() counts them), its cells of ground as
+    /// `ground(center)` says, with the plants and soil of the start; booked as the start when
+    /// `at_start`, else as explored. Does nothing for a square that has its block. Throws
+    /// std::logic_error for a layer of an enclosed world.
+    void add_square(kinetra::GridCell square, const std::function<bool(kinetra::Vec2)> &ground,
+                    bool at_start);
+    /// Marks the cells of `marks` for this tick (PlantMark), clearing the marks of the call
+    /// before; a list equal to the one before changes nothing.
+    void set_marks(const std::vector<PlantMark> &marks);
+    /// Books `quanta` a creature at a field of `center` and `radius` sows: they go into the
+    /// plants of the field's cells of ground (whose centers lie within the radius, else the
+    /// cell of the center), in equal shares with the rest to the first. Returns the quanta
+    /// sown: none when no such cell is ground. The creature's own booking (book_body) gives
+    /// them as its source. Throws std::invalid_argument for a negative amount.
+    std::int64_t sow_field(kinetra::Vec2 center, float radius, std::int64_t quanta);
 
     /// Where a piece of fruit may lie: `fits(point)` is whether a piece at `point` is clear of
     /// rocks and walls.
@@ -231,8 +275,10 @@ class Plants {
     std::int64_t quanta_per_grain() const { return quanta_per_grain_; }
     /// The grains of a piece of fruit.
     std::int32_t fruit_grains() const { return fruit_grains_; }
-    /// Whether `point` lies in a block's box.
-    bool covers(kinetra::Vec2 point) const;
+    /// Whether `point` lies `margin` inside a block's box.
+    bool covers(kinetra::Vec2 point, float margin = 0) const;
+    /// The block of the open world's square `square`, or nothing (or an enclosed world).
+    const PlantBlock *square(kinetra::GridCell square) const;
 
     /// Writes into `ledger` every compartment re-summed from the cells, `food` (the world's
     /// pieces, as fruit), and `energies` and `grains` (the living's), keeping the flows (light,
@@ -258,8 +304,12 @@ class Plants {
     /// Whether cell `index` of `block` can bear a piece now: ground, room for one, plants and
     /// grains.
     bool can_bear(const PlantBlock &block, std::size_t index) const;
-    /// The cell of `point`: in an enclosed world, of the nearest point of its box.
+    /// The cell of `point`: in an enclosed world, of the nearest point of its box. Throws
+    /// std::logic_error for a point of the open world on a square with no block.
     Place place_of(kinetra::Vec2 point) const;
+    /// Calls `visit(block, index)` for every cell whose center lies within `radius` of
+    /// `center`, the blocks in order and each in row-major order.
+    template <class Visit> void each_in(kinetra::Vec2 center, float radius, Visit visit);
 
     FlowSettings flow_;
     int ticks_per_second_{};
@@ -267,7 +317,15 @@ class Plants {
     std::int64_t capacity_{}, fruit_quanta_{}, quanta_per_grain_{};
     std::int32_t fruit_grains_{};
     float food_radius_{};
+    /// The open world's square size (zero in an enclosed world), and its blocks by square.
+    float square_size_{};
+    std::map<std::pair<int, int>, std::size_t> squares_;
     std::vector<PlantBlock> blocks_;
+    /// The marks of the last set_marks() and the cells they marked.
+    std::vector<PlantMark> marks_;
+    std::vector<Place> marked_;
+    /// The grains every cell of ground weathers in this tick's second.
+    std::int32_t weathering_{};
     std::mt19937 random_;
     std::vector<std::int64_t> spread_scratch_;
     std::vector<std::int32_t> grain_scratch_;

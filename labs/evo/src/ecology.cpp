@@ -104,7 +104,7 @@ Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second)
 
 PlantBlock::PlantBlock(kinetra::Aabb box, float cell_size)
     : plants(box, cell_size), litter(box, cell_size), plant_grains(box, cell_size), soil(box, cell_size),
-      litter_grains(box, cell_size), fruit(box, cell_size), ground(box, cell_size) {
+      litter_grains(box, cell_size), fruit(box, cell_size), ground(box, cell_size), marks(box, cell_size) {
 }
 
 Plants::Plants(const FlowSettings &flow, kinetra::Aabb box, int ticks_per_second, float food_energy,
@@ -119,6 +119,94 @@ Plants::Plants(const FlowSettings &flow, kinetra::Aabb box, int ticks_per_second
     ledger_.at_start += plants;
     ledger_.grains_at_start += grains;
     star_ = star_at(flow_, 0, ticks_per_second_);
+}
+
+Plants::Plants(const FlowSettings &flow, float square_size, int ticks_per_second, float food_energy,
+               float food_radius, std::uint32_t seed)
+    : flow_(flow), ticks_per_second_(ticks_per_second), food_radius_(food_radius), square_size_(square_size),
+      random_(seed) {
+    quanta_per_grain_ = quanta_per_unit / flow.grains_per_unit;
+    capacity_ = whole(static_cast<double>(flow.plant_capacity) * static_cast<double>(quanta_per_unit));
+    fruit_quanta_ = whole(static_cast<double>(food_energy) * static_cast<double>(quanta_per_unit));
+    fruit_grains_ = static_cast<std::int32_t>(fruit_quanta_ / quanta_per_grain_);
+    star_ = star_at(flow_, 0, ticks_per_second_);
+}
+
+void Plants::add_square(kinetra::GridCell square, const std::function<bool(kinetra::Vec2)> &ground,
+                        bool at_start) {
+    if (square_size_ <= 0)
+        throw std::logic_error("Only the layer of an open world has squares");
+    const std::pair key{square.column, square.row};
+    if (squares_.contains(key))
+        return;
+    const auto center = kinetra::grid_cell_center(square, square_size_);
+    const kinetra::Vec2 half{square_size_ / 2, square_size_ / 2};
+    squares_.emplace(key, blocks_.size());
+    auto &block = blocks_.emplace_back(kinetra::Aabb{center - half, center + half}, flow_.cell_size);
+    const auto [plants, grains] = seed_block(block, ground);
+    (at_start ? ledger_.at_start : ledger_.explored) += plants;
+    (at_start ? ledger_.grains_at_start : ledger_.grains_explored) += grains;
+}
+
+const PlantBlock *Plants::square(kinetra::GridCell square) const {
+    const auto found = squares_.find({square.column, square.row});
+    return found == squares_.end() ? nullptr : &blocks_[found->second];
+}
+
+template <class Visit> void Plants::each_in(kinetra::Vec2 center, float radius, Visit visit) {
+    const kinetra::Aabb reach{center - kinetra::Vec2{radius, radius}, center + kinetra::Vec2{radius, radius}};
+    for (std::size_t number = 0; number < blocks_.size(); ++number) {
+        const auto &cells = blocks_[number].plants;
+        const auto box = cells.bounds();
+        if (!box.overlaps(reach))
+            continue;
+        const auto first =
+            *cells.cell_of({std::max(reach.min.x, box.min.x), std::max(reach.min.y, box.min.y)});
+        const auto last =
+            *cells.cell_of({std::min(reach.max.x, box.max.x), std::min(reach.max.y, box.max.y)});
+        for (int row = first.row; row <= last.row; ++row)
+            for (int column = first.column; column <= last.column; ++column)
+                if (kinetra::distance(cells.center({row, column}), center) <= radius)
+                    visit(number, cells.index({row, column}));
+    }
+}
+
+void Plants::set_marks(const std::vector<PlantMark> &marks) {
+    if (marks == marks_)
+        return;
+    for (const auto place : marked_)
+        blocks_[place.block].marks.values()[place.index] = 0;
+    marked_.clear();
+    marks_ = marks;
+    for (const auto &mark : marks_)
+        each_in(mark.center, mark.radius, [&](std::size_t block, std::size_t index) {
+            blocks_[block].marks.values()[index] |= mark.bits;
+            marked_.push_back({block, index});
+        });
+}
+
+std::int64_t Plants::sow_field(kinetra::Vec2 center, float radius, std::int64_t quanta) {
+    if (quanta < 0)
+        throw std::invalid_argument("Plants cannot be sown in a negative amount");
+    std::vector<Place> cells;
+    each_in(center, radius, [&](std::size_t block, std::size_t index) {
+        if (blocks_[block].ground.values()[index] != 0)
+            cells.push_back({block, index});
+    });
+    if (cells.empty() && covers(center)) {
+        const auto place = place_of(center);
+        if (blocks_[place.block].ground.values()[place.index] != 0)
+            cells.push_back(place);
+    }
+    if (cells.empty())
+        return 0;
+    const auto count = static_cast<std::int64_t>(cells.size());
+    for (std::size_t cell = 0; cell < cells.size(); ++cell)
+        blocks_[cells[cell].block].plants.values()[cells[cell].index] +=
+            quanta / count + (cell == 0 ? quanta % count : 0);
+    ledger_.sown += quanta;
+    ledger_.plants += quanta;
+    return quanta;
 }
 
 std::pair<std::int64_t, std::int64_t> Plants::seed_block(PlantBlock &block,
@@ -143,6 +231,18 @@ std::pair<std::int64_t, std::int64_t> Plants::seed_block(PlantBlock &block,
 }
 
 Plants::Place Plants::place_of(kinetra::Vec2 point) const {
+    if (square_size_ > 0) {
+        const auto square = kinetra::grid_cell(point, square_size_);
+        const auto found = squares_.find({square.column, square.row});
+        if (found == squares_.end())
+            throw std::logic_error("A point of the open world on a square with no plants");
+        const auto &cells = blocks_[found->second].plants;
+        const auto box = cells.bounds();
+        // grid_cell() puts a point on a square's far edge in the next square: clamp into this one.
+        const kinetra::Vec2 inside{std::clamp(point.x, box.min.x, box.max.x),
+                                   std::clamp(point.y, box.min.y, box.max.y)};
+        return {found->second, cells.index(*cells.cell_of(inside))};
+    }
     const auto &cells = blocks_.front().plants;
     const auto box = cells.bounds();
     const kinetra::Vec2 inside{std::clamp(point.x, box.min.x, box.max.x),
@@ -150,14 +250,20 @@ Plants::Place Plants::place_of(kinetra::Vec2 point) const {
     return {0, cells.index(*cells.cell_of(inside))};
 }
 
-bool Plants::covers(kinetra::Vec2 point) const {
-    return std::any_of(blocks_.begin(), blocks_.end(), [point](const PlantBlock &block) {
-        return block.plants.bounds().overlaps({point, point});
-    });
+bool Plants::covers(kinetra::Vec2 point, float margin) const {
+    if (square_size_ > 0) {
+        const auto *block = square(kinetra::grid_cell(point, square_size_));
+        return block && block->plants.bounds().expanded({-margin, -margin}).overlaps({point, point});
+    }
+    return blocks_.front().plants.bounds().expanded({-margin, -margin}).overlaps({point, point});
 }
 
 bool Plants::can_bear(const PlantBlock &block, std::size_t index) const {
-    return block.ground.values()[index] != 0 && block.fruit.values()[index] < flow_.fruit_per_cell &&
+    // Smoke stops fruit, except on a field.
+    const auto marks = block.marks.values()[index];
+    const bool smothered = (marks & PlantMark::smoke) != 0 && (marks & PlantMark::field) == 0;
+    return block.ground.values()[index] != 0 && !smothered &&
+           block.fruit.values()[index] < flow_.fruit_per_cell &&
            block.plants.values()[index] >= fruit_quanta_ &&
            block.plant_grains.values()[index] >= fruit_grains_;
 }
@@ -186,6 +292,8 @@ std::optional<kinetra::Vec2> Plants::bear_anywhere(const Fits &fits) {
     std::size_t cells = 0;
     for (const auto &block : blocks_)
         cells += block.plants.size();
+    if (cells == 0)
+        return std::nullopt;
     for (int attempt = 0; attempt < cell_tries; ++attempt) {
         auto index = static_cast<std::size_t>(kinetra::uniform_index(random_, static_cast<int>(cells)));
         auto block = blocks_.begin();
@@ -229,11 +337,32 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
         grains = 0;
         return;
     }
+    // The rock weathers into the soil; smoke and the rain on bare soil take it away.
+    soil += weathering_;
+    ledger_.soil += weathering_;
+    ledger_.weathered += weathering_;
+    const auto marks = block.marks.values()[index];
+    std::int32_t lost = 0;
+    if ((marks & PlantMark::smoke) != 0)
+        lost += std::min(flow_.smoke_loss, soil);
+    const double cover = static_cast<double>(flow_.bare_cover) * static_cast<double>(quanta_per_unit);
+    if (static_cast<double>(plants) < cover)
+        lost += static_cast<std::int32_t>(
+            whole_up(static_cast<double>(flow_.erosion_rate) * static_cast<double>(soil - lost) *
+                         (1.0 - static_cast<double>(plants) / cover),
+                     soil - lost));
+    soil -= lost;
+    ledger_.soil -= lost;
+    ledger_.lost_grains += lost;
+    // A sown field grows faster, and faster again by its engine.
+    double tended = 1;
+    if ((marks & PlantMark::sown) != 0)
+        tended = static_cast<double>(flow_.field_growth) * ((marks & PlantMark::engine) != 0 ? 2.0 : 1.0);
     // Growth takes no more grains than the soil holds: the plants after it make at most
     // what their grains and the soil's make.
     const auto room = (static_cast<std::int64_t>(grains) + soil) * quanta_per_grain_ - plants;
-    const auto grown = std::clamp(whole(growth(flow_, star_, plants, capacity_, soil)), std::int64_t{0},
-                                  std::max(room, std::int64_t{0}));
+    const auto grown = std::clamp(whole(tended * growth(flow_, star_, plants, capacity_, soil)),
+                                  std::int64_t{0}, std::max(room, std::int64_t{0}));
     const auto burnt = whole(respiration(flow_, star_, plants));
     const auto died = whole(dieback(flow_, plants));
     plants += grown - burnt - died;
@@ -267,6 +396,10 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
     born_.clear();
     star_ = star_at(flow_, tick, ticks_per_second_);
     const auto parts = static_cast<std::size_t>(ticks_per_second_);
+    // Every cell weathers in the second its update falls in, so the rate holds exactly over time.
+    const auto second = static_cast<double>(tick / parts);
+    const double rate = flow_.weathering;
+    weathering_ = static_cast<std::int32_t>(whole((second + 1) * rate) - whole(second * rate));
     const kinetra::SpreadShare share{flow_.spread_numerator, flow_.spread_denominator};
     for (auto &block : blocks_) {
         const auto slice = block.plants.slice(parts, static_cast<std::size_t>(tick % parts));
