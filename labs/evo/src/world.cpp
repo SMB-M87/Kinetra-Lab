@@ -177,12 +177,15 @@ void validate(const WorldSettings &s) {
                         positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second);
     const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
                           std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
-                          std::isfinite(s.imitation_rate) && share(s.experience_rate);
+                          std::isfinite(s.imitation_rate) && share(s.experience_rate) && s.reward_rate >= 0 &&
+                          std::isfinite(s.reward_rate);
     if (!sizes || !motion || !counts || !energy || !mutation || s.food_patches < 0)
         throw std::invalid_argument("Invalid world settings");
     if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift &&
         s.habitat != Habitat::open)
         throw std::invalid_argument("Unknown habitat");
+    if (s.reward_rate > 0 && s.brain_kind != BrainKind::mind)
+        throw std::invalid_argument("Reward learning needs a world of minds (--brain-kind mind)");
     if (s.tools && s.habitat != Habitat::rift)
         throw std::invalid_argument("--tools requires --habitat rift");
     if (s.habitat == Habitat::rift &&
@@ -671,7 +674,13 @@ void World::decide() {
     index_places();
     // Only a mind attends to the objects near (#651): a world of reflex brains looks for none.
     const bool minds = settings_.brain_kind == BrainKind::mind;
-    for (auto &creature : creatures_) {
+    const bool rewarded = settings_.reward_rate > 0;
+    if (rewarded)
+        earlier_minds_.assign(creatures_.size(), {});
+    for (std::size_t index = 0; index < creatures_.size(); ++index) {
+        auto &creature = creatures_[index];
+        if (rewarded)
+            earlier_minds_[index] = creature.mind;
         creature.felt =
             senses_near(creature, &creature.heard_from, &places_, minds ? &creature.seen : nullptr);
         creature.action = creature.learned.decide(
@@ -695,6 +704,13 @@ void World::decide() {
             creature.action.left = std::clamp(
                 creature.action.left + kinetra::uniform_signed_unit(exploration_) * exploration_size, -1.f,
                 1.f);
+        }
+    // Reward learning comes last, from what each creature does now (#651 step 3).
+    if (rewarded)
+        for (std::size_t index = 0; index < creatures_.size(); ++index) {
+            auto &creature = creatures_[index];
+            creature.learned.reinforce(earlier_minds_[index], creature.mind, creature.action,
+                                       settings_.reward_rate);
         }
 }
 
@@ -1046,6 +1062,8 @@ void World::breed_and_die() {
         auto &parent = creatures_[index];
         parent.energy -= settings_.birth_energy * mass;
         ++parent.children;
+        if (settings_.reward_rate > 0)
+            parent.mind.reward += rewards::child;
         // The child leaves the way its parent came from, so the two part at once.
         Creature child;
         child.position = parent.position;
@@ -1239,6 +1257,11 @@ void World::tick() {
             creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
                                    mood_of(creature.temperament, settings_.diligence), creature.seen);
             creature.exploring = false;
+        }
+        if (settings_.reward_rate > 0) {
+            creature.mind.reward += static_cast<float>(creature.eaten - eaten_before) * rewards::meal;
+            if (lit(creature.position))
+                creature.mind.reward += rewards::warmth_per_second * dt;
         }
         // A body burns by Kleiber's law at rest and at its own top speed (BodyScale).
         const auto scale = scale_of(creature.body);

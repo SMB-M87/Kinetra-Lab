@@ -141,7 +141,7 @@ if(BUILD_TESTING)
     # The speed table takes only a seed and a length; its rows run in a Release build, by hand.
     add_test(NAME kinetra_evo_arguments:speed-table COMMAND kinetra_evo --speed-table --settle)
     set_tests_properties(kinetra_evo_arguments:speed-table PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds and --brain-kind\n$")
+        PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds, --brain-kind and --reward\n$")
     # A world of graduates: no lab's school, and a census column per habitat's school.
     add_test(NAME kinetra_evo_arguments:graduates COMMAND kinetra_evo --graduates --seconds 1)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
@@ -235,6 +235,14 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:brain-kind-school kinetra_e
     "^--hold-school only takes" --hold-school x.school --brain-kind mind)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:brain-kind-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --brain-kind mind)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
+    "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo
+    "^Invalid reward rate" --unschooled --brain-kind mind --reward 2 --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-school kinetra_evo
+    "^--hold-school only takes" --hold-school x.school --reward 0.05)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --reward 0.05)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-none kinetra_evo
     "^Invalid number of crafts" --unschooled --settle --crafts 0 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
@@ -265,6 +273,12 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:brain-kind COMMAND kinetra_evo --unschooled --brain-kind mind --seconds 1)
     set_tests_properties(kinetra_evo_arguments:brain-kind PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Brains: minds\n(.*\n)* +0 +48 ")
+    # Reward learning in a world of minds (#651 step 3): it says its rate, and the census starts
+    # as the world without it.
+    add_test(NAME kinetra_evo_arguments:reward
+        COMMAND kinetra_evo --unschooled --brain-kind mind --reward 0.05 --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:reward PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Brains: minds\nReward: rate 0.05\n(.*\n)* +0 +48 ")
     add_test(NAME kinetra_evo_arguments:no-bodies-school COMMAND kinetra_evo --hold-school x.school --no-bodies)
     set_tests_properties(kinetra_evo_arguments:no-bodies-school PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "^--hold-school only takes")

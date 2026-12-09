@@ -43,6 +43,14 @@ kinetra::Aabb attention_panel(kinetra::Vec2 viewport);
 /// The color of a mind's attention in the habitat and the panel.
 inline constexpr kinetra::Color attention_color{0.95f, 0.45f, 0.95f};
 
+/// In a world with reward (#651 step 3), the brain panel of a selected mind flashes the error
+/// of its last expectation (MindState::surprise): a frame three pixels wide around the panel,
+/// in surprise_better_color when the decision went better than its critic expected and in
+/// surprise_worse_color when worse, as bright as the error's size up to one, and the error as a
+/// number below the actions.
+inline constexpr kinetra::Color surprise_better_color{0.30f, 0.95f, 0.35f};
+inline constexpr kinetra::Color surprise_worse_color{0.95f, 0.25f, 0.20f};
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 

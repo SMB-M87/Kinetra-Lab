@@ -516,6 +516,16 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     kinetra::draw_text(runtime, "CALL", action_at[2] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
+    const float surprise = creature.mind.surprise;
+    if (mind && application.world().settings().reward_rate > 0 && surprise != 0) {
+        // Better than expected in green, worse in red, as bright as the error up to one.
+        const auto flash = scaled(surprise > 0 ? surprise_better_color : surprise_worse_color,
+                                  std::min(1.f, surprise < 0 ? -surprise : surprise));
+        kinetra::overlay::draw_outline(runtime, corner, size, 3, flash);
+        char text[24];
+        std::snprintf(text, sizeof text, "TD %+.2f", static_cast<double>(surprise));
+        kinetra::draw_text(runtime, text, action_at[2] + Vec2{-24, 24}, 1, flash);
+    }
 }
 
 /// Links the selected caller to living creatures that heard it at their last decision.
