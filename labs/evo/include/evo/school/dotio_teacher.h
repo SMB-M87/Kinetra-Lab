@@ -7,15 +7,25 @@
 
 namespace evo::school {
 
+/// Dotio's difficulties, as the school names them; the school's public headers keep Dotio's
+/// own out.
+enum class DotioDifficulty { easy, medium, hard };
+
 /// One game of the Dotio lab to watch.
 struct DotioCourse {
     /// Seed of Dotio's world.
     std::uint32_t seed{1};
     /// Simulated seconds to watch, positive.
     double seconds{60};
+    /// The difficulty Dotio's session runs at.
+    DotioDifficulty difficulty{DotioDifficulty::medium};
+    /// Factors of the difficulty's movement and of its limit of enemies awake at once,
+    /// positive; one keeps the difficulty's own. The limit is rounded to a whole number, and
+    /// the movement kept within what Dotio accepts.
+    float speed{1}, enemies{1};
 };
 
-/// Watches the enemies of a Dotio game on medium difficulty from outside and returns what
+/// Watches the enemies of a Dotio game at its course's difficulty from outside and returns what
 /// they did as lessons, as watch_demo() does for Demo's agents: ten times per simulated
 /// second, for every enemy that is awake, what a creature in its place would sense and the
 /// velocity change it then made over the next tenth of a second, in its own frame, as a share

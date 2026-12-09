@@ -7,8 +7,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -18,22 +22,39 @@ namespace evo::school {
 namespace {
 
 constexpr unsigned lessons_per_second = 10;
-constexpr unsigned showcase_seconds = 20;
 /// Factory movers have no hunger. The same midpoint is used for Demo and Dotio.
 constexpr float school_hunger = 0.5f;
 
 std::string_view blueprint_name(I4simShowcase showcase) {
     switch (showcase) {
     case I4simShowcase::junction_crossing:
-        return "junction-crossing.json";
+        return "showcase/junction-crossing.json";
     case I4simShowcase::corridor_passing:
-        return "corridor-passing.json";
+        return "showcase/corridor-passing.json";
     case I4simShowcase::predictive_passing:
-        return "predictive-passing.json";
+        return "showcase/predictive-passing.json";
     case I4simShowcase::h_crossing:
-        return "h-crossing.json";
+        return "showcase/h-crossing.json";
     }
     throw std::invalid_argument("Unknown i4sim showcase");
+}
+
+/// A simulation of the blueprint at `path` as a session of it starts: its scenario applied
+/// when it has one, running.
+std::unique_ptr<i4sim::Simulation> start(const std::filesystem::path &path,
+                                         const std::optional<i4sim::Scenario> &scenario, std::uint32_t seed,
+                                         double speed) {
+    // Large: a factory floor, its movers and their planner.
+    auto simulation = std::make_unique<i4sim::Simulation>(i4sim::load_blueprint(path), seed);
+    if (scenario)
+        i4sim::apply_scenario(*scenario, *simulation);
+    if (speed != 1) {
+        auto motion = simulation->motion_settings();
+        motion.speed *= speed;
+        simulation->configure_motion(motion);
+    }
+    simulation->run();
+    return simulation;
 }
 
 kinetra::Vec2 velocity_of(const i4sim::Mover &mover, float tick_rate) {
@@ -107,56 +128,78 @@ void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange ra
 
 } // namespace
 
-Lessons watch_i4sim(I4simShowcase showcase, std::uint32_t seed, unsigned seconds, SenseRange range) {
-    if (seconds == 0)
+Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
+    if (!(course.seconds > 0) || !std::isfinite(course.seconds))
         throw std::invalid_argument("An i4sim course needs a positive number of seconds");
-    const auto path = i4sim::default_blueprint_directory() / "showcase" / blueprint_name(showcase);
-    i4sim::Simulation simulation(i4sim::load_blueprint(path), seed);
+    if (!(course.speed > 0) || !std::isfinite(course.speed))
+        throw std::invalid_argument("An i4sim course's speed factor must be finite and positive");
+    const auto path = i4sim::default_blueprint_directory() / course.blueprint;
     const auto scenario = i4sim::load_scenario(path);
-    if (!scenario || scenario->repeat != i4sim::ScenarioRepeat::shuttle)
-        throw std::runtime_error("Expected a shuttle scenario in " + path.string());
-    i4sim::apply_scenario(*scenario, simulation);
-    simulation.run();
+    auto simulation = start(path, scenario, course.seed, course.speed);
+    const bool restarts = scenario && scenario->repeat == i4sim::ScenarioRepeat::restart;
+    i4sim::RestartTimer restart;
 
-    const auto &motion = simulation.motion_settings();
+    const auto &motion = simulation->motion_settings();
     const auto tick_rate = static_cast<float>(motion.steps_per_second);
     // A decision covers a tenth of a second, rounded to the nearest whole factory tick.
     const auto window = std::max(1u, (motion.steps_per_second + lessons_per_second / 2) / lessons_per_second);
     const auto velocity_limit =
         static_cast<float>(motion.acceleration_limit) * (static_cast<float>(window) / tick_rate);
-    const auto ticks = static_cast<std::uint64_t>(seconds) * motion.steps_per_second;
-    const auto &movers = simulation.fleet().movers;
-    std::vector<kinetra::Vec2> facings(movers.size(), {1, 0});
+    const auto ticks =
+        static_cast<std::uint64_t>(course.seconds * static_cast<double>(motion.steps_per_second));
+    std::uint64_t watched = 0;
+    std::vector<kinetra::Vec2> facings(simulation->fleet().movers.size(), {1, 0});
     std::vector<Observation> observations;
     Lessons lessons;
-    while (simulation.running() && simulation.ticks() + window <= ticks) {
-        observe(simulation, tick_rate, range, facings, observations);
-        const auto end = simulation.ticks() + window;
-        while (simulation.running() && simulation.ticks() < end)
-            simulation.tick();
-        if (simulation.ticks() != end)
+    while (simulation->running() && watched + window <= ticks) {
+        observe(*simulation, tick_rate, range, facings, observations);
+        const auto end = simulation->ticks() + window;
+        while (simulation->running() && simulation->ticks() < end)
+            simulation->tick();
+        if (simulation->ticks() != end)
             break;
+        watched += window;
         // Movers with a route can be stopped by traffic. Their zero actions carry information.
-        for (const auto &start : observations) {
-            const auto delta = velocity_of(movers[start.index], tick_rate) - start.velocity;
-            const auto made = to_body(delta, start.facing) / velocity_limit;
-            lessons.push_back({start.senses,
+        const auto &movers = simulation->fleet().movers;
+        for (const auto &begun : observations) {
+            const auto delta = velocity_of(movers[begun.index], tick_rate) - begun.velocity;
+            const auto made = to_body(delta, begun.facing) / velocity_limit;
+            lessons.push_back({begun.senses,
                                {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
-                               start.objects});
+                               begun.objects});
+        }
+        // A scene that cannot drive back starts again once its movers stand, as its session does.
+        if (restarts && restart.due(*simulation)) {
+            simulation = start(path, scenario, course.seed, course.speed);
+            restart = {};
+            std::ranges::fill(facings, kinetra::Vec2{1, 0});
         }
     }
     return lessons;
 }
 
-Lessons watch_i4sim_showcases(std::uint32_t seed, SenseRange range) {
-    constexpr std::array showcases{I4simShowcase::junction_crossing, I4simShowcase::corridor_passing,
-                                   I4simShowcase::predictive_passing};
-    Lessons lessons;
-    for (const auto showcase : showcases) {
-        const auto watched = watch_i4sim(showcase, seed, showcase_seconds, range);
-        lessons.insert(lessons.end(), watched.begin(), watched.end());
-    }
-    return lessons;
+Lessons watch_i4sim(I4simShowcase showcase, std::uint32_t seed, unsigned seconds, SenseRange range) {
+    if (seconds == 0)
+        throw std::invalid_argument("An i4sim course needs a positive number of seconds");
+    const std::string blueprint(blueprint_name(showcase));
+    const auto scenario = i4sim::load_scenario(i4sim::default_blueprint_directory() / blueprint);
+    if (!scenario || scenario->repeat != i4sim::ScenarioRepeat::shuttle)
+        throw std::runtime_error("Expected a shuttle scenario in " + blueprint);
+    return watch_i4sim({blueprint, seed, static_cast<double>(seconds)}, range);
+}
+
+std::span<const std::string_view> i4sim_showcases() {
+    static constexpr std::array<std::string_view, 6> showcases{
+        "showcase/corridor-passing.json", "showcase/corridor-recovery.json",
+        "showcase/h-crossing.json",       "showcase/junction-crossing.json",
+        "showcase/make-way.json",         "showcase/predictive-passing.json"};
+    return showcases;
+}
+
+std::span<const std::string_view> i4sim_floors() {
+    static constexpr std::array<std::string_view, 5> floors{
+        "1680x960+.json", "1680x960-.json", "3840x2400.json", "4320x2400.json", "8640x4800.json"};
+    return floors;
 }
 
 } // namespace evo::school

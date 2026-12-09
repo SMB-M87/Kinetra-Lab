@@ -115,7 +115,7 @@ TEST_CASE("teaching follows its generator and leaves a brain without lessons alo
     evo::teach(b, lessons, schooling, second);
     CHECK(a.genome() == b.genome());
     CHECK(a.genome() != untouched.genome());
-    const auto report = evo::teach(untouched, {}, schooling, first);
+    const auto report = evo::teach(untouched, evo::Lessons{}, schooling, first);
     CHECK(untouched.genome() == evo::Brain{}.genome());
     CHECK(report.before == 0);
     CHECK(report.after == 0);

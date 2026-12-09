@@ -1125,3 +1125,112 @@ TEST_CASE("legs swing by the gait, and a long body bends by it (#652)") {
         CHECK_FALSE(is_color(pixel_at(runtime, outside(mirrored.at[limb])), leg, brightness));
     }
 }
+
+TEST_CASE("a body leans into its turn over its limbs, and a long one's tail swings out of it (#652)") {
+    const evo::Pose pose{{1, 2}, {0, 1}};
+    const auto left = kinetra::perpendicular(pose.facing);
+    auto leaning = pose;
+    leaning.lean = 0.5f;
+    // A round body moves toward the inside of its turn, its legs stay where they are.
+    const auto round = evo::body_spine(leaning, 0, 1, 0);
+    CHECK(kinetra::dot(round.front() - pose.position, left) == doctest::Approx(0.15f));
+    CHECK(kinetra::dot(round.front() - pose.position, pose.facing) == doctest::Approx(0).epsilon(1e-6));
+    const auto legs = evo::limbs(pose, 0, 1, 0.4f), leaning_legs = evo::limbs(leaning, 0, 1, 0.4f);
+    for (std::size_t leg = 0; leg < legs.count; ++leg)
+        CHECK(legs.at[leg] == leaning_legs.at[leg]);
+    // Leaning the other way, the other way; straight, not at all.
+    leaning.lean = -0.5f;
+    CHECK(kinetra::dot(evo::body_spine(leaning, 0, 1, 0).front() - pose.position, left) ==
+          doctest::Approx(-0.15f));
+    CHECK(evo::body_spine(pose, 0, 1, 0).front() == pose.position);
+    // A long body's whole spine moves with its lean.
+    leaning.lean = 1;
+    const auto straight = evo::body_spine(pose, 2, 1, 0), shifted = evo::body_spine(leaning, 2, 1, 0);
+    for (std::size_t bead = 0; bead < straight.size(); ++bead)
+        CHECK(kinetra::dot(shifted[bead] - straight[bead], left) == doctest::Approx(0.3f));
+
+    // Its tail swings to the outside of its turn, more for a faster turn; its head stays.
+    auto swinging = pose;
+    swinging.swing = 0.5f;
+    const auto half = evo::body_spine(swinging, 2, 1, 0);
+    swinging.swing = 1;
+    const auto full = evo::body_spine(swinging, 2, 1, 0);
+    CHECK(kinetra::distance(half.front(), straight.front()) < 1e-5f);
+    CHECK(kinetra::dot(half.back() - straight.back(), left) == doctest::Approx(-0.4f));
+    CHECK(kinetra::dot(full.back() - straight.back(), left) == doctest::Approx(-0.8f));
+    swinging.swing = -1;
+    CHECK(kinetra::dot(evo::body_spine(swinging, 2, 1, 0).back() - straight.back(), left) ==
+          doctest::Approx(0.8f));
+    // On top of the gait's sway.
+    const auto swayed = evo::body_spine(pose, 2, 1, 1.2f), both = evo::body_spine(swinging, 2, 1, 1.2f);
+    CHECK(kinetra::dot(both.back() - swayed.back(), left) == doctest::Approx(0.8f));
+}
+
+TEST_CASE("a frame draws a turning body leaning and a long one with its tail swung out (#652)") {
+    kinetra::Runtime runtime("Evo lean", 1280, 800);
+    runtime.reader().read_back(true);
+    auto settings = evo::testing::bare(2, 0);
+    settings.movement = evo::Movement::body;
+    settings.half_extents = {60, 60};
+    settings.decision_ticks = 1;
+    settings.breed_energy = settings.energy_limit = 1e9f;
+    // A round body turning left at full thrust, and a long one turning left slowly, which
+    // turns at its fastest; each in a hue of its own, so its fill is not its tribe's rim.
+    const evo::Body round{.hue = 0.5f}, long_body{.elongation = 3, .hue = 0.5f};
+    const std::vector<evo::Founder> founders{
+        {.brain = evo::testing::steady(1, 1), .tribe = 0, .body = round},
+        {.brain = evo::testing::steady(0.3f, 1), .tribe = 1, .body = long_body}};
+    auto session = evo::create_session(evo::World(settings, 3, founders));
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    for (int frame = 0; frame < 90; ++frame) {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    }
+    application.paused = true;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto &creatures = application.world().creatures();
+    REQUIRE(creatures.size() == 2);
+    const float brightness = 0.4f;
+    const auto look_at = [&](const evo::Creature &creature) {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = creature.position;
+        runtime.camera.pixels_per_unit = 120;
+        session->render(runtime);
+    };
+
+    // The round body: its middle beside its limbs, to the inside of its turn.
+    const auto &turner = creatures[0];
+    const auto pose = application.drawn(turner);
+    REQUIRE(pose.lean > 0.5f);
+    look_at(turner);
+    const float radius = settings.creature_radius;
+    const auto left = kinetra::perpendicular(pose.facing);
+    const auto middle = evo::body_spine(pose, 0, radius, 0).front();
+    CHECK(kinetra::dot(middle - pose.position, left) > 0.1f * radius);
+    const auto rim = evo::tribe_color(0);
+    CHECK(is_color(pixel_at(runtime, middle + left * (0.9f * radius)), rim, brightness));
+    CHECK(is_color(pixel_at(runtime, middle - left * (0.9f * radius)), rim, brightness));
+    // Where its rim would be on the outside if it stood upright, it is not.
+    CHECK_FALSE(is_color(pixel_at(runtime, pose.position - left * (0.95f * radius)), rim, brightness));
+
+    // The long body: its tail where its swing bent it, not where the opposite swing would.
+    const auto &swimmer = creatures[1];
+    const auto bent = application.drawn(swimmer);
+    REQUIRE(bent.swing > 0.5f);
+    look_at(swimmer);
+    const auto scale = evo::scale_of(long_body);
+    const float width = settings.creature_radius * scale.width;
+    const float core = settings.creature_radius * scale.length - width;
+    const float phase = application.gait_phase(swimmer.id).value_or(0);
+    auto opposite = bent;
+    opposite.swing = -bent.swing;
+    const auto tail = evo::body_spine(bent, core, width, phase).back(),
+               other = evo::body_spine(opposite, core, width, phase).back();
+    const auto fill = evo::creature_color(1, long_body);
+    CHECK(is_color(pixel_at(runtime, tail), fill, brightness));
+    CHECK_FALSE(is_color(pixel_at(runtime, other), fill, brightness));
+}

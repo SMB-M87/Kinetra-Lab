@@ -24,9 +24,6 @@ constexpr float idle_share = 0.02f;
 /// A creature's hunger sense while it watches a teacher, who has none: halfway.
 constexpr float school_hunger = 0.5f;
 
-/// Seconds of each showcase in the lab's curriculum.
-constexpr double showcase_seconds = 30;
-
 /// What an agent sensed at the start of a lesson, kept until its end.
 struct Pending {
     std::size_t agent;
@@ -80,9 +77,17 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
 Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
         throw std::invalid_argument("A course needs a positive number of seconds");
+    for (const float factor : {course.speed, course.separation, course.horizon})
+        if (!(factor > 0) || !std::isfinite(factor))
+            throw std::invalid_argument("A course's factors must be finite and positive");
     // Large: a world, a population and their navigation.
-    const auto scene =
-        std::make_unique<demo::Simulation>(0, course.seed, demo::parse_scenario(course.scenario));
+    const auto scenario = demo::parse_scenario(course.scenario);
+    const auto scene = std::make_unique<demo::Simulation>(
+        scenario == demo::Scenario::terrain ? course.agents : 0, course.seed, scenario);
+    auto &tuned = scene->tuning().motion;
+    tuned.max_speed *= course.speed;
+    tuned.separation_weight *= course.separation;
+    tuned.horizon *= course.horizon;
     auto camera = session_camera();
     const float dt = static_cast<float>(1.0 / static_cast<double>(demo::real_time_ups));
     const std::uint64_t window = demo::real_time_ups / lessons_per_second;
@@ -135,19 +140,12 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     return lessons;
 }
 
-std::span<const std::string_view> demo_showcases() {
-    static constexpr std::array<std::string_view, 5> showcases{"crossing", "doorway", "bottleneck", "swarm",
-                                                               "chaos"};
-    return showcases;
-}
-
-Lessons watch_demo_showcases(std::uint32_t seed, SenseRange range) {
-    Lessons lessons;
-    for (const auto name : demo_showcases()) {
-        const auto watched = watch_demo({std::string(name), seed, showcase_seconds}, range);
-        lessons.insert(lessons.end(), watched.begin(), watched.end());
-    }
-    return lessons;
+std::span<const std::string_view> demo_scenarios() {
+    // Gravity is left out: its falling shapes have no agent to watch.
+    static constexpr std::array<std::string_view, 11> scenarios{
+        "terrain",    "maze",  "doorway", "corridor", "crossing", "circle",
+        "bottleneck", "chaos", "fleet",   "swarm",    "rally"};
+    return scenarios;
 }
 
 } // namespace evo::school

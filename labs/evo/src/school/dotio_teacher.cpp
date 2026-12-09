@@ -32,6 +32,19 @@ struct Pending {
     float limit;
 };
 
+/// Dotio's own name of `difficulty`.
+dotio::Difficulty difficulty_of(DotioDifficulty difficulty) {
+    switch (difficulty) {
+    case DotioDifficulty::easy:
+        return dotio::Difficulty::easy;
+    case DotioDifficulty::medium:
+        return dotio::Difficulty::medium;
+    case DotioDifficulty::hard:
+        return dotio::Difficulty::hard;
+    }
+    throw std::invalid_argument("Unknown Dotio difficulty");
+}
+
 /// A wall cell as the shape sense() takes, mirrored into the lab's axes.
 kinetra::ConvexShape wall_shape(int row, int column) {
     const float size = dotio::Grid::cell_size;
@@ -88,7 +101,16 @@ Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing
 Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
         throw std::invalid_argument("A course needs a positive number of seconds");
-    dotio::Application application(course.seed, dotio::Difficulty::medium);
+    for (const float factor : {course.speed, course.enemies})
+        if (!(factor > 0) || !std::isfinite(factor))
+            throw std::invalid_argument("A course's factors must be finite and positive");
+    dotio::Application application(course.seed, difficulty_of(course.difficulty));
+    auto &balance = application.simulation().settings();
+    balance.movement_multiplier =
+        std::min(balance.movement_multiplier * course.speed, dotio::max_movement_multiplier);
+    balance.active_spawn_limit =
+        static_cast<int>(std::lround(static_cast<float>(balance.active_spawn_limit) * course.enemies));
+    dotio::validate(balance);
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
     camera.pixels_per_unit = dotio::initial_zoom;

@@ -29,6 +29,35 @@ float gait_advance(float phase, float distance, float radius) {
     return kinetra::wrapped_angle(phase + distance / radius);
 }
 
+float lean_of(float lateral_acceleration, float largest_push) {
+    return std::clamp(lateral_acceleration / largest_push, -1.f, 1.f);
+}
+
+float swing_of(float angular_velocity, float turn_rate) {
+    return std::clamp(angular_velocity / turn_rate, -1.f, 1.f);
+}
+
+Pose posed(const Creature &creature, const WorldSettings &settings, const Pose *tick_before,
+           kinetra::Vec2 velocity_before) {
+    Pose pose{creature.position, creature.facing};
+    const auto scale = scale_of(creature.body);
+    // Its largest push and its turn rate at rest, as World::move_body() takes them.
+    const float push = settings.max_acceleration * scale.forward, rate = settings.turn_rate * scale.turn_rate;
+    float lateral = 0, angular = 0;
+    if (settings.movement == Movement::body) {
+        angular = creature.angular_velocity;
+        lateral = kinetra::length(creature.velocity) * angular;
+    } else if (tick_before) {
+        const auto left = kinetra::perpendicular(creature.facing);
+        lateral = kinetra::dot(creature.velocity - velocity_before, left) / settings.tick_seconds;
+        // The sine of the angle it turned, which is the angle for the small turns of one tick.
+        angular = kinetra::cross(tick_before->facing, creature.facing) / settings.tick_seconds;
+    }
+    pose.lean = lean_of(lateral, push);
+    pose.swing = swing_of(angular, rate);
+    return pose;
+}
+
 kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
     return {camera.screen_to_world({0, camera.viewport.y}), camera.screen_to_world({camera.viewport.x, 0})};
 }
@@ -131,6 +160,9 @@ void Application::restart() {
     names_.clear();
     trail_starts_.clear();
     previous_.clear();
+    older_.clear();
+    previous_tick_.reset();
+    older_tick_.reset();
     gait_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
@@ -148,25 +180,34 @@ std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
 }
 
 namespace {
-/// `creature` drawn between `before`, its pose a tick before the last if it had one, and its
-/// pose now, at `share` (Application::drawn()).
-Pose blend(const Creature &creature, const Pose *before, float share) {
-    const Pose now{creature.position, creature.facing};
+/// `creature` drawn between `before`, its pose a tick before the last if it had one, and `now`,
+/// its pose with its lean and swing (posed()), at `share` (Application::drawn()).
+Pose blend(const Pose &now, const Pose *before, float share) {
     if (!before || share >= 1)
         return now;
     const auto facing = kinetra::normalized(kinetra::lerp(before->facing, now.facing, share));
+    // Lean and swing blend together, as the two parts of one vector.
+    const auto turning = kinetra::lerp({before->lean, before->swing}, {now.lean, now.swing}, share);
     // A facing that turned half round in one tick blends through zero: it shows the new one.
     return {kinetra::lerp(before->position, now.position, share),
-            facing == kinetra::Vec2{} ? now.facing : facing};
+            facing == kinetra::Vec2{} ? now.facing : facing, turning.x, turning.y};
+}
+
+/// The entry of `id` in `list`, ordered by id, or none.
+template <typename List> auto *entry_of(List &list, std::uint32_t id) {
+    const auto found = std::ranges::lower_bound(list, id, {}, [](const auto &earlier) { return earlier.id; });
+    return found != list.end() && found->id == id ? &*found : nullptr;
 }
 } // namespace
 
 Pose Application::drawn(const Creature &creature) const {
     // Creatures are kept oldest first, and a newer one has a higher id.
-    const auto found = std::ranges::lower_bound(previous_, creature.id, {},
-                                                [](const auto &earlier) { return earlier.first; });
-    const bool had = found != previous_.end() && found->first == creature.id;
-    return blend(creature, had ? &found->second : nullptr, interpolation());
+    const auto *earlier = entry_of(previous_, creature.id);
+    // Glide's lean and swing need its pose exactly a tick before.
+    const bool tick_before = earlier && previous_tick_ && *previous_tick_ + 1 == world_.ticks();
+    const auto now = posed(creature, world_.settings(), tick_before ? &earlier->pose : nullptr,
+                           tick_before ? earlier->velocity : kinetra::Vec2{});
+    return blend(now, earlier ? &earlier->pose : nullptr, interpolation());
 }
 
 std::optional<float> Application::gait_phase(std::uint32_t id) const {
@@ -176,10 +217,34 @@ std::optional<float> Application::gait_phase(std::uint32_t id) const {
     return found->phase;
 }
 
-void Application::remember_poses() {
-    previous_.clear();
+void Application::remember_older() {
+    older_.clear();
     for (const auto &creature : world_.creatures())
-        previous_.emplace_back(creature.id, Pose{creature.position, creature.facing});
+        older_.push_back({creature.id, Pose{creature.position, creature.facing}, creature.velocity});
+    older_tick_ = world_.ticks();
+}
+
+void Application::remember_poses() {
+    const auto now = world_.ticks();
+    // With one tick in this frame, the poses a tick before are the earlier poses of the last.
+    if (!(older_tick_ && *older_tick_ + 1 == now)) {
+        older_.swap(previous_);
+        older_tick_ = previous_tick_;
+    }
+    const bool tick_before = older_tick_ && *older_tick_ + 1 == now;
+    previous_.clear();
+    // Both are in the order of their ids: one walk pairs them all.
+    auto older = older_.begin();
+    for (const auto &creature : world_.creatures()) {
+        while (older != older_.end() && older->id < creature.id)
+            ++older;
+        const bool had = tick_before && older != older_.end() && older->id == creature.id;
+        previous_.push_back({creature.id,
+                             posed(creature, world_.settings(), had ? &older->pose : nullptr,
+                                   had ? older->velocity : kinetra::Vec2{}),
+                             creature.velocity});
+    }
+    previous_tick_ = now;
 }
 
 void Application::follow_gait() {
@@ -191,10 +256,11 @@ void Application::follow_gait() {
     for (const auto &creature : world_.creatures()) {
         while (earlier != gait_.end() && earlier->id < creature.id)
             ++earlier;
-        while (before != previous_.end() && before->first < creature.id)
+        while (before != previous_.end() && before->id < creature.id)
             ++before;
-        const bool had = before != previous_.end() && before->first == creature.id;
-        const auto at = blend(creature, had ? &before->second : nullptr, share).position;
+        const bool had = before != previous_.end() && before->id == creature.id;
+        const auto at =
+            blend(Pose{creature.position, creature.facing}, had ? &before->pose : nullptr, share).position;
         float phase = 0;
         if (earlier != gait_.end() && earlier->id == creature.id)
             phase = gait_advance(earlier->phase, kinetra::distance(earlier->at, at),
@@ -261,6 +327,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     if (run_.resumed())
         remember_poses();
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        if (tick + 2 == ticks)
+            remember_older();
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
