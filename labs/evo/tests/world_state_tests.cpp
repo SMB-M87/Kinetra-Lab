@@ -282,7 +282,7 @@ TEST_CASE("a world whose bodies drift is stored as version 5, keeps them, and go
     const auto genes = line + std::string("\nf 1 0 0 0 ").size();
     auto wrong = text;
     wrong.replace(genes + 16, 8, "3fc00000");
-    check_refused(wrong, "holds a gene of a body or a temperament out of its range");
+    check_refused(wrong, "holds a gene of a body, a temperament or a mutation out of its range");
     auto short_body = text;
     short_body.erase(genes + 16, 16);
     const auto fewer = restored(short_body, settings);
@@ -351,5 +351,41 @@ TEST_CASE("a world whose temperaments drift is stored as version 5, keeps them, 
     CHECK(restored(bodily, settings).founders()[1].temperament == evo::Temperament{});
     auto wrong = text;
     wrong.replace(genes + 5 * word, word, "3fc00000");
-    check_refused(wrong, "holds a gene of a body or a temperament out of its range");
+    check_refused(wrong, "holds a gene of a body, a temperament or a mutation out of its range");
+}
+
+TEST_CASE("a world whose mutation factors adapt is stored as version 5, keeps them, and goes on (#650)") {
+    evo::WorldSettings settings;
+    settings.hunters = 4;
+    settings.mutation_adaptation = evo::evolved_mutation_adaptation;
+    auto given = founders(6);
+    given[1].mutation = {.chance = 2, .strength = 0.5f};
+    evo::World world(settings, 6, given);
+    evo::testing::run(world, 600);
+    REQUIRE(std::ranges::any_of(world.creatures(), [&](const evo::Creature &creature) {
+        return !evo::usual(creature.mutation) && creature.mutation != given[1].mutation;
+    }));
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 5\n"));
+    auto again = restored(text, settings);
+    CHECK(stored(again) == text);
+    CHECK(again.founders()[1].mutation == given[1].mutation);
+    for (std::size_t index = 0; index < world.creatures().size(); ++index)
+        CHECK(again.creatures()[index].mutation == world.creatures()[index].mutation);
+    evo::testing::run(world, 600);
+    evo::testing::run(again, 600);
+    CHECK_MESSAGE(stored(again) == stored(world), "the restored world parted from the one that ran on");
+    // The founder's nine genes: its temperament's three are written at their defaults, so its
+    // factors keep their places; seven genes, as step 3 wrote them, read with factors of 1.
+    const auto line = text.find("\nf 1 0 0 0 ");
+    REQUIRE(line != std::string::npos);
+    const auto genes = line + std::string("\nf 1 0 0 0 ").size();
+    constexpr std::size_t word = 8;
+    REQUIRE(text.find(' ', genes) == genes + 9 * word);
+    auto earlier = text;
+    earlier.erase(genes + 7 * word, 2 * word);
+    CHECK(restored(earlier, settings).founders()[1].mutation == evo::Mutation{});
+    auto wrong = text;
+    wrong.replace(genes + 8 * word, word, "41200000"); // 10, above the range's 8
+    check_refused(wrong, "holds a gene of a body, a temperament or a mutation out of its range");
 }

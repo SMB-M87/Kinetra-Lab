@@ -44,7 +44,7 @@ Snapshot snapshot(const World &world, std::uint32_t seed) {
 
 void write(std::ostream &out, const Snapshot &snapshot) {
     const bool with_genes = std::ranges::any_of(snapshot.creatures, [](const Creature &creature) {
-        return creature.body != Body{} || !usual(creature.temperament);
+        return creature.body != Body{} || !usual(creature.temperament) || !usual(creature.mutation);
     });
     out << magic << ' ' << (with_genes ? version : plain_version) << '\n'
         << layout << ' ' << senses::count << ' ' << hidden_count << ' ' << output_count << '\n'
@@ -63,7 +63,7 @@ void write(std::ostream &out, const Snapshot &snapshot) {
             put_float(out, gene);
         if (with_genes) {
             out.put(' ');
-            for (const float gene : genes_of(creature.body, creature.temperament))
+            for (const float gene : genes_of(creature.body, creature.temperament, creature.mutation))
                 put_float(out, gene);
         }
         out.put('\n');
@@ -124,6 +124,7 @@ Snapshot read(std::istream &in) {
                 refuse(where + "'s genes beside its brain are not those of a body and a temperament");
             creature.body = read->body;
             creature.temperament = read->temperament;
+            creature.mutation = read->mutation;
         }
         snapshot.creatures.push_back(creature);
     }
@@ -137,7 +138,8 @@ std::vector<Founder> founders(const Snapshot &snapshot) {
                        .tribe = creature.tribe,
                        .role = creature.role,
                        .body = creature.body,
-                       .temperament = creature.temperament});
+                       .temperament = creature.temperament,
+                       .mutation = creature.mutation});
     return out;
 }
 

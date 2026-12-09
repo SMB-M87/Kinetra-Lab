@@ -1,5 +1,6 @@
 #include "evo/genes.h"
 
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/random.h>
 
 #include <algorithm>
@@ -13,10 +14,16 @@ bool usual(const Temperament &temperament) {
            temperament.sociability == defaults.sociability;
 }
 
-std::vector<float> genes_of(const Body &body, const Temperament &temperament) {
+bool usual(const Mutation &mutation) {
+    return mutation == Mutation{};
+}
+
+std::vector<float> genes_of(const Body &body, const Temperament &temperament, const Mutation &mutation) {
     std::vector<float> genes{body.size, body.elongation, body.hue, body.pattern};
-    if (!usual(temperament))
+    if (!usual(temperament) || !usual(mutation))
         genes.insert(genes.end(), {temperament.boldness, temperament.curiosity, temperament.sociability});
+    if (!usual(mutation))
+        genes.insert(genes.end(), {mutation.chance, mutation.strength});
     return genes;
 }
 
@@ -30,13 +37,16 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
                                               defaults.body.pattern,
                                               defaults.temperament.boldness,
                                               defaults.temperament.curiosity,
-                                              defaults.temperament.sociability};
+                                              defaults.temperament.sociability,
+                                              defaults.mutation.chance,
+                                              defaults.mutation.strength};
     std::ranges::copy(genes, values.begin());
     LineGenes read;
     read.body = {values[0], values[1], values[2], values[3]};
     read.temperament.boldness = values[4];
     read.temperament.curiosity = values[5];
     read.temperament.sociability = values[6];
+    read.mutation = {values[7], values[8]};
     const auto within = [](float value, const float (&range)[2]) {
         return value >= range[0] && value <= range[1];
     };
@@ -46,7 +56,8 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
         !(body.hue >= 0 && body.hue < 1) || !(body.pattern >= 0 && body.pattern <= 1) ||
         !within(temperament.boldness, boldness_range) ||
         !(temperament.curiosity >= 0 && temperament.curiosity <= 1) ||
-        !within(temperament.sociability, sociability_range))
+        !within(temperament.sociability, sociability_range) ||
+        !within(read.mutation.chance, mutation_range) || !within(read.mutation.strength, mutation_range))
         return std::nullopt;
     return read;
 }
@@ -93,6 +104,19 @@ Temperament drifted(const Temperament &temperament, std::mt19937 &random, float 
     child.boldness = step(temperament.boldness, boldness_range[0], boldness_range[1]);
     child.curiosity = step(temperament.curiosity, 0, 1);
     child.sociability = step(temperament.sociability, sociability_range[0], sociability_range[1]);
+    return child;
+}
+
+Mutation adapted(const Mutation &mutation, std::mt19937 &random, float adaptation) {
+    if (adaptation <= 0)
+        return mutation;
+    const auto step = [&](float factor) {
+        const float normal = static_cast<float>(kinetra::standard_normal(random));
+        return std::clamp(factor * kinetra::exp(adaptation * normal), mutation_range[0], mutation_range[1]);
+    };
+    Mutation child;
+    child.chance = step(mutation.chance);
+    child.strength = step(mutation.strength);
     return child;
 }
 

@@ -12,6 +12,7 @@ Usage: shoot.py KINETRA_EVO SHORT   (KINETRA_FILM_WORK set by film.sh; kinetra_c
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import subprocess
@@ -49,8 +50,10 @@ def census(evo: str, args: list[str], seconds: int, every: int | None = None) ->
     """The census of a run without a window: a row per report, by its column names."""
     out = subprocess.run([evo, *args, "--seconds", str(seconds), "--report", str(every or seconds)],
                          capture_output=True, text=True, check=True).stdout.splitlines()
-    # Two of the census's headers are two words ("mean gen", "max gen").
-    header = next(line.replace("mean gen", "mean_gen").replace("max gen", "max_gen").split()
+    # Four of the census's headers are two words ("mean gen", "max gen", "mut rate", "mut step").
+    two_words = ("mean gen", "max gen", "mut rate", "mut step")
+    header = next(functools.reduce(lambda text, name: text.replace(name, name.replace(" ", "_")), two_words,
+                                   line).split()
                   for line in out if line.split()[:2] == ["seconds", "creatures"])
     rows = [dict(zip(header, line.split())) for line in out if line.split() and line.split()[0].isdigit()]
     assert rows and int(rows[-1]["seconds"]) == seconds, out[-1]

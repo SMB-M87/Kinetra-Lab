@@ -181,3 +181,23 @@ TEST_CASE("a generation of other temperaments is stored as version 4 and founds 
     evo::write(again, read);
     CHECK(again.str() == out.str());
 }
+
+TEST_CASE("a generation of other mutation factors is stored as version 4 and founds them again (#650)") {
+    auto taken = evo::snapshot(grown(300), 12);
+    REQUIRE(taken.creatures.size() > 2);
+    const evo::Mutation slow{.chance = 0.125f, .strength = 0.5f};
+    taken.creatures[1].mutation = slow;
+    std::ostringstream out;
+    evo::write(out, taken);
+    CHECK(out.str().starts_with("evo-snapshot 4\n"));
+    std::istringstream in(out.str());
+    const auto read = evo::read(in);
+    REQUIRE(read.creatures.size() == taken.creatures.size());
+    CHECK(read.creatures[0].mutation == evo::Mutation{});
+    CHECK(read.creatures[1].mutation == slow);
+    CHECK(read.creatures[1].temperament == evo::Temperament{});
+    CHECK(evo::founders(read)[1].mutation == slow);
+    std::ostringstream again;
+    evo::write(again, read);
+    CHECK(again.str() == out.str());
+}

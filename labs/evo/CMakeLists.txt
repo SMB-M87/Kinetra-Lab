@@ -199,7 +199,7 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:hunters COMMAND kinetra_evo --unschooled --hunters random
         --hunter-count 5 --seconds 1)
     set_tests_properties(kinetra_evo_arguments:hunters PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "\n +0 +53 +48 .* +5 +0 +[0-9]+\n")
+        PASS_REGULAR_EXPRESSION "\n +0 +53 +48 .* +5 +0 +[0-9]+ +1.00 +1.00\n")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
     "^Unknown habitat desert" --habitat desert --seconds 5)
@@ -225,6 +225,10 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:temperament-drift-high kine
     "^Invalid temperament drift" --unschooled --temperament-drift 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:temperament-drift-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --temperament-drift 0.1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:evolve-mutation-school kinetra_evo
+    "^--hold-school only takes" --hold-school x.school --evolve-mutation)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:evolve-mutation-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --evolve-mutation)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-none kinetra_evo
     "^Invalid number of crafts" --unschooled --settle --crafts 0 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
@@ -245,6 +249,11 @@ if(BUILD_TESTING)
         COMMAND kinetra_evo --unschooled --temperament-drift 0.1 --seconds 1)
     set_tests_properties(kinetra_evo_arguments:temperament-drift PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 ")
+    # A line's mutation factors adapt at birth; in the first second no child is born yet.
+    add_test(NAME kinetra_evo_arguments:evolve-mutation
+        COMMAND kinetra_evo --unschooled --evolve-mutation --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:evolve-mutation PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "mut rate +mut step\n +0 +48 .* +1.00 +1.00\n")
     add_test(NAME kinetra_evo_arguments:no-bodies-school COMMAND kinetra_evo --hold-school x.school --no-bodies)
     set_tests_properties(kinetra_evo_arguments:no-bodies-school PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "^--hold-school only takes")
@@ -260,7 +269,7 @@ if(BUILD_TESTING)
     # A meadow of the mute: after two seconds, the last column counts nobody calling.
     add_test(NAME kinetra_evo_arguments:handicap COMMAND kinetra_evo --unschooled --handicap mute --seconds 2)
     set_tests_properties(kinetra_evo_arguments:handicap PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "Handicap: every creature is mute\n.*\n +2 +[0-9]+ [^\n]* +0\n$")
+        PASS_REGULAR_EXPRESSION "Handicap: every creature is mute\n.*\n +2 +[0-9]+ [^\n]* +0 +1.00 +1.00\n$")
     # A settling meadow says so before the census and sums up its camps and its work after it.
     add_test(NAME kinetra_evo_arguments:settle COMMAND kinetra_evo --unschooled --settle --seconds 5)
     set_tests_properties(kinetra_evo_arguments:settle PROPERTIES LABELS unit TIMEOUT 30

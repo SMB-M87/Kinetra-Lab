@@ -26,7 +26,7 @@ inline constexpr int observatory_format = 1;
 ///   its tribes.
 /// - `tribes.jsonl`: every observation_seconds, a line per tribe and role that has lived: how
 ///   many live, the births, founders that walked in and deaths by cause since the last line,
-///   their mean energy and generation, the grazers that know each craft, their diligence,
+///   their mean energy, generation and mutation factors, the grazers that know each craft, their diligence,
 ///   their territory, and the tribe's camps and fires.
 /// - `camps.jsonl`: at the same moments, a line per camp: where it stands and what it has.
 /// - `events.jsonl`: the chronicle, a line per event as it happens.

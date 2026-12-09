@@ -97,31 +97,59 @@ inline constexpr float boldness_range[2]{.5f, 1.5f}, sociability_range[2]{.5f, 2
 /// Whether the genes a line carries of `temperament` (all but its diligence) are the defaults.
 bool usual(const Temperament &temperament);
 
-/// Genes beside the brain that a line carries, in the order the formats store them as one
-/// list: the body's size, elongation, hue and pattern, then the temperament's boldness,
-/// curiosity and sociability. A gene added later goes at the end, and a reader fills the genes
-/// a file lacks with their defaults, so a file of fewer genes still reads and a new gene needs
-/// no new version.
-inline constexpr std::size_t body_gene_count = 4, line_gene_count = body_gene_count + 3;
+/// How fast a line changes (#650): its mutation chance and strength as factors of
+/// WorldSettings::mutation_chance and mutation_strength, within mutation_range. A child's brain
+/// mutates with the settings times its own factors, and its body and temperament drift by
+/// steps scaled by its strength factor. Both are 1 for every line until
+/// WorldSettings::mutation_adaptation lets them change at birth (adapted()), so that how fast
+/// a line changes is itself inherited and selected: its evolvability.
+struct Mutation {
+    float chance{1}, strength{1};
+
+    bool operator==(const Mutation &) const = default;
+};
+
+/// The factors a mutation gene can have: a factor of 1/8 to 8 of the world's chance and
+/// strength. adapted() keeps a gene within it, and genes_from() refuses one outside it.
+inline constexpr float mutation_range[2]{.125f, 8};
+
+/// WorldSettings::mutation_adaptation with `--evolve-mutation`: a step of standard deviation
+/// 0.2 in the logarithm, so that a factor moves by about a fifth per generation and crosses
+/// its range in a few dozen generations of selection, not in one.
+inline constexpr float evolved_mutation_adaptation = 0.2f;
+
+/// Whether `mutation` is the default, factors of 1.
+bool usual(const Mutation &mutation);
+
+/// Genes beside the brain that a line carries, in the order the formats store them as one list: the
+/// body's size, elongation, hue and pattern, then the temperament's boldness, curiosity and
+/// sociability, then the mutation's chance and strength. A gene added later goes at the end, and a
+/// reader fills the genes a file lacks with their defaults, so a file of fewer genes still reads
+/// and a new gene needs no new version.
+inline constexpr std::size_t body_gene_count = 4, line_gene_count = body_gene_count + 3 + 2;
 
 /// The genes beside the brain of a line.
 struct LineGenes {
     Body body{};
     /// Its diligence is not among them and stays 0.
     Temperament temperament{};
+    Mutation mutation{};
 
     bool operator==(const LineGenes &) const = default;
 };
 
-/// The genes of `body` and `temperament` in the order of the list: the body's four, and the
-/// temperament's three only when it is not usual(), so that a file whose temperaments are all
-/// the defaults is written as it was before temperaments were genes.
-std::vector<float> genes_of(const Body &body, const Temperament &temperament = {});
+/// The genes of `body`, `temperament` and `mutation` in the order of the list: the body's
+/// four; the temperament's three when it or the mutation is not usual(); and the mutation's two
+/// when it is not usual(). A file whose temperaments and mutations are all the defaults is so
+/// written as it was before they were genes, and a gene keeps its position in the list.
+std::vector<float> genes_of(const Body &body, const Temperament &temperament = {},
+                            const Mutation &mutation = {});
 /// What `genes` describe, the first of them in the list's order; a gene that `genes` lacks
 /// keeps its default. Nothing when there are more genes than the list has, or when a gene is
 /// out of its range: a size outside size_range, an elongation outside elongation_range, a hue
 /// outside [0, 1), a pattern outside [0, 1], a boldness outside boldness_range, a curiosity
-/// outside [0, 1] or a sociability outside sociability_range.
+/// outside [0, 1], a sociability outside sociability_range, or a mutation factor outside
+/// mutation_range.
 std::optional<LineGenes> genes_from(std::span<const float> genes);
 
 /// `body` of a child: its hue turned, its pattern, size and elongation moved by normal steps of
@@ -135,5 +163,11 @@ Body drifted(const Body &body, std::mt19937 &random, float drift);
 /// range; its diligence is left as it is. With a drift of zero `temperament` itself, and
 /// nothing is drawn.
 Temperament drifted(const Temperament &temperament, std::mt19937 &random, float drift);
+
+/// `mutation` of a child, by the self-adaptation of evolution strategies (Schwefel): its chance
+/// and then its strength each multiplied by a log-normal step, `exp(adaptation * N(0, 1))`, a
+/// draw of `random` each, and kept within mutation_range. The exponential is kinetra::exp, the
+/// same on every platform. With an adaptation of zero `mutation` itself, and nothing is drawn.
+Mutation adapted(const Mutation &mutation, std::mt19937 &random, float adaptation);
 
 } // namespace evo
