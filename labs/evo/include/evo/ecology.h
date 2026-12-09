@@ -3,6 +3,7 @@
 #include <kinetra/simulation/cell_grid.h>
 #include <kinetra/simulation/geometry.h>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -25,6 +26,11 @@ enum class Ecology : std::uint8_t { pieces, flow };
 std::string_view ecology_name(Ecology ecology);
 /// The ecology that `name` spells, or nothing for any other word.
 std::optional<Ecology> ecology_named(std::string_view name);
+
+/// The levels of the food web above the plants, as the ledger splits the creatures' books
+/// (#653 step 3): grazers eat fruit, hunters catch grazers.
+enum class Level : std::uint8_t { grazers, hunters };
+inline constexpr std::size_t level_count = 2;
 
 /// Energy outside the creatures is counted in whole quanta of 2^-16 units (#653), so that its
 /// books balance exactly in integers.
@@ -127,6 +133,15 @@ struct Ledger {
     /// in the open world's squares revealed after the start, and weathered from rock.
     std::int64_t soil{}, plant_grains{}, fruit_grains{}, litter_grains{}, body_grains{}, lost_grains{},
         grains_at_start{}, grains_arrived{}, grains_explored{}, weathered{};
+    /// Parts of the flows above, which no equation needs but the flows panel and the
+    /// observatory show (#653 step 3), in quanta: what the plants burnt into heat (the rest of
+    /// `heat` is the litter's decay), and what of the plants and fruit went into the litter.
+    std::int64_t respired{}, died{};
+    /// Per Level, in units: the energy its creatures took from a source other than an import
+    /// (fruit for grazers, a catch for hunters), and what they burnt or lost into heat (a part
+    /// of `body_heat`); in quanta, what its dead passed to the litter (a part of `returned`).
+    std::array<double, level_count> intake{}, level_heat{};
+    std::array<std::int64_t, level_count> level_returned{};
 
     /// `at_start + light + imported + explored + returned + sown - (plants + fruit + litter +
     /// heat + eaten)`: zero when balanced.
@@ -144,6 +159,31 @@ struct Ledger {
                (grains_at_start + grains_arrived + grains_explored + weathered);
     }
 };
+
+/// What flowed through a world of `flow` between two states of its ledger (#653 step 3): what
+/// the flows panel draws and the observatory writes for a minute. Energy in units, grains whole.
+struct Flows {
+    /// Energy the plants took from the light, burnt, and passed with their fruit into the litter.
+    double light{}, respired{}, died{};
+    /// Energy the litter decayed into heat.
+    double decayed{};
+    /// Per Level: energy taken in (fruit, catches), burnt into heat, and passed by the dead to
+    /// the litter.
+    std::array<double, level_count> intake{}, heat{}, returned{};
+    /// Energy that arrived from outside the books (the hand's food), in squares revealed, and
+    /// that sowers passed to their fields.
+    double imported{}, explored{}, sown{};
+    /// Grains weathered from rock, and lost to smoke and erosion.
+    std::int64_t weathered{}, lost{};
+
+    /// The share of the light the plants took that the grazers took in, and of that the
+    /// hunters: the trophic efficiency of each level. Nothing when the level below took none.
+    std::optional<double> grazer_efficiency() const;
+    std::optional<double> hunter_efficiency() const;
+};
+
+/// The flows from `before` to `after`, two ledgers of one world, `before` the earlier.
+Flows flows_between(const Ledger &before, const Ledger &after);
 
 /// The star of a world of `flow` at one tick: its light, from 0 at night to 1 at noon, the
 /// temperature in kelvin, and the factor its rates are scaled by (Arrhenius).
@@ -174,6 +214,23 @@ struct PlantBlock {
 
     /// Empty cells of `cell_size` over `box`, none of them ground.
     PlantBlock(kinetra::Aabb box, float cell_size);
+};
+
+/// What a Plants holds beyond its settings, as a stored world keeps it (#653 step 3): its
+/// blocks with their cells and whether each is awake, the open world's square of each block,
+/// the ledger, the fruit budget's state, the counts of sleeps and wakes, and the plants' random
+/// stream. The marks are not part of it: the world sets them before every update.
+struct PlantsState {
+    /// The blocks in the order they were made, their marks clear.
+    std::vector<PlantBlock> blocks;
+    /// In the open world, the square of each block as (column, row), in the blocks' order;
+    /// empty in an enclosed world.
+    std::vector<std::pair<int, int>> squares;
+    Ledger ledger;
+    /// The share of fruit_rate that holds this second, and the chances summed so far in it.
+    double fruit_share{1}, chances{};
+    std::uint64_t sleeps{}, wakes{};
+    std::mt19937 random;
 };
 
 /// A disc of the layer that settling changes (#653 step 2b): every cell whose center lies
@@ -216,6 +273,18 @@ class Plants {
     /// `square_size` must be a whole number of cells (World::validate() checks it).
     Plants(const FlowSettings &flow, float square_size, int ticks_per_second, float food_energy,
            float food_radius, std::uint32_t seed);
+
+    /// A layer of `flow` as `state` holds it, for a world of `ticks_per_second` whose pieces of
+    /// food hold `food_energy` and have `food_radius`, at tick `ticks` (whose star it shines
+    /// with until the next update): of the open world for a `square_size` above zero, as the
+    /// second constructor, else of an enclosed world. Throws std::invalid_argument for a state
+    /// that is not of such a layer: no block or more than one for an enclosed world, squares
+    /// that are not one per block, twice the same square, or a block whose cells are not of
+    /// `flow`'s size.
+    Plants(const FlowSettings &flow, float square_size, int ticks_per_second, float food_energy,
+           float food_radius, std::uint64_t ticks, PlantsState state);
+    /// The layer's state, as the third constructor takes it.
+    PlantsState state() const;
 
     /// Makes the block of the open world's square `square` (rows and columns of
     /// `square_size`, as kinetra::grid_cell() counts them), its cells of ground as
@@ -283,11 +352,12 @@ class Plants {
     /// or went to (negative) other than heat: what of `source` it did not take goes to heat.
     /// `imported` books the source as an import; otherwise it comes from fruit already booked
     /// as eaten, or from (or goes to) another body, whose own booking has the opposite source.
-    void book_body(float before, float after, double source, bool imported);
+    /// `level` is the creature's, for the ledger's split by level.
+    void book_body(float before, float after, double source, bool imported, Level level = Level::grazers);
     /// Books a creature of `energy` and `grains` that dies at `point`: its energy goes to the
     /// litter of its cell in whole quanta, what is less than a quantum (or below zero, for a
     /// starved body) to heat, and its grains to the litter as well.
-    void book_death(float energy, std::int32_t grains, kinetra::Vec2 point);
+    void book_death(float energy, std::int32_t grains, kinetra::Vec2 point, Level level = Level::grazers);
 
     const FlowSettings &flow() const { return flow_; }
     const Star &star() const { return star_; }

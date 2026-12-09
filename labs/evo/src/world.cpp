@@ -596,7 +596,8 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
     // A founder arrives from outside the books.
     if (plants_) {
-        plants_->book_body(0, creature.energy, static_cast<double>(creature.energy), true);
+        plants_->book_body(0, creature.energy, static_cast<double>(creature.energy), true,
+                           level_of(founder.role));
         creature.grains = grains_of(settings_.flow.birth_grains, scale_of(founder.body).mass);
         plants_->import_grains(creature.grains);
     }
@@ -1167,7 +1168,8 @@ void World::eat(Creature &creature) {
             const auto kept = std::min(plants_->fruit_grains(), room);
             creature.grains += kept;
             plants_->eat_fruit(food_[piece], kept);
-            plants_->book_body(before, creature.energy, static_cast<double>(settings_.food_energy), false);
+            plants_->book_body(before, creature.energy, static_cast<double>(settings_.food_energy), false,
+                               level_of(creature.role));
         }
         ++creature.eaten;
         ++tally_.eaten;
@@ -1223,10 +1225,10 @@ void World::take_share(Creature &hunter, Creature &prey) {
     const float limit = settings_.energy_limit * scale_of(hunter.body).mass;
     const float held = prey.energy, gain = flow.catch_share * std::max(0.f, prey.energy);
     prey.energy -= gain;
-    plants_->book_body(held, prey.energy, -static_cast<double>(gain), false);
+    plants_->book_body(held, prey.energy, -static_cast<double>(gain), false, level_of(prey.role));
     const float before = hunter.energy;
     hunter.energy = std::min(limit, hunter.energy + gain);
-    plants_->book_body(before, hunter.energy, static_cast<double>(gain), false);
+    plants_->book_body(before, hunter.energy, static_cast<double>(gain), false, level_of(hunter.role));
     // Grains likewise, up to what the hunter's body holds; the rest of its share is dung.
     const auto share = static_cast<std::int32_t>(
         std::min(static_cast<double>(flow.catch_share) * static_cast<double>(prey.grains),
@@ -1267,7 +1269,7 @@ void World::breed_and_die() {
         const float before = parent.energy;
         parent.energy -= settings_.birth_energy * mass;
         if (plants_)
-            plants_->book_body(before, parent.energy, 0, false);
+            plants_->book_body(before, parent.energy, 0, false, level_of(parent.role));
         ++parent.children;
         if (settings_.reward_rate > 0)
             parent.mind.reward += rewards::child;
@@ -1278,7 +1280,7 @@ void World::breed_and_die() {
         child.facing = -parent.facing;
         child.energy = settings_.birth_energy * mass;
         if (plants_)
-            plants_->book_body(0, child.energy, 0, false);
+            plants_->book_body(0, child.energy, 0, false, level_of(parent.role));
         parent.grains -= grains;
         child.grains = grains;
         // How fast it changes it has from its parent, adapted first (Schwefel's order), so
@@ -1325,7 +1327,7 @@ void World::breed_and_die() {
             record_death(creatures_[index], Cause::caught);
             if (plants_)
                 plants_->book_death(creatures_[index].energy, creatures_[index].grains,
-                                    creatures_[index].position);
+                                    creatures_[index].position, level_of(creatures_[index].role));
             drop_materials(creatures_[index]);
             drop_carried(creatures_[index]);
         }
@@ -1338,7 +1340,7 @@ void World::breed_and_die() {
         ++(starved ? tally_.starved : tally_.aged);
         record_death(creature, starved ? Cause::starved : Cause::aged);
         if (plants_)
-            plants_->book_death(creature.energy, creature.grains, creature.position);
+            plants_->book_death(creature.energy, creature.grains, creature.position, level_of(creature.role));
         drop_materials(creature);
         drop_carried(creature);
         return true;
@@ -1553,7 +1555,7 @@ void World::tick() {
         creature.energy -=
             (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) * dt;
         if (plants_)
-            plants_->book_body(held, creature.energy, 0, false);
+            plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
         creature.age += dt;
     }
     if (settings_.bodies) {

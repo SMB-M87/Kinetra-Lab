@@ -98,6 +98,30 @@ def summarize_seed(directory: Path) -> list[dict]:
     return [tribes[key] for key in sorted(tribes)]
 
 
+def summarize_flows(directory: Path) -> dict | None:
+    """A seed's energy flows from its ledger.jsonl, written only under --ecology flow (#653): the light
+    the plants took, what the grazers and hunters took in, summed over the run, and the trophic efficiency
+    of each level over the run (None where the level below took in nothing). None without a ledger."""
+    path = directory / "ledger.jsonl"
+    if not path.exists():
+        return None
+    light = eaten = caught = 0.0
+    seconds = 0.0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        light += row["flows"]["light"]
+        eaten += row["flows"]["eaten"]
+        caught += row["flows"]["caught"]
+        seconds = row["seconds"]
+    return {"seconds": seconds, "light": light, "eaten": eaten, "caught": caught,
+            "efficiency_grazers": eaten / light if light > 0 else None,
+            "efficiency_hunters": caught / eaten if eaten > 0 else None}
+
+
+def percent(share: float | None) -> str:
+    return "" if share is None else f"{100 * share:.2f}%"
+
+
 def write_summary(output: Path, runs: list[Run]) -> None:
     with open(output / "runs.jsonl", "w", encoding="utf-8") as file:
         for run in runs:
@@ -129,6 +153,21 @@ def write_summary(output: Path, runs: list[Run]) -> None:
             alive = sum(1 for row in of if row["living"] > 0)
             mean = sum(row["living"] for row in of) / len(of)
             lines.append(f"| {school} | {alive} of {len(of)} | {mean:.1f} |")
+    flows = []
+    for run in runs:
+        summed = summarize_flows(output / f"seed-{run.seed}")
+        if summed is not None:
+            flows.append({"seed": run.seed, **summed})
+    # Only runs of --ecology flow keep a ledger: a run of pieces writes no flows.jsonl.
+    if flows:
+        with open(output / "flows.jsonl", "w", encoding="utf-8") as file:
+            for row in flows:
+                file.write(json.dumps(row) + "\n")
+        lines += ["", "| Seed | Light taken | Eaten | Caught | Plants to grazers | Grazers to hunters |",
+                  "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+        for row in flows:
+            lines.append(f"| {row['seed']} | {row['light']:.0f} | {row['eaten']:.0f} | {row['caught']:.1f} | "
+                         f"{percent(row['efficiency_grazers'])} | {percent(row['efficiency_hunters'])} |")
     (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

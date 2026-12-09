@@ -63,6 +63,14 @@ class QuantityTests(unittest.TestCase):
         self.assertEqual(values["starved"], [5.0, 0.0])
         self.assertEqual(values["aged"], [2.0, 3.0])
         self.assertEqual(values["caught"], [1.0, 2.0])
+        # Without flows.jsonl, a run of pieces, there are no efficiencies.
+        self.assertEqual(values["efficiency_grazers"], [])
+        flows = [{"seed": 1, "efficiency_grazers": 0.01, "efficiency_hunters": None},
+                 {"seed": 2, "efficiency_grazers": 0.02, "efficiency_hunters": 0.1},
+                 {"seed": 3, "efficiency_grazers": 0.5, "efficiency_hunters": 0.5}]
+        values = distill.seed_quantities(runs, rows, flows)
+        self.assertEqual(values["efficiency_grazers"], [0.01, 0.02])
+        self.assertEqual(values["efficiency_hunters"], [0.1])
 
 
 class SweepTests(unittest.TestCase):

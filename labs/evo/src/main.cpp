@@ -67,7 +67,7 @@ constexpr const char *usage =
     "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
-    "[--movement glide|body]\n"
+    "[--movement glide|body] [--ecology pieces|flow]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
@@ -978,21 +978,20 @@ int main(int argc, char **argv) {
         if (keep_world && (duel || load))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
                                         "not one of --duel or --load");
-        if (keep_world && ecology == evo::Ecology::flow)
-            throw std::invalid_argument("--save-world cannot store a world of --ecology flow yet");
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
         if ((from_world || open_world) &&
             (seed_given || habitat_given || schools || graduates || load || duel || hunters || hunter_count ||
-             settle || tools || patches || handicap || crafts || diligence || drift || ecology))
+             settle || tools || patches || handicap || crafts || diligence || drift))
             throw std::invalid_argument("--load-world and --open-world go on with a stored world, which has "
                                         "its own seed, habitat, founders and shape: they only take "
                                         "--seconds, --report, "
                                         "--save, --save-every, --save-world, --observe, --code, --frames, "
                                         "--record, --speed, --brain, --imitation, --experience, "
                                         "--no-bodies, --body-drift, --temperament-drift, "
-                                        "--evolve-mutation, --brain-kind, --reward and --movement");
+                                        "--evolve-mutation, --brain-kind, --reward, --movement and "
+                                        "--ecology");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -1060,6 +1059,12 @@ int main(int argc, char **argv) {
             if (movement == evo::Movement::glide && stored->settings().movement == evo::Movement::body)
                 throw std::invalid_argument("This world is of bodies, which --movement glide would drop: "
                                             "leave --movement out, or pass --movement body");
+            // A stored world keeps its ecology: an explicit other one is refused rather than ignored.
+            if (ecology && *ecology != stored->settings().ecology)
+                throw std::invalid_argument("This world is of --ecology " +
+                                            std::string(evo::ecology_name(stored->settings().ecology)) +
+                                            ", which it keeps: leave --ecology out, or pass --ecology " +
+                                            std::string(evo::ecology_name(stored->settings().ecology)));
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
@@ -1067,6 +1072,8 @@ int main(int argc, char **argv) {
                       << (from_world ? *from_world : "this release") << '\n';
             if (stored->settings().movement == evo::Movement::body)
                 std::cout << "Movement: bodies\n";
+            if (stored->settings().ecology == evo::Ecology::flow)
+                std::cout << "Ecology: flow, a star and plants that bear the food\n";
         } else {
             start =
                 duel   ? read_duel(*duel)

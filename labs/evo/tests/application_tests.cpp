@@ -722,3 +722,42 @@ TEST_CASE("a body going straight is drawn without lean or swing (#652)") {
         CHECK(drawn.swing == 0);
     }
 }
+
+TEST_CASE("under flow the application keeps the flows of each whole minute, from a whole minute on (#653)") {
+    evo::WorldSettings settings;
+    settings.ecology = evo::Ecology::flow;
+    evo::World world(settings, 3, wanderers());
+    // Stored half a minute in: its first whole minute is its second.
+    evo::testing::run(world, 30 * 60);
+    std::istringstream in(evo::testing::stored(world));
+    evo::Application application(evo::World::restored(in, settings));
+    auto camera = window();
+    application.ups = 60;
+    const auto run_to = [&](double seconds) {
+        while (application.world().seconds() < seconds - 1e-6)
+            application.advance(1.0 / 60, {}, camera);
+    };
+    const auto at_start = application.world().plants()->ledger();
+    run_to(60);
+    CHECK_FALSE(application.minute_flows());
+    const auto at_minute = application.world().plants()->ledger();
+    run_to(120);
+    const auto &minute = application.minute_flows();
+    REQUIRE(minute);
+    CHECK(minute->minute == 2);
+    const auto flows = evo::flows_between(at_minute, application.world().plants()->ledger());
+    CHECK(minute->flows.light == flows.light);
+    CHECK(minute->flows.intake[0] == flows.intake[0]);
+    CHECK(minute->flows.light < evo::flows_between(at_start, application.world().plants()->ledger()).light);
+    double held = 0;
+    for (const auto &creature : application.world().creatures())
+        held += creature.energy;
+    CHECK(minute->grazers == doctest::Approx(held));
+    // A world of pieces keeps none.
+    evo::Application pieces(3, wanderers());
+    pieces.ups = 3600;
+    for (int frame = 0; frame < 3; ++frame)
+        pieces.advance(1, {}, camera);
+    CHECK(pieces.world().seconds() >= 60);
+    CHECK_FALSE(pieces.minute_flows());
+}

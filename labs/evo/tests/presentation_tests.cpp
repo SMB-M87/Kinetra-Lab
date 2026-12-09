@@ -9,6 +9,7 @@
 #include "test_worlds.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1319,4 +1320,89 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
     const auto fill = evo::creature_color(1, long_body);
     CHECK(is_color(pixel_at(runtime, tail), fill, brightness));
     CHECK_FALSE(is_color(pixel_at(runtime, other), fill, brightness));
+}
+
+TEST_CASE("under flow the statistics show the flows panel of the last whole minute (#653)") {
+    kinetra::Runtime runtime("Evo flows", 1280, 800);
+    runtime.reader().read_back(true);
+    // The panel keeps above the statistics' lines, and hides in a window too low for it.
+    CHECK_FALSE(evo::flows_panel({1280, 300}, 7));
+    const auto placed = evo::flows_panel(runtime.camera.viewport, 2);
+    REQUIRE(placed);
+    const auto panel = *placed;
+    CHECK(panel.bounds.max.y <= kinetra::hud::line_top(runtime.camera.viewport, 2));
+    CHECK(panel.bounds.min.y >= evo::flows_panel_clear_top);
+    for (const int lines : {2, 3, 4, 7}) {
+        const auto above = evo::flows_panel({1280, 800}, lines);
+        REQUIRE(above);
+        CHECK(above->bounds.max.y <= kinetra::hud::line_top({1280, 800}, lines));
+    }
+    const auto band_rows = [&](std::size_t box, kinetra::Color color) {
+        // The rows between box and the next with a pixel of `color`: the band, whose units are
+        // written on it.
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        int rows = 0;
+        for (float y = panel.boxes[box].min.y; y < panel.boxes[box].max.y; y += 1 / scale) {
+            bool found = false;
+            for (float x = panel.boxes[box].max.x + 1; x < panel.boxes[box + 1].min.x - 1 && !found;
+                 x += 1 / scale)
+                found =
+                    is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), color);
+            rows += found;
+        }
+        return rows;
+    };
+    for (const auto ecology : {evo::Ecology::pieces, evo::Ecology::flow}) {
+        CAPTURE(evo::ecology_name(ecology));
+        evo::WorldSettings settings;
+        settings.ecology = ecology;
+        settings.hunters = 4;
+        std::mt19937 random(2);
+        const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
+                                                 {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter}};
+        REQUIRE(evo::statistics_lines(evo::World(settings, 2, founders)) == 2);
+        auto session = evo::create_session(2, founders, settings);
+        auto &application = session->application();
+        application.ups = 600;
+        kinetra::SyntheticInput input;
+        const auto frame = [&](double elapsed) {
+            REQUIRE(runtime.poll(false));
+            session->advance(elapsed, input.next_frame(), runtime.camera);
+            session->render(runtime);
+        };
+        frame(0);
+        CHECK_FALSE(application.minute_flows());
+        // Before its first whole minute the panel is its title only.
+        CHECK(band_rows(0, evo::light_flow_color) == 0);
+        while (application.world().seconds() < 61)
+            frame(0.1);
+        if (ecology == evo::Ecology::pieces) {
+            CHECK_FALSE(application.minute_flows());
+            CHECK(band_rows(0, evo::light_flow_color) == 0);
+            continue;
+        }
+        const auto &minute = application.minute_flows();
+        REQUIRE(minute);
+        CHECK(minute->minute == 1);
+        CHECK(minute->flows.light > 0);
+        // Each band as tall as its energy says, on the scale of the minute's largest.
+        const auto light = band_rows(0, evo::light_flow_color), eaten = band_rows(1, evo::plants_flow_color);
+        CHECK(light >= static_cast<int>(evo::flows_band_most) - 2);
+        CHECK(eaten > 0);
+        CHECK(eaten < light);
+        CHECK(std::abs(static_cast<float>(eaten) -
+                       evo::flows_band(minute->flows.intake[0], minute->flows.light)) <= 2);
+        // The litter's and the heat's bars, below the levels.
+        CHECK(lit_pixels(runtime, panel.litter.min, panel.litter.max) > 0);
+        CHECK(lit_pixels(runtime, panel.heat.min, panel.heat.max) > 0);
+        // A restart starts the minutes again.
+        application.restart();
+        frame(0);
+        CHECK_FALSE(application.minute_flows());
+    }
+    CHECK(evo::flows_band(0, 10) == 0);
+    CHECK(evo::flows_band(10, 10) == evo::flows_band_most);
+    CHECK(evo::flows_band(1e-9, 10) == evo::flows_band_least);
+    CHECK(evo::flows_band(2.5, 10) == doctest::Approx(evo::flows_band_most / 2));
 }
