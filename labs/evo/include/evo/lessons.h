@@ -10,10 +10,12 @@
 namespace evo {
 
 /// One observed decision of a teacher: what it perceived and what it then did, in the terms
-/// of a creature of this lab (evo::senses, Action).
+/// of a creature of this lab (evo::senses, Action), and the objects near it that a mind
+/// attends to (evo::objects), which a reflex brain ignores.
 struct Lesson {
     Senses senses{};
     Action action;
+    Objects objects{};
 };
 
 /// The lessons of a school, in the order they were recorded.
@@ -39,8 +41,9 @@ struct SchoolReport {
 float mean_error(const Brain &brain, std::span<const Lesson> lessons);
 
 /// Teaches `brain` to imitate `lessons`: `schooling.steps` times one lesson, drawn with one
-/// draw of `random`, and one step of Brain::learn. The same brain, lessons and generator state
-/// give the same graduate. Changes nothing for no lessons.
+/// draw of `random`, and one step of Brain::learn; a mind from rest, with its attention taught
+/// (Brain::Teaching::school). The same brain, lessons and generator state give the same
+/// graduate. Changes nothing for no lessons.
 SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schooling &schooling,
                    std::mt19937 &random);
 

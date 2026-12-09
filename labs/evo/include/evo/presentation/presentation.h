@@ -35,6 +35,14 @@ kinetra::Vec2 brain_unit(kinetra::Vec2 viewport, std::size_t unit);
 /// The color of a slow unit's frame in the brain panel.
 inline constexpr kinetra::Color slow_unit_color{0.35f, 0.95f, 0.75f};
 
+/// Where a mind's attention is listed, below the brain panel: a row per object slot with its
+/// kind, its weight as a number and as a bar, the slot with the most attention in
+/// attention_color. In the habitat a line of attention_color runs from a selected mind to the
+/// object it attends to most, as wide as one pixel plus six times its weight.
+kinetra::Aabb attention_panel(kinetra::Vec2 viewport);
+/// The color of a mind's attention in the habitat and the panel.
+inline constexpr kinetra::Color attention_color{0.95f, 0.45f, 0.95f};
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 

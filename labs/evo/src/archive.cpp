@@ -18,10 +18,21 @@ constexpr std::string_view magic = "evo-snapshot", layout = "senses";
 /// they are not the defaults, version 5 a generation of minds (#651): a line `brain` with the
 /// kind and layout of its brains in place of `senses`. A snapshot is written in the lowest
 /// version that holds it, and versions 3 to 5 are read. A generation keeps no mind's state:
-/// a founder starts at rest.
+/// a founder starts at rest. A generation of minds written before attention (#651 step 2)
+/// has no attention slots in its layout and fewer genes; it reads with its attention zero.
 constexpr int plain_version = 3, genes_version = 4, version = 5;
 /// More creatures than any meadow holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_creatures = 1'000'000;
+
+/// Whether a brain of `kind` with `slots` attention slots is one this program reads, and if so
+/// the genes each holds into `genes`.
+bool held_by(BrainKind kind, std::uint64_t slots, std::size_t &genes) {
+    const auto held = mind_genes(static_cast<std::size_t>(slots));
+    if (!held || slots > mind::attention_slots)
+        return false;
+    genes = kind == BrainKind::mind ? *held : gene_count;
+    return true;
+}
 
 [[noreturn]] void refuse(const std::string &what) {
     record::refuse("snapshot", what);
@@ -94,6 +105,7 @@ Snapshot read(std::istream &in) {
         refuse("this program reads versions " + std::to_string(plain_version) + " to " +
                std::to_string(version));
     auto brain_kind = BrainKind::reflex;
+    std::size_t genes_held = gene_count;
     auto brain = keyed_line(in, read_version >= version ? "brain" : layout);
     if (read_version >= version) {
         std::string name;
@@ -107,7 +119,7 @@ Snapshot read(std::istream &in) {
         number(brain, "the number of hidden units", most32) != hidden_count ||
         number(brain, "the number of outputs", most32) != output_count ||
         (read_version >= version &&
-         number(brain, "the number of attention slots", most32) != mind::attention_slots))
+         !held_by(brain_kind, number(brain, "the number of attention slots", most32), genes_held)))
         refuse("its brains have another layout than this program's " + std::to_string(senses::count) +
                " senses, " + std::to_string(hidden_count) + " hidden units and " +
                std::to_string(output_count) + " outputs");
@@ -133,12 +145,12 @@ Snapshot read(std::istream &in) {
         line >> energy >> age >> genes;
         creature.energy = float_of(energy, where + "'s energy");
         creature.age = float_of(age, where + "'s age");
-        const auto genes_held = gene_count_of(brain_kind);
         if (genes.size() != genes_held * 8)
             refuse(where + "'s genome does not hold " + std::to_string(genes_held) + " genes");
         std::vector<float> genome(genes_held);
         for (std::size_t gene = 0; gene < genes_held; ++gene)
             genome[gene] = float_of(std::string_view(genes).substr(gene * 8, 8), where + "'s gene");
+        genome.resize(gene_count_of(brain_kind), 0.f);
         creature.brain = creature.learned = Brain(brain_kind, std::move(genome));
         if (read_version >= genes_version) {
             std::string body;

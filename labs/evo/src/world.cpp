@@ -555,12 +555,13 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     }
 }
 
-Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from) const {
-    return senses_near(creature, heard_from, nullptr);
+Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from,
+                        Objects *objects) const {
+    return senses_near(creature, heard_from, nullptr, objects);
 }
 
-Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from,
-                          Places *places) const {
+Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from, Places *places,
+                          Objects *objects) const {
     std::vector<std::size_t> none;
     // Every body within the farther of seeing and hearing; sense() tells the two apart.
     const float within = sense_within(settings_, places ? places->largest : largest_radius());
@@ -570,8 +571,8 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     const auto consider = [&](std::size_t index) {
         const auto &other = creatures_[index];
         if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
-            near.push_back(
-                {other.position, radius_of(other), other.role == Role::hunter, other.action.call, other.id});
+            near.push_back({other.position, radius_of(other), other.role == Role::hunter, other.action.call,
+                            other.id, other.velocity, other.tribe == creature.tribe});
     };
     if (places) {
         // The listed neighbors hold every creature within `within`, in index order, as a
@@ -627,7 +628,11 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     }
     const auto shapes = local ? std::span<const kinetra::ConvexShape>(local_obstacles.data(), used)
                               : std::span<const kinetra::ConvexShape>(obstacles_);
-    auto felt = sense(sensor, near, shapes, settings_.sense, heard_from);
+    std::vector<kinetra::Vec2> own_fires;
+    if (objects && !places)
+        own_fires = fires();
+    auto felt =
+        sense(sensor, near, shapes, settings_.sense, heard_from, objects, places ? places->fires : own_fires);
     if (creature.handicap == Handicap::deaf) {
         felt[senses::heard_forward] = felt[senses::heard_left] = felt[senses::heard_loud] = 0;
         if (heard_from)
@@ -664,10 +669,13 @@ void World::decide() {
         }
     }
     index_places();
+    // Only a mind attends to the objects near (#651): a world of reflex brains looks for none.
+    const bool minds = settings_.brain_kind == BrainKind::mind;
     for (auto &creature : creatures_) {
-        creature.felt = senses_near(creature, &creature.heard_from, &places_);
-        creature.action = creature.learned.decide(creature.felt, creature.mind,
-                                                  mood_of(creature.temperament, settings_.diligence));
+        creature.felt =
+            senses_near(creature, &creature.heard_from, &places_, minds ? &creature.seen : nullptr);
+        creature.action = creature.learned.decide(
+            creature.felt, creature.mind, mood_of(creature.temperament, settings_.diligence), creature.seen);
         if (creature.handicap == Handicap::mute)
             creature.action.call = 0;
     }
@@ -722,6 +730,15 @@ void World::index_places() {
         for (const auto &obstacle : obstacles_)
             bounds.push_back(shape_bounds(obstacle));
     places_.obstacles.rebuild(bounds);
+    places_.fires = fires();
+}
+
+std::vector<kinetra::Vec2> World::fires() const {
+    std::vector<kinetra::Vec2> burning;
+    for (const auto &camp : camps_)
+        if (camp.fire)
+            burning.push_back(camp.center);
+    return burning;
 }
 
 void World::imitate() {
@@ -739,7 +756,7 @@ void World::imitate() {
                   });
         if (model)
             pupil.learned.learn(model->felt, model->action, settings_.imitation_rate, pupil.mind,
-                                mood_of(pupil.temperament, settings_.diligence));
+                                mood_of(pupil.temperament, settings_.diligence), model->seen);
     }
 }
 
@@ -1220,7 +1237,7 @@ void World::tick() {
         if (creature.exploring && creature.eaten != eaten_before) {
             // One lesson per decision, even if the same short move reaches several meals.
             creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
-                                   mood_of(creature.temperament, settings_.diligence));
+                                   mood_of(creature.temperament, settings_.diligence), creature.seen);
             creature.exploring = false;
         }
         // A body burns by Kleiber's law at rest and at its own top speed (BodyScale).

@@ -239,28 +239,29 @@ std::string_view handicap_name(evo::Handicap handicap) {
 /// The founders of a run for `seed` (evo::school::founders); prints what each school did, and
 /// which founders went to none.
 std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
-                                       std::optional<HunterSchool> hunters) {
+                                       std::optional<HunterSchool> hunters, evo::BrainKind kind) {
     const auto print = [](const evo::school::Graduation &pupil) {
         std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
                   << (pupil.hunter ? " for the hunters" : "") << ", error " << std::fixed
                   << std::setprecision(4) << pupil.report.before << " before and " << pupil.report.after
                   << " after\n";
     };
-    auto founders = evo::school::grazer_founders(seed, schools, print);
+    auto founders = evo::school::grazer_founders(seed, schools, print, kind);
     if (schools == Schools::none)
         std::cout << "School: none, the founders start with random brains\n";
     if (!hunters)
         return founders;
     if (*hunters == HunterSchool::random)
         std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
-    founders.push_back(evo::school::hunter_founder(seed, *hunters, print));
+    founders.push_back(evo::school::hunter_founder(seed, *hunters, print, kind));
     return founders;
 }
 
 /// The founders of a world of graduates: those of the release's stored schools, a tribe per
 /// habitat's school (evo::graduate_founders), and with `hunters` a hunter founder as
-/// founders_for() gives one. Prints which schools they are of.
-std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<HunterSchool> hunters) {
+/// founders_for() gives one, of `kind`. Prints which schools they are of.
+std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<HunterSchool> hunters,
+                                        evo::BrainKind kind) {
     const auto &schools = evo::stored_schools();
     auto founders = evo::graduate_founders(schools);
     std::cout << "Graduates: " << founders.size() << " of the schools of";
@@ -277,12 +278,14 @@ std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<Hunter
         // grazers' schools would print that the founders are random.
         if (*hunters == HunterSchool::random)
             std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
-        founders.push_back(
-            evo::school::hunter_founder(seed, *hunters, [](const evo::school::Graduation &pupil) {
+        founders.push_back(evo::school::hunter_founder(
+            seed, *hunters,
+            [](const evo::school::Graduation &pupil) {
                 std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
                           << " for the hunters, error " << std::fixed << std::setprecision(4)
                           << pupil.report.before << " before and " << pupil.report.after << " after\n";
-            }));
+            },
+            kind));
     }
     return founders;
 }
@@ -979,6 +982,8 @@ int main(int argc, char **argv) {
             if (brain_kind)
                 rules.brain_kind = *brain_kind;
         };
+        // The labs' schools teach pupils of the world's kind: minds learn attention there (#651).
+        const auto live_kind = brain_kind.value_or(evo::BrainKind::reflex);
         // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;
         Start start;
@@ -998,10 +1003,11 @@ int main(int argc, char **argv) {
                       << stored->creatures().size() << " creatures from "
                       << (from_world ? *from_world : "this release") << '\n';
         } else {
-            start = duel        ? read_duel(*duel)
-                    : load      ? loaded(*load)
-                    : graduates ? Start{graduates_for(seed, hunters), {}}
-                                : Start{founders_for(seed, schools.value_or(Schools::all), hunters), {}};
+            start = duel   ? read_duel(*duel)
+                    : load ? loaded(*load)
+                    : graduates
+                        ? Start{graduates_for(seed, hunters, live_kind), {}}
+                        : Start{founders_for(seed, schools.value_or(Schools::all), hunters, live_kind), {}};
             if (hunters)
                 start.settings.hunters = hunter_count.value_or(evo::school::default_hunters);
             if (patches)

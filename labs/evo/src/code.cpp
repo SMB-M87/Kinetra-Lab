@@ -23,11 +23,20 @@ constexpr std::size_t brain_payload = head + gene_count;
 /// A mind's code (#651): its kind, its layout (senses, hidden units, outputs, attention slots)
 /// and the role, then a scale per group of genes, so that a time constant does not cost the
 /// weights their precision: the sense, temperament and output weights; the recurrent weights;
-/// the time constants.
-constexpr std::size_t mind_head = 6, mind_groups = 3;
-constexpr std::array<std::size_t, mind_groups + 1> mind_group_starts{0, mind::recurrent, mind::times,
-                                                                     mind::count};
-constexpr std::size_t mind_payload = mind_head + 4 * mind_groups + mind::count;
+/// the time constants; the attention's weights (#651 step 2). A code of a mind written before
+/// attention has no attention slots and its first three groups; it decodes with its attention
+/// zero.
+constexpr std::size_t mind_head = 6;
+constexpr std::array<std::size_t, 5> mind_group_starts{0, mind::recurrent, mind::times, mind::first_count,
+                                                       mind::count};
+/// The bounds of the groups of a mind's genes with `slots` attention slots.
+std::span<const std::size_t> mind_groups(std::size_t slots) {
+    return std::span<const std::size_t>(mind_group_starts).first(slots == 0 ? 4 : 5);
+}
+std::size_t mind_payload(std::size_t slots) {
+    const auto starts = mind_groups(slots);
+    return mind_head + 4 * (starts.size() - 1) + starts.back();
+}
 
 [[noreturn]] void refuse(const std::string &what) {
     throw std::invalid_argument("Invalid creature code: " + what);
@@ -87,7 +96,7 @@ std::string encode(const Brain &brain, Role role, const Body &body, const Temper
     // A reflex brain is one group of genes; a mind's groups each take a scale of their own.
     const std::array<std::size_t, 2> reflex_group{0, gene_count};
     const auto starts =
-        mind ? std::span<const std::size_t>(mind_group_starts) : std::span<const std::size_t>(reflex_group);
+        mind ? mind_groups(mind::attention_slots) : std::span<const std::size_t>(reflex_group);
     std::vector<float> scales;
     for (std::size_t group = 0; group + 1 < starts.size(); ++group) {
         scales.push_back(
@@ -158,11 +167,12 @@ Decoded decode(std::string_view code) {
                " hidden units and " + std::to_string(bytes[at + 2]) + " outputs, and this program's " +
                std::to_string(senses::count) + ", " + std::to_string(hidden_count) + " and " +
                std::to_string(output_count));
-    if (mind && bytes.size() >= 5 && bytes[4] != mind::attention_slots)
+    if (mind && bytes.size() >= 5 && bytes[4] != 0 && bytes[4] != mind::attention_slots)
         refuse("its mind attends to " + std::to_string(bytes[4]) + " objects, and this program's to " +
                std::to_string(mind::attention_slots));
+    const std::size_t slots = mind && bytes.size() >= 5 ? bytes[4] : 0;
     // A code of version 2 or 3 says after the brain how many genes beside it follow, four bytes each.
-    const std::size_t brain_bytes = mind ? mind_payload : brain_payload;
+    const std::size_t brain_bytes = mind ? mind_payload(slots) : brain_payload;
     const std::size_t body_genes =
         with_genes && bytes.size() > brain_bytes ? std::size_t{bytes[brain_bytes]} : 0;
     const std::size_t payload = with_genes ? brain_bytes + 1 + 4 * body_genes : brain_bytes;
@@ -178,8 +188,7 @@ Decoded decode(std::string_view code) {
     if (bytes[role_at] > static_cast<std::uint8_t>(Role::hunter))
         refuse("its role " + std::to_string(bytes[role_at]) + " is unknown");
     const std::array<std::size_t, 2> reflex_group{0, gene_count};
-    const auto starts =
-        mind ? std::span<const std::size_t>(mind_group_starts) : std::span<const std::size_t>(reflex_group);
+    const auto starts = mind ? mind_groups(slots) : std::span<const std::size_t>(reflex_group);
     const std::size_t groups = starts.size() - 1, first_gene = role_at + 1 + 4 * groups;
     std::vector<float> genome(gene_count_of(mind ? BrainKind::mind : BrainKind::reflex));
     for (std::size_t part = 0; part < groups; ++part) {

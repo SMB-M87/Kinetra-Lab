@@ -60,6 +60,35 @@ inline constexpr std::size_t gene_count =
 /// The weights of a reflex brain, hidden layer first.
 using Genome = std::array<float, gene_count>;
 
+/// What a mind can attend to (#651): the objects nearest a creature, each as nine numbers in its
+/// own frame, as sense() fills them (evo/senses.h).
+///
+/// | Index | Meaning |
+/// | --- | --- |
+/// | `forward`, `left` | Unit direction to the object |
+/// | `near` | 1 touching, 0 at the sense range |
+/// | `closing` | How fast the gap between the two closes, as a share of the sensor's top speed; below zero
+/// while it opens | | `food`, `kin`, `stranger`, `hunter`, `fire` | 1 for the object's kind, 0 for the others
+/// |
+///
+/// `food` is what the sensor is drawn to (its attractor: food for a grazer, its prey for a
+/// hunter, where a teacher heads); `kin` a moving body of its own tribe, `stranger` one of
+/// another, `hunter` a hunter of any tribe; `fire` a camp's burning fire. Every object has
+/// exactly one kind; a slot without one is empty.
+namespace objects {
+inline constexpr std::size_t forward = 0, left = 1, near = 2, closing = 3, food = 4, kin = 5, stranger = 6,
+                             hunter = 7, fire = 8, count = 9, slots = 4;
+} // namespace objects
+
+/// One object a mind can attend to (see evo::objects).
+using Object = std::array<float, objects::count>;
+/// The objects nearest a creature at one decision, nearest first; the slots after the last
+/// object are empty (all zero).
+using Objects = std::array<Object, objects::slots>;
+
+/// Whether `object` holds an object: whether one of its kind flags is set.
+bool filled(const Object &object);
+
 /// Which network a brain is (#651). A world's brains are all of one kind
 /// (WorldSettings::brain_kind).
 ///
@@ -69,7 +98,9 @@ using Genome = std::array<float, gene_count>;
 ///   unit holds a state `y` that leaks toward its input with a time constant of its own,
 ///   `y = (1 - a) * y + a * input` with `a = 1 / tau` per decision, so slow units keep what
 ///   was sensed for a while; the input adds recurrent weights on every unit's squashed state
-///   and four weights on the creature's temperament (evo::Mood).
+///   and four weights on the creature's temperament (evo::Mood), and attention: a query from
+///   the senses and a key per object weigh the objects near (evo::Objects), and their weighted
+///   sum is nine more inputs of every unit.
 enum class BrainKind : std::uint8_t { reflex, mind };
 
 /// The name of `kind` as the program's arguments and the lab's files spell it: `reflex` or
@@ -82,14 +113,30 @@ std::optional<BrainKind> brain_kind_named(std::string_view name);
 /// so that a reflex brain converts to a mind by appending (Brain::as()). After it, per hidden
 /// unit its four temperament weights, then per hidden unit a recurrent weight on each unit's
 /// squashed state, then per hidden unit its time constant, in decisions; a time constant is
-/// read clamped to [least_time, most_time], so that 1 gives the input at once.
+/// read clamped to [least_time, most_time], so that 1 gives the input at once. Attention
+/// follows (step 2 of #651): per hidden unit a weight on each number of the attended value,
+/// then per part of the query a weight on each sense and a bias, then per part of the keys a
+/// weight on each number of an object and a bias.
+///
+/// The attention weight of object j is `(1 + squash(q . k_j))^2` over the sum of all filled
+/// slots', with `q` the query and `k_j` the object's key; an empty slot weighs zero, and with
+/// every slot empty the attended value is zero. A mind of step 1 (`first_count` genes, no
+/// slots) reads with every attention gene zero (mind_genes()).
 namespace mind {
-inline constexpr std::size_t temperament_inputs = 4, attention_slots = 0;
+inline constexpr std::size_t temperament_inputs = 4, attention_slots = objects::slots, query_size = 4;
 inline constexpr std::size_t temperament = gene_count,
                              recurrent = temperament + temperament_inputs * hidden_count,
-                             times = recurrent + hidden_count * hidden_count, count = times + hidden_count;
+                             times = recurrent + hidden_count * hidden_count,
+                             first_count = times + hidden_count, attended = first_count,
+                             query = attended + hidden_count * objects::count,
+                             keys = query + query_size * (senses::count + 1),
+                             count = keys + query_size * (objects::count + 1);
 inline constexpr float least_time = 1, most_time = 64;
 } // namespace mind
+
+/// Genes a stored mind with `slots` attention slots holds: mind::first_count for none (a mind
+/// of #651's step 1), mind::count for mind::attention_slots, nothing for any other number.
+std::optional<std::size_t> mind_genes(std::size_t slots);
 
 /// Genes of a brain of `kind`: gene_count or mind::count.
 std::size_t gene_count_of(BrainKind kind);
@@ -130,13 +177,18 @@ class Brain {
     /// A reflex brain with every weight drawn uniformly from [-scale, scale), one draw of
     /// `random` per gene in genome order.
     static Brain random(std::mt19937 &random, float scale);
+    /// A brain of `kind` for a school to teach: a reflex brain as random(random, scale); a mind
+    /// draws the same genes first, then its attention's weights in genome order, with every
+    /// temperament and recurrent weight zero and every time constant 1. The query and keys
+    /// must not start at zero, where their gradient is zero too.
+    static Brain random(std::mt19937 &random, float scale, BrainKind kind);
 
     BrainKind kind() const { return kind_; }
     /// The genes, gene_count_of(kind()) of them: for a mind in the order of evo::mind.
     const std::vector<float> &genome() const { return genome_; }
     /// This brain as a brain of `kind` that decides exactly as it does, bit for bit: a reflex
-    /// brain as a mind with every time constant 1 and every temperament and recurrent weight
-    /// zero. A mind's sums add a reflex brain's terms in its order first and the new terms
+    /// brain as a mind with every time constant 1 and every temperament, recurrent and attention
+    /// weight zero. A mind's sums add a reflex brain's terms in its order first and the new terms
     /// after, so these zeros leave every sum as it was. A brain of `kind` is returned as it
     /// is; a mind does not convert to a reflex brain (std::invalid_argument).
     Brain as(BrainKind kind) const;
@@ -144,19 +196,25 @@ class Brain {
     /// The action for `senses`; a mind decides from rest, with the mood of today's
     /// temperament. Nonfinite senses give a nonfinite action.
     Action decide(const Senses &senses) const;
-    /// The action for `senses`, `state` the mind's state before it, which becomes the state
-    /// after it. A reflex brain leaves `state` and `mood` alone.
-    Action decide(const Senses &senses, MindState &state, const Mood &mood) const;
+    /// The action for `senses` and the objects near, `state` the mind's state before it, which
+    /// becomes the state after it. A reflex brain leaves `state` alone and ignores `mood` and
+    /// `objects`.
+    Action decide(const Senses &senses, MindState &state, const Mood &mood,
+                  const Objects &objects = {}) const;
     /// What decide() computes on its way, for a view that draws a brain at work: the value of
     /// every hidden unit (its squashed state), each within one of zero; for a mind also what
-    /// each unit leaks toward (its squashed input) and the state after the step; and the
-    /// action.
+    /// each unit leaks toward (its squashed input) and the state after the step, the attention
+    /// weight of each object slot (zero for an empty one, together one while a slot is filled)
+    /// and the attended value; and the action.
     struct Thought {
         std::array<float, hidden_count> hidden{}, drive{};
         MindState state;
+        std::array<float, objects::slots> attention{};
+        Object attended{};
         Action action;
     };
-    Thought think(const Senses &senses, const MindState &earlier = {}, const Mood &mood = {}) const;
+    Thought think(const Senses &senses, const MindState &earlier = {}, const Mood &mood = {},
+                  const Objects &objects = {}) const;
     /// A unit's time constant in decisions as a mind reads it, within [mind::least_time,
     /// mind::most_time]; 1 for a reflex brain.
     float time_constant(std::size_t unit) const;
@@ -165,10 +223,13 @@ class Brain {
     /// over forward and left. The call is not taught: its weights stay as they are, and
     /// `wanted.call` is ignored. A mind takes the step from `earlier`, its state held as a
     /// constant (truncation at one decision), and changes its sense, temperament and output
-    /// weights and biases: its time constants and recurrent weights are left to evolution.
-    /// Returns that squared error as it was before the step.
+    /// weights and biases: its time constants and recurrent weights are left to evolution. A
+    /// school (`Teaching::school`) also changes its attention: the weights on the attended
+    /// value, the query's and the keys'; learning in a life leaves them alone. Returns that
+    /// squared error as it was before the step.
+    enum class Teaching : std::uint8_t { life, school };
     float learn(const Senses &senses, Action wanted, float rate, const MindState &earlier = {},
-                const Mood &mood = {});
+                const Mood &mood = {}, const Objects &objects = {}, Teaching teaching = Teaching::life);
     /// A copy in which each gene changed with probability `chance` by a normal value of
     /// standard deviation `strength` (kinetra::standard_normal). Each gene takes one uniform
     /// draw of `random`, in the order of genome(), and a changed gene the draws of its normal

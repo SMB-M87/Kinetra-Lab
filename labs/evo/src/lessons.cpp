@@ -10,7 +10,7 @@ float mean_error(const Brain &brain, std::span<const Lesson> lessons) {
     // In double: a float sum over ten thousands of lessons would drop the small errors.
     double sum = 0;
     for (const auto &lesson : lessons) {
-        const auto action = brain.decide(lesson.senses);
+        const auto action = brain.think(lesson.senses, {}, {}, lesson.objects).action;
         const double forward = action.forward - lesson.action.forward,
                      left = action.left - lesson.action.left;
         sum += forward * forward + left * left;
@@ -27,7 +27,8 @@ SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schoolin
     for (std::size_t step = 0; step < schooling.steps; ++step) {
         const auto &lesson = lessons[static_cast<std::size_t>(
             kinetra::uniform_index(random, static_cast<int>(lessons.size())))];
-        brain.learn(lesson.senses, lesson.action, schooling.rate);
+        brain.learn(lesson.senses, lesson.action, schooling.rate, {}, {}, lesson.objects,
+                    Brain::Teaching::school);
     }
     report.after = mean_error(brain, lessons);
     return report;

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -356,8 +357,61 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     }
 }
 
+/// The slot that `attention` weighs most, or nothing while every slot is empty.
+std::optional<std::size_t> most_attended(const std::array<float, objects::slots> &attention) {
+    std::optional<std::size_t> most;
+    for (std::size_t slot = 0; slot < objects::slots; ++slot)
+        if (attention[slot] > 0 && (!most || attention[slot] > attention[*most]))
+            most = slot;
+    return most;
+}
+
+/// A mind's attention: a line in the habitat from `creature` to the object it attends to most,
+/// its width the weight, and the list of its slots below the brain panel (attention_panel()).
+void draw_attention(Runtime &runtime, const World &world, const Creature &creature, const Objects &objects,
+                    const std::array<float, objects::slots> &attention) {
+    constexpr std::array<std::string_view, objects::count - objects::food> kinds{"FOOD", "KIN", "STRANGER",
+                                                                                 "HUNTER", "FIRE"};
+    const auto most = most_attended(attention);
+    if (most) {
+        // Back from its direction and nearness to where it lies: a body's near side, or the
+        // point of food or fire itself (evo::sense()).
+        const auto &object = objects[*most];
+        const float radius = world.settings().creature_radius * creature.body.size;
+        const float gap = (1 - object[objects::near]) * world.settings().sense.radii * radius;
+        const bool body = object[objects::food] == 0 && object[objects::fire] == 0;
+        const auto direction = to_world({object[objects::forward], object[objects::left]}, creature.facing);
+        const auto end = creature.position + direction * (gap + (body ? radius : 0));
+        const auto start = runtime.camera.world_to_screen(creature.position);
+        screen_line(runtime, start, runtime.camera.world_to_screen(end), 1 + 6 * attention[*most],
+                    attention_color);
+    }
+    const auto box = attention_panel(runtime.camera.viewport);
+    const auto corner = box.min, size = box.max - box.min;
+    kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(kinetra::overlay::panel_color, 0.9f));
+    kinetra::overlay::draw_outline(runtime, corner, size, 1, kinetra::overlay::border_color);
+    kinetra::draw_text(runtime, "ATTENTION", corner + Vec2{brain_pad, 8}, 1, kinetra::overlay::text_color);
+    for (std::size_t slot = 0; slot < objects::slots; ++slot) {
+        const float y = corner.y + 24 + brain_row * static_cast<float>(slot);
+        const auto &object = objects[slot];
+        std::string_view kind = "-";
+        for (std::size_t flag = objects::food; flag < objects::count; ++flag)
+            if (object[flag] > 0)
+                kind = kinds[flag - objects::food];
+        const auto color = most == slot ? attention_color : kinetra::overlay::dim_color;
+        char text[32];
+        std::snprintf(text, sizeof text, "%zu %-8s %.2f", slot + 1, std::string(kind).c_str(),
+                      static_cast<double>(attention[slot]));
+        kinetra::draw_text(runtime, text, {corner.x + brain_pad, y}, 1, color);
+        const float bar = 80 * attention[slot];
+        if (bar > 0)
+            kinetra::overlay::draw_rectangle(runtime, {corner.x + 150, y}, {bar, 7}, color);
+    }
+}
+
 /// The brain of `creature` at work, in a panel at the right edge: its senses, hidden units
-/// and action as squares, and its heavier weights as lines.
+/// and action as squares, and its heavier weights as lines; for a mind also its attention
+/// (draw_attention()).
 void draw_brain(Runtime &runtime, const Application &application, const Creature &creature,
                 std::size_t listeners, std::optional<std::string_view> name_draft) {
     constexpr float row = brain_row, node = 9, pad = brain_pad;
@@ -398,11 +452,13 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
         kinetra::draw_text(runtime, "ENTER SAVE   ESC CANCEL", field.min + Vec2{0, 22}, 1,
                            kinetra::overlay::dim_color);
 
-    const auto felt = application.world().senses_of(creature);
     const bool mind = creature.learned.kind() == BrainKind::mind;
+    Objects objects{};
+    const auto felt = application.world().senses_of(creature, nullptr, mind ? &objects : nullptr);
     // A mind's units show the state they hold, and beside it what they leak toward now.
     const auto thought = creature.learned.think(
-        felt, creature.mind, mood_of(creature.temperament, application.world().settings().diligence));
+        felt, creature.mind, mood_of(creature.temperament, application.world().settings().diligence),
+        objects);
     const auto held = mind ? hidden_values(creature.mind) : thought.hidden;
     const auto &genome = creature.learned.genome();
     const float first = corner.y + brain_header + 12;
@@ -458,6 +514,8 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     kinetra::draw_text(runtime, "FWD", action_at[0] + Vec2{-8, 9}, 1, kinetra::overlay::dim_color);
     kinetra::draw_text(runtime, "LEFT", action_at[1] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
     kinetra::draw_text(runtime, "CALL", action_at[2] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
+    if (mind)
+        draw_attention(runtime, application.world(), creature, objects, thought.attention);
 }
 
 /// Links the selected caller to living creatures that heard it at their last decision.
@@ -709,6 +767,12 @@ Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
     const float step =
         brain_row * static_cast<float>(senses::count - 1) / static_cast<float>(hidden_count - 1);
     return {corner.x + 150, first + step * static_cast<float>(unit)};
+}
+
+kinetra::Aabb attention_panel(Vec2 viewport) {
+    const auto below = brain_panel(viewport).bounds;
+    const Vec2 corner{below.min.x, below.max.y + 4};
+    return {corner, corner + Vec2{brain_width, 24 + brain_row * static_cast<float>(objects::slots) + 4}};
 }
 
 BrainPanel brain_panel(Vec2 viewport) {
