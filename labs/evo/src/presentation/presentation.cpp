@@ -904,17 +904,19 @@ Color hand_tool_color(HandTool tool) {
     return tool == HandTool::fire ? flame_color : food_color;
 }
 
-/// The hand's toolbar at the top-left corner: a button per tool with its digit and name,
+/// The hand's toolbar on the settings overlay's row: a button per tool with its digit and name,
 /// the selected one filled in the tool's color, FIRE dimmed where the world has no hearths.
 void draw_hand_toolbar(Runtime &runtime, const Application &application) {
     for (std::size_t index = 0; index < hand_tools.size(); ++index) {
         const auto tool = hand_tools[index];
-        const auto box = HandToolbar::button(index);
+        const auto cell = HandToolbar::button(index);
+        const kinetra::Aabb box{cell.min + Vec2{HandToolbar::inset, HandToolbar::inset},
+                                cell.max - Vec2{HandToolbar::inset, HandToolbar::inset}};
         const auto size = box.max - box.min;
         const bool selected = tool == application.hand_tool;
         const bool offered = tool != HandTool::fire || application.fire_available();
         kinetra::overlay::draw_rectangle(runtime, box.min, size,
-                                         selected ? hand_tool_color(tool) : kinetra::overlay::panel_color);
+                                         selected ? hand_tool_color(tool) : kinetra::overlay::button_color);
         kinetra::overlay::draw_outline(runtime, box.min, size, 1,
                                        selected ? hand_tool_color(tool) : kinetra::overlay::border_color);
         const auto label = std::to_string(index + 1) + " " + std::string(hand_tool_label(tool));

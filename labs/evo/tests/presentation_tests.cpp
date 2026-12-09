@@ -9,6 +9,7 @@
 #include "test_worlds.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/overlay_style.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1048,6 +1049,45 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
     CHECK(world.ticks() == tick);
     CHECK(application.touched() ==
           "TOUCHED BY HAND: FOOD " + std::to_string(world.tally().scattered) + "  FIRE 1");
+}
+
+TEST_CASE(
+    "the hand's toolbar is drawn on the settings row right of DEBUG, and neither covers the other (#628)") {
+    kinetra::Runtime runtime("Evo toolbar", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.paused = true;
+    application.debug = true;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    input.move_to({640, 500});
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::fire);
+    session->render(runtime);
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto screen_pixel = [&](Vec2 point) {
+        return frame.pixel(static_cast<int>(std::lround(point.x * scale)),
+                           static_cast<int>(std::lround(point.y * scale)));
+    };
+    // Inside each button, left of its text and below its outline.
+    const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
+    // Kinetra draws SETTINGS and DEBUG in its button color up to where the hand's row starts.
+    CHECK(is_color(screen_pixel(inside(0)), kinetra::overlay::button_color));
+    CHECK(is_color(screen_pixel(Vec2{evo::HandToolbar::left - 3 - 2, 12}), kinetra::overlay::button_color));
+    // The selected FIRE is filled orange and FOOD has the button color; drawn after the hand's
+    // row, a settings button that reached into it would cover these pixels.
+    const auto fire = screen_pixel(inside(evo::HandToolbar::button(1).min.x));
+    CHECK(fire[0] > 200);
+    CHECK(fire[2] < 60);
+    const auto food = screen_pixel(inside(evo::HandToolbar::button(0).min.x));
+    CHECK(is_color(food, kinetra::overlay::button_color));
+    // Between DEBUG and FOOD the two insets stay dark: a DEBUG that reached past where the
+    // hand's row starts, or a row that started left of it, would fill them.
+    for (const float x : {evo::HandToolbar::left - 1, evo::HandToolbar::left + 1})
+        CHECK_FALSE(is_color(screen_pixel(Vec2{x, 12}), kinetra::overlay::button_color));
 }
 
 TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {

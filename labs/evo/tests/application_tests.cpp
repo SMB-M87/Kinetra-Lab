@@ -377,18 +377,20 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
           std::string::npos);
 }
 
-TEST_CASE("the hand's toolbar sits at the top-left corner, a button per tool, side by side (#628)") {
+TEST_CASE(
+    "the hand's toolbar sits on the settings row right of DEBUG, a cell per tool, side by side (#628)") {
     const auto bounds = evo::HandToolbar::bounds();
-    CHECK(bounds.min == kinetra::Vec2{evo::HandToolbar::left, evo::HandToolbar::top});
+    // Right of where the settings overlay's DEBUG button ends (Kinetra's debug_button_right).
+    CHECK(bounds.min == kinetra::Vec2{112, 0});
+    CHECK(bounds.max.y == 24);
     // Inside the smallest window Evo is shown in, clear of the brain panel at the right.
     CHECK(bounds.max.x < 640 - 250);
-    CHECK(bounds.max.y < 100);
     for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
         const auto button = evo::HandToolbar::button(index);
         CHECK(button.max - button.min ==
-              kinetra::Vec2{evo::HandToolbar::button_width, evo::HandToolbar::button_height});
+              kinetra::Vec2{evo::HandToolbar::cell_width, evo::HandToolbar::height});
         if (index > 0)
-            CHECK(button.min.x == evo::HandToolbar::button(index - 1).max.x + evo::HandToolbar::gap);
+            CHECK(button.min.x == evo::HandToolbar::button(index - 1).max.x);
     }
     CHECK(evo::hand_tool_label(evo::HandTool::food) == "FOOD");
     CHECK(evo::hand_tool_label(evo::HandTool::fire) == "FIRE");
@@ -413,11 +415,12 @@ TEST_CASE("a digit key or a click on its button picks a tool, FIRE only where it
     CHECK_FALSE(
         evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(), true));
     CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), true));
-    // The gap between the buttons belongs to the toolbar, so its click does not reach the world.
-    const kinetra::Vec2 gap{evo::HandToolbar::button(0).max.x + evo::HandToolbar::gap / 2, center(0).y};
-    CHECK(evo::over_toolbar(gap));
-    CHECK_FALSE(evo::picked_tool(input.move_to(gap).click().next_frame(), true));
+    // A cell is clickable as a whole, its inset edge included, as the settings row's are.
+    const auto edge = evo::HandToolbar::button(1).min + kinetra::Vec2{1, 1};
+    CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), true) == evo::HandTool::fire);
+    CHECK(evo::over_toolbar(edge));
     CHECK_FALSE(evo::over_toolbar({400, 300}));
+    CHECK_FALSE(evo::over_toolbar({100, 12}));
 }
 
 TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a settling world (#628)") {

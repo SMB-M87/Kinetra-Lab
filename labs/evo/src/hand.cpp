@@ -7,8 +7,8 @@ std::string_view hand_tool_label(HandTool tool) {
 }
 
 kinetra::Aabb HandToolbar::button(std::size_t index) {
-    const float x = left + static_cast<float>(index) * (button_width + gap);
-    return {{x, top}, {x + button_width, top + button_height}};
+    const float x = left + static_cast<float>(index) * cell_width;
+    return {{x, 0}, {x + cell_width, height}};
 }
 
 kinetra::Aabb HandToolbar::bounds() {

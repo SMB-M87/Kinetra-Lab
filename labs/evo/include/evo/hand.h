@@ -30,14 +30,19 @@ inline constexpr std::array<HandTool, 2> hand_tools{HandTool::food, HandTool::fi
 /// The tool's name on its button and in the touched counter: FOOD or FIRE.
 std::string_view hand_tool_label(HandTool tool);
 
-/// The toolbar's place and size in screen pixels (Y down), at the window's top-left corner,
-/// which no panel of Evo uses.
+/// The toolbar's place and size in screen pixels (Y down): on the row of the settings
+/// overlay's SETTINGS and DEBUG buttons, right of where DEBUG ends, also while DEBUG is not
+/// shown, so the tools never move. Each tool has a cell of the row, clickable as a whole, and
+/// its button is drawn `inset` inside it, as SETTINGS and DEBUG are. `left`, `height` and
+/// `inset` mirror Kinetra's private `debug_button_right`, `toolbar_height` and
+/// `toolbar_inset` (external/Kinetra/src/runtime/settings_view.cpp); a graphics test reads a
+/// drawn frame to hold that the two rows do not overlap.
 struct HandToolbar {
-    static constexpr float left = 12, top = 12, button_width = 72, button_height = 26, gap = 6;
+    static constexpr float left = 112, height = 24, inset = 3, cell_width = 64;
 
-    /// Screen rectangle of the button of `hand_tools[index]`. Requires index < hand_tools.size().
+    /// Screen rectangle of the cell of `hand_tools[index]`. Requires index < hand_tools.size().
     static kinetra::Aabb button(std::size_t index);
-    /// Screen rectangle around all the buttons.
+    /// Screen rectangle around all the cells.
     static kinetra::Aabb bounds();
 };
 
