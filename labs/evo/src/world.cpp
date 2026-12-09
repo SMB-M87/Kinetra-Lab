@@ -76,6 +76,13 @@ kinetra::Aabb shape_bounds(const kinetra::ConvexShape &shape) {
     return box.expanded({shape.radius, shape.radius});
 }
 
+/// The half side of the square each_near() looks in for `reach`: a point at a distance just
+/// below `reach` lies inside the exact square, and the margin keeps it inside when the
+/// square's corners round inward. part() and index_places() list neighbors against it.
+float widened(float reach) {
+    return reach * 1.001f + 0.001f;
+}
+
 /// Calls `visit` with the index of each point within `reach` of `center`, and maybe of some
 /// farther ones, in ascending order: with `grid`, the points it holds in the square around
 /// `center`, widened by a margin for rounding, and without it every index below `count`. The
@@ -88,9 +95,7 @@ void each_near(const Grid *grid, std::vector<std::size_t> &found, std::size_t co
             visit(index);
         return;
     }
-    // A point at a distance just below `reach` lies inside the exact square; the margin keeps
-    // it inside when the square's corners round inward.
-    const float wide = reach * 1.001f + 0.001f;
+    const float wide = widened(reach);
     grid->query(point_bounds(center).expanded({wide, wide}), found);
     for (const auto index : found)
         visit(index);
@@ -711,39 +716,86 @@ void World::part() {
     std::vector<bool> active(creatures_.size()), touched(creatures_.size());
     for (std::size_t index = 0; index < creatures_.size(); ++index)
         active[index] = !caught_[index];
-    for (int pass = 0; pass < part_passes; ++pass) {
-        bool pressed = false;
-        touched.assign(touched.size(), false);
-        for (std::size_t first = 0; first < creatures_.size(); ++first) {
+    bool pressed = false;
+    // A pair of two active creatures is taken from the lower of them.
+    const auto take = [&](std::size_t first, std::size_t second) {
+        if (second == first || caught_[second] || (active[second] && second < first))
+            return;
+        auto &one = creatures_[first], &other = creatures_[second];
+        // Most pairs found are apart; collide() decides the rest.
+        if (kinetra::distance(one.position, other.position) > touch * 1.001f)
+            return;
+        auto a = body_of(one), b = body_of(other);
+        const auto contact = kinetra::collide(a, b, contacts);
+        if (!contact)
+            return;
+        kinetra::resolve_contact(a, b, *contact, contacts);
+        pressed = pressed || contact->penetration > contacts.penetration_slop;
+        touched[first] = touched[second] = true;
+        for (auto [creature, body, index] : {std::tuple{&one, &a, first}, {&other, &b, second}}) {
+            creature->velocity = body->velocity;
+            travel(*creature, body->position - creature->position);
+            pushed = std::max(pushed, kinetra::distance(creature->position, bounds[index]));
+        }
+    };
+    // The lookup of `first`: the creatures the index holds in the square around it as it
+    // stands now, widened for rounding as each_near() widens it, in index order.
+    const auto look_up = [&](std::size_t first) {
+        each_near(&parted_, found_at_tick_, creatures_.size(), creatures_[first].position, touch + 2 * pushed,
+                  [&](std::size_t second) { take(first, second); });
+    };
+    // The index can list every pair that close at once, without a lookup per creature
+    // (#649): of the creatures up to `listed` from one where the index holds them, those
+    // inside its lookup's square are the ones the lookup finds, in the same order, as long as
+    // that square, widened by how far the creature was pushed from where the index holds it,
+    // stays within `listed`. Once pushes carry it beyond that, a lookup takes over.
+    constexpr float listed = touch_cell * 0.98f;
+    auto &starts = near_starts_, &near = near_at_tick_;
+    parted_.neighbors_within(listed, starts, near);
+    // Only the creatures with a neighbor listed are looked at while the lists hold; a creature
+    // without one finds nobody to take. The lists stop holding only when a push grows
+    // `pushed`, and then every creature from the one after the last taken on is looked up,
+    // as each would have been at its turn.
+    auto &crowded = crowded_at_tick_;
+    crowded.clear();
+    for (std::size_t index = 0; index < creatures_.size(); ++index)
+        if (starts[index + 1] > starts[index])
+            crowded.push_back(static_cast<std::uint32_t>(index));
+    const auto lists_hold = [&] { return widened(widened(touch + 2 * pushed) + pushed) <= listed; };
+    const auto pass_over = [&]() {
+        std::size_t next = 0;
+        for (const auto first : crowded) {
+            if (!lists_hold())
+                break;
+            next = first + 1;
             if (!active[first])
                 continue;
-            each_near(&parted_, found_at_tick_, creatures_.size(), creatures_[first].position,
-                      touch + 2 * pushed, [&](std::size_t second) {
-                          // A pair of two active creatures is taken from the lower of them.
-                          if (second == first || caught_[second] || (active[second] && second < first))
-                              return;
-                          auto &one = creatures_[first], &other = creatures_[second];
-                          // Most pairs found are apart; collide() decides the rest.
-                          if (kinetra::distance(one.position, other.position) > touch * 1.001f)
-                              return;
-                          auto a = body_of(one), b = body_of(other);
-                          const auto contact = kinetra::collide(a, b, contacts);
-                          if (!contact)
-                              return;
-                          kinetra::resolve_contact(a, b, *contact, contacts);
-                          pressed = pressed || contact->penetration > contacts.penetration_slop;
-                          touched[first] = touched[second] = true;
-                          for (auto [creature, body, index] :
-                               {std::tuple{&one, &a, first}, {&other, &b, second}}) {
-                              creature->velocity = body->velocity;
-                              travel(*creature, body->position - creature->position);
-                              pushed = std::max(pushed, kinetra::distance(creature->position, bounds[index]));
-                          }
-                      });
+            // The square each_near() would look in, as look_up() widens it.
+            const float wide = widened(touch + 2 * pushed);
+            const auto square = point_bounds(creatures_[first].position).expanded({wide, wide});
+            for (auto entry = starts[first]; entry < starts[first + 1]; ++entry) {
+                const auto second = near[entry];
+                const auto at = bounds[second];
+                if (at.x >= square.min.x && at.x <= square.max.x && at.y >= square.min.y &&
+                    at.y <= square.max.y)
+                    take(first, second);
+            }
         }
+        if (!lists_hold())
+            for (std::size_t first = next; first < creatures_.size(); ++first)
+                if (active[first])
+                    look_up(first);
+    };
+    pass_over();
+    for (int pass = 1;; ++pass) {
         if (!pressed)
             return;
         std::swap(active, touched);
+        if (pass == part_passes)
+            return;
+        pressed = false;
+        touched.assign(touched.size(), false);
+        pass_over();
     }
 }
 

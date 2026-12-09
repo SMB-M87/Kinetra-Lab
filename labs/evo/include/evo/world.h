@@ -668,6 +668,12 @@ class World {
     kinetra::PointIndex parted_{touch_cell};
     /// The indices of the last lookup in food_at_tick_, rocks_at_tick_ or creatures_at_tick_.
     std::vector<std::size_t> found_at_tick_;
+    /// Each creature's neighbors as part() lists them: those of creature i are
+    /// near_at_tick_[near_starts_[i]] up to near_at_tick_[near_starts_[i + 1]]. Kept for
+    /// their storage.
+    std::vector<std::uint32_t> near_starts_, near_at_tick_;
+    /// The creatures with a neighbor in part()'s lists, ascending.
+    std::vector<std::uint32_t> crowded_at_tick_;
     /// During the moves of a tick: where each piece of food_at_tick_ lies now in food_, or
     /// past the end once it is eaten, and the reverse, which piece of the tick's start lies
     /// at each place of food_.
