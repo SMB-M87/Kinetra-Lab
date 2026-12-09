@@ -9,7 +9,8 @@ apps' buttons cover, and a check of every claim before a frame is rendered.
 
 Usage: cut.py SHORT OUTPUT-DIRECTORY   (KINETRA_FILM_WORK set by film.sh)
        cut.py --sheet SHORT                a contact sheet of every scene, into KINETRA_FILM_WORK
-Writes NN-slug.mp4, NN-slug-cover.png and NN-slug.srt into OUTPUT-DIRECTORY.
+Writes NN-slug.mp4 and NN-slug-cover.png into OUTPUT-DIRECTORY; the captions are burned into the
+picture, so no .srt is written.
 """
 from __future__ import annotations
 
@@ -596,11 +597,6 @@ def voice_track(scenes, seconds, rate=24000):
     return track[: int(seconds * rate)]
 
 
-def srt_time(seconds: float) -> str:
-    ms = round(seconds * 1000)
-    return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
-
-
 def measure_loudness(video: Path) -> tuple[float, float]:
     """Integrated loudness (LUFS) and true peak (dBTP) of a file's audio, by EBU R128."""
     run = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-map", "0:a:0", "-af",
@@ -610,7 +606,7 @@ def measure_loudness(video: Path) -> tuple[float, float]:
             float(re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", summary)[1]))
 
 
-def package(scenes, captions, picture: Path, out: Path, stem: str) -> None:
+def package(scenes, picture: Path, out: Path, stem: str) -> None:
     seconds = sum(s["frames"] for s in scenes) / FPS
     voice = voice_track(scenes, seconds)
     cues = [s["at"] / FPS for s in scenes]
@@ -633,8 +629,6 @@ def package(scenes, captions, picture: Path, out: Path, stem: str) -> None:
             break
         gain += LOUDNESS - loudness
     assert abs(loudness - LOUDNESS) <= 0.5 and peak <= -1.0, f"{stem}: master at {loudness} LUFS, peak {peak} dBTP"
-    (out / f"{stem}.srt").write_text("\n".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n"
-                                               for i, (a, b, text) in enumerate(captions, 1)))
     print(f"cut: {video} ({seconds:.1f} s)", flush=True)
 
 
@@ -716,7 +710,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     picture = WORK / "picture.mp4"
     render(scenes, captions, picture, cover_at=getattr(SCRIPT, "COVER_AT", 1.6), cover=out / f"{stem}-cover.png")
-    package(scenes, captions, picture, out, stem)
+    package(scenes, picture, out, stem)
 
 
 if __name__ == "__main__":

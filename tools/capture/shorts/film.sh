@@ -5,7 +5,7 @@
 #
 # Usage: film.sh BUILD-DIRECTORY OUTPUT-DIRECTORY VERSION SHORT...
 #   VERSION, such as v0.2.0, names the folder of its shorts (v0_2_0/); SHORT is a number of a
-#   shortNN.py there, or "all". Writes NN-slug.mp4, NN-slug-cover.png and NN-slug.srt per short,
+#   shortNN.py there, or "all". Writes NN-slug.mp4 and NN-slug-cover.png per short (captions burned in, no .srt),
 #   and the shorts' section of the version's draft release (shorts-release.md), into
 #   OUTPUT-DIRECTORY.
 #   KINETRA_FILM_VOICE: the voice of setup_voice.sh (default .docs/voice in the repository).

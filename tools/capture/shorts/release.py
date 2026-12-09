@@ -21,8 +21,8 @@ def main() -> None:
     check_texts()
     out = ["## Shorts", "",
            "Each short is one MP4 for both X and YouTube Shorts (1080 × 1920, 30 fps, H.264, AAC, -14 LUFS), "
-           "with its cover and its subtitles (`.srt`: upload them on YouTube; on X the captions burned into the "
-           "picture are enough).", "",
+           "with its cover. The captions are burned into the picture, for X and YouTube alike: there is no "
+           "`.srt` to upload, which would show them twice.", "",
            "### Posting schedule", "",
            "Times are Dutch time (CET). Week 1, one or two a day: the strangest proof first, game AI on day two "
            "for the developers who star repositories, the surprising result at an evening peak mid-week, "
@@ -40,7 +40,7 @@ def main() -> None:
         stem = f"{n}-{s['slug']}"
         ready = (SCRIPTS / f"short{n}.py").exists()
         out += ["", f"### {n} · {s['title']}", "",
-                f"Files: `{stem}.mp4`, `{stem}-cover.png`, `{stem}.srt`" if ready else
+                f"Files: `{stem}.mp4`, `{stem}-cover.png`" if ready else
                 "Not rendered yet: the hook and these texts wait for approval.", "",
                 "**YouTube title**", block(s["title"]), "**YouTube description**", block(youtube_description(s)),
                 "**X post**", block(s["x_post"]), "**X reply**", block(s["x_reply"]), "**Alt text**", block(s["alt"])]

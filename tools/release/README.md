@@ -76,7 +76,7 @@ A version is a tag `v<major>.<minor>.<patch>` on a commit of `main`, such as `v0
 | `kinetra-lab-tour.mp4` | [tour.yml](../../.github/workflows/tour.yml) | The [tour video](../capture/README.md#the-tour-video) of that commit, with its voice |
 | `kinetra-lab-tour-title.txt`, `kinetra-lab-tour-description.txt` | tour.yml | The title and the description for the upload to YouTube; the description holds the chapter list |
 | `kinetra-lab-tour-transcript.json`, `kinetra-lab-tour-thumbnail.png` | tour.yml | The chapters and spoken lines with their times, and the picture of four moments |
-| `NN-slug.mp4`, `NN-slug-cover.png`, `NN-slug.srt` | [shorts.yml](../../.github/workflows/shorts.yml) | The version's [shorts](../capture/shorts/README.md), vertical, with a cover and subtitles (for YouTube; on X the burned-in captions suffice) |
+| `NN-slug.mp4`, `NN-slug-cover.png` | [shorts.yml](../../.github/workflows/shorts.yml) | The version's [shorts](../capture/shorts/README.md), vertical, with a cover; the captions are burned into the picture for X and YouTube alike, so there is no `.srt` |
 | The text | Both, with [video_draft.sh](video_draft.sh) | A section per workflow: the tour's title and description to copy, and the shorts' posting schedule with every text to post. Each workflow replaces its own section and keeps the other's |
 
 The draft is found by its title and is never published, so it has no tag and notifies no one. Its sections name the commit they were rendered from, which is how a tag knows the approved tour. `v0.2.0` came out before the draft existed: its tour stays in its public release too, and *Video v0.2.0* holds a copy of it with its ten shorts.
