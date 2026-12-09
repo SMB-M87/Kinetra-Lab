@@ -32,6 +32,19 @@ struct Pending {
     float limit;
 };
 
+/// Dotio's own name of `difficulty`.
+dotio::Difficulty difficulty_of(DotioDifficulty difficulty) {
+    switch (difficulty) {
+    case DotioDifficulty::easy:
+        return dotio::Difficulty::easy;
+    case DotioDifficulty::medium:
+        return dotio::Difficulty::medium;
+    case DotioDifficulty::hard:
+        return dotio::Difficulty::hard;
+    }
+    throw std::invalid_argument("Unknown Dotio difficulty");
+}
+
 /// A wall cell as the shape sense() takes, mirrored into the lab's axes.
 kinetra::ConvexShape wall_shape(int row, int column) {
     const float size = dotio::Grid::cell_size;
@@ -88,7 +101,7 @@ Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing
 Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
         throw std::invalid_argument("A course needs a positive number of seconds");
-    dotio::Application application(course.seed, dotio::Difficulty::medium);
+    dotio::Application application(course.seed, difficulty_of(course.difficulty));
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
     camera.pixels_per_unit = dotio::initial_zoom;
