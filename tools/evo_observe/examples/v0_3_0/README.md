@@ -21,3 +21,5 @@ tools/evo_observe/experiments.py --program "$PWD/build-release/kinetra_evo" --jo
 | `w6-*.json` | W6: body with hunters, and body with flow, without and with hunters | the controls |
 
 Shard A's holdings and duels are `kinetra_evo` commands, not experiment files: they are in the shard A comment on #644, and its exams use `kinetra_evo --school-exam 8 --seed N`.
+
+The batch ran at `c0c4e76`, under the defaults before [issue 713](https://github.com/SMB-M87/Kinetra-Lab/issues/713): glide as the movement, and the schools as the v0.2.0 release held them. Issue 713 makes `body` the default and holds the schools again, so these files reproduce the batch's numbers only on a build of that commit.
