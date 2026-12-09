@@ -358,6 +358,10 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
     creature.position = line.point();
     creature.velocity = line.point();
     creature.facing = line.point();
+    // A world never writes a facing of zero (a founder faces inward or along x, a child away
+    // from its parent, and a turn keeps it one); a body could not turn it.
+    if (creature.facing == kinetra::Vec2{})
+        line.refuse("is a facing of zero");
     if (held.bodies)
         creature.angular_velocity = line.real();
     creature.energy = line.real();
