@@ -45,17 +45,22 @@ using Graduated = std::function<void(const Graduation &)>;
 /// game of dotio_seconds (watch_dotio) or i4sim's showcases (watch_i4sim_showcases), each
 /// with `seed`. The same seed and schools give the same founders. The schools take seconds
 /// in a Release build and half a minute in a Debug build. Throws as the schools do, for
-/// i4sim when its bundled blueprints are not beside the program.
-std::vector<Founder> grazer_founders(std::uint32_t seed, Schools schools, const Graduated &graduated = {});
+/// i4sim when its bundled blueprints are not beside the program. A pupil is a brain of `kind`
+/// (Brain::random()): a school of minds teaches their attention too, from the teachers' own
+/// objects (Lesson::objects); a random founder is a reflex brain, which a world of minds
+/// converts.
+std::vector<Founder> grazer_founders(std::uint32_t seed, Schools schools, const Graduated &graduated = {},
+                                     BrainKind kind = BrainKind::reflex);
 
 /// The hunters' founder of a run for `seed`: a pupil of `school` in that school's tribe, or
 /// for HunterSchool::random a random brain of tribe 0. It draws from a stream of its own, so
 /// hunters change no grazer founder of the same seed. Throws as grazer_founders() does.
-Founder hunter_founder(std::uint32_t seed, HunterSchool school, const Graduated &graduated = {});
+Founder hunter_founder(std::uint32_t seed, HunterSchool school, const Graduated &graduated = {},
+                       BrainKind kind = BrainKind::reflex);
 
 /// What a meadow of `kinetra_evo` starts from: grazer_founders(), and with `hunters` the
 /// hunter_founder() after them.
 std::vector<Founder> founders(std::uint32_t seed, Schools schools, std::optional<HunterSchool> hunters,
-                              const Graduated &graduated = {});
+                              const Graduated &graduated = {}, BrainKind kind = BrainKind::reflex);
 
 } // namespace evo::school

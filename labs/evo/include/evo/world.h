@@ -297,6 +297,9 @@ struct Creature {
     /// What its mind holds from one decision to the next; at rest at birth, and untouched in
     /// a world of reflex brains.
     MindState mind{};
+    /// The objects near it at its last decision, which a mind attends to (evo::objects); empty
+    /// in a world of reflex brains.
+    Objects seen{};
     /// Whether a meal can still reward the current exploratory action.
     bool exploring{};
     /// Contact with the rift gate, rearmed after moving a body radius away.
@@ -489,8 +492,11 @@ class World {
     const Tally &tally() const { return tally_; }
     /// What `creature`, one of creatures(), perceives as the world stands: what its brain is
     /// given at a decision. If `heard_from` is given, it receives the caller's ID.
-    /// A deaf creature's hearing senses are zero and it has no caller.
-    Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr) const;
+    /// A deaf creature's hearing senses are zero and it has no caller. If `objects` is given, it
+    /// receives the objects a mind attends to (evo::objects): its attractor, the creatures it
+    /// senses (kin of its tribe, strangers of another, hunters) and the burning fires of camps.
+    Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
+                     Objects *objects = nullptr) const;
     /// The current work target of a grazer, or the nearest food within smell range.
     /// A hunter tracks the nearest grazer within its smell range.
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
@@ -659,6 +665,8 @@ class World {
         /// The neighbors and obstacles of the creature being sensed, kept for their storage.
         std::vector<Neighbor> near;
         std::vector<kinetra::ConvexShape> obstacles_near;
+        /// The centers of the camps whose fire burns, which a mind can attend to.
+        std::vector<kinetra::Vec2> fires;
     };
     /// World units per cell of the indices: about the reach of sight, so that a lookup of
     /// sight or hearing covers a few cells and each cell holds a few creatures.
@@ -672,10 +680,12 @@ class World {
     void index_tick();
     /// Indexes the creatures and the food where they stand now, into places_.
     void index_places();
+    /// The centers of the camps whose fire burns.
+    std::vector<kinetra::Vec2> fires() const;
     /// senses_of() and attractor_of(), looking up neighbors and food in `places` when given,
     /// which must hold the world as it stands, and among all of them otherwise.
-    Senses senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from,
-                       Places *places) const;
+    Senses senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from, Places *places,
+                       Objects *objects = nullptr) const;
     std::optional<kinetra::Vec2> attractor_near(const Creature &creature, Places *places) const;
     void decide();
     /// Each creature's step toward its model, after every creature has decided.

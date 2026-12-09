@@ -21,6 +21,10 @@ struct Neighbor {
     float call{};
     /// The caller's identity when the sensing scene has creature IDs.
     std::optional<std::uint32_t> id{};
+    /// Its velocity in world units per second, and whether it is of the sensor's own tribe:
+    /// what a mind's attention sees of it (evo::objects), not the senses.
+    kinetra::Vec2 velocity{};
+    bool kin{};
 };
 
 /// The body that senses, in world units and seconds. A creature of this lab and an agent of
@@ -69,8 +73,16 @@ std::size_t sector_of(kinetra::Vec2 direction);
 /// it receives that neighbor's ID, or no ID when there is no audible, identified caller.
 /// Obstacle distances are Kinetra's (kinetra::distance, GJK). Throws std::invalid_argument
 /// for an invalid obstacle shape.
+///
+/// If `objects` is given, it receives the objects a mind can attend to (evo::objects): the
+/// nearest objects::slots of the attractor, the neighbors and the burning `fires` (points)
+/// that lie within the sense range, nearest first, the first of equals first in that order;
+/// the slots beyond are empty. A neighbor's distance is the gap between the two surfaces, the
+/// attractor's and a fire's that from the sensor's center, as the attractor sense measures. A teacher's scene
+/// fills them as a creature's does.
 Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
              std::span<const kinetra::ConvexShape> obstacles, SenseRange range = {},
-             std::optional<std::uint32_t> *heard_from = nullptr);
+             std::optional<std::uint32_t> *heard_from = nullptr, Objects *objects = nullptr,
+             std::span<const kinetra::Vec2> fires = {});
 
 } // namespace evo

@@ -36,8 +36,15 @@ std::string_view blueprint_name(I4simShowcase showcase) {
     throw std::invalid_argument("Unknown i4sim showcase");
 }
 
+kinetra::Vec2 velocity_of(const i4sim::Mover &mover, float tick_rate) {
+    // i4sim stores velocity in millimeters per tick, with Y down.
+    return kinetra::flip_y(mover.body.velocity) * tick_rate;
+}
+
+/// What mover `index` senses, and the objects near it into `objects`: the other movers are
+/// its kin.
 Senses senses_of(const i4sim::Simulation &simulation, std::size_t index, const Sensor &sensor,
-                 SenseRange range) {
+                 SenseRange range, float tick_rate, Objects &objects) {
     const auto &movers = simulation.fleet().movers;
     const float reach = (range.radii + 1) * sensor.radius;
     std::vector<Neighbor> neighbors;
@@ -48,7 +55,8 @@ Senses senses_of(const i4sim::Simulation &simulation, std::size_t index, const S
         const auto center = kinetra::flip_y(body.position);
         const float radius = kinetra::bounding_radius(body);
         if (kinetra::distance(center, sensor.position) - radius < reach)
-            neighbors.push_back({center, radius});
+            neighbors.push_back(
+                {center, radius, false, 0, std::nullopt, velocity_of(movers[other], tick_rate), true});
     }
 
     const auto &floor = simulation.floor_plan();
@@ -61,19 +69,15 @@ Senses senses_of(const i4sim::Simulation &simulation, std::size_t index, const S
         wall.position = kinetra::flip_y(wall.position);
         obstacles.push_back(kinetra::convex_shape(wall));
     }
-    return sense(sensor, neighbors, obstacles, range);
+    return sense(sensor, neighbors, obstacles, range, nullptr, &objects);
 }
 
 struct Observation {
     std::size_t index;
     Senses senses;
+    Objects objects;
     kinetra::Vec2 velocity, facing;
 };
-
-kinetra::Vec2 velocity_of(const i4sim::Mover &mover, float tick_rate) {
-    // i4sim stores velocity in millimeters per tick, with Y down.
-    return kinetra::flip_y(mover.body.velocity) * tick_rate;
-}
 
 void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange range,
              std::vector<kinetra::Vec2> &facings, std::vector<Observation> &observations) {
@@ -95,7 +99,9 @@ void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange ra
                             speed,
                             school_hunger,
                             kinetra::flip_y(target)};
-        observations.push_back({index, senses_of(simulation, index, sensor, range), velocity, sensor.facing});
+        Objects objects;
+        const auto senses = senses_of(simulation, index, sensor, range, tick_rate, objects);
+        observations.push_back({index, senses, objects, velocity, sensor.facing});
     }
 }
 
@@ -134,7 +140,9 @@ Lessons watch_i4sim(I4simShowcase showcase, std::uint32_t seed, unsigned seconds
         for (const auto &start : observations) {
             const auto delta = velocity_of(movers[start.index], tick_rate) - start.velocity;
             const auto made = to_body(delta, start.facing) / velocity_limit;
-            lessons.push_back({start.senses, {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)}});
+            lessons.push_back({start.senses,
+                               {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
+                               start.objects});
         }
     }
     return lessons;

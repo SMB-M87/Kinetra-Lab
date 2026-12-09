@@ -31,6 +31,7 @@ constexpr double showcase_seconds = 30;
 struct Pending {
     std::size_t agent;
     Senses senses;
+    Objects objects;
     kinetra::Vec2 velocity, facing;
 };
 
@@ -42,8 +43,9 @@ kinetra::Camera2D session_camera() {
     return camera;
 }
 
+/// What `agent` senses, and the objects near it into `objects`: its fellow agents are its kin.
 Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetra::Vec2 facing,
-                 SenseRange range) {
+                 SenseRange range, Objects &objects) {
     const auto &bodies = scene.bodies();
     const auto &body = bodies.body(agent.body());
     Sensor sensor;
@@ -67,11 +69,11 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
         if (kinetra::distance(other.position, body.position) - radius >= reach)
             continue;
         if (bodies.moves(handle))
-            neighbors.push_back({other.position, radius});
+            neighbors.push_back({other.position, radius, false, 0, std::nullopt, other.velocity, true});
         else
             obstacles.push_back(kinetra::convex_shape(other));
     }
-    return sense(sensor, neighbors, obstacles, range);
+    return sense(sensor, neighbors, obstacles, range, nullptr, &objects);
 }
 } // namespace
 
@@ -108,8 +110,9 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
                     continue;
                 const auto made = to_body((velocity - start.velocity) / window_seconds, start.facing) /
                                   motion.max_acceleration;
-                lessons.push_back(
-                    {start.senses, {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)}});
+                lessons.push_back({start.senses,
+                                   {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
+                                   start.objects});
             }
             pending.clear();
             for (std::size_t index = 0; index < agents.size(); ++index) {
@@ -118,8 +121,9 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
                     continue;
                 const auto velocity = scene->bodies().body(agent.body()).velocity;
                 facings[index] = facing(velocity, motion.max_speed, facings[index]);
-                pending.push_back(
-                    {index, senses_of(*scene, agent, facings[index], range), velocity, facings[index]});
+                Objects objects;
+                const auto senses = senses_of(*scene, agent, facings[index], range, objects);
+                pending.push_back({index, senses, objects, velocity, facings[index]});
             }
         }
         // A frame of a Demo session without input: the camera follows, the simulation streams

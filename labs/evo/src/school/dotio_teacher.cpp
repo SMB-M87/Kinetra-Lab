@@ -27,6 +27,7 @@ struct Pending {
     std::size_t slot;
     std::uint64_t generation;
     Senses senses;
+    Objects objects;
     kinetra::Vec2 velocity, facing;
     float limit;
 };
@@ -41,8 +42,10 @@ kinetra::ConvexShape wall_shape(int row, int column) {
     return kinetra::convex_hull(corners);
 }
 
+/// What the enemy in `slot` senses, and the objects near it into `objects`: the other enemies
+/// are its kin, the player a stranger.
 Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing, float top_speed,
-                 SenseRange range) {
+                 SenseRange range, Objects &objects) {
     auto &enemies = game.get_enemies();
     auto &enemy = enemies[slot];
     Sensor sensor;
@@ -62,11 +65,13 @@ Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing
         const auto &body = enemies[other].body;
         if (other != slot && enemies[other].is_active &&
             kinetra::distance(body.position, enemy.body.position) - body.radius < reach)
-            neighbors.push_back({kinetra::flip_y(body.position), body.radius});
+            neighbors.push_back({kinetra::flip_y(body.position), body.radius, false, 0, std::nullopt,
+                                 kinetra::flip_y(body.velocity), true});
     }
     const auto &player = game.get_player().body;
     if (kinetra::distance(player.position, enemy.body.position) - player.radius < reach)
-        neighbors.push_back({kinetra::flip_y(player.position), player.radius});
+        neighbors.push_back({kinetra::flip_y(player.position), player.radius, false, 0, std::nullopt,
+                             kinetra::flip_y(player.velocity), false});
     // The wall cells whose square can lie within reach.
     std::vector<kinetra::ConvexShape> obstacles;
     const auto low = dotio::Grid::cell_of(enemy.body.position - kinetra::Vec2{reach, reach});
@@ -76,7 +81,7 @@ Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing
             for (int column = low.column; column <= high.column; ++column)
                 if (game.grid().cell(row, column) != 0)
                     obstacles.push_back(wall_shape(row, column));
-    return sense(sensor, neighbors, obstacles, range);
+    return sense(sensor, neighbors, obstacles, range, nullptr, &objects);
 }
 } // namespace
 
@@ -109,8 +114,9 @@ Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
                 const auto made =
                     to_body((velocity - start.velocity) / static_cast<float>(window), start.facing) /
                     start.limit;
-                lessons.push_back(
-                    {start.senses, {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)}});
+                lessons.push_back({start.senses,
+                                   {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
+                                   start.objects});
             }
             pending.clear();
             for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
@@ -123,9 +129,10 @@ Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
                     continue;
                 const auto velocity = kinetra::flip_y(enemy.body.velocity);
                 facings[slot] = facing(velocity, top_speed, facings[slot]);
-                pending.push_back({slot, enemy.generation(),
-                                   senses_of(game, slot, facings[slot], top_speed, range), velocity,
-                                   facings[slot], limit});
+                Objects objects;
+                const auto senses = senses_of(game, slot, facings[slot], top_speed, range, objects);
+                pending.push_back(
+                    {slot, enemy.generation(), senses, objects, velocity, facings[slot], limit});
             }
         }
         application.advance(dotio::Application::tick_seconds, {}, camera);

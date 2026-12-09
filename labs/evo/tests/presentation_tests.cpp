@@ -172,6 +172,56 @@ TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
     CHECK(marked(1) == 0);
 }
 
+TEST_CASE("the brain panel draws a line to the object a mind attends to most, and lists its slots") {
+    kinetra::Runtime runtime("Evo attention", 1280, 800);
+    runtime.reader().read_back(true);
+    // A converted mind alone in a meadow full of food: the nearest food is its one object and
+    // has all its attention, so the line is seven pixels wide.
+    auto settings = evo::testing::bare(1, 0);
+    settings.brain_kind = evo::BrainKind::mind;
+    settings.food_at_start = 300;
+    const std::vector<evo::Founder> founders{{evo::Brain{}, 0}};
+    auto session = evo::create_session(4, founders, settings);
+    auto &application = session->application();
+    application.statistics = false;
+    application.paused = true;
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    const auto &creature = application.world().creatures().front();
+    input.move_to(runtime.camera.world_to_screen(creature.position)).click();
+    frame();
+    REQUIRE(application.selected() != nullptr);
+    evo::Objects objects;
+    application.world().senses_of(creature, nullptr, &objects);
+    REQUIRE(objects[0][evo::objects::food] == 1);
+    REQUIRE_FALSE(evo::filled(objects[1]));
+    const auto food = application.world().attractor_of(creature);
+    REQUIRE(food);
+    const auto &pixels = runtime.reader().frame();
+    const float scale = static_cast<float>(pixels.width) / runtime.camera.viewport.x;
+    const auto count_in = [&](kinetra::Vec2 center, float half) {
+        int count = 0;
+        for (int y = static_cast<int>((center.y - half) * scale);
+             y < static_cast<int>((center.y + half) * scale); ++y)
+            for (int x = static_cast<int>((center.x - half) * scale);
+                 x < static_cast<int>((center.x + half) * scale); ++x)
+                count += is_color(pixels.pixel(x, y), evo::attention_color);
+        return count;
+    };
+    // Halfway along the line, a square of eight pixels lies mostly on it.
+    const auto middle = runtime.camera.world_to_screen((creature.position + *food) * 0.5f);
+    CHECK(count_in(middle, 4) > 20);
+    // The list's first row, the food, is in the attention color; nothing else is.
+    const auto box = evo::attention_panel(runtime.camera.viewport);
+    CHECK(count_in({box.min.x + 190, box.min.y + 27}, 4) > 20);
+    CHECK(count_in({box.min.x + 190, box.min.y + 27 + 13}, 4) == 0);
+}
+
 TEST_CASE("at speed a creature leaves a trail from where the frame found it (#627)") {
     kinetra::Runtime runtime("Evo trails", 1280, 800);
     runtime.reader().read_back(true);
