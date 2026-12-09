@@ -22,7 +22,7 @@ while(evo_open_world_at LESS evo_open_world_length)
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/graduates.cpp src/lessons.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -43,7 +43,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/open_world_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     # The cases of the random streams' text test a helper of the logic library's own.
@@ -168,6 +168,10 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-load-world k
     "^--open-world is the stored world of the release" --open-world --load-world a.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-without-seconds kinetra_evo
+    "^--observe DIR is for a run without a window" --observe observed)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --observe observed)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:code-without-seconds kinetra_evo
     "^--code is for a run without a window" --code)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:duel-and-school kinetra_evo
@@ -227,6 +231,12 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:no-bodies-school COMMAND kinetra_evo --hold-school x.school --no-bodies)
     set_tests_properties(kinetra_evo_arguments:no-bodies-school PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "^--hold-school only takes")
+    # A run observed writes its files and says how many observations it made: one a minute
+    # and one at the end.
+    add_test(NAME kinetra_evo_arguments:observe COMMAND kinetra_evo --unschooled --settle --seconds 65
+        --observe ${CMAKE_CURRENT_BINARY_DIR}/observed)
+    set_tests_properties(kinetra_evo_arguments:observe PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "\nObserved 2 times in [^\n]*observed\n")
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
     set_tests_properties(kinetra_evo_arguments:patches PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Food: in 3 patches\n[^\n]*\n +0 +48 +48 +0 +0 +160 ")
