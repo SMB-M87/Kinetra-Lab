@@ -72,12 +72,18 @@ BodyScale scale_of(const Body &body) {
     // At size and elongation 1 every root is exactly 1, and so is every factor.
     const float root = std::sqrt(body.size), stretch = std::sqrt(body.elongation);
     const float slower = 1 / root, length = std::sqrt(stretch);
+    const float speed = slower * length, forward = slower * length;
+    const float forward_drag = forward / speed;
     return {.mass = body.size * body.size,
             .kleiber = body.size * root,
             .lifetime = root,
-            .speed = slower * length,
-            .forward = slower * length,
+            .speed = speed,
+            .forward = forward,
             .sideways = slower / length,
+            .forward_drag = forward_drag,
+            .side_drag = forward_drag * body.elongation,
+            .turn_time = body.size * body.elongation,
+            .turn_rate = 1 / body.elongation,
             .length = stretch,
             .width = 1 / stretch};
 }

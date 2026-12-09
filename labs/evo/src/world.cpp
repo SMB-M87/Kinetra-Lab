@@ -1,5 +1,6 @@
 #include "evo/world.h"
 
+#include <kinetra/simulation/heading_body.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
 
@@ -155,6 +156,18 @@ std::optional<Habitat> habitat_named(std::string_view name) {
     return std::nullopt;
 }
 
+std::string_view movement_name(Movement movement) {
+    return movement == Movement::body ? "body" : "glide";
+}
+
+std::optional<Movement> movement_named(std::string_view name) {
+    if (name == "glide")
+        return Movement::glide;
+    if (name == "body")
+        return Movement::body;
+    return std::nullopt;
+}
+
 void validate(const WorldSettings &s) {
     const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
     const auto share = [](float value) { return value >= 0 && value <= 1; };
@@ -165,7 +178,8 @@ void validate(const WorldSettings &s) {
         positive(s.hand_radius) &&
         std::min(s.half_extents.x, s.half_extents.y) > 2 * s.rock_radius_max + 4 * s.creature_radius;
     const bool motion = positive(s.tick_seconds) && s.decision_ticks >= 1 && positive(s.max_speed) &&
-                        positive(s.max_acceleration);
+                        positive(s.max_acceleration) && std::isfinite(s.turn_time) && s.turn_time >= 0 &&
+                        positive(s.turn_rate);
     const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
                         s.hunters >= 0 && s.population_limit >= 0 && s.rescue_below >= 0 &&
                         s.hunter_rescue_below >= 0 && s.hand_pieces >= 0;
@@ -787,10 +801,44 @@ void World::move(Creature &creature) {
     const float dt = settings_.tick_seconds;
     // A body pushes forward and sideways by its own strength (BodyScale), up to its own top speed.
     const auto scale = scale_of(creature.body);
+    if (settings_.movement == Movement::body) {
+        move_body(creature, scale);
+        return;
+    }
     const auto push = to_world(
         {creature.action.forward * scale.forward, creature.action.left * scale.sideways}, creature.facing);
     creature.velocity = kinetra::limited(creature.velocity + push * (settings_.max_acceleration * dt),
                                          settings_.max_speed * scale.speed);
+    travel(creature, creature.velocity * dt);
+}
+
+void World::move_body(Creature &creature, const BodyScale &scale) {
+    const float dt = settings_.tick_seconds;
+    // Its largest push and its top speed, as a glider has them; its drag forward is the one
+    // over the other (scale.forward_drag is forward / speed), so full thrust ends there.
+    const float push = settings_.max_acceleration * scale.forward,
+                top_speed = settings_.max_speed * scale.speed;
+    const float drag = settings_.max_acceleration / settings_.max_speed;
+    const float speed = kinetra::length(creature.velocity);
+    const kinetra::HeadingLimits limits{.forward_drag = drag * scale.forward_drag,
+                                        .side_drag = drag * scale.side_drag,
+                                        .turn_time = settings_.turn_time * scale.turn_time,
+                                        .turn_rate =
+                                            settings_.turn_rate * scale.turn_rate / (1 + speed / top_speed)};
+    // Left asks for a centripetal acceleration of left * push, a turn of that over the speed,
+    // which Kinetra clamps to the turn rate. Below the speed at which the full push needs the
+    // full turn rate at rest, the turn is left times that rate instead: a slow body turns on
+    // the spot as far as it is asked to, continuously, and never by 0 / 0.
+    const float slow = push / (settings_.turn_rate * scale.turn_rate);
+    const float turn = creature.action.left * push / std::max(speed, slow);
+    const kinetra::HeadingBody body{.velocity = creature.velocity,
+                                    .heading = creature.facing,
+                                    .angular_velocity = creature.angular_velocity};
+    const auto next = kinetra::step_heading_body(
+        body, {.thrust = creature.action.forward * push, .turn = turn}, limits, dt);
+    creature.velocity = next.velocity;
+    creature.facing = next.heading;
+    creature.angular_velocity = next.angular_velocity;
     travel(creature, creature.velocity * dt);
 }
 
@@ -937,7 +985,8 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
     if (open_) {
         if (const auto &tile = open_->reveal_at(creature.position); tile.rock.radius > 0)
             stop_at_rock(tile.rock);
-        creature.facing = facing(creature.velocity, top_speed, creature.facing);
+        if (settings_.movement == Movement::glide)
+            creature.facing = facing(creature.velocity, top_speed, creature.facing);
         return;
     }
     // A rock stops only a creature that overlaps it, and moves only that one: with none in
@@ -969,7 +1018,9 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
         creature.position.y = std::clamp(creature.position.y, low.y, high.y);
         creature.velocity.y = 0;
     }
-    creature.facing = facing(creature.velocity, top_speed, creature.facing);
+    // A body faces its heading, which only its turn changes (move_body()).
+    if (settings_.movement == Movement::glide)
+        creature.facing = facing(creature.velocity, top_speed, creature.facing);
 }
 
 void World::eat(Creature &creature) {
