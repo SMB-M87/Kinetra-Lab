@@ -85,6 +85,9 @@ class Observatory {
     /// Every tribe and role that has lived since the start, with what happened to it since its
     /// last line; it keeps a line in every observation once it has one.
     std::map<std::pair<std::uint8_t, Role>, Changes> changes_;
+    /// Pieces of food (a hunter: grazers caught) eaten by every creature of a tribe and role
+    /// that has died since the start; a line's `eaten` adds the living's.
+    std::map<std::pair<std::uint8_t, Role>, std::uint64_t> eaten_by_dead_;
 };
 
 } // namespace evo

@@ -121,6 +121,25 @@ class RunnerTests(unittest.TestCase):
         self.assertAlmostEqual(flows[1]["efficiency_hunters"], 1 / 12)
         self.assertIn("| 1 | 1000 | 11 | 1.0 | 1.10% | 9.09% |", (out / "summary.md").read_text())
 
+    def test_the_last_line_keeps_food_fires_and_genes(self):
+        # Two tribes' last lines with the fields of #644: the summary keeps them, and the
+        # quantities sum food and fires and weigh the genes by the living.
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        lines = [{"tick": 60, "seconds": 1.0, "tribe": tribe, "school": school, "role": "grazer",
+                  "living": living, "births": 0, "founded": 0, "starved": 0, "aged": 0, "caught": 0,
+                  "max_generation": 1, "eaten": eaten, "fires": fires, "size": size, "size_spread": spread,
+                  "elongation": 1.0, "boldness": 1.0, "curiosity": 0.25, "sociability": 1.0,
+                  "time_constant": 1.0, "mutation_chance": 1.0, "mutation_strength": strength}
+                 for tribe, school, living, eaten, fires, size, spread, strength in
+                 ((0, "meadow", 10, 100, 2, 1.0, 0.1, 1.0), (1, "maze", 30, 50, 1, 2.0, 0.3, 2.0))]
+        (directory / "tribes.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+        rows = runner.summarize_seed(directory)
+        self.assertEqual([(row["eaten"], row["fires"], row["size"]) for row in rows], [(100, 2, 1.0), (50, 1, 2.0)])
+        import distill  # noqa: PLC0415
+        values = distill.seed_quantities([{"seed": 1, "status": "done"}], [{"seed": 1, **row} for row in rows])
+        self.assertEqual((values["eaten"], values["fires"], values["size_spread"]), ([150.0], [3.0], [0.3]))
+        self.assertEqual((values["size"], values["mutation_strength"]), ([1.75], [1.75]))
+
     def test_world_options_replace_the_release_world(self):
         status, text = self.run_runner("--seeds", "4", "--seconds", "60", "--", "--habitat", "maze")
         self.assertEqual(status, 0, text)

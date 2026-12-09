@@ -21,6 +21,16 @@ constexpr std::array<std::string_view, craft_count> craft_names{"fire",     "bui
                                                                 "smelting", "engine",   "mining"};
 constexpr std::array<std::string_view, material_kinds> material_names{"wood", "stone"};
 
+/// The standard deviation of `living` sizes from their sum and the sum of their squares; 0 for
+/// fewer than two.
+double size_spread(double sum, double squares, std::uint64_t living) {
+    if (living < 2)
+        return 0;
+    const auto count = static_cast<double>(living);
+    const double mean = sum / count;
+    return std::sqrt(std::max(0.0, squares / count - mean * mean));
+}
+
 std::string_view craft_name(Craft craft) {
     const auto rung = std::ranges::find(ladder, craft) - ladder.begin();
     return craft_names[static_cast<std::size_t>(rung)];
@@ -348,6 +358,7 @@ void Observatory::close(const World &world) {
 void Observatory::lineage(const World &world) {
     for (const auto &death : world.deaths()) {
         auto &changes = changes_[{death.tribe, death.role}];
+        eaten_by_dead_[{death.tribe, death.role}] += death.eaten;
         ++(death.cause == Cause::starved ? changes.starved
            : death.cause == Cause::aged  ? changes.aged
                                          : changes.caught);
@@ -405,6 +416,11 @@ void Observatory::observation(const World &world) {
     struct Tribe {
         std::uint64_t living{};
         double energy{}, generation{}, diligence{}, mutation_chance{}, mutation_strength{};
+        // Sums of the genes beside the brain, and of size squared for its spread.
+        double size{}, size_squared{}, elongation{}, boldness{}, curiosity{}, sociability{};
+        // The sum over the living of their hidden units' mean time constant (1 for reflex).
+        double time_constant{};
+        std::uint64_t eaten{};
         std::uint32_t max_generation{};
         std::array<std::uint64_t, craft_count> knowing{};
         std::set<std::pair<int, int>> cells;
@@ -420,6 +436,17 @@ void Observatory::observation(const World &world) {
         tribe.diligence += creature.temperament.diligence;
         tribe.mutation_chance += creature.mutation.chance;
         tribe.mutation_strength += creature.mutation.strength;
+        tribe.size += creature.body.size;
+        tribe.size_squared += static_cast<double>(creature.body.size) * creature.body.size;
+        tribe.elongation += creature.body.elongation;
+        tribe.boldness += creature.temperament.boldness;
+        tribe.curiosity += creature.temperament.curiosity;
+        tribe.sociability += creature.temperament.sociability;
+        double time_constant = 0;
+        for (std::size_t unit = 0; unit < hidden_count; ++unit)
+            time_constant += creature.brain.time_constant(unit);
+        tribe.time_constant += time_constant / static_cast<double>(hidden_count);
+        tribe.eaten += creature.eaten;
         tribe.max_generation = std::max(tribe.max_generation, creature.generation);
         for (std::size_t rung = 0; rung < craft_count; ++rung)
             if ((creature.know_how & static_cast<std::uint8_t>(ladder[rung])) != 0)
@@ -451,7 +478,15 @@ void Observatory::observation(const World &world) {
             .number("generation", tribe.generation / living)
             .whole("max_generation", tribe.max_generation)
             .number("mutation_chance", tribe.living > 0 ? tribe.mutation_chance / living : 1)
-            .number("mutation_strength", tribe.living > 0 ? tribe.mutation_strength / living : 1);
+            .number("mutation_strength", tribe.living > 0 ? tribe.mutation_strength / living : 1)
+            .number("size", tribe.living > 0 ? tribe.size / living : 1)
+            .number("size_spread", size_spread(tribe.size, tribe.size_squared, tribe.living))
+            .number("elongation", tribe.living > 0 ? tribe.elongation / living : 1)
+            .number("boldness", tribe.living > 0 ? tribe.boldness / living : 1)
+            .number("curiosity", tribe.living > 0 ? tribe.curiosity / living : Temperament{}.curiosity)
+            .number("sociability", tribe.living > 0 ? tribe.sociability / living : 1)
+            .number("time_constant", tribe.living > 0 ? tribe.time_constant / living : 1)
+            .whole("eaten", eaten_by_dead_[key] + tribe.eaten);
         if (key.second == Role::grazer)
             line.table("knowing", craft_names, tribe.knowing)
                 .number("diligence", tribe.diligence / living)

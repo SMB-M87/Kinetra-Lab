@@ -60,6 +60,8 @@ constexpr const char *usage =
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled] [--school-cells N] "
     "[--school-boids]\n"
+    "       kinetra_evo --school-exam N [--seed N] [--school demo|dotio|i4sim|all] [--school-cells N] "
+    "[--school-boids] [--school-debug-layers] [--brain-kind reflex|mind]\n"
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind [--reward X]] "
     "[--movement glide|body] [--ecology pieces|flow]\n"
@@ -88,6 +90,9 @@ constexpr int column_width = 10;
 constexpr std::uint64_t default_report = 30;
 /// Simulated seconds between two stored generations unless --save-every says otherwise.
 constexpr std::uint64_t default_keep = 60;
+/// The first unseen seed of a pupil's exam (--school-exam), and the most exam seeds.
+constexpr std::uint32_t exam_first_seed = 101;
+constexpr std::uint32_t max_exam_seeds = 100;
 
 void print_heading(TribeNames tribes) {
     const auto cells = [](TribeNames names) {
@@ -263,6 +268,34 @@ std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
         std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
     founders.push_back(evo::school::hunter_founder(seed, *hunters, print, kind, watching));
     return founders;
+}
+
+/// Prints the exam of each grazer pupil that `schools` give for `seed`, as founders_for()
+/// teaches it: its error (evo::mean_error()) over the curriculum of its lab, each scene once as
+/// the lab's own, on the `count` unseen exam seeds 101, 102 and on. The exam's curriculum is the
+/// default one, whatever `watching` taught, so pupils taught with and without an option of the
+/// school are examined on the same lessons (#644).
+void print_school_exam(std::uint32_t seed, Schools schools, evo::BrainKind kind,
+                       const evo::school::Watching &watching, std::uint32_t count) {
+    const auto pupils = founders_for(seed, schools, std::nullopt, kind, watching);
+    for (const auto &pupil : pupils) {
+        const char *lab = pupil.tribe == evo::school::demo_tribe    ? "Demo"
+                          : pupil.tribe == evo::school::dotio_tribe ? "Dotio"
+                                                                    : "i4sim";
+        double total = 0;
+        std::cout << "Exam: the " << lab << " pupil of seed " << seed << " on seeds " << exam_first_seed
+                  << " to " << exam_first_seed + count - 1 << ':';
+        for (std::uint32_t exam = exam_first_seed; exam < exam_first_seed + count; ++exam) {
+            const auto curriculum =
+                pupil.tribe == evo::school::demo_tribe    ? evo::school::demo_curriculum(exam)
+                : pupil.tribe == evo::school::dotio_tribe ? evo::school::dotio_curriculum(exam)
+                                                          : evo::school::i4sim_curriculum(exam);
+            const float error = evo::mean_error(pupil.brain, curriculum);
+            total += error;
+            std::cout << ' ' << std::fixed << std::setprecision(4) << error;
+        }
+        std::cout << ", mean " << std::fixed << std::setprecision(4) << total / count << '\n';
+    }
 }
 
 /// The founders of a world of graduates: those of the release's stored schools, a tribe per
@@ -776,6 +809,7 @@ int main(int argc, char **argv) {
         bool school_debug_layers = false, school_boids = false;
         bool stored_schools = false, graduates = false, speed_table = false;
         std::optional<std::uint64_t> exam_seconds;
+        std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
@@ -837,6 +871,9 @@ int main(int argc, char **argv) {
                 school_debug_layers = true;
             else if (option == "--school-boids")
                 school_boids = true;
+            else if (option == "--school-exam" && i + 1 < argc)
+                school_exam = kinetra_lab::number_argument<std::uint32_t>(
+                    argv[++i], "Invalid exam seed count", 1, max_exam_seeds);
             else if (option == "--hunters" && i + 1 < argc)
                 hunters = hunter_school_of(argv[++i]);
             else if (option == "--hunter-count" && i + 1 < argc)
@@ -946,6 +983,21 @@ int main(int argc, char **argv) {
         }
         if ((classes || exam_seconds) && !school_file)
             throw std::invalid_argument("--classes and --exam-seconds are for --hold-school FILE");
+        if (school_exam) {
+            if (school_file || keep_world || from_world || open_world || graduates || duel || load ||
+                hunters || hunter_count || seconds || frames || record || report || speed || brain || keep ||
+                keep_every || code || handicap || settle || tools || patches || imitation || experience ||
+                no_bodies || body_drift || temperament_drift || evolve_mutation || observe || reward ||
+                movement || ecology || habitat_given || schools == Schools::none)
+                throw std::invalid_argument("--school-exam only takes --seed, --school demo|dotio|i4sim|all, "
+                                            "--school-cells, --school-boids, --school-debug-layers and "
+                                            "--brain-kind");
+            print_school_exam(
+                seed, schools.value_or(Schools::all), brain_kind.value_or(evo::BrainKind::reflex),
+                {school_cells.value_or(evo::school::default_cells), school_debug_layers, school_boids},
+                *school_exam);
+            return 0;
+        }
         if (school_file) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||

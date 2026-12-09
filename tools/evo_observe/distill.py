@@ -21,6 +21,15 @@ QUANTITIES = {
     "starved": "grazers starved over the run",
     "aged": "grazers dead of age over the run",
     "caught": "grazers caught by hunters over the run",
+    "eaten": "food eaten by grazers since the observation began, all tribes",
+    "fires": "fires burning at the last observation, all tribes",
+    "size": "the living grazers' mean size at the last observation",
+    "size_spread": "the largest standard deviation of size within a tribe at the last observation",
+    "boldness": "the living grazers' mean boldness at the last observation",
+    "curiosity": "the living grazers' mean curiosity at the last observation",
+    "sociability": "the living grazers' mean sociability at the last observation",
+    "time_constant": "the living grazers' mean time constant of a hidden unit, in decisions",
+    "mutation_strength": "the living grazers' mean factor of mutation strength at the last observation",
     "efficiency_grazers": "under --ecology flow: the energy grazers took in over the light plants took",
     "efficiency_hunters": "under --ecology flow: the energy hunters took in over what grazers took in",
 }
@@ -50,6 +59,15 @@ def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None
         values["crafts"].append(float(len({craft for row in tribes for craft in row["crafts"]})))
         for cause in ("starved", "aged", "caught"):
             values[cause].append(float(sum(row[cause] for row in tribes)))
+        for name in ("eaten", "fires"):
+            if any(name in row for row in tribes):
+                values[name].append(float(sum(row.get(name, 0) for row in tribes)))
+        living = sum(row["living"] for row in tribes if "size" in row)
+        for name in ("size", "boldness", "curiosity", "sociability", "time_constant", "mutation_strength"):
+            if living > 0:
+                values[name].append(sum(row[name] * row["living"] for row in tribes if "size" in row) / living)
+        if any("size_spread" in row for row in tribes):
+            values["size_spread"].append(float(max(row.get("size_spread", 0) for row in tribes)))
         for name in ("efficiency_grazers", "efficiency_hunters"):
             share = by_seed.get(seed, {}).get(name)
             if share is not None:

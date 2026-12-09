@@ -173,7 +173,15 @@ if(BUILD_TESTING)
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
+    # A pupil's exam on unseen seeds (#644): Dotio's pupil of seed 1 on seed 101.
+    add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
+    set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS unit TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0268, mean 0\\.0268\n")
 endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-unschooled kinetra_evo
+    "^--school-exam only takes" --school-exam 2 --unschooled)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-zero kinetra_evo
+    "^Invalid exam seed count" --school-exam 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-debug-layers kinetra_evo
     "^--hold-school only takes" --hold-school school.txt --school-debug-layers)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-cells-out-of-range kinetra_evo

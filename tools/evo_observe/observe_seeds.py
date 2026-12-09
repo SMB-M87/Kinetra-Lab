@@ -68,6 +68,12 @@ def run_seed(program: Path, seed: int, seconds: int, world: list[str], output: P
     return Run(seed, status, time.monotonic() - start, done.returncode)
 
 
+# Fields of a tribe's last line that its summary keeps as they are: food eaten by the tribe since the
+# observation began, its fires, and its living's mean genes and the spread of their sizes.
+LAST = ("eaten", "fires", "size", "size_spread", "elongation", "boldness", "curiosity", "sociability",
+        "time_constant", "mutation_chance", "mutation_strength")
+
+
 def summarize_seed(directory: Path) -> list[dict]:
     """A line per grazer tribe of a seed's tribes.jsonl: how it ended."""
     path = directory / "tribes.jsonl"
@@ -86,6 +92,11 @@ def summarize_seed(directory: Path) -> list[dict]:
         tribe["living"] = row["living"]
         tribe["seconds"] = row["seconds"]
         tribe["max_generation"] = max(tribe["max_generation"], row["max_generation"])
+        # The last observation's food eaten, fires and the living's mean genes (#644); files
+        # written before them leave them out.
+        for key in LAST:
+            if key in row:
+                tribe[key] = row[key]
         for key in ("births", "starved", "aged", "caught"):
             tribe[key] += row[key]
         # Gone at the first observation from which nobody of the tribe lives again.
