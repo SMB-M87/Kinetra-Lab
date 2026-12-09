@@ -291,8 +291,8 @@ struct WorldSettings {
 void validate(const WorldSettings &settings);
 
 /// The ticks of a simulated second when `1 / tick_seconds` is a whole number n, in float:
-/// when `tick_seconds` is `1.f / n` for the whole number nearest to `1 / tick_seconds`; zero
-/// otherwise. A world of `flow` updates its plants in that many slices, one a tick.
+/// when `tick_seconds` is exactly `1.f / n` for one of the two whole numbers around
+/// `1 / tick_seconds`; zero otherwise. A world of `flow` updates its plants in that many slices, one a tick.
 int ticks_per_second(const WorldSettings &settings);
 
 /// `settings` with the lab's patch regime, where a call could carry news: three patches, a

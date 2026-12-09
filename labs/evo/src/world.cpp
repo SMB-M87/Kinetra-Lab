@@ -172,9 +172,13 @@ int ticks_per_second(const WorldSettings &settings) {
     const float per_second = 1 / settings.tick_seconds;
     if (!(per_second >= 1 && per_second < 1e6f))
         return 0;
-    // The nearest whole number by truncation, and the tick of exactly that many to the second.
-    const int ticks = static_cast<int>(per_second + 0.5f);
-    return 1 / static_cast<float>(ticks) == settings.tick_seconds ? ticks : 0;
+    // 1 / (1.f / n) may fall just below n (59.999996 for 60), so the whole numbers on either
+    // side are tried: the one whose tick is exactly tick_seconds.
+    const int below = static_cast<int>(per_second);
+    for (const int ticks : {below, below + 1})
+        if (1 / static_cast<float>(ticks) == settings.tick_seconds)
+            return ticks;
+    return 0;
 }
 
 namespace {
@@ -200,9 +204,10 @@ void validate_flow(const WorldSettings &s) {
         rate(f.dieback_rate) && rate(f.decay_rate) && f.respiration_rate + f.dieback_rate < 1 &&
         f.decay_rate <= 1 && f.soil_at_start >= 0 && f.soil_at_start <= 1'000'000 && positive(f.soil_half) &&
         f.grains_per_unit >= 1 && f.grains_per_unit <= quanta_per_unit &&
-        quanta_per_unit % f.grains_per_unit == 0 && quanta <= 1e12 && quanta == std::floor(quanta) &&
-        rate(f.fruit_rate) && f.fruit_rate <= 1 && f.fruit_per_cell >= 1 && f.spread_denominator >= 1 &&
-        f.spread_numerator >= 0 && f.spread_numerator <= f.spread_denominator;
+        quanta_per_unit % f.grains_per_unit == 0 && quanta <= 1e12 &&
+        static_cast<double>(static_cast<std::int64_t>(quanta)) == quanta && rate(f.fruit_rate) &&
+        f.fruit_rate <= 1 && f.fruit_per_cell >= 1 && f.spread_denominator >= 1 && f.spread_numerator >= 0 &&
+        f.spread_numerator <= f.spread_denominator;
     if (!fits)
         throw std::invalid_argument("Invalid settings of the flow ecology");
 }

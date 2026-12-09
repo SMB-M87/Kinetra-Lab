@@ -67,10 +67,12 @@ Color scaled(Color color, float share) {
     return {color.r * share, color.g * share, color.b * share, color.a};
 }
 
-/// `from` moved toward `to` by `share`, from 0 to 1.
+/// `from` moved toward `to` by `share`, from 0 to 1, keeping the alpha of `from`: Kinetra's
+/// lerp on the channels two at a time.
 Color mixed(Color from, Color to, float share) {
-    return {from.r + (to.r - from.r) * share, from.g + (to.g - from.g) * share,
-            from.b + (to.b - from.b) * share, from.a};
+    const auto red_green = kinetra::lerp({from.r, from.g}, {to.r, to.g}, share);
+    const auto blue = kinetra::lerp({from.b, from.a}, {to.b, from.a}, share);
+    return {red_green.x, red_green.y, blue.x, from.a};
 }
 
 /// Under the flow ecology (#653): ground paler where its soil is poor, greener where plants

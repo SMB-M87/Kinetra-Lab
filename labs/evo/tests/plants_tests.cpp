@@ -18,7 +18,7 @@ namespace {
 using evo::testing::run;
 
 constexpr int ticks_per_second = 60;
-constexpr std::uint64_t day = 240 * ticks_per_second;
+constexpr std::uint64_t day = std::uint64_t{240} * ticks_per_second;
 
 /// A founder with random weights from `seed`: it moves, which a brain of zeros does not.
 std::vector<evo::Founder> wanderers(std::uint32_t seed) {
@@ -127,10 +127,10 @@ TEST_CASE("a whole number of ticks to the second is found without rounding") {
 
 TEST_CASE("the star is dark at night, brightest at noon, and its warmth lags an eighth of a day") {
     const evo::FlowSettings flow;
-    CHECK(evo::star_at(flow, 0, ticks_per_second).light == 0);
-    CHECK(evo::star_at(flow, day / 4, ticks_per_second).light == 1);
+    CHECK(evo::star_at(flow, 0, ticks_per_second).light == 0.f);
+    CHECK(evo::star_at(flow, day / 4, ticks_per_second).light == 1.f);
     for (std::uint64_t tick = day / 2; tick < day; tick += 600)
-        CHECK(evo::star_at(flow, tick, ticks_per_second).light == 0);
+        CHECK(evo::star_at(flow, tick, ticks_per_second).light == 0.f);
     // The warmest moment is an eighth of a day after noon.
     const auto warmest = day / 4 + day / 8;
     const auto peak = evo::star_at(flow, warmest, ticks_per_second);
@@ -146,7 +146,7 @@ TEST_CASE("rates about double for ten kelvin") {
     evo::FlowSettings flow;
     flow.temperature_swing = 0;
     const float base = evo::star_at(flow, 0, ticks_per_second).rate;
-    CHECK(base == 1);
+    CHECK(base == 1.f);
     flow.mean_temperature += 10;
     CHECK(evo::star_at(flow, 0, ticks_per_second).rate == doctest::Approx(1.97).epsilon(0.02));
 }
