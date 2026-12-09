@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/lessons.h"
+#include "evo/school/boids_teacher.h"
 #include "evo/school/demo_teacher.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/i4sim_teacher.h"
@@ -32,6 +33,10 @@ struct Watching {
     /// I4simCourse::encounters). Dotio shows none. Off by default, which leaves every lesson
     /// and pupil as it was.
     bool encounters{};
+    /// Whether Demo's curriculum holds a subject of Reynolds' flocks besides its scenarios,
+    /// "boids" (watch_boids()), of weight one (#633). Off by default, which leaves every
+    /// subject and pupil as it was.
+    bool boids{};
 };
 
 /// The factors a variation draws from, for each of its axes: lower, the lab's own, higher.
@@ -72,7 +77,9 @@ std::vector<I4simCourse> i4sim_cells(std::string_view blueprint, std::size_t pla
 /// The lab's curriculum at Demo: a subject per scenario of demo_scenarios(), of weight one,
 /// whose lessons are those of its Watching::cells demo_cells() one after another
 /// (watch_demo), with their encounters when Watching::encounters asks for them. With one
-/// cell, each scenario is watched as itself for demo_seconds.
+/// cell, each scenario is watched as itself for demo_seconds. With Watching::boids, a last
+/// subject "boids" of weight one: a scene of flocks on `seed` (watch_boids()) for
+/// demo_seconds, whatever the cells, without encounters, which flocks do not show.
 Curriculum demo_curriculum(std::uint32_t seed, const Watching &watching = {}, SenseRange range = {});
 
 /// The lab's curriculum at Dotio: a subject per difficulty, easy, medium and hard, of weight

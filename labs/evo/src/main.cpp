@@ -40,7 +40,7 @@
 namespace {
 constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled | --graduates] "
-    "[--school-cells N] [--school-debug-layers] "
+    "[--school-cells N] [--school-debug-layers] [--school-boids] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
@@ -58,7 +58,8 @@ constexpr const char *usage =
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
-    "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled] [--school-cells N]\n"
+    "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled] [--school-cells N] "
+    "[--school-boids]\n"
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind [--reward X]] "
     "[--movement glide|body] [--ecology pieces|flow]\n"
@@ -508,7 +509,7 @@ std::string_view line_name(std::uint8_t tribe, Schools schools) {
 /// Holds a habitat's school, prints each class's graduate with its exam as the class ends, and
 /// then writes the school's record to `path`, replacing a record that was there.
 void hold_school(const evo::Course &course, std::uint32_t first_seed, int classes, Schools schools,
-                 std::size_t cells, const std::string &path) {
+                 const evo::school::Watching &watching, const std::string &path) {
     // A school takes minutes: refuse a path that cannot be written before any class, and
     // leave a record that is there as it is until the new one is whole.
     if (!std::ofstream(path, std::ios::app))
@@ -525,26 +526,26 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
     for (const auto heading : headings)
         cell(heading);
     std::cout << '\n';
-    const auto record =
-        evo::school::hold_school(course, first_seed, classes, schools,
-                                 [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
-                                     cell(seed);
-                                     if (!graduate) {
-                                         std::cout << "  no grazer lived to graduate\n";
-                                         return;
-                                     }
-                                     cell(line_name(graduate->tribe, schools));
-                                     cell(graduate->generation);
-                                     cell(graduate->children);
-                                     cell(graduate->won);
-                                     cell(graduate->level);
-                                     cell(graduate->lost);
-                                     cell(graduate->eaten);
-                                     cell(graduate->pupil_eaten);
-                                     // A class takes a while: show its row as it ends.
-                                     std::cout << '\n' << std::flush;
-                                 },
-                                 {cells});
+    const auto record = evo::school::hold_school(
+        course, first_seed, classes, schools,
+        [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
+            cell(seed);
+            if (!graduate) {
+                std::cout << "  no grazer lived to graduate\n";
+                return;
+            }
+            cell(line_name(graduate->tribe, schools));
+            cell(graduate->generation);
+            cell(graduate->children);
+            cell(graduate->won);
+            cell(graduate->level);
+            cell(graduate->lost);
+            cell(graduate->eaten);
+            cell(graduate->pupil_eaten);
+            // A class takes a while: show its row as it ends.
+            std::cout << '\n' << std::flush;
+        },
+        watching);
     const auto totals = evo::exam_totals(record);
     std::cout << "Exam: the graduates won " << totals.won << " of " << totals.duels()
               << " duels against the pupils they began as, with " << totals.level << " level and "
@@ -775,7 +776,7 @@ int main(int argc, char **argv) {
         std::optional<std::string> load, keep, school_file, observe;
         std::optional<int> classes;
         std::optional<std::size_t> school_cells;
-        bool school_debug_layers = false;
+        bool school_debug_layers = false, school_boids = false;
         bool stored_schools = false, graduates = false, speed_table = false;
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint64_t> keep_every;
@@ -837,6 +838,8 @@ int main(int argc, char **argv) {
                     argv[++i], "Invalid number of school cells", 1, evo::school::most_cells);
             else if (option == "--school-debug-layers")
                 school_debug_layers = true;
+            else if (option == "--school-boids")
+                school_boids = true;
             else if (option == "--hunters" && i + 1 < argc)
                 hunters = hunter_school_of(argv[++i]);
             else if (option == "--hunter-count" && i + 1 < argc)
@@ -954,18 +957,18 @@ int main(int argc, char **argv) {
                 movement || ecology || school_debug_layers)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
-                    "--exam-seconds, --school-cells and --school or --unschooled");
+                    "--exam-seconds, --school-cells, --school-boids and --school or --unschooled");
             evo::Course course;
             course.habitat = habitat;
             course.class_seconds = seconds.value_or(course.class_seconds);
             course.duel_seconds = exam_seconds.value_or(course.duel_seconds);
-            hold_school(course, seed, classes.value_or(evo::school::default_classes),
-                        schools.value_or(Schools::all), school_cells.value_or(evo::school::default_cells),
-                        *school_file);
+            hold_school(
+                course, seed, classes.value_or(evo::school::default_classes), schools.value_or(Schools::all),
+                {school_cells.value_or(evo::school::default_cells), false, school_boids}, *school_file);
             return 0;
         }
         const evo::school::Watching watching{school_cells.value_or(evo::school::default_cells),
-                                             school_debug_layers};
+                                             school_debug_layers, school_boids};
         // A founded world takes its kind from the option; a stored one, a code or a generation
         // may be of minds without it, and the world itself refuses reward for reflex brains.
         if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind && !load && !duel && !from_world &&
