@@ -3,6 +3,7 @@
 #include "evo/brain.h"
 
 #include <cstddef>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -17,6 +18,11 @@ struct Lesson {
     Senses senses{};
     Action action;
     Objects objects{};
+    /// The slot of `objects` that holds the neighbor the teacher's steering answered, as the
+    /// lab's debug layer AIDS shows it (its encounter), when a course records it and that
+    /// neighbor is among the objects (#633); a mind's school may teach its attention to it
+    /// (Schooling::attention_weight).
+    std::optional<std::size_t> encounter{};
 };
 
 /// The lessons of a school, in the order they were recorded.
@@ -44,6 +50,10 @@ struct Schooling {
     float rate{0.05f};
     /// Scale of the random weights a pupil starts with.
     float initial_scale{0.3f};
+    /// The weight of a lesson's encounter as a second target of a mind's attention
+    /// (Brain::AttentionTarget); zero, the default, teaches none, and a lesson without an
+    /// encounter none either. Finite and not negative.
+    float attention_weight{0};
 };
 
 /// What a school did to a brain: its mean squared error over all lessons before and after.
@@ -62,8 +72,10 @@ float mean_error(const Brain &brain, const Curriculum &curriculum);
 
 /// Teaches `brain` to imitate `lessons`: `schooling.steps` times one lesson, drawn with one
 /// draw of `random`, and one step of Brain::learn; a mind from rest, with its attention taught
-/// (Brain::Teaching::school). The same brain, lessons and generator state give the same
-/// graduate. Changes nothing for no lessons.
+/// (Brain::Teaching::school), and with a positive Schooling::attention_weight toward each
+/// lesson's encounter. The same brain, lessons and generator state give the same
+/// graduate. Changes nothing for no lessons. Throws std::invalid_argument for a negative or
+/// non-finite Schooling::attention_weight.
 SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schooling &schooling,
                    std::mt19937 &random);
 
@@ -71,7 +83,7 @@ SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schoolin
 /// first draws a subject by its weight, with one draw of `random`, and then one of its
 /// lessons, with another. The report is mean_error() over the curriculum. Changes nothing when
 /// no subject has lessons and weight. Throws std::invalid_argument for a negative or
-/// non-finite weight.
+/// non-finite weight, of a subject or Schooling::attention_weight.
 SchoolReport teach(Brain &brain, const Curriculum &curriculum, const Schooling &schooling,
                    std::mt19937 &random);
 

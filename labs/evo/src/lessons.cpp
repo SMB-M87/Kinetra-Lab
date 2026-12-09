@@ -8,6 +8,20 @@
 #include <vector>
 
 namespace evo {
+namespace {
+/// One step of Brain::learn on `lesson` as a school takes it.
+void check(const Schooling &schooling) {
+    if (!(schooling.attention_weight >= 0) || !std::isfinite(schooling.attention_weight))
+        throw std::invalid_argument("A school's attention weight must be finite and not negative");
+}
+
+void learn(Brain &brain, const Lesson &lesson, const Schooling &schooling) {
+    // Without a weight no target is passed at all, so the step is the one before #633's.
+    const Brain::AttentionTarget attend{lesson.encounter.value_or(0), schooling.attention_weight};
+    brain.learn(lesson.senses, lesson.action, schooling.rate, {}, {}, lesson.objects, Brain::Teaching::school,
+                schooling.attention_weight > 0 && lesson.encounter ? &attend : nullptr);
+}
+} // namespace
 
 float mean_error(const Brain &brain, std::span<const Lesson> lessons) {
     if (lessons.empty())
@@ -25,6 +39,7 @@ float mean_error(const Brain &brain, std::span<const Lesson> lessons) {
 
 SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schooling &schooling,
                    std::mt19937 &random) {
+    check(schooling);
     SchoolReport report;
     report.before = report.after = mean_error(brain, lessons);
     if (lessons.empty())
@@ -32,8 +47,7 @@ SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schoolin
     for (std::size_t step = 0; step < schooling.steps; ++step) {
         const auto &lesson = lessons[static_cast<std::size_t>(
             kinetra::uniform_index(random, static_cast<int>(lessons.size())))];
-        brain.learn(lesson.senses, lesson.action, schooling.rate, {}, {}, lesson.objects,
-                    Brain::Teaching::school);
+        learn(brain, lesson, schooling);
     }
     report.after = mean_error(brain, lessons);
     return report;
@@ -62,6 +76,7 @@ float mean_error(const Brain &brain, const Curriculum &curriculum) {
 
 SchoolReport teach(Brain &brain, const Curriculum &curriculum, const Schooling &schooling,
                    std::mt19937 &random) {
+    check(schooling);
     SchoolReport report;
     report.before = report.after = mean_error(brain, curriculum);
     // Cumulative weights, so that one uniform draw picks a subject.
@@ -86,8 +101,7 @@ SchoolReport teach(Brain &brain, const Curriculum &curriculum, const Schooling &
         const auto &lessons = curriculum[place].lessons;
         const auto &lesson = lessons[static_cast<std::size_t>(
             kinetra::uniform_index(random, static_cast<int>(lessons.size())))];
-        brain.learn(lesson.senses, lesson.action, schooling.rate, {}, {}, lesson.objects,
-                    Brain::Teaching::school);
+        learn(brain, lesson, schooling);
     }
     report.after = mean_error(brain, curriculum);
     return report;

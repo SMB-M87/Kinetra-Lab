@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -698,6 +699,97 @@ TEST_CASE("a school teaches a mind's attention along its gradient, and a life do
     const auto report =
         evo::teach(pupil, lessons, {.steps = 20000, .rate = 0.05f, .initial_scale = 0.3f}, drawing);
     CHECK(report.after < report.before * 0.8f);
+}
+
+TEST_CASE("a school's second target moves only a mind's query and keys, along its gradient (#633)") {
+    std::mt19937 random(16);
+    const auto mind = evo::Brain::random(random, 0.3f, BrainKind::mind);
+    const auto senses = random_senses(random);
+    const auto objects = random_objects(random, 3);
+    const evo::Action wanted{0.4f, 0.5f, 0};
+    const float rate = 0.01f;
+    const evo::Brain::AttentionTarget attend{1, 0.5f};
+    auto plain = mind;
+    plain.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school);
+    auto targeted = mind;
+    targeted.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &attend);
+    // Every gene but the query's and the keys' moves as without the target, bit for bit.
+    for (std::size_t gene = 0; gene < evo::mind::query; ++gene)
+        CHECK(targeted.genome()[gene] == plain.genome()[gene]);
+    // A weight of zero is no target at all; a life, a reflex brain and an empty slot take none.
+    auto weightless = mind;
+    const evo::Brain::AttentionTarget none{1, 0};
+    weightless.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &none);
+    CHECK(weightless.genome() == plain.genome());
+    auto lived = mind, lived_targeted = mind;
+    lived.learn(senses, wanted, rate, {}, {}, objects);
+    lived_targeted.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::life, &attend);
+    CHECK(lived_targeted.genome() == lived.genome());
+    auto reflex = evo::testing::chaser(), reflex_targeted = evo::testing::chaser();
+    reflex.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school);
+    reflex_targeted.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &attend);
+    CHECK(reflex_targeted.genome() == reflex.genome());
+    auto empty = mind;
+    const evo::Brain::AttentionTarget beyond{3, 0.5f};
+    empty.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &beyond);
+    CHECK(empty.genome() == plain.genome());
+
+    // The query and the keys move by rate / 2 times the slope of the action's squared error
+    // plus the weight times that of the attended value's distance to the target object.
+    const auto error_with = [&](std::size_t gene, float value) {
+        auto genes = mind.genome();
+        genes[gene] = value;
+        evo::Brain changed(BrainKind::mind, genes);
+        const auto attended = changed.think(senses, {}, {}, objects).attended;
+        double distance = 0;
+        for (std::size_t number = 0; number < evo::objects::count; ++number) {
+            const double gap = attended[number] - objects[attend.slot][number];
+            distance += gap * gap;
+        }
+        return static_cast<double>(changed.learn(senses, wanted, 0, {}, {}, objects)) +
+               static_cast<double>(attend.weight) * distance;
+    };
+    for (const std::size_t gene :
+         {evo::mind::query + 2, evo::mind::query + evo::senses::count, evo::mind::keys + 2,
+          evo::mind::keys + 2 * (evo::objects::count + 1) + evo::objects::count}) {
+        const float at = mind.genome()[gene], step = 1e-2f;
+        const double slope = (error_with(gene, at + step) - error_with(gene, at - step)) / (2.0 * step);
+        const double moved = static_cast<double>(targeted.genome()[gene]) - at;
+        CHECK(moved != static_cast<double>(plain.genome()[gene]) - at);
+        CHECK(moved == doctest::Approx(-rate / 2 * slope).epsilon(0.05).scale(1e-6));
+    }
+
+    // Taught over lessons whose target is the hunter, a pupil attends to the hunter more.
+    evo::Lessons lessons;
+    for (int lesson = 0; lesson < 64; ++lesson) {
+        const auto seen = random_objects(random, static_cast<std::size_t>(1 + lesson % 4));
+        std::optional<std::size_t> hunter;
+        for (std::size_t slot = 0; slot < evo::objects::slots; ++slot)
+            if (seen[slot][evo::objects::hunter] > 0)
+                hunter = slot;
+        lessons.push_back({random_senses(random), {}, seen, hunter});
+    }
+    const auto on_target = [&](const evo::Brain &brain) {
+        double weight = 0;
+        for (const auto &lesson : lessons)
+            if (lesson.encounter)
+                weight += brain.think(lesson.senses, {}, {}, lesson.objects).attention[*lesson.encounter];
+        return weight;
+    };
+    auto without = mind, with = mind;
+    std::mt19937 drawing(17), again(17);
+    evo::teach(without, lessons, {.steps = 20000, .rate = 0.05f}, drawing);
+    evo::teach(with, lessons, {.steps = 20000, .rate = 0.05f, .attention_weight = 0.5f}, again);
+    CHECK(on_target(with) > on_target(without) * 1.2);
+    // Without a weight, lessons with a target teach as lessons without one, bit for bit.
+    auto bare = lessons;
+    for (auto &lesson : bare)
+        lesson.encounter.reset();
+    auto from_bare = mind;
+    std::mt19937 bare_drawing(17);
+    evo::teach(from_bare, bare, {.steps = 20000, .rate = 0.05f}, bare_drawing);
+    CHECK(from_bare.genome() == without.genome());
+    CHECK_THROWS_AS(evo::teach(from_bare, lessons, {.attention_weight = -1}, drawing), std::invalid_argument);
 }
 
 TEST_CASE("a mind whose query favours hunters turns its attention from its food to a hunter behind it") {

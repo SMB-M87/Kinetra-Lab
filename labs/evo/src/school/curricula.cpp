@@ -91,17 +91,19 @@ std::vector<I4simCourse> i4sim_cells(std::string_view blueprint, std::size_t pla
     return cells;
 }
 
-Curriculum demo_curriculum(std::uint32_t seed, std::size_t cells, SenseRange range) {
+Curriculum demo_curriculum(std::uint32_t seed, const Watching &watching, SenseRange range) {
     Curriculum curriculum;
     std::size_t place = 0;
     for (const auto name : demo_scenarios())
         curriculum.push_back(
-            {std::string(name), pooled(demo_cells(name, place++, seed, cells),
-                                       [&](const DemoCourse &cell) { return watch_demo(cell, range); })});
+            {std::string(name), pooled(demo_cells(name, place++, seed, watching.cells), [&](DemoCourse cell) {
+                 cell.encounters = watching.encounters;
+                 return watch_demo(cell, range);
+             })});
     return curriculum;
 }
 
-Curriculum dotio_curriculum(std::uint32_t seed, std::size_t cells, SenseRange range) {
+Curriculum dotio_curriculum(std::uint32_t seed, const Watching &watching, SenseRange range) {
     constexpr std::array<std::pair<const char *, DotioDifficulty>, 3> difficulties{
         {{"easy", DotioDifficulty::easy},
          {"medium", DotioDifficulty::medium},
@@ -109,19 +111,22 @@ Curriculum dotio_curriculum(std::uint32_t seed, std::size_t cells, SenseRange ra
     Curriculum curriculum;
     for (const auto &[name, difficulty] : difficulties)
         curriculum.push_back(
-            {name, pooled(dotio_cells(difficulty, seed, cells),
+            {name, pooled(dotio_cells(difficulty, seed, watching.cells),
                           [&](const DotioCourse &cell) { return watch_dotio(cell, range); })});
     return curriculum;
 }
 
-Curriculum i4sim_curriculum(std::uint32_t seed, std::size_t cells, SenseRange range) {
+Curriculum i4sim_curriculum(std::uint32_t seed, const Watching &watching, SenseRange range) {
     Curriculum curriculum;
     std::size_t place = 0;
     for (const auto blueprints : {i4sim_showcases(), i4sim_floors()})
         for (const auto blueprint : blueprints)
-            curriculum.push_back({std::string(blueprint),
-                                  pooled(i4sim_cells(blueprint, place++, seed, cells),
-                                         [&](const I4simCourse &cell) { return watch_i4sim(cell, range); })});
+            curriculum.push_back(
+                {std::string(blueprint),
+                 pooled(i4sim_cells(blueprint, place++, seed, watching.cells), [&](I4simCourse cell) {
+                     cell.encounters = watching.encounters;
+                     return watch_i4sim(cell, range);
+                 })});
     return curriculum;
 }
 
