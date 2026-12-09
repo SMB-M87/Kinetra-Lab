@@ -165,12 +165,17 @@ std::array<float, output_count> outputs(const float *genome, const Hidden &hidde
 /// each unit's input: the weights on the attended value, then the query's and the keys',
 /// each from the weights as they were before the step.
 void learn_attention(float *genome, const Senses &senses, const Objects &objects, const Attention &attention,
-                     const Hidden &unit_delta, float rate) {
+                     const Hidden &unit_delta, float rate, const Brain::AttentionTarget *attend) {
     // The gradient on the attended value, through the weights on it.
     Object toward{};
     for (std::size_t i = 0; i < objects::count; ++i)
         for (std::size_t h = 0; h < hidden_count; ++h)
             toward[i] += unit_delta[h] * genome[mind::attended + h * objects::count + i];
+    // A second target (#633): the gradient of weight * |value - object|^2 on the value, its
+    // factor 2 left to `rate` as the action's is.
+    if (attend)
+        for (std::size_t i = 0; i < objects::count; ++i)
+            toward[i] += attend->weight * (attention.value[i] - objects[attend->slot][i]);
     float on_value = 0;
     for (std::size_t i = 0; i < objects::count; ++i)
         on_value += toward[i] * attention.value[i];
@@ -321,7 +326,8 @@ Brain::Thought Brain::think(const Senses &senses, const MindState &earlier, cons
 }
 
 float Brain::learn(const Senses &senses, Action wanted, float rate, const MindState &earlier,
-                   const Mood &mood, const Objects &objects, Teaching teaching) {
+                   const Mood &mood, const Objects &objects, Teaching teaching,
+                   const AttentionTarget *attend) {
     const bool is_mind = kind_ == BrainKind::mind;
     Hidden hidden, unit_rate;
     Attention attention;
@@ -359,7 +365,9 @@ float Brain::learn(const Senses &senses, Action wanted, float rate, const MindSt
         unit_delta[h] = delta;
     }
     if (is_mind && teaching == Teaching::school && attention.any)
-        learn_attention(genome_.data(), senses, objects, attention, unit_delta, rate);
+        learn_attention(genome_.data(), senses, objects, attention, unit_delta, rate,
+                        attend && attend->slot < objects::slots && filled(objects[attend->slot]) ? attend
+                                                                                                 : nullptr);
     for (std::size_t h = 0; h < hidden_count; ++h) {
         const float delta = unit_delta[h];
         float *weights = &genome_[h * hidden_stride];
