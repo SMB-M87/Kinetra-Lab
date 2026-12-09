@@ -26,6 +26,9 @@ kinetra::Color creature_color(std::uint8_t tribe, const Body &body);
 /// for a long body, `core` (the distance from its middle to the center of each round end) each
 /// way of its pose, its tail bent sideways by its gait's `phase` up to tail_swing body radii
 /// (`radius`); all at its pose for a round body (`core` 0 or less). At phase 0 it is straight.
+/// The whole body shifts to its left by its lean (Pose::lean, a share of up to 0.3 radii),
+/// into its turn, over limbs that stay; a long body's tail also bends to its right by its
+/// swing (Pose::swing, a share of up to 0.8 radii), to the outside of a turn to its left.
 inline constexpr std::size_t spine_beads = 5;
 std::array<kinetra::Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase);
 

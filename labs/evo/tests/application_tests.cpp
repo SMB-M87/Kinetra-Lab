@@ -2,6 +2,8 @@
 
 #include "kinetra_lab/debug.h"
 
+#include "test_worlds.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -584,4 +586,139 @@ TEST_CASE("the living are kept in strictly increasing id order, which drawn() an
     }
     CHECK(births > 0);
     CHECK(deaths > 0);
+}
+
+TEST_CASE("a lean is zero going straight, grows with the turn and keeps its sign (#652)") {
+    const float push = 12;
+    CHECK(evo::lean_of(0, push) == 0);
+    CHECK(evo::lean_of(3, push) == doctest::Approx(0.25f));
+    CHECK(evo::lean_of(6, push) == doctest::Approx(0.5f));
+    CHECK(evo::lean_of(-6, push) == doctest::Approx(-0.5f));
+    // A share: never beyond a full lean either way.
+    CHECK(evo::lean_of(100, push) == 1);
+    CHECK(evo::lean_of(-100, push) == -1);
+    // A tail swings by the angular velocity, as a share of the turn rate.
+    CHECK(evo::swing_of(0, 6) == 0);
+    CHECK(evo::swing_of(3, 6) == doctest::Approx(0.5f));
+    CHECK(evo::swing_of(-3, 6) == doctest::Approx(-0.5f));
+    CHECK(evo::swing_of(60, 6) == 1);
+}
+
+TEST_CASE("a body leans by its speed times its angular velocity, a glider by its change of velocity (#652)") {
+    evo::WorldSettings settings;
+    settings.movement = evo::Movement::body;
+    const float push = settings.max_acceleration, rate = settings.turn_rate;
+    evo::Creature creature;
+    creature.facing = {1, 0};
+    creature.velocity = {2, 0};
+    // Straight on: no lean, no swing, whatever came before.
+    CHECK(evo::posed(creature, settings, nullptr, {}).lean == 0);
+    CHECK(evo::posed(creature, settings, nullptr, {}).swing == 0);
+    creature.angular_velocity = 1;
+    const auto left = evo::posed(creature, settings, nullptr, {});
+    CHECK(left.lean == doctest::Approx(2 / push));
+    CHECK(left.swing == doctest::Approx(1 / rate));
+    CHECK(left.position == creature.position);
+    CHECK(left.facing == creature.facing);
+    // Faster, or turning faster, it leans further; turning the other way, the other way.
+    creature.velocity = {3, 0};
+    CHECK(evo::posed(creature, settings, nullptr, {}).lean > left.lean);
+    creature.angular_velocity = 2;
+    CHECK(evo::posed(creature, settings, nullptr, {}).swing > left.swing);
+    creature.angular_velocity = -1;
+    CHECK(evo::posed(creature, settings, nullptr, {}).lean == doctest::Approx(-3 / push));
+    CHECK(evo::posed(creature, settings, nullptr, {}).swing == doctest::Approx(-1 / rate));
+
+    // A glider has no angular velocity: its turn is the change since a tick before.
+    settings.movement = evo::Movement::glide;
+    creature.angular_velocity = 0;
+    const evo::Pose before{{}, {1, 0}};
+    creature.velocity = {2, 0};
+    CHECK(evo::posed(creature, settings, &before, {2, 0}).lean == 0);
+    CHECK(evo::posed(creature, settings, &before, {2, 0}).swing == 0);
+    creature.velocity = {2, 0.05f};
+    creature.facing = kinetra::normalized(creature.velocity);
+    const auto glide = evo::posed(creature, settings, &before, {2, 0});
+    CHECK(glide.lean > 0);
+    CHECK(glide.swing > 0);
+    // Across its facing, over a tick.
+    CHECK(glide.lean == doctest::Approx(kinetra::dot({0, 0.05f}, kinetra::perpendicular(creature.facing)) /
+                                        settings.tick_seconds / push));
+    creature.velocity = {2, -0.05f};
+    creature.facing = kinetra::normalized(creature.velocity);
+    CHECK(evo::posed(creature, settings, &before, {2, 0}).lean < 0);
+    CHECK(evo::posed(creature, settings, &before, {2, 0}).swing < 0);
+    // Without a pose a tick before, a glider neither leans nor swings.
+    CHECK(evo::posed(creature, settings, nullptr, {}).lean == 0);
+}
+
+namespace {
+/// Two bodies that neither eat nor breed, deciding every tick: the first turns left at full
+/// thrust and the second right, under `movement`.
+evo::Application turning(evo::Movement movement) {
+    auto settings = evo::testing::bare(2, 0);
+    settings.movement = movement;
+    settings.half_extents = {60, 60};
+    settings.decision_ticks = 1;
+    settings.breed_energy = settings.energy_limit = 1e9f;
+    return evo::Application(3,
+                            {{.brain = evo::testing::steady(1, 0.5f), .tribe = 0},
+                             {.brain = evo::testing::steady(1, -0.5f), .tribe = 1}},
+                            settings);
+}
+} // namespace
+
+TEST_CASE("the window draws each creature leaning into its own turn, paired by id (#652)") {
+    for (const auto movement : {evo::Movement::body, evo::Movement::glide}) {
+        CAPTURE(evo::movement_name(movement));
+        auto application = turning(movement);
+        auto camera = window();
+        // Up to speed and into the turn.
+        application.ups = evo::Application::real_time_ups;
+        for (int frame = 0; frame < 60; ++frame)
+            application.advance(1.0 / 60, {}, camera);
+        // One tick a frame and two, each with a fraction of the next left over: the lean
+        // blends between the last two ticks, the earlier one known from the tick before it.
+        for (const double ticks : {1.4, 2.4}) {
+            CAPTURE(ticks);
+            application.advance(ticks / 60, {}, camera);
+            REQUIRE(application.interpolation() > 0);
+            REQUIRE(application.interpolation() < 1);
+            const auto &creatures = application.world().creatures();
+            REQUIRE(creatures.size() == 2);
+            const auto left = application.drawn(creatures[0]), right = application.drawn(creatures[1]);
+            CHECK(left.lean > 0.1f);
+            CHECK(left.swing > 0.1f);
+            CHECK(right.lean < -0.1f);
+            CHECK(right.swing < -0.1f);
+            // A steady turn: the blend lies near the lean of the last tick.
+            const auto now = evo::posed(creatures[0], application.world().settings(), nullptr, {});
+            if (movement == evo::Movement::body)
+                CHECK(left.lean == doctest::Approx(now.lean).epsilon(0.05));
+        }
+        // Paused, at a share of one, it is the lean of the last tick.
+        application.paused = true;
+        application.advance(1.0 / 60, {}, camera);
+        const auto &first = application.world().creatures()[0];
+        if (movement == evo::Movement::body)
+            CHECK(application.drawn(first).lean ==
+                  evo::posed(first, application.world().settings(), nullptr, {}).lean);
+        CHECK(application.drawn(first).lean > 0);
+    }
+}
+
+TEST_CASE("a body going straight is drawn without lean or swing (#652)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.movement = evo::Movement::body;
+    settings.half_extents = {60, 60};
+    settings.decision_ticks = 1;
+    settings.breed_energy = settings.energy_limit = 1e9f;
+    evo::Application application(3, {{.brain = evo::testing::steady(1, 0), .tribe = 0}}, settings);
+    auto camera = window();
+    for (int frame = 0; frame < 30; ++frame) {
+        application.advance(1.4 / 60, {}, camera);
+        const auto drawn = application.drawn(application.world().creatures().front());
+        CHECK(drawn.lean == 0);
+        CHECK(drawn.swing == 0);
+    }
 }
