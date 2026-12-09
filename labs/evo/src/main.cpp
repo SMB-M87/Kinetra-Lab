@@ -850,10 +850,9 @@ int main(int argc, char **argv) {
             else if (option == "--evolve-mutation")
                 evolve_mutation = true;
             else if (option == "--brain-kind" && i + 1 < argc) {
-                const auto named = evo::brain_kind_named(argv[++i]);
-                if (!named)
+                brain_kind = evo::brain_kind_named(argv[++i]);
+                if (!brain_kind)
                     throw std::invalid_argument("Invalid brain kind: pass reflex or mind");
-                brain_kind = *named;
             } else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -871,7 +870,8 @@ int main(int argc, char **argv) {
             const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0);
             if (argc != given)
                 throw std::invalid_argument("--speed-table takes only --seed, --seconds and --brain-kind");
-            print_speed_table(seed, seconds.value_or(default_speed_seconds), brain_kind.value_or(evo::BrainKind::reflex));
+            print_speed_table(seed, seconds.value_or(default_speed_seconds),
+                              brain_kind.value_or(evo::BrainKind::reflex));
             return 0;
         }
         if (tools && habitat != evo::Habitat::rift)

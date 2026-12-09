@@ -26,6 +26,11 @@ float squash_slope(float y) {
 
 using Hidden = std::array<float, hidden_count>;
 
+/// A time constant gene as a mind reads it, within [mind::least_time, mind::most_time].
+float time_of(float gene) {
+    return gene < mind::least_time ? mind::least_time : (gene > mind::most_time ? mind::most_time : gene);
+}
+
 /// The sum of every hidden unit over the senses, as a reflex brain takes it.
 Hidden sense_sums(const float *genome, const Senses &senses) {
     // The units are summed side by side, sense by sense, and each sum still starts at its bias
@@ -60,9 +65,7 @@ Step mind_step(const float *genome, const Senses &senses, const MindState &earli
         for (std::size_t h = 0; h < hidden_count; ++h)
             step.input[h] += genome[mind::recurrent + h * hidden_count + j] * felt[j];
     for (std::size_t h = 0; h < hidden_count; ++h) {
-        const float time = genome[mind::times + h];
-        const float a = 1 / (time < mind::least_time ? mind::least_time
-                                                     : (time > mind::most_time ? mind::most_time : time));
+        const float a = 1 / time_of(genome[mind::times + h]);
         step.rate[h] = a;
         // (1 - a) * y + a * input, not y + a * (input - y): at a = 1 it is the input exactly.
         step.state[h] = (1 - a) * earlier.units[h] + a * step.input[h];
@@ -141,8 +144,7 @@ Brain Brain::as(BrainKind kind) const {
 float Brain::time_constant(std::size_t unit) const {
     if (kind_ == BrainKind::reflex)
         return 1;
-    const float time = genome_[mind::times + unit];
-    return time < mind::least_time ? mind::least_time : (time > mind::most_time ? mind::most_time : time);
+    return time_of(genome_[mind::times + unit]);
 }
 
 Action Brain::decide(const Senses &senses) const {
