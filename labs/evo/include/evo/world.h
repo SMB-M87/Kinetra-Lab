@@ -8,6 +8,7 @@
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/spatial_grid.h>
 
 #include <array>
 #include <cstddef>
@@ -536,6 +537,10 @@ class World {
     /// How many more pieces of each kind `tribe` has use for: what its camps have room for,
     /// less what its creatures carry. Above zero for every kind while it has no camp.
     std::array<int, material_kinds> demand_of(std::uint8_t tribe) const;
+    /// Counts what the grazers of each tribe carry into carried_by_tribe_, for demand_of().
+    void count_carried();
+    /// Adds `sign` times what `creature`, if a grazer, carries to its tribe's count.
+    void count_carried(const Creature &creature, int sign);
     /// The camp `creature` carries its load to: the nearest of its tribe that takes a kind it
     /// carries, or else the nearest of its tribe.
     std::optional<std::size_t> camp_for(const Creature &creature) const;
@@ -555,6 +560,30 @@ class World {
     /// A point for a piece of food inside `patch`.
     kinetra::Vec2 patch_point(const Patch &patch);
     void rescue();
+    /// The creatures and the food indexed by place for one decision (#649): what a creature
+    /// senses, smells and imitates is looked up among those near it, not among all of them.
+    /// Each lookup visits its matches in the order of creatures_ and food_, as a pass over all
+    /// of them does, so a decision is the same with the index as without, bit for bit.
+    struct Places {
+        kinetra::SpatialGrid creatures{places_cell}, food{places_cell};
+        /// The bounds of obstacles_, in an enclosed habitat; the open one finds its rocks by tile.
+        kinetra::SpatialGrid obstacles{places_cell};
+        /// The indices of the last lookup, kept for their storage.
+        std::vector<std::size_t> found;
+    };
+    /// World units per cell of the indices: about the reach of sight, so that a lookup of
+    /// sight or hearing covers a few cells and each cell holds a few creatures.
+    static constexpr float places_cell = 6;
+    /// Indexes the food, the rocks and, with hunters, the creatures as a tick finds them, for
+    /// its moves: food_at_tick_, rocks_at_tick_ and creatures_at_tick_.
+    void index_tick();
+    /// Indexes the creatures and the food where they stand now, into places_.
+    void index_places();
+    /// senses_of() and attractor_of(), looking up neighbors and food in `places` when given,
+    /// which must hold the world as it stands, and among all of them otherwise.
+    Senses senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from,
+                       Places *places) const;
+    std::optional<kinetra::Vec2> attractor_near(const Creature &creature, Places *places) const;
     void decide();
     /// Each creature's step toward its model, after every creature has decided.
     void imitate();
@@ -568,6 +597,32 @@ class World {
     Creature make_founder_creature(const Founder &founder, bool mutate);
     /// Grazers caught this tick, by index into creatures_; they die at its end.
     std::vector<bool> caught_;
+    /// Settling, during a decision: what the grazers of each tribe carry, by tribe and kind,
+    /// so that demand_of() need not count every creature for each one that asks (#649). Valid
+    /// while `carried_counted_`; it leaves out `settling_`, the grazer settle() is at, whose
+    /// load changes while it settles and is read as it stands.
+    std::array<std::array<int, material_kinds>, 256> carried_by_tribe_{};
+    bool carried_counted_{};
+    const Creature *settling_{};
+    /// The index of the last decision; see Places.
+    Places places_;
+    /// The food as it lay at the start of this tick's moves, for eat(): during the moves food
+    /// is only eaten, never added, so a creature with no piece of it in reach eats nothing.
+    kinetra::SpatialGrid food_at_tick_{places_cell};
+    /// The rocks of an enclosed habitat, for move(): a creature with no rock in reach as the
+    /// tick moves it is stopped by none.
+    kinetra::SpatialGrid rocks_at_tick_{places_cell};
+    /// In a world with hunters, the creatures where the tick found them, for hunt(), and the
+    /// farthest any of them has moved since: a grazer in a hunter's touch stood within that
+    /// much more of it.
+    kinetra::SpatialGrid creatures_at_tick_{places_cell};
+    float moved_most_{};
+    /// The indices of the last lookup in food_at_tick_, rocks_at_tick_ or creatures_at_tick_.
+    std::vector<std::size_t> found_at_tick_;
+    /// During the moves of a tick: where each piece of food_at_tick_ lies now in food_, or
+    /// past the end once it is eaten, and the reverse, which piece of the tick's start lies
+    /// at each place of food_.
+    std::vector<std::size_t> food_now_, food_first_;
 };
 
 /// A count of a world at one moment.

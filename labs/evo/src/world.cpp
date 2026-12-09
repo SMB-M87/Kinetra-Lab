@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 
@@ -50,6 +51,42 @@ constexpr float maze_patch_width_share = .15f, maze_patch_height_share = .325f;
 /// 350 times, and hearing gained no more there.
 constexpr int regime_patches = 3;
 constexpr float regime_smell_ranges = 1, regime_hearing_radii = 80;
+
+/// The bounds of a point, as the indices of places hold it.
+kinetra::Aabb point_bounds(kinetra::Vec2 point) { return {point, point}; }
+
+/// A piece of food eaten this tick, in World::food_now_.
+constexpr std::size_t gone = std::numeric_limits<std::size_t>::max();
+
+/// The box around a convex shape: its core points, widened by its radius.
+kinetra::Aabb shape_bounds(const kinetra::ConvexShape &shape) {
+    kinetra::Aabb box{shape.points[0], shape.points[0]};
+    for (std::size_t point = 1; point < shape.count; ++point) {
+        box.min = {std::min(box.min.x, shape.points[point].x), std::min(box.min.y, shape.points[point].y)};
+        box.max = {std::max(box.max.x, shape.points[point].x), std::max(box.max.y, shape.points[point].y)};
+    }
+    return box.expanded({shape.radius, shape.radius});
+}
+
+/// Calls `visit` with the index of each point within `reach` of `center`, and maybe of some
+/// farther ones, in ascending order: with `grid`, the points it holds in the square around
+/// `center`, widened by a margin for rounding, and without it every index below `count`. The
+/// caller tests the distance itself, so both ways visit the same matches in the same order.
+template <class Visit>
+void each_near(const kinetra::SpatialGrid *grid, std::vector<std::size_t> &found, std::size_t count,
+               kinetra::Vec2 center, float reach, Visit visit) {
+    if (!grid) {
+        for (std::size_t index = 0; index < count; ++index)
+            visit(index);
+        return;
+    }
+    // A point at a distance just below `reach` lies inside the exact square; the margin keeps
+    // it inside when the square's corners round inward.
+    const float wide = reach * 1.001f + 0.001f;
+    grid->query(point_bounds(center).expanded({wide, wide}), found);
+    for (const auto index : found)
+        visit(index);
+}
 
 kinetra::ConvexShape round_shape(kinetra::Vec2 center, float radius) {
     kinetra::ConvexShape shape;
@@ -416,44 +453,70 @@ void World::admit_founders(std::span<const Founder> arrivals) {
 }
 
 std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const {
-    std::optional<kinetra::Vec2> attractor;
-    float nearest = settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
-    if (const auto work = work_target(creature, nearest))
+    return attractor_near(creature, nullptr);
+}
+
+std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Places *places) const {
+    const float smell = settings_.sense.radii * settings_.creature_radius * settings_.smell_ranges;
+    if (const auto work = work_target(creature, smell))
         return work;
     // A piece of wood or stone has no smell: a creature sees it, as far as its other senses reach.
     if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
         return target;
-    if (creature.role == Role::hunter) {
-        for (const auto &prey : creatures_) {
-            const float away = kinetra::distance(prey.position, creature.position);
-            // A hunter smells no grazer that stands in the light of a fire or by a hut.
-            if (prey.role == Role::grazer && away < nearest && !sheltered(prey.position)) {
-                nearest = away;
-                attractor = prey.position;
-            }
+    // The nearest point it smells, by distance and then by index, as a pass in index order
+    // that keeps each point nearer than the nearest so far finds it.
+    const bool hunter = creature.role == Role::hunter;
+    std::optional<kinetra::Vec2> attractor;
+    float nearest = smell;
+    const auto consider = [&](std::size_t index) {
+        const auto point = hunter ? creatures_[index].position : food_[index];
+        const float away = kinetra::distance(point, creature.position);
+        // A hunter smells no grazer that stands in the light of a fire or by a hut.
+        if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point)))) {
+            nearest = away;
+            attractor = point;
         }
+    };
+    const std::size_t count = hunter ? creatures_.size() : food_.size();
+    if (!places) {
+        std::vector<std::size_t> all;
+        each_near(nullptr, all, count, creature.position, smell, consider);
         return attractor;
     }
-    for (const auto &piece : food_) {
-        const float away = kinetra::distance(piece, creature.position);
-        if (away < nearest) {
-            nearest = away;
-            attractor = piece;
-        }
+    // Most creatures smell something close by: look within a cell first, and twice as far
+    // each time nothing lies within the distance looked. A point found nearer than that
+    // distance is the answer, as every point at most as near lies inside the square looked
+    // in; otherwise the search starts again over the wider square.
+    const auto *grid = hunter ? &places->creatures : &places->food;
+    for (float reach = places_cell;; reach *= 2) {
+        const float within = std::min(reach, smell);
+        attractor.reset();
+        nearest = smell;
+        each_near(grid, places->found, count, creature.position, within, consider);
+        if (within >= smell || (attractor && nearest < within))
+            return attractor;
     }
-    return attractor;
 }
 
 Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from) const {
+    return senses_near(creature, heard_from, nullptr);
+}
+
+Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from,
+                          Places *places) const {
+    std::vector<std::size_t> none;
     // Every body within the farther of seeing and hearing; sense() tells the two apart.
     const float reach =
         std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
+    const float within = reach + 2 * settings_.creature_radius;
     std::vector<Neighbor> near;
-    for (const auto &other : creatures_)
-        if (&other != &creature &&
-            kinetra::distance(other.position, creature.position) < reach + 2 * settings_.creature_radius)
-            near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
-                            other.action.call, other.id});
+    each_near(places ? &places->creatures : nullptr, places ? places->found : none, creatures_.size(),
+              creature.position, within, [&](std::size_t index) {
+                  const auto &other = creatures_[index];
+                  if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
+                      near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
+                                      other.action.call, other.id});
+              });
     Sensor sensor;
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
@@ -461,7 +524,7 @@ Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *
     sensor.radius = settings_.creature_radius;
     sensor.max_speed = settings_.max_speed;
     sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
-    sensor.attractor = attractor_of(creature);
+    sensor.attractor = attractor_near(creature, places);
     std::vector<kinetra::ConvexShape> local_obstacles;
     if (open_) {
         const float radius = settings_.creature_radius;
@@ -472,7 +535,16 @@ Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *
                 local_obstacles.push_back(round_shape(tile.rock.position, tile.rock.radius));
         });
     }
-    const auto shapes = open_ ? std::span<const kinetra::ConvexShape>(local_obstacles)
+    bool local = open_.has_value();
+    if (!open_ && places) {
+        // sense() passes over an obstacle whose surface lies a sight or more from the body's,
+        // so beyond a sight and a body's radius from its center; the rest keep their order.
+        const float beyond = (1 + settings_.sense.radii) * settings_.creature_radius;
+        each_near(&places->obstacles, places->found, obstacles_.size(), creature.position, beyond,
+                  [&](std::size_t index) { local_obstacles.push_back(obstacles_[index]); });
+        local = true;
+    }
+    const auto shapes = local ? std::span<const kinetra::ConvexShape>(local_obstacles)
                               : std::span<const kinetra::ConvexShape>(obstacles_);
     auto felt = sense(sensor, near, shapes, settings_.sense, heard_from);
     if (creature.handicap == Handicap::deaf) {
@@ -497,15 +569,27 @@ void World::decide() {
     if (work_sites_)
         for (auto &creature : creatures_)
             work(creature);
-    if (settings_.settling)
-        for (auto &creature : creatures_)
+    if (settings_.settling) {
+        // Only the grazer that settles changes its load: it is left out of the count while
+        // it settles, read as it stands, and counted again with what it then carries.
+        count_carried();
+        for (auto &creature : creatures_) {
+            count_carried(creature, -1);
+            settling_ = &creature;
             settle(creature);
+            settling_ = nullptr;
+            count_carried(creature, 1);
+        }
+    }
+    index_places();
     for (auto &creature : creatures_) {
-        creature.felt = senses_of(creature, &creature.heard_from);
+        creature.felt = senses_near(creature, &creature.heard_from, &places_);
         creature.action = creature.learned.decide(creature.felt);
         if (creature.handicap == Handicap::mute)
             creature.action.call = 0;
     }
+    // The count holds only while no load changes: until the creatures move.
+    carried_counted_ = false;
     if (settings_.imitation_rate > 0)
         imitate();
     if (settings_.experience_rate > 0)
@@ -523,15 +607,36 @@ void World::decide() {
         }
 }
 
+void World::index_places() {
+    std::vector<kinetra::Aabb> bounds;
+    bounds.reserve(std::max(creatures_.size(), food_.size()));
+    for (const auto &creature : creatures_)
+        bounds.push_back(point_bounds(creature.position));
+    places_.creatures.rebuild(bounds);
+    bounds.clear();
+    for (const auto piece : food_)
+        bounds.push_back(point_bounds(piece));
+    places_.food.rebuild(bounds);
+    bounds.clear();
+    if (!open_)
+        for (const auto &obstacle : obstacles_)
+            bounds.push_back(shape_bounds(obstacle));
+    places_.obstacles.rebuild(bounds);
+}
+
 void World::imitate() {
+    // Learning changes brains only, so the places indexed at this decision still hold.
     const float sight = (settings_.sense.radii + 2) * settings_.creature_radius;
     for (auto &pupil : creatures_) {
         const Creature *model = nullptr;
-        for (const auto &other : creatures_)
-            if (&other != &pupil && other.role == pupil.role &&
-                other.energy > (model ? model->energy : pupil.energy) &&
-                kinetra::distance(other.position, pupil.position) < sight)
-                model = &other;
+        each_near(&places_.creatures, places_.found, creatures_.size(), pupil.position, sight,
+                  [&](std::size_t index) {
+                      const auto &other = creatures_[index];
+                      if (&other != &pupil && other.role == pupil.role &&
+                          other.energy > (model ? model->energy : pupil.energy) &&
+                          kinetra::distance(other.position, pupil.position) < sight)
+                          model = &other;
+                  });
         if (model)
             pupil.learned.learn(model->felt, model->action, settings_.imitation_rate);
     }
@@ -585,8 +690,14 @@ void World::move(Creature &creature) {
         creature.facing = facing(creature.velocity, settings_.max_speed, creature.facing);
         return;
     }
-    for (const auto &rock : rocks_)
-        stop_at_rock(rock);
+    // A rock stops only a creature that overlaps it, and moves only that one: with none in
+    // reach as the creature stands, every rock leaves it where it is.
+    bool rock_near = false;
+    each_near(&rocks_at_tick_, found_at_tick_, rocks_.size(), creature.position, radius,
+              [&](std::size_t) { rock_near = true; });
+    if (rock_near)
+        for (const auto &rock : rocks_)
+            stop_at_rock(rock);
     const auto inset = kinetra::Vec2{radius, radius};
     const auto low = bounds_.min + inset, high = bounds_.max - inset;
     if (rift_gate_) {
@@ -613,32 +724,59 @@ void World::move(Creature &creature) {
 
 void World::eat(Creature &creature) {
     const float touch = settings_.creature_radius + settings_.food_radius;
-    for (std::size_t piece = 0; piece < food_.size();) {
-        if (creature.energy >= settings_.energy_limit ||
-            kinetra::distance(food_[piece], creature.position) >= touch) {
-            ++piece;
-            continue;
-        }
+    if (creature.energy >= settings_.energy_limit)
+        return;
+    // The rule is a pass over food_ in order that eats each piece in touch and fills its
+    // place with the last piece, which it then looks at first. The pieces in touch are found
+    // instead among those that lay near at the tick's start (no piece is added during the
+    // moves), by where each lies now, and eaten in the order that pass would eat them.
+    std::vector<std::size_t> touching;
+    each_near(&food_at_tick_, found_at_tick_, food_.size(), creature.position, touch, [&](std::size_t first) {
+        const auto piece = food_now_[first];
+        if (piece != gone && kinetra::distance(food_[piece], creature.position) < touch)
+            touching.push_back(piece);
+    });
+    // Highest place first, so the next to eat is at the back.
+    std::ranges::sort(touching, std::greater{});
+    while (!touching.empty() && creature.energy < settings_.energy_limit) {
+        // The lowest place in touch; every lower one is out of touch, or already eaten.
+        const auto piece = touching.back();
+        touching.pop_back();
         creature.energy = std::min(settings_.energy_limit, creature.energy + settings_.food_energy);
         ++creature.eaten;
         ++tally_.eaten;
-        food_[piece] = food_.back();
+        const auto last = food_.size() - 1;
+        food_now_[food_first_[piece]] = gone;
+        if (piece != last) {
+            food_[piece] = food_.back();
+            food_first_[piece] = food_first_[last];
+            food_now_[food_first_[piece]] = piece;
+            // The last piece, now in the eaten one's place, is looked at next.
+            if (const auto moved = std::ranges::find(touching, last); moved != touching.end()) {
+                touching.erase(moved);
+                touching.push_back(piece);
+            }
+        }
         food_.pop_back();
+        food_first_.pop_back();
     }
 }
 
 void World::hunt(Creature &hunter) {
     const float touch = 2 * settings_.creature_radius;
-    for (std::size_t index = 0; index < creatures_.size(); ++index) {
-        const auto &prey = creatures_[index];
-        if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer || caught_[index] ||
-            kinetra::distance(prey.position, hunter.position) >= touch || sheltered(prey.position))
-            continue;
-        caught_[index] = true;
-        hunter.energy = std::min(settings_.energy_limit, hunter.energy + settings_.prey_energy);
-        ++hunter.eaten;
-        ++tally_.caught;
-    }
+    // A grazer stands at most moved_most_ from where the tick found it, so one in touch now
+    // stood within touch and that distance of the hunter then; the rest keep their order.
+    each_near(&creatures_at_tick_, found_at_tick_, creatures_.size(), hunter.position, touch + moved_most_,
+              [&](std::size_t index) {
+                  const auto &prey = creatures_[index];
+                  if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer || caught_[index] ||
+                      kinetra::distance(prey.position, hunter.position) >= touch || sheltered(prey.position))
+                      return;
+                  caught_[index] = true;
+                  hunter.energy = std::min(settings_.energy_limit, hunter.energy + settings_.prey_energy);
+                  ++hunter.eaten;
+                  ++tally_.caught;
+              });
 }
 
 void World::breed_and_die() {
@@ -777,17 +915,42 @@ void World::rescue() {
     }
 }
 
+void World::index_tick() {
+    std::vector<kinetra::Aabb> bounds;
+    bounds.reserve(std::max({food_.size(), rocks_.size(), creatures_.size()}));
+    for (const auto piece : food_)
+        bounds.push_back(point_bounds(piece));
+    food_at_tick_.rebuild(bounds);
+    food_now_.resize(food_.size());
+    food_first_.resize(food_.size());
+    for (std::size_t piece = 0; piece < food_.size(); ++piece)
+        food_now_[piece] = food_first_[piece] = piece;
+    bounds.clear();
+    for (const auto &rock : rocks_)
+        bounds.push_back(point_bounds(rock.position).expanded({rock.radius, rock.radius}));
+    rocks_at_tick_.rebuild(bounds);
+    bounds.clear();
+    if (std::ranges::any_of(creatures_, [](const Creature &creature) { return creature.role == Role::hunter; }))
+        for (const auto &creature : creatures_)
+            bounds.push_back(point_bounds(creature.position));
+    creatures_at_tick_.rebuild(bounds);
+    moved_most_ = 0;
+}
+
 void World::tick() {
     if (ticks_ % static_cast<std::uint64_t>(settings_.decision_ticks) == 0)
         decide();
     const float dt = settings_.tick_seconds;
+    index_tick();
     caught_.assign(creatures_.size(), false);
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
         // A grazer caught earlier in this tick does nothing more.
         if (caught_[index])
             continue;
         auto &creature = creatures_[index];
+        const auto before = creature.position;
         move(creature);
+        moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));
         const auto eaten_before = creature.eaten;
         if (creature.role == Role::hunter)
             hunt(creature);

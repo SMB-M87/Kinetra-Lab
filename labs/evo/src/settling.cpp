@@ -121,11 +121,33 @@ std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
     // A tribe without a camp takes what it finds: its first camp will start with it.
     if (!settled)
         return {1, 1};
+    if (carried_counted_) {
+        for (const auto kind : {wood, stone})
+            demand[kind] -= carried_by_tribe_[tribe][kind];
+        if (settling_ && settling_->tribe == tribe && settling_->role == Role::grazer)
+            for (const auto kind : {wood, stone})
+                demand[kind] -= settling_->carried[kind];
+        return demand;
+    }
     for (const auto &creature : creatures_)
         if (creature.tribe == tribe && creature.role == Role::grazer)
             for (const auto kind : {wood, stone})
                 demand[kind] -= creature.carried[kind];
     return demand;
+}
+
+void World::count_carried() {
+    carried_by_tribe_ = {};
+    for (const auto &creature : creatures_)
+        count_carried(creature, 1);
+    carried_counted_ = true;
+}
+
+void World::count_carried(const Creature &creature, int sign) {
+    if (creature.role != Role::grazer)
+        return;
+    for (const auto kind : {wood, stone})
+        carried_by_tribe_[creature.tribe][kind] += sign * creature.carried[kind];
 }
 
 std::optional<std::size_t> World::camp_for(const Creature &creature) const {

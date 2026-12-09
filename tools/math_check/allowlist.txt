@@ -32,6 +32,8 @@ current labs/dotio/src/navigation/grid.cpp random 7
 current labs/dotio/src/presentation/presentation.cpp raster 6
 current labs/dotio/src/presentation/presentation.cpp trig 3
 current labs/dotio/src/simulation.cpp raster 1
+exception labs/evo/src/crowd.cpp raster 1 rounds a count scaled for the speed table, no position to a cell (#649)
+exception labs/evo/src/crowd.cpp root 1 a side grows with the square root of the area of the speed table's world, no geometry (#649)
 current labs/i4sim/src/control/blueprint_session.cpp raster 1
 current labs/i4sim/src/control/controller_menu.cpp raster 2
 current labs/i4sim/src/main.cpp raster 1
