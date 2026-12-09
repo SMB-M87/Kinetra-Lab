@@ -4,6 +4,7 @@
 
 #include <kinetra/simulation/collision_grid.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -31,6 +32,9 @@ class OpenTerrain {
     void reveal(kinetra::Aabb area);
     /// Gets the previously revealed square under `point` if there is one.
     const OpenTile *at(kinetra::Vec2 point) const;
+    /// Reveals the square under `point`, as reveal() does for the area of that point alone,
+    /// and returns it: one lookup where reveal() and at() take two (#649).
+    const OpenTile &reveal_at(kinetra::Vec2 point);
     std::size_t size() const { return tiles_.size(); }
     /// The seed its squares are generated from.
     std::uint32_t seed() const { return seed_; }
@@ -54,6 +58,19 @@ class OpenTerrain {
     std::uint32_t seed_;
     float clearance_, smallest_rock_, largest_rock_;
     std::map<std::pair<int, int>, OpenTile> tiles_;
+    /// Squares reveal_at() found last, by a slot of their place, to spare it the search of
+    /// tiles_ while a creature stays on one (#649). It points into tiles_, whose entries stay
+    /// where they are, so a copy starts empty instead of pointing into the original.
+    struct Recent {
+        std::array<const OpenTile *, 64> slots{};
+        Recent() = default;
+        Recent(const Recent &) {}
+        Recent &operator=(const Recent &) {
+            slots = {};
+            return *this;
+        }
+    };
+    Recent recent_;
 
     static kinetra::GridCell cell(kinetra::Vec2 point);
     OpenTile generate(kinetra::GridCell cell) const;
