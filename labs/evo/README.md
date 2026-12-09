@@ -37,6 +37,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --open-world                        # the world of the release
 ./build-release/kinetra_evo --seed 1 --hunters demo --settle    # hunters, camps and the crafts
 ./build-release/kinetra_evo --seed 1 --seconds 300 --report 30  # no window: a census every 30 s
+./build-release/kinetra_evo --open-world --seconds 7200 --observe observed  # two hours, written down to analyse
 ./build-release/kinetra_evo --seed 1 --seconds 900 --code | tail -1 > mine.evo  # a creature's code
 ./build-release/kinetra_evo --seed 7 --duel mine.evo friends.evo --seconds 300  # who outlives whom
 ./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain  # a film
@@ -138,6 +139,7 @@ flowchart TD
 | [graduates.h](include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record. `stored_schools()` and `exam_totals()`: the schools of the release and what their exams came to. `graduate_founders()` and `open_world_seed`: what the world of the release starts from |
 | [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's SCHOOLS page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
+| [observatory.h](include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
 | [crowd.h](include/evo/crowd.h) | `crowd_settings()` and `crowd_populations`: a world grown to a population at the lab's density, for the speed table |
 | [settling.h](include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](src/settling.cpp) |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
@@ -287,6 +289,12 @@ For the next release, `cmake --build --preset release --target kinetra_evo_advan
 
 *Measured:* every graduate outlives the pupil it began as, and the four tribes of the release's world do not share it for long ([schools](findings.md#habitat-schools), [world](findings.md#the-world-of-the-release)).
 
+### Observing a run
+
+A census on the screen is gone when the run ends. `--observe DIR` writes what happens instead, to analyse afterwards ([issue 634](https://github.com/SMB-M87/Kinetra-Lab/issues/634)): an `Observatory` reads the world after every tick and writes five files in `DIR`. `lineage.jsonl` has a line for every creature that is born, walks in or dies, with its id, its parent and why it died, so a line of descent can be walked back to the creatures that lived at the start. `events.jsonl` is the chronicle, a line per event as it happens. Every simulated minute `tribes.jsonl` gets a line per tribe and role: the living, births and deaths by cause since the line before, mean energy and generation, who knows each craft, diligence, territory, camps and fires; `camps.jsonl` gets a line per camp. `run.json` holds the seed, the habitat, the rules a reader needs and the tribes' names. The [reference](reference.md#observed-runs) lists every field.
+
+The world tells the observatory who died in its last tick (`World::deaths()`); births it finds by their ids, which only grow. Two simulated hours of the world of the release write about 4 MB, most of it the lineage, in 29.2 s against 29.0 s unobserved in a Release build (measured on 2026-12-09).
+
 ### Stored generations and worlds
 
 A *stored generation* (`--save`, `--load`) keeps who the creatures were: their brains, to put in a fresh meadow. A *stored world* (`--save-world`, `--load-world`) keeps the whole world, with the state of its random streams, so it goes on tick for tick as it would have. A stored world does not hold the settings: it lives on under the rules of the program that reads it, which is how the open world of one release carries on under the rules of the next. Both are text files that read the same on every platform; their contents are in the [reference](reference.md#stored-generations).
@@ -296,6 +304,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 - **Deterministic.** The same settings, seed and founders give the same meadow after every tick, on every platform: every draw goes through Kinetra's `random.h`, every length and direction through its `math.h`, and no angle is computed anywhere (a body's direction is a unit vector, a sector is found by comparing coordinates). A recorded fingerprint holds CI's three compilers to it.
 - **A restored world is the stored world.** Under the settings it was stored with, `World::restored()` gives a world that writes the same file again and that is, after any number of ticks, the world the stored one would have been. What is not in the file is made again from what is: the obstacles from the rocks, walls and bounds in the order the world made them, and the open terrain from its seed and the cells that were revealed.
 - **The index changes no result.** Every lookup by place (`World::Places`, `each_near()` in `world.cpp`) visits its matches in index order and tests the same distance as a pass over all of them; what it leaves out lies beyond that distance. The public `senses_of()` and `attractor_of()` still pass over everything, and the crowd cases hold both ways equal.
+- **An observatory only reads.** It takes the world as `const`, so an observed run is the run without it, which a case holds it to by storing both. The same world writes the same files: floats are the shortest digits that read back as the same float.
 - **Two random streams** per meadow, one for where things appear and one for how genes change, so a change in one does not shift the other.
 - **The school only reads.** `kinetra_evo_school` includes the teachers' headers privately and calls their headless interfaces. `kinetra_evo_logic` depends on `Kinetra::Simulation` and Lab's headless helpers. The school target is the exception described in the [Lab boundaries](../../.agents/README.md#lab-boundaries). When moving the Evo executable to another directory, bring `i4sim-blueprints` alongside it for `--school i4sim` and `--school all`.
 - **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then parts the bodies that overlap, then breeds, then removes the dead, then grows food, then rescues. In a settling world each creature takes its turn at camp work before any of them senses, and fires burn, fields ripen, camps are left and pieces appear after the food has grown. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
@@ -334,6 +343,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 | --- | --- | --- |
 | Brain, senses, meadow, hunters, schools, codes | `kinetra_evo_tests` (`kinetra_evo:`) | Behavior and recorded fingerprints of the rules |
 | Crowds and the index of places | `crowd_tests.cpp` | A crowd's settings, the same senses with the index as without, and two crowds' fingerprints from before the index (without bodies) |
+| Observing a run | `observatory_tests.cpp`, `kinetra_evo_arguments:observe` | Every birth, death and event of the open world written once, an observation a minute, the same files twice, the world unchanged, a directory that cannot be written refused |
 | Bodies | `world_tests.cpp` | Creatures pressed toward one point keep apart with bodies and pile up without; the meadow's fingerprint with and without |
 | Stored worlds and generations | `world_state_tests.cpp`, `random_state_tests.cpp`, archive cases | A restored world goes on bit for bit; damaged files are refused with the reason |
 | Settling, crafts, industry, diligence | `settling_tests.cpp` | Each craft's cost and effect, know-how, and four fingerprints |

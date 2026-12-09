@@ -296,6 +296,22 @@ struct Creature {
     std::optional<std::uint32_t> heard_from{};
 };
 
+/// Why a creature died.
+enum class Cause : std::uint8_t { starved, aged, caught };
+
+/// Who died in a world's last tick and why, for an observer: what the creature was when it
+/// died. Its body, brain and load are gone.
+struct Death {
+    std::uint32_t id{}, parent{}, generation{};
+    std::uint8_t tribe{};
+    Role role{Role::grazer};
+    Cause cause{Cause::starved};
+    float age{};
+    std::uint32_t eaten{}, children{};
+    /// The crafts it knew, a bit per Craft.
+    std::uint8_t know_how{};
+};
+
 /// What happened in a world since it began.
 struct Tally {
     /// Births, deaths by starving and by age, pieces of food eaten, grazers caught by hunters
@@ -418,6 +434,9 @@ class World {
     std::span<const Camp> camps() const { return camps_; }
     /// What happened in a settling world, oldest first (EventKind).
     std::span<const Event> chronicle() const { return chronicle_; }
+    /// The creatures that died in the last tick, in the order they left: the caught first.
+    /// Not stored: a restored world has had no tick yet, so it has none.
+    std::span<const Death> deaths() const { return deaths_; }
     /// Whether `point` lies in the light of a burning fire.
     bool lit(kinetra::Vec2 point) const;
     /// Whether a grazer at `point` is out of a hunter's reach: in the light of a fire, or by a hut.
@@ -604,12 +623,16 @@ class World {
     void eat(Creature &creature);
     void hunt(Creature &hunter);
     void breed_and_die();
+    /// Keeps `creature`, which dies of `cause` in this tick, in deaths_.
+    void record_death(const Creature &creature, Cause cause);
     /// Whether a founder of `role` was given.
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
     Creature make_founder_creature(const Founder &founder, bool mutate);
     /// Grazers caught this tick, by index into creatures_; they die at its end.
     std::vector<bool> caught_;
+    /// Who died in the last tick (deaths()).
+    std::vector<Death> deaths_;
     /// Settling, during a decision: what the grazers of each tribe carry, by tribe and kind,
     /// so that demand_of() need not count every creature for each one that asks (#649). Valid
     /// while `carried_counted_`; it leaves out `settling_`, the grazer settle() is at, whose

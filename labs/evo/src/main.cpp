@@ -2,6 +2,7 @@
 #include "evo/code.h"
 #include "evo/crowd.h"
 #include "evo/lessons.h"
+#include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
@@ -46,14 +47,16 @@ constexpr const char *usage =
     "deaf|mute] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
-    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--code]\n"
+    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--observe DIR] "
+    "[--code]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --speed-table [--seed N] [--seconds N]\n"
-    "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] | "
+    "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
+    "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
@@ -637,9 +640,14 @@ void print_code(const evo::World &world) {
 
 /// Runs a meadow without a window for `seconds` simulated seconds and prints its census
 /// every `report` of them; with a directory in `keep`, stores the generation there every
-/// `keep_every` simulated seconds and at the end. Returns the meadow as it ends.
+/// `keep_every` simulated seconds and at the end; with a directory in `observe`, writes what
+/// happens there (evo::Observatory). Returns the meadow as it ends.
 evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t report,
-                     const std::optional<std::string> &keep, std::uint64_t keep_every, TribeNames tribes) {
+                     const std::optional<std::string> &keep, std::uint64_t keep_every,
+                     const std::optional<std::string> &observe, TribeNames tribes) {
+    std::optional<evo::Observatory> observatory;
+    if (observe)
+        observatory.emplace(*observe, world, tribes);
     print_heading(tribes);
     print_census(world, tribes);
     // A census, and a stored generation, each time the simulated seconds pass the next
@@ -651,6 +659,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     bool rift_reported = false;
     while (world.seconds() < end) {
         world.tick();
+        if (observatory)
+            observatory->observe(world);
         if (!rift_reported && world.beyond_rift()) {
             std::cout << "Rift opened at tick " << world.ticks() << " after " << world.rift_hits() << " hits";
             if (world.settings().tools)
@@ -671,6 +681,10 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     }
     if (keep)
         std::cout << "Stored " << kept << " generations in " << *keep << '\n';
+    if (observatory) {
+        observatory->close(world);
+        std::cout << "Observed " << observatory->observations() << " times in " << *observe << '\n';
+    }
     if (world.settings().tools) {
         const auto &tally = world.tally();
         std::cout << "Tools: " << tally.stones_collected << " stones collected, " << tally.wedges_crafted
@@ -727,7 +741,7 @@ int main(int argc, char **argv) {
         auto habitat = evo::Habitat::meadow;
         std::optional<std::string> record;
         std::optional<int> speed;
-        std::optional<std::string> load, keep, school_file;
+        std::optional<std::string> load, keep, school_file, observe;
         std::optional<int> classes;
         bool stored_schools = false, graduates = false, speed_table = false;
         std::optional<std::uint64_t> exam_seconds;
@@ -761,6 +775,8 @@ int main(int argc, char **argv) {
                 load = argv[++i];
             else if (option == "--save" && i + 1 < argc)
                 keep = argv[++i];
+            else if (option == "--observe" && i + 1 < argc)
+                observe = argv[++i];
             else if (option == "--save-every" && i + 1 < argc)
                 keep_every = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid save interval",
                                                                          1, 10'000'000);
@@ -848,7 +864,7 @@ int main(int argc, char **argv) {
         if (tournament) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || no_bodies)
+                handicap || settle || no_bodies || observe)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -864,7 +880,7 @@ int main(int argc, char **argv) {
         if (school_file) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || tools || patches || imitation || experience || no_bodies)
+                handicap || settle || tools || patches || imitation || experience || no_bodies || observe)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -892,8 +908,9 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--load-world and --open-world go on with a stored world, which has "
                                         "its own seed, habitat, founders and shape: they only take "
                                         "--seconds, --report, "
-                                        "--save, --save-every, --save-world, --code, --frames, --record, "
-                                        "--speed, --brain, --imitation and --experience");
+                                        "--save, --save-every, --save-world, --observe, --code, --frames, "
+                                        "--record, --speed, --brain, --imitation, --experience and "
+                                        "--no-bodies");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -902,6 +919,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--save-every is for --save DIR");
         if (keep && (!seconds || record))
             throw std::invalid_argument("--save DIR is for a run without a window: pass --seconds N");
+        if (observe && (!seconds || record))
+            throw std::invalid_argument("--observe DIR is for a run without a window: pass --seconds N");
         if (graduates && (schools || load || duel))
             throw std::invalid_argument("--graduates founds a world of the stored schools' graduates, so "
                                         "--school, --unschooled, --load and --duel have no meaning");
@@ -990,7 +1009,7 @@ int main(int argc, char **argv) {
             auto world =
                 print_run(stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders),
                           *seconds, report.value_or(default_report), keep, keep_every.value_or(default_keep),
-                          of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools});
+                          observe, of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools});
             if (duel)
                 print_verdict(world, start);
             if (admit_graduates) {

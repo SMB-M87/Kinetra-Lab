@@ -10,6 +10,7 @@ Every option of `kinetra_evo`, what the window draws, and the files the lab writ
 - [Films](#films)
 - [Stored generations](#stored-generations)
 - [Stored worlds](#stored-worlds)
+- [Observed runs](#observed-runs)
 - [The census](#the-census)
 
 [Evo](README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
@@ -65,6 +66,7 @@ cmake --build --preset release --target kinetra_evo
 | `--save DIR` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo` | off |
 | `--save-every N` | Simulated seconds between two stored generations | 60 |
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
+| `--observe DIR` | With `--seconds`: write what happens to `DIR`, made if missing, as lines of JSON ([observed runs](#observed-runs)). Not with `--tournament` or `--hold-school` | off |
 | `--save-world FILE` | With `--seconds`: store the whole world at the end of the run. Not with `--duel` or `--load` | off |
 | `--open-world` | Go on with the stored open world of this release, as `--load-world` does with a file | a new world |
 | `--admit-graduates` | With `--open-world --seconds N --save-world FILE`, top up depleted schools after the run and before saving the next release world | ordinary play and saves follow the simulation |
@@ -109,6 +111,20 @@ Storage is off unless `--save` asks for it. A stored generation is a text file w
 A stored generation holds brains for a fresh meadow; a stored world holds the world. `--save-world FILE` ends a run without a window by writing all of it as text: the creatures with their brains, places, senses, traits and what they carry, the founders a rescue draws from, the food, the patches, the loose material, the camps with their piles, fires, huts, fields, carts, kilns, metal, engines and mines, the chronicle, the tally, the rocks, the walls, the rift's state, the squares of open terrain that were revealed, and the state of the six random streams. Floats are the hexadecimal digits of their bits and a random stream as the C++ standard prescribes for its engine: its last 624 words, oldest first. libstdc++ writes an engine otherwise, as the 624 words of its batch and its place in it, which libc++ cannot read, so `random_state.cpp` turns that into the standard's words, by undoing the twist that made the batch, and reads either form. A file is therefore the same, and goes on the same way, whichever standard library wrote or reads it. `--load-world FILE` goes on with it, in the window, in a film or without a window, and `World::restored()` is tested to go on tick for tick as the world that was never stored, in every habitat. A world of 107 creatures is about 590 kB. A world with a hand-lit fire is saved as version 3 with the extra count. Worlds without one use version 2. Evo reads both versions.
 
 A stored world does not hold the settings. They are the rules of the program that reads it, which is what lets the open world of a release live on under the rules of the release after ([issue 575](https://github.com/SMB-M87/Kinetra-Lab/issues/575)). Only what is the world's own shape is in the file and replaces the reader's: its habitat, the half extents it started with, whether it settles and has tools, and its patches. `--load-world` therefore takes the lab's own rules, those of `--patches` for a world with patches, and `--imitation` and `--experience` on top; a duel and a run from `--load`, which live by rules of their own, cannot be stored as a world.
+
+## Observed runs
+
+`--observe DIR` writes five files. Each `.jsonl` file holds one JSON object per line; a float is written as the shortest digits that read back as the same float, and `tick` counts from the world's beginning, so a stored world's lines go on from its own ticks. A field's meaning changes only with `format` in `run.json`.
+
+| File | A line | Fields |
+| --- | --- | --- |
+| `run.json` | The run, once | `format`, `seed`, `habitat`, `settling`, `bodies`, `patches`, `hunters`, `crafts`, `diligence_drift`, `imitation_rate`, `experience_rate`, `lifespan`, `tick_seconds`, `start_tick`, `start_seconds`, `observation_seconds` (60), `territory_cell` (8), and `tribes`: the names of the tribes by number |
+| `lineage.jsonl` | A creature alive at the start (`present`), born (`born`), a founder that walked in as a rescue (`founded`), or one that died (`died`) | All: `tick`, `event`, `id`. Present, born and founded: `parent` (a founder is its own), `tribe`, `role`, `generation`, `know_how`, and for the present `age`. Died: `cause` (`starved`, `aged` or `caught`), `age`, `eaten`, `children`, `know_how` |
+| `events.jsonl` | An event of the chronicle, as it happens | `tick`, `kind` (`camp_founded`, `craft_found`, `fire_lit`, `fire_out`, `built`, `camp_left`), `tribe`, `school`, and for `craft_found` and `built` the `craft` |
+| `tribes.jsonl` | Every simulated minute and at the end, one per tribe and role that has lived | `tick`, `seconds`, `tribe`, `school`, `role`, `living`; since the line before `births`, `founded`, `starved`, `aged`, `caught`; the living's mean `energy` and `generation`, `max_generation`. A grazer's line also has `knowing` (the grazers that know each craft), mean `diligence`, `territory` (the area of the 8 by 8 cells a grazer of the tribe stands in) and the tribe's `camps` and `fires` |
+| `camps.jsonl` | At the same moments, one per camp | `tick`, `seconds`, `camp` (its place in the list, which changes when a camp is left), `tribe`, `school`, its center `x` and `y`, `hearth`, `fire`, `huts`, `field`, `carts`, `kiln`, `engine`, `mine`, `metal` and the `stock` of wood and stone |
+
+Know-how is a list of craft names, in the ladder's order: `fire`, `building`, `farming`, `wheel`, `smelting`, `engine`, `mining`. A tribe keeps its lines once it is gone, with nobody living, so every tribe has a line in every observation.
 
 ## The census
 
