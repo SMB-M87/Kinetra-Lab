@@ -542,7 +542,7 @@ TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     runtime.reader().read_back(true);
     // Three grazers that know every craft build a kiln and an engine. Their fire burns its
     // wood, so deliveries, and with them the work, go on. The picture is taken while the kiln
-    // works; a grazer may stand in it.
+    // works and no grazer stands on the engine; a grazer may stand in the kiln.
     auto settings = evo::testing::bare(3, 0);
     settings.settling = true;
     settings.rest_cost = settings.speed_cost = 0;
@@ -561,9 +561,17 @@ TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     const auto &world = application.world();
+    const auto engine_of = [&](const evo::Camp &camp) {
+        return camp.field->center + Vec2{0, 0.75f * settings.field_radius};
+    };
     const auto industrial = [&] {
-        return world.camps().size() == 1 && world.camps()[0].kiln && world.camps()[0].engine &&
-               world.camps()[0].kiln->working;
+        if (world.camps().size() != 1 || !world.camps()[0].kiln || !world.camps()[0].engine ||
+            !world.camps()[0].kiln->working)
+            return false;
+        const auto engine = engine_of(world.camps()[0]);
+        return std::ranges::none_of(world.creatures(), [&](const evo::Creature &creature) {
+            return kinetra::distance(creature.position, engine) < 3 * settings.creature_radius;
+        });
     };
     for (int step = 0; step < 60 * 600 && !industrial(); ++step)
         application.advance(1, {}, runtime.camera);
@@ -602,7 +610,7 @@ TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     REQUIRE(looked >= 2);
     CHECK(hazy >= looked - 1);
     // The engine: its metal body, and its flywheel at the lower left.
-    const auto engine = camp.field->center + Vec2{0, 0.75f * settings.field_radius};
+    const auto engine = engine_of(camp);
     CHECK(is_color(pixel_at(runtime, engine + Vec2{0.5f, 0.3f} * unit), metal));
     CHECK(is_color(pixel_at(runtime, engine + Vec2{-0.4f, -0.55f} * unit), wheel));
 
