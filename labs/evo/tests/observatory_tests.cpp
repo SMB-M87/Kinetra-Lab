@@ -114,6 +114,21 @@ TEST_CASE("an observatory writes every birth, death and event, and the tribes an
         living += field(tribes[index], "living");
     CHECK(living == world.creatures().size());
     CHECK(field(tribes.back(), "tick") == world.ticks());
+    // A tribe's `eaten` at the end is what its living ate and what those that died while it was
+    // watched ate; the stored world's genes are today's, so sizes do not spread and a reflex
+    // brain's time constant is one decision (#644).
+    std::uint64_t eaten = 0, eaten_by_living = 0, eaten_by_dead = 0;
+    for (std::size_t index = schools.size(); index < tribes.size(); ++index) {
+        eaten += field(tribes[index], "eaten");
+        CHECK(tribes[index].find("\"size\":1,\"size_spread\":0,\"elongation\":1,") != std::string::npos);
+        CHECK(tribes[index].find("\"time_constant\":1,") != std::string::npos);
+    }
+    for (const auto &creature : world.creatures())
+        eaten_by_living += creature.eaten;
+    for (const auto &line : lineage)
+        if (line.find("\"event\":\"died\"") != std::string::npos)
+            eaten_by_dead += field(line, "eaten");
+    CHECK(eaten == eaten_by_living + eaten_by_dead);
     const auto camps = lines_of(directory / "camps.jsonl");
     CHECK(holding(camps, "\"tick\":" + std::to_string(world.ticks()) + ",") == world.camps().size());
 
