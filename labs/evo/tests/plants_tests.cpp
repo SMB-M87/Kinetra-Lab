@@ -340,7 +340,7 @@ TEST_CASE("a sleeping block keeps its state and wakes to grow on from it") {
     CHECK(plants.blocks()[0].plants.values()[0] != asleep);
     CHECK(plants.rest({{0, 0}, {1, 0}}).empty());
     CHECK(plants.wakes() == 1);
-    grow(plants, 30 * ticks_per_second, 30);
+    grow(plants, std::uint64_t{30} * ticks_per_second, 30);
     CHECK(plants.blocks()[1].plants.values()[0] != asleep);
 }
 
@@ -603,7 +603,7 @@ TEST_CASE("smoke stops fruit except on a field, and takes soil grains to the los
         auto plants = layer(flow, 2);
         plants.set_marks({{{0, 0}, 4, bits}});
         std::size_t fruit = 0;
-        for (std::uint64_t tick = 0; tick < 20 * ticks_per_second; ++tick)
+        for (std::uint64_t tick = 0; tick < std::uint64_t{20} * ticks_per_second; ++tick)
             fruit += plants.update(tick, anywhere).size();
         CHECK(plants.ledger().grain_error() == 0);
         CHECK(plants.ledger().energy_error() == 0);

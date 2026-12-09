@@ -441,7 +441,8 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
         chances_ = 0;
     }
     // Every cell weathers in the second its update falls in, so the rate holds exactly over time.
-    const auto second = static_cast<double>(tick / parts);
+    const std::uint64_t whole_seconds = tick / parts;
+    const auto second = static_cast<double>(whole_seconds);
     const double rate = flow_.weathering;
     weathering_ = static_cast<std::int32_t>(whole((second + 1) * rate) - whole(second * rate));
     const kinetra::SpreadShare share{flow_.spread_numerator, flow_.spread_denominator};

@@ -197,11 +197,12 @@ struct PlantMark {
 /// The plant layer of a world of `flow` (#653): its blocks of cells (PlantBlock), the star of
 /// the tick, the plants' own random stream and the ledger. A value type.
 ///
-/// Each cell is updated once a simulated second: tick t updates slice `t % ticks_per_second`
-/// of `ticks_per_second` slices of each block (kinetra::CellGrid::slice()), the blocks in the
-/// order they were made and each slice in row-major order, over a second of growth,
-/// respiration, dieback, decay, fruit and spread. Plants spread within a block: its edge keeps
-/// the share of a missing neighbor, as the grid's own edge does.
+/// Each cell is updated once a simulated second. In an enclosed world tick t updates slice
+/// `t % ticks_per_second` of `ticks_per_second` slices of its block (kinetra::CellGrid::slice()),
+/// in row-major order; in the open world tick t updates every awake block whose number is
+/// `t % ticks_per_second` modulo it, whole. A second of a cell is growth, respiration, dieback,
+/// decay, fruit and spread. Plants spread within a block: its edge keeps the share of a
+/// missing neighbor, as the grid's own edge does.
 class Plants {
   public:
     /// A layer of `flow` over `box` for a world of `ticks_per_second` whose pieces of food
