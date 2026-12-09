@@ -8,6 +8,7 @@
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/point_index.h>
 #include <kinetra/simulation/spatial_grid.h>
 
 #include <array>
@@ -592,7 +593,7 @@ class World {
     /// Each lookup visits its matches in the order of creatures_ and food_, as a pass over all
     /// of them does, so a decision is the same with the index as without, bit for bit.
     struct Places {
-        kinetra::SpatialGrid creatures{places_cell}, food{places_cell};
+        kinetra::PointIndex creatures{creatures_cell}, food{creatures_cell};
         /// The bounds of obstacles_, in an enclosed habitat; the open one finds its rocks by tile.
         kinetra::SpatialGrid obstacles{places_cell};
         /// The indices of the last lookup, kept for their storage.
@@ -601,6 +602,10 @@ class World {
     /// World units per cell of the indices: about the reach of sight, so that a lookup of
     /// sight or hearing covers a few cells and each cell holds a few creatures.
     static constexpr float places_cell = 6;
+    /// Cells of the point indices (kinetra::PointIndex), in world units, as measured fastest
+    /// at 1,000 creatures (#649): a lookup of sight or hearing over several small cells tests
+    /// fewer points than over a few large ones, and one of a touch mostly stays in one cell.
+    static constexpr float creatures_cell = 4, touch_cell = 2;
     /// Indexes the food, the rocks and, with hunters, the creatures as a tick finds them, for
     /// its moves: food_at_tick_, rocks_at_tick_ and creatures_at_tick_.
     void index_tick();
@@ -647,17 +652,17 @@ class World {
     Places places_;
     /// The food as it lay at the start of this tick's moves, for eat(): during the moves food
     /// is only eaten, never added, so a creature with no piece of it in reach eats nothing.
-    kinetra::SpatialGrid food_at_tick_{places_cell};
+    kinetra::PointIndex food_at_tick_{touch_cell};
     /// The rocks of an enclosed habitat, for move(): a creature with no rock in reach as the
     /// tick moves it is stopped by none.
     kinetra::SpatialGrid rocks_at_tick_{places_cell};
     /// In a world with hunters, the creatures where the tick found them, for hunt(), and the
     /// farthest any of them has moved since: a grazer in a hunter's touch stood within that
     /// much more of it.
-    kinetra::SpatialGrid creatures_at_tick_{places_cell};
+    kinetra::PointIndex creatures_at_tick_{touch_cell};
     float moved_most_{};
     /// The creatures where the moves of the tick left them, for part().
-    kinetra::SpatialGrid parted_{places_cell};
+    kinetra::PointIndex parted_{touch_cell};
     /// The indices of the last lookup in food_at_tick_, rocks_at_tick_ or creatures_at_tick_.
     std::vector<std::size_t> found_at_tick_;
     /// During the moves of a tick: where each piece of food_at_tick_ lies now in food_, or

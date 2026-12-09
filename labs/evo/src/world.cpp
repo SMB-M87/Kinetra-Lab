@@ -80,9 +80,9 @@ kinetra::Aabb shape_bounds(const kinetra::ConvexShape &shape) {
 /// farther ones, in ascending order: with `grid`, the points it holds in the square around
 /// `center`, widened by a margin for rounding, and without it every index below `count`. The
 /// caller tests the distance itself, so both ways visit the same matches in the same order.
-template <class Visit>
-void each_near(const kinetra::SpatialGrid *grid, std::vector<std::size_t> &found, std::size_t count,
-               kinetra::Vec2 center, float reach, Visit visit) {
+template <class Grid, class Visit>
+void each_near(const Grid *grid, std::vector<std::size_t> &found, std::size_t count, kinetra::Vec2 center,
+               float reach, Visit visit) {
     if (!grid) {
         for (std::size_t index = 0; index < count; ++index)
             visit(index);
@@ -492,7 +492,8 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const std::size_t count = hunter ? creatures_.size() : food_.size();
     if (!places) {
         std::vector<std::size_t> all;
-        each_near(nullptr, all, count, creature.position, smell, consider);
+        each_near(static_cast<const kinetra::PointIndex *>(nullptr), all, count, creature.position, smell,
+                  consider);
         return attractor;
     }
     // Most creatures smell something close by: look within a cell first, and twice as far
@@ -522,8 +523,9 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
         std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
     const float within = reach + 2 * settings_.creature_radius;
     std::vector<Neighbor> near;
-    each_near(places ? &places->creatures : nullptr, places ? places->found : none, creatures_.size(),
-              creature.position, within, [&](std::size_t index) {
+    each_near(places ? &places->creatures : static_cast<const kinetra::PointIndex *>(nullptr),
+              places ? places->found : none, creatures_.size(), creature.position, within,
+              [&](std::size_t index) {
                   const auto &other = creatures_[index];
                   if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
                       near.push_back({other.position, settings_.creature_radius, other.role == Role::hunter,
@@ -620,16 +622,13 @@ void World::decide() {
 }
 
 void World::index_places() {
-    std::vector<kinetra::Aabb> bounds;
-    bounds.reserve(std::max(creatures_.size(), food_.size()));
+    std::vector<kinetra::Vec2> points;
+    points.reserve(creatures_.size());
     for (const auto &creature : creatures_)
-        bounds.push_back(point_bounds(creature.position));
-    places_.creatures.rebuild(bounds);
-    bounds.clear();
-    for (const auto piece : food_)
-        bounds.push_back(point_bounds(piece));
-    places_.food.rebuild(bounds);
-    bounds.clear();
+        points.push_back(creature.position);
+    places_.creatures.rebuild(points);
+    places_.food.rebuild(food_);
+    std::vector<kinetra::Aabb> bounds;
     if (!open_)
         for (const auto &obstacle : obstacles_)
             bounds.push_back(shape_bounds(obstacle));
@@ -672,10 +671,10 @@ void World::move(Creature &creature) {
 
 void World::part() {
     const float radius = settings_.creature_radius, touch = 2 * radius;
-    std::vector<kinetra::Aabb> bounds;
+    std::vector<kinetra::Vec2> bounds;
     bounds.reserve(creatures_.size());
     for (const auto &creature : creatures_)
-        bounds.push_back(point_bounds(creature.position));
+        bounds.push_back(creature.position);
     parted_.rebuild(bounds);
     // A creature stands at most `pushed` from where the grid holds it, so a pair that
     // touches now stood within `touch` and twice that apart there.
@@ -702,29 +701,29 @@ void World::part() {
         for (std::size_t first = 0; first < creatures_.size(); ++first) {
             if (!active[first])
                 continue;
-            each_near(
-                &parted_, found_at_tick_, creatures_.size(), creatures_[first].position, touch + 2 * pushed,
-                [&](std::size_t second) {
-                    // A pair of two active creatures is taken from the lower of them.
-                    if (second == first || caught_[second] || (active[second] && second < first))
-                        return;
-                    auto &one = creatures_[first], &other = creatures_[second];
-                    // Most pairs found are apart; collide() decides the rest.
-                    if (kinetra::distance(one.position, other.position) > touch * 1.001f)
-                        return;
-                    auto a = body_of(one), b = body_of(other);
-                    const auto contact = kinetra::collide(a, b, contacts);
-                    if (!contact)
-                        return;
-                    kinetra::resolve_contact(a, b, *contact, contacts);
-                    pressed = pressed || contact->penetration > contacts.penetration_slop;
-                    touched[first] = touched[second] = true;
-                    for (auto [creature, body, index] : {std::tuple{&one, &a, first}, {&other, &b, second}}) {
-                        creature->velocity = body->velocity;
-                        travel(*creature, body->position - creature->position);
-                        pushed = std::max(pushed, kinetra::distance(creature->position, bounds[index].min));
-                    }
-                });
+            each_near(&parted_, found_at_tick_, creatures_.size(), creatures_[first].position,
+                      touch + 2 * pushed, [&](std::size_t second) {
+                          // A pair of two active creatures is taken from the lower of them.
+                          if (second == first || caught_[second] || (active[second] && second < first))
+                              return;
+                          auto &one = creatures_[first], &other = creatures_[second];
+                          // Most pairs found are apart; collide() decides the rest.
+                          if (kinetra::distance(one.position, other.position) > touch * 1.001f)
+                              return;
+                          auto a = body_of(one), b = body_of(other);
+                          const auto contact = kinetra::collide(a, b, contacts);
+                          if (!contact)
+                              return;
+                          kinetra::resolve_contact(a, b, *contact, contacts);
+                          pressed = pressed || contact->penetration > contacts.penetration_slop;
+                          touched[first] = touched[second] = true;
+                          for (auto [creature, body, index] :
+                               {std::tuple{&one, &a, first}, {&other, &b, second}}) {
+                              creature->velocity = body->velocity;
+                              travel(*creature, body->position - creature->position);
+                              pushed = std::max(pushed, kinetra::distance(creature->position, bounds[index]));
+                          }
+                      });
         }
         if (!pressed)
             return;
@@ -1017,11 +1016,9 @@ void World::rescue() {
 }
 
 void World::index_tick() {
+    food_at_tick_.rebuild(food_);
     std::vector<kinetra::Aabb> bounds;
-    bounds.reserve(std::max({food_.size(), rocks_.size(), creatures_.size()}));
-    for (const auto piece : food_)
-        bounds.push_back(point_bounds(piece));
-    food_at_tick_.rebuild(bounds);
+    bounds.reserve(rocks_.size());
     food_now_.resize(food_.size());
     food_first_.resize(food_.size());
     for (std::size_t piece = 0; piece < food_.size(); ++piece)
@@ -1030,12 +1027,12 @@ void World::index_tick() {
     for (const auto &rock : rocks_)
         bounds.push_back(point_bounds(rock.position).expanded({rock.radius, rock.radius}));
     rocks_at_tick_.rebuild(bounds);
-    bounds.clear();
+    std::vector<kinetra::Vec2> points;
     if (std::ranges::any_of(creatures_,
                             [](const Creature &creature) { return creature.role == Role::hunter; }))
         for (const auto &creature : creatures_)
-            bounds.push_back(point_bounds(creature.position));
-    creatures_at_tick_.rebuild(bounds);
+            points.push_back(creature.position);
+    creatures_at_tick_.rebuild(points);
     moved_most_ = 0;
 }
 
