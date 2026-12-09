@@ -253,9 +253,24 @@ class Brain {
     /// school (`Teaching::school`) also changes its attention: the weights on the attended
     /// value, the query's and the keys'; learning in a life leaves them alone. Returns that
     /// squared error as it was before the step.
+    ///
+    /// A school may give a second target (#633), `attend`: the object a teacher's steering
+    /// answered, which a mind's attention should weigh. Its squared error, the attended value
+    /// less that object's numbers summed over all nine, times AttentionTarget::weight, is added
+    /// to the error the step descends; it depends on the attention weights alone, so it moves
+    /// only the query and the keys. Only a mind under `Teaching::school` takes it, and only
+    /// for a filled slot; a reflex brain, a life and no target (the default) take the step
+    /// as without one, bit for bit. The error returned is the action's alone.
     enum class Teaching : std::uint8_t { life, school };
+    struct AttentionTarget {
+        /// The slot of `objects` to attend to.
+        std::size_t slot{};
+        /// The weight of its squared error beside the action's, finite and not negative.
+        float weight{};
+    };
     float learn(const Senses &senses, Action wanted, float rate, const MindState &earlier = {},
-                const Mood &mood = {}, const Objects &objects = {}, Teaching teaching = Teaching::life);
+                const Mood &mood = {}, const Objects &objects = {}, Teaching teaching = Teaching::life,
+                const AttentionTarget *attend = nullptr);
     /// A copy in which each gene changed with probability `chance` by a normal value of
     /// standard deviation `strength` (kinetra::standard_normal). Each gene takes one uniform
     /// draw of `random`, in the order of genome(), and a changed gene the draws of its normal

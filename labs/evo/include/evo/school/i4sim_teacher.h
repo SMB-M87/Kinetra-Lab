@@ -29,6 +29,9 @@ struct I4simCourse {
     /// Factor of the movers' top speed (i4sim's MotionSettings::speed), positive; one keeps
     /// the blueprint's own.
     double speed{1};
+    /// Whether each lesson carries its encounter (Lesson::encounter): the mover its steering
+    /// answered, as i4sim's debug layer AIDS shows it (i4sim::MoverAids::encounter).
+    bool encounters{};
 };
 
 /// Watches the movers of an i4sim blueprint from outside and returns what they did as
