@@ -33,7 +33,7 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # The school watches other labs through their headless logic libraries. It is the one place
 # where this lab includes another application's headers, kept apart from kinetra_evo_logic
 # and private to this target, so the creatures themselves depend on Kinetra only.
-add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/founders.cpp
+add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/encounter.cpp src/school/founders.cpp
     src/school/habitat_school.cpp src/school/i4sim_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
@@ -163,7 +163,14 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:school-cells COMMAND kinetra_evo --school i4sim --school-cells 2 --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
+    # The labs' debug layers as a second target of a mind's attention (#633), off by default.
+    add_test(NAME kinetra_evo_arguments:school-debug-layers
+        COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
 endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-debug-layers kinetra_evo
+    "^--hold-school only takes" --hold-school school.txt --school-debug-layers)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-cells-out-of-range kinetra_evo
     "^Invalid number of school cells" --school-cells 9)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds kinetra_evo

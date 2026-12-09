@@ -24,6 +24,9 @@ struct DemoCourse {
     /// Agents Demo scatters at the start (demo::Simulation's count), from 0 to 300. Only the
     /// terrain sandbox is populated this way; an authored scene keeps its own agents.
     int agents{0};
+    /// Whether each lesson carries its encounter (Lesson::encounter): the neighbor the agent's
+    /// steering answered, as Demo's debug layer AIDS shows it (demo::MotionAids::encounter).
+    bool encounters{};
 };
 
 /// Every scenario of Demo with agents, by its command-line name (demo::parse_scenario): the

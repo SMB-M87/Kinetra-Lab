@@ -18,6 +18,22 @@ namespace evo::school {
 inline constexpr std::size_t default_cells = 1;
 /// The most cells a subject is watched in.
 inline constexpr std::size_t most_cells = 8;
+/// The weight of a lesson's encounter beside its action when a mind's school reads the labs'
+/// debug layers (Watching::encounters, Schooling::attention_weight).
+inline constexpr float encounter_weight = 0.5f;
+
+/// How a school's pupils watch the labs.
+struct Watching {
+    /// Cells of its matrix of variations each subject is watched in, 1 to most_cells.
+    std::size_t cells{default_cells};
+    /// Whether the lessons carry the encounter of the labs' debug layer AIDS (#633), which a
+    /// mind's school then teaches its attention with encounter_weight: the neighbor that Demo's
+    /// agent or i4sim's mover steered around (DemoCourse::encounters,
+    /// I4simCourse::encounters). Dotio shows none. Off by default, which leaves every lesson
+    /// and pupil as it was.
+    bool encounters{};
+};
+
 /// The factors a variation draws from, for each of its axes: lower, the lab's own, higher.
 inline constexpr std::array<float, 3> variation_factors{0.75f, 1.f, 1.25f};
 /// The agents Demo's terrain sandbox may start with in a drawn cell; the lab's own cell
@@ -54,18 +70,20 @@ std::vector<I4simCourse> i4sim_cells(std::string_view blueprint, std::size_t pla
                                      std::size_t cells);
 
 /// The lab's curriculum at Demo: a subject per scenario of demo_scenarios(), of weight one,
-/// whose lessons are those of its `cells` demo_cells() one after another (watch_demo). With
-/// one cell, each scenario is watched as itself for demo_seconds.
-Curriculum demo_curriculum(std::uint32_t seed, std::size_t cells = default_cells, SenseRange range = {});
+/// whose lessons are those of its Watching::cells demo_cells() one after another
+/// (watch_demo), with their encounters when Watching::encounters asks for them. With one
+/// cell, each scenario is watched as itself for demo_seconds.
+Curriculum demo_curriculum(std::uint32_t seed, const Watching &watching = {}, SenseRange range = {});
 
 /// The lab's curriculum at Dotio: a subject per difficulty, easy, medium and hard, of weight
-/// one, whose lessons are those of its `cells` dotio_cells() (watch_dotio).
-Curriculum dotio_curriculum(std::uint32_t seed, std::size_t cells = default_cells, SenseRange range = {});
+/// one, whose lessons are those of its Watching::cells dotio_cells() (watch_dotio), never
+/// with an encounter.
+Curriculum dotio_curriculum(std::uint32_t seed, const Watching &watching = {}, SenseRange range = {});
 
 /// The lab's curriculum at i4sim: a subject per showcase of i4sim_showcases() and per floor
-/// of i4sim_floors(), of weight one, whose lessons are those of its `cells` i4sim_cells()
-/// (watch_i4sim). Throws as watch_i4sim() does when the bundled blueprints are not beside the
-/// program.
-Curriculum i4sim_curriculum(std::uint32_t seed, std::size_t cells = default_cells, SenseRange range = {});
+/// of i4sim_floors(), of weight one, whose lessons are those of its Watching::cells
+/// i4sim_cells() (watch_i4sim), with their encounters as demo_curriculum() has them. Throws as watch_i4sim()
+/// does when the bundled blueprints are not beside the program.
+Curriculum i4sim_curriculum(std::uint32_t seed, const Watching &watching = {}, SenseRange range = {});
 
 } // namespace evo::school

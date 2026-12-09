@@ -1,7 +1,10 @@
 #include "evo/school/demo_teacher.h"
 
+#include "encounter.h"
+
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
+#include "demo/world/motion_aids.h"
 #include "demo/zoom.h"
 
 #include <kinetra/simulation/geometry.h>
@@ -30,6 +33,7 @@ struct Pending {
     Senses senses;
     Objects objects;
     kinetra::Vec2 velocity, facing;
+    std::optional<std::size_t> encounter;
 };
 
 /// The camera of a new Demo session, which decides the area Demo keeps awake.
@@ -41,8 +45,11 @@ kinetra::Camera2D session_camera() {
 }
 
 /// What `agent` senses, and the objects near it into `objects`: its fellow agents are its kin.
+/// With `aids`, what its steering took into account in the last tick, the slot of the neighbor
+/// its avoidance answered into `encounter`: the moving neighbor that stood where the aid saw it.
 Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetra::Vec2 facing,
-                 SenseRange range, Objects &objects) {
+                 SenseRange range, Objects &objects, const demo::MotionAids *aids,
+                 std::optional<std::size_t> &encounter) {
     const auto &bodies = scene.bodies();
     const auto &body = bodies.body(agent.body());
     Sensor sensor;
@@ -70,7 +77,19 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
         else
             obstacles.push_back(kinetra::convex_shape(other));
     }
-    return sense(sensor, neighbors, obstacles, range, nullptr, &objects);
+    const auto senses = sense(sensor, neighbors, obstacles, range, nullptr, &objects);
+    encounter.reset();
+    if (aids && aids->encounter) {
+        // The neighbor has moved for a tick since its aid saw it: the one now nearest that
+        // place, if that place still lies within its body.
+        const auto seen = aids->encounter->neighbor;
+        const auto nearest = std::ranges::min_element(neighbors, {}, [&](const Neighbor &neighbor) {
+            return kinetra::distance(neighbor.position, seen);
+        });
+        if (nearest != neighbors.end() && kinetra::distance(nearest->position, seen) < nearest->radius)
+            encounter = encounter_slot(objects, sensor, range, nearest->position, nearest->radius);
+    }
+    return senses;
 }
 } // namespace
 
@@ -88,6 +107,9 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     tuned.max_speed *= course.speed;
     tuned.separation_weight *= course.separation;
     tuned.horizon *= course.horizon;
+    // Recording changes no motion (demo::MotionAids).
+    if (course.encounters)
+        scene->record_aids(kinetra::AidedBodies::all);
     auto camera = session_camera();
     const float dt = static_cast<float>(1.0 / static_cast<double>(demo::real_time_ups));
     const std::uint64_t window = demo::real_time_ups / lessons_per_second;
@@ -117,7 +139,8 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
                                   motion.max_acceleration;
                 lessons.push_back({start.senses,
                                    {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
-                                   start.objects});
+                                   start.objects,
+                                   start.encounter});
             }
             pending.clear();
             for (std::size_t index = 0; index < agents.size(); ++index) {
@@ -127,8 +150,10 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
                 const auto velocity = scene->bodies().body(agent.body()).velocity;
                 facings[index] = facing(velocity, motion.max_speed, facings[index]);
                 Objects objects;
-                const auto senses = senses_of(*scene, agent, facings[index], range, objects);
-                pending.push_back({index, senses, objects, velocity, facings[index]});
+                std::optional<std::size_t> encounter;
+                const auto *aids = course.encounters ? scene->record().aids(agent.body()) : nullptr;
+                const auto senses = senses_of(*scene, agent, facings[index], range, objects, aids, encounter);
+                pending.push_back({index, senses, objects, velocity, facings[index], encounter});
             }
         }
         // A frame of a Demo session without input: the camera follows, the simulation streams

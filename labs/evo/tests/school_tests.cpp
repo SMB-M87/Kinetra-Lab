@@ -8,6 +8,7 @@
 #include "evo/school/i4sim_teacher.h"
 #include "evo/trials.h"
 #include "evo/world.h"
+#include "school/encounter.h"
 
 #include <doctest/doctest.h>
 
@@ -410,6 +411,68 @@ evo::Lessons uniform_lessons(std::size_t count, float forward) {
 }
 } // namespace
 
+namespace {
+/// Whether `on` are the lessons of `off` with only encounters added, each one the slot of a
+/// moving object; and how many carry one.
+std::size_t only_encounters_added(const evo::Lessons &off, const evo::Lessons &on) {
+    REQUIRE(on.size() == off.size());
+    std::size_t carried = 0;
+    for (std::size_t index = 0; index < on.size(); ++index) {
+        CHECK(on[index].senses == off[index].senses);
+        CHECK(on[index].action.forward == off[index].action.forward);
+        CHECK(on[index].action.left == off[index].action.left);
+        CHECK(on[index].objects == off[index].objects);
+        CHECK_FALSE(off[index].encounter);
+        if (const auto slot = on[index].encounter) {
+            REQUIRE(*slot < evo::objects::slots);
+            const auto &object = on[index].objects[*slot];
+            CHECK(object[evo::objects::kin] + object[evo::objects::stranger] + object[evo::objects::hunter] ==
+                  1);
+            ++carried;
+        }
+    }
+    return carried;
+}
+} // namespace
+
+TEST_CASE("the debug layers give a lesson the slot of the neighbor its teacher steered around, and "
+          "change nothing else (#633)") {
+    evo::school::DemoCourse demo{"crossing", 1, 10};
+    const auto demo_off = evo::school::watch_demo(demo);
+    demo.encounters = true;
+    CHECK(only_encounters_added(demo_off, evo::school::watch_demo(demo)) > 0);
+    evo::school::I4simCourse i4sim{"showcase/junction-crossing.json", 1, 10};
+    const auto i4sim_off = evo::school::watch_i4sim(i4sim);
+    i4sim.encounters = true;
+    CHECK(only_encounters_added(i4sim_off, evo::school::watch_i4sim(i4sim)) > 0);
+}
+
+TEST_CASE("an encounter is the slot of the neighbor that sense() put among the objects, and no other") {
+    evo::Sensor sensor;
+    sensor.position = {2, 1};
+    sensor.facing = kinetra::normalized(kinetra::Vec2{1, 1});
+    sensor.attractor = kinetra::Vec2{6, 1};
+    const std::vector<evo::Neighbor> neighbors{{{4, 3}, 0.5f, false, 0, std::nullopt, {}, true},
+                                               {{0, 2}, 0.4f, false, 0, std::nullopt, {}, false},
+                                               {{2, -1}, 0.5f, true, 0, std::nullopt, {}, false},
+                                               {{40, 40}, 0.5f, false, 0, std::nullopt, {}, true}};
+    evo::Objects objects;
+    evo::sense(sensor, neighbors, {}, {}, nullptr, &objects);
+    for (std::size_t index = 0; index < 3; ++index) {
+        const auto slot = evo::school::encounter_slot(objects, sensor, {}, neighbors[index].position,
+                                                      neighbors[index].radius);
+        REQUIRE(slot);
+        const auto expected = index == 0   ? evo::objects::kin
+                              : index == 1 ? evo::objects::stranger
+                                           : evo::objects::hunter;
+        CHECK(objects[*slot][expected] == 1);
+    }
+    // Beyond the sense range, a place where nothing stands, and the attractor are none.
+    CHECK_FALSE(evo::school::encounter_slot(objects, sensor, {}, neighbors[3].position, 0.5f));
+    CHECK_FALSE(evo::school::encounter_slot(objects, sensor, {}, {3, -2}, 0.5f));
+    CHECK_FALSE(evo::school::encounter_slot(objects, sensor, {}, *sensor.attractor, 0));
+}
+
 TEST_CASE("a curriculum draws its subjects by weight, not by their number of lessons") {
     const evo::Subject ahead{"ahead", uniform_lessons(10, 0.8f), 1},
         back{"back", uniform_lessons(1000, -0.8f), 0};
@@ -518,11 +581,17 @@ TEST_CASE("a founder that went to school is the pupil its school's recipe gives,
     const auto taught = evo::teach(by_hand, curriculum, {}, random);
     CHECK(grazers[0].brain.genome() == by_hand.genome());
     // One cell a subject is the default, to the byte of the founder's code.
-    const auto one_cell = evo::school::grazer_founders(seed, Schools::i4sim, {}, evo::BrainKind::reflex, 1);
+    const auto one_cell = evo::school::grazer_founders(seed, Schools::i4sim, {}, evo::BrainKind::reflex, {1});
     REQUIRE(one_cell.size() == 1);
     CHECK(evo::encode(one_cell[0].brain, evo::Role::grazer) ==
           evo::encode(grazers[0].brain, evo::Role::grazer));
     CHECK(hunter.brain.genome() != by_hand.genome());
+    // The debug layers teach only a mind's attention: a reflex founder is the default to the byte.
+    const auto layered =
+        evo::school::grazer_founders(seed, Schools::i4sim, {}, evo::BrainKind::reflex, {1, true});
+    REQUIRE(layered.size() == 1);
+    CHECK(evo::encode(layered[0].brain, evo::Role::grazer) ==
+          evo::encode(grazers[0].brain, evo::Role::grazer));
 
     REQUIRE(reported.size() == 2);
     CHECK(schools == std::vector<std::string>{"i4sim", "i4sim"});

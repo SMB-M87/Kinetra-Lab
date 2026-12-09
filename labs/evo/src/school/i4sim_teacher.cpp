@@ -1,5 +1,7 @@
 #include "evo/school/i4sim_teacher.h"
 
+#include "encounter.h"
+
 #include "i4sim/blueprint/scenario.h"
 
 #include <kinetra/simulation/geometry.h>
@@ -98,9 +100,12 @@ struct Observation {
     Senses senses;
     Objects objects;
     kinetra::Vec2 velocity, facing;
+    std::optional<std::size_t> encounter;
 };
 
-void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange range,
+/// Observes every mover under way into `observations`; with `encounters` the slot of the
+/// mover its steering answered in the last tick, as i4sim's debug layer AIDS shows it.
+void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange range, bool encounters,
              std::vector<kinetra::Vec2> &facings, std::vector<Observation> &observations) {
     observations.clear();
     const auto &movers = simulation.fleet().movers;
@@ -122,7 +127,14 @@ void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange ra
                             kinetra::flip_y(target)};
         Objects objects;
         const auto senses = senses_of(simulation, index, sensor, range, tick_rate, objects);
-        observations.push_back({index, senses, objects, velocity, sensor.facing});
+        std::optional<std::size_t> encounter;
+        if (const auto *aids = encounters ? simulation.motion().aids(index) : nullptr;
+            aids && aids->encounter && aids->encounter->neighbor < movers.size()) {
+            const auto &other = movers[aids->encounter->neighbor].body;
+            encounter = encounter_slot(objects, sensor, range, kinetra::flip_y(other.position),
+                                       kinetra::bounding_radius(other));
+        }
+        observations.push_back({index, senses, objects, velocity, sensor.facing, encounter});
     }
 }
 
@@ -136,6 +148,9 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
     const auto path = i4sim::default_blueprint_directory() / course.blueprint;
     const auto scenario = i4sim::load_scenario(path);
     auto simulation = start(path, scenario, course.seed, course.speed);
+    // Recording only observes: a run is the same tick for tick (i4sim::MoverAids).
+    if (course.encounters)
+        simulation->record_aids(kinetra::AidedBodies::all);
     const bool restarts = scenario && scenario->repeat == i4sim::ScenarioRepeat::restart;
     i4sim::RestartTimer restart;
 
@@ -152,7 +167,7 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
     std::vector<Observation> observations;
     Lessons lessons;
     while (simulation->running() && watched + window <= ticks) {
-        observe(*simulation, tick_rate, range, facings, observations);
+        observe(*simulation, tick_rate, range, course.encounters, facings, observations);
         const auto end = simulation->ticks() + window;
         while (simulation->running() && simulation->ticks() < end)
             simulation->tick();
@@ -166,11 +181,14 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
             const auto made = to_body(delta, begun.facing) / velocity_limit;
             lessons.push_back({begun.senses,
                                {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
-                               begun.objects});
+                               begun.objects,
+                               begun.encounter});
         }
         // A scene that cannot drive back starts again once its movers stand, as its session does.
         if (restarts && restart.due(*simulation)) {
             simulation = start(path, scenario, course.seed, course.speed);
+            if (course.encounters)
+                simulation->record_aids(kinetra::AidedBodies::all);
             restart = {};
             std::ranges::fill(facings, kinetra::Vec2{1, 0});
         }
