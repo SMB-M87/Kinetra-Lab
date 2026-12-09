@@ -77,9 +77,17 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
 Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
         throw std::invalid_argument("A course needs a positive number of seconds");
+    for (const float factor : {course.speed, course.separation, course.horizon})
+        if (!(factor > 0) || !std::isfinite(factor))
+            throw std::invalid_argument("A course's factors must be finite and positive");
     // Large: a world, a population and their navigation.
-    const auto scene =
-        std::make_unique<demo::Simulation>(0, course.seed, demo::parse_scenario(course.scenario));
+    const auto scenario = demo::parse_scenario(course.scenario);
+    const auto scene = std::make_unique<demo::Simulation>(
+        scenario == demo::Scenario::terrain ? course.agents : 0, course.seed, scenario);
+    auto &tuned = scene->tuning().motion;
+    tuned.max_speed *= course.speed;
+    tuned.separation_weight *= course.separation;
+    tuned.horizon *= course.horizon;
     auto camera = session_camera();
     const float dt = static_cast<float>(1.0 / static_cast<double>(demo::real_time_ups));
     const std::uint64_t window = demo::real_time_ups / lessons_per_second;

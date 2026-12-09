@@ -40,7 +40,8 @@ using Graduated = std::function<void(const Graduation &)>;
 /// founder of its school's tribe (demo_tribe, dotio_tribe, i4sim_tribe), in that order; for
 /// Schools::none one random brain of tribe 0. A pupil is a random brain taught the curriculum
 /// of its school (evo/school/curricula.h) with the default Schooling: demo_curriculum(),
-/// dotio_curriculum() or i4sim_curriculum(), each with `seed`. The same seed and schools give
+/// dotio_curriculum() or i4sim_curriculum(), each with `seed` and `cells` cells a subject (one
+/// by default: the labs' own scenes alone, without the matrix). The same seed and schools give
 /// the same founders. The schools take seconds in a Release build and a minute or more in a
 /// Debug build. Throws as the schools do, for
 /// i4sim when its bundled blueprints are not beside the program. A pupil is a brain of `kind`
@@ -48,17 +49,18 @@ using Graduated = std::function<void(const Graduation &)>;
 /// objects (Lesson::objects); a random founder is a reflex brain, which a world of minds
 /// converts.
 std::vector<Founder> grazer_founders(std::uint32_t seed, Schools schools, const Graduated &graduated = {},
-                                     BrainKind kind = BrainKind::reflex);
+                                     BrainKind kind = BrainKind::reflex, std::size_t cells = 1);
 
 /// The hunters' founder of a run for `seed`: a pupil of `school` in that school's tribe, or
 /// for HunterSchool::random a random brain of tribe 0. It draws from a stream of its own, so
 /// hunters change no grazer founder of the same seed. Throws as grazer_founders() does.
 Founder hunter_founder(std::uint32_t seed, HunterSchool school, const Graduated &graduated = {},
-                       BrainKind kind = BrainKind::reflex);
+                       BrainKind kind = BrainKind::reflex, std::size_t cells = 1);
 
 /// What a meadow of `kinetra_evo` starts from: grazer_founders(), and with `hunters` the
 /// hunter_founder() after them.
 std::vector<Founder> founders(std::uint32_t seed, Schools schools, std::optional<HunterSchool> hunters,
-                              const Graduated &graduated = {}, BrainKind kind = BrainKind::reflex);
+                              const Graduated &graduated = {}, BrainKind kind = BrainKind::reflex,
+                              std::size_t cells = 1);
 
 } // namespace evo::school

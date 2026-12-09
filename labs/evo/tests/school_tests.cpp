@@ -1,3 +1,4 @@
+#include "evo/code.h"
 #include "evo/lessons.h"
 #include "evo/school/curricula.h"
 #include "evo/school/demo_teacher.h"
@@ -12,8 +13,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -259,6 +262,143 @@ TEST_CASE("the school watches Dotio at every difficulty") {
 }
 
 namespace {
+/// Whether two lists of lessons are the same, bit for bit.
+bool same_lessons(std::span<const evo::Lesson> first, std::span<const evo::Lesson> second) {
+    return std::ranges::equal(first, second, [](const evo::Lesson &one, const evo::Lesson &other) {
+        return one.senses == other.senses && one.action.forward == other.action.forward &&
+               one.action.left == other.action.left && one.objects == other.objects;
+    });
+}
+} // namespace
+
+TEST_CASE(
+    "a subject's cells are the lab's own scene first, then variations drawn from a stream of their own") {
+    using namespace evo::school;
+    // By default a subject is the lab's own scene alone, watched for the whole time.
+    CHECK(default_cells == 1);
+    const auto alone = demo_cells("terrain", 0, 7, 1);
+    REQUIRE(alone.size() == 1);
+    CHECK(alone[0].seconds == demo_seconds);
+    const auto cells = demo_cells("terrain", 0, 7, 3);
+    REQUIRE(cells.size() == 3);
+    // The first cell is the lab's own scene on the run's seed; in a matrix each cell takes half
+    // the time.
+    CHECK(cells[0].scenario == "terrain");
+    CHECK(cells[0].seed == 7);
+    CHECK(cells[0].seconds == demo_seconds / 2);
+    CHECK(cells[2].seconds == demo_seconds / 2);
+    CHECK(cells[0].speed == 1);
+    CHECK(cells[0].separation == 1);
+    CHECK(cells[0].horizon == 1);
+    CHECK(cells[0].agents == 0);
+    for (std::size_t index = 1; index < cells.size(); ++index) {
+        const auto &cell = cells[index];
+        CHECK(cell.seed != 7);
+        for (const float drawn : {cell.speed, cell.separation, cell.horizon})
+            CHECK(std::ranges::find(variation_factors, drawn) != variation_factors.end());
+        CHECK(std::ranges::find(terrain_agents, cell.agents) != terrain_agents.end());
+    }
+    // The same seed and place give the same cells; another seed or place others.
+    const auto seeds = [](const std::vector<DemoCourse> &drawn) {
+        std::vector<std::uint32_t> result;
+        for (const auto &cell : drawn)
+            result.push_back(cell.seed);
+        return result;
+    };
+    CHECK(seeds(demo_cells("terrain", 0, 7, 3)) == seeds(cells));
+    // More cells draw the same first ones.
+    const auto more = seeds(demo_cells("terrain", 0, 7, 5));
+    CHECK(std::vector(more.begin(), more.begin() + 3) == seeds(cells));
+    CHECK(seeds(demo_cells("terrain", 0, 8, 3))[1] != seeds(cells)[1]);
+    CHECK(seeds(demo_cells("terrain", 1, 7, 3))[1] != seeds(cells)[1]);
+    // An authored scene keeps its own agents, whatever was drawn.
+    for (const auto &cell : demo_cells("crossing", 5, 7, 3))
+        CHECK(cell.agents == 0);
+    CHECK_THROWS_AS(demo_cells("crossing", 5, 7, 0), std::invalid_argument);
+    CHECK_THROWS_AS(demo_cells("crossing", 5, 7, most_cells + 1), std::invalid_argument);
+
+    const auto games = dotio_cells(DotioDifficulty::hard, 7, 3);
+    REQUIRE(games.size() == 3);
+    CHECK(games[0].seed == 7);
+    CHECK(games[0].speed == 1);
+    CHECK(games[0].enemies == 1);
+    CHECK(games[1].difficulty == DotioDifficulty::hard);
+    CHECK(games[1].seed == dotio_cells(DotioDifficulty::hard, 7, 3)[1].seed);
+    CHECK(games[1].seed != dotio_cells(DotioDifficulty::easy, 7, 3)[1].seed);
+
+    const auto floors = i4sim_cells("3840x2400.json", 8, 7, 3);
+    REQUIRE(floors.size() == 3);
+    CHECK(floors[0].seed == 7);
+    CHECK(floors[0].speed == 1);
+    CHECK(floors[2].blueprint == "3840x2400.json");
+    CHECK(std::ranges::find(variation_factors, static_cast<float>(floors[2].speed)) !=
+          variation_factors.end());
+}
+
+TEST_CASE("a subject's first cell teaches the start of what the lab's own scene taught before the matrix") {
+    using namespace evo::school;
+    // Before the matrix a subject was the lab's own scene, watched longer: alone it is that,
+    // and as the first cell of a matrix the start of it, lesson for lesson.
+    const auto before = watch_demo({"crossing", 3, demo_seconds});
+    CHECK(same_lessons(watch_demo(demo_cells("crossing", 5, 3, 1)[0]), before));
+    const auto first = watch_demo(demo_cells("crossing", 5, 3, 3)[0]);
+    REQUIRE(!first.empty());
+    REQUIRE(first.size() < before.size());
+    CHECK(same_lessons(first, std::span(before).first(first.size())));
+
+    const auto factory = watch_i4sim({"showcase/junction-crossing.json", 3, i4sim_seconds});
+    CHECK(same_lessons(watch_i4sim(i4sim_cells("showcase/junction-crossing.json", 3, 3, 1)[0]), factory));
+    const auto opening = watch_i4sim(i4sim_cells("showcase/junction-crossing.json", 3, 3, 3)[0]);
+    REQUIRE(!opening.empty());
+    REQUIRE(opening.size() < factory.size());
+    CHECK(same_lessons(opening, std::span(factory).first(opening.size())));
+}
+
+TEST_CASE(
+    "a variation of a lab's scene teaches otherwise, within range, and a factor out of range is refused") {
+    using namespace evo::school;
+    const auto in_range = [](const evo::Lessons &lessons) {
+        return !lessons.empty() && std::ranges::all_of(lessons, [](const evo::Lesson &lesson) {
+            return std::abs(lesson.action.forward) <= 1 && std::abs(lesson.action.left) <= 1 &&
+                   std::ranges::all_of(lesson.senses, [](float value) { return std::isfinite(value); });
+        });
+    };
+    DemoCourse demo{"crossing", 1, 6};
+    const auto own = watch_demo(demo);
+    demo.speed = 1.25f;
+    demo.separation = 0.75f;
+    const auto faster = watch_demo(demo);
+    CHECK(in_range(faster));
+    CHECK_FALSE(same_lessons(own, faster));
+    demo.horizon = 0;
+    CHECK_THROWS_AS(watch_demo(demo), std::invalid_argument);
+    // The sandbox starts with the agents it is given, beside those it spawns around the camera.
+    DemoCourse terrain{"terrain", 1, 1};
+    const auto own_agents = watch_demo(terrain);
+    terrain.agents = 48;
+    CHECK_FALSE(same_lessons(own_agents, watch_demo(terrain)));
+
+    I4simCourse factory{"showcase/junction-crossing.json", 1, 6};
+    const auto movers = watch_i4sim(factory);
+    factory.speed = 0.75;
+    const auto slower = watch_i4sim(factory);
+    CHECK(in_range(slower));
+    CHECK_FALSE(same_lessons(movers, slower));
+    factory.speed = -1;
+    CHECK_THROWS_AS(watch_i4sim(factory), std::invalid_argument);
+
+    DotioCourse game{1, 10};
+    const auto enemies = watch_dotio(game);
+    game.speed = 1.25f;
+    game.enemies = 1.25f;
+    const auto livelier = watch_dotio(game);
+    CHECK(in_range(livelier));
+    CHECK_FALSE(same_lessons(enemies, livelier));
+    game.enemies = std::numeric_limits<float>::infinity();
+    CHECK_THROWS_AS(watch_dotio(game), std::invalid_argument);
+}
+
+namespace {
 /// `count` lessons of one action, with senses that differ per lesson.
 evo::Lessons uniform_lessons(std::size_t count, float forward) {
     evo::Lessons lessons(count);
@@ -365,12 +505,23 @@ TEST_CASE("a founder that went to school is the pupil its school's recipe gives,
     CHECK(hunter.tribe == evo::school::i4sim_tribe);
     CHECK(hunter.role == evo::Role::hunter);
 
-    // The recipe: a random brain from the seed's stream, taught the school's curriculum.
-    const auto curriculum = evo::school::i4sim_curriculum(seed);
+    // The recipe: a random brain from the seed's stream, taught the school's curriculum, which
+    // without the matrix is a subject per showcase and floor, each watched as itself.
+    evo::Curriculum curriculum;
+    for (const auto blueprints : {evo::school::i4sim_showcases(), evo::school::i4sim_floors()})
+        for (const auto blueprint : blueprints)
+            curriculum.push_back(
+                {std::string(blueprint),
+                 evo::school::watch_i4sim({std::string(blueprint), seed, evo::school::i4sim_seconds})});
     std::mt19937 random(seed);
     auto by_hand = evo::Brain::random(random, evo::Schooling{}.initial_scale);
     const auto taught = evo::teach(by_hand, curriculum, {}, random);
     CHECK(grazers[0].brain.genome() == by_hand.genome());
+    // One cell a subject is the default, to the byte of the founder's code.
+    const auto one_cell = evo::school::grazer_founders(seed, Schools::i4sim, {}, evo::BrainKind::reflex, 1);
+    REQUIRE(one_cell.size() == 1);
+    CHECK(evo::encode(one_cell[0].brain, evo::Role::grazer) ==
+          evo::encode(grazers[0].brain, evo::Role::grazer));
     CHECK(hunter.brain.genome() != by_hand.genome());
 
     REQUIRE(reported.size() == 2);

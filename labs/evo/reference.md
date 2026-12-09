@@ -54,6 +54,7 @@ cmake --build --preset release --target kinetra_evo
 | --- | --- | --- |
 | `--seed N` | Seed of the teacher runs, the pupils and the meadow | 1 |
 | `--school NAME` | Choose `demo`, `dotio`, `i4sim` or `all`. Each school contributes one founder and one tribe | all |
+| `--school-cells N` | Watch each subject of a lab's school in `N` cells of its matrix of variations (1 to 8): the lab's own scene and `N - 1` variations, each for half the time. 1 is the lab's own scene alone, as without the option; the matrix stays off until the version's measurements show that it helps. Also for `--hold-school` and the hunters' school | 1 |
 | `--unschooled` | No school: the founder is a random brain | off |
 | `--hunters NAME` | Add hunters, mutated copies of a pupil of `demo`, `dotio` or `i4sim`, or of a `random` brain. They belong to that school's tribe | no hunters |
 | `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
@@ -84,7 +85,7 @@ cmake --build --preset release --target kinetra_evo
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |
 | `--tournament A B C ...` | Run both legs of every grazer pairing and print the standings. Requires `--seconds` and also accepts `--seed`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches` | off |
 | `--brain` | With `--record`: keep a creature selected, the one with the most children, so the film shows a brain at work | off |
-| `--hold-school FILE` | Hold the school of `--habitat`: a class per seed from `--seed` on, each `--seconds` long (900 unless given), examine each graduate and write the school's record to `FILE`. Takes `--school` or `--unschooled` for the founders and nothing else | off |
+| `--hold-school FILE` | Hold the school of `--habitat`: a class per seed from `--seed` on, each `--seconds` long (900 unless given), examine each graduate and write the school's record to `FILE`. Takes `--school` or `--unschooled` and `--school-cells` for the founders and nothing else | off |
 | `--classes N` | With `--hold-school`: the number of classes, 1 to 1,000 | 8 |
 | `--exam-seconds N` | With `--hold-school`: the length of each of the exam's duels in simulated seconds | 600 |
 | `--graduates` | Found the world from the graduates of the stored schools, a tribe per habitat's school, instead of the labs' pupils. No school is held, and the census counts the living per habitat's school. Not with `--school`, `--unschooled`, `--load` or `--duel` | the labs' pupils |

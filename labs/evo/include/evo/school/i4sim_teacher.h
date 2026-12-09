@@ -26,6 +26,9 @@ struct I4simCourse {
     /// Simulated seconds to watch, positive; a run that reaches its blueprint's time cap ends
     /// sooner.
     double seconds{20};
+    /// Factor of the movers' top speed (i4sim's MotionSettings::speed), positive; one keeps
+    /// the blueprint's own.
+    double speed{1};
 };
 
 /// Watches the movers of an i4sim blueprint from outside and returns what they did as
