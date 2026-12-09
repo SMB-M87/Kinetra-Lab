@@ -100,6 +100,8 @@ Curriculum demo_curriculum(std::uint32_t seed, const Watching &watching, SenseRa
                  cell.encounters = watching.encounters;
                  return watch_demo(cell, range);
              })});
+    if (watching.boids)
+        curriculum.push_back({"boids", watch_boids({seed, demo_seconds}, range)});
     return curriculum;
 }
 

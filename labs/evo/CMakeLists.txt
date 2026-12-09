@@ -33,7 +33,7 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # The school watches other labs through their headless logic libraries. It is the one place
 # where this lab includes another application's headers, kept apart from kinetra_evo_logic
 # and private to this target, so the creatures themselves depend on Kinetra only.
-add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/encounter.cpp src/school/founders.cpp
+add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/boids_teacher.cpp src/school/dotio_teacher.cpp src/school/encounter.cpp src/school/founders.cpp
     src/school/habitat_school.cpp src/school/i4sim_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
@@ -163,6 +163,11 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:school-cells COMMAND kinetra_evo --school i4sim --school-cells 2 --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
+    # Reynolds' flocks as a subject of Demo's school (#633), off by default: 80,696 lessons of
+    # Demo's scenarios on seed 1, and 14,400 of three flocks of 16 for 30 s.
+    add_test(NAME kinetra_evo_arguments:school-boids COMMAND kinetra_evo --school demo --school-boids --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS unit TIMEOUT 180
+        PASS_REGULAR_EXPRESSION "School: 95096 lessons from Demo, error")
     # The labs' debug layers as a second target of a mind's attention (#633), off by default.
     add_test(NAME kinetra_evo_arguments:school-debug-layers
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
@@ -202,7 +207,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:graduates-and-school kinetr
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-alone kinetra_evo
     "^--classes and --exam-seconds are for --hold-school FILE" --classes 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-and-hunters kinetra_evo
-    "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds, --school-cells and --school or --unschooled"
+    "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds, --school-cells, --school-boids and --school or --unschooled"
     --hold-school maze.school --hunters random)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-zero kinetra_evo
     "^Invalid number of classes" --hold-school maze.school --classes 0)

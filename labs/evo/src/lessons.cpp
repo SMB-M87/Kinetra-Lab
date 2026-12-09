@@ -9,12 +9,13 @@
 
 namespace evo {
 namespace {
-/// One step of Brain::learn on `lesson` as a school takes it.
+/// Refuses a Schooling whose attention weight is negative or not finite.
 void check(const Schooling &schooling) {
     if (!(schooling.attention_weight >= 0) || !std::isfinite(schooling.attention_weight))
         throw std::invalid_argument("A school's attention weight must be finite and not negative");
 }
 
+/// One step of Brain::learn on `lesson` as a school takes it.
 void learn(Brain &brain, const Lesson &lesson, const Schooling &schooling) {
     // Without a weight no target is passed at all, so the step is the one before #633's.
     const Brain::AttentionTarget attend{lesson.encounter.value_or(0), schooling.attention_weight};
