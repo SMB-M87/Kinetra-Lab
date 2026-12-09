@@ -55,6 +55,7 @@ cmake --build --preset release --target kinetra_evo
 | `--seed N` | Seed of the teacher runs, the pupils and the meadow | 1 |
 | `--school NAME` | Choose `demo`, `dotio`, `i4sim` or `all`. Each school contributes one founder and one tribe | all |
 | `--school-cells N` | Watch each subject of a lab's school in `N` cells of its matrix of variations (1 to 8): the lab's own scene and `N - 1` variations, each for half the time. 1 is the lab's own scene alone, as without the option; the matrix stays off until the version's measurements show that it helps. Also for `--hold-school` and the hunters' school | 1 |
+| `--school-debug-layers` | Give the lessons of Demo and i4sim the neighbor their teacher's steering answered, from the labs' debug layer AIDS, and teach a mind's attention to heed it beside the action (#633). Changes only minds' founders; a reflex founder and every lesson's action stay as without it. Off until the version's measurements show that it helps; not for `--hold-school`, whose pupils are reflex brains | off |
 | `--unschooled` | No school: the founder is a random brain | off |
 | `--hunters NAME` | Add hunters, mutated copies of a pupil of `demo`, `dotio` or `i4sim`, or of a `random` brain. They belong to that school's tribe | no hunters |
 | `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
