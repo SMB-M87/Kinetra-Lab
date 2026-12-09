@@ -170,7 +170,7 @@ std::uint64_t drifting_fingerprint(const evo::World &world) {
     kinetra_lab::testing::Fingerprint hash;
     hash.add(village_fingerprint(world));
     for (const auto &creature : world.creatures())
-        hash.add(creature.diligence);
+        hash.add(creature.temperament.diligence);
     return hash.value();
 }
 } // namespace
@@ -1148,7 +1148,7 @@ TEST_CASE("a grazer works from the energy its diligence sets") {
         evo::World world(settings, 3, founders);
         run(world, 1200);
         REQUIRE(world.creatures().size() == 1);
-        CHECK(world.creatures()[0].diligence == diligence);
+        CHECK(world.creatures()[0].temperament.diligence == diligence);
         CHECK(world.creatures()[0].energy == settings.birth_energy);
         CHECK((world.tally().gathered > 0) == (diligence >= 0.5f));
     }
@@ -1172,19 +1172,19 @@ TEST_CASE("a child has its parent's diligence changed by a step, and with no dri
         double sum = 0;
         float least = 1, most = 0;
         for (const auto &creature : world.creatures()) {
-            CHECK(creature.diligence >= 0);
-            CHECK(creature.diligence <= 1);
-            sum += creature.diligence;
-            least = std::min(least, creature.diligence);
-            most = std::max(most, creature.diligence);
-            at_bound += creature.diligence == 0 || creature.diligence == 1 ? 1u : 0u;
+            CHECK(creature.temperament.diligence >= 0);
+            CHECK(creature.temperament.diligence <= 1);
+            sum += creature.temperament.diligence;
+            least = std::min(least, creature.temperament.diligence);
+            most = std::max(most, creature.temperament.diligence);
+            at_bound += creature.temperament.diligence == 0 || creature.temperament.diligence == 1 ? 1u : 0u;
             const auto parent = parent_of(world, creature);
             if (creature.generation == 0 || parent == world.creatures().end())
                 continue;
             ++children;
-            changed += creature.diligence != parent->diligence ? 1u : 0u;
+            changed += creature.temperament.diligence != parent->temperament.diligence ? 1u : 0u;
             // A step is a normal value: beyond six standard deviations it is not one.
-            CHECK(std::abs(creature.diligence - parent->diligence) <= 6 * drift);
+            CHECK(std::abs(creature.temperament.diligence - parent->temperament.diligence) <= 6 * drift);
         }
         REQUIRE(children > 0);
         // With no drift nobody differs; with one, nearly every child does, and a wide one

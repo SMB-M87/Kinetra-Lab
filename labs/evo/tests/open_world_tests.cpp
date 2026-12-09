@@ -40,6 +40,10 @@ TEST_CASE("the stored open world is the settling world of the graduates, where e
         CHECK(living > 0);
     CHECK(count.hunters == 0);
     CHECK_FALSE(world.camps().empty());
+    // Stored before bodies had genes (#650), every body is today's.
+    const auto plain = [](const auto &holder) { return holder.body == evo::Body{}; };
+    CHECK(std::ranges::all_of(world.creatures(), plain));
+    CHECK(std::ranges::all_of(world.founders(), plain));
 
     // The file is what a world writes: nothing in it was changed by hand.
     std::ostringstream again;

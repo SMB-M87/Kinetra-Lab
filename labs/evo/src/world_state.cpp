@@ -17,9 +17,10 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
-/// Version 3 adds the tally's fires lit by hand, version 4 marks the food the hand scattered;
+/// Version 3 adds the tally's fires lit by hand, version 4 marks the food the hand scattered,
+/// version 5 adds the genes of each body (evo/genes.h) and the random stream they drift from;
 /// a world is written in the lowest version that holds it.
-constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4;
+constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -169,35 +170,58 @@ Brain brain_of(Line &line) {
     return Brain(genome);
 }
 
+void put_body(Row &row, const Body &body) {
+    row.reals(genes_of(body));
+}
+
+/// A body's genes that put_body() wrote: fewer than a body has leave the rest at their
+/// defaults, so a later gene needs no new version.
+Body body_of(Line &line) {
+    const auto text = line.word();
+    if (text.size() % 8 != 0 || text.size() > body_gene_count * 8)
+        line.refuse("is not the genes of a body");
+    std::vector<float> genes(text.size() / 8);
+    for (std::size_t gene = 0; gene < genes.size(); ++gene)
+        genes[gene] = record::float_of(std::string_view(text).substr(gene * 8, 8), kind, "a gene of a body");
+    const auto body = evo::body_of(genes);
+    if (!body)
+        line.refuse("holds a gene of a body out of its range");
+    return *body;
+}
+
 // The bindings below name every member of a structure: one added later without a place in
 // the file does not compile.
 
-void put(std::ostream &out, const Founder &founder) {
-    const auto &[brain, tribe, role, handicap, know_how] = founder;
+void put(std::ostream &out, const Founder &founder, bool with_genes) {
+    const auto &[brain, tribe, role, handicap, know_how, body] = founder;
     Row row(out, "f");
     row.whole(tribe)
         .whole(static_cast<unsigned>(role))
         .whole(static_cast<unsigned>(handicap))
         .whole(know_how);
+    if (with_genes)
+        put_body(row, body);
     put_brain(row, brain);
 }
 
-Founder founder_of(std::istream &in) {
+Founder founder_of(std::istream &in, bool with_genes) {
     Line line(in, "f");
     Founder founder;
     founder.tribe = line.as<std::uint8_t>(255);
     founder.role = line.as<Role>(1);
     founder.handicap = line.as<Handicap>(2);
     founder.know_how = line.as<std::uint8_t>(255);
+    if (with_genes)
+        founder.body = body_of(line);
     founder.brain = brain_of(line);
     return founder;
 }
 
-void put(std::ostream &out, const Creature &creature) {
+void put(std::ostream &out, const Creature &creature, bool with_genes) {
     // The listener's last caller is inspection state. It is filled again at the next decision.
     const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, exploring,
-                 at_rift_gate, crafting, carried, cart, diligence, know_how, id, parent, generation, tribe,
-                 role, handicap, eaten, children, heard_from] = creature;
+                 at_rift_gate, crafting, carried, cart, body, temperament, know_how, id, parent, generation,
+                 tribe, role, handicap, eaten, children, heard_from] = creature;
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -205,7 +229,10 @@ void put(std::ostream &out, const Creature &creature) {
     for (const auto pieces : carried)
         row.whole(pieces);
     row.whole(cart).whole(exploring).whole(at_rift_gate);
-    row.point(position).point(velocity).point(facing).real(energy).real(age).real(diligence);
+    row.point(position).point(velocity).point(facing).real(energy).real(age);
+    row.real(temperament.diligence);
+    if (with_genes)
+        put_body(row, body);
     row.real(action.forward).real(action.left).real(action.call);
     row.whole(static_cast<unsigned>(materials)).whole(static_cast<unsigned>(destination));
     row.real(memory.values()[0]).real(memory.values()[1]).time(ready_at);
@@ -218,7 +245,7 @@ void put(std::ostream &out, const Creature &creature) {
         put_brain(row, learned);
 }
 
-Creature creature_of(std::istream &in) {
+Creature creature_of(std::istream &in, bool with_genes) {
     Line line(in, "c");
     Creature creature;
     creature.id = line.as<std::uint32_t>(most32);
@@ -240,7 +267,9 @@ Creature creature_of(std::istream &in) {
     creature.facing = line.point();
     creature.energy = line.real();
     creature.age = line.real();
-    creature.diligence = line.real();
+    creature.temperament.diligence = line.real();
+    if (with_genes)
+        creature.body = body_of(line);
     creature.action.forward = line.real();
     creature.action.left = line.real();
     creature.action.call = line.real();
@@ -361,8 +390,15 @@ void World::store(std::ostream &out) const {
     const bool with_hand_food =
         std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
     const bool with_hand_fires = tally_.hand_fires > 0;
+    // A world whose bodies are all today's, with a body stream that never drew, is written
+    // as it was before bodies had genes.
+    const auto plain = [](const auto &holder) { return holder.body == Body{}; };
+    const bool with_genes = !std::ranges::all_of(founders_, plain) ||
+                            !std::ranges::all_of(creatures_, plain) ||
+                            genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(with_hand_food    ? hand_food_version
+        .whole(with_genes        ? genes_version
+               : with_hand_food  ? hand_food_version
                : with_hand_fires ? hand_fire_version
                                  : original_version);
     Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
@@ -390,7 +426,7 @@ void World::store(std::ostream &out) const {
     }
     {
         Row tally(out, "tally");
-        each_count(tally_, with_hand_fires || with_hand_food,
+        each_count(tally_, with_hand_fires || with_hand_food || with_genes,
                    [&](const std::uint64_t &count) { tally.whole(count); });
     }
     // The open terrain is its seed and the squares revealed; a cell gives its square again.
@@ -406,15 +442,15 @@ void World::store(std::ostream &out) const {
         Row(out, "w").box(wall);
     Row(out, "founders").whole(founders_.size());
     for (const auto &founder : founders_)
-        put(out, founder);
+        put(out, founder, with_genes);
     Row(out, "creatures").whole(creatures_.size());
     for (const auto &creature : creatures_)
-        put(out, creature);
+        put(out, creature, with_genes);
     Row(out, "food").whole(food_.size());
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         Row row(out, "p");
         row.point(food_[piece]);
-        if (with_hand_food)
+        if (with_hand_food || with_genes)
             row.whole(food_by_hand_[piece]);
     }
     Row(out, "patches").whole(patches_.size());
@@ -446,14 +482,17 @@ void World::store(std::ostream &out) const {
     // it: the same on every platform.
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
+    if (with_genes)
+        out << "stream " << random_state::text_of(genome_) << '\n';
     out << "end\n";
 }
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > hand_food_version)
+    if (version < original_version || version > genes_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(hand_food_version));
+                                 std::to_string(genes_version));
+    const bool with_genes = version >= genes_version;
     {
         Line layout(in, "senses");
         if (layout.whole() != senses::count || layout.whole() != hidden_count ||
@@ -523,10 +562,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         wall = Line(in, "w").box();
     std::vector<Founder> founders(count_of(in, "founders"));
     for (auto &founder : founders)
-        founder = founder_of(in);
+        founder = founder_of(in, with_genes);
     std::vector<Creature> creatures(count_of(in, "creatures"));
     for (auto &creature : creatures)
-        creature = creature_of(in);
+        creature = creature_of(in, with_genes);
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
     std::vector<std::uint8_t> food_by_hand(food.size());
     for (std::size_t piece = 0; piece < food.size(); ++piece) {
@@ -568,8 +607,13 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     settings.food_patches = static_cast<int>(patches.size());
 
     World world(settings, Restored{});
-    for (auto *stream : {&world.placement_, &world.mutation_, &world.exploration_, &world.tool_choice_,
-                         &world.discovery_, &world.trait_}) {
+    // A world stored before bodies had genes never drew from their stream.
+    world.genome_.seed(seed + genome_stream);
+    std::vector<std::mt19937 *> streams{&world.placement_,   &world.mutation_,  &world.exploration_,
+                                        &world.tool_choice_, &world.discovery_, &world.trait_};
+    if (with_genes)
+        streams.push_back(&world.genome_);
+    for (auto *stream : streams) {
         std::string line;
         std::getline(in, line);
         constexpr std::string_view key = "stream ";

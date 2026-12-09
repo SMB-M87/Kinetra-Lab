@@ -9,7 +9,10 @@ Duel duel_between(const std::array<Decoded, 2> &duelists) {
     duel.settings.founders = duel.settings.hunters = 0;
     for (std::size_t side = 0; side < duelists.size(); ++side) {
         const auto &decoded = duelists[side];
-        duel.founders.push_back({decoded.brain, static_cast<std::uint8_t>(side), decoded.role});
+        duel.founders.push_back({.brain = decoded.brain,
+                                 .tribe = static_cast<std::uint8_t>(side),
+                                 .role = decoded.role,
+                                 .body = decoded.body});
         (decoded.role == Role::hunter ? duel.settings.hunters : duel.settings.founders) +=
             decoded.role == Role::hunter ? duel_hunters : duel_grazers;
     }

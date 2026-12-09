@@ -38,9 +38,13 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
-/// A hunter is a ring in its tribe's color around a dark core, a grazer a full disc: the
+/// A hunter is a ring in its own color around a dark core, a grazer a full disc: the
 /// ring's outer and the core's radius, in body radii.
 constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
+/// A body's own color fills it within this share of its outer edge; the rim beyond is its
+/// tribe's color. Its pattern is a dark mark in the middle, of this many body radii at a
+/// pattern of 1 and this brightness against its color.
+constexpr float body_fill = 0.8f, mark_radius = 0.5f, mark_brightness = 0.35f;
 /// A trail's width in body radii, and its brightness against the tribe's color.
 constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
@@ -305,13 +309,18 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     for (const auto &creature : world.creatures()) {
         // Brighter with more energy, full at the energy that breeds.
         const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
-        const auto body = scaled(tribe_color(creature.tribe), 0.4f + 0.6f * share);
-        if (creature.role == Role::hunter) {
-            renderer.circle(creature.position, settings.creature_radius * hunter_ring, body);
+        // Its tribe's color as a rim around its own (evo::Body::hue), and its pattern as a mark.
+        const float brightness = 0.4f + 0.6f * share;
+        const auto rim = scaled(tribe_color(creature.tribe), brightness);
+        const auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
+        const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
+        renderer.circle(creature.position, settings.creature_radius * outer, rim);
+        renderer.circle(creature.position, settings.creature_radius * outer * body_fill, body);
+        if (creature.role == Role::hunter)
             renderer.circle(creature.position, settings.creature_radius * hunter_hollow, hunter_core);
-        } else {
-            renderer.circle(creature.position, settings.creature_radius, body);
-        }
+        if (creature.body.pattern > 0)
+            renderer.circle(creature.position, settings.creature_radius * mark_radius * creature.body.pattern,
+                            scaled(body, mark_brightness));
         renderer.circle(creature.position + creature.facing * (settings.creature_radius * 0.55f),
                         settings.creature_radius * 0.28f, eye_color);
         if (creature.action.call > 0)
@@ -627,6 +636,35 @@ void draw_statistics(Runtime &runtime, const Application &application) {
 
 Color tribe_color(std::uint8_t tribe) {
     return tribe_colors[tribe % tribe_colors.size()];
+}
+
+Color creature_color(std::uint8_t tribe, const Body &body) {
+    const auto color = tribe_color(tribe);
+    if (body.hue == 0)
+        return color;
+    // Hue, saturation and value of the tribe's color, the hue in sixths of the wheel, turned
+    // by the body's hue and turned back into red, green and blue.
+    const float most = std::max({color.r, color.g, color.b}), least = std::min({color.r, color.g, color.b});
+    const float range = most - least;
+    float sixths = 0;
+    if (range > 0)
+        sixths = most == color.r   ? (color.g - color.b) / range
+                 : most == color.g ? 2 + (color.b - color.r) / range
+                                   : 4 + (color.r - color.g) / range;
+    sixths += 6 * body.hue;
+    while (sixths < 0)
+        sixths += 6;
+    while (sixths >= 6)
+        sixths -= 6;
+    const auto channel = [&](float offset) {
+        float at = sixths + offset;
+        while (at >= 6)
+            at -= 6;
+        // The share of the range this channel holds at `at` sixths from its own peak.
+        const float rise = std::clamp(std::min(at, 4 - at), 0.f, 1.f);
+        return most - range * rise;
+    };
+    return {channel(5), channel(3), channel(1), color.a};
 }
 
 BrainPanel brain_panel(Vec2 viewport) {

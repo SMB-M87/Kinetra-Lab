@@ -2,6 +2,7 @@
 
 #include "evo/brain.h"
 #include "evo/crafting.h"
+#include "evo/genes.h"
 #include "evo/open_terrain.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
@@ -211,6 +212,10 @@ struct WorldSettings {
     /// child has its parent's, changed by a normal step with a standard deviation of
     /// `diligence_drift` and kept within [0, 1]. With a drift of zero no line ever differs.
     float diligence{0.675f}, diligence_drift{0.05f};
+    /// How far a child's hue and pattern stray from its parent's (evo::drifted): the standard
+    /// deviation of each step. Zero, the default, keeps every body as its founder's. No rule
+    /// reads hue or pattern, so their drift is neutral: what a viewer sees of a line.
+    float body_drift{0};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -223,6 +228,7 @@ struct WorldSettings {
 /// spaced at least two lights apart, shares and chances within [0, 1], no `tools`, a ladder of
 /// one craft or more, huts and a field that lie in the camp's light, a cart that carries no
 /// less than a creature on foot, a diligence within [0, 1] and a drift that is not negative.
+/// Any world needs a body drift that is finite and not negative.
 void validate(const WorldSettings &settings);
 
 /// `settings` with the lab's patch regime, where a call could carry news: three patches, a
@@ -242,6 +248,8 @@ struct Founder {
     /// The crafts every creature made from it knows from the start, a bit per Craft; none
     /// outside an experiment.
     std::uint8_t know_how{};
+    /// The body every creature made from it is born with.
+    Body body{};
 };
 
 /// A place where food grows while WorldSettings::food_patches is above zero.
@@ -277,9 +285,12 @@ struct Creature {
     std::array<std::uint8_t, material_kinds> carried{};
     /// Whether it pulls a cart.
     bool cart{};
-    /// How much it works in a settling world (WorldSettings::diligence): its parent's, changed
-    /// a little at birth.
-    float diligence{};
+    /// Its genes beside the brain (evo/genes.h): its body, its parent's or its founder's,
+    /// changed at birth by WorldSettings::body_drift; and its temperament, whose diligence is
+    /// how much it works in a settling world (WorldSettings::diligence), its parent's changed a
+    /// little at birth.
+    Body body;
+    Temperament temperament;
     /// The crafts it knows, a bit per Craft (evo/settling.h).
     std::uint8_t know_how{};
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
@@ -500,9 +511,13 @@ class World {
     /// Seconds toward the next rescue, per role.
     std::array<float, 2> rescue_due_{};
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,
-    /// how genes change, which moves a creature tries, which work site it chooses, and
-    /// whether a try at a craft succeeds.
-    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_;
+    /// how genes change, which moves a creature tries, which work site it chooses, whether a
+    /// try at a craft succeeds, how a child's diligence steps, and how the genes of its body
+    /// drift (evo/genes.h).
+    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_, genome_;
+    /// The seed of genome_ is the world's plus this. A world stored before genome_ existed
+    /// never drew from it, so it is restored freshly seeded.
+    static constexpr std::uint32_t genome_stream = 0x47454e45u;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);

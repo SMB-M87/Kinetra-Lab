@@ -22,7 +22,7 @@ while(evo_open_world_at LESS evo_open_world_length)
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -217,6 +217,10 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:diligence-high kinetra_evo
     "^Invalid diligence" --unschooled --settle --diligence 1.5 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:drift-negative kinetra_evo
     "^Invalid drift" --unschooled --settle --drift -0.1 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:body-drift-high kinetra_evo
+    "^Invalid body drift" --unschooled --body-drift 2 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:body-drift-school kinetra_evo
+    "^--hold-school only takes" --hold-school x.school --body-drift 0.1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-none kinetra_evo
     "^Invalid number of crafts" --unschooled --settle --crafts 0 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
@@ -227,6 +231,10 @@ if(BUILD_TESTING)
     # keeps the rules it was held under, so it refuses the option.
     add_test(NAME kinetra_evo_arguments:no-bodies COMMAND kinetra_evo --unschooled --no-bodies --seconds 1)
     set_tests_properties(kinetra_evo_arguments:no-bodies PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +0 +48 ")
+    # A child's hue and pattern drift, and the meadow is the same: the census of one second.
+    add_test(NAME kinetra_evo_arguments:body-drift COMMAND kinetra_evo --unschooled --body-drift 0.1 --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:body-drift PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 ")
     add_test(NAME kinetra_evo_arguments:no-bodies-school COMMAND kinetra_evo --hold-school x.school --no-bodies)
     set_tests_properties(kinetra_evo_arguments:no-bodies-school PROPERTIES LABELS unit TIMEOUT 30

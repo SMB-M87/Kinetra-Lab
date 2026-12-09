@@ -110,7 +110,7 @@ TEST_CASE("a stored settling world keeps its camps, its know-how and its chronic
     CHECK(again.camps().front().fire == world.camps().front().fire);
     CHECK(again.chronicle().size() == world.chronicle().size());
     CHECK(again.creatures().front().know_how == world.creatures().front().know_how);
-    CHECK(again.creatures().front().diligence == world.creatures().front().diligence);
+    CHECK(again.creatures().front().temperament.diligence == world.creatures().front().temperament.diligence);
     evo::testing::run(world, 20 * 60);
     evo::testing::run(again, 20 * 60);
     CHECK(stored(again) == stored(world));
@@ -233,7 +233,7 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
     check_refused("", "the line 'evo-world' is missing");
     check_refused(changed(text, "evo-world 2", "evo-snapshot 3"),
                   "expected 'evo-world' and found 'evo-snapshot'");
-    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 4");
+    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 5");
     check_refused(changed(text, "senses 32 ", "senses 31 "), "its brains have another layout");
     check_refused(changed(text, "habitat meadow", "habitat desert"), "unknown habitat 'desert'");
     check_refused(changed(text, "\nticks ", "\ntocks "), "expected 'ticks' and found 'tocks'");
@@ -253,4 +253,63 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
     REQUIRE(creature != std::string::npos);
     check_refused(text.substr(0, creature + 40) + "\n" + text.substr(text.find("\nfood ")),
                   "of a line 'c' is");
+}
+
+TEST_CASE("a world whose bodies drift is stored as version 5, keeps them, and goes on (#650)") {
+    evo::WorldSettings settings;
+    settings.hunters = 4;
+    settings.body_drift = 0.2f;
+    auto given = founders(5);
+    given[1].body = {.hue = 0.5f, .pattern = 0.25f};
+    evo::World world(settings, 5, given);
+    evo::testing::run(world, 600);
+    REQUIRE(std::ranges::any_of(world.creatures(),
+                                [](const evo::Creature &creature) { return creature.body != evo::Body{}; }));
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 5\n"));
+    auto again = restored(text, settings);
+    CHECK(stored(again) == text);
+    CHECK(again.founders()[1].body == given[1].body);
+    for (std::size_t index = 0; index < world.creatures().size(); ++index)
+        CHECK(again.creatures()[index].body == world.creatures()[index].body);
+    evo::testing::run(world, 600);
+    evo::testing::run(again, 600);
+    CHECK_MESSAGE(stored(again) == stored(world), "the restored world parted from the one that ran on");
+    // A gene of a body out of its range is refused; a body of fewer genes reads with the rest
+    // at their defaults.
+    const auto line = text.find("\nf 1 0 0 0 ");
+    REQUIRE(line != std::string::npos);
+    const auto genes = line + std::string("\nf 1 0 0 0 ").size();
+    auto wrong = text;
+    wrong.replace(genes + 16, 8, "3fc00000");
+    check_refused(wrong, "holds a gene of a body out of its range");
+    auto short_body = text;
+    short_body.erase(genes + 16, 16);
+    const auto fewer = restored(short_body, settings);
+    CHECK(fewer.founders()[1].body == evo::Body{});
+}
+
+TEST_CASE(
+    "a world stored before bodies had genes reads with today's bodies and is written as it was (#650)") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::open;
+    settings.settling = true;
+    evo::World world(settings, 8, founders(8));
+    evo::testing::run(world, 300);
+    for (int hand = 0; hand < 4; ++hand)
+        world.scatter_food({300, 300});
+    const auto text = stored(world);
+    REQUIRE(text.starts_with("evo-world 4\n"));
+    auto again = restored(text, settings);
+    CHECK(stored(again) == text);
+    for (const auto &creature : again.creatures())
+        CHECK(creature.body == evo::Body{});
+    // Its bodies may drift from now on: their stream starts where a new world's would.
+    auto rules = settings;
+    rules.body_drift = 0.1f;
+    auto drifting = restored(text, rules);
+    evo::testing::run(drifting, 600);
+    evo::testing::run(again, 600);
+    CHECK(stored(drifting).starts_with("evo-world 5\n"));
+    CHECK(drifting.creatures().size() == again.creatures().size());
 }

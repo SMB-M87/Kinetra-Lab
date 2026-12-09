@@ -1001,3 +1001,42 @@ TEST_CASE("creatures have bodies: pressed toward one point they keep apart, with
         }
     }
 }
+
+TEST_CASE("a body's hue and pattern drift from a stream of their own, as recorded (#650)") {
+    const auto founders = wanderers(2);
+    evo::WorldSettings drifting;
+    drifting.body_drift = 0.1f;
+    evo::World world(drifting, 42, founders);
+    run(world, 900);
+    // The drift draws from its own stream: the meadow is the recorded one, bit for bit.
+    CHECK(world.creatures().size() == 104);
+    CHECK(fingerprint(world) == 15972140507430849483u);
+    kinetra_lab::testing::Fingerprint bodies;
+    std::size_t changed = 0;
+    for (const auto &creature : world.creatures()) {
+        const auto &body = creature.body;
+        CHECK(body.size == 1);
+        CHECK(body.elongation == 1);
+        CHECK(body.hue >= 0);
+        CHECK(body.hue < 1);
+        CHECK(body.pattern >= 0);
+        CHECK(body.pattern <= 1);
+        changed += body != evo::Body{} ? 1u : 0u;
+        bodies.add(body.hue);
+        bodies.add(body.pattern);
+    }
+    // Founders keep their founder's body; every child drifted.
+    CHECK(changed > 50);
+    CHECK(bodies.value() == 7486072414679517410u);
+}
+
+TEST_CASE("without body drift every creature has its founder's body (#650)") {
+    const evo::Body striped{.hue = 0.25f, .pattern = 0.5f};
+    auto founders = wanderers(2);
+    founders[0].body = striped;
+    evo::World world({}, 42, founders);
+    run(world, 900);
+    REQUIRE(world.tally().births > 0);
+    for (const auto &creature : world.creatures())
+        CHECK(creature.body == striped);
+}

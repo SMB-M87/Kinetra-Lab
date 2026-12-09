@@ -224,6 +224,8 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Invalid settings for the kiln and the engine");
     if (s.settling && !(share(s.diligence) && s.diligence_drift >= 0 && std::isfinite(s.diligence_drift)))
         throw std::invalid_argument("Invalid diligence settings");
+    if (!(s.body_drift >= 0 && std::isfinite(s.body_drift)))
+        throw std::invalid_argument("Invalid body drift");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -247,7 +249,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     : settings_(settings), seed_(seed), founders_(founders.begin(), founders.end()),
       bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
       mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
-      tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream) {
+      tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream),
+      genome_(seed + genome_stream) {
     validate(settings_);
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
@@ -468,7 +471,8 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.role = founder.role;
     creature.handicap = founder.handicap;
     creature.know_how = founder.know_how;
-    creature.diligence = settings_.diligence;
+    creature.body = founder.body;
+    creature.temperament.diligence = settings_.diligence;
     return creature;
 }
 
@@ -992,12 +996,14 @@ void World::breed_and_die() {
         // What its parent knows it is taught; what its parent carries stays with the parent.
         child.know_how = parent.know_how;
         // How much it works it has from its parent too, a little changed.
-        child.diligence = parent.diligence;
+        child.temperament.diligence = parent.temperament.diligence;
         if (settings_.settling && settings_.diligence_drift > 0 && child.role == Role::grazer)
-            child.diligence =
-                std::clamp(parent.diligence + static_cast<float>(kinetra::standard_normal(trait_)) *
-                                                  settings_.diligence_drift,
-                           0.f, 1.f);
+            child.temperament.diligence = std::clamp(
+                parent.temperament.diligence +
+                    static_cast<float>(kinetra::standard_normal(trait_)) * settings_.diligence_drift,
+                0.f, 1.f);
+        // Its body is its parent's, its hue and pattern drifted from a stream of their own.
+        child.body = drifted(parent.body, genome_, settings_.body_drift);
         ++tally_.births;
         creatures_.push_back(child);
     }
@@ -1201,10 +1207,11 @@ Census census(const World &world) {
                 ++count.knowing[rung];
         if (creature.cart)
             ++count.carts;
-        diligence += creature.diligence;
-        count.least_diligence =
-            grazers == 0 ? creature.diligence : std::min(count.least_diligence, creature.diligence);
-        count.most_diligence = std::max(count.most_diligence, creature.diligence);
+        diligence += creature.temperament.diligence;
+        count.least_diligence = grazers == 0
+                                    ? creature.temperament.diligence
+                                    : std::min(count.least_diligence, creature.temperament.diligence);
+        count.most_diligence = std::max(count.most_diligence, creature.temperament.diligence);
         ++grazers;
         if (count.tribes.size() <= creature.tribe)
             count.tribes.resize(std::size_t{creature.tribe} + 1);

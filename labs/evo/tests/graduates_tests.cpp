@@ -5,10 +5,13 @@
 #include "evo/trials.h"
 #include "test_worlds.h"
 
+#include "stored_school_texts.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <random>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -256,6 +259,15 @@ TEST_CASE("every habitat has a stored school: eight examined graduates of the cl
     }
     // The same schools every time they are asked for.
     CHECK(&evo::stored_schools() == &schools);
+    // Held before bodies had genes (#650), each reads as held and is written as it was stored:
+    // its graduates' codes are still EVO1, of today's body.
+    for (std::size_t place = 0; place < schools.size(); ++place) {
+        std::ostringstream again;
+        evo::write(again, schools[place]);
+        CHECK(again.str() == evo::detail::stored_school_texts[place]);
+        for (const auto &founder : evo::graduate_founders(std::span(&schools[place], 1)))
+            CHECK(founder.body == evo::Body{});
+    }
     CHECK_THROWS_AS(evo::stored_school(static_cast<evo::Habitat>(99)), std::invalid_argument);
 }
 

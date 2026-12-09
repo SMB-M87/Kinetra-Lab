@@ -70,7 +70,7 @@ bool World::smoky(kinetra::Vec2 point) const {
 
 bool World::can_settle(const Creature &creature) const {
     return settings_.settling && creature.role == Role::grazer &&
-           creature.energy >= settings_.breed_energy * (1 - creature.diligence);
+           creature.energy >= settings_.breed_energy * (1 - creature.temperament.diligence);
 }
 
 int World::load_limit(const Creature &creature) const {

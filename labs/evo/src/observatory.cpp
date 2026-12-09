@@ -339,7 +339,7 @@ void Observatory::observation(const World &world) {
         ++tribe.living;
         tribe.energy += creature.energy;
         tribe.generation += creature.generation;
-        tribe.diligence += creature.diligence;
+        tribe.diligence += creature.temperament.diligence;
         tribe.max_generation = std::max(tribe.max_generation, creature.generation);
         for (std::size_t rung = 0; rung < craft_count; ++rung)
             if ((creature.know_how & static_cast<std::uint8_t>(ladder[rung])) != 0)
