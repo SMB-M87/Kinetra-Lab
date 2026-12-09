@@ -114,6 +114,10 @@ struct WorldSettings {
     float prey_energy{0.6f};
     /// Seconds after which a creature dies of age.
     float lifespan{90};
+    /// Whether creatures have bodies (#626): after the moves of a tick, two that overlap are
+    /// pushed apart as Kinetra's controlled bodies are, without bounce or friction, so they
+    /// slide past each other and a crowd spreads out. Off, they pass through each other.
+    bool bodies{true};
     /// No child is born while this many creatures live.
     int population_limit{320};
     /// Below this many grazers, a mutated grazer founder walks in every `rescue_seconds`, so a
@@ -587,6 +591,9 @@ class World {
     void decide();
     /// Each creature's step toward its model, after every creature has decided.
     void imitate();
+    /// Pushes overlapping creatures apart after the moves of a tick (WorldSettings::bodies),
+    /// in up to `part_passes` passes, until no pair overlaps by more than Kinetra's slop.
+    void part();
     /// Accelerates `creature` as it decided and lets it travel for a tick.
     void move(Creature &creature);
     /// Moves `creature` by `step` as far as the maze's walls let it, then puts it back at the
@@ -622,6 +629,8 @@ class World {
     /// much more of it.
     kinetra::SpatialGrid creatures_at_tick_{places_cell};
     float moved_most_{};
+    /// The creatures where the moves of the tick left them, for part().
+    kinetra::SpatialGrid parted_{places_cell};
     /// The indices of the last lookup in food_at_tick_, rocks_at_tick_ or creatures_at_tick_.
     std::vector<std::size_t> found_at_tick_;
     /// During the moves of a tick: where each piece of food_at_tick_ lies now in food_, or

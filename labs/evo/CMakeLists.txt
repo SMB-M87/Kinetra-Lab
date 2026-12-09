@@ -219,6 +219,14 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
     "^--settle and --tools do not go together yet" --unschooled --habitat rift --tools --settle --seconds 5)
 if(BUILD_TESTING)
     # Food in patches is named before the census, which starts with the usual 160 pieces.
+    # Without bodies creatures pass through each other, as before v0.3.0; a school or a tournament
+    # keeps the rules it was held under, so it refuses the option.
+    add_test(NAME kinetra_evo_arguments:no-bodies COMMAND kinetra_evo --unschooled --no-bodies --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:no-bodies PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +0 +48 ")
+    add_test(NAME kinetra_evo_arguments:no-bodies-school COMMAND kinetra_evo --hold-school x.school --no-bodies)
+    set_tests_properties(kinetra_evo_arguments:no-bodies-school PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "^--hold-school only takes")
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
     set_tests_properties(kinetra_evo_arguments:patches PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Food: in 3 patches\n[^\n]*\n +0 +48 +48 +0 +0 +160 ")
