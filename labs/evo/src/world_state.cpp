@@ -19,9 +19,12 @@ namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
 /// Version 3 adds the tally's fires lit by hand, version 4 marks the food the hand scattered,
 /// version 5 adds the genes of each body (evo/genes.h) and the random stream they drift from,
-/// and of each temperament when they are not the defaults;
-/// a world is written in the lowest version that holds it.
-constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5;
+/// and of each temperament when they are not the defaults; version 6 a world of minds (#651):
+/// a line `brain` with the kind and layout of its brains in place of `senses`, and after each
+/// creature's learned brain its mind's state. A world is written in the lowest version that
+/// holds it, so a world of reflex brains as it was before minds.
+constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
+              mind_version = 6;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -165,10 +168,28 @@ void put_brain(Row &row, const Brain &brain) {
     row.reals(brain.genome());
 }
 
-Brain brain_of(Line &line) {
-    Genome genome;
-    line.reals(genome);
-    return Brain(genome);
+Brain brain_of(Line &line, BrainKind brain_kind) {
+    std::vector<float> genes(gene_count_of(brain_kind));
+    line.reals(genes);
+    return {brain_kind, std::move(genes)};
+}
+
+/// A mind's state as a list of numbers in a fixed order, the units first; a later part of the
+/// mind appends to it (#651).
+void put_mind(Row &row, const MindState &mind) {
+    row.reals(mind.units);
+}
+
+/// The state that put_mind() wrote: a list shorter than today's leaves the rest at rest.
+MindState mind_of(Line &line) {
+    const auto text = line.word();
+    MindState mind;
+    if (text.size() % 8 != 0 || text.size() > mind.units.size() * 8)
+        line.refuse("is not the state of a mind");
+    for (std::size_t unit = 0; unit < text.size() / 8; ++unit)
+        mind.units[unit] =
+            record::float_of(std::string_view(text).substr(unit * 8, 8), kind, "a state of a mind");
+    return mind;
 }
 
 void put_genes(Row &row, const Body &body, const Temperament &temperament, const Mutation &mutation) {
@@ -206,7 +227,7 @@ void put(std::ostream &out, const Founder &founder, bool with_genes) {
     put_brain(row, brain);
 }
 
-Founder founder_of(std::istream &in, bool with_genes) {
+Founder founder_of(std::istream &in, bool with_genes, BrainKind brain_kind) {
     Line line(in, "f");
     Founder founder;
     founder.tribe = line.as<std::uint8_t>(255);
@@ -219,13 +240,13 @@ Founder founder_of(std::istream &in, bool with_genes) {
         founder.temperament = genes.temperament;
         founder.mutation = genes.mutation;
     }
-    founder.brain = brain_of(line);
+    founder.brain = brain_of(line, brain_kind);
     return founder;
 }
 
 void put(std::ostream &out, const Creature &creature, bool with_genes) {
     // The listener's last caller is inspection state. It is filled again at the next decision.
-    const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, exploring,
+    const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, mind, exploring,
                  at_rift_gate, crafting, carried, cart, body, temperament, mutation, know_how, id, parent,
                  generation, tribe, role, handicap, eaten, children, heard_from] = creature;
     const auto &[materials, destination, memory, ready_at] = crafting;
@@ -249,9 +270,11 @@ void put(std::ostream &out, const Creature &creature, bool with_genes) {
         row.word("=");
     else
         put_brain(row, learned);
+    if (brain.kind() == BrainKind::mind)
+        put_mind(row, mind);
 }
 
-Creature creature_of(std::istream &in, bool with_genes) {
+Creature creature_of(std::istream &in, bool with_genes, BrainKind brain_kind) {
     Line line(in, "c");
     Creature creature;
     creature.id = line.as<std::uint32_t>(most32);
@@ -291,19 +314,22 @@ Creature creature_of(std::istream &in, bool with_genes) {
     creature.crafting.memory = WedgeMemory::of({gate, line.real()});
     creature.crafting.ready_at = line.time();
     line.reals(creature.felt);
-    creature.brain = brain_of(line);
+    creature.brain = brain_of(line, brain_kind);
     const auto learned = line.word();
     if (learned == "=") {
         creature.learned = creature.brain;
     } else {
-        if (learned.size() != gene_count * 8)
+        const auto count = gene_count_of(brain_kind);
+        if (learned.size() != count * 8)
             line.refuse("is neither '=' nor a genome");
-        Genome genome;
-        for (std::size_t gene = 0; gene < gene_count; ++gene)
-            genome[gene] =
+        std::vector<float> genes(count);
+        for (std::size_t gene = 0; gene < count; ++gene)
+            genes[gene] =
                 record::float_of(std::string_view(learned).substr(gene * 8, 8), kind, "a learned gene");
-        creature.learned = Brain(genome);
+        creature.learned = Brain(brain_kind, std::move(genes));
     }
+    if (brain_kind == BrainKind::mind)
+        creature.mind = mind_of(line);
     return creature;
 }
 
@@ -407,15 +433,25 @@ void World::store(std::ostream &out) const {
     const auto plain = [](const auto &holder) {
         return holder.body == Body{} && usual(holder.temperament) && usual(holder.mutation);
     };
-    const bool with_genes = !std::ranges::all_of(founders_, plain) ||
+    const bool minds = settings_.brain_kind == BrainKind::mind;
+    const bool with_genes = minds || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(with_genes        ? genes_version
+        .whole(minds             ? mind_version
+               : with_genes      ? genes_version
                : with_hand_food  ? hand_food_version
                : with_hand_fires ? hand_fire_version
                                  : original_version);
-    Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
+    if (minds)
+        Row(out, "brain")
+            .word(brain_kind_name(settings_.brain_kind))
+            .whole(senses::count)
+            .whole(hidden_count)
+            .whole(output_count)
+            .whole(mind::attention_slots);
+    else
+        Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
     Row(out, "habitat").word(habitat_name(settings_.habitat));
     Row(out, "extents").point(settings_.half_extents);
     Row(out, "shape").whole(settings_.settling).whole(settings_.tools);
@@ -503,14 +539,23 @@ void World::store(std::ostream &out) const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > genes_version)
+    if (version < original_version || version > mind_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(genes_version));
+                                 std::to_string(mind_version));
     const bool with_genes = version >= genes_version;
+    auto brain_kind = BrainKind::reflex;
     {
-        Line layout(in, "senses");
+        Line layout(in, version >= mind_version ? "brain" : "senses");
+        if (version >= mind_version) {
+            const auto name = layout.word();
+            const auto named = brain_kind_named(name);
+            if (!named)
+                record::refuse(kind, "unknown kind of brain '" + name + "'");
+            brain_kind = *named;
+        }
         if (layout.whole() != senses::count || layout.whole() != hidden_count ||
-            layout.whole() != output_count)
+            layout.whole() != output_count ||
+            (version >= mind_version && layout.whole() != mind::attention_slots))
             record::refuse(kind, "its brains have another layout than this program's " +
                                      std::to_string(senses::count) + " senses, " +
                                      std::to_string(hidden_count) + " hidden units and " +
@@ -576,10 +621,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         wall = Line(in, "w").box();
     std::vector<Founder> founders(count_of(in, "founders"));
     for (auto &founder : founders)
-        founder = founder_of(in, with_genes);
+        founder = founder_of(in, with_genes, brain_kind);
     std::vector<Creature> creatures(count_of(in, "creatures"));
     for (auto &creature : creatures)
-        creature = creature_of(in, with_genes);
+        creature = creature_of(in, with_genes, brain_kind);
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
     std::vector<std::uint8_t> food_by_hand(food.size());
     for (std::size_t piece = 0; piece < food.size(); ++piece) {
@@ -619,6 +664,17 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());
+    // A world of reflex brains lives on as minds when the rules ask for them: each brain
+    // becomes the mind that decides as it does, at rest.
+    if (settings.brain_kind == BrainKind::mind && brain_kind == BrainKind::reflex) {
+        for (auto &founder : founders)
+            founder.brain = founder.brain.as(BrainKind::mind);
+        for (auto &creature : creatures) {
+            creature.brain = creature.brain.as(BrainKind::mind);
+            creature.learned = creature.learned.as(BrainKind::mind);
+        }
+    }
+    settings.brain_kind = brain_kind == BrainKind::mind ? BrainKind::mind : settings.brain_kind;
 
     World world(settings, Restored{});
     // A world stored before bodies had genes never drew from their stream.

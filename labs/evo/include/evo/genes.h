@@ -1,5 +1,7 @@
 #pragma once
 
+#include "evo/brain.h"
+
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -96,6 +98,11 @@ inline constexpr float boldness_range[2]{.5f, 1.5f}, sociability_range[2]{.5f, 2
 
 /// Whether the genes a line carries of `temperament` (all but its diligence) are the defaults.
 bool usual(const Temperament &temperament);
+
+/// `temperament` as a mind feels it (#651): its boldness, curiosity, sociability and diligence,
+/// each minus its default, the diligence's being `usual_diligence`, the world's
+/// (WorldSettings::diligence). Zero for a creature of today's temperament.
+Mood mood_of(const Temperament &temperament, float usual_diligence);
 
 /// How fast a line changes (#650): its mutation chance and strength as factors of
 /// WorldSettings::mutation_chance and mutation_strength, within mutation_range. A child's brain

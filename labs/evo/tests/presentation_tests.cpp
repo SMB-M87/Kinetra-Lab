@@ -133,6 +133,45 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     }
 }
 
+TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
+    kinetra::Runtime runtime("Evo minds", 1280, 800);
+    runtime.reader().read_back(true);
+    // A mind whose first unit holds what it felt for about seventeen decisions; the second is fast.
+    auto genes = evo::Brain{}.as(evo::BrainKind::mind).genome();
+    genes[evo::mind::times] = 0.5f;
+    auto settings = evo::testing::bare(1, 0);
+    settings.brain_kind = evo::BrainKind::mind;
+    const std::vector<evo::Founder> founders{{evo::Brain(evo::BrainKind::mind, genes), 0}};
+    auto session = evo::create_session(4, founders, settings);
+    auto &application = session->application();
+    application.statistics = false;
+    application.paused = true;
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.move_to(runtime.camera.world_to_screen(application.world().creatures().front().position)).click();
+    frame();
+    REQUIRE(application.selected() != nullptr);
+    const auto marked = [&](std::size_t unit) {
+        const auto center = evo::brain_unit(runtime.camera.viewport, unit);
+        const auto &frame_pixels = runtime.reader().frame();
+        const float scale = static_cast<float>(frame_pixels.width) / runtime.camera.viewport.x;
+        int count = 0;
+        for (int y = static_cast<int>((center.y - 9) * scale); y < static_cast<int>((center.y + 9) * scale);
+             ++y)
+            for (int x = static_cast<int>((center.x - 9) * scale);
+                 x < static_cast<int>((center.x + 9) * scale); ++x)
+                count += is_color(frame_pixels.pixel(x, y), evo::slow_unit_color);
+        return count;
+    };
+    CHECK(marked(0) > 10);
+    CHECK(marked(1) == 0);
+}
+
 TEST_CASE("at speed a creature leaves a trail from where the frame found it (#627)") {
     kinetra::Runtime runtime("Evo trails", 1280, 800);
     runtime.reader().read_back(true);

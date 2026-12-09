@@ -27,6 +27,14 @@ struct BrainPanel {
 /// Screen rectangles shared by the rendered panel and its pointer controls.
 BrainPanel brain_panel(kinetra::Vec2 viewport);
 
+/// The screen center of hidden unit `unit`'s square in the brain panel. A mind's slow unit, of
+/// a time constant of two decisions or more, has a frame in slow_unit_color around it and its
+/// time constant beside it; a small square right of every mind's unit shows what it leaks
+/// toward, the input it trails.
+kinetra::Vec2 brain_unit(kinetra::Vec2 viewport, std::size_t unit);
+/// The color of a slow unit's frame in the brain panel.
+inline constexpr kinetra::Color slow_unit_color{0.35f, 0.95f, 0.75f};
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 

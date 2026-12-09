@@ -71,8 +71,9 @@ TEST_CASE("a code wrapped over lines and spaces still reads") {
 
 TEST_CASE("a code that is not one is refused with what is wrong") {
     const auto code = evo::encode(grown_brain(8), evo::Role::grazer);
-    check_refused("", "does not start with EVO1- or EVO2-");
-    check_refused("EVO3-" + code.substr(5), "does not start with EVO1- or EVO2-");
+    check_refused("", "does not start with EVO1-, EVO2- or EVO3-");
+    check_refused("EVO4-" + code.substr(5), "does not start with EVO1-, EVO2- or EVO3-");
+    check_refused("EVO3-" + code.substr(5), "its kind of brain 32 is not a mind");
     // A code of today's body read as one of version 2 lacks its genes, or its checksum fails.
     check_refused("EVO2-" + code.substr(5), "Invalid creature code");
     check_refused(code.substr(0, 40) + "!" + code.substr(41), "the character '!'");

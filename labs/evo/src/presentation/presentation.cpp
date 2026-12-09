@@ -399,16 +399,16 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
                            kinetra::overlay::dim_color);
 
     const auto felt = application.world().senses_of(creature);
-    const auto thought = creature.learned.think(felt);
+    const bool mind = creature.learned.kind() == BrainKind::mind;
+    // A mind's units show the state they hold, and beside it what they leak toward now.
+    const auto thought = creature.learned.think(
+        felt, creature.mind, mood_of(creature.temperament, application.world().settings().diligence));
+    const auto held = mind ? hidden_values(creature.mind) : thought.hidden;
     const auto &genome = creature.learned.genome();
     const float first = corner.y + brain_header + 12;
-    const float sense_x = corner.x + 64, hidden_x = corner.x + 150, action_x = corner.x + 215;
+    const float sense_x = corner.x + 64, action_x = corner.x + 215;
     const auto sense_at = [&](std::size_t s) { return Vec2{sense_x, first + row * static_cast<float>(s)}; };
-    const float hidden_step =
-        row * static_cast<float>(senses::count - 1) / static_cast<float>(hidden_count - 1);
-    const auto hidden_at = [&](std::size_t h) {
-        return Vec2{hidden_x, first + hidden_step * static_cast<float>(h)};
-    };
+    const auto hidden_at = [&](std::size_t h) { return brain_unit(runtime.camera.viewport, h); };
     // The two actions sit above and below the middle of the senses.
     const float middle = first + row * static_cast<float>(senses::count - 1) / 2;
     const std::array<Vec2, output_count> action_at{Vec2{action_x, middle - row * 6}, Vec2{action_x, middle},
@@ -435,8 +435,23 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
                            kinetra::overlay::dim_color);
         square(sense_at(s), felt[s]);
     }
-    for (std::size_t h = 0; h < hidden_count; ++h)
-        square(hidden_at(h), thought.hidden[h]);
+    for (std::size_t h = 0; h < hidden_count; ++h) {
+        square(hidden_at(h), held[h]);
+        if (!mind)
+            continue;
+        const float small = node / 2;
+        kinetra::overlay::draw_rectangle(runtime, hidden_at(h) + Vec2{node / 2 + 2, -small / 2},
+                                         {small, small}, signed_color(thought.drive[h]));
+        const float time = creature.learned.time_constant(h);
+        if (time >= 2) {
+            const float frame = node + 4;
+            kinetra::overlay::draw_outline(runtime, hidden_at(h) - Vec2{frame / 2, frame / 2}, {frame, frame},
+                                           1, slow_unit_color);
+            char time_text[8];
+            std::snprintf(time_text, sizeof time_text, "%.0f", static_cast<double>(time));
+            kinetra::draw_text(runtime, time_text, hidden_at(h) + Vec2{-30, -3}, 1, slow_unit_color);
+        }
+    }
     square(action_at[0], thought.action.forward);
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
@@ -686,6 +701,14 @@ Color creature_color(std::uint8_t tribe, const Body &body) {
         return most - range * rise;
     };
     return {channel(5), channel(3), channel(1), color.a};
+}
+
+Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
+    const auto corner = brain_panel(viewport).bounds.min;
+    const float first = corner.y + brain_header + 12;
+    const float step =
+        brain_row * static_cast<float>(senses::count - 1) / static_cast<float>(hidden_count - 1);
+    return {corner.x + 150, first + step * static_cast<float>(unit)};
 }
 
 BrainPanel brain_panel(Vec2 viewport) {

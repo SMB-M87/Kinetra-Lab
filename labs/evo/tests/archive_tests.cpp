@@ -115,7 +115,7 @@ TEST_CASE("a file that is no stored generation is refused with what is wrong") {
     const auto good = out.str();
     check_refused("", "'evo-snapshot' is missing");
     check_refused("GIF89a", "expected 'evo-snapshot'");
-    check_refused(changed(good, "evo-snapshot 3", "evo-snapshot 2"), "reads versions 3 and 4");
+    check_refused(changed(good, "evo-snapshot 3", "evo-snapshot 2"), "reads versions 3 to 5");
     check_refused(changed(good, "senses 32 12 3", "senses 29 12 3"), "another layout");
     check_refused(changed(good, "senses 32 12 3", "senses 32 12 2"), "3 outputs");
     check_refused(changed(good, "seed 11", "seed eleven"), "the seed is missing or out of range");
