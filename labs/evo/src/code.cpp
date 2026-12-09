@@ -61,7 +61,8 @@ int nearest_step(float value) {
 }
 } // namespace
 
-std::string encode(const Brain &brain, Role role, const Body &body, const Temperament &temperament) {
+std::string encode(const Brain &brain, Role role, const Body &body, const Temperament &temperament,
+                   const Mutation &mutation) {
     const auto &genome = brain.genome();
     const float scale = largest(genome) / steps;
     std::vector<std::uint8_t> bytes{static_cast<std::uint8_t>(senses::count),
@@ -71,9 +72,9 @@ std::string encode(const Brain &brain, Role role, const Body &body, const Temper
     for (const float gene : genome)
         bytes.push_back(
             static_cast<std::uint8_t>(static_cast<std::int8_t>(scale > 0 ? nearest_step(gene / scale) : 0)));
-    const bool with_genes = body != Body{} || !usual(temperament);
+    const bool with_genes = body != Body{} || !usual(temperament) || !usual(mutation);
     if (with_genes) {
-        const auto genes = genes_of(body, temperament);
+        const auto genes = genes_of(body, temperament, mutation);
         bytes.push_back(static_cast<std::uint8_t>(genes.size()));
         for (const float gene : genes)
             put32(bytes, std::bit_cast<std::uint32_t>(gene));
@@ -147,8 +148,8 @@ Decoded decode(std::string_view code) {
         genes[gene] = std::bit_cast<float>(get32(bytes, brain_payload + 1 + 4 * gene));
     const auto line = genes_from(genes);
     if (!line)
-        refuse("a gene of its body or temperament is out of its range");
-    return {Brain(genome), static_cast<Role>(bytes[3]), line->body, line->temperament};
+        refuse("a gene of its body, temperament or mutation is out of its range");
+    return {Brain(genome), static_cast<Role>(bytes[3]), line->body, line->temperament, line->mutation};
 }
 
 } // namespace evo

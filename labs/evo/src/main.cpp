@@ -42,7 +42,7 @@ constexpr const char *usage =
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
-    "[--settle [--crafts N] "
+    "[--evolve-mutation] [--settle [--crafts N] "
     "[--diligence X] "
     "[--drift X]] "
     "[--handicap "
@@ -60,15 +60,16 @@ constexpr const char *usage =
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
     "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
-    "[--temperament-drift X]\n"
+    "[--temperament-drift X] [--evolve-mutation]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
 /// The columns of the census around those of its tribes, each as wide as its heading needs.
 constexpr std::array<std::string_view, 2> first_columns{"seconds", "creatures"};
-constexpr std::array<std::string_view, 12> last_columns{"food",    "mean gen", "max gen", "energy",
-                                                        "births",  "starved",  "aged",    "eaten",
-                                                        "rescued", "hunters",  "caught",  "calling"};
+/// `mut rate` and `mut step` are the mean mutation chance and strength factors of the living.
+constexpr std::array<std::string_view, 14> last_columns{
+    "food",  "mean gen", "max gen", "energy", "births",  "starved",  "aged",
+    "eaten", "rescued",  "hunters", "caught", "calling", "mut rate", "mut step"};
 /// The tribes a census counts apart, by the name of the school each went to and in the order of
 /// their numbers: the labs' schools, or for a world of graduates the habitats' schools.
 using TribeNames = std::span<const std::string_view>;
@@ -115,6 +116,8 @@ void print_census(const evo::World &world, TribeNames tribes) {
     cell(count.hunters);
     cell(tally.caught);
     cell(count.calling);
+    cell(count.mutation_chance);
+    cell(count.mutation_strength);
     std::cout << '\n';
 }
 
@@ -638,7 +641,7 @@ void print_code(const evo::World &world) {
     std::cout << "Code of creature " << best->id << " (tribe " << static_cast<unsigned>(best->tribe) << ", "
               << (best->role == evo::Role::hunter ? "hunter" : "grazer") << ", generation "
               << best->generation << ", " << best->children << " children):\n"
-              << evo::encode(best->brain, best->role, best->body, best->temperament) << '\n';
+              << evo::encode(best->brain, best->role, best->body, best->temperament, best->mutation) << '\n';
 }
 
 /// Runs a meadow without a window for `seconds` simulated seconds and prints its census
@@ -732,7 +735,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> report;
         int frames = 0;
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
-        bool patches = false, settle = false, no_bodies = false;
+        bool patches = false, settle = false, no_bodies = false, evolve_mutation = false;
         std::optional<int> crafts;
         std::optional<float> diligence, drift, body_drift, temperament_drift;
         std::optional<evo::Handicap> handicap;
@@ -842,6 +845,8 @@ int main(int argc, char **argv) {
             else if (option == "--temperament-drift" && i + 1 < argc)
                 temperament_drift =
                     kinetra_lab::number_argument<float>(argv[++i], "Invalid temperament drift", 0.f, 1.f);
+            else if (option == "--evolve-mutation")
+                evolve_mutation = true;
             else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -872,7 +877,8 @@ int main(int argc, char **argv) {
         if (tournament) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || no_bodies || body_drift || temperament_drift || observe)
+                handicap || settle || no_bodies || body_drift || temperament_drift || evolve_mutation ||
+                observe)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -889,7 +895,7 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || tools || patches || imitation || experience || no_bodies ||
-                body_drift || temperament_drift || observe)
+                body_drift || temperament_drift || evolve_mutation || observe)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -919,7 +925,8 @@ int main(int argc, char **argv) {
                                         "--seconds, --report, "
                                         "--save, --save-every, --save-world, --observe, --code, --frames, "
                                         "--record, --speed, --brain, --imitation, --experience, "
-                                        "--no-bodies, --body-drift and --temperament-drift");
+                                        "--no-bodies, --body-drift, --temperament-drift and "
+                                        "--evolve-mutation");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -959,6 +966,8 @@ int main(int argc, char **argv) {
                 rules.body_drift = *body_drift;
             if (temperament_drift)
                 rules.temperament_drift = *temperament_drift;
+            if (evolve_mutation)
+                rules.mutation_adaptation = evo::evolved_mutation_adaptation;
         };
         // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;
