@@ -75,8 +75,11 @@ std::vector<Boid> scattered(const BoidsCourse &course) {
             wall_margin + kinetra::uniform_unit(random) * (arena_side - 2 * wall_margin)};
         const auto heading = unit_drawn(random);
         for (int boid = 0; boid < course.boids; ++boid) {
-            const auto offset = unit_drawn(random) * (start_spread * kinetra::uniform_unit(random));
-            boids.push_back({place + offset, heading * (top_speed * start_speed_share), heading});
+            // Two draws in their own statements: the order of a product's operands is unspecified,
+            // and compilers differ.
+            const auto direction = unit_drawn(random);
+            const float spread = start_spread * kinetra::uniform_unit(random);
+            boids.push_back({place + direction * spread, heading * (top_speed * start_speed_share), heading});
         }
     }
     return boids;
