@@ -8,6 +8,7 @@
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/point_index.h>
 #include <kinetra/simulation/spatial_grid.h>
 
 #include <array>
@@ -592,15 +593,27 @@ class World {
     /// Each lookup visits its matches in the order of creatures_ and food_, as a pass over all
     /// of them does, so a decision is the same with the index as without, bit for bit.
     struct Places {
-        kinetra::SpatialGrid creatures{places_cell}, food{places_cell};
+        kinetra::PointIndex creatures{creatures_cell}, food{creatures_cell};
         /// The bounds of obstacles_, in an enclosed habitat; the open one finds its rocks by tile.
         kinetra::SpatialGrid obstacles{places_cell};
         /// The indices of the last lookup, kept for their storage.
         std::vector<std::size_t> found;
+        /// Each creature's neighbors within the reach of its senses, widened as a lookup
+        /// widens it, from one pass over `heard` (#649): those of creature i are
+        /// heard_near[heard_starts[i]] up to heard_near[heard_starts[i + 1]], ascending.
+        kinetra::PointIndex heard{creatures_cell};
+        std::vector<std::uint32_t> heard_starts, heard_near;
+        /// The neighbors and obstacles of the creature being sensed, kept for their storage.
+        std::vector<Neighbor> near;
+        std::vector<kinetra::ConvexShape> obstacles_near;
     };
     /// World units per cell of the indices: about the reach of sight, so that a lookup of
     /// sight or hearing covers a few cells and each cell holds a few creatures.
     static constexpr float places_cell = 6;
+    /// Cells of the point indices (kinetra::PointIndex), in world units, as measured fastest
+    /// at 1,000 creatures (#649): a lookup of sight or hearing over several small cells tests
+    /// fewer points than over a few large ones, and one of a touch mostly stays in one cell.
+    static constexpr float creatures_cell = 4, touch_cell = 2;
     /// Indexes the food, the rocks and, with hunters, the creatures as a tick finds them, for
     /// its moves: food_at_tick_, rocks_at_tick_ and creatures_at_tick_.
     void index_tick();
@@ -617,6 +630,26 @@ class World {
     /// Pushes overlapping creatures apart after the moves of a tick (WorldSettings::bodies),
     /// in up to `part_passes` passes, until no pair overlaps by more than Kinetra's slop.
     void part();
+    /// What part() keeps over its passes: where parted_ holds each creature, who takes part
+    /// in a pass and who touched another in it, the farthest a creature was pushed from where
+    /// parted_ holds it, and whether a pair still pressed into each other.
+    struct Parting {
+        std::vector<kinetra::Vec2> bounds;
+        std::vector<bool> active, touched;
+        float touch{}, pushed{};
+        bool pressed{};
+    };
+    /// How far apart part()'s lists hold pairs: below the cells of parted_.
+    static constexpr float parting_listed = touch_cell * 0.98f;
+    /// Takes the pair of `first` and `second` if they are both in the pass and touch: pushes
+    /// them apart and counts them as touched.
+    void part_pair(Parting &parting, std::size_t first, std::size_t second);
+    /// Takes the pairs of `first` that a lookup in parted_ finds.
+    void part_by_lookup(Parting &parting, std::size_t first);
+    /// Whether part()'s lists still hold every pair a lookup would find, at the current push.
+    bool part_lists_hold(const Parting &parting) const;
+    /// One pass of part(): from the lists while they hold, by lookups after.
+    void part_pass(Parting &parting);
     /// Accelerates `creature` as it decided and lets it travel for a tick.
     void move(Creature &creature);
     /// Moves `creature` by `step` as far as the maze's walls let it, then puts it back at the
@@ -647,19 +680,25 @@ class World {
     Places places_;
     /// The food as it lay at the start of this tick's moves, for eat(): during the moves food
     /// is only eaten, never added, so a creature with no piece of it in reach eats nothing.
-    kinetra::SpatialGrid food_at_tick_{places_cell};
+    kinetra::PointIndex food_at_tick_{touch_cell};
     /// The rocks of an enclosed habitat, for move(): a creature with no rock in reach as the
     /// tick moves it is stopped by none.
     kinetra::SpatialGrid rocks_at_tick_{places_cell};
     /// In a world with hunters, the creatures where the tick found them, for hunt(), and the
     /// farthest any of them has moved since: a grazer in a hunter's touch stood within that
     /// much more of it.
-    kinetra::SpatialGrid creatures_at_tick_{places_cell};
+    kinetra::PointIndex creatures_at_tick_{touch_cell};
     float moved_most_{};
     /// The creatures where the moves of the tick left them, for part().
-    kinetra::SpatialGrid parted_{places_cell};
+    kinetra::PointIndex parted_{touch_cell};
     /// The indices of the last lookup in food_at_tick_, rocks_at_tick_ or creatures_at_tick_.
     std::vector<std::size_t> found_at_tick_;
+    /// Each creature's neighbors as part() lists them: those of creature i are
+    /// near_at_tick_[near_starts_[i]] up to near_at_tick_[near_starts_[i + 1]]. Kept for
+    /// their storage.
+    std::vector<std::uint32_t> near_starts_, near_at_tick_;
+    /// The creatures with a neighbor in part()'s lists, ascending.
+    std::vector<std::uint32_t> crowded_at_tick_;
     /// During the moves of a tick: where each piece of food_at_tick_ lies now in food_, or
     /// past the end once it is eaten, and the reverse, which piece of the tick's start lies
     /// at each place of food_.
