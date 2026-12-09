@@ -156,6 +156,11 @@ using Mood = std::array<float, mind::temperament_inputs>;
 namespace reward {
 /// The discount of the next decision's value, and the decay of an eligibility trace per decision.
 inline constexpr float discount = 0.9f, trace_decay = 0.8f;
+/// Bounds that keep a long life finite at any rate: the error is clamped to
+/// [-surprise_limit, surprise_limit] before it moves anything, and each output weight and
+/// critic number it moves to [-weight_limit, weight_limit]. A trace is bounded by itself (at
+/// most 1 / (1 - trace_decay) = 5 in size). The stored graduates' output weights stay below 1.6.
+inline constexpr float surprise_limit = 1, weight_limit = 8;
 /// Numbers of the critic (a weight per hidden unit and a bias) and of the traces (one per
 /// output weight and bias, output by output as in the genome).
 inline constexpr std::size_t critic_count = hidden_count + 1, trace_count = output_count * (hidden_count + 1);
@@ -259,10 +264,12 @@ class Brain {
     /// One step of reward learning of a mind (evo::reward), after it decided from `earlier`
     /// to `state` and did `done`: with `h` the hidden values of `state` and `h_prev` those of
     /// `earlier`, the critic's value `V = c . h + c0` and `V_prev = c . h_prev + c0`, the error
-    /// `delta = state.reward + discount * V - V_prev`. Each output weight and bias moves by
+    /// `delta = state.reward + discount * V - V_prev`, clamped to reward::surprise_limit. Each
+    /// output weight and bias moves by
     /// `rate * delta` times its trace, the critic by `rate * delta * h_prev` (its bias by
     /// `rate * delta`); then each trace decays by trace_decay and adds the output it belongs to
-    /// (as `done` has it) times its hidden value (1 for a bias). The reward is spent (zero)
+    /// (as `done` has it) times its hidden value (1 for a bias). A moved weight or critic number
+    /// is clamped to reward::weight_limit. The reward is spent (zero)
     /// and `delta` kept as `state.surprise`. Only + - * and the squash; a reflex brain is left
     /// as it is.
     void reinforce(const MindState &earlier, MindState &state, const Action &done, float rate);

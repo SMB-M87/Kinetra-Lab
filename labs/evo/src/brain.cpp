@@ -2,6 +2,7 @@
 
 #include <kinetra/simulation/random.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -385,13 +386,18 @@ void Brain::reinforce(const MindState &earlier, MindState &state, const Action &
         value_before += critic[h] * before[h];
         value_now += critic[h] * now[h];
     }
-    const float delta = state.reward + reward::discount * value_now - value_before;
+    // Bounded, so that no rate and no life length runs a weight to infinity.
+    const float delta = std::clamp(state.reward + reward::discount * value_now - value_before,
+                                   -reward::surprise_limit, reward::surprise_limit);
     const float step = rate * delta;
+    const auto bounded = [](float value) {
+        return std::clamp(value, -reward::weight_limit, reward::weight_limit);
+    };
     for (std::size_t w = 0; w < reward::trace_count; ++w)
-        genome_[output_start + w] += step * state.traces[w];
+        genome_[output_start + w] = bounded(genome_[output_start + w] + step * state.traces[w]);
     for (std::size_t h = 0; h < hidden_count; ++h)
-        critic[h] += step * before[h];
-    critic[hidden_count] += step;
+        critic[h] = bounded(critic[h] + step * before[h]);
+    critic[hidden_count] = bounded(critic[hidden_count] + step);
     const std::array<float, output_count> post{done.forward, done.left, done.call};
     for (std::size_t o = 0; o < output_count; ++o) {
         float *traces = &state.traces[o * output_stride];

@@ -908,6 +908,28 @@ TEST_CASE("a mind rewarded again and again for turning left at a patch turns lef
     CHECK(unrewarded.back() == unrewarded.front());
 }
 
+TEST_CASE("a long life of reward at the highest rate stays finite and within its bounds") {
+    // A grown mind rewarded with large and random rewards for 20,000 decisions at rate 1.
+    auto mind = grown_mind(3);
+    std::mt19937 random(5);
+    evo::MindState state;
+    for (int decision = 0; decision < 20'000; ++decision) {
+        const auto earlier = state;
+        const auto done = mind.decide(random_senses(random), state, {}, random_objects(random, 2));
+        state.reward = 50 * kinetra::uniform_signed_unit(random);
+        mind.reinforce(earlier, state, done, 1);
+        REQUIRE(std::abs(state.surprise) <= evo::reward::surprise_limit);
+    }
+    for (std::size_t gene = output_start; gene < output_end; ++gene) {
+        CHECK(std::isfinite(mind.genome()[gene]));
+        CHECK(std::abs(mind.genome()[gene]) <= evo::reward::weight_limit);
+    }
+    for (const float number : state.critic)
+        CHECK(std::abs(number) <= evo::reward::weight_limit);
+    for (const float trace : state.traces)
+        CHECK(std::abs(trace) <= 1 / (1 - evo::reward::trace_decay) + 1e-3f);
+}
+
 TEST_CASE("reward needs a world of minds") {
     evo::WorldSettings settings;
     settings.reward_rate = 0.05f;
@@ -1024,6 +1046,6 @@ TEST_CASE("a seeded world of minds with reward is the recorded one on every plat
     run(world, 900);
     CHECK(world.tally().births > 0);
     // The world without reward holds 108 here.
-    CHECK(world.creatures().size() == 102);
-    CHECK(rewarded_fingerprint(world) == 9714251296538698171u);
+    CHECK(world.creatures().size() == 107);
+    CHECK(rewarded_fingerprint(world) == 5019951810547570903u);
 }
