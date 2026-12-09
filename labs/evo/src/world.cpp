@@ -761,9 +761,8 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
             creature.velocity -= normal * inward;
     };
     if (open_) {
-        explore({creature.position, creature.position});
-        if (const auto *tile = open_->at(creature.position); tile && tile->rock.radius > 0)
-            stop_at_rock(tile->rock);
+        if (const auto &tile = open_->reveal_at(creature.position); tile.rock.radius > 0)
+            stop_at_rock(tile.rock);
         creature.facing = facing(creature.velocity, settings_.max_speed, creature.facing);
         return;
     }

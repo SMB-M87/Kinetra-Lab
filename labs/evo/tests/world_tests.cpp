@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <random>
 #include <set>
 #include <span>
@@ -170,6 +171,28 @@ TEST_CASE("open terrain is the same when surveyed in a different order") {
         CHECK(tile->rock.radius == other->rock.radius);
         CHECK(tile->shaded == other->shaded);
     }
+}
+
+TEST_CASE("revealing the square under a point is revealing its area and finding it there") {
+    evo::OpenTerrain one(17, 1, 2, 4), other(17, 1, 2, 4);
+    // Points inside, on the edges of and far beyond the squares, visited twice each.
+    const std::vector<kinetra::Vec2> points{{3, 5},   {32, 0}, {-0.f, -32},   {31.999f, 63.99f},
+                                            {-1, -1}, {3, 5},  {2e6f, -3e6f}, {-75, 210}};
+    for (const auto point : points) {
+        const auto &tile = one.reveal_at(point);
+        other.reveal({point, point});
+        const auto *expected = other.at(point);
+        REQUIRE(expected != nullptr);
+        CHECK(&tile == one.at(point));
+        CHECK(tile.area.min == expected->area.min);
+        CHECK(tile.rock.position == expected->rock.position);
+        CHECK(one.size() == other.size());
+    }
+    // A copy looks its squares up in its own map, not in the one it was copied from.
+    auto copy = std::make_unique<evo::OpenTerrain>(one);
+    const auto &own = copy->reveal_at({3, 5});
+    CHECK(&own == copy->at({3, 5}));
+    CHECK(&own != one.at({3, 5}));
 }
 
 TEST_CASE("camera exploration leaves open-world movement and rock collisions unchanged") {
