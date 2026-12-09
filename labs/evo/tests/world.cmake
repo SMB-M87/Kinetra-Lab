@@ -87,3 +87,32 @@ execute_process(COMMAND "${PROGRAM}" --open-world --seconds 1 --admit-graduates
 if(result EQUAL 0 OR NOT output MATCHES "^--admit-graduates requires --open-world and --save-world FILE")
     message(FATAL_ERROR "Admission outside release preparation was not refused:\n${output}")
 endif()
+# A world of flow stores its plants and goes on from its file as the world that ran the whole
+# time; it keeps its ecology, and refuses another.
+set(flow --unschooled --ecology flow --seed 4)
+execute_process(COMMAND "${PROGRAM}" ${flow} --seconds 20 --save-world "${TEST_DIR}/flow-first.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The world of flow was not stored:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/flow-first.world" --seconds 10
+        --save-world "${TEST_DIR}/flow-second.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nEcology: flow")
+    message(FATAL_ERROR "The stored world of flow did not go on:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" ${flow} --seconds 30 --save-world "${TEST_DIR}/flow-whole.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The whole run of flow failed:\n${output}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/flow-second.world"
+        "${TEST_DIR}/flow-whole.world" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The world of flow that went on from its file is not the one that ran the whole time")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/flow-first.world" --ecology pieces --seconds 5
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(result EQUAL 0 OR NOT output MATCHES "This world is of --ecology flow, which it keeps")
+    message(FATAL_ERROR "A world of flow went on as pieces:\n${output}")
+endif()

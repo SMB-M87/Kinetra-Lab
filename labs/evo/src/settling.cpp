@@ -355,7 +355,7 @@ bool World::mine_stone(Creature &creature, int stone_needed) {
     creature.energy -= mining_energy;
     // Under flow the work burns into heat.
     if (plants_)
-        plants_->book_body(before, creature.energy, 0, false);
+        plants_->book_body(before, creature.energy, 0, false, level_of(creature.role));
     ++tally_.mined;
     return true;
 }
@@ -461,7 +461,8 @@ void World::settle(Creature &creature) {
                                                           static_cast<double>(quanta_per_unit));
             const auto sown = plants_->sow_field(camp.field->center, settings_.field_radius, quanta);
             plants_->book_body(before, creature.energy,
-                               -static_cast<double>(sown) / static_cast<double>(quanta_per_unit), false);
+                               -static_cast<double>(sown) / static_cast<double>(quanta_per_unit), false,
+                               level_of(creature.role));
         }
         ++tally_.sown;
     }

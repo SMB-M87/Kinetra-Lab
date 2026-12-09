@@ -267,11 +267,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-unknown kinetra_evo
     "^Invalid ecology" --unschooled --ecology soup --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-patches kinetra_evo
     "\n--ecology flow grows its food on plants" --unschooled --ecology flow --patches --seconds 1)
-kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-save-world kinetra_evo
-    "^--save-world cannot store a world of --ecology flow yet" --unschooled --ecology flow --seconds 1
-    --save-world x.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-load-world kinetra_evo
-    "^--load-world and --open-world go on with a stored world" --open-world --ecology flow --seconds 1)
+    "^This world is of --ecology pieces, which it keeps" --open-world --ecology flow --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --ecology flow)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-tournament kinetra_evo

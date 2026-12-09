@@ -2,8 +2,14 @@
 
 #include "evo/world.h"
 
+#include "kinetra_lab/testing/test_support.h"
+
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <sstream>
+#include <string>
 
 /// Brains and small worlds that the tests of the world and of settling share.
 namespace evo::testing {
@@ -52,6 +58,58 @@ inline WorldSettings bare(int grazers, int hunters) {
 inline void run(World &world, int ticks) {
     for (int tick = 0; tick < ticks; ++tick)
         world.tick();
+}
+
+/// `world` as World::store() writes it.
+inline std::string stored(const World &world) {
+    std::ostringstream out;
+    world.store(out);
+    return out.str();
+}
+
+/// A hash of what a tick changes most: the creatures' places, motion, energy, grains and
+/// actions, the food, and under flow every count of the ledger; cheap enough for every tick.
+inline std::uint64_t pulse(const World &world) {
+    kinetra_lab::testing::Fingerprint hash;
+    for (const auto &creature : world.creatures()) {
+        hash.add(creature.position);
+        hash.add(creature.velocity);
+        hash.add(creature.energy);
+        hash.add(creature.action.forward);
+        hash.add(creature.action.left);
+        hash.add(static_cast<std::uint64_t>(creature.grains));
+    }
+    for (const auto piece : world.food())
+        hash.add(piece);
+    if (const auto *plants = world.plants()) {
+        const auto &ledger = plants->ledger();
+        for (const auto value : {ledger.light, ledger.plants, ledger.fruit, ledger.litter, ledger.heat,
+                                 ledger.eaten, ledger.returned, ledger.soil, ledger.plant_grains,
+                                 ledger.litter_grains, ledger.lost_grains, ledger.weathered, ledger.explored})
+            hash.add(static_cast<std::uint64_t>(value));
+        hash.add(std::bit_cast<std::uint64_t>(plants->ledger().bodies));
+        hash.add(plants->sleeps());
+    }
+    return hash.value();
+}
+
+/// Restores `world` from its stored text under `rules`, runs both for `seconds` and requires
+/// that they stay alike: the pulse every tick, the stored text every second.
+template <class Require>
+void restore_and_compare(World &world, const WorldSettings &rules, int seconds, Require require) {
+    const auto text = stored(world);
+    std::istringstream in(text);
+    auto restored = World::restored(in, rules);
+    require(stored(restored) == text);
+    const auto ticks = static_cast<int>(ticks_per_second(world.settings()));
+    for (int second = 0; second < seconds; ++second) {
+        for (int tick = 0; tick < ticks; ++tick) {
+            world.tick();
+            restored.tick();
+            require(pulse(world) == pulse(restored));
+        }
+        require(stored(world) == stored(restored));
+    }
 }
 
 } // namespace evo::testing

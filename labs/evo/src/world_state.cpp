@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace evo {
@@ -30,13 +31,20 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// Version 7 is a world of bodies (Movement::body, #652): as 6, with each creature's angular
 /// velocity after its facing. A world that glides is written as before; a world read from an
 /// earlier version moves as its rules say, its angular velocities zero.
+/// Version 8 is a world of Ecology::flow (#653): as 7, with a line `kinds` of its movement and
+/// ecology after `shape` (a creature's angular velocity only under bodies), each creature's
+/// grains at the end of its line, the plant layer after the chronicle (plant_lines()) and the
+/// plants' random stream last. A world of pieces is written as before.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
-              mind_version = 6, body_version = 7;
+              mind_version = 6, body_version = 7, flow_version = 8;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
 /// A cell of the open terrain lies within its coordinate limit.
 constexpr std::int64_t most_cell = 1'000'000;
+/// More grains than a body or a cell holds, and more quanta than a compartment of the books.
+constexpr std::uint64_t most_grains = 0x7fffffffu;
+constexpr std::int64_t most_quanta = std::int64_t{1} << 62;
 
 /// Writes one line: a key word, then its values with a space before each.
 class Row {
@@ -180,8 +188,10 @@ void put_brain(Row &row, const Brain &brain) {
 struct Held {
     BrainKind kind{BrainKind::reflex};
     std::size_t genes{gene_count};
-    /// Whether each creature holds an angular velocity (version 7).
+    /// Whether each creature holds an angular velocity (version 7, or 8 under bodies).
     bool bodies{};
+    /// Whether each creature holds its grains (version 8).
+    bool grains{};
 };
 
 /// `genes` as a brain of `held`'s kind, its missing genes zero.
@@ -304,9 +314,9 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
     return founder;
 }
 
-void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies) {
+void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies, bool with_grains) {
     // The listener's last caller is inspection state. It is filled again at the next decision.
-    // A body's grains are always zero in a world of pieces, the only kind that is stored (#653).
+    // A body's grains are always zero in a world of pieces, which does not write them (#653).
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, cart, body, temperament, mutation,
                  know_how, id, parent, generation, tribe, role, handicap, eaten, children, grains,
@@ -337,6 +347,8 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
         put_brain(row, learned);
     if (brain.kind() == BrainKind::mind)
         put_mind(row, mind, seen);
+    if (with_grains)
+        row.whole(static_cast<std::uint64_t>(grains));
 }
 
 Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
@@ -401,6 +413,8 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
     }
     if (held.kind == BrainKind::mind)
         mind_of(line, creature.mind, creature.seen);
+    if (held.grains)
+        creature.grains = line.as<std::int32_t>(most_grains);
     return creature;
 }
 
@@ -492,11 +506,194 @@ std::optional<kinetra::Aabb> box_of(Line &line) {
         return std::nullopt;
     return line.box();
 }
+
+/// Every number of a ledger in a fixed order: `whole` for each count, `real` for each double;
+/// a number added to Ledger without a place here does not compile.
+template <class Books, class Whole, class Real> void each_number(Books &ledger, Whole whole, Real real) {
+    auto &[at_start, light, imported, explored, plants, fruit, litter, heat, eaten, returned, sown, bodies,
+           body_heat, body_imported, body_flowed, soil, plant_grains, fruit_grains, litter_grains,
+           body_grains, lost_grains, grains_at_start, grains_arrived, grains_explored, weathered, respired,
+           died, intake, level_heat, level_returned] = ledger;
+    for (auto *count : {&at_start,
+                        &light,
+                        &imported,
+                        &explored,
+                        &plants,
+                        &fruit,
+                        &litter,
+                        &heat,
+                        &eaten,
+                        &returned,
+                        &sown,
+                        &soil,
+                        &plant_grains,
+                        &fruit_grains,
+                        &litter_grains,
+                        &body_grains,
+                        &lost_grains,
+                        &grains_at_start,
+                        &grains_arrived,
+                        &grains_explored,
+                        &weathered,
+                        &respired,
+                        &died})
+        whole(*count);
+    for (auto &count : level_returned)
+        whole(count);
+    for (auto *number : {&bodies, &body_heat, &body_imported, &body_flowed})
+        real(*number);
+    for (auto &number : intake)
+        real(number);
+    for (auto &number : level_heat)
+        real(number);
+}
+
+/// The grids of a block in their stored order, each with the key of its line.
+template <class Block, class Visit> void each_grid(Block &block, Visit visit) {
+    visit("pl", block.plants);
+    visit("li", block.litter);
+    visit("pg", block.plant_grains);
+    visit("so", block.soil);
+    visit("lg", block.litter_grains);
+    visit("fr", block.fruit);
+    visit("gr", block.ground);
+}
+
+/// Writes a grid's cells in row-major order on one line, a run of equal cells as `value*count`.
+template <class Grid> void put_grid(std::ostream &out, std::string_view key, const Grid &grid) {
+    Row row(out, key);
+    const auto values = grid.values();
+    for (std::size_t at = 0; at < values.size();) {
+        std::size_t run = 1;
+        while (at + run < values.size() && values[at + run] == values[at])
+            ++run;
+        if (run == 1)
+            row.signed_whole(static_cast<std::int64_t>(values[at]));
+        else
+            row.word(std::to_string(static_cast<std::int64_t>(values[at])) + "*" + std::to_string(run));
+        at += run;
+    }
+}
+
+/// Reads the line `key` that put_grid() wrote into `grid`, refusing a cell outside 0 to `most`
+/// or a count of cells other than the grid's.
+template <class Grid> void grid_of(std::istream &in, std::string_view key, Grid &grid, std::int64_t most) {
+    Line line(in, key);
+    auto values = grid.values();
+    std::size_t at = 0;
+    for (auto word = line.word(); !word.empty(); word = line.word()) {
+        const auto star = word.find('*');
+        const auto number = [&](std::string_view text, std::int64_t low, std::int64_t high) {
+            std::int64_t value = 0;
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+            if (text.empty() || error != std::errc{} || end != text.data() + text.size() || value < low ||
+                value > high)
+                line.refuse("is not a cell's amount or a run of cells");
+            return value;
+        };
+        const auto value = number(std::string_view(word).substr(0, star), 0, most);
+        const auto run = star == std::string::npos
+                             ? std::size_t{1}
+                             : static_cast<std::size_t>(number(std::string_view(word).substr(star + 1), 2,
+                                                               static_cast<std::int64_t>(values.size())));
+        if (at + run > values.size())
+            line.refuse("holds more cells than its block");
+        std::fill_n(values.begin() + static_cast<std::ptrdiff_t>(at), run,
+                    static_cast<std::remove_cvref_t<decltype(values[0])>>(value));
+        at += run;
+    }
+    if (at != values.size())
+        record::refuse(kind, "a line '" + std::string(key) + "' holds fewer cells than its block");
+}
+
+/// The plant layer of a world of flow: its blocks, the ledger, the fruit budget's state and the
+/// counts of sleeps and wakes. The star and the weathering of a second follow from the ticks,
+/// and the marks are set again before the next update.
+void put_plants(std::ostream &out, const PlantsState &state) {
+    Row(out, "plants").whole(state.blocks.size());
+    {
+        Row ledger(out, "ledger");
+        each_number(
+            state.ledger, [&](const std::int64_t &count) { ledger.signed_whole(count); },
+            [&](const double &number) { ledger.time(number); });
+    }
+    Row(out, "budget").time(state.fruit_share).time(state.chances);
+    Row(out, "rests").whole(state.sleeps).whole(state.wakes);
+    for (std::size_t number = 0; number < state.blocks.size(); ++number) {
+        const auto &block = state.blocks[number];
+        {
+            Row row(out, "b");
+            row.whole(block.awake);
+            if (state.squares.empty())
+                row.box(block.plants.bounds());
+            else
+                row.signed_whole(state.squares[number].first).signed_whole(state.squares[number].second);
+        }
+        each_grid(block, [&](std::string_view key, const auto &grid) { put_grid(out, key, grid); });
+    }
+}
+
+/// The plant layer that put_plants() wrote, of an open world with squares of `square_size`
+/// (else enclosed) and cells of `cell_size`.
+PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
+    PlantsState state;
+    const auto blocks = count_of(in, "plants");
+    {
+        Line ledger(in, "ledger");
+        each_number(
+            state.ledger, [&](std::int64_t &count) { count = ledger.signed_whole(most_quanta); },
+            [&](double &number) { number = ledger.time(); });
+    }
+    {
+        Line budget(in, "budget");
+        state.fruit_share = budget.time();
+        state.chances = budget.time();
+        if (state.fruit_share < 0 || state.fruit_share > 1 || state.chances < 0)
+            budget.refuse("is not a share of fruit and its chances");
+    }
+    {
+        Line rests(in, "rests");
+        state.sleeps = rests.whole(most64);
+        state.wakes = rests.whole(most64);
+    }
+    for (std::size_t number = 0; number < blocks; ++number) {
+        Line line(in, "b");
+        const bool awake = line.flag();
+        kinetra::Aabb box;
+        if (square_size > 0) {
+            const std::pair square{static_cast<int>(line.signed_whole(most_cell)),
+                                   static_cast<int>(line.signed_whole(most_cell))};
+            state.squares.push_back(square);
+            const auto center =
+                kinetra::grid_cell_center({.row = square.second, .column = square.first}, square_size);
+            const kinetra::Vec2 half{square_size / 2, square_size / 2};
+            box = {center - half, center + half};
+        } else {
+            box = line.box();
+            const auto size = box.max - box.min;
+            if (!(size.x > 0 && size.y > 0) || size.x / cell_size > 4096 || size.y / cell_size > 4096)
+                line.refuse("is not the box of a world's plants");
+        }
+        auto &block = state.blocks.emplace_back(box, cell_size);
+        block.awake = awake;
+        constexpr std::int64_t most32_signed = 0x7fffffff;
+        const auto most = [](const auto &grid) {
+            using Value = std::remove_cvref_t<decltype(grid.values()[0])>;
+            return std::is_same_v<Value, std::int64_t>   ? most_quanta
+                   : std::is_same_v<Value, std::uint8_t> ? std::int64_t{255}
+                                                         : most32_signed;
+        };
+        each_grid(block, [&](std::string_view key, auto &grid) { grid_of(in, key, grid, most(grid)); });
+        for (const auto cell : block.ground.values())
+            if (cell > 1)
+                record::refuse(kind, "a cell of plants is neither ground nor rock");
+    }
+    return state;
+}
 } // namespace
 
 void World::store(std::ostream &out) const {
-    if (plants_)
-        throw std::logic_error("A world of --ecology flow cannot be stored yet");
+    const bool flow = plants_.has_value();
     // Keep existing snapshots byte for byte when they have no hand-lit fires to record.
     const bool with_hand_food =
         std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
@@ -508,17 +705,18 @@ void World::store(std::ostream &out) const {
     };
     const bool minds = settings_.brain_kind == BrainKind::mind;
     const bool bodies = settings_.movement == Movement::body;
-    const bool with_genes = minds || bodies || !std::ranges::all_of(founders_, plain) ||
+    const bool with_genes = flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(bodies            ? body_version
+        .whole(flow              ? flow_version
+               : bodies          ? body_version
                : minds           ? mind_version
                : with_genes      ? genes_version
                : with_hand_food  ? hand_food_version
                : with_hand_fires ? hand_fire_version
                                  : original_version);
-    if (minds || bodies)
+    if (flow || minds || bodies)
         Row(out, "brain")
             .word(brain_kind_name(settings_.brain_kind))
             .whole(senses::count)
@@ -530,6 +728,8 @@ void World::store(std::ostream &out) const {
     Row(out, "habitat").word(habitat_name(settings_.habitat));
     Row(out, "extents").point(settings_.half_extents);
     Row(out, "shape").whole(settings_.settling).whole(settings_.tools);
+    if (flow)
+        Row(out, "kinds").word(movement_name(settings_.movement)).word(ecology_name(settings_.ecology));
     Row(out, "seed").whole(seed_);
     Row(out, "ticks").whole(ticks_);
     Row(out, "next").whole(next_id_).whole(next_founder_[0]).whole(next_founder_[1]).whole(next_patch_);
@@ -570,7 +770,7 @@ void World::store(std::ostream &out) const {
         put(out, founder, with_genes);
     Row(out, "creatures").whole(creatures_.size());
     for (const auto &creature : creatures_)
-        put(out, creature, with_genes, bodies);
+        put(out, creature, with_genes, bodies, flow);
     Row(out, "food").whole(food_.size());
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         Row row(out, "p");
@@ -603,23 +803,28 @@ void World::store(std::ostream &out) const {
             .whole(tribe)
             .whole(static_cast<unsigned>(craft));
     }
+    if (flow)
+        put_plants(out, plants_->state());
     // A stream is written as the standard prescribes for its engine, whichever library holds
     // it: the same on every platform.
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
         out << "stream " << random_state::text_of(genome_) << '\n';
+    if (flow)
+        out << "stream " << random_state::text_of(plants_->state().random) << '\n';
     out << "end\n";
 }
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > body_version)
+    if (version < original_version || version > flow_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(body_version));
+                                 std::to_string(flow_version));
     const bool with_genes = version >= genes_version;
     Held held;
-    held.bodies = version >= body_version;
+    held.bodies = version == body_version;
+    held.grains = version >= flow_version;
     {
         Line layout(in, version >= mind_version ? "brain" : "senses");
         if (version >= mind_version) {
@@ -659,8 +864,17 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.settling = shape.flag();
         settings.tools = shape.flag();
     }
-    // Plants are not stored yet (#653 step 3): every stored world is of pieces.
+    // A world before version 8 is of pieces; version 8 names its movement and ecology.
     settings.ecology = Ecology::pieces;
+    if (version >= flow_version) {
+        Line kinds(in, "kinds");
+        const auto movement = movement_named(kinds.word());
+        const auto ecology = ecology_named(kinds.word());
+        if (!movement || ecology != Ecology::flow)
+            kinds.refuse("is not a movement and the ecology flow");
+        held.bodies = *movement == Movement::body;
+        settings.ecology = *ecology;
+    }
     const auto seed = Line(in, "seed").as<std::uint32_t>(most32);
     const auto ticks = Line(in, "ticks").whole(most64);
     Line next(in, "next");
@@ -745,6 +959,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         if (std::ranges::find(ladder, event.craft) == ladder.end())
             line.refuse("is no craft");
     }
+    const bool open = settings.habitat == Habitat::open;
+    std::optional<PlantsState> plants;
+    if (settings.ecology == Ecology::flow)
+        plants = plants_of(in, open ? OpenTerrain::tile_size : 0.f, rules.flow.cell_size);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());
@@ -771,6 +989,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                                         &world.tool_choice_, &world.discovery_, &world.trait_};
     if (with_genes)
         streams.push_back(&world.genome_);
+    if (plants)
+        streams.push_back(&plants->random);
     for (auto *stream : streams) {
         std::string line;
         std::getline(in, line);
@@ -819,6 +1039,41 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
+    if (plants) {
+        if (open) {
+            // Every square revealed has its block, and no block lies on a square not revealed.
+            if (world.open_->size() != plants->squares.size())
+                record::refuse(kind, "its plants are not one block for every square revealed");
+            for (const auto &[column, row] : plants->squares)
+                if (std::ranges::none_of(cells, [&](const kinetra::GridCell &cell) {
+                        return cell.row == row && cell.column == column;
+                    }))
+                    record::refuse(kind, "a block of plants lies on a square not revealed");
+        }
+        try {
+            world.plants_.emplace(settings.flow, open ? OpenTerrain::tile_size : 0.f,
+                                  ticks_per_second(settings), settings.food_energy, settings.food_radius,
+                                  ticks, std::move(*plants));
+        } catch (const std::invalid_argument &error) {
+            record::refuse(kind, error.what());
+        }
+        // The books must hold what the cells, the food and the bodies hold, and balance.
+        std::vector<float> energies;
+        std::vector<std::int32_t> grains;
+        for (const auto &creature : world.creatures_) {
+            energies.push_back(creature.energy);
+            grains.push_back(creature.grains);
+        }
+        const auto &books = world.plants_->ledger();
+        const auto sums = world.plants_->audited(world.food_.size(), energies, grains);
+        if (sums.plants != books.plants || sums.fruit != books.fruit || sums.litter != books.litter ||
+            sums.soil != books.soil || sums.plant_grains != books.plant_grains ||
+            sums.fruit_grains != books.fruit_grains || sums.litter_grains != books.litter_grains ||
+            sums.body_grains != books.body_grains)
+            record::refuse(kind, "its plants, food and bodies do not hold what its ledger says");
+        if (books.energy_error() != 0 || books.grain_error() != 0)
+            record::refuse(kind, "its ledger does not balance");
+    }
     return world;
 }
 

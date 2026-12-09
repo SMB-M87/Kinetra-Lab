@@ -15,7 +15,9 @@
 #include <vector>
 
 namespace {
+using evo::testing::pulse;
 using evo::testing::run;
+using evo::testing::stored;
 
 constexpr int ticks_per_second = 60;
 constexpr std::uint64_t day = std::uint64_t{240} * ticks_per_second;
@@ -99,7 +101,7 @@ TEST_CASE("an ecology is named pieces or flow, and pieces is the default") {
     CHECK(world.plants() == nullptr);
 }
 
-TEST_CASE("a world of flow refuses patches, odd ticks, odd open cells and storing") {
+TEST_CASE("a world of flow refuses patches, odd ticks and odd open cells") {
     const auto founders = wanderers(2);
     auto patches = evo::with_patches(flow_meadow());
     CHECK_THROWS_AS(evo::World(patches, 1, founders), std::invalid_argument);
@@ -117,9 +119,6 @@ TEST_CASE("a world of flow refuses patches, odd ticks, odd open cells and storin
     auto fine = flow_meadow();
     fine.food_energy = 1.f / 3;
     CHECK_THROWS_AS(evo::World(fine, 1, founders), std::invalid_argument);
-    const evo::World world(flow_meadow(), 1, founders);
-    std::ostringstream out;
-    CHECK_THROWS_AS(world.store(out), std::logic_error);
 }
 
 TEST_CASE("a whole number of ticks to the second is found without rounding") {
@@ -673,4 +672,243 @@ TEST_CASE("bare soil erodes to the lost, covered soil does not, and rock weather
     grow(weathered, 0, 100);
     CHECK(weathered.ledger().weathered == 4 * 25);
     CHECK(weathered.ledger().grain_error() == 0);
+}
+
+namespace {
+/// The settling open world of flow with hunters that the books' test runs.
+evo::WorldSettings flow_open() {
+    auto settings = flow_meadow();
+    settings.habitat = evo::Habitat::open;
+    settings.settling = true;
+    settings.hunters = 4;
+    return settings;
+}
+
+/// `text` with the first line that starts with `key` and a space replaced by `edit` of it.
+template <class Edit> std::string with_line(const std::string &text, const std::string &key, Edit edit) {
+    std::istringstream in(text);
+    std::string out, line;
+    bool done = false;
+    while (std::getline(in, line)) {
+        if (!done && line.starts_with(key + " ")) {
+            line = edit(line);
+            done = true;
+        }
+        out += line + "\n";
+    }
+    REQUIRE(done);
+    return out;
+}
+
+/// The words of `line`, and the line they make.
+std::vector<std::string> words_of(const std::string &line) {
+    std::istringstream in(line);
+    std::vector<std::string> words;
+    for (std::string word; in >> word;)
+        words.push_back(word);
+    return words;
+}
+std::string line_of(const std::vector<std::string> &words) {
+    std::string line;
+    for (const auto &word : words)
+        line += (line.empty() ? "" : " ") + word;
+    return line;
+}
+
+/// The message with which restoring `text` under `rules` is refused, or empty.
+std::string refusal(const std::string &text, const evo::WorldSettings &rules) {
+    std::istringstream in(text);
+    try {
+        (void)evo::World::restored(in, rules);
+    } catch (const std::runtime_error &error) {
+        return error.what();
+    }
+    return {};
+}
+} // namespace
+
+TEST_CASE("a flow meadow stored mid-life goes on tick for tick as it would have, and stores the same bytes") {
+    auto settings = flow_meadow();
+    settings.hunters = 4;
+    evo::World world(settings, 4, wanderers(4));
+    // Past second 100, when the first grain weathers from the rock.
+    run(world, 130 * ticks_per_second);
+    REQUIRE(world.plants()->ledger().weathered > 0);
+    REQUIRE(world.plants()->ledger().returned > 0);
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 8\n"));
+    std::istringstream in(text);
+    const auto restored = evo::World::restored(in, settings);
+    CHECK(restored.settings().ecology == evo::Ecology::flow);
+    CHECK(restored.plants()->star().light == world.plants()->star().light);
+    check_books(restored);
+    evo::testing::restore_and_compare(world, settings, 60, [](bool same) { REQUIRE(same); });
+    check_books(world);
+}
+
+TEST_CASE("a settling open world of flow stored mid-life with sleeping squares goes on as it would have") {
+    const auto settings = flow_open();
+    evo::World world(settings, 1, wanderers(1));
+    run(world, 130 * ticks_per_second);
+    const auto &blocks = world.plants()->blocks();
+    REQUIRE(std::ranges::any_of(blocks, [](const evo::PlantBlock &block) { return !block.awake; }));
+    REQUIRE(std::ranges::any_of(blocks, [](const evo::PlantBlock &block) { return block.awake; }));
+    REQUIRE(world.plants()->sleeps() > 0);
+    evo::testing::restore_and_compare(world, settings, 60, [](bool same) { REQUIRE(same); });
+    check_books(world);
+}
+
+TEST_CASE("a stored flow world is refused with the reason when it is damaged") {
+    const auto rules = flow_meadow();
+    evo::World world(rules, 5, wanderers(5));
+    run(world, 20 * ticks_per_second);
+    const auto text = stored(world);
+    REQUIRE(refusal(text, rules).empty());
+    const auto refused = [&](const std::string &damaged, const std::string &reason) {
+        const auto why = refusal(damaged, rules);
+        CAPTURE(why);
+        CHECK(why.find(reason) != std::string::npos);
+    };
+    const auto changed = [](std::size_t at, std::int64_t by) {
+        return [at, by](const std::string &line) {
+            auto words = words_of(line);
+            words.at(at) = std::to_string(std::stoll(words.at(at)) + by);
+            return line_of(words);
+        };
+    };
+    SUBCASE("a version this program does not know") {
+        refused(with_line(text, "evo-world", [](const std::string &) { return std::string("evo-world 9"); }),
+                "reads versions 2 to 8");
+    }
+    SUBCASE("kinds that are not a movement and flow") {
+        refused(
+            with_line(text, "kinds", [](const std::string &) { return std::string("kinds glide pieces"); }),
+            "is not a movement and the ecology flow");
+    }
+    SUBCASE("a ledger that does not balance") {
+        // The light the plants took is the second number of the ledger.
+        refused(with_line(text, "ledger", changed(2, 1)), "does not balance");
+    }
+    SUBCASE("cells that do not hold what the ledger says") {
+        refused(with_line(text, "pl", changed(1, 1)), "do not hold what its ledger says");
+    }
+    SUBCASE("a grid of too few cells") {
+        refused(with_line(text, "fr",
+                          [](const std::string &line) {
+                              auto words = words_of(line);
+                              words.pop_back();
+                              return line_of(words);
+                          }),
+                "fewer cells than its block");
+    }
+    SUBCASE("a grid of too many cells") {
+        refused(with_line(text, "gr", [](const std::string &line) { return line + " 1"; }),
+                "more cells than its block");
+    }
+    SUBCASE("a negative amount in a cell") {
+        refused(with_line(text, "so",
+                          [](const std::string &line) {
+                              auto words = words_of(line);
+                              words.at(1) = "-1";
+                              return line_of(words);
+                          }),
+                "is not a cell's amount");
+    }
+    SUBCASE("a cell that is neither ground nor rock") {
+        refused(with_line(text, "gr",
+                          [](const std::string &line) {
+                              auto words = words_of(line);
+                              const auto star = words.at(1).find('*');
+                              words.at(1) = "2" + (star == std::string::npos ? "" : words.at(1).substr(star));
+                              return line_of(words);
+                          }),
+                "neither ground nor rock");
+    }
+    SUBCASE("a missing plants' stream") {
+        const auto last = text.rfind("stream ");
+        const auto end = text.find('\n', last);
+        refused(text.substr(0, last) + text.substr(end + 1), "random stream is missing");
+    }
+}
+
+TEST_CASE("an open world of flow is refused when its blocks are not its revealed squares") {
+    const auto rules = flow_open();
+    evo::World world(rules, 2, wanderers(2));
+    run(world, 5 * ticks_per_second);
+    const auto text = stored(world);
+    REQUIRE(refusal(text, rules).empty());
+    const auto moved = with_line(text, "b", [](const std::string &line) {
+        auto words = words_of(line);
+        words.at(2) = "999999";
+        return line_of(words);
+    });
+    CHECK(refusal(moved, rules).find("not revealed") != std::string::npos);
+    const auto fewer = with_line(text, "plants", [](const std::string &line) {
+        auto words = words_of(line);
+        words.at(1) = std::to_string(std::stoul(words.at(1)) - 1);
+        return line_of(words);
+    });
+    CHECK_FALSE(refusal(fewer, rules).empty());
+}
+
+TEST_CASE("a world of pieces is stored as before, without kinds, grains or plants") {
+    evo::World world({}, 4, wanderers(4));
+    run(world, 10 * ticks_per_second);
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 2\n"));
+    CHECK(text.find("\nkinds ") == std::string::npos);
+    CHECK(text.find("\nplants ") == std::string::npos);
+    std::istringstream in(text);
+    CHECK(evo::World::restored(in, flow_meadow()).settings().ecology == evo::Ecology::pieces);
+}
+
+TEST_CASE("the flows between two ledgers are what moved, and the efficiency of each level") {
+    evo::Ledger before, after;
+    const auto units = [](double amount) { return static_cast<std::int64_t>(amount * evo::quanta_per_unit); };
+    before.light = units(10);
+    after.light = units(110);
+    after.heat = units(7);
+    after.respired = units(5);
+    after.died = units(3);
+    after.intake = {2, 0.25};
+    after.level_heat = {1.5, 0.125};
+    after.level_returned = {units(0.5), units(0.25)};
+    after.sown = units(1);
+    after.weathered = 4;
+    after.lost_grains = 2;
+    const auto flows = evo::flows_between(before, after);
+    CHECK(flows.light == 100);
+    CHECK(flows.respired == 5);
+    CHECK(flows.decayed == 2);
+    CHECK(flows.died == 3);
+    CHECK(flows.intake[0] == 2);
+    CHECK(flows.intake[1] == 0.25);
+    CHECK(flows.heat[1] == 0.125);
+    CHECK(flows.returned[0] == 0.5);
+    CHECK(flows.sown == 1);
+    CHECK(flows.weathered == 4);
+    CHECK(flows.lost == 2);
+    CHECK(flows.grazer_efficiency() == 0.02);
+    CHECK(flows.hunter_efficiency() == 0.125);
+    const auto none = evo::flows_between(after, after);
+    CHECK_FALSE(none.grazer_efficiency());
+    CHECK_FALSE(none.hunter_efficiency());
+}
+
+TEST_CASE("the ledger's levels add up to its totals in a flow meadow with hunters") {
+    auto settings = flow_meadow();
+    settings.hunters = 4;
+    evo::World world(settings, 2, wanderers(2));
+    run(world, 300 * ticks_per_second);
+    const auto &ledger = world.plants()->ledger();
+    REQUIRE(world.tally().caught > 0);
+    const double unit = static_cast<double>(evo::quanta_per_unit);
+    // Grazers took in the fruit they ate; hunters what they caught.
+    CHECK(ledger.intake[0] == doctest::Approx(static_cast<double>(ledger.eaten) / unit).epsilon(1e-12));
+    CHECK(ledger.intake[1] > 0);
+    CHECK(ledger.level_returned[0] + ledger.level_returned[1] == ledger.returned);
+    CHECK(ledger.level_heat[0] + ledger.level_heat[1] == doctest::Approx(ledger.body_heat).epsilon(1e-12));
+    CHECK(ledger.respired > 0);
+    CHECK(ledger.respired < ledger.heat);
+    CHECK(ledger.died > 0);
 }
