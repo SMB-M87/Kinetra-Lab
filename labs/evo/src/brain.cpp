@@ -23,14 +23,18 @@ float squash_slope(float y) {
 using Hidden = std::array<float, hidden_count>;
 
 Hidden hidden_values(const Genome &genome, const Senses &senses) {
+    // The units are summed side by side, sense by sense, and each sum still starts at its bias
+    // and adds its senses in their order, so every value is what one unit at a time gives;
+    // twelve sums apart keep the processor busy where one waits on each addition (#649).
+    Hidden sum;
+    for (std::size_t h = 0; h < hidden_count; ++h)
+        sum[h] = genome[h * hidden_stride + senses::count];
+    for (std::size_t s = 0; s < senses::count; ++s)
+        for (std::size_t h = 0; h < hidden_count; ++h)
+            sum[h] += genome[h * hidden_stride + s] * senses[s];
     Hidden hidden;
-    for (std::size_t h = 0; h < hidden_count; ++h) {
-        const float *weights = &genome[h * hidden_stride];
-        float sum = weights[senses::count];
-        for (std::size_t s = 0; s < senses::count; ++s)
-            sum += weights[s] * senses[s];
-        hidden[h] = squash(sum);
-    }
+    for (std::size_t h = 0; h < hidden_count; ++h)
+        hidden[h] = squash(sum[h]);
     return hidden;
 }
 
