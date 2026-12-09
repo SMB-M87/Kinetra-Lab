@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -172,6 +173,33 @@ TEST_CASE("a stored open world keeps the terrain it revealed, and goes on, settl
     CHECK(stored(again) == stored(world));
 }
 
+TEST_CASE("a stored open world remembers the food of the hand, as version 4, and goes on") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::open;
+    settings.settling = true;
+    evo::World world(settings, 8, founders(8));
+    evo::testing::run(world, 300);
+    // Without food from the hand a world is written as before.
+    CHECK(stored(world).starts_with("evo-world 2\n"));
+    // Far out, where no creature comes, and with the food above its limit, so the open world
+    // moves its food about while both run on.
+    int scattered = 0;
+    for (int hand = 0; hand < 20; ++hand)
+        scattered += world.scatter_food({300, 300});
+    REQUIRE(scattered > 0);
+    REQUIRE(world.food().size() > static_cast<std::size_t>(settings.food_limit));
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 4\n"));
+    auto again = restored(text, settings);
+    CHECK(stored(again) == text);
+    evo::testing::run(world, 600);
+    evo::testing::run(again, 600);
+    CHECK(stored(again) == stored(world));
+    const auto far = std::ranges::count_if(
+        again.food(), [](kinetra::Vec2 piece) { return kinetra::distance(piece, {300, 300}) < 10; });
+    CHECK(far == scattered);
+}
+
 TEST_CASE("a restored world lives on under the rules it is given, and keeps its own shape") {
     evo::WorldSettings settings;
     settings.habitat = evo::Habitat::maze;
@@ -205,7 +233,7 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
     check_refused("", "the line 'evo-world' is missing");
     check_refused(changed(text, "evo-world 2", "evo-snapshot 3"),
                   "expected 'evo-world' and found 'evo-snapshot'");
-    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 and 3");
+    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 4");
     check_refused(changed(text, "senses 32 ", "senses 31 "), "its brains have another layout");
     check_refused(changed(text, "habitat meadow", "habitat desert"), "unknown habitat 'desert'");
     check_refused(changed(text, "\nticks ", "\ntocks "), "expected 'ticks' and found 'tocks'");

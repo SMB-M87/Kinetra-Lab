@@ -698,6 +698,7 @@ void World::ripen_fields() {
             continue;
         }
         food_.push_back(disc_point(field.center, settings_.field_radius));
+        food_by_hand_.push_back(0);
         --field.seeds;
         // An engine that runs brings the next seed on sooner.
         const bool engine = camp.engine && camp.fire && camp.metal > 0;

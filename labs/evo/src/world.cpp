@@ -332,8 +332,11 @@ void World::open_rift(kinetra::Aabb gate) {
     const auto limit = static_cast<std::size_t>(settings_.food_limit);
     const auto cache = std::min(static_cast<std::size_t>(settings_.food_at_start / rift_food_share), limit);
     food_.resize(std::min(food_.size(), limit - cache));
-    for (std::size_t piece = 0; piece < cache; ++piece)
+    food_by_hand_.resize(food_.size());
+    for (std::size_t piece = 0; piece < cache; ++piece) {
         food_.push_back(free_point(settings_.food_radius, *beyond_rift_));
+        food_by_hand_.push_back(0);
+    }
 }
 
 int World::scatter_food(kinetra::Vec2 center) {
@@ -361,6 +364,7 @@ int World::scatter_food(kinetra::Vec2 center) {
             if (!clear(point, margin))
                 continue;
             food_.push_back(point);
+            food_by_hand_.push_back(1);
             ++scattered;
             break;
         }
@@ -823,6 +827,7 @@ void World::eat(Creature &creature) {
         food_now_[food_first_[piece]] = gone;
         if (piece != last) {
             food_[piece] = food_.back();
+            food_by_hand_[piece] = food_by_hand_.back();
             food_first_[piece] = food_first_[last];
             food_now_[food_first_[piece]] = piece;
             // The last piece, now in the eaten one's place, is looked at next.
@@ -832,6 +837,7 @@ void World::eat(Creature &creature) {
             }
         }
         food_.pop_back();
+        food_by_hand_.pop_back();
         food_first_.pop_back();
     }
 }
@@ -935,11 +941,14 @@ void World::grow_food() {
         food_due_ -= 1;
         const auto limit = static_cast<std::size_t>(settings_.food_limit);
         if (open_ && !creatures_.empty() && food_.size() >= limit) {
-            // Redistribute abandoned food when it would otherwise keep new land barren.
-            const auto distant =
-                std::ranges::find_if(food_, [this](auto piece) { return far_from_creatures(piece); });
-            if (distant != food_.end())
-                food_.erase(distant);
+            // Redistribute abandoned food when it would otherwise keep new land barren. The
+            // hand's food stays where the user put it (#627).
+            for (std::size_t piece = 0; piece < food_.size(); ++piece)
+                if (food_by_hand_[piece] == 0 && far_from_creatures(food_[piece])) {
+                    food_.erase(food_.begin() + static_cast<std::ptrdiff_t>(piece));
+                    food_by_hand_.erase(food_by_hand_.begin() + static_cast<std::ptrdiff_t>(piece));
+                    break;
+                }
         }
         if (food_.size() < limit)
             grow_piece();
@@ -949,10 +958,12 @@ void World::grow_food() {
 void World::grow_piece() {
     // A piece whose place lies in a kiln's smoke does not grow; its place is drawn all the same.
     const auto grow = [&](kinetra::Vec2 point) {
-        if (smoky(point))
+        if (smoky(point)) {
             ++tally_.smothered;
-        else
+        } else {
             food_.push_back(point);
+            food_by_hand_.push_back(0);
+        }
     };
     if (patches_.empty()) {
         grow(resource_point(settings_.food_radius));

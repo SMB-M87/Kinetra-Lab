@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -159,4 +161,44 @@ TEST_CASE("a release without room for all its graduates keeps the world as it wa
     CHECK_THROWS_WITH_AS(evo::admit_release_graduates(world),
                          "The release world has no room for all its school graduates", std::runtime_error);
     CHECK(stored(world) == before);
+}
+
+TEST_CASE("food from the hand far from every creature stays until one eats it (#627)") {
+    // The open world moves food that lies far from every creature to where it is wanted once
+    // the food is at its limit. Food from the hand is the user's, not the meadow's: it stays.
+    auto world = evo::stored_open_world();
+    const auto nearest = [&](kinetra::Vec2 point) {
+        float distance = std::numeric_limits<float>::max();
+        for (const auto &creature : world.creatures())
+            distance = std::min(distance, kinetra::distance(point, creature.position));
+        return distance;
+    };
+    // A point 400 units out from the middle of the world, the first of eight ways round that
+    // lies that far from every creature, so none reaches it in the ten seconds below.
+    std::optional<kinetra::Vec2> far;
+    for (const kinetra::Vec2 way :
+         {kinetra::Vec2{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {.7f, .7f}, {-.7f, .7f}, {-.7f, -.7f}, {.7f, -.7f}})
+        if (const auto point = world.bounds().center() + way * 400.f; !far && nearest(point) > 100)
+            far = point;
+    REQUIRE(far);
+    const auto pieces_near = [&] {
+        return std::ranges::count_if(world.food(), [&](kinetra::Vec2 piece) {
+            return kinetra::distance(piece, *far) <=
+                   world.settings().hand_radius + world.settings().food_radius;
+        });
+    };
+    const auto before = pieces_near();
+    // Scattered until the food is above its limit, which is when food moves.
+    std::ptrdiff_t scattered = 0;
+    for (int hand = 0;
+         hand < 10 && world.food().size() <= static_cast<std::size_t>(world.settings().food_limit); ++hand)
+        scattered += world.scatter_food(*far);
+    REQUIRE(world.food().size() > static_cast<std::size_t>(world.settings().food_limit));
+    const auto eaten = world.tally().eaten;
+    while (world.seconds() < 610)
+        world.tick();
+    REQUIRE(nearest(*far) > 2 * world.settings().hand_radius);
+    CHECK(pieces_near() >= before + scattered);
+    // The pieces that went elsewhere were the meadow's own; the meadow kept growing food.
+    CHECK(world.tally().eaten > eaten);
 }
