@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <random>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace evo {
@@ -20,6 +21,20 @@ struct Lesson {
 
 /// The lessons of a school, in the order they were recorded.
 using Lessons = std::vector<Lesson>;
+
+/// The lessons of one course of a school, such as one scenario of a lab, and its weight: the
+/// share of a school's draws it gets against the other subjects, whatever its number of
+/// lessons, so a course with many lessons does not drown the others.
+struct Subject {
+    /// The course, for a report: the lab's name of its scenario or blueprint.
+    std::string name;
+    Lessons lessons;
+    /// Finite and not negative; a subject of weight zero, or without lessons, is never drawn.
+    float weight{1};
+};
+
+/// The subjects of a school.
+using Curriculum = std::vector<Subject>;
 
 /// How a brain is taught.
 struct Schooling {
@@ -40,11 +55,27 @@ struct SchoolReport {
 /// for no lessons.
 float mean_error(const Brain &brain, std::span<const Lesson> lessons);
 
+/// The error of `brain` over `curriculum`: the mean_error() of each subject with lessons,
+/// weighted by its weight; zero when no subject has lessons and weight. Throws
+/// std::invalid_argument for a negative or non-finite weight.
+float mean_error(const Brain &brain, const Curriculum &curriculum);
+
 /// Teaches `brain` to imitate `lessons`: `schooling.steps` times one lesson, drawn with one
 /// draw of `random`, and one step of Brain::learn; a mind from rest, with its attention taught
 /// (Brain::Teaching::school). The same brain, lessons and generator state give the same
 /// graduate. Changes nothing for no lessons.
 SchoolReport teach(Brain &brain, std::span<const Lesson> lessons, const Schooling &schooling,
                    std::mt19937 &random);
+
+/// Teaches `brain` the subjects of `curriculum` as teach() teaches lessons, but each step
+/// first draws a subject by its weight, with one draw of `random`, and then one of its
+/// lessons, with another. The report is mean_error() over the curriculum. Changes nothing when
+/// no subject has lessons and weight. Throws std::invalid_argument for a negative or
+/// non-finite weight.
+SchoolReport teach(Brain &brain, const Curriculum &curriculum, const Schooling &schooling,
+                   std::mt19937 &random);
+
+/// The lessons of all subjects of `curriculum` together.
+std::size_t lesson_count(const Curriculum &curriculum);
 
 } // namespace evo

@@ -33,7 +33,7 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # The school watches other labs through their headless logic libraries. It is the one place
 # where this lab includes another application's headers, kept apart from kinetra_evo_logic
 # and private to this target, so the creatures themselves depend on Kinetra only.
-add_library(kinetra_evo_school src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/founders.cpp
+add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/founders.cpp
     src/school/habitat_school.cpp src/school/i4sim_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)

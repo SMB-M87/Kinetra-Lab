@@ -24,9 +24,6 @@ constexpr float idle_share = 0.02f;
 /// A creature's hunger sense while it watches a teacher, who has none: halfway.
 constexpr float school_hunger = 0.5f;
 
-/// Seconds of each showcase in the lab's curriculum.
-constexpr double showcase_seconds = 30;
-
 /// What an agent sensed at the start of a lesson, kept until its end.
 struct Pending {
     std::size_t agent;
@@ -135,19 +132,12 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     return lessons;
 }
 
-std::span<const std::string_view> demo_showcases() {
-    static constexpr std::array<std::string_view, 5> showcases{"crossing", "doorway", "bottleneck", "swarm",
-                                                               "chaos"};
-    return showcases;
-}
-
-Lessons watch_demo_showcases(std::uint32_t seed, SenseRange range) {
-    Lessons lessons;
-    for (const auto name : demo_showcases()) {
-        const auto watched = watch_demo({std::string(name), seed, showcase_seconds}, range);
-        lessons.insert(lessons.end(), watched.begin(), watched.end());
-    }
-    return lessons;
+std::span<const std::string_view> demo_scenarios() {
+    // Gravity is left out: its falling shapes have no agent to watch.
+    static constexpr std::array<std::string_view, 11> scenarios{
+        "terrain",    "maze",  "doorway", "corridor", "crossing", "circle",
+        "bottleneck", "chaos", "fleet",   "swarm",    "rally"};
+    return scenarios;
 }
 
 } // namespace evo::school
