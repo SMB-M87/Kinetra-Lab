@@ -192,8 +192,8 @@ jobs:
           # A release that exists was made by an earlier run of this tag, by tour.yml before
           # v0.3.0, or by hand with the tag on GitHub's page, where it has no text yet: it gets
           # the version's zip, text and title.
-          # A patch number other than 0 is a preview or a repair: a pre-release, never the
-          # latest official version (tools/release/README.md#previews).
+          # A patch number other than 0 is a preview: a pre-release, never the latest
+          # official version (tools/release/README.md#previews).
           kind=()
           if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
             kind=(--prerelease)

@@ -99,7 +99,12 @@ Not every merge is a release.
 - **At most one a day.** What a day merged goes into one version, so a text and a video have something to explain.
 - **Two milestones at most**, without a date: the version in the making (the sprint) and the one after it, such as `v0.3.0`, with the same name in Lab and in Kinetra for Kinetra's part. A description names the version's sentence, its tracks and, for the version in the making, the order. Everything further ahead is backlog without a milestone, and a closed milestone is a released version; the [Kinetra roadmap](https://github.com/users/SMB-M87/projects/8) board shows the sprint, the backlog and the release log ([planning by version](../../external/Kinetra/docs/github.md#planning-by-version)).
 - **The user decides** that a state becomes a version, and approves its videos and its text before the tag. An agent proposes a version when the rule above is met and prepares it by the steps below. It never tags on its own ([Git rules](../../external/Kinetra/.agents/README.md#git)): the user sets the tag, or tells an agent to in so many words after watching the draft's tour.
-- **Numbering.** Before `v1.0.0` the minor number goes up with each new version. A patch number, such as `v0.2.1`, is a [preview](#previews) or a repair of a version that is already out; either gets a new tag, never a moved one.
+- **Numbering** (the user's scheme of 2026-12-09). A sprint's [previews](#previews) count up from `.1`, one per milestone of work, and the sprint ends in the next `.0`; after `vX.Y.0` the next sprint's first preview is `vX.Y.1`. There is no separate repair release: a fix to `vX.Y.0` ships in that first preview. After `v0.9.x` comes `v1.0.0`; there is no `v0.10.0`. Every tag is new, never a moved one.
+
+  ```text
+  v0.2.0 → v0.2.1 → v0.2.2 → … → v0.2.7 → v0.3.0 → v0.3.1 → … → v0.9.x → v1.0.0
+  official  previews of the v0.3.0 sprint   official  previews …        official
+  ```
 - **The first version**, `v0.1.0`, describes and shows everything: its video is the full tour. From the second on, text and video show only what differs from the video before, so that someone who watched that one can follow each change without seeing the rest again. How such a video is made from the scenes of the changes is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built: the *Tour* workflow renders the full tour.
 
 ### Previews
@@ -115,7 +120,7 @@ flowchart LR
 ```
 
 - **The tag** needs the user's yes each time, since a tag is public and cannot be taken back. `docs/releases/<tag>.md` holds its text, as for a version, and the [overview](../../docs/releases/README.md#versions) gets its row, marked unofficial.
-- **`release.yml` marks it a pre-release** when the patch number is not 0: GitHub then labels it *Pre-release* and keeps `releases/latest`, the download in the README, on the newest official version. A repair of a version is marked the same way, as the label says what it is: not the official state.
+- **`release.yml` marks it a pre-release** when the patch number is not 0: GitHub then labels it *Pre-release* and keeps `releases/latest`, the download in the README, on the newest official version.
 - **No videos.** A preview has no tour or shorts; the version's tour shows everything since the version before.
 - **Its discussion** is where its review and the user's roast go; the board's *Release log* lists what each preview delivered ([the board](../../external/Kinetra/docs/github.md#the-board)).
 
