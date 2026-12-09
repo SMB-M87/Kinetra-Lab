@@ -24,7 +24,8 @@ Only for a change with a design choice: Problem, Decisions, Test plan.
 
 Closes #
 
-<!-- Only for a change a viewer can see; a version's text and video are written from it: -->
+<!-- Only for a change a viewer can see; a version's text and video are written from it.
+     Nothing to film: delete the whole section, heading included (no "none"). -->
 
 ## Release video
 
