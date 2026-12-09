@@ -568,3 +568,20 @@ TEST_CASE("the window keeps each creature's gait by id while it lives (#652)") {
     application.advance(1.0 / 60, {}, camera);
     CHECK(application.gait_phase(first.id) == phase);
 }
+
+TEST_CASE("the living are kept in strictly increasing id order, which drawn() and the gait rely on (#652)") {
+    evo::World world(evo::WorldSettings{}, 1, wanderers());
+    std::uint64_t births = 0, deaths = 0;
+    for (int tick = 0; tick < 200000 && (births == 0 || deaths == 0); ++tick) {
+        world.tick();
+        deaths += world.deaths().size();
+        births = world.tally().births;
+        const auto creatures = world.creatures();
+        REQUIRE(std::ranges::adjacent_find(creatures,
+                                           [](const evo::Creature &earlier, const evo::Creature &later) {
+                                               return earlier.id >= later.id;
+                                           }) == creatures.end());
+    }
+    CHECK(births > 0);
+    CHECK(deaths > 0);
+}
