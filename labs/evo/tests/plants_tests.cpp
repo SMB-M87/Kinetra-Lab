@@ -15,7 +15,6 @@
 #include <vector>
 
 namespace {
-using evo::testing::pulse;
 using evo::testing::run;
 using evo::testing::stored;
 

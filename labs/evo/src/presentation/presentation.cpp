@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -732,7 +733,8 @@ void draw_flows(Runtime &runtime, const Application &application) {
     const auto panel = flows_panel();
     const auto &minute = application.minute_flows();
     const auto corner = panel.bounds.min;
-    const float day_seconds = static_cast<float>(plants->flow().day_seconds);
+    const auto day_ticks = static_cast<std::uint64_t>(plants->flow().day_seconds) *
+                           static_cast<std::uint64_t>(ticks_per_second(world.settings()));
     char line[96];
     if (!minute) {
         kinetra::overlay::draw_rectangle(runtime, corner, {panel.bounds.max.x - corner.x, 20},
@@ -746,9 +748,9 @@ void draw_flows(Runtime &runtime, const Application &application) {
     const auto &flows = minute->flows;
     constexpr auto grazers = static_cast<std::size_t>(Level::grazers),
                    hunters = static_cast<std::size_t>(Level::hunters);
-    std::snprintf(line, sizeof line, "ENERGY, MINUTE %llu   DAY %.0f   %.0f K",
-                  static_cast<unsigned long long>(minute->minute),
-                  std::floor(static_cast<float>(world.seconds()) / day_seconds) + 1,
+    const std::uint64_t day = world.ticks() / std::max<std::uint64_t>(day_ticks, 1) + 1;
+    std::snprintf(line, sizeof line, "ENERGY, MINUTE %llu   DAY %llu   %.0f K",
+                  static_cast<unsigned long long>(minute->minute), static_cast<unsigned long long>(day),
                   static_cast<double>(plants->star().temperature));
     kinetra::draw_text(runtime, line, corner + Vec2{6, 6}, 1, kinetra::overlay::dim_color);
 
