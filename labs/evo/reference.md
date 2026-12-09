@@ -38,6 +38,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --tournament mine.evo alex.evo sam.evo --seed 7 --seconds 120 --habitat maze
 ./build-release/kinetra_evo --habitat maze --hold-school maze.school        # the maze's school: eight classes, graduates and their exam
 ./build-release/kinetra_evo --stored-schools                                # the schools of this release, a row per habitat
+./build-release/kinetra_evo --speed-table                                   # how fast a tick runs at 100 to 3,000 creatures
 ./build-release/kinetra_evo --open-world                                    # the world of the release, as the launcher's OPEN WORLD
 ./build-release/kinetra_evo --graduates --habitat open --settle --seed 4    # that world from its beginning, founded by the graduates
 ./build-release/kinetra_evo --seed 1 --patches                              # food in three patches that move
@@ -86,6 +87,7 @@ cmake --build --preset release --target kinetra_evo
 | `--exam-seconds N` | With `--hold-school`: the length of each of the exam's duels in simulated seconds | 600 |
 | `--graduates` | Found the world from the graduates of the stored schools, a tribe per habitat's school, instead of the labs' pupils. No school is held, and the census counts the living per habitat's school. Not with `--school`, `--unschooled`, `--load` or `--duel` | the labs' pupils |
 | `--stored-schools` | Print the schools of this release, a row per habitat: its graduates and what their exams came to. Takes no other option | off |
+| `--speed-table` | Print the ticks per second of wall time on one thread against the population: the meadow and a settling open world, each grown to 100, 300, 1,000 and 3,000 creatures at the lab's density (`evo::crowd_settings()`) and founded by the graduates of the stored schools. A row runs two simulated seconds, then is timed over `--seconds` (default 20). Takes only `--seed` and `--seconds`; run it in a Release build | off |
 
 ## What the window draws
 

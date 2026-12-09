@@ -1,5 +1,6 @@
 #include "evo/archive.h"
 #include "evo/code.h"
+#include "evo/crowd.h"
 #include "evo/lessons.h"
 #include "evo/open_world.h"
 #include "evo/school/dotio_teacher.h"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -49,6 +51,7 @@ constexpr const char *usage =
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
     "       kinetra_evo --stored-schools\n"
+    "       kinetra_evo --speed-table [--seed N] [--seconds N]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
@@ -560,6 +563,61 @@ void print_stored_schools() {
     }
 }
 
+/// Simulated seconds each row of the speed table runs before it is timed, so that the first
+/// decisions and the first food eaten are behind it, and those it is timed over by default.
+constexpr double speed_warm_up = 2;
+constexpr std::uint64_t default_speed_seconds = 20;
+
+/// Prints how fast a tick runs against the population (#649): for the meadow and for a
+/// settling open world, each grown by evo::crowd_settings() to every population of
+/// evo::crowd_populations and founded by the graduates of the stored schools on `seed`, the
+/// ticks per second of wall time on this thread over `seconds` simulated seconds. The
+/// creatures column is the mean of the living over the timed ticks, as the world fed them.
+void print_speed_table(std::uint32_t seed, std::uint64_t seconds) {
+    const auto founders = evo::graduate_founders(evo::stored_schools());
+    evo::WorldSettings open;
+    open.habitat = evo::Habitat::open;
+    open.settling = true;
+    const std::array<std::pair<std::string_view, evo::WorldSettings>, 2> worlds{
+        std::pair{std::string_view{"meadow"}, evo::WorldSettings{}},
+        std::pair{std::string_view{"open"}, open}};
+    std::cout << "Speed of a tick against the population, seed " << seed << ", " << seconds
+              << " simulated seconds per row on one thread\n";
+    constexpr std::array<std::string_view, 6> headings{"world",   "asked",   "creatures",
+                                                       "ticks/s", "ms/tick", "x real time"};
+    const auto cell = [](const auto &value) { std::cout << std::setw(12) << value; };
+    for (const auto heading : headings)
+        cell(heading);
+    std::cout << '\n';
+    for (const auto &[name, base] : worlds)
+        for (const auto population : evo::crowd_populations) {
+            evo::World world(evo::crowd_settings(base, population), seed, founders);
+            while (world.seconds() < speed_warm_up)
+                world.tick();
+            const auto end = world.seconds() + static_cast<double>(seconds);
+            std::uint64_t ticks = 0;
+            double living = 0;
+            const auto start = std::chrono::steady_clock::now();
+            while (world.seconds() < end) {
+                world.tick();
+                living += static_cast<double>(world.creatures().size());
+                ++ticks;
+            }
+            const std::chrono::duration<double> spent = std::chrono::steady_clock::now() - start;
+            const double per_second = static_cast<double>(ticks) / spent.count();
+            cell(name);
+            cell(population);
+            std::cout << std::fixed << std::setprecision(0);
+            cell(living / static_cast<double>(ticks));
+            cell(per_second);
+            std::cout << std::setprecision(3);
+            cell(1000 / per_second);
+            std::cout << std::setprecision(1);
+            cell(per_second * world.settings().tick_seconds);
+            std::cout << std::defaultfloat << '\n' << std::flush;
+        }
+}
+
 /// Prints the code of the living creature with the most children, the oldest of equals.
 void print_code(const evo::World &world) {
     const evo::Creature *best = nullptr;
@@ -670,7 +728,7 @@ int main(int argc, char **argv) {
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file;
         std::optional<int> classes;
-        bool stored_schools = false, graduates = false;
+        bool stored_schools = false, graduates = false, speed_table = false;
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint64_t> keep_every;
         for (int i = 1; i < argc; ++i) {
@@ -707,6 +765,8 @@ int main(int argc, char **argv) {
                                                                          1, 10'000'000);
             else if (option == "--stored-schools")
                 stored_schools = true;
+            else if (option == "--speed-table")
+                speed_table = true;
             else if (option == "--graduates")
                 graduates = true;
             else if (option == "--hold-school" && i + 1 < argc)
@@ -764,6 +824,14 @@ int main(int argc, char **argv) {
             if (argc != 2)
                 throw std::invalid_argument("--stored-schools takes no other option");
             print_stored_schools();
+            return 0;
+        }
+        if (speed_table) {
+            // The table takes a seed and a length; every other option would change what it times.
+            const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0);
+            if (argc != given)
+                throw std::invalid_argument("--speed-table takes only --seed and --seconds");
+            print_speed_table(seed, seconds.value_or(default_speed_seconds));
             return 0;
         }
         if (tools && habitat != evo::Habitat::rift)

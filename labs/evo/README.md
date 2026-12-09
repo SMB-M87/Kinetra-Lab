@@ -40,6 +40,7 @@ cmake --build --preset release --target kinetra_evo
 ./build-release/kinetra_evo --seed 1 --seconds 900 --code | tail -1 > mine.evo  # a creature's code
 ./build-release/kinetra_evo --seed 7 --duel mine.evo friends.evo --seconds 300  # who outlives whom
 ./build-release/kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain  # a film
+./build-release/kinetra_evo --speed-table                       # ticks per second against the population
 ```
 
 The program first prints what the school did. Five simulated minutes without a window, the school included, take about two seconds in a Release build. Every option and a longer list of examples are in the [reference](reference.md).
@@ -137,6 +138,7 @@ flowchart TD
 | [graduates.h](include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record. `stored_schools()` and `exam_totals()`: the schools of the release and what their exams came to. `graduate_founders()` and `open_world_seed`: what the world of the release starts from |
 | [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's SCHOOLS page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
+| [crowd.h](include/evo/crowd.h) | `crowd_settings()` and `crowd_populations`: a world grown to a population at the lab's density, for the speed table |
 | [settling.h](include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](src/settling.cpp) |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [open_world.h](include/evo/open_world.h) | `stored_open_world()` and `stored_open_world_text()`: the open world of the release as it was stored, compiled in from [worlds/open.world](worlds/open.world) |
@@ -187,6 +189,8 @@ The sections below follow a run from school to the world, then the options one b
 **Meadow.** Every sixth tick a creature senses and its brain decides; every tick it accelerates as decided, moves, is stopped by rocks and walls, eats the food it touches, and pays energy for living and, with the square of its speed, for moving. At four units of energy it has a child, which costs two and which carries its genome with each gene changed with a chance of 8 %. It dies at zero energy or at 90 seconds of age. Food grows at a fixed rate, so the meadow feeds a limited number, and whoever finds food sooner has the children. Creatures pass through each other.
 
 A creature's senses are 32 numbers in its own frame (see [Concepts](#concepts)); its brain answers with three outputs: an acceleration forward, one to the left and a call. Every unit squashes its sum with `x / (1 + |x|)`. It needs no function of the C library, so a brain decides the same on Linux and Windows bit for bit, which a `tanh` would not ([Windows tests](../../docs/windows.md#tests)).
+
+**Looking things up by place.** At each decision the world indexes the creatures, the food and the rocks and walls by place (Kinetra's `SpatialGrid`), and a creature looks for its neighbors, its attractor, its model to imitate and the obstacles it senses only among those near it; at each tick, the food a creature may eat, the rocks that may stop it and the grazers a hunter may catch are found the same way. Every lookup visits what it finds in the order of the creatures and the food, as a pass over all of them does, so a world is the same with the index as it was without it, bit for bit. A tick then costs about as much more as there are more creatures, not the square of it: `kinetra_evo --speed-table` [measures](findings.md#speed) it.
 
 ### Hunters
 
@@ -291,6 +295,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 
 - **Deterministic.** The same settings, seed and founders give the same meadow after every tick, on every platform: every draw goes through Kinetra's `random.h`, every length and direction through its `math.h`, and no angle is computed anywhere (a body's direction is a unit vector, a sector is found by comparing coordinates). A recorded fingerprint holds CI's three compilers to it.
 - **A restored world is the stored world.** Under the settings it was stored with, `World::restored()` gives a world that writes the same file again and that is, after any number of ticks, the world the stored one would have been. What is not in the file is made again from what is: the obstacles from the rocks, walls and bounds in the order the world made them, and the open terrain from its seed and the cells that were revealed.
+- **The index changes no result.** Every lookup by place (`World::Places`, `each_near()` in `world.cpp`) visits its matches in index order and tests the same distance as a pass over all of them; what it leaves out lies beyond that distance. The public `senses_of()` and `attractor_of()` still pass over everything, and the crowd cases hold both ways equal.
 - **Two random streams** per meadow, one for where things appear and one for how genes change, so a change in one does not shift the other.
 - **The school only reads.** `kinetra_evo_school` includes the teachers' headers privately and calls their headless interfaces. `kinetra_evo_logic` depends on `Kinetra::Simulation` and Lab's headless helpers. The school target is the exception described in the [Lab boundaries](../../.agents/README.md#lab-boundaries). When moving the Evo executable to another directory, bring `i4sim-blueprints` alongside it for `--school i4sim` and `--school all`.
 - **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then breeds, then removes the dead, then grows food, then rescues. In a settling world each creature takes its turn at camp work before any of them senses, and fires burn, fields ripen, camps are left and pieces appear after the food has grown. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
@@ -312,6 +317,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 - **A new teacher** is a file in `src/school/` that turns its lab's agents into `Sensor`s and their acceleration into actions, as `demo_teacher.cpp` does, and links that lab's logic library privately. Give its founders a tribe of their own.
 - **A change of the brain's layout** makes every stored generation unreadable, on purpose: `read()` refuses a file of another layout. Raise the format's version when the file itself changes.
 - **A new member of `World`, `Creature`, `Camp`, `Founder`, `Tally` or another structure a world is made of** needs a place in `world_state.cpp`, in `store()` and in `restored()`: the structures are taken apart by name there, so a member without a place does not compile, but a new member of `World` itself is only caught by the cases that run a restored world on. Raise the format's version when a file written before can no longer be read.
+- **A new search of the creatures, the food or the obstacles** goes through `each_near()` with the index of the decision or of the tick, never a pass over all of them in a loop that runs for every creature: that is what made a tick cost the square of the population ([#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)). Run `kinetra_evo --speed-table` in a Release build before and after a change that adds work per creature.
 - **A change of the meadow's rules** changes the recorded fingerprint in `world_tests.cpp`: run the case, check that the change is the one meant, and record the new value.
 - **A change of the patch regime** (`with_patches()` in `world.cpp`) changes what `--patches` means in the program and in a tournament at once; the [measurements](findings.md#food-in-patches) were made with three patches, smell at one sense range and hearing at 80 body radii, so measure again.
 - **A new craft** is a bit in `Craft` and a place in `ladder` in `settling.h`, with `craft_count` raised; what it takes and gives as fields of `WorldSettings`, with their checks in `World`'s constructor; when a camp wants one in `World::wants()`, its cost in `cost_of()` and what it makes in `raise()`, all in `settling.cpp`; a count in `Tally` and `Census`; and its name in `main.cpp` and in the window's lines. If it takes a material in a new way, say so in `takes()` and `demand_of()`, or nobody brings it. Give it an effect that a census can show, and measure it across seeds against the ladder that ends before it (`--crafts`).
@@ -325,6 +331,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 | Area | Where | What |
 | --- | --- | --- |
 | Brain, senses, meadow, hunters, schools, codes | `kinetra_evo_tests` (`kinetra_evo:`) | Behavior and recorded fingerprints of the rules |
+| Crowds and the index of places | `crowd_tests.cpp` | A crowd's settings, the same senses with the index as without, and two crowds' fingerprints from before the index |
 | Stored worlds and generations | `world_state_tests.cpp`, `random_state_tests.cpp`, archive cases | A restored world goes on bit for bit; damaged files are refused with the reason |
 | Settling, crafts, industry, diligence | `settling_tests.cpp` | Each craft's cost and effect, know-how, and four fingerprints |
 | Habitat schools and the release's world | `graduates_tests.cpp`, `trials_tests.cpp`, `open_world_tests.cpp` | Graduates, exams, records, and the stored world under today's rules |
@@ -342,6 +349,7 @@ ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 
 ## Open points
 
+- A tick at 1,000 creatures runs about 30 times real time on one core ([speed](findings.md#speed)); the goal is 50. Worlds on parallel threads, experiments as files and findings distilled from a batch of runs are the next steps of [issue 649](https://github.com/SMB-M87/Kinetra-Lab/issues/649).
 - Settling is the first part of a world that builds ([issue 263](https://github.com/SMB-M87/Kinetra-Lab/issues/263)). Stores and roads, a world that grows by regions, and what lies beyond are steps of their own.
 - Industry feeds no more grazers than a census can tell ([findings](findings.md)): it moves food from the meadow to the fields. Whether it helps against hunters needs more than eight seeds. Metal powers engines and opens mines; tools of metal, or a cart that an engine pulls, are not there.
 - A camp works only at a delivery. A camp whose piles are full and whose fire takes no wood would never work again; a burning fire prevents that, and the tests that switch the burning off have to mind it.

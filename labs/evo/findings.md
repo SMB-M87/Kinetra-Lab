@@ -17,6 +17,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - [Industry](#industry)
 - [Diligence](#diligence)
 - [Stone tools](#stone-tools)
+- [Speed](#speed)
 
 [Evo](README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
 
@@ -215,3 +216,21 @@ kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle --crafts 4 --diligen
 ## Stone tools
 
 In the controlled site-choice test, feedback increased useful choices on all four seeds. In three pairs of 75-second Demo runs (seeds 1, 2 and 7), useful placements were 6 of 11 with experience enabled and 8 of 16 with it off. Opening was faster on seed 1 and slower on seeds 2 and 7. These runs include movement exploration as well as site learning.
+
+## Speed
+
+How fast a tick runs against the population, measured on 2026-12-09 with `kinetra_evo --speed-table` (seed 1, 20 simulated seconds per row, one thread of a cloud machine, Release build), before and after the index of places ([#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)). *x real time* is simulated seconds per second of wall time; the before column ran 10 simulated seconds per row.
+
+| World | Creatures | Before: x real time | After: ticks/s | After: ms/tick | After: x real time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| meadow | 100 | 534 | 31,079 | 0.032 | 518 |
+| meadow | 300 | 105 | 7,726 | 0.129 | 129 |
+| meadow | 1,000 | 12.0 | 1,933 | 0.517 | 32.2 |
+| meadow | 3,000 | 1.3 | 571 | 1.751 | 9.5 |
+| open, settling | 100 | 507 | 28,884 | 0.035 | 481 |
+| open, settling | 300 | 97 | 7,033 | 0.142 | 117 |
+| open, settling | 1,000 | 12.0 | 1,726 | 0.579 | 28.8 |
+| open, settling | 3,000 | 0.8 | 466 | 2.145 | 7.8 |
+
+From 1,000 to 3,000 creatures a tick now costs 3.4 to 3.7 times as much, where it cost 9 to 14 times as much: it grows with the population, no longer with its square. Below 300 creatures nothing changed, since a meadow of 100 creatures is small enough that every creature is near most others. Ten simulated minutes of the world of the release (107 to 117 creatures) took 2.8 s before and 2.6 s after. The goal of the issue, 50 times real time at 1,000 creatures on one core, is not reached yet: what is left is the lookups themselves, the senses and the brains, in about equal parts.
+
