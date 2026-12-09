@@ -26,7 +26,8 @@ namespace evo {
 /// A code keeps a brain to within half a scale step per gene, so a decoded brain decides
 /// almost, not exactly, as the original did; encoding a decoded brain gives the same code.
 /// A tribe is not kept: who the creature duels with gives it one.
-std::string encode(const Brain &brain, Role role, const Body &body = {}, const Temperament &temperament = {});
+std::string encode(const Brain &brain, Role role, const Body &body = {}, const Temperament &temperament = {},
+                   const Mutation &mutation = {});
 
 /// What a code holds.
 struct Decoded {
@@ -36,6 +37,8 @@ struct Decoded {
     /// code of four genes. Its diligence is 0: a code does not carry it.
     Body body{};
     Temperament temperament{};
+    /// Factors of 1 unless the code holds them.
+    Mutation mutation{};
 };
 
 /// Reads a code that encode() wrote; spaces and line breaks around it and within it are

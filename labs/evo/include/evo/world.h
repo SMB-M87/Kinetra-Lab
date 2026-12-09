@@ -213,13 +213,21 @@ struct WorldSettings {
     /// `diligence_drift` and kept within [0, 1]. With a drift of zero no line ever differs.
     float diligence{0.675f}, diligence_drift{0.05f};
     /// How far a child's hue and pattern stray from its parent's (evo::drifted): the standard
-    /// deviation of each step. Zero, the default, keeps every body as its founder's. No rule
-    /// reads hue or pattern, so their drift is neutral: what a viewer sees of a line.
+    /// deviation of each step, times the child's mutation strength factor. Zero, the default, keeps
+    /// every body as its founder's. No rule reads hue or pattern, so their drift is neutral: what a
+    /// viewer sees of a line.
     float body_drift{0};
     /// How far a child's boldness, curiosity and sociability stray from its parent's
-    /// (evo::drifted), the standard deviation of each step, from the same stream as its body's
-    /// and drawn after them. Zero, the default, keeps every temperament as its founder's.
+    /// (evo::drifted), the standard deviation of each step times the child's mutation strength
+    /// factor, from the same stream as its body's and drawn after them. Zero, the default, keeps
+    /// every temperament as its founder's.
     float temperament_drift{0};
+    /// How fast a line's mutation factors change at birth (evo::adapted, `--evolve-mutation`):
+    /// the standard deviation of the log-normal step of each, drawn from the stream of its
+    /// body and temperament, before them, so that a child's brain, body and temperament all
+    /// change by its own factors. Zero, the default, keeps every line's factors at its
+    /// founder's, so that its brain mutates with mutation_chance and mutation_strength.
+    float mutation_adaptation{0};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -257,6 +265,8 @@ struct Founder {
     /// The temperament every creature made from it is born with, but for its diligence,
     /// which a creature takes from WorldSettings::diligence.
     Temperament temperament{};
+    /// The mutation factors every creature made from it is born with.
+    Mutation mutation{};
 };
 
 /// A place where food grows while WorldSettings::food_patches is above zero.
@@ -296,9 +306,13 @@ struct Creature {
     /// changed at birth by WorldSettings::body_drift; and its temperament, its parent's or its
     /// founder's, whose boldness, curiosity and sociability change at birth by
     /// WorldSettings::temperament_drift and whose diligence is how much it works in a settling
-    /// world (WorldSettings::diligence), its parent's changed a little at birth.
+    /// world (WorldSettings::diligence), its parent's changed a little at birth; and its
+    /// mutation factors, its parent's or its founder's, changed at birth by
+    /// WorldSettings::mutation_adaptation, with which its own brain mutated and its body and
+    /// temperament drifted.
     Body body;
     Temperament temperament;
+    Mutation mutation;
     /// The crafts it knows, a bit per Craft (evo/settling.h).
     std::uint8_t know_how{};
     /// Its own number, unique in a world, and its parent's; a founder is its own parent.
@@ -763,6 +777,9 @@ struct Census {
     std::size_t kilns{}, smoking{}, engines{}, metal{}, mines{};
     /// The mean diligence of the grazers, and the lowest and highest among them; zero without any.
     float diligence{}, least_diligence{}, most_diligence{};
+    /// The mean mutation factors of the living, hunters included (Creature::mutation); 1
+    /// without any.
+    float mutation_chance{1}, mutation_strength{1};
 };
 
 /// Counts `world` as it stands.

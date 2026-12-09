@@ -136,3 +136,26 @@ TEST_CASE("a creature of another temperament shares as EVO2 with seven genes and
     CHECK(evo::encode(brain, evo::Role::grazer, body, temperament).size() == bodily.size() + 16);
     check_refused(evo::encode(brain, evo::Role::grazer, {}, {.curiosity = 1.5f}), "out of its range");
 }
+
+TEST_CASE("a line of other mutation factors shares as EVO2 with nine genes and keeps them exactly (#650)") {
+    const auto brain = grown_brain(14);
+    const evo::Mutation fast{.chance = 4, .strength = 0.25f};
+    const evo::Temperament shy{.boldness = 0.625f, .curiosity = 0.875f, .sociability = 1.75f};
+    for (const auto &temperament : {evo::Temperament{}, shy}) {
+        const auto code = evo::encode(brain, evo::Role::hunter, {}, temperament, fast);
+        CHECK(code.starts_with("EVO2-"));
+        const auto decoded = evo::decode(code);
+        CHECK(decoded.mutation == fast);
+        CHECK(decoded.temperament == temperament);
+        CHECK(evo::encode(decoded.brain, decoded.role, decoded.body, decoded.temperament, decoded.mutation) ==
+              code);
+    }
+    // A code of fewer genes reads with factors of 1, and factors of 1 add none.
+    CHECK(evo::decode(evo::encode(brain, evo::Role::grazer, {}, shy)).mutation == evo::Mutation{});
+    CHECK(evo::encode(brain, evo::Role::grazer, {}, {}, {}) == evo::encode(brain, evo::Role::grazer));
+    // Nine genes are two floats more than seven: 8 bytes, 10 or 11 characters.
+    CHECK(evo::encode(brain, evo::Role::grazer, {}, {}, fast).size() >
+          evo::encode(brain, evo::Role::grazer, {}, shy).size());
+    check_refused(evo::encode(brain, evo::Role::grazer, {}, {}, {.chance = 9}), "out of its range");
+    check_refused(evo::encode(brain, evo::Role::grazer, {}, {}, {.strength = 0.1f}), "out of its range");
+}

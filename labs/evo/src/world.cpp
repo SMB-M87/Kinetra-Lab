@@ -228,6 +228,8 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Invalid temperament drift");
     if (!(s.body_drift >= 0 && std::isfinite(s.body_drift)))
         throw std::invalid_argument("Invalid body drift");
+    if (!(s.mutation_adaptation >= 0 && std::isfinite(s.mutation_adaptation)))
+        throw std::invalid_argument("Invalid mutation adaptation");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -465,7 +467,8 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
     creature.brain =
-        mutate ? founder.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength)
+        mutate ? founder.brain.mutated(mutation_, settings_.mutation_chance * founder.mutation.chance,
+                                       settings_.mutation_strength * founder.mutation.strength)
                : founder.brain;
     creature.learned = creature.brain;
     creature.id = creature.parent = next_id_++;
@@ -476,6 +479,7 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.body = founder.body;
     creature.temperament = founder.temperament;
     creature.temperament.diligence = settings_.diligence;
+    creature.mutation = founder.mutation;
     return creature;
 }
 
@@ -1020,7 +1024,12 @@ void World::breed_and_die() {
         child.velocity = -parent.velocity;
         child.facing = -parent.facing;
         child.energy = settings_.birth_energy * mass;
-        child.brain = parent.brain.mutated(mutation_, settings_.mutation_chance, settings_.mutation_strength);
+        // How fast it changes it has from its parent, adapted first (Schwefel's order), so
+        // that its brain, body and temperament change by its own rates. At factors of 1 every
+        // product below is the setting itself, exactly.
+        child.mutation = adapted(parent.mutation, genome_, settings_.mutation_adaptation);
+        child.brain = parent.brain.mutated(mutation_, settings_.mutation_chance * child.mutation.chance,
+                                           settings_.mutation_strength * child.mutation.strength);
         child.learned = child.brain;
         child.id = next_id_++;
         child.parent = parent.id;
@@ -1038,10 +1047,11 @@ void World::breed_and_die() {
                     static_cast<float>(kinetra::standard_normal(trait_)) * settings_.diligence_drift,
                 0.f, 1.f);
         // Its body is its parent's, its genes drifted from a stream of their own.
-        child.body = drifted(parent.body, genome_, settings_.body_drift);
+        child.body = drifted(parent.body, genome_, settings_.body_drift * child.mutation.strength);
         // And its temperament, drifted from the same stream after its body.
         const float diligence = child.temperament.diligence;
-        child.temperament = drifted(parent.temperament, genome_, settings_.temperament_drift);
+        child.temperament =
+            drifted(parent.temperament, genome_, settings_.temperament_drift * child.mutation.strength);
         child.temperament.diligence = diligence;
         ++tally_.births;
         creatures_.push_back(child);
@@ -1234,11 +1244,13 @@ Census census(const World &world) {
     Census count;
     count.population = world.creatures().size();
     count.food = world.food().size();
-    double generations = 0, energy = 0, diligence = 0;
+    double generations = 0, energy = 0, diligence = 0, chance = 0, strength = 0;
     std::size_t grazers = 0;
     for (const auto &creature : world.creatures()) {
         generations += creature.generation;
         energy += creature.energy;
+        chance += creature.mutation.chance;
+        strength += creature.mutation.strength;
         count.max_generation = std::max(count.max_generation, creature.generation);
         if (creature.action.call > 0)
             ++count.calling;
@@ -1275,6 +1287,8 @@ Census census(const World &world) {
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));
         count.mean_energy = static_cast<float>(energy / static_cast<double>(count.population));
+        count.mutation_chance = static_cast<float>(chance / static_cast<double>(count.population));
+        count.mutation_strength = static_cast<float>(strength / static_cast<double>(count.population));
     }
     if (grazers > 0)
         count.diligence = static_cast<float>(diligence / static_cast<double>(grazers));

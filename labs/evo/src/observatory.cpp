@@ -209,6 +209,8 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
                     .number("diligence_drift", settings.diligence_drift)
                     .number("body_drift", settings.body_drift)
                     .number("temperament_drift", settings.temperament_drift)
+                    .flag("evolve_mutation", settings.mutation_adaptation > 0)
+                    .number("mutation_adaptation", settings.mutation_adaptation)
                     .number("imitation_rate", settings.imitation_rate)
                     .number("experience_rate", settings.experience_rate)
                     .number("lifespan", settings.lifespan)
@@ -328,7 +330,7 @@ void Observatory::observation(const World &world) {
     observed_at_ = world.seconds();
     struct Tribe {
         std::uint64_t living{};
-        double energy{}, generation{}, diligence{};
+        double energy{}, generation{}, diligence{}, mutation_chance{}, mutation_strength{};
         std::uint32_t max_generation{};
         std::array<std::uint64_t, craft_count> knowing{};
         std::set<std::pair<int, int>> cells;
@@ -342,6 +344,8 @@ void Observatory::observation(const World &world) {
         tribe.energy += creature.energy;
         tribe.generation += creature.generation;
         tribe.diligence += creature.temperament.diligence;
+        tribe.mutation_chance += creature.mutation.chance;
+        tribe.mutation_strength += creature.mutation.strength;
         tribe.max_generation = std::max(tribe.max_generation, creature.generation);
         for (std::size_t rung = 0; rung < craft_count; ++rung)
             if ((creature.know_how & static_cast<std::uint8_t>(ladder[rung])) != 0)
@@ -371,7 +375,9 @@ void Observatory::observation(const World &world) {
             .whole("caught", changes.caught)
             .number("energy", tribe.energy / living)
             .number("generation", tribe.generation / living)
-            .whole("max_generation", tribe.max_generation);
+            .whole("max_generation", tribe.max_generation)
+            .number("mutation_chance", tribe.living > 0 ? tribe.mutation_chance / living : 1)
+            .number("mutation_strength", tribe.living > 0 ? tribe.mutation_strength / living : 1);
         if (key.second == Role::grazer)
             line.table("knowing", craft_names, tribe.knowing)
                 .number("diligence", tribe.diligence / living)

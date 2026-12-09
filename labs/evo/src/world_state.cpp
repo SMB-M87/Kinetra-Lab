@@ -171,8 +171,8 @@ Brain brain_of(Line &line) {
     return Brain(genome);
 }
 
-void put_genes(Row &row, const Body &body, const Temperament &temperament) {
-    row.reals(genes_of(body, temperament));
+void put_genes(Row &row, const Body &body, const Temperament &temperament, const Mutation &mutation) {
+    row.reals(genes_of(body, temperament, mutation));
 }
 
 /// The genes beside a brain that put_genes() wrote: fewer than the list has leave the rest at
@@ -180,14 +180,14 @@ void put_genes(Row &row, const Body &body, const Temperament &temperament) {
 LineGenes genes_of(Line &line) {
     const auto text = line.word();
     if (text.size() % 8 != 0 || text.size() > line_gene_count * 8)
-        line.refuse("is not the genes of a body and a temperament");
+        line.refuse("is not the genes of a line");
     std::vector<float> genes(text.size() / 8);
     for (std::size_t gene = 0; gene < genes.size(); ++gene)
         genes[gene] =
             record::float_of(std::string_view(text).substr(gene * 8, 8), kind, "a gene beside a brain");
     const auto read = genes_from(genes);
     if (!read)
-        line.refuse("holds a gene of a body or a temperament out of its range");
+        line.refuse("holds a gene of a body, a temperament or a mutation out of its range");
     return *read;
 }
 
@@ -195,14 +195,14 @@ LineGenes genes_of(Line &line) {
 // the file does not compile.
 
 void put(std::ostream &out, const Founder &founder, bool with_genes) {
-    const auto &[brain, tribe, role, handicap, know_how, body, temperament] = founder;
+    const auto &[brain, tribe, role, handicap, know_how, body, temperament, mutation] = founder;
     Row row(out, "f");
     row.whole(tribe)
         .whole(static_cast<unsigned>(role))
         .whole(static_cast<unsigned>(handicap))
         .whole(know_how);
     if (with_genes)
-        put_genes(row, body, temperament);
+        put_genes(row, body, temperament, mutation);
     put_brain(row, brain);
 }
 
@@ -217,6 +217,7 @@ Founder founder_of(std::istream &in, bool with_genes) {
         const auto genes = genes_of(line);
         founder.body = genes.body;
         founder.temperament = genes.temperament;
+        founder.mutation = genes.mutation;
     }
     founder.brain = brain_of(line);
     return founder;
@@ -225,8 +226,8 @@ Founder founder_of(std::istream &in, bool with_genes) {
 void put(std::ostream &out, const Creature &creature, bool with_genes) {
     // The listener's last caller is inspection state. It is filled again at the next decision.
     const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, exploring,
-                 at_rift_gate, crafting, carried, cart, body, temperament, know_how, id, parent, generation,
-                 tribe, role, handicap, eaten, children, heard_from] = creature;
+                 at_rift_gate, crafting, carried, cart, body, temperament, mutation, know_how, id, parent,
+                 generation, tribe, role, handicap, eaten, children, heard_from] = creature;
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -237,7 +238,7 @@ void put(std::ostream &out, const Creature &creature, bool with_genes) {
     row.point(position).point(velocity).point(facing).real(energy).real(age);
     row.real(temperament.diligence);
     if (with_genes)
-        put_genes(row, body, temperament);
+        put_genes(row, body, temperament, mutation);
     row.real(action.forward).real(action.left).real(action.call);
     row.whole(static_cast<unsigned>(materials)).whole(static_cast<unsigned>(destination));
     row.real(memory.values()[0]).real(memory.values()[1]).time(ready_at);
@@ -279,6 +280,7 @@ Creature creature_of(std::istream &in, bool with_genes) {
         const float diligence = creature.temperament.diligence;
         creature.temperament = genes.temperament;
         creature.temperament.diligence = diligence;
+        creature.mutation = genes.mutation;
     }
     creature.action.forward = line.real();
     creature.action.left = line.real();
@@ -402,7 +404,9 @@ void World::store(std::ostream &out) const {
     const bool with_hand_fires = tally_.hand_fires > 0;
     // A world whose bodies are all today's, with a body stream that never drew, is written
     // as it was before bodies had genes.
-    const auto plain = [](const auto &holder) { return holder.body == Body{} && usual(holder.temperament); };
+    const auto plain = [](const auto &holder) {
+        return holder.body == Body{} && usual(holder.temperament) && usual(holder.mutation);
+    };
     const bool with_genes = !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);

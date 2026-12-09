@@ -1046,7 +1046,7 @@ TEST_CASE("the genes beside the brain read back in one list, and a gene out of i
     CHECK(evo::genes_of(body).size() == evo::body_gene_count);
     CHECK(evo::genes_of(body, {.diligence = 0.2f}).size() == evo::body_gene_count);
     const auto genes = evo::genes_of(body, temperament);
-    REQUIRE(genes.size() == evo::line_gene_count);
+    REQUIRE(genes.size() == evo::body_gene_count + 3);
     const auto read = evo::genes_from(genes);
     REQUIRE(read);
     CHECK(read->body == body);
@@ -1057,7 +1057,7 @@ TEST_CASE("the genes beside the brain read back in one list, and a gene out of i
     CHECK(evo::genes_from(std::span(genes).first(evo::body_gene_count))->temperament == evo::Temperament{});
     CHECK(evo::genes_from(std::span(genes).first(5))->temperament.boldness == 0.75f);
     CHECK(evo::genes_from(std::span(genes).first(5))->temperament.curiosity == 0.25f);
-    auto longer = genes;
+    auto longer = evo::genes_of(body, temperament, {.chance = 2});
     longer.push_back(1);
     CHECK_FALSE(evo::genes_from(longer));
     for (const auto &[index, value] : std::vector<std::pair<std::size_t, float>>{
@@ -1068,6 +1068,136 @@ TEST_CASE("the genes beside the brain read back in one list, and a gene out of i
         wrong[index] = value;
         CHECK_FALSE(evo::genes_from(wrong));
     }
+}
+
+TEST_CASE("a line's mutation factors follow its temperament in the list, which keeps its place (#650)") {
+    const evo::Mutation mutation{.chance = 0.5f, .strength = 2};
+    // Factors of 1 add no genes; others write the temperament too, at its defaults.
+    CHECK(evo::genes_of({}, {}, {}).size() == evo::body_gene_count);
+    const auto genes = evo::genes_of({}, {}, mutation);
+    REQUIRE(genes.size() == evo::line_gene_count);
+    const auto read = evo::genes_from(genes);
+    REQUIRE(read);
+    CHECK(read->mutation == mutation);
+    CHECK(read->temperament == evo::Temperament{});
+    CHECK(read->body == evo::Body{});
+    // A list of step 3 reads with factors of 1.
+    CHECK(evo::genes_from(std::span(genes).first(evo::line_gene_count - 2))->mutation == evo::Mutation{});
+    for (const auto &[index, value] : std::vector<std::pair<std::size_t, float>>{
+             {7, 0.124f}, {7, 8.01f}, {8, 0.f}, {8, 9.f}, {8, std::numeric_limits<float>::quiet_NaN()}}) {
+        CAPTURE(index);
+        CAPTURE(value);
+        auto wrong = genes;
+        wrong[index] = value;
+        CHECK_FALSE(evo::genes_from(wrong));
+    }
+    for (const float bound : evo::mutation_range) {
+        auto edge = genes;
+        edge[7] = edge[8] = bound;
+        CHECK(evo::genes_from(edge));
+    }
+}
+
+TEST_CASE("mutation factors adapt by log-normal steps within their range, and without adaptation draw "
+          "nothing (#650)") {
+    std::mt19937 random(11);
+    const auto before = random;
+    const evo::Mutation parent{.chance = 2, .strength = 0.5f};
+    CHECK(evo::adapted(parent, random, 0) == parent);
+    CHECK(random == before);
+    // A long line of descent with nothing selected: a random walk in the logarithm, which
+    // reaches both bounds and never leaves the range.
+    evo::Mutation line;
+    bool lowest = false, highest = false;
+    constexpr int generations = 20000;
+    for (int generation = 0; generation < generations; ++generation) {
+        const auto child = evo::adapted(line, random, 0.2f);
+        for (const float factor : {child.chance, child.strength}) {
+            REQUIRE(factor >= evo::mutation_range[0]);
+            REQUIRE(factor <= evo::mutation_range[1]);
+            lowest |= factor == evo::mutation_range[0];
+            highest |= factor == evo::mutation_range[1];
+        }
+        line = child;
+    }
+    CHECK(lowest);
+    CHECK(highest);
+    // One step from 1, many times: its logarithm has mean 0 and standard deviation 0.2.
+    double sum = 0, squares = 0;
+    constexpr int steps = 20000;
+    for (int step = 0; step < steps; ++step) {
+        const double value = std::log(static_cast<double>(evo::adapted({}, random, 0.2f).strength));
+        sum += value;
+        squares += value * value;
+    }
+    CHECK(sum / steps == doctest::Approx(0).epsilon(0.01).scale(1));
+    CHECK(std::sqrt(squares / steps) == doctest::Approx(0.2).epsilon(0.03));
+}
+
+TEST_CASE("a line's children mutate by its own rates (#650)") {
+    // Two lines of one brain and one body: one changes 32 times as fast as the other, in
+    // chance and in strength. Without adaptation every child keeps its line's factors.
+    std::vector<evo::Founder> lines{{chaser(), 0}, {chaser(), 1}};
+    lines[0].mutation = {.chance = 4, .strength = 4};
+    lines[1].mutation = {.chance = 0.125f, .strength = 0.125f};
+    evo::WorldSettings settings;
+    settings.body_drift = 0.05f;
+    evo::World world(settings, 9, lines);
+    run(world, 1800);
+    std::array<double, 2> brain_change{}, hue_change{};
+    std::array<std::size_t, 2> children{};
+    for (const auto &creature : world.creatures()) {
+        if (creature.generation == 0)
+            continue;
+        CHECK(creature.mutation == lines[creature.tribe].mutation);
+        const auto &given = lines[creature.tribe].brain.genome();
+        for (std::size_t gene = 0; gene < given.size(); ++gene)
+            brain_change[creature.tribe] += std::abs(creature.brain.genome()[gene] - given[gene]);
+        const float hue = std::min(creature.body.hue, 1 - creature.body.hue);
+        hue_change[creature.tribe] += hue;
+        ++children[creature.tribe];
+    }
+    REQUIRE(children[0] > 10);
+    REQUIRE(children[1] > 10);
+    const auto mean = [&](const std::array<double, 2> &sums, std::size_t tribe) {
+        return sums[tribe] / static_cast<double>(children[tribe]);
+    };
+    // A brain changes by chance times strength per gene and generation, a hue by strength.
+    CHECK(mean(brain_change, 0) > 100 * mean(brain_change, 1));
+    CHECK(mean(hue_change, 0) > 10 * mean(hue_change, 1));
+}
+
+TEST_CASE("without mutation adaptation every creature has its founder's factors (#650)") {
+    auto founders = wanderers(2);
+    founders[0].mutation = {.chance = 0.5f, .strength = 3};
+    evo::World world({}, 42, founders);
+    run(world, 900);
+    REQUIRE(world.tally().births > 0);
+    for (const auto &creature : world.creatures())
+        CHECK(creature.mutation == founders[0].mutation);
+}
+
+TEST_CASE("mutation factors adapt at birth, before a body's and temperament's draws, as recorded (#650)") {
+    const auto founders = wanderers(2);
+    evo::WorldSettings adapting;
+    adapting.mutation_adaptation = evo::evolved_mutation_adaptation;
+    evo::World world(adapting, 42, founders);
+    run(world, 900);
+    // Recorded with adaptation on, held on every platform: the meadow and the factors.
+    CHECK(world.creatures().size() == 101);
+    CHECK(fingerprint(world) == 7048460367099910354u);
+    kinetra_lab::testing::Fingerprint factors;
+    std::size_t changed = 0;
+    for (const auto &creature : world.creatures()) {
+        changed += evo::usual(creature.mutation) ? 0u : 1u;
+        CHECK(creature.mutation.chance >= evo::mutation_range[0]);
+        CHECK(creature.mutation.strength <= evo::mutation_range[1]);
+        factors.add(creature.mutation.chance);
+        factors.add(creature.mutation.strength);
+    }
+    CHECK(changed > 50);
+    CHECK(factors.value() == 12776084173819407660u);
+    CHECK(evo::census(world).mutation_chance != 1);
 }
 
 TEST_CASE("a temperament drifts within its ranges, and with no drift draws nothing (#650)") {
