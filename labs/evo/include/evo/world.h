@@ -598,6 +598,9 @@ class World {
         kinetra::SpatialGrid obstacles{places_cell};
         /// The indices of the last lookup, kept for their storage.
         std::vector<std::size_t> found;
+        /// The neighbors and obstacles of the creature being sensed, kept for their storage.
+        std::vector<Neighbor> near;
+        std::vector<kinetra::ConvexShape> obstacles_near;
     };
     /// World units per cell of the indices: about the reach of sight, so that a lookup of
     /// sight or hearing covers a few cells and each cell holds a few creatures.

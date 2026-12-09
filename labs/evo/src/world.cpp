@@ -522,7 +522,9 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     const float reach =
         std::max(settings_.sense.radii, settings_.sense.hearing_radii) * settings_.creature_radius;
     const float within = reach + 2 * settings_.creature_radius;
-    std::vector<Neighbor> near;
+    std::vector<Neighbor> own_near;
+    auto &near = places ? places->near : own_near;
+    near.clear();
     each_near(places ? &places->creatures : static_cast<const kinetra::PointIndex *>(nullptr),
               places ? places->found : none, creatures_.size(), creature.position, within,
               [&](std::size_t index) {
@@ -539,14 +541,28 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     sensor.max_speed = settings_.max_speed;
     sensor.hunger = std::clamp(1 - creature.energy / settings_.energy_limit, 0.f, 1.f);
     sensor.attractor = attractor_near(creature, places);
-    std::vector<kinetra::ConvexShape> local_obstacles;
+    // A shape holds room for 128 points, over a kilobyte, so the obstacles near are written
+    // into shapes kept from the creature before instead of into new ones (#649); sense() reads
+    // only a shape's first `count` points.
+    std::vector<kinetra::ConvexShape> own_obstacles;
+    auto &local_obstacles = places ? places->obstacles_near : own_obstacles;
+    std::size_t used = 0;
+    const auto next_obstacle = [&]() -> kinetra::ConvexShape & {
+        if (used == local_obstacles.size())
+            local_obstacles.emplace_back();
+        return local_obstacles[used++];
+    };
     if (open_) {
         const float radius = settings_.creature_radius;
         const float sight = (1 + settings_.sense.radii) * radius;
         const auto area = kinetra::Aabb{creature.position, creature.position}.expanded({sight, sight});
         open_->each(area, [&](const OpenTile &tile) {
-            if (tile.rock.radius > 0)
-                local_obstacles.push_back(round_shape(tile.rock.position, tile.rock.radius));
+            if (tile.rock.radius > 0) {
+                auto &shape = next_obstacle();
+                shape.points[0] = tile.rock.position;
+                shape.count = 1;
+                shape.radius = tile.rock.radius;
+            }
         });
     }
     bool local = open_.has_value();
@@ -555,10 +571,10 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
         // so beyond a sight and a body's radius from its center; the rest keep their order.
         const float beyond = (1 + settings_.sense.radii) * settings_.creature_radius;
         each_near(&places->obstacles, places->found, obstacles_.size(), creature.position, beyond,
-                  [&](std::size_t index) { local_obstacles.push_back(obstacles_[index]); });
+                  [&](std::size_t index) { next_obstacle() = obstacles_[index]; });
         local = true;
     }
-    const auto shapes = local ? std::span<const kinetra::ConvexShape>(local_obstacles)
+    const auto shapes = local ? std::span<const kinetra::ConvexShape>(local_obstacles.data(), used)
                               : std::span<const kinetra::ConvexShape>(obstacles_);
     auto felt = sense(sensor, near, shapes, settings_.sense, heard_from);
     if (creature.handicap == Handicap::deaf) {

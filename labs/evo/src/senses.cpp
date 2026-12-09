@@ -82,7 +82,11 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
             danger = std::max(danger, near);
         }
     }
-    kinetra::ConvexShape self;
+    if (obstacles.empty())
+        return out;
+    // A shape holds room for 128 points, over a kilobyte: one kept per thread is written
+    // instead of a new one cleared for every call (#649). Only its first point counts.
+    thread_local kinetra::ConvexShape self;
     self.points[0] = sensor.position;
     self.count = 1;
     self.radius = sensor.radius;
