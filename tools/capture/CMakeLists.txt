@@ -15,6 +15,13 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
         set_tests_properties(kinetra_capture_release_stream PROPERTIES LABELS "unit;slow" TIMEOUT 300
             ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
+        # The v0.3.0 energy shot's world grown to the minute that turns over in it (#653).
+        add_test(NAME kinetra_capture_release_energy
+            COMMAND ${Python3_EXECUTABLE} -B -m unittest
+                test_release_shots.ReleaseShots.test_the_energy_shot_turns_over_a_minute_with_light_and_catches
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+        set_tests_properties(kinetra_capture_release_energy PROPERTIES LABELS "unit;slow" TIMEOUT 600
+            ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
     endif()
 endif()
 
