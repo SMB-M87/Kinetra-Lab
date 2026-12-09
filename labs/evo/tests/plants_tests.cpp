@@ -405,6 +405,38 @@ TEST_CASE("a flow meadow is deterministic and its fingerprint is recorded") {
     CHECK(hash.value() == 8832890574540451369u);
 }
 
+TEST_CASE("a settling open world of flow is deterministic and its fingerprint is recorded") {
+    auto settings = flow_meadow();
+    settings.habitat = evo::Habitat::open;
+    settings.settling = true;
+    settings.hunters = 4;
+    const auto founders = wanderers(6);
+    evo::World first(settings, 6, founders), second(settings, 6, founders);
+    run(first, 120 * ticks_per_second);
+    run(second, 120 * ticks_per_second);
+    kinetra_lab::testing::Fingerprint hash;
+    for (const auto &creature : first.creatures()) {
+        hash.add(creature.position);
+        hash.add(creature.energy);
+        hash.add(std::uint64_t{creature.id});
+        hash.add(static_cast<std::uint64_t>(creature.grains));
+    }
+    for (const auto piece : first.food())
+        hash.add(piece);
+    const auto &ledger = first.plants()->ledger();
+    for (const auto value :
+         {ledger.light, ledger.plants, ledger.fruit, ledger.litter, ledger.heat, ledger.eaten,
+          ledger.explored, ledger.soil, ledger.lost_grains, ledger.weathered})
+        hash.add(static_cast<std::uint64_t>(value));
+    hash.add(first.plants()->sleeps());
+    hash.add(static_cast<std::uint64_t>(first.plants()->blocks().size()));
+    hash.add(static_cast<std::uint64_t>(first.camps().size()));
+    hash.add(first.tally().births);
+    CHECK(first.food().size() == second.food().size());
+    CHECK(ledger.light == second.plants()->ledger().light);
+    CHECK(hash.value() == 16203415060486592962u);
+}
+
 TEST_CASE("a death puts the body's energy and grains into the litter of its cell") {
     evo::FlowSettings flow;
     flow.plants_at_start = 0;

@@ -646,16 +646,26 @@ TEST_CASE("under flow the open world draws its plants, and a working kiln's smok
         world.tick();
     REQUIRE(world.camps()[0].kiln);
     const auto center = world.camps()[0].kiln->center;
-    const auto field = world.camps()[0].field;
-    // A cell of ground in the smoke and one beyond it, with nothing lying or walking on them.
+    // A cell of ground in the smoke and one beyond it, with nothing lying, walking or built on
+    // them, and outside the camp's trodden ground and its fire's light, which cover the plants.
     const auto free = [&](Vec2 at) {
-        return std::ranges::none_of(world.food(),
-                                    [&](Vec2 piece) { return kinetra::distance(piece, at) < 0.6f; }) &&
-               std::ranges::none_of(world.creatures(),
-                                    [&](const evo::Creature &creature) {
-                                        return kinetra::distance(creature.position, at) < 1.5f;
-                                    }) &&
-               (!field || kinetra::distance(field->center, at) > settings.field_radius + 1);
+        const auto near = [&](Vec2 point, float reach) { return kinetra::distance(point, at) < reach; };
+        const bool loose =
+            std::ranges::any_of(world.food(), [&](Vec2 piece) { return near(piece, 0.5f); }) ||
+            std::ranges::any_of(world.materials(),
+                                [&](const evo::Loose &piece) { return near(piece.position, 0.5f); }) ||
+            std::ranges::any_of(world.creatures(),
+                                [&](const evo::Creature &creature) { return near(creature.position, 1); });
+        const bool built = std::ranges::any_of(world.camps(), [&](const evo::Camp &other) {
+            bool covered = (other.fire && near(other.center, settings.fire_glow + 0.3f)) ||
+                           near(other.center, settings.camp_radius + 0.3f) ||
+                           (other.field && near(other.field->center, settings.field_radius + 0.5f)) ||
+                           (other.kiln && near(other.kiln->center, 1.5f));
+            for (std::size_t hut = 0; hut < other.hut_count; ++hut)
+                covered |= near(other.huts[hut], settings.hut_shelter + 0.3f);
+            return covered;
+        });
+        return !loose && !built;
     };
     std::optional<Vec2> smoked, clear;
     for (const auto &block : world.plants()->blocks())
@@ -665,7 +675,7 @@ TEST_CASE("under flow the open world draws its plants, and a working kiln's smok
             const float away = kinetra::distance(at, center);
             if (!block.awake || block.ground.at(cell) == 0 || !free(at))
                 continue;
-            if (!smoked && away < settings.smoke_reach - 2)
+            if (!smoked && away < settings.smoke_reach - 1)
                 smoked = at;
             if (!clear && away > settings.smoke_reach + 4 && away < settings.smoke_reach + 8)
                 clear = at;

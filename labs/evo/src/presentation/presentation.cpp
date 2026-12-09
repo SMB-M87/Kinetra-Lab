@@ -127,14 +127,16 @@ void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float 
 }
 
 /// The ground of the camps, below everything that lies or walks on it: the smoke of a kiln
-/// that works as gray ground inside a gray ring, the light of a fire as warmer ground over
-/// it, and the camp as trodden ground with a ring in its tribe's color.
+/// that works as gray ground inside a gray ring (under flow only the ring: the plant layer
+/// shows what the smoke does), the light of a fire as warmer ground over it, and the camp as
+/// trodden ground with a ring in its tribe's color.
 void draw_camp_grounds(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
     for (const auto &camp : world.camps())
         if (camp.kiln && camp.kiln->working) {
-            renderer.circle(camp.kiln->center, settings.smoke_reach, smoke_floor);
+            if (!world.plants())
+                renderer.circle(camp.kiln->center, settings.smoke_reach, smoke_floor);
             kinetra::draw_debug_circle(runtime, camp.kiln->center, settings.smoke_reach, smoke_color);
         }
     for (const auto &camp : world.camps())
