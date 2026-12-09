@@ -136,9 +136,9 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
 TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
     kinetra::Runtime runtime("Evo minds", 1280, 800);
     runtime.reader().read_back(true);
-    // A mind whose first unit holds what it felt for sixteen decisions; the second is fast.
+    // A mind whose first unit holds what it felt for about seventeen decisions; the second is fast.
     auto genes = evo::Brain{}.as(evo::BrainKind::mind).genome();
-    genes[evo::mind::times] = 16;
+    genes[evo::mind::times] = 0.5f;
     auto settings = evo::testing::bare(1, 0);
     settings.brain_kind = evo::BrainKind::mind;
     const std::vector<evo::Founder> founders{{evo::Brain(evo::BrainKind::mind, genes), 0}};

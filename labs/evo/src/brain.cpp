@@ -26,9 +26,11 @@ float squash_slope(float y) {
 
 using Hidden = std::array<float, hidden_count>;
 
-/// A time constant gene as a mind reads it, within [mind::least_time, mind::most_time].
+/// The time constant of a gene, within [mind::least_time, mind::most_time]: exactly the least
+/// at a gene of zero.
 float time_of(float gene) {
-    return gene < mind::least_time ? mind::least_time : (gene > mind::most_time ? mind::most_time : gene);
+    const float square = gene * gene;
+    return mind::least_time + (mind::most_time - mind::least_time) * (square < 1 ? square : 1);
 }
 
 /// The sum of every hidden unit over the senses, as a reflex brain takes it.
@@ -136,8 +138,8 @@ Brain Brain::as(BrainKind kind) const {
     if (kind == BrainKind::reflex)
         throw std::invalid_argument("A mind does not convert to a reflex brain");
     auto genes = genome_;
-    genes.resize(mind::times, 0.f);
-    genes.resize(mind::count, 1.f);
+    // Temperament and recurrent weights zero, and time constant genes zero: a time constant of 1.
+    genes.resize(mind::count, 0.f);
     return {BrainKind::mind, std::move(genes)};
 }
 
