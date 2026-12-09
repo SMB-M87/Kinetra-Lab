@@ -4,9 +4,11 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -362,4 +364,46 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
     CHECK(application.world().food().size() > before);
     CHECK(application.status().find(" scattered " + std::to_string(application.world().tally().scattered)) !=
           std::string::npos);
+}
+
+TEST_CASE("a frame remembers where each creature stood when its ticks began, for the trail at speed (#627)") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    CHECK_FALSE(application.trail_start(application.world().creatures().front().id));
+    // At sixty times real time a frame of a sixtieth of a second runs a simulated second.
+    std::vector<std::pair<std::uint32_t, kinetra::Vec2>> before;
+    for (const auto &creature : application.world().creatures())
+        before.emplace_back(creature.id, creature.position);
+    application.ups = 60 * evo::Application::real_time_ups;
+    application.advance(1.0 / 60, {}, camera);
+    REQUIRE(application.ticks_run() == 60);
+    std::size_t far = 0;
+    for (const auto &[id, position] : before) {
+        const auto *creature = [&]() -> const evo::Creature * {
+            for (const auto &living : application.world().creatures())
+                if (living.id == id)
+                    return &living;
+            return nullptr;
+        }();
+        if (!creature)
+            continue;
+        const auto start = application.trail_start(id);
+        REQUIRE(start);
+        CHECK(*start == position);
+        far += kinetra::distance(position, creature->position) >
+               2 * application.world().settings().creature_radius;
+    }
+    // Most went farther in one frame than a body's width: what the window draws as trails.
+    CHECK(far > before.size() / 2);
+    // A child born in the frame had no place when it began.
+    const auto newest = application.world().creatures().back().id;
+    if (newest > before.back().first)
+        CHECK_FALSE(application.trail_start(newest));
+    // A paused frame keeps the trails of the last frame that ran; a restart forgets them.
+    application.paused = true;
+    application.advance(1.0 / 60, {}, camera);
+    CHECK(application.trail_start(before.front().first) == before.front().second);
+    application.restart();
+    CHECK_FALSE(application.trail_start(before.front().first));
 }

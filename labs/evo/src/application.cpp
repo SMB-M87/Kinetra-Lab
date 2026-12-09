@@ -116,10 +116,20 @@ void Application::restart() {
     clear_selection();
     return_to_overview_ = false;
     names_.clear();
+    trail_starts_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
     fitted_ = false;
     sample();
+}
+
+std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
+    // Creatures are kept oldest first, and a newer one has a higher id.
+    const auto found =
+        std::ranges::lower_bound(trail_starts_, id, {}, [](const auto &start) { return start.first; });
+    if (found == trail_starts_.end() || found->first != id)
+        return std::nullopt;
+    return found->second;
 }
 
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
@@ -169,6 +179,11 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const auto ticks = run_.advance(elapsed, tick_limit, mode);
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool gate_was_closed = world_.rift_gate().has_value();
+    if (ticks > 0) {
+        trail_starts_.clear();
+        for (const auto &creature : world_.creatures())
+            trail_starts_.emplace_back(creature.id, creature.position);
+    }
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         world_.tick();
         if (world_.ticks() >= next_sample_tick_)

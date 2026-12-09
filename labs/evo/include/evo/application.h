@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace evo {
@@ -96,6 +97,10 @@ class Application {
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     /// Ticks the last advance() ran.
     std::uint64_t ticks_run() const { return run_.ticks(); }
+    /// Where the creature with `id` stood when the last advance() that ran ticks began them,
+    /// if it lived then: the start of the trail the window draws behind a creature that went
+    /// far in one frame (#627). Empty after restart() until ticks run.
+    std::optional<kinetra::Vec2> trail_start(std::uint32_t id) const;
     /// Asks a paused meadow for exactly one tick at the next advance().
     void request_single_tick() { step_requested_ = true; }
     /// Starts the meadow again: from its founders with the next seed, or, for a session of
@@ -146,6 +151,9 @@ class Application {
     std::unordered_map<std::uint32_t, std::string> names_;
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};
+    /// Ids and places of the living when the last advance() that ran ticks began them, in
+    /// the world's order, which is by id (trail_start()).
+    std::vector<std::pair<std::uint32_t, kinetra::Vec2>> trail_starts_;
 
     void select(kinetra::Vec2 point);
     void sample();
