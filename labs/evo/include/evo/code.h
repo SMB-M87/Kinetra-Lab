@@ -16,31 +16,35 @@ namespace evo {
 /// the scale, rounded), and a 32-bit FNV-1a checksum of all that. A brain of 435 genes is
 /// about 600 characters.
 ///
-/// A creature whose body differs from today's (evo::Body) is written as `EVO2-`, which after
-/// the genes of the brain holds the number of the body's genes, a byte, and each of them as
-/// the four bytes of a float, exactly, before the checksum; a body of today's genes is still
-/// written as `EVO1-`, so a code shared before bodies had genes shares as it was.
+/// A creature whose body or temperament differs from today's (evo/genes.h) is written as
+/// `EVO2-`, which after the genes of the brain holds the number of its genes beside the brain,
+/// a byte, and each of them as the four bytes of a float, exactly, before the checksum, in the
+/// order of evo::genes_of(): the body's four, and the temperament's three only when they are
+/// not the defaults. A creature of today's genes is still written as `EVO1-`, so a code shared
+/// before bodies had genes shares as it was, and one of step 2's bodies as it was.
 ///
 /// A code keeps a brain to within half a scale step per gene, so a decoded brain decides
 /// almost, not exactly, as the original did; encoding a decoded brain gives the same code.
 /// A tribe is not kept: who the creature duels with gives it one.
-std::string encode(const Brain &brain, Role role, const Body &body = {});
+std::string encode(const Brain &brain, Role role, const Body &body = {}, const Temperament &temperament = {});
 
 /// What a code holds.
 struct Decoded {
     Brain brain;
     Role role{Role::grazer};
-    /// Today's body for an `EVO1-` code.
+    /// Today's body and temperament for an `EVO1-` code; today's temperament for an `EVO2-`
+    /// code of four genes. Its diligence is 0: a code does not carry it.
     Body body{};
+    Temperament temperament{};
 };
 
 /// Reads a code that encode() wrote; spaces and line breaks around it and within it are
 /// ignored, so a code that a mail program wrapped still reads. Throws std::invalid_argument
 /// that says what is wrong for anything else: neither `EVO1-` nor `EVO2-`, a character
 /// outside the alphabet, a length that is not this layout's, a brain of another layout, a
-/// checksum that does not match (a character changed), an unknown role, more genes of a body
-/// than this program knows, or a gene of a body out of its range (evo::body_of). Genes of a
-/// body that a code lacks keep their defaults.
+/// checksum that does not match (a character changed), an unknown role, more genes beside the
+/// brain than this program knows, or a gene out of its range (evo::genes_from). Genes that a
+/// code lacks keep their defaults.
 Decoded decode(std::string_view code);
 
 } // namespace evo

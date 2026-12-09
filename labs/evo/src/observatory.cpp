@@ -208,6 +208,7 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
                     .whole("crafts", static_cast<std::uint64_t>(settings.crafts))
                     .number("diligence_drift", settings.diligence_drift)
                     .number("body_drift", settings.body_drift)
+                    .number("temperament_drift", settings.temperament_drift)
                     .number("imitation_rate", settings.imitation_rate)
                     .number("experience_rate", settings.experience_rate)
                     .number("lifespan", settings.lifespan)

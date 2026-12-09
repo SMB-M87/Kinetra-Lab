@@ -112,3 +112,27 @@ TEST_CASE("an EVO2 code that is not one is refused with what is wrong (#650)") {
     // A hue outside [0, 1) is out of its range, with a checksum that matches.
     check_refused(evo::encode(grown_brain(12), evo::Role::grazer, {.hue = 1.5f}), "out of its range");
 }
+
+TEST_CASE("a creature of another temperament shares as EVO2 with seven genes and keeps them exactly (#650)") {
+    const auto brain = grown_brain(13);
+    const evo::Temperament temperament{.boldness = 0.625f, .curiosity = 0.875f, .sociability = 1.75f};
+    const evo::Body body{.size = 0.75f, .elongation = 2.5f, .hue = 0.5f, .pattern = 0.25f};
+    for (const auto &given : {evo::Body{}, body}) {
+        const auto code = evo::encode(brain, evo::Role::grazer, given, temperament);
+        CHECK(code.starts_with("EVO2-"));
+        const auto decoded = evo::decode(code);
+        CHECK(decoded.body == given);
+        CHECK(decoded.temperament == temperament);
+        CHECK(evo::encode(decoded.brain, decoded.role, decoded.body, decoded.temperament) == code);
+    }
+    // A code of step 2, four genes of a body, reads with today's temperament; diligence is not
+    // carried, so a temperament that differs only in it shares as today's.
+    const auto bodily = evo::encode(brain, evo::Role::grazer, body);
+    CHECK(evo::decode(bodily).temperament == evo::Temperament{});
+    CHECK(evo::encode(brain, evo::Role::grazer, body, {.diligence = 0.5f}) == bodily);
+    CHECK(evo::encode(brain, evo::Role::grazer, {}, {.diligence = 0.5f}) ==
+          evo::encode(brain, evo::Role::grazer));
+    // Seven genes are three more bytes' worth of floats than four: 12 bytes, 16 characters.
+    CHECK(evo::encode(brain, evo::Role::grazer, body, temperament).size() == bodily.size() + 16);
+    check_refused(evo::encode(brain, evo::Role::grazer, {}, {.curiosity = 1.5f}), "out of its range");
+}

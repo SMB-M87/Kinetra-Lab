@@ -289,10 +289,16 @@ World::Cost World::cost_of(Craft craft) const {
 }
 
 bool World::hunter_in_sight(const Creature &creature) const {
-    const float sight = (settings_.sense.radii + 2) * settings_.creature_radius;
+    // Boldness shortens the reach at which a hunter is a threat; at boldness 1 it is today's.
+    const float sight =
+        (settings_.sense.radii + 2) * settings_.creature_radius * (2 - creature.temperament.boldness);
     return std::any_of(creatures_.begin(), creatures_.end(), [&](const Creature &other) {
         return other.role == Role::hunter && kinetra::distance(other.position, creature.position) < sight;
     });
+}
+
+float World::home_range(const Creature &creature) const {
+    return settings_.camp_spacing * creature.temperament.sociability;
 }
 
 float World::haul_reach() const {
@@ -337,7 +343,7 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
         return std::nullopt;
     const auto home_index = home_of(creature);
     const Camp *home = home_index ? &camps_[*home_index] : nullptr;
-    const bool near = home && kinetra::distance(home->center, creature.position) < settings_.camp_spacing;
+    const bool near = home && kinetra::distance(home->center, creature.position) < home_range(creature);
     // With a hunter in sight, a creature goes to the fire of its camp if it knows fire, or
     // to the nearest hut there if it knows building.
     if (near && hunter_in_sight(creature)) {
@@ -406,7 +412,7 @@ void World::settle(Creature &creature) {
     }
     // With full hands and no camp of its tribe near, it founds one where it stands.
     const bool near =
-        home && kinetra::distance(camps_[*home].center, creature.position) < settings_.camp_spacing;
+        home && kinetra::distance(camps_[*home].center, creature.position) < home_range(creature);
     if (!near && held(creature) >= carry_limit && camp_fits(creature.position)) {
         Camp camp;
         camp.center = creature.position;

@@ -41,7 +41,8 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled | --graduates] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--settle [--crafts N] "
+    "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
+    "[--settle [--crafts N] "
     "[--diligence X] "
     "[--drift X]] "
     "[--handicap "
@@ -58,7 +59,8 @@ constexpr const char *usage =
     "       kinetra_evo --speed-table [--seed N] [--seconds N]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
     "[--observe DIR] | "
-    "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X]\n"
+    "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
+    "[--temperament-drift X]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
@@ -636,7 +638,7 @@ void print_code(const evo::World &world) {
     std::cout << "Code of creature " << best->id << " (tribe " << static_cast<unsigned>(best->tribe) << ", "
               << (best->role == evo::Role::hunter ? "hunter" : "grazer") << ", generation "
               << best->generation << ", " << best->children << " children):\n"
-              << evo::encode(best->brain, best->role, best->body) << '\n';
+              << evo::encode(best->brain, best->role, best->body, best->temperament) << '\n';
 }
 
 /// Runs a meadow without a window for `seconds` simulated seconds and prints its census
@@ -732,7 +734,7 @@ int main(int argc, char **argv) {
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false, no_bodies = false;
         std::optional<int> crafts;
-        std::optional<float> diligence, drift, body_drift;
+        std::optional<float> diligence, drift, body_drift, temperament_drift;
         std::optional<evo::Handicap> handicap;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -837,6 +839,9 @@ int main(int argc, char **argv) {
                 drift = kinetra_lab::number_argument<float>(argv[++i], "Invalid drift", 0.f, 1.f);
             else if (option == "--body-drift" && i + 1 < argc)
                 body_drift = kinetra_lab::number_argument<float>(argv[++i], "Invalid body drift", 0.f, 1.f);
+            else if (option == "--temperament-drift" && i + 1 < argc)
+                temperament_drift =
+                    kinetra_lab::number_argument<float>(argv[++i], "Invalid temperament drift", 0.f, 1.f);
             else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -867,7 +872,7 @@ int main(int argc, char **argv) {
         if (tournament) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || no_bodies || body_drift || observe)
+                handicap || settle || no_bodies || body_drift || temperament_drift || observe)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -884,7 +889,7 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || tools || patches || imitation || experience || no_bodies ||
-                body_drift || observe)
+                body_drift || temperament_drift || observe)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -914,7 +919,7 @@ int main(int argc, char **argv) {
                                         "--seconds, --report, "
                                         "--save, --save-every, --save-world, --observe, --code, --frames, "
                                         "--record, --speed, --brain, --imitation, --experience, "
-                                        "--no-bodies and --body-drift");
+                                        "--no-bodies, --body-drift and --temperament-drift");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -952,6 +957,8 @@ int main(int argc, char **argv) {
                 rules.bodies = false;
             if (body_drift)
                 rules.body_drift = *body_drift;
+            if (temperament_drift)
+                rules.temperament_drift = *temperament_drift;
         };
         // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;

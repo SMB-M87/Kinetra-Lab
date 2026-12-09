@@ -7,23 +7,48 @@
 
 namespace evo {
 
-std::array<float, body_gene_count> genes_of(const Body &body) {
-    return {body.size, body.elongation, body.hue, body.pattern};
+bool usual(const Temperament &temperament) {
+    const Temperament defaults;
+    return temperament.boldness == defaults.boldness && temperament.curiosity == defaults.curiosity &&
+           temperament.sociability == defaults.sociability;
 }
 
-std::optional<Body> body_of(std::span<const float> genes) {
-    if (genes.size() > body_gene_count)
+std::vector<float> genes_of(const Body &body, const Temperament &temperament) {
+    std::vector<float> genes{body.size, body.elongation, body.hue, body.pattern};
+    if (!usual(temperament))
+        genes.insert(genes.end(), {temperament.boldness, temperament.curiosity, temperament.sociability});
+    return genes;
+}
+
+std::optional<LineGenes> genes_from(std::span<const float> genes) {
+    if (genes.size() > line_gene_count)
         return std::nullopt;
-    auto values = genes_of(Body{});
+    const LineGenes defaults;
+    std::array<float, line_gene_count> values{defaults.body.size,
+                                              defaults.body.elongation,
+                                              defaults.body.hue,
+                                              defaults.body.pattern,
+                                              defaults.temperament.boldness,
+                                              defaults.temperament.curiosity,
+                                              defaults.temperament.sociability};
     std::ranges::copy(genes, values.begin());
-    const Body body{values[0], values[1], values[2], values[3]};
+    LineGenes read;
+    read.body = {values[0], values[1], values[2], values[3]};
+    read.temperament.boldness = values[4];
+    read.temperament.curiosity = values[5];
+    read.temperament.sociability = values[6];
     const auto within = [](float value, const float (&range)[2]) {
         return value >= range[0] && value <= range[1];
     };
+    const auto &body = read.body;
+    const auto &temperament = read.temperament;
     if (!within(body.size, size_range) || !within(body.elongation, elongation_range) ||
-        !(body.hue >= 0 && body.hue < 1) || !(body.pattern >= 0 && body.pattern <= 1))
+        !(body.hue >= 0 && body.hue < 1) || !(body.pattern >= 0 && body.pattern <= 1) ||
+        !within(temperament.boldness, boldness_range) ||
+        !(temperament.curiosity >= 0 && temperament.curiosity <= 1) ||
+        !within(temperament.sociability, sociability_range))
         return std::nullopt;
-    return body;
+    return read;
 }
 
 BodyScale scale_of(const Body &body) {
@@ -55,6 +80,19 @@ Body drifted(const Body &body, std::mt19937 &random, float drift) {
     child.pattern = step(body.pattern, 0, 1);
     child.size = step(body.size, size_range[0], size_range[1]);
     child.elongation = step(body.elongation, elongation_range[0], elongation_range[1]);
+    return child;
+}
+
+Temperament drifted(const Temperament &temperament, std::mt19937 &random, float drift) {
+    if (drift <= 0)
+        return temperament;
+    const auto step = [&](float gene, float low, float high) {
+        return std::clamp(gene + static_cast<float>(kinetra::standard_normal(random)) * drift, low, high);
+    };
+    Temperament child = temperament;
+    child.boldness = step(temperament.boldness, boldness_range[0], boldness_range[1]);
+    child.curiosity = step(temperament.curiosity, 0, 1);
+    child.sociability = step(temperament.sociability, sociability_range[0], sociability_range[1]);
     return child;
 }
 

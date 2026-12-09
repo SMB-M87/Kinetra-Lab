@@ -5,6 +5,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <vector>
 
 namespace evo {
 
@@ -32,7 +33,7 @@ struct Body {
 };
 
 /// The sizes and elongations a body can have: drift keeps a gene within its range, and
-/// body_of() refuses one outside it.
+/// genes_from() refuses one outside it.
 inline constexpr float size_range[2]{0.5f, 2}, elongation_range[2]{1, 3};
 
 /// What a body's size and elongation do (#650), as factors of WorldSettings' values for the
@@ -63,28 +64,76 @@ struct BodyScale {
 /// mass^(1/4) is sqrt(size): square roots alone, correctly rounded on every compiler.
 BodyScale scale_of(const Body &body);
 
-/// Genes of a body in the order the formats store them: size, elongation, hue, pattern. A
-/// gene added later goes at the end, and a reader fills the genes a file lacks with their
-/// defaults, so a file of fewer genes still reads.
-inline constexpr std::size_t body_gene_count = 4;
-std::array<float, body_gene_count> genes_of(const Body &body);
-/// The body that `genes` describe, the first of them in the order of genes_of(); a gene
-/// that `genes` lacks keeps its default. Nothing when there are more genes than a body has,
-/// or when a gene is out of its range: a size outside size_range, an elongation outside
-/// elongation_range, a hue outside [0, 1) or a pattern outside [0, 1].
-std::optional<Body> body_of(std::span<const float> genes);
-
-/// How a creature tends to behave. Diligence is how much a grazer of a settling world works
-/// (WorldSettings::diligence); a founder takes it from the world's settings, so it is not
-/// part of a founder or a code.
+/// How a creature tends to behave, after the boldness-shyness axis that animal behaviour
+/// research measures (#650). Its genes set the thresholds of the fixed jobs, so that two
+/// creatures with one brain still act differently; the brain does not read them. Each starts
+/// at the value that gives the world as it was before the genes existed.
 struct Temperament {
+    /// How much a grazer of a settling world works (WorldSettings::diligence). A founder takes
+    /// it from the world's settings and a child from its parent, changed by
+    /// WorldSettings::diligence_drift from a stream of its own; it is not one of the genes a
+    /// line carries in its founder or its code.
     float diligence{};
+    /// How close a grazer of a settling world works to a hunter, within boldness_range: it
+    /// sees a hunter as a threat within (2 - boldness) times the reach of
+    /// World::hunter_in_sight(), so a bold one goes on working where a shy one walks to its fire.
+    float boldness{1};
+    /// How often it tries a move beside its brain's in experience mode
+    /// (WorldSettings::experience_rate, #552): the chance at each decision, within [0, 1].
+    float curiosity{.25f};
+    /// How far from its camp a grazer of a settling world still counts as home, as a share of
+    /// WorldSettings::camp_spacing within sociability_range: a solitary one stops walking home
+    /// to the fire, the carts and the field, and founds a camp of its own, nearer its camp than
+    /// a sociable one does.
+    float sociability{1};
+
+    bool operator==(const Temperament &) const = default;
 };
+
+/// The boldness and sociability a temperament can have: drift keeps a gene within its range,
+/// and genes_from() refuses one outside it.
+inline constexpr float boldness_range[2]{.5f, 1.5f}, sociability_range[2]{.5f, 2};
+
+/// Whether the genes a line carries of `temperament` (all but its diligence) are the defaults.
+bool usual(const Temperament &temperament);
+
+/// Genes beside the brain that a line carries, in the order the formats store them as one
+/// list: the body's size, elongation, hue and pattern, then the temperament's boldness,
+/// curiosity and sociability. A gene added later goes at the end, and a reader fills the genes
+/// a file lacks with their defaults, so a file of fewer genes still reads and a new gene needs
+/// no new version.
+inline constexpr std::size_t body_gene_count = 4, line_gene_count = body_gene_count + 3;
+
+/// The genes beside the brain of a line.
+struct LineGenes {
+    Body body{};
+    /// Its diligence is not among them and stays 0.
+    Temperament temperament{};
+
+    bool operator==(const LineGenes &) const = default;
+};
+
+/// The genes of `body` and `temperament` in the order of the list: the body's four, and the
+/// temperament's three only when it is not usual(), so that a file whose temperaments are all
+/// the defaults is written as it was before temperaments were genes.
+std::vector<float> genes_of(const Body &body, const Temperament &temperament = {});
+/// What `genes` describe, the first of them in the list's order; a gene that `genes` lacks
+/// keeps its default. Nothing when there are more genes than the list has, or when a gene is
+/// out of its range: a size outside size_range, an elongation outside elongation_range, a hue
+/// outside [0, 1), a pattern outside [0, 1], a boldness outside boldness_range, a curiosity
+/// outside [0, 1] or a sociability outside sociability_range.
+std::optional<LineGenes> genes_from(std::span<const float> genes);
 
 /// `body` of a child: its hue turned, its pattern, size and elongation moved by normal steps of
 /// standard deviation `drift`, a draw of `random` each, in that order; the hue wraps around the
 /// wheel and every other gene stays within its range. With a drift of zero `body` itself, and
 /// nothing is drawn.
 Body drifted(const Body &body, std::mt19937 &random, float drift);
+
+/// `temperament` of a child: its boldness, curiosity and sociability moved by normal steps of
+/// standard deviation `drift`, a draw of `random` each, in that order, each kept within its
+/// range; its diligence is left as it is. With a drift of zero `temperament` itself, and
+/// nothing is drawn.
+Temperament drifted(const Temperament &temperament, std::mt19937 &random, float drift);
 
 } // namespace evo

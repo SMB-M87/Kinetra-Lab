@@ -12,7 +12,8 @@ namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-snapshot", layout = "senses";
 /// Version 2 added the role after the tribe, version 3 the number of outputs to the layout,
-/// version 4 the genes of each body after its brain (evo/genes.h). A snapshot is written in
+/// version 4 the genes of each body after its brain (evo/genes.h), and of its temperament when
+/// they are not the defaults. A snapshot is written in
 /// the lowest version that holds it, and versions 3 and 4 are read.
 constexpr int plain_version = 3, version = 4;
 /// More creatures than any meadow holds; a file that claims more is refused before memory is.
@@ -42,8 +43,9 @@ Snapshot snapshot(const World &world, std::uint32_t seed) {
 }
 
 void write(std::ostream &out, const Snapshot &snapshot) {
-    const bool with_genes = std::ranges::any_of(
-        snapshot.creatures, [](const Creature &creature) { return creature.body != Body{}; });
+    const bool with_genes = std::ranges::any_of(snapshot.creatures, [](const Creature &creature) {
+        return creature.body != Body{} || !usual(creature.temperament);
+    });
     out << magic << ' ' << (with_genes ? version : plain_version) << '\n'
         << layout << ' ' << senses::count << ' ' << hidden_count << ' ' << output_count << '\n'
         << "seed " << snapshot.seed << '\n'
@@ -61,7 +63,7 @@ void write(std::ostream &out, const Snapshot &snapshot) {
             put_float(out, gene);
         if (with_genes) {
             out.put(' ');
-            for (const float gene : genes_of(creature.body))
+            for (const float gene : genes_of(creature.body, creature.temperament))
                 put_float(out, gene);
         }
         out.put('\n');
@@ -117,10 +119,11 @@ Snapshot read(std::istream &in) {
             for (std::size_t gene = 0; gene < values.size(); ++gene)
                 values[gene] =
                     float_of(std::string_view(body).substr(gene * 8, 8), where + "'s gene of a body");
-            const auto read_body = body_of(values);
-            if (body.empty() || body.size() % 8 != 0 || !read_body)
-                refuse(where + "'s body is not the genes of a body");
-            creature.body = *read_body;
+            const auto read = genes_from(values);
+            if (body.empty() || body.size() % 8 != 0 || !read)
+                refuse(where + "'s genes beside its brain are not those of a body and a temperament");
+            creature.body = read->body;
+            creature.temperament = read->temperament;
         }
         snapshot.creatures.push_back(creature);
     }
@@ -130,8 +133,11 @@ Snapshot read(std::istream &in) {
 std::vector<Founder> founders(const Snapshot &snapshot) {
     std::vector<Founder> out;
     for (const auto &creature : snapshot.creatures)
-        out.push_back(
-            {.brain = creature.brain, .tribe = creature.tribe, .role = creature.role, .body = creature.body});
+        out.push_back({.brain = creature.brain,
+                       .tribe = creature.tribe,
+                       .role = creature.role,
+                       .body = creature.body,
+                       .temperament = creature.temperament});
     return out;
 }
 

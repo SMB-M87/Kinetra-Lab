@@ -216,6 +216,10 @@ struct WorldSettings {
     /// deviation of each step. Zero, the default, keeps every body as its founder's. No rule
     /// reads hue or pattern, so their drift is neutral: what a viewer sees of a line.
     float body_drift{0};
+    /// How far a child's boldness, curiosity and sociability stray from its parent's
+    /// (evo::drifted), the standard deviation of each step, from the same stream as its body's
+    /// and drawn after them. Zero, the default, keeps every temperament as its founder's.
+    float temperament_drift{0};
 };
 
 /// Throws std::invalid_argument unless the settings describe a meadow that can run: finite
@@ -250,6 +254,9 @@ struct Founder {
     std::uint8_t know_how{};
     /// The body every creature made from it is born with.
     Body body{};
+    /// The temperament every creature made from it is born with, but for its diligence,
+    /// which a creature takes from WorldSettings::diligence.
+    Temperament temperament{};
 };
 
 /// A place where food grows while WorldSettings::food_patches is above zero.
@@ -286,9 +293,10 @@ struct Creature {
     /// Whether it pulls a cart.
     bool cart{};
     /// Its genes beside the brain (evo/genes.h): its body, its parent's or its founder's,
-    /// changed at birth by WorldSettings::body_drift; and its temperament, whose diligence is
-    /// how much it works in a settling world (WorldSettings::diligence), its parent's changed a
-    /// little at birth.
+    /// changed at birth by WorldSettings::body_drift; and its temperament, its parent's or its
+    /// founder's, whose boldness, curiosity and sociability change at birth by
+    /// WorldSettings::temperament_drift and whose diligence is how much it works in a settling
+    /// world (WorldSettings::diligence), its parent's changed a little at birth.
     Body body;
     Temperament temperament;
     /// The crafts it knows, a bit per Craft (evo/settling.h).
@@ -554,6 +562,9 @@ class World {
     int load_limit(const Creature &creature) const;
     /// How far a creature with a cart goes for a piece: as far as it smells food.
     float haul_reach() const;
+    /// How far from its camp `creature` counts as near home: WorldSettings::camp_spacing
+    /// scaled by its sociability.
+    float home_range(const Creature &creature) const;
     void grow_materials();
     void burn_fires();
     void ripen_fields();
@@ -591,6 +602,8 @@ class World {
     std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach,
                                             const std::array<int, material_kinds> &demand) const;
     bool camp_fits(kinetra::Vec2 center) const;
+    /// Whether a hunter is within `creature`'s sight of threat: two body radii beyond its
+    /// senses, scaled by (2 - boldness).
     bool hunter_in_sight(const Creature &creature) const;
     bool can_work(const Creature &creature) const;
     std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;
