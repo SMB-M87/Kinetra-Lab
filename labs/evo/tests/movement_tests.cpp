@@ -17,23 +17,9 @@
 namespace {
 using evo::testing::bare;
 using evo::testing::run;
+using evo::testing::steady;
 
 const evo::Body elongated{.elongation = 3}, large{.size = 2}, long_large{.size = 2, .elongation = 3};
-
-/// A brain whose actions are `forward` and `left` exactly, whatever it senses: a bias so large
-/// that the squash of 1 rounds to 1 in floats, times the share asked.
-evo::Brain steady(float forward, float left) {
-    constexpr float huge = 1e9f;
-    evo::Genome genome{};
-    constexpr std::size_t outputs = (evo::senses::count + 1) * evo::hidden_count;
-    // squash(b) = b / (1 + |b|): a share s of 1 needs b = s / (1 - |s|), and 1 a huge one.
-    const auto bias = [&](float share) {
-        return share == 1 ? huge : share == -1 ? -huge : share / (1 - std::abs(share));
-    };
-    genome[outputs + evo::hidden_count] = bias(forward);
-    genome[outputs + (evo::hidden_count + 1) + evo::hidden_count] = bias(left);
-    return evo::Brain(genome);
-}
 
 evo::WorldSettings bodies() {
     auto settings = bare(1, 0);
