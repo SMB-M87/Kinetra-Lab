@@ -149,11 +149,29 @@ std::size_t gene_count_of(BrainKind kind);
 /// today's temperament, a teacher and a converted brain feel zero.
 using Mood = std::array<float, mind::temperament_inputs>;
 
-/// A mind's state within a life: the state of each hidden unit, zero at rest. A creature
-/// carries it beside its learned brain (Creature::mind); a founder and a child start at rest.
-/// A reflex brain neither reads nor changes it.
+/// Reward within a life (#651 step 3), a neuromodulator after dopamine: a critic learns what a
+/// mind's state is worth, the error of its expectation (temporal difference) gates a traced
+/// Hebbian change of the output weights of the brain the creature decides with. The constants
+/// of the rule, and what a creature is rewarded for (evo/world.h).
+namespace reward {
+/// The discount of the next decision's value, and the decay of an eligibility trace per decision.
+inline constexpr float discount = 0.9f, trace_decay = 0.8f;
+/// Numbers of the critic (a weight per hidden unit and a bias) and of the traces (one per
+/// output weight and bias, output by output as in the genome).
+inline constexpr std::size_t critic_count = hidden_count + 1, trace_count = output_count * (hidden_count + 1);
+} // namespace reward
+
+/// A mind's state within a life: the state of each hidden unit, zero at rest, and what reward
+/// has made of it (#651 step 3): the critic's weights, the output weights' eligibility traces,
+/// the reward collected since the last decision and the last temporal-difference error
+/// (`surprise`), all zero at birth. A creature carries it beside its learned brain
+/// (Creature::mind); a founder and a child start at rest. A reflex brain neither reads nor
+/// changes it.
 struct MindState {
     std::array<float, hidden_count> units{};
+    std::array<float, reward::critic_count> critic{};
+    std::array<float, reward::trace_count> traces{};
+    float reward{}, surprise{};
 
     bool operator==(const MindState &) const = default;
 };
@@ -238,6 +256,16 @@ class Brain {
     /// draw of `random`, in the order of genome(), and a changed gene the draws of its normal
     /// value.
     Brain mutated(std::mt19937 &random, float chance, float strength) const;
+    /// One step of reward learning of a mind (evo::reward), after it decided from `earlier`
+    /// to `state` and did `done`: with `h` the hidden values of `state` and `h_prev` those of
+    /// `earlier`, the critic's value `V = c . h + c0` and `V_prev = c . h_prev + c0`, the error
+    /// `delta = state.reward + discount * V - V_prev`. Each output weight and bias moves by
+    /// `rate * delta` times its trace, the critic by `rate * delta * h_prev` (its bias by
+    /// `rate * delta`); then each trace decays by trace_decay and adds the output it belongs to
+    /// (as `done` has it) times its hidden value (1 for a bias). The reward is spent (zero)
+    /// and `delta` kept as `state.surprise`. Only + - * and the squash; a reflex brain is left
+    /// as it is.
+    void reinforce(const MindState &earlier, MindState &state, const Action &done, float rate);
 
   private:
     BrainKind kind_{BrainKind::reflex};

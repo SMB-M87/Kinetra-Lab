@@ -222,6 +222,56 @@ TEST_CASE("the brain panel draws a line to the object a mind attends to most, an
     CHECK(count_in({box.min.x + 190, box.min.y + 27 + 13}, 4) == 0);
 }
 
+TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when better than expected") {
+    kinetra::Runtime runtime("Evo reward", 1280, 800);
+    runtime.reader().read_back(true);
+    // A converted mind alone in a meadow full of food, rewarded for what it eats: at its first
+    // decision after a meal it did better than its critic, still near zero, expected.
+    auto settings = evo::testing::bare(1, 0);
+    settings.brain_kind = evo::BrainKind::mind;
+    settings.reward_rate = 0.05f;
+    settings.food_at_start = 300;
+    settings.breed_energy = settings.energy_limit = 1e9f;
+    evo::World world(settings, 4, std::vector<evo::Founder>{{evo::testing::chaser(), 0}});
+    for (int tick = 0; tick < 6000 && world.creatures().front().mind.surprise < 0.5f; ++tick)
+        world.tick();
+    const float surprise = world.creatures().front().mind.surprise;
+    REQUIRE(surprise >= 0.5f);
+    std::stringstream file;
+    world.store(file);
+    auto session = evo::create_session(evo::World::restored(file, settings));
+    auto &application = session->application();
+    application.statistics = false;
+    application.paused = true;
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    const auto &creature = application.world().creatures().front();
+    REQUIRE(creature.mind.surprise == surprise);
+    input.move_to(runtime.camera.world_to_screen(creature.position)).click();
+    frame();
+    REQUIRE(application.selected() != nullptr);
+    // The panel's left edge, below its header, is the flash's frame, as bright as the surprise.
+    const auto panel = evo::brain_panel(runtime.camera.viewport).bounds;
+    const auto &pixels = runtime.reader().frame();
+    const float scale = static_cast<float>(pixels.width) / runtime.camera.viewport.x;
+    const float share = std::min(1.f, surprise);
+    int better = 0, worse = 0;
+    for (int y = static_cast<int>((panel.min.y + 100) * scale);
+         y < static_cast<int>((panel.min.y + 300) * scale); ++y)
+        for (int x = static_cast<int>(panel.min.x * scale); x < static_cast<int>((panel.min.x + 3) * scale);
+             ++x) {
+            better += is_color(pixels.pixel(x, y), evo::surprise_better_color, share);
+            worse += is_color(pixels.pixel(x, y), evo::surprise_worse_color, share);
+        }
+    CHECK(better > 300);
+    CHECK(worse == 0);
+}
+
 TEST_CASE("at speed a creature leaves a trail from where the frame found it (#627)") {
     kinetra::Runtime runtime("Evo trails", 1280, 800);
     runtime.reader().read_back(true);
