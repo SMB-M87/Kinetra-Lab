@@ -579,6 +579,40 @@ TEST_CASE("a patch shows as richer ground under its food") {
     }
 }
 
+TEST_CASE("under flow the plants show as a green layer that the night darkens (#653)") {
+    kinetra::Runtime runtime("Evo plants", 1280, 800);
+    runtime.reader().read_back(true);
+    evo::WorldSettings settings;
+    settings.ecology = evo::Ecology::flow;
+    settings.founders = settings.food_at_start = settings.rescue_below = settings.rocks = 0;
+    settings.flow.fruit_rate = 0;
+    // A day of four seconds: noon at the first second, midnight at the third.
+    settings.flow.day_seconds = 4;
+    const auto drawn = [&](int ticks) {
+        evo::World world(settings, 3, {});
+        for (int tick = 0; tick < ticks; ++tick)
+            world.tick();
+        auto session = evo::create_session(std::move(world));
+        session->application().paused = true;
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        // A cell's center, where nothing lies on it.
+        return pixel_at(runtime, {1, 1});
+    };
+    const auto noon = drawn(60), midnight = drawn(180);
+    // Plants at 14 of 20 units: green above the bare floor's {0.07, 0.11, 0.08}.
+    CHECK(noon[1] > 0.2f * 255);
+    CHECK(noon[1] > noon[0] + 20);
+    CHECK(noon[1] > noon[2] + 20);
+    // At midnight the same ground at under half its brightness at noon, still green.
+    CHECK(midnight[1] < 0.5f * noon[1]);
+    CHECK(midnight[1] > midnight[0]);
+    CHECK(midnight[1] > 0);
+}
+
 TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fire's light around it") {
     kinetra::Runtime runtime("Evo settling", 1280, 800);
     runtime.reader().read_back(true);

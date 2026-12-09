@@ -22,7 +22,7 @@ while(evo_open_world_at LESS evo_open_world_length)
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -43,7 +43,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     # The cases of the random streams' text test a helper of the logic library's own.
@@ -141,7 +141,11 @@ if(BUILD_TESTING)
     # The speed table takes only a seed and a length; its rows run in a Release build, by hand.
     add_test(NAME kinetra_evo_arguments:speed-table COMMAND kinetra_evo --speed-table --settle)
     set_tests_properties(kinetra_evo_arguments:speed-table PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds, --brain-kind, --reward and --movement\n$")
+        PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds, --brain-kind, --reward, --movement and --ecology\n$")
+    # A world of flow: a star and plants bear the food (#653).
+    add_test(NAME kinetra_evo_arguments:ecology-flow COMMAND kinetra_evo --unschooled --ecology flow --seconds 2)
+    set_tests_properties(kinetra_evo_arguments:ecology-flow PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "Ecology: flow, a star and plants that bear the food\n +seconds +creatures ")
     # A world of graduates: no lab's school, and a census column per habitat's school.
     add_test(NAME kinetra_evo_arguments:graduates COMMAND kinetra_evo --graduates --seconds 1)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
@@ -254,6 +258,23 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:movement-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --movement body)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:movement-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --movement body)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-unknown kinetra_evo
+    "^Invalid ecology" --unschooled --ecology soup --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-patches kinetra_evo
+    "\n--ecology flow grows its food on plants" --unschooled --ecology flow --patches --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-settle kinetra_evo
+    "\n--ecology flow does not settle yet" --unschooled --ecology flow --settle --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-open kinetra_evo
+    "\n--ecology flow needs an enclosed habitat" --unschooled --ecology flow --habitat open --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-save-world kinetra_evo
+    "^--save-world cannot store a world of --ecology flow yet" --unschooled --ecology flow --seconds 1
+    --save-world x.world)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-load-world kinetra_evo
+    "^--load-world and --open-world go on with a stored world" --open-world --ecology flow --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-school kinetra_evo
+    "^--hold-school only takes" --hold-school x.school --ecology flow)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --ecology flow)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
     "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo
