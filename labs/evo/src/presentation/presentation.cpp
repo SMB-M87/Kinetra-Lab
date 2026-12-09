@@ -71,6 +71,19 @@ Color scaled(Color color, float share) {
     return {color.r * share, color.g * share, color.b * share, color.a};
 }
 
+/// `from` moved toward `to` by `share`, from 0 to 1, keeping the alpha of `from`: Kinetra's
+/// lerp on the channels two at a time.
+Color mixed(Color from, Color to, float share) {
+    const auto red_green = kinetra::lerp({from.r, from.g}, {to.r, to.g}, share);
+    const auto blue = kinetra::lerp({from.b, from.a}, {to.b, from.a}, share);
+    return {red_green.x, red_green.y, blue.x, from.a};
+}
+
+/// Under the flow ecology (#653): ground paler where its soil is poor, greener where plants
+/// grow, and the whole floor dimmer by night down to this share of its daylight.
+constexpr Color poor_soil{0.17f, 0.15f, 0.10f}, plant_color{0.10f, 0.34f, 0.09f};
+constexpr float night_share = 0.45f;
+
 /// Orange for a positive value, blue for a negative one, brighter the nearer its size is to one.
 Color signed_color(float value) {
     const float size = std::min(1.f, value < 0 ? -value : value);
@@ -266,6 +279,30 @@ void draw_trails(Runtime &runtime, const Application &application) {
     }
 }
 
+/// The plant layer of a world of flow, cell by cell within the world's walls, lit by its star.
+void draw_plants(Runtime &runtime, const World &world) {
+    const auto *plants = world.plants();
+    if (!plants)
+        return;
+    auto &renderer = runtime.renderer();
+    const auto bounds = world.bounds();
+    const auto &cells = plants->plants();
+    const float daylight = night_share + (1 - night_share) * plants->star().light;
+    const float half = cells.cell_size() / 2;
+    const auto capacity = static_cast<float>(plants->capacity());
+    const float soil_half = plants->flow().soil_half;
+    for (std::size_t index = 0; index < cells.size(); ++index) {
+        const auto cell = cells.cell(index);
+        const auto center = cells.center(cell);
+        if (plants->ground().at(cell) == 0 || !bounds.overlaps({center, center}))
+            continue;
+        const auto soil = static_cast<float>(plants->soil().at(cell));
+        const auto tone = mixed(poor_soil, floor_color, soil / (soil + soil_half));
+        const float cover = std::clamp(static_cast<float>(cells.at(cell)) / capacity, 0.f, 1.f);
+        renderer.box(center, Vec2{half, half}, 0, scaled(mixed(tone, plant_color, cover), daylight));
+    }
+}
+
 void draw_meadow(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     auto &renderer = runtime.renderer();
@@ -281,7 +318,10 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     } else {
         const float edge = 4 / runtime.camera.pixels_per_unit;
         renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
-        renderer.box(bounds.center(), bounds.half_extents(), 0, floor_color);
+        const float daylight =
+            world.plants() ? night_share + (1 - night_share) * world.plants()->star().light : 1.f;
+        renderer.box(bounds.center(), bounds.half_extents(), 0, scaled(floor_color, daylight));
+        draw_plants(runtime, world);
     }
     if (const auto beyond = world.beyond_rift())
         renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);

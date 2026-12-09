@@ -44,7 +44,8 @@ constexpr const char *usage =
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
-    "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--settle [--crafts "
+    "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
+    "pieces|flow] [--settle [--crafts "
     "N] "
     "[--diligence X] "
     "[--drift X]] "
@@ -60,7 +61,7 @@ constexpr const char *usage =
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled] [--school-cells N]\n"
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind [--reward X]] "
-    "[--movement glide|body]\n"
+    "[--movement glide|body] [--ecology pieces|flow]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
     "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
@@ -594,21 +595,26 @@ constexpr std::uint64_t default_speed_seconds = 20;
 /// ticks per second of wall time on this thread over `seconds` simulated seconds. The
 /// creatures column is the mean of the living over the timed ticks, as the world fed them.
 void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind brain_kind,
-                       float reward_rate, evo::Movement movement) {
+                       float reward_rate, evo::Movement movement, evo::Ecology ecology) {
     const auto founders = evo::graduate_founders(evo::stored_schools());
     evo::WorldSettings meadow, open;
     meadow.brain_kind = open.brain_kind = brain_kind;
     meadow.reward_rate = open.reward_rate = reward_rate;
     meadow.movement = open.movement = movement;
+    meadow.ecology = ecology;
     open.habitat = evo::Habitat::open;
     open.settling = true;
-    const std::array<std::pair<std::string_view, evo::WorldSettings>, 2> worlds{
-        std::pair{std::string_view{"meadow"}, meadow}, std::pair{std::string_view{"open"}, open}};
+    // Plants do not reach the settling open world yet (#653 step 2b): under flow the table
+    // times the meadow alone.
+    std::vector<std::pair<std::string_view, evo::WorldSettings>> worlds{{"meadow", meadow}};
+    if (ecology == evo::Ecology::pieces)
+        worlds.emplace_back("open", open);
     std::cout << "Speed of a tick against the population, seed " << seed << ", " << seconds
               << " simulated seconds per row on one thread"
               << (brain_kind == evo::BrainKind::mind ? ", minds" : "")
               << (reward_rate > 0 ? ", reward " + std::to_string(reward_rate) : "")
-              << (movement == evo::Movement::body ? ", bodies" : "") << '\n';
+              << (movement == evo::Movement::body ? ", bodies" : "")
+              << (ecology == evo::Ecology::flow ? ", flow" : "") << '\n';
     constexpr std::array<std::string_view, 6> headings{"world",   "asked",   "creatures",
                                                        "ticks/s", "ms/tick", "x real time"};
     const auto cell = [](const auto &value) { std::cout << std::setw(12) << value; };
@@ -757,6 +763,7 @@ int main(int argc, char **argv) {
         std::optional<evo::Handicap> handicap;
         std::optional<evo::BrainKind> brain_kind;
         std::optional<evo::Movement> movement;
+        std::optional<evo::Ecology> ecology;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -879,6 +886,10 @@ int main(int argc, char **argv) {
                 movement = evo::movement_named(argv[++i]);
                 if (!movement)
                     throw std::invalid_argument("Invalid movement: pass glide or body");
+            } else if (option == "--ecology" && i + 1 < argc) {
+                ecology = evo::ecology_named(argv[++i]);
+                if (!ecology)
+                    throw std::invalid_argument("Invalid ecology: pass pieces or flow");
             } else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -894,15 +905,17 @@ int main(int argc, char **argv) {
             // The table takes a seed, a length, the kind of brain and the movement it times;
             // every other option would change what it times.
             const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0) +
-                              (reward ? 2 : 0) + (movement ? 2 : 0);
+                              (reward ? 2 : 0) + (movement ? 2 : 0) + (ecology ? 2 : 0);
             if (argc != given)
                 throw std::invalid_argument(
-                    "--speed-table takes only --seed, --seconds, --brain-kind, --reward and --movement");
+                    "--speed-table takes only --seed, --seconds, --brain-kind, --reward, "
+                    "--movement and --ecology");
             if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind)
                 throw std::invalid_argument("--reward needs --brain-kind mind");
             print_speed_table(seed, seconds.value_or(default_speed_seconds),
                               brain_kind.value_or(evo::BrainKind::reflex), reward.value_or(0.f),
-                              movement.value_or(evo::Movement::glide));
+                              movement.value_or(evo::Movement::glide),
+                              ecology.value_or(evo::Ecology::pieces));
             return 0;
         }
         if (tools && habitat != evo::Habitat::rift)
@@ -917,7 +930,7 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || no_bodies || body_drift || temperament_drift || evolve_mutation ||
-                observe || brain_kind || reward || movement)
+                observe || brain_kind || reward || movement || ecology)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -935,7 +948,7 @@ int main(int argc, char **argv) {
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || tools || patches || imitation || experience || no_bodies ||
                 body_drift || temperament_drift || evolve_mutation || observe || brain_kind || reward ||
-                movement)
+                movement || ecology)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds, --school-cells and --school or --unschooled");
@@ -961,12 +974,14 @@ int main(int argc, char **argv) {
         if (keep_world && (duel || load))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
                                         "not one of --duel or --load");
+        if (keep_world && ecology == evo::Ecology::flow)
+            throw std::invalid_argument("--save-world cannot store a world of --ecology flow yet");
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
         if ((from_world || open_world) &&
             (seed_given || habitat_given || schools || graduates || load || duel || hunters || hunter_count ||
-             settle || tools || patches || handicap || crafts || diligence || drift))
+             settle || tools || patches || handicap || crafts || diligence || drift || ecology))
             throw std::invalid_argument("--load-world and --open-world go on with a stored world, which has "
                                         "its own seed, habitat, founders and shape: they only take "
                                         "--seconds, --report, "
@@ -1082,6 +1097,9 @@ int main(int argc, char **argv) {
                 std::cout << "Movement: bodies\n";
             start.settings.tools = tools;
             start.settings.settling = settle;
+            start.settings.ecology = ecology.value_or(evo::Ecology::pieces);
+            if (start.settings.ecology == evo::Ecology::flow)
+                std::cout << "Ecology: flow, a star and plants that bear the food\n";
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             start.settings.diligence = diligence.value_or(start.settings.diligence);
             start.settings.diligence_drift = drift.value_or(start.settings.diligence_drift);
