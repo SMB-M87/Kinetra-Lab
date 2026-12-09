@@ -17,7 +17,7 @@ constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno
 constexpr int steps = 127;
 /// Bytes before the genes: the layout, the role and the scale.
 constexpr std::size_t head = 3 + 1 + 4;
-constexpr std::size_t brain_payload = head + gene_count, total = brain_payload + 4;
+constexpr std::size_t brain_payload = head + gene_count;
 
 [[noreturn]] void refuse(const std::string &what) {
     throw std::invalid_argument("Invalid creature code: " + what);
