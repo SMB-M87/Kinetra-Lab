@@ -37,6 +37,20 @@ std::string_view habitat_name(Habitat habitat);
 /// The habitat that `name` spells, or nothing for any other word.
 std::optional<Habitat> habitat_named(std::string_view name);
 
+/// How a creature carries out its two movement outputs (#652, `--movement`), which keep one
+/// meaning under both: an acceleration in its own frame, forward and to the left, as shares of
+/// the largest its body has.
+/// - `glide`: it pushes in its own frame up to a hard top speed and faces where it travels.
+/// - `body`: it thrusts along a heading of its own against drag, stronger sideways than
+///   forward, and turns that heading within a turn rate (kinetra::step_heading_body, with the
+///   limits of its BodyScale); it coasts, slips and carves.
+enum class Movement : std::uint8_t { glide, body };
+
+/// The name of `movement` as the program's arguments spell it: `glide` or `body`.
+std::string_view movement_name(Movement movement);
+/// The movement that `name` spells, or nothing for any other word.
+std::optional<Movement> movement_named(std::string_view name);
+
 /// Separate approaches that must strike the rift gate before it opens.
 inline constexpr int rift_hits_to_open = 12;
 
@@ -74,6 +88,10 @@ struct WorldSettings {
 
     /// Body radius, top speed and largest acceleration of every creature.
     float creature_radius{0.5f}, max_speed{4}, max_acceleration{12};
+    /// Under Movement::body, for the round body of size 1 (BodyScale scales them): the time,
+    /// in seconds, in which its turn follows the asked one, and its largest turn at rest, in
+    /// radians per second. Its largest turn halves at its top speed.
+    float turn_time{0.1f}, turn_rate{6};
     /// Reach of the neighbor and obstacle senses, and of hearing, in body radii.
     SenseRange sense{};
     /// A creature smells food, as its attractor, up to this many sense ranges away.
@@ -140,6 +158,8 @@ struct WorldSettings {
     /// The kind of every brain in the world (#651, `--brain-kind`). A founder of a reflex
     /// brain in a world of minds becomes the mind that decides as it does (Brain::as()).
     BrainKind brain_kind{BrainKind::reflex};
+    /// How every creature moves (#652, `--movement`); glide is the rule of every world before.
+    Movement movement{Movement::glide};
     /// Learning within a lifetime: at each decision a creature takes a step of gradient
     /// descent of this rate (Brain::learn) toward what its most energetic neighbor of the
     /// same role within sight sensed and did, if that neighbor holds more energy than it.
@@ -296,8 +316,12 @@ struct Patch {
 /// One creature. Positions in world units, velocity in units per second.
 struct Creature {
     kinetra::Vec2 position, velocity;
-    /// Unit vector of the way it faces.
+    /// Unit vector of the way it faces: under Movement::glide where it travels, under
+    /// Movement::body its heading, which only its turn changes.
     kinetra::Vec2 facing{1, 0};
+    /// How fast its heading turns, in radians per second, counterclockwise; always zero under
+    /// Movement::glide.
+    float angular_velocity{};
     /// What it sensed at its last decision, and what it decided, held until its next one.
     Senses felt{};
     Action action;
@@ -734,6 +758,9 @@ class World {
     void part_pass(Parting &parting);
     /// Accelerates `creature` as it decided and lets it travel for a tick.
     void move(Creature &creature);
+    /// move() under Movement::body: one kinetra::step_heading_body() with the limits of its
+    /// `scale`, then travel().
+    void move_body(Creature &creature, const BodyScale &scale);
     /// Moves `creature` by `step` as far as the maze's walls let it, then puts it back at the
     /// surface of a rock it entered and inside the bounds, keeping only the part of its velocity
     /// along what stopped it; it counts a hit on the rift's gate and turns it to its velocity.

@@ -43,7 +43,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/random_state_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     # The cases of the random streams' text test a helper of the logic library's own.
@@ -141,7 +141,7 @@ if(BUILD_TESTING)
     # The speed table takes only a seed and a length; its rows run in a Release build, by hand.
     add_test(NAME kinetra_evo_arguments:speed-table COMMAND kinetra_evo --speed-table --settle)
     set_tests_properties(kinetra_evo_arguments:speed-table PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds, --brain-kind and --reward\n$")
+        PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds, --brain-kind, --reward and --movement\n$")
     # A world of graduates: no lab's school, and a census column per habitat's school.
     add_test(NAME kinetra_evo_arguments:graduates COMMAND kinetra_evo --graduates --seconds 1)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
@@ -235,6 +235,12 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:brain-kind-school kinetra_e
     "^--hold-school only takes" --hold-school x.school --brain-kind mind)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:brain-kind-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --brain-kind mind)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:movement-unknown kinetra_evo
+    "^Invalid movement" --unschooled --movement swim --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:movement-school kinetra_evo
+    "^--hold-school only takes" --hold-school x.school --movement body)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:movement-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --movement body)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
     "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo

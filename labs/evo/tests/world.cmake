@@ -43,6 +43,28 @@ if(result EQUAL 0 OR NOT output MATCHES "^--load-world and --open-world go on wi
     message(FATAL_ERROR "A seed for a stored world was not refused:\n${output}")
 endif()
 
+# A world of bodies (#652) goes on as bodies without --movement, and refuses --movement glide.
+execute_process(COMMAND "${PROGRAM}" --unschooled --seed 3 --movement body --seconds 5
+        --save-world "${TEST_DIR}/bodies.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nMovement: bodies\n")
+    message(FATAL_ERROR "A world of bodies was not stored:\n${output}")
+endif()
+file(STRINGS "${TEST_DIR}/bodies.world" version LIMIT_COUNT 1)
+if(NOT version STREQUAL "evo-world 7")
+    message(FATAL_ERROR "A world of bodies was stored as '${version}'")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/bodies.world" --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "^Loaded the meadow of seed 3 at tick 300 with [0-9]+ creatures from [^\n]+\nMovement: bodies\n")
+    message(FATAL_ERROR "A world of bodies did not go on as bodies:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/bodies.world" --movement glide --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(result EQUAL 0 OR NOT output MATCHES "^This world is of bodies, which --movement glide would drop")
+    message(FATAL_ERROR "--movement glide for a world of bodies was not refused:\n${output}")
+endif()
+
 # The release tool advances the embedded world, then admits graduates before writing it.
 execute_process(COMMAND "${PROGRAM}" --open-world --seconds 1 --admit-graduates
         --save-world "${TEST_DIR}/release.world"
