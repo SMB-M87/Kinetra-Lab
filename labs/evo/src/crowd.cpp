@@ -25,6 +25,7 @@ WorldSettings crowd_settings(WorldSettings base, int population) {
     base.food_per_second = static_cast<float>(base.food_per_second * share);
     base.food_limit = scaled(base.food_limit, share);
     base.food_at_start = scaled(base.food_at_start, share);
+    base.flow.open_fruit_budget = static_cast<float>(base.flow.open_fruit_budget * share);
     if (base.settling) {
         base.material_per_second = static_cast<float>(base.material_per_second * share);
         base.material_limit = scaled(base.material_limit, share);
