@@ -327,8 +327,9 @@ struct Tally {
 ///
 /// Headless and deterministic: the same settings, seed and founders give the same world after
 /// every tick, on every platform (Kinetra's portable math and random draws, and a brain
-/// without C library functions). Creatures pass through each other; rocks and walls stop
-/// them. A value type: a copy runs on independently.
+/// without C library functions). Creatures have bodies that part after the moves, unless
+/// WorldSettings::bodies is off; rocks and walls stop them. A value type: a copy runs on
+/// independently.
 class World {
   public:
     /// A meadow of `settings` for `seed`, with `settings.founders` grazers and
