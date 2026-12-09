@@ -311,5 +311,8 @@ TEST_CASE(
     evo::testing::run(drifting, 600);
     evo::testing::run(again, 600);
     CHECK(stored(drifting).starts_with("evo-world 5\n"));
-    CHECK(drifting.creatures().size() == again.creatures().size());
+    CHECK(std::ranges::any_of(drifting.creatures(),
+                              [](const evo::Creature &creature) { return creature.body != evo::Body{}; }));
+    CHECK(std::ranges::all_of(again.creatures(),
+                              [](const evo::Creature &creature) { return creature.body == evo::Body{}; }));
 }

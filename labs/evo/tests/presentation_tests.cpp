@@ -838,3 +838,54 @@ TEST_CASE("a hue turns a tribe's color around the wheel and keeps it at zero (#6
     CHECK(third.g == doctest::Approx(red.r));
     CHECK(third.b == doctest::Approx(red.g));
 }
+
+TEST_CASE("a body is drawn at its size and shape: large, small and elongated (#650)") {
+    kinetra::Runtime runtime("Evo sizes", 1280, 800);
+    runtime.reader().read_back(true);
+    const evo::Body large{.size = 2}, small{.size = 0.5f}, elongated{.elongation = 3};
+    const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = large},
+                              evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = small},
+                              evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = elongated}};
+    // The first seed that places the three well apart.
+    const auto apart = [](const evo::World &world) {
+        const auto creatures = world.creatures();
+        for (std::size_t first = 0; first < creatures.size(); ++first)
+            for (std::size_t second = first + 1; second < creatures.size(); ++second)
+                if (kinetra::distance(creatures[first].position, creatures[second].position) <= 4)
+                    return false;
+        return true;
+    };
+    std::uint32_t seed = 1;
+    while (!apart(evo::World(evo::testing::bare(3, 0), seed, founders)))
+        ++seed;
+    auto session = evo::create_session(evo::World(evo::testing::bare(3, 0), seed, founders));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    runtime.camera.position = {};
+    runtime.camera.pixels_per_unit = 40;
+    session->render(runtime);
+    const auto creatures = application.world().creatures();
+    REQUIRE(creatures.size() == 3);
+    const float radius = application.world().settings().creature_radius;
+    // Each founder holds half the energy that breeds for its mass: its color at 0.7.
+    const auto color = evo::creature_color(1, {});
+    const auto filled = [&](const evo::Creature &creature, Vec2 offset) {
+        return is_color(pixel_at(runtime, creature.position + offset * radius), color, 0.7f);
+    };
+    const auto &big = creatures[0], &little = creatures[1], &long_one = creatures[2];
+    const auto side = [](const evo::Creature &creature) { return kinetra::perpendicular(creature.facing); };
+    // A body of size 2 is filled at one and a half plain radii from its center.
+    CHECK(filled(big, side(big) * 1.5f));
+    CHECK(filled(big, -big.facing * 1.5f));
+    // A body of size 0.5 is filled at its center and not at 0.7 plain radii, where a plain one is.
+    CHECK(filled(little, {}));
+    CHECK_FALSE(filled(little, side(little) * 0.7f));
+    // An elongated body reaches one and a half radii behind its center, but not 0.7 to its side.
+    CHECK(filled(long_one, -long_one.facing * 1.5f));
+    CHECK_FALSE(filled(long_one, side(long_one) * 0.7f));
+    CHECK(filled(long_one, side(long_one) * 0.3f));
+}

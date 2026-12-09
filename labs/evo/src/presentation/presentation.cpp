@@ -307,36 +307,52 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     draw_camps(runtime, world);
     draw_trails(runtime, application);
     for (const auto &creature : world.creatures()) {
-        // Brighter with more energy, full at the energy that breeds.
-        const float share = std::clamp(creature.energy / settings.breed_energy, 0.f, 1.f);
+        // Brighter with more energy, full at the energy that breeds, which grows with its mass.
+        const auto scale = scale_of(creature.body);
+        const float share = std::clamp(creature.energy / (settings.breed_energy * scale.mass), 0.f, 1.f);
         // Its tribe's color as a rim around its own (evo::Body::hue), and its pattern as a mark.
         const float brightness = 0.4f + 0.6f * share;
         const auto rim = scaled(tribe_color(creature.tribe), brightness);
         const auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
         const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
-        renderer.circle(creature.position, settings.creature_radius * outer, rim);
-        renderer.circle(creature.position, settings.creature_radius * outer * body_fill, body);
+        // Its size scales every part of it; an elongated body is a capsule along its facing,
+        // as wide as its half width, and a round one a circle as before.
+        const float radius = settings.creature_radius * creature.body.size * scale.width;
+        const float core = settings.creature_radius * creature.body.size * scale.length - radius;
+        const auto blob = [&](float half, Color color) {
+            if (core <= 0) {
+                renderer.circle(creature.position, half, color);
+                return;
+            }
+            const auto along = creature.facing * core,
+                       across = kinetra::perpendicular(creature.facing) * half;
+            const std::array corners{creature.position + along + across, creature.position - along + across,
+                                     creature.position - along - across, creature.position + along - across};
+            renderer.polygon(corners, color);
+            renderer.circle(creature.position + along, half, color);
+            renderer.circle(creature.position - along, half, color);
+        };
+        blob(radius * outer, rim);
+        blob(radius * outer * body_fill, body);
         if (creature.role == Role::hunter)
-            renderer.circle(creature.position, settings.creature_radius * hunter_hollow, hunter_core);
+            blob(radius * hunter_hollow, hunter_core);
         if (creature.body.pattern > 0)
-            renderer.circle(creature.position, settings.creature_radius * mark_radius * creature.body.pattern,
+            renderer.circle(creature.position, radius * mark_radius * creature.body.pattern,
                             scaled(body, mark_brightness));
-        renderer.circle(creature.position + creature.facing * (settings.creature_radius * 0.55f),
-                        settings.creature_radius * 0.28f, eye_color);
+        const auto front = creature.position + creature.facing * core,
+                   back = creature.position - creature.facing * core;
+        renderer.circle(front + creature.facing * (radius * 0.55f), radius * 0.28f, eye_color);
         if (creature.action.call > 0)
             kinetra::draw_debug_circle(runtime, creature.position,
-                                       settings.creature_radius *
-                                           (call_circle + call_spread * creature.action.call),
+                                       (radius + core) * (call_circle + call_spread * creature.action.call),
                                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
         // A creature that knows fire carries a spark on its back.
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            renderer.circle(creature.position - creature.facing * (settings.creature_radius * 0.45f),
-                            settings.creature_radius * 0.22f, flame_color);
+            renderer.circle(back - creature.facing * (radius * 0.45f), radius * 0.22f, flame_color);
         if (creature.cart)
-            draw_cart(runtime, creature.position - creature.facing * (1.7f * settings.creature_radius),
-                      creature.facing, settings.creature_radius);
-        draw_carried(runtime, creature, settings.creature_radius);
-        draw_load(runtime, creature, settings.creature_radius);
+            draw_cart(runtime, back - creature.facing * (1.7f * radius), creature.facing, radius);
+        draw_carried(runtime, creature, radius);
+        draw_load(runtime, creature, radius);
     }
 }
 
@@ -454,7 +470,8 @@ std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Crea
 
 void draw_selection(Runtime &runtime, const World &world, const Creature &creature) {
     const auto &settings = world.settings();
-    const float radius = settings.creature_radius;
+    // Its senses reach in its own radii (evo::BodyScale).
+    const float radius = settings.creature_radius * creature.body.size;
     if (const auto attractor = world.attractor_of(creature))
         runtime.renderer().line(creature.position, *attractor, 1.5f / runtime.camera.pixels_per_unit,
                                 attractor_color);
@@ -482,16 +499,20 @@ void draw_debug_layers(Runtime &runtime, const World &world, const DebugLayers &
     }
     if (!layers.velocity && !layers.senses && !layers.goals)
         return;
-    const auto visible = view.expanded({reach, reach});
+    const auto visible = view.expanded({reach * size_range[1], reach * size_range[1]});
     for (const auto &creature : world.creatures()) {
         if (!visible.overlaps({creature.position, creature.position}))
             continue;
+        // Its senses reach in its own radii, and its arrow is full at its own top speed.
+        const float own = reach * creature.body.size;
         if (layers.velocity)
-            kinetra::draw_debug_arrow(runtime, creature.position,
-                                      kinetra::arrow_vector(creature.velocity, settings.max_speed, reach),
-                                      reach, graph_color, kinetra::velocity_arrow);
+            kinetra::draw_debug_arrow(
+                runtime, creature.position,
+                kinetra::arrow_vector(creature.velocity, settings.max_speed * scale_of(creature.body).speed,
+                                      own),
+                own, graph_color, kinetra::velocity_arrow);
         if (layers.senses)
-            kinetra::draw_debug_circle(runtime, creature.position, reach, range_color);
+            kinetra::draw_debug_circle(runtime, creature.position, own, range_color);
         if (layers.goals)
             if (const auto goal = world.attractor_of(creature))
                 runtime.renderer().line(creature.position, *goal, 1 / runtime.camera.pixels_per_unit,

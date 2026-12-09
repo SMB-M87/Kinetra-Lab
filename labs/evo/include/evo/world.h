@@ -596,7 +596,7 @@ class World {
     std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
     /// Clips a single-axis displacement against the maze walls.
-    kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step) const;
+    kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const;
     void grow_food();
     /// Adds one piece of food: at a free point, or in the patch whose turn it is.
     void grow_piece();
@@ -613,6 +613,8 @@ class World {
         kinetra::SpatialGrid obstacles{places_cell};
         /// The indices of the last lookup, kept for their storage.
         std::vector<std::size_t> found;
+        /// The largest radius alive at the decision, which the sensing lists reach from.
+        float largest{};
         /// Each creature's neighbors within the reach of its senses, widened as a lookup
         /// widens it, from one pass over `heard` (#649): those of creature i are
         /// heard_near[heard_starts[i]] up to heard_near[heard_starts[i + 1]], ascending.
@@ -651,11 +653,17 @@ class World {
     struct Parting {
         std::vector<kinetra::Vec2> bounds;
         std::vector<bool> active, touched;
-        float touch{}, pushed{};
+        /// The longest touch, twice the largest radius alive, and how far the lists reach.
+        float touch{}, listed{}, pushed{};
         bool pressed{};
     };
-    /// How far apart part()'s lists hold pairs: below the cells of parted_.
+    /// How far apart part()'s lists hold pairs for bodies of size 1: below the cells of parted_.
     static constexpr float parting_listed = touch_cell * 0.98f;
+    /// A creature's radius, by its size (BodyScale), and the largest of those alive; the
+    /// largest is never below WorldSettings::creature_radius, so that the lookups of a world of
+    /// small bodies reach as far as those of a world of size 1.
+    float radius_of(const Creature &creature) const;
+    float largest_radius() const;
     /// Takes the pair of `first` and `second` if they are both in the pass and touch: pushes
     /// them apart and counts them as touched.
     void part_pair(Parting &parting, std::size_t first, std::size_t second);
@@ -704,6 +712,8 @@ class World {
     /// much more of it.
     kinetra::PointIndex creatures_at_tick_{touch_cell};
     float moved_most_{};
+    /// The largest radius alive as the tick starts, for hunt().
+    float largest_at_tick_{};
     /// The creatures where the moves of the tick left them, for part().
     kinetra::PointIndex parted_{touch_cell};
     /// The indices of the last lookup in food_at_tick_, rocks_at_tick_ or creatures_at_tick_.
