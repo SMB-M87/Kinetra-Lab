@@ -49,6 +49,10 @@ inline constexpr float size_range[2]{0.5f, 2}, elongation_range[2]{1, 3};
 /// - Its muscles' power grows as its burn does, so its acceleration falls as mass^(-1/4), and
 ///   its top speed with it. Length eases its way straight ahead and hinders a turn: by the
 ///   fourth root of its elongation forward, and by its inverse sideways.
+/// - Under Movement::body (#652) its drag forward is its push over its top speed, so full
+///   thrust ends at that speed; sideways a keel makes it elongation times stronger. It turns
+///   toward an asked turn in a time that grows with its size and its length, as a larger and
+///   longer body has more to swing round, and at most at a rate that falls with its length.
 /// Its radius, as it touches, eats, hunts and senses (in body radii), is its size times
 /// WorldSettings::creature_radius; it is round for all of these, and its elongation shapes only
 /// how it moves and how it is drawn.
@@ -58,6 +62,11 @@ struct BodyScale {
     float kleiber{1}, lifetime{1};
     /// Top speed, the push forward and the push sideways, as shares of the settings'.
     float speed{1}, forward{1}, sideways{1};
+    /// Under Movement::body, as shares of WorldSettings' values for the round body of size 1:
+    /// the drag forward (forward / speed) and sideways (that times elongation), relative to
+    /// max_acceleration / max_speed; the turn time (size times elongation), relative to
+    /// turn_time; and the turn rate at rest (1 / elongation), relative to turn_rate.
+    float forward_drag{1}, side_drag{1}, turn_time{1}, turn_rate{1};
     /// For drawing: its half length and half width as shares of its radius, sqrt(elongation)
     /// and its inverse, so that it covers the area of its round body.
     float length{1}, width{1};
