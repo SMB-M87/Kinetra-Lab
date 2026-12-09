@@ -39,9 +39,63 @@ Exit codes: 0 every run done; 1 a run failed or ran out of time, after the rest 
 
 The script starts one `kinetra_evo` per seed from a pool of `--jobs` threads and waits for each within `--limit`. A run is deterministic, so a failed run is not tried again: its `census.txt` says why. The summary reads only `tribes.jsonl`; whatever else a study asks of the runs it reads from the files of each seed. Evo's program itself stays on one thread per world.
 
+## Experiments as files
+
+`experiments.py` runs experiments described in small JSON files and distills them into findings: per measured quantity the mean over seeds, a 95% confidence interval and an effect size against a control ([issue 649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)). A matrix of experiments is a list of files, and every finding names the file that reproduces it.
+
+```sh
+tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/no-drift.json
+tools/evo_observe/experiments.py --output /tmp/sweep --jobs 4 tools/evo_observe/examples/sweep.json
+```
+
+It takes `--program`, `--jobs`, `--limit` and `--output` as `observe_seeds.py` does, and one or more experiment files. The runs of all files share one pool, and two files that describe the same run (world, seeds and seconds) run it once, since a run is deterministic.
+
+### The experiment file
+
+| Key | Holds | Default |
+| --- | --- | --- |
+| `name` | The experiment's name in the findings and the name of its run directory | The file's name without `.json` |
+| `world` | `kinetra_evo`'s world options, a list of strings | The release's world, `--graduates --habitat open --settle` |
+| `seeds` | Seeds, as `1-8` or `1,3,9-10` | `1-8` |
+| `seconds` | Simulated seconds per run | 7200 |
+| `control` | Optional: another experiment file, relative to this one, or an object with a `world` (and a `name`). The control lends only its world: it runs on this experiment's seeds and seconds | None: means and intervals only |
+| `sweep` | Optional, instead of `control`: `{"measure": QUANTITY, "settings": {OPTION: [VALUE, ...]}}` | None |
+
+```json
+{"name": "no-drift", "world": ["--graduates", "--habitat", "open", "--settle", "--drift", "0"],
+ "seeds": "1-8", "seconds": 7200, "control": "release.json"}
+```
+
+A **sweep** is its own control: the `world` is the base, and each value of each setting is a variant that differs from the base in that one option. A text value sets `OPTION VALUE` (replacing the base's value), `true` adds the bare option and `false` removes it with its value. The variants are ranked by how far they move `measure` (default `grazers`): by the absolute Hedges' g, where a difference without any spread in either group counts as the farthest; ties keep the file's order. [examples/](examples/) holds the release's world, a control pair and a small sweep.
+
+### What it measures
+
+From each finished seed's `summary.jsonl` (a seed that failed or ran out of time is left out, and `n` says how many counted):
+
+| Quantity | Means |
+| --- | --- |
+| `tribes_alive` | Grazer tribes with anybody living at the last observation |
+| `grazers` | Grazers living at the last observation, all tribes |
+| `crafts` | Crafts known in any tribe: the rung of the ladder reached |
+| `starved`, `aged`, `caught` | Grazers dead of hunger, of age and by hunters over the run |
+
+Per quantity: the **mean** over seeds; its **95% confidence interval** from Student's t with n − 1 degrees of freedom (none from a single seed); against the control, the **difference** of the means and **Hedges' g**, Cohen's d with the pooled standard deviation times 1 − 3 / (4 (n₁ + n₂) − 9), positive when the experiment's mean is higher. g is empty when neither group varies (the difference then says all there is) or when there are fewer than three seeds in all. Only the standard library is used: the t quantile comes from the exact finite sums of Student's t's distribution for whole degrees of freedom (Abramowitz and Stegun 26.7.3 and 26.7.4) and bisection.
+
+### What it writes
+
+| File | Holds |
+| --- | --- |
+| `runs/NAME/` | Per distinct run: what `observe_seeds.py` writes (`seed-N/`, `runs.jsonl`, `summary.jsonl`, `summary.md`), and `setup.json` with its world, seeds and seconds |
+| `findings.jsonl` | A line per experiment (sweep variant) and quantity: `experiment`, `setting` (a sweep's variant, `base` for its base, else null), `quantity`, `n`, `mean`, `ci_low`, `ci_high`, `control`, and with a control `control_n`, `control_mean`, `control_ci_low`, `control_ci_high`, `difference`, `hedges_g`, and in a sweep the `rank` within its quantity |
+| `findings.md` | The same as a table per experiment, and per sweep its ranking by `measure`; printed as well |
+
+Exit codes as `observe_seeds.py`: 0 every run done, 1 a run failed or ran out of time (the rest are distilled), 2 invalid input or no program.
+
+`distill.py` holds the statistics and reads only finished files, so a study can import it to distill an output again.
+
 ## Tests
 
-`kinetra_evo_observe_seeds` (Linux, Python 3) runs the script against a stand-in for `kinetra_evo` written by the test: the command each seed gets, the summary of a tribe that dies out and of one that lives, a run that fails and one that hangs, and refused input.
+`kinetra_evo_observe_seeds` (Linux, Python 3) runs the scripts against a stand-in for `kinetra_evo` written by the test: the command each seed gets, the summary of a tribe that dies out and of one that lives, a run that fails and one that hangs, and refused input; an experiment against its control file, a sweep and its ranking, shared runs that run once, a failed seed left out, and refused experiment files. The statistics are checked on small inputs worked out by hand: the t quantiles of a printed table, a mean with its interval, Hedges' g, and a sweep's ranking.
 
 ```sh
 python3 -B -m unittest discover -s tools/evo_observe/tests -v

@@ -1,0 +1,14 @@
+{
+  "name": "sweep",
+  "world": ["--graduates", "--habitat", "open", "--settle"],
+  "seeds": "1-8",
+  "seconds": 7200,
+  "sweep": {
+    "measure": "grazers",
+    "settings": {
+      "--drift": ["0"],
+      "--crafts": ["1", "3"],
+      "--no-bodies": [true]
+    }
+  }
+}
