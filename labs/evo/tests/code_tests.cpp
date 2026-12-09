@@ -85,7 +85,7 @@ TEST_CASE("a code that is not one is refused with what is wrong") {
 
 TEST_CASE("a creature of another body shares as EVO2 and keeps its body exactly (#650)") {
     const auto brain = grown_brain(11);
-    const evo::Body body{.size = 1.25f, .elongation = 0.75f, .hue = 0.375f, .pattern = 0.8f};
+    const evo::Body body{.size = 1.25f, .elongation = 1.75f, .hue = 0.375f, .pattern = 0.8f};
     for (const auto role : {evo::Role::grazer, evo::Role::hunter}) {
         const auto code = evo::encode(brain, role, body);
         CHECK(code.starts_with("EVO2-"));

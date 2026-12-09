@@ -116,6 +116,7 @@ TEST_CASE("an observatory writes every birth, death and event, and the tribes an
     REQUIRE(run.size() == 1);
     CHECK(run[0].find("\"seed\":4,\"habitat\":\"open\",\"settling\":true") != std::string::npos);
     CHECK(run[0].find("\"tribes\":[\"meadow\",\"maze\",\"rift\",\"open\"]") != std::string::npos);
+    CHECK(run[0].find("\"diligence_drift\":0.05,\"body_drift\":0,") != std::string::npos);
     std::filesystem::remove_all(directory);
 }
 

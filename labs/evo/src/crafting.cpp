@@ -51,7 +51,7 @@ void World::add_stones(int count) {
 
 bool World::can_work(const Creature &creature) const {
     return work_sites_ && creature.role == Role::grazer &&
-           creature.energy >= settings_.birth_energy * work_energy_share;
+           creature.energy >= settings_.birth_energy * scale_of(creature.body).mass * work_energy_share;
 }
 
 std::optional<std::size_t> World::nearest_stone(kinetra::Vec2 position, float reach) const {
