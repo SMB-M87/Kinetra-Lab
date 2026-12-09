@@ -155,7 +155,13 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
+    # The matrix of variations, off by default: two cells a subject, each watched half as long.
+    add_test(NAME kinetra_evo_arguments:school-cells COMMAND kinetra_evo --school i4sim --school-cells 2 --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
 endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:school-cells-out-of-range kinetra_evo
+    "^Invalid number of school cells" --school-cells 9)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds kinetra_evo
     "^--save-world FILE is for a run without a window" --save-world open.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetra_evo
@@ -185,7 +191,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:graduates-and-school kinetr
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-alone kinetra_evo
     "^--classes and --exam-seconds are for --hold-school FILE" --classes 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-and-hunters kinetra_evo
-    "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds and --school or --unschooled"
+    "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds, --school-cells and --school or --unschooled"
     --hold-school maze.school --hunters random)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-zero kinetra_evo
     "^Invalid number of classes" --hold-school maze.school --classes 0)

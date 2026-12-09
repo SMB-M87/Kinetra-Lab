@@ -3,6 +3,7 @@
 #include <kinetra/simulation/random.h>
 
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -16,6 +17,12 @@ enum class Lab : std::uint32_t { demo, dotio, i4sim };
 std::mt19937 cell_stream(Lab lab, std::uint32_t seed, std::size_t place) {
     std::seed_seq sequence{static_cast<std::uint32_t>(lab), seed, static_cast<std::uint32_t>(place)};
     return std::mt19937(sequence);
+}
+
+/// Refuses a count of cells out of range.
+void check_cells(std::size_t cells) {
+    if (cells < 1 || cells > most_cells)
+        throw std::invalid_argument("A subject is watched in 1 to " + std::to_string(most_cells) + " cells");
 }
 
 /// A factor of variation_factors, from one draw.
@@ -35,11 +42,14 @@ template <typename Cell, typename Watch> Lessons pooled(const std::vector<Cell> 
 }
 } // namespace
 
-std::vector<DemoCourse> demo_cells(std::string_view scenario, std::size_t place, std::uint32_t seed) {
-    std::vector<DemoCourse> cells{{std::string(scenario), seed, demo_seconds}};
+std::vector<DemoCourse> demo_cells(std::string_view scenario, std::size_t place, std::uint32_t seed,
+                                   std::size_t count) {
+    check_cells(count);
+    const double seconds = cell_seconds(demo_seconds, count);
+    std::vector<DemoCourse> cells{{std::string(scenario), seed, seconds}};
     auto stream = cell_stream(Lab::demo, seed, place);
-    while (cells.size() < cells_per_subject) {
-        DemoCourse cell{std::string(scenario), static_cast<std::uint32_t>(stream()), demo_seconds};
+    while (cells.size() < count) {
+        DemoCourse cell{std::string(scenario), static_cast<std::uint32_t>(stream()), seconds};
         cell.speed = factor(stream);
         cell.separation = factor(stream);
         cell.horizon = factor(stream);
@@ -53,11 +63,13 @@ std::vector<DemoCourse> demo_cells(std::string_view scenario, std::size_t place,
     return cells;
 }
 
-std::vector<DotioCourse> dotio_cells(DotioDifficulty difficulty, std::uint32_t seed) {
-    std::vector<DotioCourse> cells{{seed, dotio_seconds, difficulty}};
+std::vector<DotioCourse> dotio_cells(DotioDifficulty difficulty, std::uint32_t seed, std::size_t count) {
+    check_cells(count);
+    const double seconds = cell_seconds(dotio_seconds, count);
+    std::vector<DotioCourse> cells{{seed, seconds, difficulty}};
     auto stream = cell_stream(Lab::dotio, seed, static_cast<std::size_t>(difficulty));
-    while (cells.size() < cells_per_subject) {
-        DotioCourse cell{static_cast<std::uint32_t>(stream()), dotio_seconds, difficulty};
+    while (cells.size() < count) {
+        DotioCourse cell{static_cast<std::uint32_t>(stream()), seconds, difficulty};
         cell.speed = factor(stream);
         cell.enemies = factor(stream);
         cells.push_back(cell);
@@ -65,47 +77,50 @@ std::vector<DotioCourse> dotio_cells(DotioDifficulty difficulty, std::uint32_t s
     return cells;
 }
 
-std::vector<I4simCourse> i4sim_cells(std::string_view blueprint, std::size_t place, std::uint32_t seed) {
-    std::vector<I4simCourse> cells{{std::string(blueprint), seed, i4sim_seconds}};
+std::vector<I4simCourse> i4sim_cells(std::string_view blueprint, std::size_t place, std::uint32_t seed,
+                                     std::size_t count) {
+    check_cells(count);
+    const double seconds = cell_seconds(i4sim_seconds, count);
+    std::vector<I4simCourse> cells{{std::string(blueprint), seed, seconds}};
     auto stream = cell_stream(Lab::i4sim, seed, place);
-    while (cells.size() < cells_per_subject) {
-        I4simCourse cell{std::string(blueprint), static_cast<std::uint32_t>(stream()), i4sim_seconds};
+    while (cells.size() < count) {
+        I4simCourse cell{std::string(blueprint), static_cast<std::uint32_t>(stream()), seconds};
         cell.speed = factor(stream);
         cells.push_back(cell);
     }
     return cells;
 }
 
-Curriculum demo_curriculum(std::uint32_t seed, SenseRange range) {
+Curriculum demo_curriculum(std::uint32_t seed, std::size_t cells, SenseRange range) {
     Curriculum curriculum;
     std::size_t place = 0;
     for (const auto name : demo_scenarios())
         curriculum.push_back(
-            {std::string(name), pooled(demo_cells(name, place++, seed),
+            {std::string(name), pooled(demo_cells(name, place++, seed, cells),
                                        [&](const DemoCourse &cell) { return watch_demo(cell, range); })});
     return curriculum;
 }
 
-Curriculum dotio_curriculum(std::uint32_t seed, SenseRange range) {
+Curriculum dotio_curriculum(std::uint32_t seed, std::size_t cells, SenseRange range) {
     constexpr std::array<std::pair<const char *, DotioDifficulty>, 3> difficulties{
         {{"easy", DotioDifficulty::easy},
          {"medium", DotioDifficulty::medium},
          {"hard", DotioDifficulty::hard}}};
     Curriculum curriculum;
     for (const auto &[name, difficulty] : difficulties)
-        curriculum.push_back({name, pooled(dotio_cells(difficulty, seed), [&](const DotioCourse &cell) {
-                                  return watch_dotio(cell, range);
-                              })});
+        curriculum.push_back(
+            {name, pooled(dotio_cells(difficulty, seed, cells),
+                          [&](const DotioCourse &cell) { return watch_dotio(cell, range); })});
     return curriculum;
 }
 
-Curriculum i4sim_curriculum(std::uint32_t seed, SenseRange range) {
+Curriculum i4sim_curriculum(std::uint32_t seed, std::size_t cells, SenseRange range) {
     Curriculum curriculum;
     std::size_t place = 0;
     for (const auto blueprints : {i4sim_showcases(), i4sim_floors()})
         for (const auto blueprint : blueprints)
             curriculum.push_back({std::string(blueprint),
-                                  pooled(i4sim_cells(blueprint, place++, seed),
+                                  pooled(i4sim_cells(blueprint, place++, seed, cells),
                                          [&](const I4simCourse &cell) { return watch_i4sim(cell, range); })});
     return curriculum;
 }
