@@ -1,4 +1,5 @@
 #include "evo/code.h"
+#include "evo/brain.h"
 #include "evo/lessons.h"
 #include "evo/school/curricula.h"
 #include "evo/school/demo_teacher.h"
@@ -13,6 +14,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <bit>
+#include <cstdint>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -22,6 +25,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+/// The lessons of watch_boids({3, 6}), recorded (a fingerprint of their numbers as bits).
+constexpr std::uint64_t boids_fingerprint = 0;
 
 TEST_CASE("watching a Demo showcase gives lessons within the senses' and the action's range") {
     const auto lessons = evo::school::watch_demo({"crossing", 1, 8});
@@ -471,6 +477,59 @@ TEST_CASE("an encounter is the slot of the neighbor that sense() put among the o
     CHECK_FALSE(evo::school::encounter_slot(objects, sensor, {}, neighbors[3].position, 0.5f));
     CHECK_FALSE(evo::school::encounter_slot(objects, sensor, {}, {3, -2}, 0.5f));
     CHECK_FALSE(evo::school::encounter_slot(objects, sensor, {}, *sensor.attractor, 0));
+}
+
+TEST_CASE("watching flocks gives lessons within range, of boids that sense their kin and turn (#633)") {
+    const auto lessons = evo::school::watch_boids({7, 10});
+    // Three flocks of 16, ten lessons a second each, less the boids that stood.
+    REQUIRE(lessons.size() > 4000);
+    bool sensed_kin = false, near_wall = false, turned = false;
+    for (const auto &lesson : lessons) {
+        for (const float sensed : lesson.senses) {
+            CHECK(std::isfinite(sensed));
+            CHECK(std::abs(sensed) <= 1.5f);
+        }
+        // A boid heads for nothing of its own.
+        CHECK(lesson.senses[evo::senses::attractor_forward] == 0);
+        CHECK(lesson.senses[evo::senses::attractor_left] == 0);
+        CHECK(std::abs(lesson.action.forward) <= 1);
+        CHECK(std::abs(lesson.action.left) <= 1);
+        for (const auto &object : lesson.objects)
+            CHECK((object[evo::objects::kin] == 1 || !evo::filled(object)));
+        sensed_kin |= evo::filled(lesson.objects[0]);
+        for (std::size_t sector = 0; sector < evo::senses::sectors; ++sector)
+            near_wall |= lesson.senses[evo::senses::obstacles + sector] > 0;
+        turned |= std::abs(lesson.action.left) > 0.05f;
+    }
+    CHECK(sensed_kin);
+    CHECK(near_wall);
+    CHECK(turned);
+}
+
+TEST_CASE("the same flocks give the same lessons, recorded on every platform, and other seeds others") {
+    const auto first = evo::school::watch_boids({3, 6}), second = evo::school::watch_boids({3, 6});
+    REQUIRE(first.size() == second.size());
+    // A fingerprint of the lessons' numbers, as bits: only + - * / and square roots move the
+    // flocks, so every compiler records the same.
+    std::uint64_t fingerprint = 14695981039346656037ull;
+    const auto mix = [&](float value) {
+        fingerprint = (fingerprint ^ std::bit_cast<std::uint32_t>(value)) * 1099511628211ull;
+    };
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        CHECK(first[index].senses == second[index].senses);
+        CHECK(first[index].objects == second[index].objects);
+        for (const float sensed : first[index].senses)
+            mix(sensed);
+        mix(first[index].action.forward);
+        mix(first[index].action.left);
+    }
+    MESSAGE("boids fingerprint " << fingerprint << " of " << first.size() << " lessons");
+    CHECK(fingerprint == boids_fingerprint);
+    const auto other = evo::school::watch_boids({4, 6});
+    CHECK((other.size() != first.size() || other[0].senses != first[0].senses));
+    CHECK_THROWS_AS(evo::school::watch_boids({1, 0}), std::invalid_argument);
+    CHECK_THROWS_AS(evo::school::watch_boids({1, 5, 0, 16}), std::invalid_argument);
+    CHECK_THROWS_AS(evo::school::watch_boids({1, 5, 2, 200}), std::invalid_argument);
 }
 
 TEST_CASE("a curriculum draws its subjects by weight, not by their number of lessons") {

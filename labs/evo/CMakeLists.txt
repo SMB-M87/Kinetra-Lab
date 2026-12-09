@@ -33,7 +33,7 @@ target_link_libraries(kinetra_evo_logic PUBLIC Kinetra::Simulation kinetra_lab)
 # The school watches other labs through their headless logic libraries. It is the one place
 # where this lab includes another application's headers, kept apart from kinetra_evo_logic
 # and private to this target, so the creatures themselves depend on Kinetra only.
-add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/dotio_teacher.cpp src/school/encounter.cpp src/school/founders.cpp
+add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.cpp src/school/boids_teacher.cpp src/school/dotio_teacher.cpp src/school/encounter.cpp src/school/founders.cpp
     src/school/habitat_school.cpp src/school/i4sim_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
@@ -202,7 +202,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:graduates-and-school kinetr
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-alone kinetra_evo
     "^--classes and --exam-seconds are for --hold-school FILE" --classes 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-and-hunters kinetra_evo
-    "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds, --school-cells and --school or --unschooled"
+    "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds, --school-cells, --school-boids and --school or --unschooled"
     --hold-school maze.school --hunters random)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-zero kinetra_evo
     "^Invalid number of classes" --hold-school maze.school --classes 0)
