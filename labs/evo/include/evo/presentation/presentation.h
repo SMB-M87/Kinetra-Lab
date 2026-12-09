@@ -75,6 +75,40 @@ inline constexpr kinetra::Color attention_color{0.95f, 0.45f, 0.95f};
 inline constexpr kinetra::Color surprise_better_color{0.30f, 0.95f, 0.35f};
 inline constexpr kinetra::Color surprise_worse_color{0.95f, 0.25f, 0.20f};
 
+/// The flows panel of a world of flow (#653 step 3), drawn with the statistics at the bottom
+/// left, above the lines of the statistics, once a whole simulated minute has run
+/// (Application::minute_flows()): a title with the minute, the day and the temperature; a row of four boxes,
+/// light, plants, grazers and hunters, with a band between each two as tall as the energy that passed in that
+/// minute (the light the plants took, the fruit the grazers took in, the catches the hunters took in); below
+/// the last three, bands down to a bar of the litter (what died) and through it to a bar of the heat (what
+/// was burnt), and one from the litter to the heat (its decay); a line of the soil's grains with what
+/// weathered and was lost; and the trophic efficiency of each level as one in so many. Before its first
+/// minute it is a title only.
+struct FlowsPanel {
+    kinetra::Aabb bounds;
+    /// Light, plants, grazers and hunters, and the litter's and the heat's bars.
+    std::array<kinetra::Aabb, 4> boxes;
+    kinetra::Aabb litter, heat;
+};
+/// The highest line of the statistics (kinetra::hud::draw_line, counted up from the bottom) that
+/// `world` can draw on: 2, 3 with a rift, 4 with tools, 7 when it settles; the panel keeps above
+/// it, whether or not the line is drawn yet, so it does not jump.
+int statistics_lines(const World &world);
+/// The panel's rectangles in `viewport`, its bottom a few pixels above the top of the
+/// statistics' line `lines`; nothing when it would reach above flows_panel_clear_top, the top
+/// bar that the window's tools keep.
+std::optional<FlowsPanel> flows_panel(kinetra::Vec2 viewport, int lines);
+inline constexpr float flows_panel_clear_top = 48;
+/// The height in pixels of a band for `flow` when the largest of its minute is `largest`: by
+/// the square root of their ratio, so the hunters' catches show beside the light, from one
+/// flows_band_least up to flows_band_most pixels; none for no flow.
+float flows_band(double flow, double largest);
+inline constexpr float flows_band_least = 2, flows_band_most = 26;
+/// The colors of the panel's boxes, bands and bars.
+inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_flow_color{0.30f, 0.70f, 0.25f},
+    grazers_flow_color{0.40f, 0.75f, 0.95f}, hunters_flow_color{0.90f, 0.12f, 0.16f},
+    litter_flow_color{0.55f, 0.36f, 0.18f}, heat_flow_color{1.00f, 0.50f, 0.12f};
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 

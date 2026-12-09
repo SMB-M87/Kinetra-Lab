@@ -6,12 +6,15 @@ stored world it starts from is one `world` line. No test renders a shot; these h
 shot to what the director (v0_2_0/director.patch) reads and what kinetra_evo accepts, so a
 renamed option or mode stops here and not in a render. With KINETRA_EVO set to the program,
 the slow-motion stream of v0.3.0 is also run headless to its first frame, which has to show
-a group passing its rock. That world grows from the founders' schools, so CTest runs it only
-on request (kinetra_capture_release_stream, labelled slow), when the scene is picked again.
+a group passing its rock, and the energy shot's world is grown to the minute that turns over in
+it, which has to have taken light and caught grazers. Those worlds grow from the founders'
+schools, so CTest runs them only on request (kinetra_capture_release_stream and
+kinetra_capture_release_energy, labelled slow), when the scenes are picked again.
 """
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -155,6 +158,39 @@ class ReleaseShots(unittest.TestCase):
         near = [c for c in creatures if math.dist(c[:2], rock[:2]) < rock[2] + STREAM_REACH
                 and math.hypot(c[2], c[3]) > STREAM_SPEED]
         self.assertGreaterEqual(len(near), STREAM_GROUP, "a group moving past it")
+
+
+    def test_the_energy_shot_shows_the_flows_panel_of_a_world_of_flow(self):
+        takes, worlds = shots(RELEASES / "v0_3_0" / "shoot.sh")
+        spec, options = {name: (spec_of(spec), options) for name, spec, options in takes}["energy"]
+        self.assertEqual(spec["stats"], "1", "the panel shows with the statistics")
+        seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
+        self.assertEqual(made[made.index("--ecology") + 1], "flow")
+        # The panel counts whole minutes: the world starts on one, and the shot runs past its end.
+        self.assertEqual(float(seconds) % 60, 0)
+        keys = [tuple(float(value) for value in key.split(":")) for key in spec["speed"].split(",")]
+        keys.append((float(spec["frames"]), keys[-1][1]))
+        simulated = sum((end - start) * (low + high) / 2 / 30
+                        for (start, low), (end, high) in zip(keys, keys[1:]))
+        self.assertGreater(simulated, 61)
+
+    @unittest.skipUnless(os.environ.get("KINETRA_EVO"), "KINETRA_EVO names no program to grow the energy world")
+    def test_the_energy_shot_turns_over_a_minute_with_light_and_catches(self):
+        takes, worlds = shots(RELEASES / "v0_3_0" / "shoot.sh")
+        spec, options = {name: (spec_of(spec), options) for name, spec, options in takes}["energy"]
+        seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
+        minute = 60 * (math.floor(float(seconds) / 60) + 1)
+        with tempfile.TemporaryDirectory() as directory:
+            observed = Path(directory) / "observed"
+            subprocess.run([os.environ["KINETRA_EVO"], *made, "--seconds", str(minute), "--observe", str(observed)],
+                           check=True, capture_output=True, timeout=600)
+            lines = [json.loads(line) for line in (observed / "ledger.jsonl").read_text().splitlines()]
+        line = min(lines, key=lambda row: abs(row["seconds"] - minute))
+        self.assertLess(abs(line["seconds"] - minute), 1)
+        self.assertGreater(line["flows"]["light"], 0, "the plants took light in that minute")
+        self.assertGreater(line["flows"]["eaten"], 0, "the grazers ate")
+        self.assertGreater(line["flows"]["caught"], 0, "the hunters caught")
+        self.assertGreater(line["stocks"]["hunters"], 0, "hunters live")
 
 
 # What the stream's first frame has to show: this many creatures moving faster than this within

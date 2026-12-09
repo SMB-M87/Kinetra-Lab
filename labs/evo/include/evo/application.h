@@ -91,6 +91,15 @@ struct HistorySample {
     std::uint16_t hunters{};
 };
 
+/// What the flows panel draws under Ecology::flow (#653 step 3): the flows of one whole
+/// simulated minute of the world, which minute it was (counted from the world's start, the
+/// first is 1), and the energy the grazers and hunters held at its end.
+struct MinuteFlows {
+    std::uint64_t minute{};
+    Flows flows;
+    double grazers{}, hunters{};
+};
+
 /// A meadow that runs in a session: the world, its clock and speed, the camera's fit, pan
 /// and zoom, the selected creature, the history the window graphs and the rows of the debug
 /// menu. Headless: it needs no window, so it is tested without one.
@@ -187,6 +196,11 @@ class Application {
     }
     /// The history, oldest first, at most history_limit samples.
     const std::vector<HistorySample> &history() const { return history_; }
+    /// Under Ecology::flow, the flows of the last whole simulated minute that ran in this
+    /// session; nothing before one has, after restart(), and in a world of pieces. A minute
+    /// starts on a whole minute of the world's time, so a world restored mid-minute shows its
+    /// first at the end of the next whole one.
+    const std::optional<MinuteFlows> &minute_flows() const { return minute_flows_; }
     /// The zoom at which the whole meadow fits a window of `viewport` logical pixels, with
     /// room for the statistics below it.
     float fit_zoom(kinetra::Vec2 viewport) const;
@@ -214,6 +228,12 @@ class Application {
     std::unordered_map<std::uint32_t, std::string> names_;
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};
+    /// Under flow, the ledger at the start of the minute running, once one started in this
+    /// session, and the flows of the last whole one.
+    std::optional<Ledger> minute_start_;
+    std::optional<MinuteFlows> minute_flows_;
+    /// At a whole minute of the world's time: closes the minute running and starts the next.
+    void turn_minute();
     /// Ids and places of the living when the last advance() that ran ticks began them, in
     /// the world's order, which is by id (trail_start()).
     std::vector<std::pair<std::uint32_t, kinetra::Vec2>> trail_starts_;

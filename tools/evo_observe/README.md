@@ -31,7 +31,8 @@ Each seed runs `kinetra_evo --seed N --seconds S --report S --observe OUTPUT/see
 | `seed-N/` | The observed run (`run.json`, `tribes.jsonl`, `camps.jsonl`, `events.jsonl`, `lineage.jsonl`) and its census as `census.txt` |
 | `runs.jsonl` | A line per seed: `seed`, `status` (`done`, `failed` or `timeout`), `wall_seconds`, `returncode` |
 | `summary.jsonl` | A line per seed and grazer tribe: `living` and `seconds` at the last observation, `peak`, `gone_at` (the first observation from which nobody of the tribe lived again, or null), `max_generation`, the `crafts` anybody of it knew, and the sums of `births`, `starved`, `aged` and `caught` |
-| `summary.md` | The same as a table, and per tribe the seeds on which it lived to the end and its mean living there; printed as well |
+| `flows.jsonl` | Only for runs of `--ecology flow`, which write a `ledger.jsonl` ([issue 653](https://github.com/SMB-M87/Kinetra-Lab/issues/653)): a line per seed with the `light` the plants took, what the grazers (`eaten`) and hunters (`caught`) took in, summed over the run, and the trophic efficiency of each level over the run, `efficiency_grazers` (eaten over light) and `efficiency_hunters` (caught over eaten), null where the level below took in nothing |
+| `summary.md` | The same as a table, and per tribe the seeds on which it lived to the end and its mean living there, and under flow a table of the flows per seed; printed as well |
 
 Exit codes: 0 every run done; 1 a run failed or ran out of time, after the rest are summed up; 2 invalid input or no program.
 
@@ -78,6 +79,7 @@ From each finished seed's `summary.jsonl` (a seed that failed or ran out of time
 | `grazers` | Grazers living at the last observation, all tribes |
 | `crafts` | Crafts known in any tribe: the rung of the ladder reached |
 | `starved`, `aged`, `caught` | Grazers dead of hunger, of age and by hunters over the run |
+| `efficiency_grazers`, `efficiency_hunters` | Only for runs of `--ecology flow`: each level's trophic efficiency over the run, from `flows.jsonl`; a seed of pieces, or whose level below took in nothing, has none |
 
 Per quantity: the **mean** over seeds; its **95% confidence interval** from Student's t with n − 1 degrees of freedom (none from a single seed); against the control, the **difference** of the means and **Hedges' g**, Cohen's d with the pooled standard deviation times 1 − 3 / (4 (n₁ + n₂) − 9), positive when the experiment's mean is higher. g is empty when neither group varies (the difference then says all there is) or when there are fewer than three seeds in all. Only the standard library is used: the t quantile comes from the exact finite sums of Student's t's distribution for whole degrees of freedom (Abramowitz and Stegun 26.7.3 and 26.7.4) and bisection.
 
