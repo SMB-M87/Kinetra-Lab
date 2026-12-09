@@ -70,7 +70,7 @@ TEST_CASE("learning leaves the call alone: no teacher is heard calling") {
     const auto senses = filled(0.5f);
     // A wanted call, however far off, changes nothing.
     const float error = brain.learn(senses, {0.2f, 0.1f, 1}, 0.1f);
-    const float again = evo::Brain(before).learn(senses, {0.2f, 0.1f, -1}, 0);
+    const float again = evo::Brain(evo::BrainKind::reflex, before).learn(senses, {0.2f, 0.1f, -1}, 0);
     CHECK(error == again);
     // The call's weights, the last output's, are those it had.
     const std::size_t call_start = evo::gene_count - (evo::hidden_count + 1);

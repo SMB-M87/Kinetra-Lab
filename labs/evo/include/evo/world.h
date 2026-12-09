@@ -130,6 +130,9 @@ struct WorldSettings {
 
     /// Per gene of a child: the chance it changes and the standard deviation of the change.
     float mutation_chance{0.08f}, mutation_strength{0.12f};
+    /// The kind of every brain in the world (#651, `--brain-kind`). A founder of a reflex
+    /// brain in a world of minds becomes the mind that decides as it does (Brain::as()).
+    BrainKind brain_kind{BrainKind::reflex};
     /// Learning within a lifetime: at each decision a creature takes a step of gradient
     /// descent of this rate (Brain::learn) toward what its most energetic neighbor of the
     /// same role within sight sensed and did, if that neighbor holds more energy than it.
@@ -291,6 +294,9 @@ struct Creature {
     Brain brain;
     /// The brain it decides with: its brain as born, shaped by learning during its life.
     Brain learned;
+    /// What its mind holds from one decision to the next; at rest at birth, and untouched in
+    /// a world of reflex brains.
+    MindState mind{};
     /// Whether a meal can still reward the current exploratory action.
     bool exploring{};
     /// Contact with the rift gate, rearmed after moving a body radius away.
@@ -384,8 +390,9 @@ class World {
   public:
     /// A meadow of `settings` for `seed`, with `settings.founders` grazers and
     /// `settings.hunters` hunters, each made in turn from the `founders` of its role, a
-    /// mutated copy at a random free point. Throws std::invalid_argument for invalid
-    /// settings, and for no grazer founder when the settings ask for grazers or their rescue,
+    /// mutated copy at a random free point, its brain of WorldSettings::brain_kind. Throws
+    /// std::invalid_argument for invalid settings, for a mind among the founders of a world of
+    /// reflex brains, and for no grazer founder when the settings ask for grazers or their rescue,
     /// or no hunter founder when they ask for hunters.
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -420,8 +427,10 @@ class World {
     void store(std::ostream &out) const;
     /// The world store() wrote, to live on under `rules`. The stored world's own shape
     /// replaces that of `rules`: its habitat, the half extents it started with, whether it
-    /// settles and has tools, and the number of its patches. Under the settings it was stored
-    /// with, the world goes on tick for tick as the stored one would have, on every platform.
+    /// settles and has tools, and the number of its patches. A world of minds stays one; a world
+    /// of reflex brains becomes one when `rules` ask for minds, each brain the mind that decides
+    /// as it did, at rest (Brain::as()). Under the settings it was stored with, the world goes
+    /// on tick for tick as the stored one would have, on every platform.
     /// Throws std::runtime_error that says what is wrong for anything that is not a stored
     /// world of this program's brains (another format, version or layout, a missing or
     /// malformed line, a number out of range, a value that is not finite), and
@@ -715,6 +724,9 @@ class World {
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
     Creature make_founder_creature(const Founder &founder, bool mutate);
+    /// `brain` as a brain of the world's kind (Brain::as()); refuses a mind in a world of
+    /// reflex brains with std::invalid_argument.
+    Brain kind_of_world(const Brain &brain) const;
     /// Grazers caught this tick, by index into creatures_; they die at its end.
     std::vector<bool> caught_;
     /// Who died in the last tick (deaths()).

@@ -256,6 +256,9 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
       tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream),
       genome_(seed + genome_stream) {
     validate(settings_);
+    // The brains of one world are of one kind: a reflex founder becomes the mind that decides as it does.
+    for (auto &founder : founders_)
+        founder.brain = kind_of_world(founder.brain);
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
     if (!has_founder(Role::hunter) && settings_.hunters > 0)
@@ -466,10 +469,10 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     const auto inward = kinetra::normalized(-creature.position);
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
-    creature.brain =
-        mutate ? founder.brain.mutated(mutation_, settings_.mutation_chance * founder.mutation.chance,
-                                       settings_.mutation_strength * founder.mutation.strength)
-               : founder.brain;
+    const auto brain = kind_of_world(founder.brain);
+    creature.brain = mutate ? brain.mutated(mutation_, settings_.mutation_chance * founder.mutation.chance,
+                                            settings_.mutation_strength * founder.mutation.strength)
+                            : brain;
     creature.learned = creature.brain;
     creature.id = creature.parent = next_id_++;
     creature.tribe = founder.tribe;
@@ -481,6 +484,12 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.temperament.diligence = settings_.diligence;
     creature.mutation = founder.mutation;
     return creature;
+}
+
+Brain World::kind_of_world(const Brain &brain) const {
+    if (brain.kind() == BrainKind::mind && settings_.brain_kind == BrainKind::reflex)
+        throw std::invalid_argument("A mind cannot found a world of reflex brains: pass --brain-kind mind");
+    return brain.as(settings_.brain_kind);
 }
 
 void World::admit_founders(std::span<const Founder> arrivals) {
@@ -657,7 +666,8 @@ void World::decide() {
     index_places();
     for (auto &creature : creatures_) {
         creature.felt = senses_near(creature, &creature.heard_from, &places_);
-        creature.action = creature.learned.decide(creature.felt);
+        creature.action = creature.learned.decide(creature.felt, creature.mind,
+                                                  mood_of(creature.temperament, settings_.diligence));
         if (creature.handicap == Handicap::mute)
             creature.action.call = 0;
     }
@@ -728,7 +738,8 @@ void World::imitate() {
                           model = &other;
                   });
         if (model)
-            pupil.learned.learn(model->felt, model->action, settings_.imitation_rate);
+            pupil.learned.learn(model->felt, model->action, settings_.imitation_rate, pupil.mind,
+                                mood_of(pupil.temperament, settings_.diligence));
     }
 }
 
@@ -1208,7 +1219,8 @@ void World::tick() {
             eat(creature);
         if (creature.exploring && creature.eaten != eaten_before) {
             // One lesson per decision, even if the same short move reaches several meals.
-            creature.learned.learn(creature.felt, creature.action, settings_.experience_rate);
+            creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
+                                   mood_of(creature.temperament, settings_.diligence));
             creature.exploring = false;
         }
         // A body burns by Kleiber's law at rest and at its own top speed (BodyScale).

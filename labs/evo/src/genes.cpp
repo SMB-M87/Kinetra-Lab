@@ -14,6 +14,12 @@ bool usual(const Temperament &temperament) {
            temperament.sociability == defaults.sociability;
 }
 
+Mood mood_of(const Temperament &temperament, float usual_diligence) {
+    const Temperament defaults{};
+    return {temperament.boldness - defaults.boldness, temperament.curiosity - defaults.curiosity,
+            temperament.sociability - defaults.sociability, temperament.diligence - usual_diligence};
+}
+
 bool usual(const Mutation &mutation) {
     return mutation == Mutation{};
 }

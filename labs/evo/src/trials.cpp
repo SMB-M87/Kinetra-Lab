@@ -20,6 +20,11 @@ Duel duel_between(const std::array<Decoded, 2> &duelists) {
     }
     if (duel.settings.founders == 0)
         throw std::invalid_argument("Two hunters cannot duel: a duel needs a grazer");
+    // One world, one kind of brain: a reflex duelist against a mind duels as the mind that
+    // decides as it does (Brain::as()).
+    for (const auto &decoded : duelists)
+        if (decoded.brain.kind() == BrainKind::mind)
+            duel.settings.brain_kind = BrainKind::mind;
     duel.settings.mutate_founders = false;
     duel.settings.rescue_below = duel.settings.hunter_rescue_below = 0;
     return duel;
@@ -62,6 +67,7 @@ std::uint64_t forage(const Brain &brain, Habitat habitat, std::uint32_t seed, do
     settings.rescue_below = 0;
     settings.food_per_second = forage_food_per_second;
     settings.food_at_start = forage_food_at_start;
+    settings.brain_kind = brain.kind();
     const std::vector<Founder> founders{{brain, 0}};
     World world(settings, seed, founders);
     while (world.seconds() < seconds)

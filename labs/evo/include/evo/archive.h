@@ -24,8 +24,10 @@ struct Snapshot {
 Snapshot snapshot(const World &world, std::uint32_t seed);
 
 /// Writes `snapshot` as text: a header, then a line per creature with its numbers, its
-/// genome and, when any body or temperament differs from today's (evo/genes.h), its genes
-/// beside the brain (evo::genes_of). Every
+/// genome and, when any body or temperament differs from today's (evo/genes.h) or the brains
+/// are minds, its genes beside the brain (evo::genes_of). A generation of minds is version 5
+/// and names the kind of its brains in its header. Throws std::invalid_argument for brains of
+/// two kinds. Every
 /// float is written as the eight hexadecimal digits of its bits, so read() returns the same
 /// values bit for bit, on every platform.
 void write(std::ostream &out, const Snapshot &snapshot);

@@ -42,7 +42,7 @@ constexpr const char *usage =
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
-    "[--evolve-mutation] [--settle [--crafts N] "
+    "[--evolve-mutation] [--brain-kind reflex|mind] [--settle [--crafts N] "
     "[--diligence X] "
     "[--drift X]] "
     "[--handicap "
@@ -56,11 +56,11 @@ constexpr const char *usage =
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
     "       kinetra_evo --stored-schools\n"
-    "       kinetra_evo --speed-table [--seed N] [--seconds N]\n"
+    "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
     "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
-    "[--temperament-drift X] [--evolve-mutation]\n"
+    "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
@@ -583,16 +583,17 @@ constexpr std::uint64_t default_speed_seconds = 20;
 /// evo::crowd_populations and founded by the graduates of the stored schools on `seed`, the
 /// ticks per second of wall time on this thread over `seconds` simulated seconds. The
 /// creatures column is the mean of the living over the timed ticks, as the world fed them.
-void print_speed_table(std::uint32_t seed, std::uint64_t seconds) {
+void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind brain_kind) {
     const auto founders = evo::graduate_founders(evo::stored_schools());
-    evo::WorldSettings open;
+    evo::WorldSettings meadow, open;
+    meadow.brain_kind = open.brain_kind = brain_kind;
     open.habitat = evo::Habitat::open;
     open.settling = true;
     const std::array<std::pair<std::string_view, evo::WorldSettings>, 2> worlds{
-        std::pair{std::string_view{"meadow"}, evo::WorldSettings{}},
-        std::pair{std::string_view{"open"}, open}};
+        std::pair{std::string_view{"meadow"}, meadow}, std::pair{std::string_view{"open"}, open}};
     std::cout << "Speed of a tick against the population, seed " << seed << ", " << seconds
-              << " simulated seconds per row on one thread\n";
+              << " simulated seconds per row on one thread"
+              << (brain_kind == evo::BrainKind::mind ? ", minds" : "") << '\n';
     constexpr std::array<std::string_view, 6> headings{"world",   "asked",   "creatures",
                                                        "ticks/s", "ms/tick", "x real time"};
     const auto cell = [](const auto &value) { std::cout << std::setw(12) << value; };
@@ -739,6 +740,7 @@ int main(int argc, char **argv) {
         std::optional<int> crafts;
         std::optional<float> diligence, drift, body_drift, temperament_drift;
         std::optional<evo::Handicap> handicap;
+        std::optional<evo::BrainKind> brain_kind;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -847,7 +849,12 @@ int main(int argc, char **argv) {
                     kinetra_lab::number_argument<float>(argv[++i], "Invalid temperament drift", 0.f, 1.f);
             else if (option == "--evolve-mutation")
                 evolve_mutation = true;
-            else if (option == "--handicap" && i + 1 < argc)
+            else if (option == "--brain-kind" && i + 1 < argc) {
+                const auto named = evo::brain_kind_named(argv[++i]);
+                if (!named)
+                    throw std::invalid_argument("Invalid brain kind: pass reflex or mind");
+                brain_kind = *named;
+            } else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
                 throw std::invalid_argument(usage);
@@ -859,11 +866,12 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (speed_table) {
-            // The table takes a seed and a length; every other option would change what it times.
-            const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0);
+            // The table takes a seed, a length and the kind of brain it times; every other
+            // option would change what it times.
+            const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0);
             if (argc != given)
-                throw std::invalid_argument("--speed-table takes only --seed and --seconds");
-            print_speed_table(seed, seconds.value_or(default_speed_seconds));
+                throw std::invalid_argument("--speed-table takes only --seed, --seconds and --brain-kind");
+            print_speed_table(seed, seconds.value_or(default_speed_seconds), brain_kind.value_or(evo::BrainKind::reflex));
             return 0;
         }
         if (tools && habitat != evo::Habitat::rift)
@@ -878,7 +886,7 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || no_bodies || body_drift || temperament_drift || evolve_mutation ||
-                observe)
+                observe || brain_kind)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -895,7 +903,7 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || tools || patches || imitation || experience || no_bodies ||
-                body_drift || temperament_drift || evolve_mutation || observe)
+                body_drift || temperament_drift || evolve_mutation || observe || brain_kind)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -925,8 +933,8 @@ int main(int argc, char **argv) {
                                         "--seconds, --report, "
                                         "--save, --save-every, --save-world, --observe, --code, --frames, "
                                         "--record, --speed, --brain, --imitation, --experience, "
-                                        "--no-bodies, --body-drift, --temperament-drift and "
-                                        "--evolve-mutation");
+                                        "--no-bodies, --body-drift, --temperament-drift, "
+                                        "--evolve-mutation and --brain-kind");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -968,6 +976,8 @@ int main(int argc, char **argv) {
                 rules.temperament_drift = *temperament_drift;
             if (evolve_mutation)
                 rules.mutation_adaptation = evo::evolved_mutation_adaptation;
+            if (brain_kind)
+                rules.brain_kind = *brain_kind;
         };
         // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;
@@ -1005,7 +1015,14 @@ int main(int argc, char **argv) {
                           << handicap_name(*handicap) << '\n';
             }
             start.settings.habitat = habitat;
+            // Founders of minds (a code or a generation) found a world of minds unless told otherwise.
+            if (std::ranges::any_of(start.founders, [](const evo::Founder &founder) {
+                    return founder.brain.kind() == evo::BrainKind::mind;
+                }))
+                start.settings.brain_kind = evo::BrainKind::mind;
             lives_on(start.settings);
+            if (start.settings.brain_kind == evo::BrainKind::mind)
+                std::cout << "Brains: minds\n";
             start.settings.tools = tools;
             start.settings.settling = settle;
             start.settings.crafts = crafts.value_or(start.settings.crafts);

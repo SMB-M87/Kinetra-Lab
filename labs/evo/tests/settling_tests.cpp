@@ -79,7 +79,7 @@ evo::Brain resting_chaser() {
     constexpr std::size_t inputs = evo::senses::count + 1, outputs = inputs * evo::hidden_count;
     genome[2 * inputs + evo::senses::speed] = 4;
     genome[outputs + 2] = -2;
-    return evo::Brain(genome);
+    return {evo::BrainKind::reflex, genome};
 }
 
 int held(const evo::Creature &creature) {
