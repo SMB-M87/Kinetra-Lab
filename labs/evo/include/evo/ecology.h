@@ -90,7 +90,7 @@ struct FlowSettings {
     /// pieces world grows its food at a rate whatever the land: each second, fruit_rate is
     /// scaled down by the budget over the chances of every cell that could bear in the second
     /// before, where they exceed it. An enclosed world has no budget.
-    float open_fruit_budget{17};
+    float open_fruit_budget{19};
     /// Grains a second that every cell of ground gains from the rock beneath it, the same for
     /// every cell and exact over time: in second s, `floor((s + 1) w) - floor(s w)`.
     float weathering{0.01f};

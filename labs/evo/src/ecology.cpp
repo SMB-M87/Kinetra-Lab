@@ -445,15 +445,22 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
     const double rate = flow_.weathering;
     weathering_ = static_cast<std::int32_t>(whole((second + 1) * rate) - whole(second * rate));
     const kinetra::SpreadShare share{flow_.spread_numerator, flow_.spread_denominator};
-    for (auto &block : blocks_) {
-        if (!block.awake)
-            continue;
-        const auto slice = block.plants.slice(parts, static_cast<std::size_t>(tick % parts));
+    const auto update_slice = [&](PlantBlock &block, kinetra::CellSlice slice) {
         for (std::size_t index = slice.first; index < slice.first + slice.count; ++index)
             update_cell(block, index, fits);
         kinetra::spread(block.plants, share, slice, &spread_scratch_);
         kinetra::spread(block.plant_grains, share, slice, &grain_scratch_);
+    };
+    if (square_size_ > 0) {
+        // The open world's blocks take their second whole, each at its own tick: a block's
+        // cells cost the same, but its spread and its setup once a second instead of every tick.
+        for (auto number = static_cast<std::size_t>(tick % parts); number < blocks_.size(); number += parts)
+            if (blocks_[number].awake)
+                update_slice(blocks_[number], blocks_[number].plants.all());
+        return born_;
     }
+    auto &block = blocks_.front();
+    update_slice(block, block.plants.slice(parts, static_cast<std::size_t>(tick % parts)));
     return born_;
 }
 

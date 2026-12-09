@@ -1368,10 +1368,14 @@ void World::grow_food() {
 void World::rest_squares() {
     std::vector<std::pair<int, int>> near;
     near.reserve(9 * creatures_.size());
+    // The squares a creature sees into: its sight, as decide() reveals it, at the default size.
+    const float sight = (1 + settings_.sense.radii) * settings_.creature_radius;
+    const kinetra::Vec2 reach{sight, sight};
     for (const auto &creature : creatures_) {
-        const auto square = kinetra::grid_cell(creature.position, OpenTerrain::tile_size);
-        for (int column = square.column - 1; column <= square.column + 1; ++column)
-            for (int row = square.row - 1; row <= square.row + 1; ++row)
+        const auto first = kinetra::grid_cell(creature.position - reach, OpenTerrain::tile_size),
+                   last = kinetra::grid_cell(creature.position + reach, OpenTerrain::tile_size);
+        for (int column = first.column; column <= last.column; ++column)
+            for (int row = first.row; row <= last.row; ++row)
                 near.emplace_back(column, row);
     }
     std::sort(near.begin(), near.end());
