@@ -53,7 +53,9 @@ constexpr int regime_patches = 3;
 constexpr float regime_smell_ranges = 1, regime_hearing_radii = 80;
 
 /// The bounds of a point, as the indices of places hold it.
-kinetra::Aabb point_bounds(kinetra::Vec2 point) { return {point, point}; }
+kinetra::Aabb point_bounds(kinetra::Vec2 point) {
+    return {point, point};
+}
 
 /// A piece of food eaten this tick, in World::food_now_.
 constexpr std::size_t gone = std::numeric_limits<std::size_t>::max();
@@ -769,8 +771,9 @@ void World::hunt(Creature &hunter) {
     each_near(&creatures_at_tick_, found_at_tick_, creatures_.size(), hunter.position, touch + moved_most_,
               [&](std::size_t index) {
                   const auto &prey = creatures_[index];
-                  if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer || caught_[index] ||
-                      kinetra::distance(prey.position, hunter.position) >= touch || sheltered(prey.position))
+                  if (hunter.energy >= settings_.energy_limit || prey.role != Role::grazer ||
+                      caught_[index] || kinetra::distance(prey.position, hunter.position) >= touch ||
+                      sheltered(prey.position))
                       return;
                   caught_[index] = true;
                   hunter.energy = std::min(settings_.energy_limit, hunter.energy + settings_.prey_energy);
@@ -930,7 +933,8 @@ void World::index_tick() {
         bounds.push_back(point_bounds(rock.position).expanded({rock.radius, rock.radius}));
     rocks_at_tick_.rebuild(bounds);
     bounds.clear();
-    if (std::ranges::any_of(creatures_, [](const Creature &creature) { return creature.role == Role::hunter; }))
+    if (std::ranges::any_of(creatures_,
+                            [](const Creature &creature) { return creature.role == Role::hunter; }))
         for (const auto &creature : creatures_)
             bounds.push_back(point_bounds(creature.position));
     creatures_at_tick_.rebuild(bounds);

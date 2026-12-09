@@ -579,7 +579,8 @@ void print_speed_table(std::uint32_t seed, std::uint64_t seconds) {
     open.habitat = evo::Habitat::open;
     open.settling = true;
     const std::array<std::pair<std::string_view, evo::WorldSettings>, 2> worlds{
-        std::pair{std::string_view{"meadow"}, evo::WorldSettings{}}, std::pair{std::string_view{"open"}, open}};
+        std::pair{std::string_view{"meadow"}, evo::WorldSettings{}},
+        std::pair{std::string_view{"open"}, open}};
     std::cout << "Speed of a tick against the population, seed " << seed << ", " << seconds
               << " simulated seconds per row on one thread\n";
     constexpr std::array<std::string_view, 6> headings{"world",   "asked",   "creatures",

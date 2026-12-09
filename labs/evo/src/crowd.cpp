@@ -8,7 +8,9 @@ namespace evo {
 namespace {
 
 /// `count` scaled by `share`, rounded to the nearest whole number.
-int scaled(int count, double share) { return static_cast<int>(std::lround(count * share)); }
+int scaled(int count, double share) {
+    return static_cast<int>(std::lround(count * share));
+}
 
 } // namespace
 
