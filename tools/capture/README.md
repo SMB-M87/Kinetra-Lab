@@ -155,12 +155,14 @@ Pitfall: no test sees a picture, so look at every refreshed capture before commi
 | Suite | Covers | Needs |
 | --- | --- | --- |
 | `kinetra_capture` (`kinetra_capture_tests`) | `write_png`; the scene list against each gallery's files, media guide and README; the i4sim measurements; the menu clicks against the applications' own rows; the scripted player; the tour's canvas, pointer paths, row lookup and part names, and the creature that outlives a given time; the narration: slots, refused text, the chapter-list rules and the transcript's JSON; the clip recorder; every due tick | Nothing |
-| `kinetra_capture_tour_tools` (`tests/test_tour_tools.py`, `tests/test_release_shots.py`) | `tour_text.py`: timestamps, the chapter list, refused transcripts and texts. `tour_voice.py` with a stand-in voice: each line at its second, a line spoken faster or refused, the track's length and WAV format. Every version's shots (`releases/*/shoot.sh`): keys and follow modes the director reads, options `kinetra_evo` knows, worlds that are stored before they are loaded; v0.3.0's stream is slow motion in a world of bodies, and, run with `kinetra_evo`, starts with five creatures or more moving past the rock it looks at | Python 3; no voice model; `kinetra_evo` for the stream's run, which is skipped without it |
+| `kinetra_capture_tour_tools` (`tests/test_tour_tools.py`, `tests/test_release_shots.py`) | `tour_text.py`: timestamps, the chapter list, refused transcripts and texts. `tour_voice.py` with a stand-in voice: each line at its second, a line spoken faster or refused, the track's length and WAV format. Every version's shots (`releases/*/shoot.sh`): keys and follow modes the director reads, options `kinetra_evo` knows, worlds that are stored before they are loaded; v0.3.0's stream is slow motion in a world of bodies | Python 3; no voice model |
+| `kinetra_capture_release_stream` (label `slow`) | v0.3.0's stream grown with `kinetra_evo`: its first frame shows five creatures or more moving past the rock it looks at. It follows the founders' schools, so it runs only on request, when the scene is picked again | Python 3, `kinetra_evo` |
 | `kinetra_capture_arguments` | The tour's arguments, through the executable: an unknown part, a frame limit of 0 or of text, and an option without its value each end with their message, before a window opens | Nothing |
 | `kinetra_capture_smoke` | Renders `launcher`, `i4sim-debug-clip`, `dotio-debug-clip`, a showcase clip, `ui-settings` and `ui-launcher` and checks the files; renders `dotio-debug-clip` twice and requires the same frames. It does not play the tour | Graphics |
 
 ```sh
-cmake --build --preset dev --target kinetra_capture_tests kinetra_evo && ctest --preset dev -R '^kinetra_capture'
+cmake --build --preset dev --target kinetra_capture_tests && ctest --preset dev -R '^kinetra_capture' -LE slow
+cmake --build --preset dev --target kinetra_evo && ctest --preset dev -R kinetra_capture_release_stream
 cmake --build --preset graphics --target kinetra_capture && ctest --preset graphics -R kinetra_capture_smoke
 ```
 

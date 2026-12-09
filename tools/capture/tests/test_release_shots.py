@@ -6,7 +6,8 @@ stored world it starts from is one `world` line. No test renders a shot; these h
 shot to what the director (v0_2_0/director.patch) reads and what kinetra_evo accepts, so a
 renamed option or mode stops here and not in a render. With KINETRA_EVO set to the program,
 the slow-motion stream of v0.3.0 is also run headless to its first frame, which has to show
-a group passing its rock.
+a group passing its rock. That world grows from the founders' schools, so CTest runs it only
+on request (kinetra_capture_release_stream, labelled slow), when the scene is picked again.
 """
 
 from __future__ import annotations
