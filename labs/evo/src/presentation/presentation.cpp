@@ -730,16 +730,21 @@ void draw_flows(Runtime &runtime, const Application &application) {
     const auto *plants = world.plants();
     if (!plants)
         return;
-    const auto panel = flows_panel();
+    const auto placed = flows_panel(runtime.camera.viewport, statistics_lines(world));
+    if (!placed)
+        return;
+    const auto &panel = *placed;
     const auto &minute = application.minute_flows();
     const auto corner = panel.bounds.min;
     const auto day_ticks = static_cast<std::uint64_t>(plants->flow().day_seconds) *
                            static_cast<std::uint64_t>(ticks_per_second(world.settings()));
     char line[96];
     if (!minute) {
-        kinetra::overlay::draw_rectangle(runtime, corner, {panel.bounds.max.x - corner.x, 20},
+        // A title only, at the panel's foot, just above the statistics.
+        const Vec2 foot{corner.x, panel.bounds.max.y - 20};
+        kinetra::overlay::draw_rectangle(runtime, foot, {panel.bounds.max.x - corner.x, 20},
                                          scaled(kinetra::overlay::panel_color, 0.9f));
-        kinetra::draw_text(runtime, "ENERGY: AFTER THE FIRST WHOLE MINUTE", corner + Vec2{6, 6}, 1,
+        kinetra::draw_text(runtime, "ENERGY: AFTER THE FIRST WHOLE MINUTE", foot + Vec2{6, 6}, 1,
                            kinetra::overlay::dim_color);
         return;
     }
@@ -798,16 +803,19 @@ void draw_flows(Runtime &runtime, const Application &application) {
         kinetra::draw_text(runtime, names[box], area.min + Vec2{4, 6}, 1, colors[box]);
         kinetra::draw_text(runtime, stocks[box], area.min + Vec2{4, 18}, 1, kinetra::overlay::dim_color);
         if (box + 1 < panel.boxes.size()) {
-            // A band to the next level, in the color of what it carries, its amount below it.
+            // A band to the next level, in the color of what it carries, its units of the minute
+            // on it, or below it where it is too thin for them.
             const auto &next = panel.boxes[box + 1];
             const float tall = band(along[box]), middle = (area.min.y + area.max.y) / 2;
             if (tall > 0)
                 kinetra::overlay::draw_rectangle(runtime, {area.max.x, middle - tall / 2},
                                                  {next.min.x - area.max.x, tall}, colors[box]);
             const auto text = short_amount(along[box]);
-            kinetra::draw_text(runtime, text,
-                               {(area.max.x + next.min.x - kinetra::text_width(text)) / 2, area.max.y + 4}, 1,
-                               colors[box]);
+            const float x = (area.max.x + next.min.x - kinetra::text_width(text)) / 2;
+            if (tall >= 9)
+                kinetra::draw_text(runtime, text, {x, middle - 3}, 1, scaled(colors[box], 0.2f));
+            else
+                kinetra::draw_text(runtime, text, {x, area.max.y + 4}, 1, colors[box]);
         }
         if (box == 0)
             continue;
@@ -819,6 +827,13 @@ void draw_flows(Runtime &runtime, const Application &application) {
         if (wide_burnt > 0)
             kinetra::overlay::draw_rectangle(runtime, {area.max.x - 10 - wide_burnt, area.max.y},
                                              {wide_burnt, panel.heat.min.y - area.max.y}, heat_flow_color);
+        // Their units: what died left of its band, above the litter; what burnt right of its
+        // band, between the bars.
+        const auto died_text = short_amount(died[box - 1]), burnt_text = short_amount(burnt[box - 1]);
+        kinetra::draw_text(runtime, died_text,
+                           {area.min.x + 8 - kinetra::text_width(died_text), panel.litter.min.y - 12}, 1,
+                           litter_flow_color);
+        kinetra::draw_text(runtime, burnt_text, {area.max.x - 8, panel.litter.max.y + 4}, 1, heat_flow_color);
     }
     // The litter decays into heat.
     if (const float wide = band(flows.decayed); wide > 0)
@@ -984,9 +999,19 @@ Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
     return {corner.x + 150, first + step * static_cast<float>(unit)};
 }
 
-FlowsPanel flows_panel() {
-    // Below the settings button at the top left.
-    constexpr float left = 12, top = 36, width = 380, box_width = 56, box_height = 30, gap = 32;
+int statistics_lines(const World &world) {
+    if (world.settings().settling)
+        return 7;
+    if (world.settings().tools)
+        return 4;
+    return world.rift_gate() || world.beyond_rift() ? 3 : 2;
+}
+
+std::optional<FlowsPanel> flows_panel(Vec2 viewport, int lines) {
+    constexpr float left = 12, width = 380, height = 190, box_width = 56, box_height = 30, gap = 32;
+    const float top = kinetra::hud::line_top(viewport, lines) - 6 - height;
+    if (top < flows_panel_clear_top)
+        return std::nullopt;
     FlowsPanel panel;
     panel.bounds = {{left, top}, {left + width, top + 190}};
     for (std::size_t box = 0; box < panel.boxes.size(); ++box) {
@@ -1001,7 +1026,8 @@ FlowsPanel flows_panel() {
 float flows_band(double flow, double largest) {
     if (!(flow > 0) || !(largest > 0))
         return 0;
-    return std::max(1.f, flows_band_most * static_cast<float>(std::sqrt(std::min(1.0, flow / largest))));
+    return std::max(flows_band_least,
+                    flows_band_most * static_cast<float>(std::sqrt(std::min(1.0, flow / largest))));
 }
 
 kinetra::Aabb attention_panel(Vec2 viewport) {

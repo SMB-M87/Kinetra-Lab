@@ -9,6 +9,7 @@
 #include "test_worlds.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1324,15 +1325,32 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
 TEST_CASE("under flow the statistics show the flows panel of the last whole minute (#653)") {
     kinetra::Runtime runtime("Evo flows", 1280, 800);
     runtime.reader().read_back(true);
-    const auto panel = evo::flows_panel();
+    // The panel keeps above the statistics' lines, and hides in a window too low for it.
+    CHECK_FALSE(evo::flows_panel({1280, 300}, 7));
+    const auto placed = evo::flows_panel(runtime.camera.viewport, 2);
+    REQUIRE(placed);
+    const auto panel = *placed;
+    CHECK(panel.bounds.max.y <= kinetra::hud::line_top(runtime.camera.viewport, 2));
+    CHECK(panel.bounds.min.y >= evo::flows_panel_clear_top);
+    for (const int lines : {2, 3, 4, 7}) {
+        const auto above = evo::flows_panel({1280, 800}, lines);
+        REQUIRE(above);
+        CHECK(above->bounds.max.y <= kinetra::hud::line_top({1280, 800}, lines));
+    }
     const auto band_rows = [&](std::size_t box, kinetra::Color color) {
-        // The rows of `color` in the column halfway between box and the next.
+        // The rows between box and the next with a pixel of `color`: the band, whose units are
+        // written on it.
         const auto &frame = runtime.reader().frame();
         const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
-        const float x = (panel.boxes[box].max.x + panel.boxes[box + 1].min.x) / 2;
         int rows = 0;
-        for (float y = panel.boxes[box].min.y; y < panel.boxes[box].max.y; y += 1 / scale)
-            rows += is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), color);
+        for (float y = panel.boxes[box].min.y; y < panel.boxes[box].max.y; y += 1 / scale) {
+            bool found = false;
+            for (float x = panel.boxes[box].max.x + 1; x < panel.boxes[box + 1].min.x - 1 && !found;
+                 x += 1 / scale)
+                found =
+                    is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), color);
+            rows += found;
+        }
         return rows;
     };
     for (const auto ecology : {evo::Ecology::pieces, evo::Ecology::flow}) {
@@ -1343,6 +1361,7 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         std::mt19937 random(2);
         const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                                  {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter}};
+        REQUIRE(evo::statistics_lines(evo::World(settings, 2, founders)) == 2);
         auto session = evo::create_session(2, founders, settings);
         auto &application = session->application();
         application.ups = 600;
@@ -1384,6 +1403,6 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
     }
     CHECK(evo::flows_band(0, 10) == 0);
     CHECK(evo::flows_band(10, 10) == evo::flows_band_most);
-    CHECK(evo::flows_band(1e-9, 10) == 1);
+    CHECK(evo::flows_band(1e-9, 10) == evo::flows_band_least);
     CHECK(evo::flows_band(2.5, 10) == doctest::Approx(evo::flows_band_most / 2));
 }
