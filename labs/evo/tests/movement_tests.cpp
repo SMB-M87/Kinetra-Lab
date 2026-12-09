@@ -6,8 +6,10 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -255,4 +257,25 @@ TEST_CASE("a world of minds as bodies stores its minds in version 7 and goes on 
     run(world, 60);
     run(again, 60);
     CHECK(stored(again) == stored(world));
+}
+
+TEST_CASE("a stored creature with a facing of zero is refused, which a body could not turn (#652)") {
+    auto world = alone({}, steady(1, 0.5f));
+    run(world, 30);
+    auto text = stored(world);
+    // The facing of the first creature: after `c`, nine counts, what it carries, three flags,
+    // its position and its velocity.
+    const auto row = text.find("\nc ") + 1;
+    std::istringstream words(text.substr(row, text.find('\n', row) - row));
+    std::string word;
+    std::size_t at = row;
+    const std::size_t before = 1 + 9 + evo::material_kinds + 3 + 4;
+    for (std::size_t index = 0; index < before; ++index) {
+        words >> word;
+        at += word.size() + 1;
+    }
+    text.replace(at, 17, "00000000 00000000");
+    std::istringstream in(text);
+    CHECK_THROWS_WITH_AS(evo::World::restored(in, world.settings()), doctest::Contains("is a facing of zero"),
+                         std::runtime_error);
 }
