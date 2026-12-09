@@ -168,6 +168,46 @@ std::optional<Movement> movement_named(std::string_view name) {
     return std::nullopt;
 }
 
+int ticks_per_second(const WorldSettings &settings) {
+    const float per_second = 1 / settings.tick_seconds;
+    if (!(per_second >= 1 && per_second < 1e6f))
+        return 0;
+    // The nearest whole number by truncation, and the tick of exactly that many to the second.
+    const int ticks = static_cast<int>(per_second + 0.5f);
+    return 1 / static_cast<float>(ticks) == settings.tick_seconds ? ticks : 0;
+}
+
+namespace {
+/// The checks of validate() for a world of Ecology::flow.
+void validate_flow(const WorldSettings &s) {
+    if (s.food_patches > 0)
+        throw std::invalid_argument("--ecology flow grows its food on plants: leave --patches out");
+    if (s.settling)
+        throw std::invalid_argument("--ecology flow does not settle yet: leave --settle out");
+    if (s.habitat == Habitat::open)
+        throw std::invalid_argument("--ecology flow needs an enclosed habitat: meadow, maze or rift");
+    const auto &f = s.flow;
+    const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
+    const auto rate = [](float value) { return std::isfinite(value) && value >= 0; };
+    const double quanta = static_cast<double>(s.food_energy) * static_cast<double>(quanta_per_unit);
+    const bool fits =
+        ticks_per_second(s) > 0 && f.day_seconds >= 1 && f.day_seconds <= 1'000'000 &&
+        positive(f.mean_temperature) && rate(f.temperature_swing) &&
+        f.temperature_swing < f.mean_temperature && rate(f.activation) && positive(f.reference_temperature) &&
+        positive(f.cell_size) && f.cell_size > 2 * s.food_radius && positive(f.plant_capacity) &&
+        f.plant_capacity >= s.food_energy && f.plant_capacity <= 1e6f && rate(f.plants_at_start) &&
+        f.plants_at_start <= f.plant_capacity && rate(f.growth_rate) && rate(f.respiration_rate) &&
+        rate(f.dieback_rate) && rate(f.decay_rate) && f.respiration_rate + f.dieback_rate < 1 &&
+        f.decay_rate <= 1 && f.soil_at_start >= 0 && f.soil_at_start <= 1'000'000 && positive(f.soil_half) &&
+        f.grains_per_unit >= 1 && f.grains_per_unit <= quanta_per_unit &&
+        quanta_per_unit % f.grains_per_unit == 0 && quanta <= 1e12 && quanta == std::floor(quanta) &&
+        rate(f.fruit_rate) && f.fruit_rate <= 1 && f.fruit_per_cell >= 1 && f.spread_denominator >= 1 &&
+        f.spread_numerator >= 0 && f.spread_numerator <= f.spread_denominator;
+    if (!fits)
+        throw std::invalid_argument("Invalid settings of the flow ecology");
+}
+} // namespace
+
 void validate(const WorldSettings &s) {
     const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
     const auto share = [](float value) { return value >= 0 && value <= 1; };
@@ -247,6 +287,10 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Invalid body drift");
     if (!(s.mutation_adaptation >= 0 && std::isfinite(s.mutation_adaptation)))
         throw std::invalid_argument("Invalid mutation adaptation");
+    if (s.ecology != Ecology::pieces && s.ecology != Ecology::flow)
+        throw std::invalid_argument("Unknown ecology");
+    if (s.ecology == Ecology::flow)
+        validate_flow(s);
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -328,8 +372,26 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         const auto grown = std::int64_t{patch} * settings_.patch_pieces / settings_.food_patches;
         patches_.push_back({free_point(settings_.patch_radius), static_cast<int>(grown)});
     }
-    for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
-        grow_piece();
+    if (settings_.ecology == Ecology::flow) {
+        // The plants reach over the rift's second biome from the start; it bears fruit behind
+        // its gate until the gate opens.
+        auto box = bounds_;
+        if (rift_gate_)
+            box.max.x += settings_.half_extents.x;
+        plants_.emplace(settings_.flow, box, ticks_per_second(settings_), settings_.food_energy,
+                        settings_.food_radius, seed + plants_stream,
+                        [this](kinetra::Vec2 center) { return clear(center, 0) && !in_gate(center, 0); });
+        // The food at the start is the fruit of the plants sown there.
+        const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
+        for (int piece = 0; piece < settings_.food_at_start; ++piece)
+            if (const auto point = plants_->bear_anywhere(fits)) {
+                food_.push_back(*point);
+                food_by_hand_.push_back(0);
+            }
+    } else {
+        for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
+            grow_piece();
+    }
     for (int creature = 0; creature < settings_.founders; ++creature)
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
     for (int creature = 0; creature < settings_.hunters; ++creature)
@@ -379,6 +441,9 @@ void World::open_rift(kinetra::Aabb gate) {
     add_boundary_obstacles();
     beyond_rift_ = kinetra::Aabb{{gate.max.x, bounds_.min.y}, bounds_.max};
 
+    // Under flow, the plants beyond the gate have borne their fruit there already.
+    if (plants_)
+        return;
     // Make space in a full food supply as well, so discovery always has a reward.
     const auto limit = static_cast<std::size_t>(settings_.food_limit);
     const auto cache = std::min(static_cast<std::size_t>(settings_.food_at_start / rift_food_share), limit);
@@ -416,6 +481,8 @@ int World::scatter_food(kinetra::Vec2 center) {
                 continue;
             food_.push_back(point);
             food_by_hand_.push_back(1);
+            if (plants_)
+                plants_->import_fruit(point);
             ++scattered;
             break;
         }
@@ -486,6 +553,9 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     const auto inward = kinetra::normalized(-creature.position);
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
+    // A founder arrives from outside the books.
+    if (plants_)
+        plants_->book_body(0, creature.energy, static_cast<double>(creature.energy), true);
     const auto brain = kind_of_world(founder.brain);
     creature.brain = mutate ? brain.mutated(mutation_, settings_.mutation_chance * founder.mutation.chance,
                                             settings_.mutation_strength * founder.mutation.strength)
@@ -1044,7 +1114,12 @@ void World::eat(Creature &creature) {
         // The lowest place in touch; every lower one is out of touch, or already eaten.
         const auto piece = touching.back();
         touching.pop_back();
+        const float before = creature.energy;
         creature.energy = std::min(limit, creature.energy + settings_.food_energy);
+        if (plants_) {
+            plants_->eat_fruit(food_[piece]);
+            plants_->book_body(before, creature.energy, static_cast<double>(settings_.food_energy), false);
+        }
         ++creature.eaten;
         ++tally_.eaten;
         const auto last = food_.size() - 1;
@@ -1082,8 +1157,11 @@ void World::hunt(Creature &hunter) {
                       return;
                   caught_[index] = true;
                   // A larger grazer feeds its hunter more, in proportion to its mass.
-                  hunter.energy =
-                      std::min(limit, hunter.energy + settings_.prey_energy * scale_of(prey.body).mass);
+                  const float before = hunter.energy, gain = settings_.prey_energy * scale_of(prey.body).mass;
+                  hunter.energy = std::min(limit, hunter.energy + gain);
+                  // Until a catch passes the prey's own energy (#653 step 2a), it is an import.
+                  if (plants_)
+                      plants_->book_body(before, hunter.energy, static_cast<double>(gain), true);
                   ++hunter.eaten;
                   ++tally_.caught;
               });
@@ -1111,7 +1189,10 @@ void World::breed_and_die() {
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
         auto &parent = creatures_[index];
+        const float before = parent.energy;
         parent.energy -= settings_.birth_energy * mass;
+        if (plants_)
+            plants_->book_body(before, parent.energy, 0, false);
         ++parent.children;
         if (settings_.reward_rate > 0)
             parent.mind.reward += rewards::child;
@@ -1121,6 +1202,8 @@ void World::breed_and_die() {
         child.velocity = -parent.velocity;
         child.facing = -parent.facing;
         child.energy = settings_.birth_energy * mass;
+        if (plants_)
+            plants_->book_body(0, child.energy, 0, false);
         // How fast it changes it has from its parent, adapted first (Schwefel's order), so
         // that its brain, body and temperament change by its own rates. At factors of 1 every
         // product below is the setting itself, exactly.
@@ -1163,6 +1246,8 @@ void World::breed_and_die() {
             ++kept;
         } else {
             record_death(creatures_[index], Cause::caught);
+            if (plants_)
+                plants_->book_death(creatures_[index].energy);
             drop_materials(creatures_[index]);
             drop_carried(creatures_[index]);
         }
@@ -1174,6 +1259,8 @@ void World::breed_and_die() {
             return false;
         ++(starved ? tally_.starved : tally_.aged);
         record_death(creature, starved ? Cause::starved : Cause::aged);
+        if (plants_)
+            plants_->book_death(creature.energy);
         drop_materials(creature);
         drop_carried(creature);
         return true;
@@ -1198,6 +1285,24 @@ void World::grow_food() {
         if (food_.size() < limit)
             grow_piece();
     }
+}
+
+void World::grow_plants() {
+    for (const auto point :
+         plants_->update(ticks_, [this](kinetra::Vec2 point) { return fruit_fits(point); })) {
+        food_.push_back(point);
+        food_by_hand_.push_back(0);
+    }
+}
+
+bool World::in_gate(kinetra::Vec2 point, float margin) const {
+    return rift_gate_ && rift_gate_->expanded({margin, margin}).overlaps({point, point});
+}
+
+bool World::fruit_fits(kinetra::Vec2 point) const {
+    const auto box = plants_->plants().bounds().expanded({-settings_.food_radius, -settings_.food_radius});
+    return box.overlaps({point, point}) && clear(point, settings_.food_radius) &&
+           !in_gate(point, settings_.food_radius);
 }
 
 void World::grow_piece() {
@@ -1321,8 +1426,11 @@ void World::tick() {
         // By a fire a creature rests at a share of the cost.
         const float rest =
             settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
+        const float held = creature.energy;
         creature.energy -=
             (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) * dt;
+        if (plants_)
+            plants_->book_body(held, creature.energy, 0, false);
         creature.age += dt;
     }
     if (settings_.bodies)
@@ -1330,7 +1438,10 @@ void World::tick() {
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();
-    grow_food();
+    if (plants_)
+        grow_plants();
+    else
+        grow_food();
     if (settings_.settling) {
         burn_fires();
         smelt();

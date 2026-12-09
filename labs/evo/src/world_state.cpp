@@ -494,6 +494,8 @@ std::optional<kinetra::Aabb> box_of(Line &line) {
 } // namespace
 
 void World::store(std::ostream &out) const {
+    if (plants_)
+        throw std::logic_error("A world of --ecology flow cannot be stored yet");
     // Keep existing snapshots byte for byte when they have no hand-lit fires to record.
     const bool with_hand_food =
         std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
@@ -656,6 +658,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.settling = shape.flag();
         settings.tools = shape.flag();
     }
+    // Plants are not stored yet (#653 step 3): every stored world is of pieces.
+    settings.ecology = Ecology::pieces;
     const auto seed = Line(in, "seed").as<std::uint32_t>(most32);
     const auto ticks = Line(in, "ticks").whole(most64);
     Line next(in, "next");

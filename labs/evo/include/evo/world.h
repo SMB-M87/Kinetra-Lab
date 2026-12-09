@@ -2,6 +2,7 @@
 
 #include "evo/brain.h"
 #include "evo/crafting.h"
+#include "evo/ecology.h"
 #include "evo/genes.h"
 #include "evo/open_terrain.h"
 #include "evo/senses.h"
@@ -160,6 +161,12 @@ struct WorldSettings {
     BrainKind brain_kind{BrainKind::reflex};
     /// How every creature moves (#652, `--movement`); glide is the rule of every world before.
     Movement movement{Movement::glide};
+    /// Where food comes from (#653, `--ecology`): pieces that appear, or the fruit of plants
+    /// that a star lights, under the rules of `flow`. A world of `flow` needs a whole number of
+    /// ticks to the second (evo::ticks_per_second()) and refuses patches, settling and the open
+    /// habitat, which plants do not reach yet.
+    Ecology ecology{Ecology::pieces};
+    FlowSettings flow{};
     /// Learning within a lifetime: at each decision a creature takes a step of gradient
     /// descent of this rate (Brain::learn) toward what its most energetic neighbor of the
     /// same role within sight sensed and did, if that neighbor holds more energy than it.
@@ -276,8 +283,17 @@ struct WorldSettings {
 /// spaced at least two lights apart, shares and chances within [0, 1], no `tools`, a ladder of
 /// one craft or more, huts and a field that lie in the camp's light, a cart that carries no
 /// less than a creature on foot, a diligence within [0, 1] and a drift that is not negative.
-/// Any world needs a body drift that is finite and not negative.
+/// Any world needs a body drift that is finite and not negative. A world of `flow` needs a
+/// whole number of ticks to the second, positive sizes, times, temperatures and capacities, a
+/// cell wider than a piece of food and plants that hold one, rates whose second leaves plants
+/// and litter, grains per unit that divide evo::quanta_per_unit, food energy of whole quanta
+/// and a spread share within [0, 1]; it refuses patches, settling and the open habitat.
 void validate(const WorldSettings &settings);
+
+/// The ticks of a simulated second when `1 / tick_seconds` is a whole number n, in float:
+/// when `tick_seconds` is `1.f / n` for the whole number nearest to `1 / tick_seconds`; zero
+/// otherwise. A world of `flow` updates its plants in that many slices, one a tick.
+int ticks_per_second(const WorldSettings &settings);
 
 /// `settings` with the lab's patch regime, where a call could carry news: three patches, a
 /// sense of smell that reaches as far as sight and no farther, and hearing across most of
@@ -463,14 +479,16 @@ class World {
     /// the chronicle, the terrain, the tally and the state of its random streams. Every float
     /// is written as the hexadecimal digits of its bits. Not written: the settings, which are
     /// the rules of the program that reads the world, except those that are the world's own
-    /// shape (see restored()).
+    /// shape (see restored()). Throws std::logic_error for a world of Ecology::flow, which is
+    /// not stored yet (#653 step 3).
     void store(std::ostream &out) const;
     /// The world store() wrote, to live on under `rules`. The stored world's own shape
     /// replaces that of `rules`: its habitat, the half extents it started with, whether it
     /// settles and has tools, and the number of its patches. A world of minds stays one; a world
     /// of reflex brains becomes one when `rules` ask for minds, each brain the mind that decides
     /// as it did, at rest (Brain::as()). Under the settings it was stored with, the world goes
-    /// on tick for tick as the stored one would have, on every platform.
+    /// on tick for tick as the stored one would have, on every platform. A stored world is of
+    /// Ecology::pieces, whatever `rules` say.
     /// Throws std::runtime_error that says what is wrong for anything that is not a stored
     /// world of this program's brains (another format, version or layout, a missing or
     /// malformed line, a number out of range, a value that is not finite), and
@@ -495,6 +513,8 @@ class World {
     std::span<const kinetra::Aabb> walls() const { return walls_; }
     /// Playable walls in enclosed habitats, or the starting rectangle in an open world.
     kinetra::Aabb bounds() const { return bounds_; }
+    /// The plant layer of a world of `flow`, or null in a world of `pieces`.
+    const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     /// The open world's generated terrain, or null in an enclosed habitat.
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     /// Reveals the squares in the camera's world-space view in the open habitat.
@@ -571,6 +591,8 @@ class World {
     std::vector<kinetra::Aabb> walls_;
     kinetra::Aabb bounds_;
     std::optional<OpenTerrain> open_;
+    /// The plant layer, its star and its books under Ecology::flow (#653).
+    std::optional<Plants> plants_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::optional<std::array<kinetra::Vec2, 2>> work_sites_;
     int rift_hits_{};
@@ -592,6 +614,8 @@ class World {
     /// The seed of genome_ is the world's plus this. A world stored before genome_ existed
     /// never drew from it, so it is restored freshly seeded.
     static constexpr std::uint32_t genome_stream = 0x47454e45u;
+    /// The seed of the plants' stream (Plants) is the world's plus this.
+    static constexpr std::uint32_t plants_stream = 0x504c4e54u;
 
     /// Draws a point for a body of radius `margin`; the maze falls back to its clear center.
     kinetra::Vec2 free_point(float margin);
@@ -677,6 +701,13 @@ class World {
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const;
     void grow_food();
+    /// Under Ecology::flow: the plants' slice of this tick, and the fruit they bore as food.
+    void grow_plants();
+    /// Whether a piece of fruit fits at `point`: clear of rocks, walls and the rift's gate,
+    /// and inside the plant layer.
+    bool fruit_fits(kinetra::Vec2 point) const;
+    /// Whether `point` lies within `margin` of the rift's closed gate.
+    bool in_gate(kinetra::Vec2 point, float margin) const;
     /// Adds one piece of food: at a free point, or in the patch whose turn it is.
     void grow_piece();
     /// A point for a piece of food inside `patch`.
