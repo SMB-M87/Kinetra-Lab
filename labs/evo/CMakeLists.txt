@@ -163,7 +163,7 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:open-world COMMAND kinetra_evo --open-world --seconds 1)
     set_tests_properties(kinetra_evo_arguments:open-world PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
-        "^Loaded the open world of seed 4 at tick [0-9]+ with [0-9]+ creatures from this release\n +seconds +creatures +meadow +maze +rift +open +food ")
+        "^Loaded the open world of seed 4 at tick [0-9]+ with [0-9]+ creatures from this release\nMovement: bodies\n +seconds +creatures +meadow +maze +rift +open +food ")
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
