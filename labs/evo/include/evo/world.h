@@ -387,6 +387,9 @@ struct Creature {
     Handicap handicap{Handicap::none};
     /// Pieces of food it ate, or for a hunter grazers it caught, and children it had.
     std::uint32_t eaten{}, children{};
+    /// Grains of the nutrient its body holds under Ecology::flow (#653), always zero under
+    /// pieces; not stored, as a world of flow is not.
+    std::int32_t grains{};
     /// The caller whose signal supplied the hearing input at the last decision, if any.
     /// For inspection only. Empty at birth and after restore, until a decision hears a call.
     std::optional<std::uint32_t> heard_from{};
@@ -798,6 +801,10 @@ class World {
     void travel(Creature &creature, kinetra::Vec2 step);
     void eat(Creature &creature);
     void hunt(Creature &hunter);
+    /// Under Ecology::flow: `hunter` takes FlowSettings::catch_share of what the caught `prey`
+    /// holds, energy and grains, up to its limits (the energy beyond to heat, the grains as
+    /// dung); the rest stays with the prey until it dies into the litter.
+    void take_share(Creature &hunter, Creature &prey);
     void breed_and_die();
     /// Keeps `creature`, which dies of `cause` in this tick, in deaths_.
     void record_death(const Creature &creature, Cause cause);

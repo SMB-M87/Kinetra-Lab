@@ -306,10 +306,11 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
 
 void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies) {
     // The listener's last caller is inspection state. It is filled again at the next decision.
+    // A body's grains are always zero in a world of pieces, the only kind that is stored (#653).
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, cart, body, temperament, mutation,
-                 know_how, id, parent, generation, tribe, role, handicap, eaten, children, heard_from] =
-        creature;
+                 know_how, id, parent, generation, tribe, role, handicap, eaten, children, grains,
+                 heard_from] = creature;
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));

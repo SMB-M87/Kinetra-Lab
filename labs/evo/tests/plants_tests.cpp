@@ -62,9 +62,15 @@ void check_books(const evo::World &world) {
     const auto *plants = world.plants();
     REQUIRE(plants);
     std::vector<float> energies;
-    for (const auto &creature : world.creatures())
+    std::vector<std::int32_t> grains;
+    for (const auto &creature : world.creatures()) {
         energies.push_back(creature.energy);
-    const auto sums = plants->audited(world.food().size(), energies);
+        grains.push_back(creature.grains);
+        REQUIRE(creature.grains >= 0);
+        REQUIRE(creature.grains <= static_cast<std::int32_t>(world.settings().flow.body_grains *
+                                                             evo::scale_of(creature.body).mass));
+    }
+    const auto sums = plants->audited(world.food().size(), energies, grains);
     const auto &kept = plants->ledger();
     REQUIRE(kept.plants == sums.plants);
     REQUIRE(kept.plant_grains == sums.plant_grains);
@@ -73,6 +79,7 @@ void check_books(const evo::World &world) {
     REQUIRE(kept.litter_grains == sums.litter_grains);
     REQUIRE(kept.fruit == sums.fruit);
     REQUIRE(kept.fruit_grains == sums.fruit_grains);
+    REQUIRE(kept.body_grains == sums.body_grains);
     REQUIRE(sums.energy_error() == 0);
     REQUIRE(sums.grain_error() == 0);
     const double bound = 1e-9 * std::max(1.0, kept.body_flowed);
@@ -239,8 +246,7 @@ TEST_CASE("the books of a flow meadow balance every tick for ten minutes") {
     for (const std::uint32_t seed : {1u, 2u, 3u}) {
         CAPTURE(seed);
         auto settings = flow_meadow();
-        // Seed 3 with hunters, whose catches are booked as imports.
-        settings.hunters = seed == 3 ? 4 : 0;
+        settings.hunters = 4;
         evo::World world(settings, seed, wanderers(seed));
         check_books(world);
         for (int tick = 0; tick < 600 * ticks_per_second; ++tick) {
@@ -249,6 +255,9 @@ TEST_CASE("the books of a flow meadow balance every tick for ten minutes") {
         }
         CHECK(world.plants()->ledger().light > 0);
         CHECK(world.plants()->ledger().eaten > 0);
+        // Bodies died into the litter, and hunters caught grazers.
+        CHECK(world.plants()->ledger().returned > 0);
+        CHECK(world.tally().caught > 0);
         // The hand's food is booked as fruit from outside.
         const auto arrived = world.plants()->ledger().imported;
         CHECK(world.scatter_food({0, 0}) > 0);
@@ -263,6 +272,7 @@ TEST_CASE("the books of a flow maze and rift balance, and the rift's fruit waits
         CAPTURE(evo::habitat_name(habitat));
         auto settings = flow_meadow();
         settings.habitat = habitat;
+        settings.hunters = 4;
         evo::World world(settings, 5, wanderers(5));
         for (int tick = 0; tick < 60 * ticks_per_second; ++tick) {
             world.tick();
@@ -297,5 +307,148 @@ TEST_CASE("a flow meadow is deterministic and its fingerprint is recorded") {
     hash.add(first.tally().eaten);
     CHECK(first.food().size() == second.food().size());
     CHECK(ledger.light == second.plants()->ledger().light);
-    CHECK(hash.value() == 15154705132499844276u);
+    CHECK(hash.value() == 8832890574540451369u);
+}
+
+TEST_CASE("a death puts the body's energy and grains into the litter of its cell") {
+    evo::FlowSettings flow;
+    flow.plants_at_start = 0;
+    auto plants = layer(flow, 4);
+    const kinetra::Vec2 point{1.5f, -0.5f};
+    const auto cell = *plants.litter().cell_of(point);
+    const auto before = plants.ledger();
+    // A founder arrives from outside the books with its energy and grains.
+    plants.book_body(0, 2.5f, 2.5, true);
+    plants.import_grains(9);
+    plants.book_death(2.5f, 9, point);
+    // A starved body returns its grains and no energy.
+    plants.book_body(0, 0.25f, 0.25, true);
+    plants.import_grains(3);
+    plants.book_body(0.25f, -0.25f, 0, false);
+    plants.book_death(-0.25f, 3, point);
+    const auto &after = plants.ledger();
+    CHECK(plants.litter().at(cell) == 5 * evo::quanta_per_unit / 2);
+    CHECK(plants.litter_grains().at(cell) == 12);
+    CHECK(after.returned - before.returned == 5 * evo::quanta_per_unit / 2);
+    CHECK(after.body_grains == 0);
+    CHECK(after.energy_error() == 0);
+    CHECK(after.grain_error() == 0);
+    CHECK(after.bodies == 0.0);
+    CHECK(after.body_residual() == 0.0);
+}
+
+TEST_CASE("a meal's grains beyond what the body keeps drop as dung into the soil") {
+    const evo::FlowSettings flow;
+    auto plants = layer(flow, 2);
+    const kinetra::Vec2 point{0.5f, 0.5f};
+    const auto cell = *plants.soil().cell_of(point);
+    const auto soil = plants.soil().at(cell);
+    REQUIRE(plants.fruit_grains() == 4);
+    plants.import_fruit(point);
+    CHECK_THROWS_AS(plants.eat_fruit(point, 5), std::invalid_argument);
+    plants.eat_fruit(point, 1);
+    CHECK(plants.soil().at(cell) == soil + 3);
+    CHECK(plants.ledger().body_grains == 1);
+    CHECK(plants.ledger().fruit_grains == 0);
+    CHECK(plants.ledger().grain_error() == 0);
+    plants.drop_dung(point, 1);
+    CHECK(plants.soil().at(cell) == soil + 4);
+    CHECK(plants.ledger().grain_error() == 0);
+    CHECK_THROWS_AS(plants.drop_dung(point, -1), std::invalid_argument);
+    CHECK_THROWS_AS(plants.import_grains(-1), std::invalid_argument);
+}
+
+TEST_CASE("a cell with a death's litter grows more within a minute than its twin without") {
+    evo::FlowSettings flow;
+    // A poor soil, so that the grains the litter gives it are what grows.
+    flow.soil_at_start = 1;
+    flow.plants_at_start = 4;
+    auto fed = layer(flow, 1), twin = layer(flow, 1);
+    fed.book_body(0, 3, 3, true);
+    fed.import_grains(12);
+    fed.book_death(3, 12, {0, 0});
+    grow(fed, 0, 60);
+    grow(twin, 0, 60);
+    CHECK(total(fed) > total(twin));
+    CHECK(fed.soil().values()[0] + fed.plant_grains().values()[0] >
+          twin.soil().values()[0] + twin.plant_grains().values()[0]);
+}
+
+TEST_CASE("food at the start is borne on a cell where a point fits, past cells where none does") {
+    const evo::FlowSettings flow;
+    auto plants = layer(flow, 2);
+    // Only the cell of positive x and y has room for a piece.
+    const auto fits = [](kinetra::Vec2 point) { return point.x > 0 && point.y > 0; };
+    const auto point = plants.bear_anywhere(fits);
+    REQUIRE(point);
+    CHECK(fits(*point));
+    // That cell now holds its one piece, so no cell can bear another.
+    CHECK_FALSE(plants.bear_anywhere(fits));
+}
+
+TEST_CASE("founders bring grains, and a birth waits for the grains of its child") {
+    auto settings = flow_meadow();
+    // A piece of fruit carries one grain, so grains, not energy, limit a second birth.
+    settings.flow.grains_per_unit = 1;
+    settings.flow.body_grains = settings.flow.birth_grains = 8;
+    evo::World world(settings, 2, wanderers(2));
+    const auto &ledger = world.plants()->ledger();
+    CHECK(ledger.grains_arrived > 0);
+    CHECK(ledger.body_grains == ledger.grains_arrived);
+    bool waited = false;
+    for (int tick = 0; tick < 120 * ticks_per_second; ++tick) {
+        world.tick();
+        for (const auto &creature : world.creatures()) {
+            const float mass = evo::scale_of(creature.body).mass;
+            if (creature.energy >= settings.breed_energy * mass) {
+                // Below the population limit, only a lack of grains keeps it from breeding.
+                CHECK(creature.grains < static_cast<std::int32_t>(settings.flow.birth_grains * mass));
+                waited = true;
+            }
+        }
+    }
+    CHECK(waited);
+    CHECK(world.tally().births > 0);
+    check_books(world);
+}
+
+TEST_CASE("a caught grazer passes its share to the hunter and the rest to the litter") {
+    auto settings = evo::testing::bare(1, 1);
+    settings.ecology = evo::Ecology::flow;
+    // A small box, in which the hunter, steering to what it smells, soon catches the standing grazer.
+    settings.rock_radius_min = settings.rock_radius_max = 0.1f;
+    settings.half_extents = {2.5f, 2.5f};
+    const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0},
+                                             {evo::testing::chaser(), 0, evo::Role::hunter}};
+    evo::World world(settings, 1, founders);
+    REQUIRE(world.creatures().size() == 2);
+    const auto &ledger = world.plants()->ledger();
+    CHECK(ledger.grains_arrived == 16);
+    float prey = 0;
+    for (int tick = 0; tick < 60 * ticks_per_second && world.tally().caught == 0; ++tick) {
+        prey = world.creatures()[0].energy;
+        world.tick();
+        check_books(world);
+    }
+    REQUIRE(world.tally().caught == 1);
+    REQUIRE(world.creatures().size() == 1);
+    const auto &hunter = world.creatures()[0];
+    CHECK(hunter.role == evo::Role::hunter);
+    // A quarter of the grazer's eight grains; the other six lie in the litter.
+    CHECK(hunter.grains == 8 + 2);
+    CHECK(ledger.body_grains == 10);
+    CHECK(ledger.returned > 0);
+    // A quarter of its energy fed the hunter; three quarters went to the litter.
+    const double returned = static_cast<double>(ledger.returned) / static_cast<double>(evo::quanta_per_unit);
+    CHECK(returned == doctest::Approx(0.75 * static_cast<double>(prey)).epsilon(0.01));
+}
+
+TEST_CASE("a world of pieces holds no grains in its bodies") {
+    evo::WorldSettings settings;
+    settings.hunters = 4;
+    evo::World world(settings, 3, wanderers(3));
+    run(world, 30 * ticks_per_second);
+    REQUIRE(world.tally().births > 0);
+    for (const auto &creature : world.creatures())
+        CHECK(creature.grains == 0);
 }
