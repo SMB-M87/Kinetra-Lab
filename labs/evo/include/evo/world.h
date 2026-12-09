@@ -709,6 +709,16 @@ class World {
     /// Whether a piece of fruit fits at `point`: clear of rocks, walls and the rift's gate,
     /// and inside the plant layer.
     bool fruit_fits(kinetra::Vec2 point) const;
+    /// Under Ecology::flow in the open world: gives every revealed square without plants its
+    /// block, booked as explored (or as the start, from the constructor).
+    void cover_revealed(bool at_start = false);
+    /// Under Ecology::flow in the open world, once a second: the squares a living creature sees
+    /// into wake, every other sleeps, and the fruit lying on a square that fell
+    /// asleep goes back into its plants (Plants::rest()); the hand's food stays.
+    void rest_squares();
+    /// Under Ecology::flow with settling: the marks of the plant layer this tick, from the
+    /// camps' fields, engines and kilns (PlantMark).
+    std::vector<PlantMark> plant_marks() const;
     /// Whether `point` lies within `margin` of the rift's closed gate.
     bool in_gate(kinetra::Vec2 point, float margin) const;
     /// Adds one piece of food: at a free point, or in the patch whose turn it is.

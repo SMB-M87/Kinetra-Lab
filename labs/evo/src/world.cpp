@@ -186,11 +186,14 @@ namespace {
 void validate_flow(const WorldSettings &s) {
     if (s.food_patches > 0)
         throw std::invalid_argument("--ecology flow grows its food on plants: leave --patches out");
-    if (s.settling)
-        throw std::invalid_argument("--ecology flow does not settle yet: leave --settle out");
-    if (s.habitat == Habitat::open)
-        throw std::invalid_argument("--ecology flow needs an enclosed habitat: meadow, maze or rift");
     const auto &f = s.flow;
+    // The open world's squares hold whole blocks of cells.
+    const float per_square = OpenTerrain::tile_size / f.cell_size;
+    if (s.habitat == Habitat::open &&
+        !(per_square >= 1 && per_square <= 1024 &&
+          static_cast<float>(static_cast<int>(per_square)) * f.cell_size == OpenTerrain::tile_size))
+        throw std::invalid_argument(
+            "--ecology flow in the open world needs a cell size that divides a square");
     const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
     const auto rate = [](float value) { return std::isfinite(value) && value >= 0; };
     const double quanta = static_cast<double>(s.food_energy) * static_cast<double>(quanta_per_unit);
@@ -208,7 +211,12 @@ void validate_flow(const WorldSettings &s) {
         static_cast<double>(static_cast<std::int64_t>(quanta)) == quanta && rate(f.fruit_rate) &&
         f.fruit_rate <= 1 && f.fruit_per_cell >= 1 && f.spread_denominator >= 1 && f.spread_numerator >= 0 &&
         f.spread_numerator <= f.spread_denominator && rate(f.body_grains) && f.body_grains <= 1e6f &&
-        rate(f.birth_grains) && f.birth_grains <= f.body_grains && rate(f.catch_share) && f.catch_share <= 1;
+        rate(f.birth_grains) && f.birth_grains <= f.body_grains && rate(f.catch_share) &&
+        f.catch_share <= 1 && rate(f.field_growth) && f.field_growth <= 100 && f.smoke_loss >= 0 &&
+        f.smoke_loss <= 1'000'000 && positive(f.bare_cover) && rate(f.erosion_rate) && f.erosion_rate <= 1 &&
+        rate(f.weathering) && f.weathering <= 1'000'000 && rate(f.open_fruit_budget) &&
+        f.open_fruit_budget <= 1e6f && rate(f.smoke_dieback) &&
+        f.respiration_rate + f.dieback_rate + f.smoke_dieback < 1;
     if (!fits)
         throw std::invalid_argument("Invalid settings of the flow ecology");
 }
@@ -386,7 +394,12 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         const auto grown = std::int64_t{patch} * settings_.patch_pieces / settings_.food_patches;
         patches_.push_back({free_point(settings_.patch_radius), static_cast<int>(grown)});
     }
-    if (settings_.ecology == Ecology::flow) {
+    if (settings_.ecology == Ecology::flow && open_) {
+        // The open world has plants on every square it reveals, from the first ones on.
+        plants_.emplace(settings_.flow, OpenTerrain::tile_size, ticks_per_second(settings_),
+                        settings_.food_energy, settings_.food_radius, seed + plants_stream);
+        cover_revealed(true);
+    } else if (settings_.ecology == Ecology::flow) {
         // The plants reach over the rift's second biome from the start; it bears fruit behind
         // its gate until the gate opens.
         auto box = bounds_;
@@ -395,6 +408,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         plants_.emplace(settings_.flow, box, ticks_per_second(settings_), settings_.food_energy,
                         settings_.food_radius, seed + plants_stream,
                         [this](kinetra::Vec2 center) { return clear(center, 0) && !in_gate(center, 0); });
+    }
+    if (plants_) {
         // The food at the start is the fruit of the plants sown there.
         const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
         for (int piece = 0; piece < settings_.food_at_start; ++piece)
@@ -527,8 +542,20 @@ kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region) {
 }
 
 void World::explore(kinetra::Aabb view) {
-    if (open_)
-        open_->reveal(view);
+    if (!open_)
+        return;
+    open_->reveal(view);
+    if (plants_)
+        cover_revealed();
+}
+
+void World::cover_revealed(bool at_start) {
+    if (open_->size() == plants_->blocks().size())
+        return;
+    // A rock keeps to its own square, so a cell's ground does not depend on its neighbors.
+    const auto ground = [this](kinetra::Vec2 center) { return clear(center, 0); };
+    for (const auto square : open_->revealed())
+        plants_->add_square(square, ground, at_start);
 }
 
 kinetra::Vec2 World::resource_point(float margin) {
@@ -1338,7 +1365,51 @@ void World::grow_food() {
     }
 }
 
+void World::rest_squares() {
+    std::vector<std::pair<int, int>> near;
+    near.reserve(9 * creatures_.size());
+    // The squares a creature sees into: its sight, as decide() reveals it, at the default size.
+    const float sight = (1 + settings_.sense.radii) * settings_.creature_radius;
+    const kinetra::Vec2 reach{sight, sight};
+    for (const auto &creature : creatures_) {
+        const auto first = kinetra::grid_cell(creature.position - reach, OpenTerrain::tile_size),
+                   last = kinetra::grid_cell(creature.position + reach, OpenTerrain::tile_size);
+        for (int column = first.column; column <= last.column; ++column)
+            for (int row = first.row; row <= last.row; ++row)
+                near.emplace_back(column, row);
+    }
+    std::sort(near.begin(), near.end());
+    near.erase(std::unique(near.begin(), near.end()), near.end());
+    auto slept = plants_->rest(near);
+    if (slept.empty())
+        return;
+    std::vector<std::pair<int, int>> asleep;
+    asleep.reserve(slept.size());
+    for (const auto square : slept)
+        asleep.emplace_back(square.column, square.row);
+    std::sort(asleep.begin(), asleep.end());
+    // The pieces keep their order, as the food's index of places expects nothing else.
+    std::size_t kept = 0;
+    for (std::size_t piece = 0; piece < food_.size(); ++piece) {
+        const auto square = kinetra::grid_cell(food_[piece], OpenTerrain::tile_size);
+        if (food_by_hand_[piece] == 0 &&
+            std::binary_search(asleep.begin(), asleep.end(), std::pair{square.column, square.row})) {
+            plants_->return_fruit(food_[piece]);
+            continue;
+        }
+        food_[kept] = food_[piece];
+        food_by_hand_[kept] = food_by_hand_[piece];
+        ++kept;
+    }
+    food_.resize(kept);
+    food_by_hand_.resize(kept);
+}
+
 void World::grow_plants() {
+    if (open_ && ticks_ % static_cast<std::uint64_t>(ticks_per_second(settings_)) == 0)
+        rest_squares();
+    if (settings_.settling)
+        plants_->set_marks(plant_marks());
     for (const auto point :
          plants_->update(ticks_, [this](kinetra::Vec2 point) { return fruit_fits(point); })) {
         food_.push_back(point);
@@ -1351,8 +1422,7 @@ bool World::in_gate(kinetra::Vec2 point, float margin) const {
 }
 
 bool World::fruit_fits(kinetra::Vec2 point) const {
-    const auto box = plants_->plants().bounds().expanded({-settings_.food_radius, -settings_.food_radius});
-    return box.overlaps({point, point}) && clear(point, settings_.food_radius) &&
+    return plants_->covers(point, settings_.food_radius) && clear(point, settings_.food_radius) &&
            !in_gate(point, settings_.food_radius);
 }
 
@@ -1453,6 +1523,8 @@ void World::tick() {
         auto &creature = creatures_[index];
         const auto before = creature.position;
         move(creature);
+        if (plants_ && open_)
+            cover_revealed();
         moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));
         const auto eaten_before = creature.eaten;
         if (creature.role == Role::hunter)
@@ -1484,8 +1556,16 @@ void World::tick() {
             plants_->book_body(held, creature.energy, 0, false);
         creature.age += dt;
     }
-    if (settings_.bodies)
+    if (settings_.bodies) {
         part();
+        // Parting can push a body onto a square no one revealed yet: its plants must be there
+        // before a death or a meal is booked on it.
+        if (plants_ && open_) {
+            for (const auto &creature : creatures_)
+                open_->reveal_at(creature.position);
+            cover_revealed();
+        }
+    }
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();

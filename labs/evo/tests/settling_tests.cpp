@@ -1442,3 +1442,50 @@ TEST_CASE("a sociable grazer walks to its fire from farther than a solitary one 
     CHECK(sociable_fled > 0);
     CHECK(solitary_worked > 0);
 }
+
+TEST_CASE("under flow a working kiln's smoke pales the soil around a camp and thins its plants") {
+    auto settings = industrials(1);
+    settings.crafts = 5;
+    settings.population_limit = 1;
+    // A kiln that never fills its store smokes for as long as it has stone and wood.
+    settings.metal_limit = 1000;
+    settings.ecology = evo::Ecology::flow;
+    settings.habitat = evo::Habitat::open;
+    const std::vector<evo::Founder> founders{
+        knowing(chaser(), 0, fire | building | farming | wheel | smelting)};
+    evo::World world(settings, 1, founders);
+    REQUIRE(run_until(world, 900, [&] { return world.tally().smelted >= 3; }));
+    run(world, 60 * 300);
+    const auto &camp = world.camps()[0];
+    REQUIRE(camp.kiln);
+    const auto center = camp.kiln->center;
+    double smoke_soil = 0, smoke_plants = 0, clear_soil = 0, clear_plants = 0;
+    int smoked = 0, clear = 0;
+    for (const auto &block : world.plants()->blocks()) {
+        if (!block.awake)
+            continue;
+        for (std::size_t index = 0; index < block.plants.size(); ++index) {
+            const auto cell = block.plants.cell(index);
+            const auto at = block.plants.center(cell);
+            const float away = kinetra::distance(at, center);
+            const bool on_field =
+                camp.field && kinetra::distance(at, camp.field->center) <= settings.field_radius;
+            if (block.ground.at(cell) == 0 || on_field)
+                continue;
+            if (away <= settings.smoke_reach) {
+                smoke_soil += block.soil.at(cell);
+                smoke_plants += static_cast<double>(block.plants.at(cell));
+                ++smoked;
+            } else if (away > settings.smoke_reach + 4) {
+                clear_soil += block.soil.at(cell);
+                clear_plants += static_cast<double>(block.plants.at(cell));
+                ++clear;
+            }
+        }
+    }
+    REQUIRE(smoked > 0);
+    REQUIRE(clear > 0);
+    CHECK(smoke_soil / smoked < 0.5 * clear_soil / clear);
+    CHECK(smoke_plants / smoked < clear_plants / clear);
+    CHECK(world.plants()->ledger().lost_grains > 0);
+}
