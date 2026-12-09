@@ -954,7 +954,7 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("--reward needs --brain-kind mind");
             print_speed_table(seed, seconds.value_or(default_speed_seconds),
                               brain_kind.value_or(evo::BrainKind::reflex), reward.value_or(0.f),
-                              movement.value_or(evo::Movement::glide),
+                              movement.value_or(evo::default_movement),
                               ecology.value_or(evo::Ecology::pieces));
             return 0;
         }
@@ -1152,6 +1152,9 @@ int main(int argc, char **argv) {
                     return founder.brain.kind() == evo::BrainKind::mind;
                 }))
                 start.settings.brain_kind = evo::BrainKind::mind;
+            // A founded world moves as bodies unless told otherwise (#713). Not in lives_on(),
+            // which also adjusts a stored world: that keeps the movement it was stored with.
+            start.settings.movement = evo::default_movement;
             lives_on(start.settings);
             if (start.settings.brain_kind == evo::BrainKind::mind)
                 std::cout << "Brains: minds\n";

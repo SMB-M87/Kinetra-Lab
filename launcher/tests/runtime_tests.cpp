@@ -462,6 +462,7 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     evo::WorldSettings settings;
     settings.habitat = evo::Habitat::maze;
     settings.hunters = evo::school::default_hunters;
+    settings.movement = evo::default_movement;
     const auto by_hand = evo_status_after(
         evo::create_session(
             seed, evo::school::founders(seed, evo::school::Schools::all, evo::school::HunterSchool::demo),

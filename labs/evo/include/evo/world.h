@@ -47,6 +47,11 @@ std::optional<Habitat> habitat_named(std::string_view name);
 ///   limits of its BodyScale); it coasts, slips and carves.
 enum class Movement : std::uint8_t { glide, body };
 
+/// The movement of a world that the program or the launcher founds, unless `--movement` says
+/// otherwise: `body` from v0.3.0 (#644, B3; #713). WorldSettings itself keeps `glide`, so a
+/// school's classes, its exams and a stored world of gliders move as they did.
+inline constexpr Movement default_movement = Movement::body;
+
 /// The name of `movement` as the program's arguments spell it: `glide` or `body`.
 std::string_view movement_name(Movement movement);
 /// The movement that `name` spells, or nothing for any other word.
@@ -165,7 +170,8 @@ struct WorldSettings {
     /// The kind of every brain in the world (#651, `--brain-kind`). A founder of a reflex
     /// brain in a world of minds becomes the mind that decides as it does (Brain::as()).
     BrainKind brain_kind{BrainKind::reflex};
-    /// How every creature moves (#652, `--movement`); glide is the rule of every world before.
+    /// How every creature moves (#652, `--movement`); glide is the rule of every world before
+    /// and of the school. A founded world takes default_movement instead.
     Movement movement{Movement::glide};
     /// Where food comes from (#653, `--ecology`): pieces that appear, or the fruit of plants
     /// that a star lights, under the rules of `flow`. A world of `flow` needs a whole number of

@@ -146,11 +146,19 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:ecology-flow COMMAND kinetra_evo --unschooled --ecology flow --seconds 2)
     set_tests_properties(kinetra_evo_arguments:ecology-flow PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "Ecology: flow, a star and plants that bear the food\n +seconds +creatures ")
+    # A founded world moves as bodies unless told otherwise (#713), and glides when told.
+    add_test(NAME kinetra_evo_arguments:movement-default COMMAND kinetra_evo --unschooled --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:movement-default PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "(^|\n)Movement: bodies\n +seconds +creatures ")
+    add_test(NAME kinetra_evo_arguments:movement-glide
+        COMMAND kinetra_evo --unschooled --movement glide --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:movement-glide PROPERTIES LABELS unit TIMEOUT 30
+        FAIL_REGULAR_EXPRESSION "Movement: bodies")
     # A world of graduates: no lab's school, and a census column per habitat's school.
     add_test(NAME kinetra_evo_arguments:graduates COMMAND kinetra_evo --graduates --seconds 1)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
-        "^Graduates: 32 of the schools of the meadow \\(tribe 0\\), the maze \\(tribe 1\\), the rift \\(tribe 2\\) and the open world \\(tribe 3\\)\n +seconds +creatures +meadow +maze +rift +open +food [^\n]+\n +0 +48 +12 +12 +12 +12 +160 ")
+        "^Graduates: 32 of the schools of the meadow \\(tribe 0\\), the maze \\(tribe 1\\), the rift \\(tribe 2\\) and the open world \\(tribe 3\\)\nMovement: bodies\n +seconds +creatures +meadow +maze +rift +open +food [^\n]+\n +0 +48 +12 +12 +12 +12 +160 ")
     # The stored world of the release goes on, with a census column per habitat's school.
     add_test(NAME kinetra_evo_arguments:open-world COMMAND kinetra_evo --open-world --seconds 1)
     set_tests_properties(kinetra_evo_arguments:open-world PROPERTIES LABELS unit TIMEOUT 30
